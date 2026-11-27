@@ -13,9 +13,10 @@ code (§10.10). Both frames are implemented in `protocol/owon/`,
 experimental. No OWON or Voltcraft meter has been on
 our bench: every fact in §1-12 comes from OWON's and Voltcraft's Android
 apps, OWON's PC software source, and OWON's and Voltcraft's manuals and
-product pages. §14 compares them with community projects and their captures.
-The approach doc beside it records the sources, the method and the
-clean-room boundary.
+product pages, with OWON's later desktop program read for its scan,
+bring-up and model table alone (§1-3, §10.1). §14 compares them with
+community projects and their captures. The approach doc beside it records
+the sources, the method and the clean-room boundary.
 
 Based on:
 - OWON's Android app iMeter 1.2.4 (`com.owon.imeter`), a Flutter build,
@@ -23,6 +24,11 @@ Based on:
 - OWON's PC software pcMultimeter 1.4.5 (Windows 7/8 package "multimeterBLE",
   plug-in 1.4.4), whose Java source OWON ships in the package as an Eclipse
   source bundle; it reaches the meter through OWON's TI CC2540 USB dongle
+- OWON's desktop program iMeter 1.2.2 for Windows 10/11 (build 20250711), a
+  Flutter build with no source, read from a disassembly of its Dart code for
+  how it scans, connects and names models (§1-3), 2026-11-27; it reaches the
+  meter through a TI HCI dongle, driven with the PC's commands, or through
+  Windows' own Bluetooth
 - The eight OWON manuals (33 series, 35 series & B41T, OW16, OW18, CM2100;
   user manuals and quick guides), read from the rendered pages
 - OWON's product pages on owon.com.hk and the datasheets they link
@@ -49,12 +55,19 @@ Citation keys:
   **DLN** = `owon_imeter/pages/device_list_page/widget_provider/device_list_normal_widget_provider.dart`,
   **DCVM** = `owon_imeter/pages/device_control_page/device_control_view_model.dart`,
   **TTS** = `owon_imeter/tts/tts_helper.dart` (speech),
-  **MSG** = `owon_imeter/generated/intl/messages_en.dart`
+  **MSG** = `owon_imeter/generated/intl/messages_en.dart`;
+  **RBC** = the BLE plugin's Android class
+  `com.signify.hue.flutterreactiveble.ble.ReactiveBleClient`, read from the
+  APK's `classes.dex` with jadx, cited by method
 - **pc `path:lines`** — `references/owon/pc/win7/src/`, the source bundle
   `com.owon.pc.multimeter.source_1.4.4.jar` unpacked. Short forms:
   **MC** = `model/MultimeterClient.java`, **BC** = `kernal/BleClient.java`,
   **BSI** = `model/BleSeriesInfo.java`, **HC** = `kernal/HexCmds.java`,
   **ODM** = `model/offlineRec/OfflineDataModelVariant.java`
+- **desktop `function` (0xoffset)** — a function of the desktop program's
+  `data/app.so` and its file offset, from the listing notes under
+  `references/owon/pc/win10-analysis-2026-11-27/`; "the PC" in this document
+  is always pcMultimeter, never this program
 - **Manuals**, `<key> p.N/M` = PDF page N, printed page M, under
   `references/owon/manuals/`: **B33-UM** (`OWON_33_Series_…USER_MANUAL.pdf`,
   Oct. 2018 V1.2.2), **B35-UM** (`OWON_35_Series&B41T_USER_MANUAL.pdf`, Sep.
@@ -88,6 +101,9 @@ Confidence levels:
 - **[VENDOR, app]**, **[VENDOR, PC]**, **[VENDOR, both]** — read from OWON's
   app (or Voltcraft's, cited `V:`), OWON's PC source, or both independently,
   cited by file and lines
+- **[VENDOR, desktop]** — read from OWON's desktop program, whose listing
+  comes from a snapshot parser written for this read and checked only against
+  itself, not from a decompiler: weaker than the other vendor tags
 - **[INFERRED]** — deduction from the above, reason given
 - **[UNVERIFIED]** — no source confirms it, or the sources disagree; needs a
   real meter ([verification.md](verification.md) lists the checks)
@@ -121,7 +137,9 @@ p.1; B33-UM p.1) [KNOWN]. The VC831/VC851 row is a search of those sources,
 
 **The model code.** Both vendor programs identify a meter after connecting,
 by byte 0 of the FFF2 read (§4), never by its advertisement [VENDOR, both:
-BBM:1949-2004; BC:213-219]. The codes and the names each source gives them:
+BBM:1949-2004; BC:213-219]; so does the desktop program (desktop
+`_initChara` (0x7c4c94, 0x7c811c), `parseByBit16Data` (0x7c513c)) [VENDOR,
+desktop]. The codes and the names each source gives them:
 
 | Code | App name (MD line) | PC name (BSI:6) | Frame |
 |---|---|---|---|
@@ -134,7 +152,9 @@ BBM:1949-2004; BC:213-219]. The codes and the names each source gives them:
 | 55 | — | `OW55` | 6-byte, own sign rule (§6.5) |
 
 Both [VENDOR] for their columns. The app's other codes are 15-byte meters
-(§10.1). Notes:
+(§10.1). The desktop program's table holds the app's 17 codes, 6-byte and
+15-byte, under the app's names and digits, and no other (desktop
+`init:owonMultimeterModels` (0x6464f4)) [VENDOR, desktop]. Notes:
 
 - The app's names are the manuals' series names without the T and +
   suffixes [INFERRED by name]; which code a T or a "+" variant sends is
@@ -143,14 +163,16 @@ Both [VENDOR] for their columns. The app's other codes are 15-byte meters
   2026-10-01. The PC's name `OW18_16` for 18 is the only link [INFERRED
   from the name].
 - **55** is in the PC source only; its product is not named anywhere in
-  these sources [UNVERIFIED].
-- **21** (CM2100) is in the app only; the PC keeps an unknown code as read
-  (BC:214-216) and decodes it like a B-series meter, its series tests all
-  false (BSI:56-69) [VENDOR, PC].
+  these sources [UNVERIFIED]. The desktop program, like the app, rejects a
+  meter that sends it [VENDOR, desktop].
+- **21** (CM2100) is in the app and the desktop program, not in the PC,
+  which keeps an unknown code as read (BC:214-216) and decodes it like a
+  B-series meter, its series tests all false (BSI:56-69) [VENDOR, PC].
 - **223** (0xDF) has counts (20000) and shares the CM2100's full-scale table
   in the app, but no model entry, so the app rejects a meter that sends it
-  (MD:6739-6793; `multimeter_fs.dart` 1095-1101) [VENDOR, app]; its product
-  is [UNVERIFIED].
+  (MD:6739-6793; `multimeter_fs.dart` 1095-1101) [VENDOR, app]; the desktop
+  program's model table has no 223 either, its other tables not read
+  [VENDOR, desktop]; its product is [UNVERIFIED].
 
 **What differs per code** in the two programs [VENDOR]:
 
@@ -176,14 +198,16 @@ same for every code but 55 [VENDOR, both]. The manuals' counts are in §9.1.
 | Item | Value | Source | Tag |
 |---|---|---|---|
 | Advertised name | "BDM" by default: the app's device list shows it ("select BDM", "Click 'BDM' in the device list to pair") | B35-UM p.26/21; OW18-UM p.24/19; OW16-UM p.25/20; B33-UM p.24/19; CM2100-UM p.17/14-18/15 | [KNOWN] (cross-reference §14) |
-| Name, 15-byte meters | "BDM" in the app's list in the CMS and OW6x manuals, and on every device card and controls screen of VAPP, whose controls screen shows the VC925's key list (§10.8). Voltcraft's meter manuals say to select "VC871", "VC891" or "VCxxx"; VC-APP's screenshots show "VC8xx_1" and "VC8xx_2" | CMS101-UM p.34/29; OW65-UM p.28/23-29/24; OW67-UM p.33/28-34/29; OW69-UM p.30/25-31/26; VAPP p.6-8, p.11, p.14-15, p.20, p.22-23; VC871-UM p.92; VC891-UM p.82; VC915-UM p.88; VC925-UM p.94; VC-APP p.12, p.15 | [KNOWN]; a UT217A advertised "BDM" [HARDWARE]; which name a Voltcraft meter advertises out of the box is [UNVERIFIED] (cross-reference §14) |
+| Name, 15-byte meters | "BDM" in the app's list in the CMS and OW6x manuals, and on every device card and controls screen of VAPP, whose controls screen shows the VC925's key list (§10.8). Voltcraft's meter manuals say to select "VC871", "VC891" or "VCxxx"; VC-APP's screenshots show "VC8xx_1" and "VC8xx_2", and a V4 printing of Voltcraft's app manual dated 2023-10, bundled in UNI-T's app (`2576866_67_V4_1023_02_jh_m_app_en.pdf` p.5-7), "VC8xx_1", on p.5 with "Filter device" on | CMS101-UM p.34/29; OW65-UM p.28/23-29/24; OW67-UM p.33/28-34/29; OW69-UM p.30/25-31/26; VAPP p.6-8, p.11, p.14-15, p.20, p.22-23; VC871-UM p.92; VC891-UM p.82; VC915-UM p.88; VC925-UM p.94; VC-APP p.12, p.15 | [KNOWN]; a UT217A advertised "BDM" [HARDWARE]; which name a Voltcraft meter advertises out of the box is [UNVERIFIED] (cross-reference §14) |
 | Rename | the app can rename the meter; the name "will be memorized in the device"; "Only digits, letters and underscore can be entered". Voltcraft: "The new name is permanently stored on the multimeter" | B35-UM p.28/23; VAPP p.7 | [KNOWN]; the command is §7.2 |
-| Renamed name advertised | the app shows only advertised names in its list, and the manual says the name is stored in the meter | — | [INFERRED]; [UNVERIFIED] on a meter (cross-reference §14) |
-| Name filter | none in either program. The app shows any peer whose name, stripped to `[0-9a-zA-Z_]`, is not empty, de-duplicated by id (`device_add_view_model.dart:202-563`; `built_in_ble_device.dart:36-78`); the PC lists every advertiser by address, its name field left `""` with the comment `// "BDM"` (`kernal/Event.java:178-191`, `:188`) | app, PC | [VENDOR, both] |
-| Other advertising data | read by neither: the app uses only the device id and name; the PC ignores the event type, address type and advertising data (`kernal/Event.java:159-203`) | app, PC | [VENDOR, both] |
+| Renamed name advertised | the manual says the name is stored in the meter, and the app lists the scanned name, or one the phone holds (next row) | — | [INFERRED]; [UNVERIFIED] on a meter (cross-reference §14) |
+| The name the app lists | on Android, the scan record's device name (`ScanRecord.getDeviceName()`), else `BluetoothDevice.getName()`, else empty (RBC, the scan-result mapper). So a name in the app's list, or in a manual's screenshot of it, is not always the advertised one | app | [VENDOR, app] for the calls; that `getName()` gives a name the phone has cached, and so the last sentence, [INFERRED from Android's API] |
+| Name filter | none in either program. The app shows any peer whose name, stripped to `[0-9a-zA-Z_]`, is not empty, de-duplicated by id, a listed id that comes with another name taking the new one (`device_add_view_model.dart:202-563`; `built_in_ble_device.dart:36-78`); the PC lists every advertiser by address, its name field left `""` with the comment `// "BDM"` (`kernal/Event.java:178-191`, `:188`). The app holds no name it expects and writes none but the owner's: no "BDM" among its strings, and "Lilliput" only in its copyright line, 2026-11-27 | app, PC | [VENDOR, both] |
+| Name filter, desktop program | none: every device is listed, one without a name as "(unknown)". Over the dongle the name is the Complete Local Name (AD type 0x09) alone, without the characters outside `[\w\s]`; over Windows' Bluetooth, the name Windows gives, stripped to `[0-9a-zA-Z_]`. No "Filter device" switch and no scan filter (`UniversalBle.startScan()` without arguments); "VC" is loaded only by the CSV code, 2026-11-27 | desktop `formDeviceInfoEvent` (0x430588), `updateByDeviceInfoEvent` (0x430b64), `formDiscoveredDevice` (0x431214), `renderItem` (0x672c24), `startScan` (0x42e3ec, closure 0x42ef38), `toUniversalScanFilter` (0x751794), `isVoltcraftModelByName` (0x646400), `fromCSVFileStr` (0x6665d4) | [VENDOR, desktop]; that the switch is absent [INFERRED: its text is in the translations, no code reads it] |
+| Other advertising data | read by neither: the app uses only the device id and name; the PC ignores the event type, address type and advertising data (`kernal/Event.java:159-203`). The desktop program fetches the manufacturer data (AD type 0xFF) on both paths, and the functions that fetch it do nothing with it; a use elsewhere was not searched for | app, PC; desktop, as above | [VENDOR, both]; [VENDOR, desktop] |
 | Service filter | the app's optional "Filter device" switch scans with service `0000fff0-0000-1000-8000-00805f9b34fb` (`ble_device_scanner.dart:30`, `:130-145`); it is off by default in OWON's build (`device_add_view_model.dart:63-83`, `:181-185`; `main.dart:13-21`) and on in Voltcraft's (V:`device_add_view_model.dart:63-80`, `:181-185`). The manuals: "Filter device" hides incompatible meters (B35-UM p.25/20-26/21); VAPP tells the user to switch it on and shows "BDM" found with it on (p.6-7) | app, manual | [VENDOR, app], [KNOWN]; that the meter advertises the FFF0 UUID [INFERRED from the filter and VAPP's screenshot]; [UNVERIFIED] (cross-reference §14, D1) |
-| Address type | the PC connects with the peer address type hard-coded to public (`kernal/Command.java:160-176`) | PC | [VENDOR, PC]; that the meters use a public address [INFERRED] (cross-reference §14) |
-| Service | FFF0, required by the app in its short or 128-bit form (`owon_imeter/device_manager/utils.dart:92-146`). No service UUID appears in the PC source; it discovers nothing (`kernal/BleAgent.java:161-163`) | app | [VENDOR, app] |
+| Address type | the PC connects with the peer address type hard-coded to public (`kernal/Command.java:160-176`), and so does the desktop program over the dongle (desktop `connectCmd` (0x73aa00)) | PC, desktop | [VENDOR, PC]; [VENDOR, desktop]; that the meters use a public address [INFERRED] (cross-reference §14) |
+| Service | FFF0, required by the app in its short or 128-bit form (`owon_imeter/device_manager/utils.dart:92-146`). No service UUID appears in the PC source; it discovers nothing (`kernal/BleAgent.java:161-163`). The desktop program discovers FFF0 and requires it and the four characteristics, as the app does (§3.2; the desktop program's steps, §3.3) | app, desktop | [VENDOR, app]; [VENDOR, desktop] |
 | FFF1 | commands (§7.2); read back for the challenge reply and the `*READlen?` reply. PC name "RW" | app, PC | [VENDOR, both] |
 | FFF2 | device information, read once (§4). PC name "R" | app, PC | [VENDOR, both] |
 | FFF3 | key presses (§7.1). PC name "W" | app, PC | [VENDOR, both] |
@@ -199,7 +223,8 @@ characteristic UUIDs are never written out; the 16-bit-base forms
 §14).
 
 **Two GATT layouts.** The PC writes by fixed handle, chosen by the model code
-[VENDOR, PC]:
+[VENDOR, PC]; the desktop program uses the characteristics it discovers, on
+the dongle too [VENDOR, desktop]:
 
 | Characteristic | "BT" handles (33, 35, 41, unknown) | "OW" handles (18, 20, 55) |
 |---|---|---|
@@ -220,14 +245,16 @@ FFF4's CCCD sits is not shown [UNVERIFIED].
   [VENDOR, app].
 - The PC never writes a CCCD (no descriptor write in the source) and parses
   every notification on the link whatever its handle (BC:90-96, :148-166)
-  [VENDOR, PC]. Whether the meter notifies with its CCCD unset is
+  [VENDOR, PC]. The desktop program subscribes to FFF4, over the dongle with
+  a notify-enable write (desktop `_activate` (0x7be6e0, 0x7c75bc),
+  `toNotifyEnableCharacteristic` (0x7be8ec)) [VENDOR, desktop]. Whether the meter notifies with its CCCD unset is
   [UNVERIFIED] (cross-reference §14).
 - The app writes every characteristic with response (`ble_adapter.dart:392`);
   the PC writes FFF3 with a Write Request and FFF1 with a long write (Prepare
   + Execute, TI's GATT_WriteLongCharValue, `kernal/Command.java:25-78`)
   [VENDOR, both]. So FFF1 takes both forms for a 16-byte value [INFERRED].
   Write without response: [UNVERIFIED] (cross-reference §14).
-- Neither program requests an MTU [VENDOR, both]; every command is at most 16
+- Neither the app nor the PC requests an MTU [VENDOR, both]; every command is at most 16
   bytes and fits the default ATT MTU of 23 [INFERRED].
 
 Whether the meter advertises while connected, and how many centrals it
@@ -266,7 +293,7 @@ to the console; the UI shows −1 (no FFF0 service), −2 (any of those four) or
 `built_in_ble_device.dart:209-235`). No reconnect or retry
 (`device_base.dart:14-59`).
 
-### 3.3 What OWON's PC software does
+### 3.3 What OWON's PC software and desktop program do
 
 [VENDOR, PC]. Through the CC2540 dongle (TI's HCI over a USB serial port,
 115200 baud, `kernal/BleAgent.java:30`, `:114-115`; the manual's dialog shows
@@ -275,6 +302,18 @@ to the console; the UI shows −1 (no FFF0 service), −2 (any of those four) or
 notification. Nothing is written during bring-up: an identity check exists
 only as a comment, `// sendCommand(ID_VERIFY, null);` (BC:272; constant
 MC:49-50).
+
+OWON's desktop program of 2025 follows the app instead (§3.2), on the dongle
+and on Windows' Bluetooth alike: discover FFF0 and the four characteristics,
+read FFF2, refuse a code outside its model table, run the challenge of §3.4
+on FFF1, subscribe to FFF4, then its `syncRTC`, with the app's "The device
+is not supported! code:0..3" texts (desktop `create` (0x7bdf9c, 0x7c73c0),
+`_initChara` (0x7c4c94, 0x7c811c), `owonVerifies` (0x7c36cc, 0x7c7c10),
+`_activate` (0x7be6e0, 0x7c75bc)) [VENDOR, desktop]. Its dongle scan asks for discovery mode All with up to 20
+responses (`01 04 FE 03 03 01 00`; desktop `scanCmd` (0x42a2c4), `initCmd`
+(0x675130)), where the PC asks for General and 5
+(`kernal/Command.java:131-158`) [VENDOR, desktop]; [VENDOR, PC]. Which
+`syncRTC` conditions and write types it uses were not read.
 
 ### 3.4 The challenge
 
@@ -293,10 +332,11 @@ OWON's app checks the meter's answer to a challenge on every connect
 
 So the meter is expected to answer with the 16 raw bytes of that MD5
 [INFERRED from the comparison]: the challenge authenticates the meter to the
-app, not the app to the meter. OWON's PC software never sends it and still
+app, not the app to the meter. pcMultimeter never sends it and still
 parses readings (§3.3) [VENDOR, PC], so the meters it was written for stream
-without it [INFERRED]. Whether a later firmware withholds readings until it
-is answered is [UNVERIFIED] (cross-reference §14).
+without it [INFERRED]; the desktop program that followed it does send it
+(§3.3) [VENDOR, desktop]. Whether a later firmware withholds readings until
+it is answered is [UNVERIFIED] (cross-reference §14).
 
 ## 4. Device information, FFF2
 
@@ -979,9 +1019,12 @@ and 1 for this one (BM:274-300, :1347-1409); MD:21-744 [VENDOR, app].
 | 69 | OW69 (`:720`) | 5 | 60000 | `_c891AndOw69Keys` | yes |
 
 Counts from `baseCounts` (MD:6739-6793). Brand does not gate which codes
-connect: one model table serves every build of the app, Voltcraft's
-included (§10.10) [VENDOR, app]. The VC831 and VC851 have no Bluetooth
-(§1), so codes 83 and 85 name no product found with a radio, 2026-10-02.
+connect: one model table serves OWON's build of the app and Voltcraft's
+(§10.10) [VENDOR, app], and the desktop program carries the same table
+(§1) [VENDOR, desktop]. UNI-T's build (§9.4) has the identifiers of the
+table and its key lists but none of these model names among its strings;
+its codes were not read (strings only, 2026-11-27). The VC831 and VC851 have no Bluetooth (§1), so codes 83 and 85
+name no product found with a radio, 2026-10-02.
 
 ### 10.2 Framing
 

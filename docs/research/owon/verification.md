@@ -33,8 +33,8 @@ and each still wants a capture of our own.
 
 ## Bring-up
 
-- Whether the meter streams on FFF4 with no challenge written, as OWON's PC
-  software expects ([§3.4](reverse-engineered-protocol.md#34-the-challenge);
+- Whether the meter streams on FFF4 with no challenge written, as OWON's
+  Windows 7/8 software expects ([§3.4](reverse-engineered-protocol.md#34-the-challenge);
   every community client does, on all six models, §14.4) — decides whether a
   decoder needs the MD5 step. Needs any model, subscribe only.
 - The challenge reply: 16 raw MD5 bytes on FFF1 10 ms after the write (§3.4;
@@ -53,7 +53,7 @@ and each still wants a capture of our own.
   search can match. Needs a passive scan, the CM2100B first.
 - Which models advertise their model name, as a CM2100B seems to
   ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)) — decides
-  the names the entries list (`owon/devices.rs`). Needs `dmm-cli list` per model.
+  the names the entries list (`owon/devices.rs`). Needs a scan log per model.
 - Whether a rename (`40` + name) changes the advertised name, and keeps it
   across a power cycle (§2, §7.2; changed on a B41T+, §14.4) — settles §2's
   row. Needs a meter renamed by OWON's app.

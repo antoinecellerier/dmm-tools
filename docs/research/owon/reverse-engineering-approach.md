@@ -19,11 +19,13 @@ source agree on the whole 6-byte frame** — word layout, function codes 0-12,
 prefixes, decimal codes 0-4, status bits 0-5, the sign bit, the FFF1
 command strings and the offline dump framing — and on the GATT roles of
 FFF1-FFF4. They differ on status bits 6-15, function codes 13-15, decimal
-code 5 and the `*READlen?` reply width, and only the app sends an MD5
-challenge; each is left open with both readings in the spec, and
+code 5 and the `*READlen?` reply width, and of the two only the app sends
+an MD5 challenge; each is left open with both readings in the spec, and
 `verification.md` lists the check. The manuals add the models, the keys,
 the Bluetooth and power behaviour and the default name "BDM", but nothing of
-the wire.
+the wire. OWON's later desktop program, read on 2026-11-27 for how it finds
+and identifies a meter, sides with the app: the challenge, a subscribe, the
+app's model table.
 
 ## Sources Used
 
@@ -75,8 +77,15 @@ and each file checked by its magic bytes.
 5. **PC software for win10/win11** (`PC_software_for_OWON_Blue_meter(win10
    win11 64bits system).zip`, holding `iMeterSetup_V1.2.2_build1_20250711.exe`),
    downloaded by the user from
-   https://files.owon.com.cn/software/PC/PC_software_for_OWON_Blue_meter(win10%20win11%2064bits%20system).zip:
-   fetched, not analysed.
+   https://files.owon.com.cn/software/PC/PC_software_for_OWON_Blue_meter(win10%20win11%2064bits%20system).zip.
+   Not pcMultimeter: an NSIS installer of a Flutter desktop program,
+   `imeter_desktop.exe`, its Dart AOT code in `data/app.so` (x64, Dart
+   3.7.0-323.0.dev; packages `imeter_desktop` and `imeter_base`, BLE through
+   `universal_ble` or a TI dongle driver of its own over `libserialport`).
+   Left unread until 2026-11-27, then read for scanning, connecting and the
+   model table only (methodology 12). Tagged [VENDOR, desktop], cited by
+   function and `app.so` offset. Its two bundled Voltcraft PDFs are encrypted
+   or obfuscated and were not read.
 
 | Source | File (under `references/owon/`) | SHA-256 |
 |---|---|---|
@@ -365,11 +374,44 @@ without one is tagged [UNVERIFIED].
     Reports:
     `references/review-2026-11-04/arch/vendor-audit-2026-11-06/`.
 
+12. **Identification re-check** (2026-11-27, after
+    [#44](https://github.com/antoinecellerier/dmm-tools/issues/44) reported
+    a CM2100B under the name "CM2100B", which none of the manuals in
+    `references/owon/manuals/` shows, 2026-11-27). Three
+    readers, none shown the spec or the earlier reports until its own read
+    was written, and none given community sources: iMeter's scan and connect
+    path, with the BLE plugin's Android side from `classes.dex` (jadx);
+    both PC packages; Voltcraft's app and UNI-T's. Each then listed what
+    spec §1-3 and §10 state that its read contradicts or lacks. Outcome:
+    nothing stated of the app, the PC or Voltcraft's app was contradicted;
+    the win10/win11 package turned out to be a different program (source
+    5), so the spec's "PC" statements were scoped to pcMultimeter and the
+    desktop program's behaviour added beside them; the app's name source
+    on Android and its handling of a renamed row were added. Limits:
+    - blutter does not read the desktop program's x64 snapshot, so its
+      reader wrote a parser for it (cluster layout from the Dart 3.6.2
+      sources, the snapshot being 3.7.0-323.0.dev; function names and pool
+      objects resolved, objdump output annotated), checked by internal
+      consistency only: reference counts tie out, every Dart function's
+      name resolves (stubs stay unnamed), and the scan-command builder found
+      by its HCI opcode carries the name `scanCmd`. Tools and maps:
+      `references/owon/pc/win10-analysis-2026-11-27/`. Not traced: which
+      transport is the default, `syncRTC`'s conditions, write types, 223 in
+      its other tables.
+    - UNI-T's app is Dart 3.4.4, for which no blutter build was at hand, so
+      it was read from `strings` again: the scan, challenge and table
+      identifiers are there, the model-name literals are not, and no value
+      or branch can be read that way.
+    - The CM2100 manual's device-list screenshots (CM2100-UM p.17/14-18/15)
+      were looked at again in a render: "BDM", with "Filter device" off and
+      on.
+
 Resolved disagreements (`findings/adjudication.md`, and drafting):
 
-1. **The challenge**: the app sends it on every connect; the PC never does
-   and still parses readings. Both stand: it authenticates the meter to the
-   app. Whether newer firmware requires it stays open.
+1. **The challenge**: the app sends it on every connect, as the desktop
+   program does; the PC never does and still parses readings. Both stand:
+   it authenticates the meter to the app. Whether newer firmware requires
+   it stays open.
 2. **CCCD**: the app subscribes, the PC writes no CCCD. A standard host
    subscribes; whether notifications flow unsubscribed stays open.
 3. **Status bits 6-15**: only bit 7 (RMR) agrees; both tables are given,
@@ -382,7 +424,8 @@ Resolved disagreements (`findings/adjudication.md`, and drafting):
 5. **Functions 14-15**: Power W / VA (app) against nothing (PC); no dial has
    them, the B35 LCD has unexplained RPM and bolt segments; open.
 6. **Decimal code 5**: ÷10⁵ (app) against "err point" (PC); open.
-7. **Model codes**: 21 (CM2100) only in the app, 55 only in the PC; the PC's
+7. **Model codes**: 21 (CM2100) in the app and the desktop program, not
+   in the PC; 55 only in the PC; the PC's
    `OW18_16` for 18 is the only link to the OW16B. No product name is paired
    with a code that no source pairs.
 8. **Digits for code 20**: 5 (app) against 4 (PC); the app matches the
@@ -390,9 +433,10 @@ Resolved disagreements (`findings/adjudication.md`, and drafting):
    it.
 9. **GATT handles**: fixed per layout in the PC, discovered by UUID in the
    app; recorded, irrelevant to a host that discovers.
-10. **Service UUID**: FFF0 from the app only.
-11. **Identity before connecting**: neither program filters by name; "BDM"
-    comes from the manuals and a PC comment.
+10. **Service UUID**: FFF0 from the app and the desktop program; none in
+    the PC source.
+11. **Identity before connecting**: neither program filters by name, nor
+    does the desktop program; "BDM" comes from the manuals and a PC comment.
 12. **The 14-byte "chip protocol"**: commented-out PC code only; open.
 13. **Series 55's sign**: function-word bit 10 in the PC; recorded.
 14. **The 15-byte frame**: app only, given its own section.
