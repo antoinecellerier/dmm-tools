@@ -319,7 +319,7 @@ const LOW_BATTERY: u8 = 0x8;
 const NCV: u8 = 0x8;
 /// B14 (§4.2). Icon 1 is the HP-7200-APP's high-voltage sign, and the
 /// dash of MAX-MIN on our HP-770HC-APP-C, which has no high-voltage sign;
-/// icon 2's meaning is unknown.
+/// icon 2 is the auto power-off sign, which these models never light.
 const ICON_2: u8 = 0x1;
 const MIN: u8 = 0x2;
 const HV: u8 = 0x4;
@@ -444,9 +444,10 @@ pub(super) fn decode(frame: &[u8], unknown: UnknownDigits) -> Result<Measurement
     let nibble = |i: usize| frame[i] & 0x0F;
     let on = |byte: usize, bit: u8| nibble(byte) & bit != 0;
 
-    // The bit no source gives a meaning to (§4.2).
+    // Auto power-off (§4.2): no flag carries it, and the -APP models never
+    // light it, so it is only logged.
     if on(14, ICON_2) {
-        report(frame, "icon 2");
+        debug!("{ID}: the auto power-off sign is lit: {frame:02X?}");
     }
 
     let bases: Vec<Function> = BASE_UNITS
@@ -901,23 +902,17 @@ pub(super) mod tests {
         assert_eq!(reports.len(), 1, "{reports:?}");
     }
 
-    /// Icon 2 has no known meaning, and the continuity sign was seen only
-    /// with Ω, so each is reported where it lights; icon 1 is the
-    /// high-voltage warning, silently.
+    /// The continuity sign was seen only with Ω, so it is reported beside
+    /// V; icon 2, auto power-off, and icon 1, the high-voltage warning,
+    /// are silent.
     #[test]
-    fn icons_without_a_meaning_are_reported() {
-        for (b0, units, what) in [
-            (0x2, [0, 0x8, 0, 0x2, 0, 0], "icon 5"),
-            (0x2, [0, 0, 0, 0x2, 0, 0x1], "icon 2"),
-        ] {
-            let (m, reports) = decoded(&display(b0, "1234", None, false, units));
-            assert_eq!(m.mode, "DC V", "{what}");
-            assert_eq!(reports.len(), 1, "{what}: {reports:?}");
-            assert!(
-                reports[0].contains(&format!("unrecognised {what}")),
-                "{reports:?}"
-            );
-        }
+    fn continuity_beside_another_unit_is_reported() {
+        let (m, reports) = decoded(&display(0x2, "1234", None, false, [0, 0x8, 0, 0x2, 0, 0]));
+        assert_eq!(m.mode, "DC V");
+        assert_eq!(reports.len(), 1, "{reports:?}");
+        assert!(reports[0].contains("unrecognised icon 5"), "{reports:?}");
+        let m = quiet(&display(0x2, "1234", None, false, [0, 0, 0, 0x2, 0, 0x1]));
+        assert_eq!(m.mode, "DC V");
         let m = quiet(&display(0x2, "1234", None, false, [0, 0, 0, 0x2, 0, 0x4]));
         assert!(m.flags.hv_warning);
     }

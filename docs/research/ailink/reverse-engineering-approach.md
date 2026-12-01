@@ -51,7 +51,7 @@ All are Pingwang/Elink's or Holdpeak's own, or the meter seller's. Items 1–4 w
    - Rendered with `pdftoppm -r 200` (and 600 for crops) and read from the images, not from extracted text. Tagged [KNOWN].
    - The dial labels in its panel drawing are not legible at the PDF's resolution; the dial positions come from the text (spec §6.2).
    - Its set-up screenshot shows a real device address, which no document here copies.
-6. **The AliExpress listing's photos** (same link), read by the user on 2026-10-29, for the HP-770HC-APP's brand only: the case reads HOLDPEAK. The manual names no brand.
+6. **The AliExpress listing's photos** (same link), read by the user on 2026-10-29 for the HP-770HC-APP's brand: the case reads HOLDPEAK; the manual names no brand. Read again on 2026-12-01: its photos show the -C's Bluetooth sign, so it sells the HP-770HC-APP-C with the HP-770HC-APP's manual, as ours came.
 7. **Intelligent Meter 1.03.02** (`com.elinkthings.hupu`), an APK the user saved on 2026-10-29 from Elink's download page (https://res.app.elinkthings.com/app/download/app69/index.html), which the HP-570T-APP manual's QR code leads to. sha256 `ce3a1553e809ec07dd289a801e24314e0d766f95bc67ae99cbc5faa1ab632315`.
    - Decompiled with jadx 1.5.6 (exit 3, as for item 1) and compared with item 1 on 2026-10-29.
    - Diffed against item 1: `lib/arm64-v8a/libAILinkBle-lib.so` (byte-identical, the sha256 of item 2), `com/pingwang/moduleclampmeter/ble/ClampMeterprotocol.java` (constants jadx resolved differently, no other change) and `BleDataUtil.java` (no restart timer, no write), and the connect path of `com/pingwang/bluetoothlib/device/BleDevice.java` (no get-MTU query).
@@ -64,6 +64,9 @@ All are Pingwang/Elink's or Holdpeak's own, or the meter seller's. Items 1–4 w
 9. **Our HP-7200-APP** (2026-11-03), the user's meter (case marked "HoldPeak 7200APP"), on Linux with BlueZ 5.82. Tagged [HARDWARE].
    - HCI traces recorded with btmon, the capture tool's report, and webcam stills of the LCD stamped with the same clock as the frames.
    - Its advertised name ends in part of its address, and its address is in the traces. Neither goes into a document, a test or a commit.
+10. **The HP-7200-APP's purchase listing** (https://www.aliexpress.com/item/1005002322153054.html), saved by the user on 2026-12-01 as HTML and a full-page screenshot, the description being in the screenshot only. Used for the brand and for "It will not auto power off" (spec §1, §4.2). Tagged [KNOWN].
+11. **Holdpeak's HP-7200B page** (https://www.holdpeak.com/product/209.html), saved by the user and read on 2026-12-01: its specifications and "Auto Power Off YES". The user compared its photo with the HP-7200-APP. Tagged [KNOWN].
+12. **Two HP-770HC-APP-C listings**, saved by the user with screenshots on 2026-12-01: Rozetka's (https://rozetka.com.ua/ua/multimetri-holdpeak-154085852/p555298170/) and an AliExpress seller's (https://www.aliexpress.com/item/1005008702282491.html). Used for the -C's inverted colour LCD and Bluetooth sign, and its INFURIDER label (spec §1). Tagged [KNOWN].
 
 For item 5's type name, AiLink's Chinese strings (`res/values-zh/strings.xml`) were grepped for 智能钳表 in the jadx tree of item 1.
 

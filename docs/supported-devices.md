@@ -290,7 +290,8 @@ REL▲ for over 2 seconds until the Bluetooth symbol shows.
 | HP-770HC-APP | 6000 | ✅ Verified | handheld, 20 A, 600 A with a clamp adapter; hFE |
 
 Verified on one HP-7200-APP and one HP-770HC-APP-C, every mode, and
-detection after a restart; a plain HP-770HC-APP has not been run
+detection after a restart. The HP-770HC-APP-C is the HP-770HC-APP with an
+inverted colour display; a plain HP-770HC-APP has not been run
 ([open checks](research/ailink/verification.md)).
 
 ## Not supported yet

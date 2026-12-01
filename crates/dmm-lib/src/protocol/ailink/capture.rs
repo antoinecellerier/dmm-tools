@@ -2,8 +2,7 @@
 //! two, worded from their manuals (HP-7200-APP p.1; HP-770HC-APP p.1–2).
 //!
 //! One HP-7200-APP has run the list (2026-11-03), and one HP-770HC-APP-C
-//! (2026-11-17), which stands for the HP-770HC-APP here; no plain
-//! HP-770HC-APP has (ailink verification.md). A step is verified when every
+//! (2026-11-17), the HP-770HC-APP with an inverted LCD (spec §1). A step is verified when every
 //! model that can take it has confirmed it. A step not both models can take
 //! names the one that can and says to skip it on the other. The keys are SEL
 //! on the HP-7200-APP and SELECT on the HP-770HC-APP, so a shared step names
