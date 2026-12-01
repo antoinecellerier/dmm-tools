@@ -4,7 +4,7 @@
 //! layer rejected, so a step that decoded nothing still carries evidence.
 
 use dmm_lib::error::Result;
-use dmm_lib::transport::{LateReadings, Link, Transport};
+use dmm_lib::transport::{Advert, LateReadings, Link, Transport};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
@@ -206,6 +206,10 @@ impl Transport for RecordingTransport {
 
     fn advertised_name(&self) -> Option<&str> {
         self.inner.advertised_name()
+    }
+
+    fn advert(&self) -> Option<&'static Advert> {
+        self.inner.advert()
     }
 
     fn info_characteristic(&self) -> Option<&[u8]> {

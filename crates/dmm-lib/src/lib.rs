@@ -335,18 +335,25 @@ impl<T: Transport> Dmm<T> {
 }
 
 /// The entries of the meters with the radio built in whose name the peer on
-/// `transport` advertises ([`registry::advertising`]): what the meter on the
+/// `transport` advertises ([`registry::advertising`]), or whose
+/// advertisement it carries ([`registry::sending`]): what the meter on the
 /// far end can be, before any frame. Empty for an adapter, a cable, or a
-/// peer no name was heard from.
+/// peer neither was heard from.
 ///
 /// Non-empty is what makes the link a meter's own radio rather than an
 /// adapter in front of one (`built_in_radio`, [`crate::transport::Link::full_name`]).
-/// Kept out of the transport, which reports the name alone: which meters
-/// advertise it is the registry's business, and several may.
+/// Kept out of the transport, which reports the name and the advertisement
+/// alone: which meters send them is the registry's business, and several may.
 pub(crate) fn built_in_meters(transport: &dyn Transport) -> Vec<&'static SelectableDevice> {
-    transport
+    let mut meters = transport
         .advertised_name()
-        .map_or_else(Vec::new, registry::advertising)
+        .map_or_else(Vec::new, registry::advertising);
+    for meter in transport.advert().map_or_else(Vec::new, registry::sending) {
+        if !meters.iter().any(|m| std::ptr::eq(*m, meter)) {
+            meters.push(meter);
+        }
+    }
+    meters
 }
 
 /// The Bluetooth link, as `--adapter`, `dmm-cli list` and the detection
@@ -1226,7 +1233,7 @@ mod tests {
         }
         // The families UNI-T's accessory page names for the UT-D07B, and the
         // meters with the radio built in (ZOTEK's, the 121GW, the BM78xBT,
-        // OWON's): that is what
+        // OWON's, the HP-7200-APP and HP-770HC-APP): that is what
         // detection probes for over it and what the help it prints offers.
         // The UT80x is not among them — the UT71 is listed for the UT-D07A,
         // a different adapter.
@@ -1245,6 +1252,7 @@ mod tests {
                         | F::Eevblog121gw
                         | F::Bm78xbt
                         | F::Owon
+                        | F::Ailink
                 )
             })
             .map(|d| d.id)

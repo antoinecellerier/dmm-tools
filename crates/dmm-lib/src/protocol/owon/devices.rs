@@ -151,6 +151,7 @@ pub(crate) static OW18B: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &["BDM", "LILLIPUT", "OW18B", "OW16B"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static OW18E: SelectableDevice = SelectableDevice {
@@ -168,6 +169,7 @@ pub(crate) static OW18E: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &["BDM", "LILLIPUT", "OW18E"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static B33: SelectableDevice = SelectableDevice {
@@ -186,6 +188,7 @@ pub(crate) static B33: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: NAMES,
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static B35T_PLUS: SelectableDevice = SelectableDevice {
@@ -203,6 +206,7 @@ pub(crate) static B35T_PLUS: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: NAMES,
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static B41T_PLUS: SelectableDevice = SelectableDevice {
@@ -220,6 +224,7 @@ pub(crate) static B41T_PLUS: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: NAMES,
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static CM2100B: SelectableDevice = SelectableDevice {
@@ -237,6 +242,7 @@ pub(crate) static CM2100B: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &["BDM", "LILLIPUT", "CM2100"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static CMS101: SelectableDevice = SelectableDevice {
@@ -260,6 +266,7 @@ pub(crate) static CMS101: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &["BDM", "CMS101"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static CMS061: SelectableDevice = SelectableDevice {
@@ -283,6 +290,7 @@ pub(crate) static CMS061: SelectableDevice = SelectableDevice {
     // A UT217A detected after a restart, #45.
     detection_verified: &[crate::BLUETOOTH],
     bluetooth_names: &["BDM", "CMS061"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static OW65B: SelectableDevice = SelectableDevice {
@@ -300,6 +308,7 @@ pub(crate) static OW65B: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &["BDM", "OW65B"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static OW67B: SelectableDevice = SelectableDevice {
@@ -317,6 +326,7 @@ pub(crate) static OW67B: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &["BDM", "OW67B"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static OW69B: SelectableDevice = SelectableDevice {
@@ -334,6 +344,7 @@ pub(crate) static OW69B: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &["BDM", "OW69B"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static VC871: SelectableDevice = SelectableDevice {
@@ -351,6 +362,7 @@ pub(crate) static VC871: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: NAMES_VOLTCRAFT,
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static VC891: SelectableDevice = SelectableDevice {
@@ -368,6 +380,7 @@ pub(crate) static VC891: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: NAMES_VOLTCRAFT,
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static VC915: SelectableDevice = SelectableDevice {
@@ -385,6 +398,7 @@ pub(crate) static VC915: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: NAMES_VOLTCRAFT,
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static VC925PV: SelectableDevice = SelectableDevice {
@@ -402,4 +416,5 @@ pub(crate) static VC925PV: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: NAMES_VOLTCRAFT,
+    bluetooth_adverts: &[],
 };

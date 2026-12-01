@@ -1,0 +1,9 @@
+# Capacitance with a capacitor of 1 µF or more: µF.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (bit watcher log).
+raw_hex: "1C 20 3A 4E 5B 64 7E 85 9E A1 B0 C1 D0 E0 F0"
+mode: "Capacitance"
+value: "104.4"
+unit: "µF"
+range_label: ""
+flags:
+  auto_range: true

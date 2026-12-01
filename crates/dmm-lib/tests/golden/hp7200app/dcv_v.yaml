@@ -1,0 +1,10 @@
+# DC V on a battery: 3.333 V.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step dcv_negative).
+raw_hex: "1E 28 3F 49 5F 68 7F 88 9F A0 B0 C0 D2 E0 F0"
+mode: "DC V"
+value: "3.333"
+unit: "V"
+range_label: ""
+flags:
+  auto_range: true
+  dc: true

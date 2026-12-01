@@ -1,0 +1,9 @@
+# AC V, leads open.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step acv).
+raw_hex: "1D 2E 3B 4F 5B 6E 7B 8E 9B A0 B0 C0 D2 E0 F0"
+mode: "AC V"
+value: "0"
+unit: "V"
+range_label: ""
+flags:
+  auto_range: true

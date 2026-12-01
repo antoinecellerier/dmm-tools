@@ -1,0 +1,9 @@
+# 60A≂ position, DC, nothing in the jaws: the zero offset, AUTO off.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step dca_60a).
+raw_hex: "1A 2F 3B 4E 5B 6F 7F 88 9F A0 B0 C0 D1 E0 F0"
+mode: "DC A"
+value: "-0.83"
+unit: "A"
+range_label: ""
+flags:
+  dc: true

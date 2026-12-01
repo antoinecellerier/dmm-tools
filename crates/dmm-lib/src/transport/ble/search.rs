@@ -4,7 +4,7 @@
 use super::issc::ADAPTER_NAME_PREFIX;
 use super::{SCAN_POLL, SCAN_WINDOW, stack_error};
 use crate::error::Result;
-use crate::transport::{BluetoothPeers, is_address_alias, name_matches};
+use crate::transport::{Advert, BluetoothPeers, advert_matches, is_address_alias, name_matches};
 use btleplug::api::{Central, Peripheral as _, RetrievePeripheralsOptions, ScanFilter};
 use btleplug::platform::{Adapter, Peripheral};
 use log::{debug, info};
@@ -26,6 +26,10 @@ pub(super) struct Candidate {
     /// search saw it, before any connect: `None` when the platform had
     /// nothing on it.
     pub(super) advertising: Option<String>,
+    /// The registry advertisement the peer carries ([`advert_taken`]): for
+    /// a peer the search took by it, or one an address names that the
+    /// platform lists with it; `None` for an address it does not list.
+    pub(super) advert: Option<&'static Advert>,
     /// How sure we are that it can answer, which orders the candidates.
     pub(super) standing: Standing,
     /// For the one an open takes, how many matched as well as it did: 1
@@ -70,7 +74,7 @@ pub(super) enum Standing {
 pub(super) enum Target<'a> {
     /// The one at this address or platform id, whatever its name.
     At(&'a str),
-    /// Any whose name the caller takes.
+    /// Any whose name or advertisement the caller takes.
     Named(&'a BluetoothPeers),
 }
 
@@ -263,6 +267,7 @@ pub(super) async fn by_address(adapter: &Adapter, selector: Option<&str>) -> Opt
         name: None,
         taken_by: None,
         advertising: None,
+        advert: None,
         standing: Standing::Known,
         tied: 1,
         peripheral,
@@ -296,8 +301,8 @@ fn standing(connected: bool, heard: bool, scanning: bool) -> Standing {
 }
 
 /// The peripherals the caller may use: the one an address names, or every
-/// peer the caller takes by name, each with its standing. Beside them, the
-/// named devices a listing by name heard and did not take
+/// peer the caller takes by name or advertisement, each with its standing.
+/// Beside them, the named devices a listing by name heard and did not take
 /// ([`unrecognised`]), when the caller asked for them (`others`). `scanning`
 /// says the peripherals are what our own scan is hearing, not the devices
 /// the host already knew.
@@ -329,20 +334,38 @@ async fn usable(
         let advertised_name = properties
             .as_ref()
             .and_then(|p| p.advertisement_name.clone());
-        let (wanted, taken_by) = match target {
+        // What the platform kept of the advertisement. BlueZ keeps a known
+        // peer's services and manufacturer data, so a known meter can still
+        // be taken by them; a peripheral CoreBluetooth retrieves with no scan
+        // carries no advertisement, so there only a heard one is.
+        let advert = |adverts: &[&'static Advert]| {
+            properties.as_ref().and_then(|p| {
+                advert_taken(
+                    adverts,
+                    p.services.iter().map(|u| u.as_u128()),
+                    &p.manufacturer_data,
+                )
+            })
+        };
+        let (wanted, taken_by, advert) = match target {
+            // Looked up against every entry, so detection narrows to the
+            // meter's family as it does for a name.
             Target::At(selector) => (
                 matches_selector(selector, &id, &address),
                 advertised_name.as_deref().or(name.as_deref()),
+                advert(&crate::protocol::registry::adverts()),
             ),
             Target::Named(peers) => {
                 let taken_by = takes(peers, name.as_deref(), advertised_name.as_deref());
-                (taken_by.is_some(), taken_by)
+                let advert = advert(&peers.adverts);
+                (taken_by.is_some() || advert.is_some(), taken_by, advert)
             }
         };
         let taken_by = taken_by.map(str::to_string);
         let advertising = properties.as_ref().map(advertisement);
         // Every device the stack reports, kept or not: when a peer in range
-        // is not found, this line says what the platform made of it.
+        // is not found, this line says what the platform made of it, and
+        // what it advertises tells an unnamed meter apart.
         debug!(
             "Bluetooth: saw {address:?} id {id:?} local name {:?} advertised {:?} \
              RSSI {:?}, advertising {}: {}",
@@ -380,6 +403,7 @@ async fn usable(
             name: name.as_deref().map(printable),
             taken_by,
             advertising,
+            advert,
             tied: 1,
         });
     }
@@ -581,6 +605,21 @@ fn takes<'n>(
     })
 }
 
+/// The first of `adverts` a peer advertising `services` (as 128-bit UUIDs)
+/// and `manufacturer` data carries ([`advert_matches`]), if any: a peer taken
+/// this way is taken whatever its name, which for the meters that need it
+/// is not theirs to tell.
+fn advert_taken(
+    adverts: &[&'static Advert],
+    services: impl IntoIterator<Item = u128> + Clone,
+    manufacturer: &std::collections::HashMap<u16, Vec<u8>>,
+) -> Option<&'static Advert> {
+    adverts
+        .iter()
+        .copied()
+        .find(|a| advert_matches(a, services.clone(), manufacturer))
+}
+
 /// A peripheral name made safe for a terminal.
 ///
 /// Any device in radio range picks its own name, and the CLI prints it: a
@@ -762,12 +801,14 @@ mod tests {
         BluetoothPeers {
             adapters: true,
             meters: Vec::new(),
+            adverts: Vec::new(),
         }
     }
     fn meters(meters: &[&'static str]) -> BluetoothPeers {
         BluetoothPeers {
             adapters: false,
             meters: meters.to_vec(),
+            adverts: Vec::new(),
         }
     }
 
@@ -828,11 +869,39 @@ mod tests {
         let any = BluetoothPeers {
             adapters: true,
             meters: vec!["UT60BT", "UT202BT"],
+            adverts: Vec::new(),
         };
         for name in ["UT-D07B", "UT60BTk", "\tUT202BT \n"] {
             assert!(takes(&any, Some(name), None).is_some(), "{name:?}");
         }
         assert!(takes(&any, Some("UT61E+"), None).is_none());
+    }
+
+    /// A peer carrying a listed advertisement is taken by it, whatever its
+    /// name; with no advertisement listed, the same peer is not.
+    #[test]
+    fn a_peer_is_taken_by_its_advert_whatever_its_name() {
+        use btleplug::api::bleuuid::uuid_from_u16;
+        let ailink = &crate::protocol::ailink::devices::ADVERT;
+        let services = [
+            uuid_from_u16(0xFEE0).as_u128(),
+            uuid_from_u16(0xFFE0).as_u128(),
+        ];
+        let mut value = vec![0x00, 0x15, 0x00, 0x03, 0x00, 0x01];
+        value.extend([0; 6]);
+        let data = [(0x496E, value)].into_iter().collect();
+
+        let peers = BluetoothPeers {
+            adapters: false,
+            meters: Vec::new(),
+            adverts: vec![ailink],
+        };
+        assert!(takes(&peers, Some("AiLink_XXXX"), Some("AiLink_XXXX")).is_none());
+        assert_eq!(advert_taken(&peers.adverts, services, &data), Some(ailink));
+
+        let names_only = meters(&["UT60BT"]);
+        assert_eq!(advert_taken(&names_only.adverts, services, &data), None);
+        assert_eq!(advert_taken(&peers.adverts, [], &data), None, "no FFE0");
     }
 
     /// A connection counts wherever it is seen; a signal strength only when

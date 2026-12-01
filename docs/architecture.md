@@ -131,10 +131,11 @@ or last for `auto`. The same rule vets an `--adapter` link before its bridge is 
 link the entry cannot be on fails with `Error::WrongCable`.
 
 USB comes first. If nothing answers there, the radio gets a turn, provided the entry lists
-Bluetooth and scanning is allowed. The caller names the peers it takes by advertised name: an entry
-behind an adapter takes adapters; a meter with a built-in radio takes the peers its
-`bluetooth_names` match; `auto` and `list` take all of them. So an open for one meter never lands on
-another. An entry with `bluetooth_names` is looked for over Bluetooth alone, and says why it was
+Bluetooth and scanning is allowed. The caller names the peers it takes (`BluetoothPeers`): an entry
+behind an adapter takes adapters by name; a meter with a built-in radio takes the peers its
+`bluetooth_names` match, or whose advertisement carries one of its `bluetooth_adverts` (a service
+and the start of the manufacturer data), for a meter whose name does not tell it apart; `auto` and `list` take all of them. So an open for one meter never lands on
+another. An entry with `bluetooth_names` or `bluetooth_adverts` is looked for over Bluetooth alone, and says why it was
 not found with `Error::BluetoothOnly`. `list_devices()` stays instant because it backs a GUI control;
 `list_bluetooth_devices()` scans, and returns beside the peers it takes the other named devices it
 heard: a meter under a name no entry lists is among them, and opens by address. An open by name
@@ -146,12 +147,13 @@ the USB search in place.
 For `auto`, the opener takes the first bridge that answers and `detect.rs` identifies the meter on
 it. Each family exports a `Fingerprint`, and `detect.rs` is the engine that runs them. Which ones
 run comes from the registry entries that list that link. On a Bluetooth peer whose advertised name
-(`Transport::advertised_name()`) belongs to registry entries, only those entries' fingerprints run.
-A peer's GATT profile may also read one characteristic at bring-up, whose value
-(`Transport::info_characteristic()`) is the protocol's to read; a link that read one runs only the
-fingerprints of the family whose profile reads it. Either way the transport reports
-what the link carries and knows no model. The cascade and its failure modes are in
-[detection-design.md](detection-design.md).
+(`Transport::advertised_name()`) or advertisement (`Transport::advert()`) belongs to registry
+entries, only those entries' fingerprints run.
+A peer's GATT profile may also run a bring-up step: a login or a read before the subscribe, or a
+handshake on the notifications after it. A read's value (`Transport::info_characteristic()`) is the
+protocol's to read; a link that read one runs only the fingerprints of the family whose profile
+reads it. Either way the transport reports what the link carries and knows no model. The cascade and
+its failure modes are in [detection-design.md](detection-design.md).
 
 Code: `transport/open.rs`, the open and list functions in `lib.rs`, `protocol/registry.rs`,
 `transport/ble/`, `detect.rs`.
@@ -376,7 +378,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `transport/ble/mod.rs` | Bluetooth LE transport: connect, pick a profile, run its bring-up, subscribe |
 | `transport/ble/search.rs` | Finding a peer by name or address |
 | `transport/ble/profile.rs` | GATT profiles and picking one from a peer's services |
-| `transport/ble/{issc,fff0,eevblog121gw,brymen,owon}.rs` | One GATT profile each |
+| `transport/ble/{issc,fff0,eevblog121gw,brymen,owon,ailink}.rs` | One GATT profile each |
 | `transport/ble/winrt.rs` | The one WinRT connection-parameter call btleplug cannot keep |
 | `transport/ble_disabled.rs` | Stand-in when the `bluetooth` feature is off |
 | `transport/hid_android.rs` | Stand-in for hidapi on Android: the cables the application's `UsbManager` opens, over `nusb` |

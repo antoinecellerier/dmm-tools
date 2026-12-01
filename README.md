@@ -6,9 +6,9 @@
 
 **English** · [Español](README.es.md) · [Français](README.fr.md) · [Português (Brasil)](README.pt-BR.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
-Open-source desktop app and command-line tool to read, log, graph and remote-control digital multimeters (DMMs) and clamp meters from UNI-T, ZOTEK (ZOYI, ANENG, BSIDE), OWON, Brymen (Minipa), EEVblog and Voltcraft, over USB and Bluetooth, on Linux, Windows, macOS, Raspberry Pi and Android (experimental).
+Open-source desktop app and command-line tool to read, log, graph and remote-control digital multimeters (DMMs) and clamp meters from UNI-T, ZOTEK (ZOYI, ANENG, BSIDE), OWON, Brymen (Minipa), EEVblog, Holdpeak and Voltcraft, over USB and Bluetooth, on Linux, Windows, macOS, Raspberry Pi and Android (experimental).
 
-Works with the UNI-T UT61E+, UT181A, UT161, UT71, UT60BT and UT804, ANENG AN9002 (ZOTEK ZT-300AB), Brymen BM869s, EEVblog 121GW, OWON OW18E and B41T+, Voltcraft VC-890 and [more](#supported-devices).
+Works with the UNI-T UT61E+, UT181A, UT161, UT71, UT60BT and UT804, ANENG AN9002 (ZOTEK ZT-300AB), Brymen BM869s, EEVblog 121GW, Holdpeak HP-7200-APP, OWON OW18E and B41T+, Voltcraft VC-890 and [more](#supported-devices).
 
 **Contents:** [Features](#features) · [Supported devices](#supported-devices) · [Quick start](#quick-start) · [Documentation](#documentation) · [Feedback](#feedback) · [License](#license)
 
@@ -81,6 +81,8 @@ $ dmm-cli read --interval-ms 2500 --count 5
 | UNI-T UT202BT | — | 🧪 Experimental (built in) | [#27](https://github.com/antoinecellerier/dmm-tools/issues/27) |
 | UNI-T UT8802, UT8802N | 🧪 Experimental | — | [#12](https://github.com/antoinecellerier/dmm-tools/issues/12) |
 | UNI-T UT8803, UT8803E | 🧪 Experimental | — | [#3](https://github.com/antoinecellerier/dmm-tools/issues/3) |
+| Holdpeak HP-770HC-APP | — | ✅ Verified (built in) | — |
+| Holdpeak HP-7200-APP | — | ✅ Verified (built in) | — |
 | OWON CMS061 (UNI-T UT217A) | — | ✅ Verified (built in) | [#45](https://github.com/antoinecellerier/dmm-tools/issues/45) |
 | OWON B33 | — | 🧪 Experimental (built in) | [#41](https://github.com/antoinecellerier/dmm-tools/issues/41) |
 | OWON B35T+ | — | 🧪 Experimental (built in) | [#42](https://github.com/antoinecellerier/dmm-tools/issues/42) |

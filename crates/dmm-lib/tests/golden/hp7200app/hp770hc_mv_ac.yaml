@@ -1,0 +1,9 @@
+# AC mV on the HP-770HC-APP-C's mV≂ position, leads open.
+# Captured 2026-11-17 from our HP-770HC-APP-C over Bluetooth (capture report, step mv_ac).
+raw_hex: "1D 20 3A 48 5F 6C 77 8B 9D A0 B1 C0 D2 E0 F0"
+mode: "AC V"
+value: "135.2"
+unit: "mV"
+range_label: ""
+flags:
+  auto_range: true

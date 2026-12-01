@@ -1,0 +1,10 @@
+# DC µA on the HP-770HC-APP-C, nothing connected.
+# Captured 2026-11-17 from our HP-770HC-APP-C over Bluetooth (capture report, step ua_dc).
+raw_hex: "1E 2E 3B 4E 5B 6E 7B 8F 9B A1 B0 C0 D1 E0 F0"
+mode: "DC A"
+value: "0"
+unit: "µA"
+range_label: ""
+flags:
+  auto_range: true
+  dc: true

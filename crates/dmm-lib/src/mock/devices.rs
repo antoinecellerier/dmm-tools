@@ -27,4 +27,5 @@ pub static MOCK: SelectableDevice = SelectableDevice {
     links: &[],
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };

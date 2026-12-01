@@ -1,0 +1,8 @@
+# 60A≂ position, AC, nothing in the jaws.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step aca_60a).
+raw_hex: "19 2E 3B 4E 5B 6F 7B 8E 9B A0 B0 C0 D1 E0 F0"
+mode: "AC A"
+value: "0"
+unit: "A"
+range_label: ""
+flags: {}

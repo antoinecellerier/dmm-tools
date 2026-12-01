@@ -1,0 +1,9 @@
+# Ω across the body: MΩ.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step ohm_body).
+raw_hex: "1C 24 3E 4F 5B 64 7E 8A 9D A0 B4 C2 D0 E0 F0"
+mode: "Ω"
+value: "4.042"
+unit: "MΩ"
+range_label: ""
+flags:
+  auto_range: true

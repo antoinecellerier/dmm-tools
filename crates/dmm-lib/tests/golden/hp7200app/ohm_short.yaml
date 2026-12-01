@@ -1,0 +1,9 @@
+# Ω, probe tips together.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step ohm_short).
+raw_hex: "1C 2E 3B 4E 5B 6E 7B 81 9A A0 B0 C2 D0 E0 F0"
+mode: "Ω"
+value: "0.1"
+unit: "Ω"
+range_label: ""
+flags:
+  auto_range: true

@@ -1,0 +1,10 @@
+# DC mV relative: △, AUTO off, a negative reading.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step rel).
+raw_hex: "1A 2F 3B 4E 5B 6E 7B 89 9F A0 B1 C4 D2 E0 F0"
+mode: "DC V"
+value: "-0.3"
+unit: "mV"
+range_label: ""
+flags:
+  rel: true
+  dc: true

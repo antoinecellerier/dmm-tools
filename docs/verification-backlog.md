@@ -22,6 +22,7 @@ in its `verification.md`; what hardware has confirmed is tagged in its spec.
 | Brymen BM78xBT | [bm78xbt](research/bm78xbt/verification.md) | [#33](https://github.com/antoinecellerier/dmm-tools/issues/33) |
 | Brymen BU-86X: BM86x, BM82x, BM52x | [bm86x](research/bm86x/verification.md) | [#34](https://github.com/antoinecellerier/dmm-tools/issues/34)–[#36](https://github.com/antoinecellerier/dmm-tools/issues/36) |
 | OWON | [owon](research/owon/verification.md) | [#39](https://github.com/antoinecellerier/dmm-tools/issues/39)–[#49](https://github.com/antoinecellerier/dmm-tools/issues/49) |
+| AiLink: Holdpeak HP-7200-APP, HP-770HC-APP | [ailink](research/ailink/verification.md) | — |
 | UT632 (not implemented) | [ut632](research/ut632/verification.md) | — |
 | UT8805, UT8806 (not implemented) | [ut8805](research/ut8805/verification.md) | — |
 
@@ -60,6 +61,7 @@ with, and how well that probe is backed:
 | Brymen BM525s, BM521s | `00 52 66`, after `00 86 66` and `00 82 66`, on the BU-86X alone | a reply whose model bytes 20-23 are four `52`, whichever request drew it: Brymen's programs expect one to answer `82 66` | A BM525s answers `00 52 66` with four `52` ([#36](https://github.com/antoinecellerier/dmm-tools/issues/36)); detection itself unrun (bm86x spec §3.1, §4.2) |
 | OWON OW18B/OW16B, OW18E, B33, B35T+, B41T+, CM2100B | nothing — the meter streams over its built-in Bluetooth; the model code is read from FFF2 at connect | with a model code, one 6-byte frame whose function-word bits 10-15 are `111100`; without, two such frames 6 bytes apart with status bits 6 and 8-15 clear (bit 7 is the B41T+'s RMR), and the marker every 6 bytes after them to the buffer's end, in whole steps | Deduced from OWON's app and PC software, unverified; community captures show frames from five of the models and a B41T+'s code (OWON spec §14.5) |
 | OWON CMS101, CMS061, OW65B, OW67B, OW69B; Voltcraft VC871, VC891, VC915, VC925 PV | nothing — the meter streams over its built-in Bluetooth; the model code is read from FFF2 at connect | with the model code, any 15 bytes; without it, nothing: no entry can be told from the frames | Verified by @jkay-png on a UNI-T UT217A (the CMS061) over Bluetooth ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)); the other models deduced from OWON's and Voltcraft's apps, community VC871 captures fitting the 15-byte frame and failing the 6-byte rule (OWON spec §14.5) |
+| Holdpeak HP-7200-APP, HP-770HC-APP | nothing — the meter streams over its built-in Bluetooth once the transport's handshake is done; found by AiLink's advertisement (ailink spec §2.1) | one 15-byte frame whose high nibbles run 1 to F | Seen on our HP-7200-APP and HP-770HC-APP-C (ailink spec §4.1) |
 
 ### Probes on the wrong meter
 
@@ -81,6 +83,10 @@ with, and how well that probe is backed:
   and no model code read (renamed, or `auto --adapter`): 6- and 8-byte
   writes to FFF3, which takes 2-byte key presses (OWON spec §7.1). Needs one
   watched.
+- The same probes on an HP-7200-APP or HP-770HC-APP whose link carried
+  no AiLink advertisement (one whose advertisement differs from §2.1's):
+  6- and 8-byte writes to FFE3, which takes AiLink's `A6` module frames
+  (ailink spec §5.1). Needs one watched.
 - The family's `init` run again on the open after detection: a UT181A gets
   SET_MONITOR twice, a UT171 its connect frame twice — both already sent, but
   no meter has been watched. Needs either under `auto`. (#4, #5)
@@ -126,8 +132,8 @@ each step settles is in the family's file.
 - A cached built-in meter against a known UT-D07B: the fallback tries the platform's
   first, so an asleep 121GW, BM78xBT or ZOTEK meter costs a ~10 s connect — decides
   [known adapters first](future-improvements.md#known-adapters-first-in-the-bluetooth-fallback). Needs a report that shows it.
-- A chance 121GW, BM78xBT or OWON claim on a UT-D07B link: the three rules
-  decline AB CD frames, each other's and ZOTEK packets and the adapter
+- A chance 121GW, BM78xBT, OWON or AiLink claim on a UT-D07B link: the four
+  rules decline AB CD frames, each other's and ZOTEK packets and the adapter
   heartbeat in tests ([detection design](detection-design.md)). Watch UT-D07B
   reports. (#25)
 

@@ -1,0 +1,11 @@
+# DC mV on a 2.5 V supply in place of the batteries: the battery sign (icon 3).
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (bit watcher log).
+raw_hex: "1E 2E 3B 4E 5B 64 7E 8F 97 A0 B1 C0 DA E0 F0"
+mode: "DC V"
+value: "4.6"
+unit: "mV"
+range_label: ""
+flags:
+  auto_range: true
+  low_battery: true
+  dc: true

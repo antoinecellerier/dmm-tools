@@ -1,0 +1,11 @@
+# DC mV held: DH.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step hold).
+raw_hex: "1E 2E 3B 4E 5B 6E 7B 8B 9D A0 B1 C8 D2 E0 F0"
+mode: "DC V"
+value: "0.2"
+unit: "mV"
+range_label: ""
+flags:
+  hold: true
+  auto_range: true
+  dc: true

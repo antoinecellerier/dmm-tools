@@ -30,4 +30,5 @@ pub(crate) static EEVBLOG_121GW: SelectableDevice = SelectableDevice {
     links: &[crate::BLUETOOTH],
     detection_verified: &[],
     bluetooth_names: &["121GW"],
+    bluetooth_adverts: &[],
 };

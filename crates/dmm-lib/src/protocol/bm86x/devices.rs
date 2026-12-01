@@ -46,6 +46,7 @@ pub(crate) static BM86X: SelectableDevice = SelectableDevice {
     links: &[bu86x::NAME],
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static BM82X: SelectableDevice = SelectableDevice {
@@ -81,6 +82,7 @@ pub(crate) static BM82X: SelectableDevice = SelectableDevice {
     links: &[bu86x::NAME],
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static BM52X: SelectableDevice = SelectableDevice {
@@ -105,6 +107,7 @@ pub(crate) static BM52X: SelectableDevice = SelectableDevice {
     links: &[bu86x::NAME],
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 /// The entry that opens `series`, which an error names to the user.

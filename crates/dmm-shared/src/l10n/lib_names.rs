@@ -75,6 +75,7 @@ impl Localizer {
             | Brand::Brymen
             | Brand::Bside
             | Brand::Eevblog
+            | Brand::Holdpeak
             | Brand::Minipa
             | Brand::Owon
             | Brand::UniT

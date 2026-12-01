@@ -35,9 +35,9 @@ mode-a-dc = A DC
 mode-a-dc-ac-plus-dc = A DC AC+DC
 # Used by: UT181A
 mode-a-dc-peak = A DC Peak
-# Used by: 43 meters
+# Used by: 44 meters
 mode-ac-a = AC A
-# Used by: 45 meters
+# Used by: 46 meters
 mode-ac-v = AC V
 # Used by: Mock UT61E+
 mode-ac-v-hz = AC V Hz
@@ -83,7 +83,7 @@ mode-angle = Angle
 mode-auto = Auto
 # Used by: BM525s/BM521s, BM788BT/BM787BT, BM829s/BM827s/BM822s/BM821s
 mode-auto-v = Auto V
-# Used by: 47 meters
+# Used by: 48 meters
 mode-capacitance = Capacitance
 # Used by: UT8803
 mode-capacitance-d = Capacitance D
@@ -99,13 +99,13 @@ mode-clamp-dc-a = Clamp DC A
 mode-clamp-lpf-a = Clamp LPF A
 # Used by: 9 meters
 mode-compass = Compass
-# Used by: 46 meters
+# Used by: 47 meters
 mode-continuity = Continuity
 # Used by: UT181A
 mode-continuity-open = Continuity (open)
-# Used by: 43 meters
+# Used by: 44 meters
 mode-dc-a = DC A
-# Used by: 45 meters
+# Used by: 46 meters
 mode-dc-v = DC V
 # Used by: 121GW
 mode-dc-va = DC VA
@@ -131,11 +131,11 @@ mode-dc-power-wh = DC power Wh
 mode-dc-ua = DC µA
 # Used by: 121GW
 mode-dc-uva = DC µVA
-# Used by: 46 meters
+# Used by: 47 meters
 mode-diode = Diode
 # Used by: UT181A
 mode-diode-alarm = Diode Alarm
-# Used by: 44 meters
+# Used by: 45 meters
 mode-duty-pct = Duty %
 # Used by: BM829s/BM827s/BM822s/BM821s
 mode-ef = EF
@@ -179,7 +179,7 @@ mode-motor = Motor
 mode-motor-1-2-3 = Motor 1-2-3
 # Used by: 9 meters
 mode-motor-3-2-1 = Motor 3-2-1
-# Used by: 20 meters
+# Used by: 21 meters
 mode-ncv = NCV
 # Used by: UT71A, UT71B, UT71C/D/E, UT804, VC920/VC940/VC960
 mode-power = Power
@@ -267,7 +267,7 @@ mode-vfd-ac-v = VFD AC V
 mode-vfd-hz = VFD Hz
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s, BM869s/BM867s
 mode-dbm-reference = dBm reference
-# Used by: 26 meters
+# Used by: 27 meters
 mode-hfe = hFE
 # Used by: UT171A/B/C, UT181A
 mode-ma-ac = mA AC
@@ -654,6 +654,10 @@ activation-b35t-plus =
     2. Turn the meter on
     3. Hold the △/ᛒ key until the ᛒ icon shows
     Note: Bluetooth switches off after 10 minutes idle, after two beeps; hold △/ᛒ again to switch it back on.
+# Used by: HP-7200-APP/HP-770HC-APP
+activation-hp7200app =
+    1. Disconnect the meter from any phone app
+    2. Turn the meter on; on an HP-770HC-APP, then hold REL▲ for over 2 seconds until the Bluetooth symbol shows
 # Used by: ZT-5B
 activation-zt5b =
     1. Hold the red button for 2 seconds to turn the meter on

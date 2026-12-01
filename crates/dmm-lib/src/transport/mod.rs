@@ -118,6 +118,16 @@ pub trait Transport: Send {
         None
     }
 
+    /// For a Bluetooth link, the registry advertisement the search took the
+    /// peer by ([`advert_matches`]). `None` for every other link, and for a
+    /// peer whose advertisement matched none.
+    ///
+    /// A fact about the link, as [`Transport::advertised_name`] is: which
+    /// meters send it is the registry's to say (`crate::built_in_meters`).
+    fn advert(&self) -> Option<&'static Advert> {
+        None
+    }
+
     /// For a Bluetooth link whose profile reads a characteristic at
     /// bring-up, the value it read. `None` for every other link, and for a
     /// read that failed.
@@ -204,9 +214,10 @@ impl std::fmt::Display for LateReadings {
 }
 
 /// The Bluetooth peers an open or a listing takes, by the name they
-/// advertise. The caller picks them from the registry (`bluetooth_peers()` in
-/// `transport/open.rs`), so an open for one meter never lands on another —
-/// unless `--adapter` names an address, which opens whatever answers there.
+/// advertise or by what their advertisement carries. The caller picks them
+/// from the registry (`bluetooth_peers()` in `transport/open.rs`), so an open
+/// for one meter never lands on another — unless `--adapter` names an
+/// address, which opens whatever answers there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct BluetoothPeers {
     /// UNI-T's Bluetooth adapters, which carry a family's meter; the
@@ -215,6 +226,51 @@ pub(crate) struct BluetoothPeers {
     /// Name prefixes of meters with the radio built in, as the registry
     /// lists them.
     pub(crate) meters: Vec<&'static str>,
+    /// Advertisements of meters with the radio built in whose name tells
+    /// them from nothing, as the registry lists them ([`advert_matches`]).
+    pub(crate) adverts: Vec<&'static Advert>,
+}
+
+/// What a meter with the radio built in carries in its advertisement, for
+/// one whose name cannot pick it out: a 16-bit service it lists, and the
+/// start of its manufacturer data.
+///
+/// Public only because [`Transport::advert`] returns it; its fields are the
+/// registry's.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Advert {
+    /// A 16-bit service UUID the peer advertises.
+    pub(crate) service: u16,
+    /// The bytes the manufacturer data's value starts with, after the
+    /// two-byte company ID the host splits off as the key.
+    pub(crate) data_prefix: &'static [u8],
+    /// The fewest bytes that value may hold, company ID not counted.
+    pub(crate) min_len: usize,
+}
+
+/// The Bluetooth base UUID, into whose bits 96–111 a 16-bit UUID goes.
+#[cfg_attr(not(feature = "bluetooth"), allow(dead_code))]
+const BLUETOOTH_BASE_UUID: u128 = 0x0000_0000_0000_1000_8000_0080_5F9B_34FB;
+
+/// Whether a peer advertising `services` (as 128-bit UUIDs) and
+/// `manufacturer` data (keyed by company ID, as btleplug hands it over)
+/// carries `advert`: the service is among them, and some company's value
+/// starts with the prefix and is long enough.
+///
+/// Any company ID: the key is not the meter's to choose and none is checked.
+/// Plain integers rather than btleplug's UUID type, so this builds without
+/// the `bluetooth` feature beside [`name_matches`]; only the search calls it.
+#[cfg_attr(not(feature = "bluetooth"), allow(dead_code))]
+pub(crate) fn advert_matches(
+    advert: &Advert,
+    services: impl IntoIterator<Item = u128>,
+    manufacturer: &std::collections::HashMap<u16, Vec<u8>>,
+) -> bool {
+    let service = BLUETOOTH_BASE_UUID | (u128::from(advert.service) << 96);
+    services.into_iter().any(|s| s == service)
+        && manufacturer
+            .values()
+            .any(|data| data.len() >= advert.min_len && data.starts_with(advert.data_prefix))
 }
 
 /// Whether a peer that goes by `name` carries `prefix`: the name starts with
@@ -260,8 +316,8 @@ impl Link {
     /// hover where the bar had to shorten or drop it.
     ///
     /// `built_in_radio` is a meter with Bluetooth built in on the far end
-    /// (a registry entry that advertises `bluetooth_names`, or a peer
-    /// advertising the name of one): there is no adapter to name.
+    /// (a registry entry on Bluetooth alone, or a peer advertising the name
+    /// or the advertisement of one): there is no adapter to name.
     ///
     /// Here rather than with the apps' other wording because [`Error`]'s
     /// messages use it.
@@ -339,6 +395,10 @@ impl Transport for Box<dyn Transport> {
 
     fn advertised_name(&self) -> Option<&str> {
         (**self).advertised_name()
+    }
+
+    fn advert(&self) -> Option<&'static Advert> {
+        (**self).advert()
     }
 
     fn info_characteristic(&self) -> Option<&[u8]> {
@@ -548,6 +608,78 @@ mod tests {
         let t: Box<dyn Transport> = Box::new(Radio);
         assert_eq!(t.info_characteristic(), Some(&[0x12, 0x63][..]));
         assert_eq!(NullTransport.info_characteristic(), None);
+    }
+
+    /// Detection reads the advertisement through a boxed transport: a box
+    /// that fell back on the default would run every family's probes.
+    #[test]
+    fn a_boxed_transport_forwards_the_advert() {
+        struct Radio;
+        impl Transport for Radio {
+            fn write(&self, _data: &[u8]) -> Result<()> {
+                Ok(())
+            }
+            fn read_timeout(&self, _buf: &mut [u8], _timeout_ms: i32) -> Result<usize> {
+                Ok(0)
+            }
+            fn link(&self) -> Option<Link> {
+                Some(Link::Bluetooth)
+            }
+            fn advert(&self) -> Option<&'static Advert> {
+                Some(&crate::protocol::ailink::devices::ADVERT)
+            }
+        }
+        let t: Box<dyn Transport> = Box::new(Radio);
+        assert_eq!(t.advert(), Some(&crate::protocol::ailink::devices::ADVERT));
+        assert_eq!(NullTransport.advert(), None);
+    }
+
+    /// The FFE0 service as btleplug lists it, and one it lists beside it.
+    const FFE0: u128 = 0x0000_FFE0_0000_1000_8000_0080_5F9B_34FB;
+    const FEE0: u128 = 0x0000_FEE0_0000_1000_8000_0080_5F9B_34FB;
+
+    /// An HP-7200-APP's manufacturer data as btleplug keys it: device type,
+    /// VID, PID, then six bytes of the meter's address (zeros here).
+    fn ailink_data(company: u16) -> std::collections::HashMap<u16, Vec<u8>> {
+        let mut value = vec![0x00, 0x15, 0x00, 0x03, 0x00, 0x01];
+        value.extend([0; 6]);
+        [(company, value)].into_iter().collect()
+    }
+
+    /// The service and the data's start both have to be there, under any
+    /// company ID, with the length the vendor app asks for.
+    #[test]
+    fn an_advert_needs_its_service_and_its_data() {
+        let advert = &crate::protocol::ailink::devices::ADVERT;
+        assert!(advert_matches(advert, [FEE0, FFE0], &ailink_data(0x496E)));
+        assert!(
+            advert_matches(advert, [FFE0], &ailink_data(0x0059)),
+            "any company"
+        );
+
+        assert!(
+            !advert_matches(advert, [FEE0], &ailink_data(0x496E)),
+            "no FFE0"
+        );
+        assert!(
+            !advert_matches(advert, [], &ailink_data(0x496E)),
+            "no services"
+        );
+
+        let mut other_type = ailink_data(0x496E);
+        other_type.get_mut(&0x496E).unwrap()[1] = 0x16;
+        assert!(!advert_matches(advert, [FFE0], &other_type), "another type");
+
+        let mut short = ailink_data(0x496E);
+        short.get_mut(&0x496E).unwrap().truncate(11);
+        assert!(!advert_matches(advert, [FFE0], &short), "too short");
+
+        assert!(
+            !advert_matches(advert, [FFE0], &Default::default()),
+            "no data"
+        );
+        let empty = [(0x496E, Vec::new())].into_iter().collect();
+        assert!(!advert_matches(advert, [FFE0], &empty), "empty data");
     }
 
     #[test]

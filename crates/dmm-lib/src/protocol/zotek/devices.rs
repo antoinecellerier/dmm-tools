@@ -73,6 +73,7 @@ pub(crate) static ZT300AB: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &["Bluetooth DMM"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static ZT5566SE: SelectableDevice = SelectableDevice {
@@ -99,6 +100,7 @@ pub(crate) static ZT5566SE: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &["Bluetooth DMM"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static ZT5BQ: SelectableDevice = SelectableDevice {
@@ -129,6 +131,7 @@ pub(crate) static ZT5BQ: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &["Bluetooth DMM"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static ZT5B: SelectableDevice = SelectableDevice {
@@ -160,4 +163,5 @@ pub(crate) static ZT5B: SelectableDevice = SelectableDevice {
     // Issue #31.
     detection_verified: &[crate::BLUETOOTH],
     bluetooth_names: &["Bluetooth DMM"],
+    bluetooth_adverts: &[],
 };

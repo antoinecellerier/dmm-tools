@@ -1,0 +1,9 @@
+# AC V position, Hz/Duty to Hz, on an AC source.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step acv_hz).
+raw_hex: "1C 24 3E 4C 5F 61 7A 8A 9D A0 B0 C0 D4 E0 F0"
+mode: "Hz"
+value: "49.12"
+unit: "Hz"
+range_label: ""
+flags:
+  auto_range: true

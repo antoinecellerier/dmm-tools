@@ -1,0 +1,11 @@
+# DC V, MAX-MIN on the HP-770HC-APP-C: MAX, MIN and icon 1 (its dash), no high-voltage warning.
+# Captured 2026-11-17 from our HP-770HC-APP-C over Bluetooth (capture report, step maxmin).
+raw_hex: "1A 2E 3B 4F 5B 6A 7D 88 9A A0 B0 C0 D2 E0 FE"
+mode: "DC V"
+value: "0.027"
+unit: "V"
+range_label: ""
+flags:
+  min: true
+  max: true
+  dc: true

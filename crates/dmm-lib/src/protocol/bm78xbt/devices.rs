@@ -42,4 +42,5 @@ pub(crate) static BM78XBT: SelectableDevice = SelectableDevice {
     links: &[crate::BLUETOOTH],
     detection_verified: &[],
     bluetooth_names: &["BM78xBT"],
+    bluetooth_adverts: &[],
 };

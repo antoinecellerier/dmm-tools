@@ -1,0 +1,9 @@
+# Ω, leads open: OL in MΩ.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step ohm_ol).
+raw_hex: "1C 20 30 4E 5B 67 71 80 90 A0 B4 C2 D0 E0 F0"
+mode: "Ω"
+value: "OL"
+unit: "MΩ"
+range_label: ""
+flags:
+  auto_range: true

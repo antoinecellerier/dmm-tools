@@ -1,0 +1,9 @@
+# AC mA on the HP-770HC-APP-C, nothing connected.
+# Captured 2026-11-17 from our HP-770HC-APP-C over Bluetooth (capture report, step ma_ac).
+raw_hex: "1D 2E 3B 4E 5B 6F 7B 8E 9B A0 B1 C0 D1 E0 F0"
+mode: "AC A"
+value: "0"
+unit: "mA"
+range_label: ""
+flags:
+  auto_range: true
