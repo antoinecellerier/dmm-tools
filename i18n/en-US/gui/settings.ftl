@@ -56,7 +56,7 @@ settings-bluetooth-device-adapter = (restart without --adapter to choose one)
 settings-bluetooth-device-no-link = (the meter on the Device row has no Bluetooth link)
 # Beside the greyed dropdown while Bluetooth is not searched. $setting is
 # that checkbox's label, e.g. Look for Bluetooth devices.
-settings-bluetooth-device-off = (switch on { $setting } to choose one)
+settings-bluetooth-device-off = (switch on "{ $setting }" to choose one)
 
 ## The open Device dropdown: Auto-detect, then every meter under its brand.
 
