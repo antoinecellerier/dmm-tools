@@ -172,6 +172,10 @@ cables-no-reconnect =
         [phone] Rien ne permet de distinguer ces câbles : une coupure de la liaison mettra fin à cette session.
        *[computer] Rien ne permet de distinguer ces câbles : sauf si --adapter indique le chemin d’un câble, une coupure de la liaison mettra fin à cette session.
     }
+# A fact, then what to do about it, on one line: $first and $second are
+# whole sentences from other messages. A language that writes no space
+# between two sentences leaves it out.
+sentence-pair = { $first } { $second }
 # The meter named another model than the one picked. $reported is the name
 # it gave, e.g. UT161E; $picked the model picked, e.g. UNI-T UT61E+. Each
 # app follows it with what to pick (choose-meter-gui, choose-meter-cli).

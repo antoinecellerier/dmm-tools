@@ -948,10 +948,9 @@ impl App {
     fn reconnecting_hover(&self) -> String {
         let l10n = &self.l10n;
         if self.connection.waiting_for_own_cable {
-            return format!(
-                "{} {}",
-                l10n.help().waiting_for_own_cable(),
-                dmm_shared::tr!(l10n, "top-bar-own-cable-action")
+            return l10n.help().sentences(
+                &l10n.help().waiting_for_own_cable(),
+                &dmm_shared::tr!(l10n, "top-bar-own-cable-action"),
             );
         }
         match &self.connection.reconnect_last_error {

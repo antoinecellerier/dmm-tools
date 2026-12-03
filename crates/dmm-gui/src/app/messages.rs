@@ -131,11 +131,11 @@ fn other_model_toast(
     named: &'static registry::SelectableDevice,
     pick: Option<registry::Listing>,
 ) -> String {
-    format!(
-        "{} {}",
-        l10n.help().other_model(reported, picked),
-        l10n.help()
-            .gui_choose_meter(MeterChoice::Entry(named), pick)
+    l10n.help().sentences(
+        &l10n.help().other_model(reported, picked),
+        &l10n
+            .help()
+            .gui_choose_meter(MeterChoice::Entry(named), pick),
     )
 }
 
@@ -468,10 +468,9 @@ impl App {
                         unknown.given,
                         dmm_lib::mock::MockMode::label_list()
                     );
-                    let message = format!(
-                        "{} {}",
-                        self.l10n.help().saved_mock_mode_unknown(&unknown),
-                        tr!(self.l10n, "connection-saved-mock-mode-unknown-action")
+                    let message = self.l10n.help().sentences(
+                        &self.l10n.help().saved_mock_mode_unknown(&unknown),
+                        &tr!(self.l10n, "connection-saved-mock-mode-unknown-action"),
                     );
                     self.toasts.push(Toast::error(message));
                     None
@@ -827,10 +826,9 @@ impl App {
                     let pick = self.picked_listing();
                     let opened = registry::connected_listing(pick, opened).display_name();
                     let opened = self.l10n.label(dmm_lib::text::TextKind::Model, opened);
-                    let message = format!(
-                        "{} {}",
-                        self.l10n.help().unlisted_bluetooth_name(&opened, &name),
-                        tr!(self.l10n, "connection-unlisted-name-report")
+                    let message = self.l10n.help().sentences(
+                        &self.l10n.help().unlisted_bluetooth_name(&opened, &name),
+                        &tr!(self.l10n, "connection-unlisted-name-report"),
                     );
                     self.toasts.push(Toast::caution(message));
                 }
@@ -841,10 +839,9 @@ impl App {
                     let opened = registry::connected_listing(pick, opened).display_name();
                     let label = |name| self.l10n.label(dmm_lib::text::TextKind::Model, name);
                     let help = self.l10n.help();
-                    let message = format!(
-                        "{} {}",
-                        help.other_data(&label(shown), &label(opened)),
-                        help.gui_choose_meter(MeterChoice::Entry(named), pick)
+                    let message = help.sentences(
+                        &help.other_data(&label(shown), &label(opened)),
+                        &help.gui_choose_meter(MeterChoice::Entry(named), pick),
                     );
                     self.toasts.push(Toast::error(message));
                 }
@@ -882,10 +879,9 @@ impl App {
             return;
         };
         self.told_unrecognised = true;
-        let message = format!(
-            "{} {}",
-            self.l10n.help().unrecognised_data(report),
-            tr!(self.l10n, "connection-unrecognised-report")
+        let message = self.l10n.help().sentences(
+            &self.l10n.help().unrecognised_data(report),
+            &tr!(self.l10n, "connection-unrecognised-report"),
         );
         self.toasts.push(Toast::caution(message));
     }

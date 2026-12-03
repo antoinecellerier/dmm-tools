@@ -396,9 +396,12 @@ pub(crate) fn warn_other_model(dmm: &BoxedDmm, device: &'static SelectableDevice
         None => help.other_model_detected(&escaped(reported), &meter),
     };
     eprintln!(
-        "{} {fact} {}",
+        "{} {}",
         warning_label(),
-        help.cli_choose_meter(MeterChoice::Entry(named), pick)
+        help.sentences(
+            &fact,
+            &help.cli_choose_meter(MeterChoice::Entry(named), pick)
+        )
     );
 }
 
@@ -418,10 +421,12 @@ pub(crate) fn warn_other_data<T: dmm_lib::transport::Transport>(dmm: &dmm_lib::D
     // Both halves by the names the pick's brand sells them under.
     let shown = registry::named_under_pick(pick, named).display_name();
     eprintln!(
-        "{} {} {}",
+        "{} {}",
         warning_label(),
-        help.other_data(&prose_name(shown), &prose_name(profile_name(dmm.profile()))),
-        help.cli_choose_meter(MeterChoice::Entry(named), pick)
+        help.sentences(
+            &help.other_data(&prose_name(shown), &prose_name(profile_name(dmm.profile()))),
+            &help.cli_choose_meter(MeterChoice::Entry(named), pick)
+        )
     );
 }
 
@@ -455,15 +460,14 @@ pub(crate) fn warn_unlisted_name<T: dmm_lib::transport::Transport>(dmm: &dmm_lib
 /// [`warn_unlisted_name`]'s text: the fact, then where to report it.
 fn unlisted_name_text(profile: &dmm_lib::protocol::DeviceProfile, name: &str) -> String {
     let l = crate::l10n::get();
-    format!(
-        "{} {}",
-        l.help()
+    l.help().sentences(
+        &l.help()
             .unlisted_bluetooth_name(&prose_name(profile_name(profile)), name),
-        tr!(
+        &tr!(
             l,
             "connect-unlisted-name-report",
             url = dmm_shared::help::issues_url()
-        )
+        ),
     )
 }
 
@@ -528,18 +532,22 @@ pub(crate) fn warn_unrecognised() {
     // report.
     if matches!(PICKED.get(), Some((_, PickedBy::Recording))) {
         eprintln!(
-            "{} {} {}",
+            "{} {}",
             warning_label(),
-            l.help().unrecognised_data(report),
-            tr!(l, "connect-unrecognised-report-file", url = url)
+            l.help().sentences(
+                &l.help().unrecognised_data(report),
+                &tr!(l, "connect-unrecognised-report-file", url = url)
+            )
         );
         return;
     }
     eprintln!(
-        "{} {} {}",
+        "{} {}",
         warning_label(),
-        l.help().unrecognised_data(report),
-        tr!(l, "connect-unrecognised-report", url = url)
+        l.help().sentences(
+            &l.help().unrecognised_data(report),
+            &tr!(l, "connect-unrecognised-report", url = url)
+        )
     );
     let command = format!(
         "  RUST_LOG=dmm_lib=trace dmm-cli --device {} debug --count 20",
@@ -924,10 +932,12 @@ pub(crate) fn pinned_mock_mode(
         Err(unknown) => {
             let l = crate::l10n::get();
             eprintln!(
-                "{} {} {}",
+                "{} {}",
                 warning_label(),
-                l.help().saved_mock_mode_unknown(&unknown),
-                tr!(l, "connect-saved-mock-mode-unknown-action")
+                l.help().sentences(
+                    &l.help().saved_mock_mode_unknown(&unknown),
+                    &tr!(l, "connect-saved-mock-mode-unknown-action")
+                )
             );
             None
         }

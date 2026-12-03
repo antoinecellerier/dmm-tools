@@ -1010,10 +1010,12 @@ fn next_marker_number(numbers: impl Iterator<Item = u32>) -> u32 {
 fn warn_several_cables(several: SeveralCables) {
     let l = crate::l10n::get();
     eprintln!(
-        "{} {} {}",
+        "{} {}",
         warning_label(),
-        l.help().several_cables(several),
-        tr!(l, "read-several-cables-action")
+        l.help().sentences(
+            &l.help().several_cables(several),
+            &tr!(l, "read-several-cables-action")
+        )
     );
 }
 
@@ -1305,10 +1307,12 @@ fn reconnect<D>(
                 if !std::mem::replace(&mut told_waiting, true) {
                     let l = crate::l10n::get();
                     eprintln!(
-                        "{} {} {}",
+                        "{} {}",
                         warning_label(),
-                        l.help().waiting_for_own_cable(),
-                        tr!(l, "read-own-cable-action")
+                        l.help().sentences(
+                            &l.help().waiting_for_own_cable(),
+                            &tr!(l, "read-own-cable-action")
+                        )
                     );
                 }
                 continue;

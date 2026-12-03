@@ -107,10 +107,12 @@ fn main() {
     // it, said where a meter is opened, as dmm-gui says it.
     if let Some(saved) = pick.unknown_saved.as_deref().filter(|_| opens_the_pick) {
         eprintln!(
-            "{} {} {}",
+            "{} {}",
             warning_label(),
-            l.help().saved_device_unknown(saved),
-            tr!(l, "connect-saved-device-unknown-action")
+            l.help().sentences(
+                &l.help().saved_device_unknown(saved),
+                &tr!(l, "connect-saved-device-unknown-action")
+            )
         );
     }
     if opens_the_pick && let Some(listing) = pick.listing {

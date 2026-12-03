@@ -296,10 +296,9 @@ impl App {
             ConnectionIssue::SeveralCables(several) => notice(
                 NoticeKind::SeveralCables,
                 tr!(l10n, "connection-several-cables").into_owned(),
-                format!(
-                    "{} {}",
-                    l10n.help().several_cables(*several),
-                    tr!(l10n, "connection-several-cables-action")
+                l10n.help().sentences(
+                    &l10n.help().several_cables(*several),
+                    &tr!(l10n, "connection-several-cables-action"),
                 ),
             ),
             ConnectionIssue::GaveUp => notice(

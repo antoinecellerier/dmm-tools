@@ -167,6 +167,10 @@ cables-no-reconnect =
         [phone] 这些连接线无法相互区分，连接断开后本次会话将结束。
        *[computer] 这些连接线无法相互区分，除非用 --adapter 指定连接线的路径，否则连接断开后本次会话将结束。
     }
+# A fact, then what to do about it, on one line: $first and $second are
+# whole sentences from other messages. A language that writes no space
+# between two sentences leaves it out.
+sentence-pair = { $first }{ $second }
 # The meter named another model than the one picked. $reported is the name
 # it gave, e.g. UT161E; $picked the model picked, e.g. UNI-T UT61E+. Each
 # app follows it with what to pick (choose-meter-gui, choose-meter-cli).

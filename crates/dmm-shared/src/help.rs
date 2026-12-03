@@ -293,6 +293,13 @@ impl<'a> Help<'a> {
         }
     }
 
+    /// A fact and what to do about it as one line, joined the way the
+    /// language joins two sentences: Japanese and Chinese put no space
+    /// after their full stop.
+    pub fn sentences(self, first: &str, second: &str) -> String {
+        tr!(self.0, "sentence-pair", first = first, second = second).into_owned()
+    }
+
     /// That the meter reported `reported` as its name, not the `picked`
     /// model; each app follows it with what to pick.
     pub fn other_model(self, reported: &str, picked: &str) -> Cow<'a, str> {
@@ -1192,6 +1199,19 @@ fn host() -> &'static str {
 mod tests {
     use super::*;
     use dmm_lib::error::BluetoothIssue;
+
+    /// Two sentences take the space English puts between them, and none in
+    /// a language whose full stop needs none after it.
+    #[test]
+    fn two_sentences_join_as_the_language_writes_them() {
+        assert_eq!(english().sentences("One.", "Two."), "One. Two.");
+        let resources = [RESOURCES, crate::l10n::LIB_RESOURCES].concat();
+        for id in ["ja", "zh-CN"] {
+            let language = crate::l10n::find(id).expect("a shipped language");
+            let l = Localizer::new(language, &resources, &crate::l10n::Options::default());
+            assert_eq!(Help(&l).sentences("一。", "二。"), "一。二。", "{id}");
+        }
+    }
 
     /// Every message this crate looks up exists in en-US with the variables
     /// it is given, and every message in its hand-written files is used.

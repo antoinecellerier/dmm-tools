@@ -164,6 +164,10 @@ cables-no-reconnect =
         [phone] これらのケーブルは区別できません。リンクが切断されるとそのまま接続が終了します。
        *[computer] これらのケーブルは区別できません。--adapter でケーブルのパスを指定しない限り、リンクが切断されるとそのまま接続が終了します。
     }
+# A fact, then what to do about it, on one line: $first and $second are
+# whole sentences from other messages. A language that writes no space
+# between two sentences leaves it out.
+sentence-pair = { $first }{ $second }
 # The meter named another model than the one picked. $reported is the name
 # it gave, e.g. UT161E; $picked the model picked, e.g. UNI-T UT61E+. Each
 # app follows it with what to pick (choose-meter-gui, choose-meter-cli).
