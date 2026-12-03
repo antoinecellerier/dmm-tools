@@ -18,6 +18,9 @@ connect-unrecognised-report = マルチメーターをこの状態にしたま�
 # The same when the data came from a recording being played back: $url as
 # above.
 connect-unrecognised-report-file = リプレイ ファイルを添えて { $url } で報告してください。
+# After shared.ftl's unlisted-bluetooth-name, on a warning line: where to
+# report the name, unless its owner chose it. $url is the issue tracker.
+connect-unlisted-name-report = この名前が工場出荷時のものであれば、検索対象に追加できるよう { $url } で報告してください。
 # The late-readings notice's last line (lib-errors.ftl), on a link the tool
 # has no fix for yet. $url is the issue tracker.
 connect-late-readings-report = マルチメーターの機種とオペレーティング システムを明記して、{ $url } で報告してください。
@@ -50,6 +53,12 @@ connect-selected =
         [settings] 選択: { $meter } (dmm-gui で保存済み。マルチメーターを検出するには --device auto を指定してください)
         [recording] 選択: { $meter } (リプレイ ファイルで指定)
     }
+# Under a failed open's headline, after connect-selected: the Bluetooth
+# device this run looked for,
+# chosen in dmm-gui's Settings on its Bluetooth device row, whose first
+# entry is Auto. $name is the device's name, e.g. CM2100B; --adapter is a
+# command-line option, kept as it is.
+connect-bluetooth-device = Bluetooth デバイス: { $name } (dmm-gui で選択済み。別のデバイスに接続するには、--adapter を指定するか、dmm-gui で [Bluetooth デバイス] を [自動] に設定してください)
 # The name the meter gave for itself. $name is that name as the meter sent
 # it, or connect-reported-name-none.
 connect-reported-name = 返された名前: { $name }

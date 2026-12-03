@@ -119,6 +119,7 @@ data transmission	データ転送	n.	connection notices, activation (title), sha
 detect / Auto-detect	検出 / 自動検出	v.	settings-auto-detect, top-bar-auto-detect, device-auto, toasts	MS-T detect => 検出する; MS-SG p.43 “デバイスが検出されます”	"Detected X → «X を検出しました». ""Detecting the meter…"" → «マルチメーターを検出中…»."
 scan (Bluetooth) / Scanning…	スキャン / スキャン中…	v.	list-scanning, setup-bluetooth-scan	MS-T scan => スキャン	Unlike fr, Japanese «スキャン» has no paper-only sense.
 in range (Bluetooth)	通信範囲内	loc.	"list, errors ""in Bluetooth range"""	no approved source found	«Bluetooth の通信範囲内».
+heard (Bluetooth scan)	検出	n.	list-not-heard, connection-others-heard, settings-bluetooth-device-none	no approved source found	Same word wherever a scan hears or does not hear a device.
 adapter (any --adapter target)	アダプター	n.	connection-adapter-*, CLI	MS-T adapter => アダプター	
 identify itself (a meter)	識別	v.	connection-not-identified, no-meter-answered	no approved source found	No meter answered → «応答したマルチメーターはありません».
 driver	ドライバー	n.	setup-usb-windows-warning	MS-T driver => ドライバー	

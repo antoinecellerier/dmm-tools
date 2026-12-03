@@ -36,8 +36,28 @@ connection-selected-meter-named = 使用するマルチメーターが別の機�
 # After shared.ftl's unrecognised-data, in a toast: where to report it.
 # { project-link } is the top bar's Help & Feedback link.
 connection-unrecognised-report = トップ バーの [{ project-link }] から報告してください。
+# After shared.ftl's unlisted-bluetooth-name, in a toast: where to report
+# the name, unless its owner chose it. { project-link } as above.
+connection-unlisted-name-report = この名前が工場出荷時のものであれば、トップ バーの [{ project-link }] から報告してください。
 # The closing line under the steps. "Connect" is the top bar's button.
 connection-click-connect = 問題を解決してから、もう一度 [接続] を選択してください。
+# The notice's title when the device chosen on Settings' Bluetooth device
+# row did not answer. $name is that device's name, e.g. CM2100B.
+connection-chosen-not-heard = { $name } が Bluetooth で検出されません
+# A button under a notice about the chosen Bluetooth device. "Bluetooth
+# device" and "Auto" are the Settings row and its first entry.
+connection-chosen-auto = Bluetooth デバイスを自動に設定
+    .hover = 特定のデバイスではなく、名前でマルチメーターを探す
+# Under a notice that no meter was found: a line that unfolds into the other
+# Bluetooth devices in range, each a button. $count is 1 or more.
+connection-others-heard = ほかに検出された Bluetooth デバイス ({ $count } 個)
+# Under that line, above the devices. $meter is the meter picked on the
+# Device row, e.g. UNI-T UT61E+. The .hover is each device button's.
+connection-others-pick = この中に使用するマルチメーターがあれば、選択してください。{ $meter } として接続されます。
+    .hover = 接続して [Bluetooth デバイス] に設定する
+# The same while the Device row is on Auto-detect. "Settings" and "Device"
+# are the panel and its row.
+connection-others-pick-auto = この中に使用するマルチメーターがあれば、選択してください。機種は自動検出されます。測定値が正しくない場合は、[設定] → [デバイス] で機種を選択してください。
 # The closing line after the Bluetooth steps when nothing answered at the
 # address given with --adapter, a command-line option kept as it is. "It"
 # is the scan command the steps above name.

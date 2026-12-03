@@ -175,6 +175,11 @@ other-model-detected = マルチメーターは「{ $reported }」と報告し�
 # $named is that model, e.g. ZOYI / ZOTEK ZT-5566SE; $opened the one opened,
 # e.g. ZOYI / ZOTEK ZT-300AB. Each app follows it with what to pick.
 other-data = マルチメーターから届いているのは、接続時の { $opened } ではなく { $named } のデータです。
+# A meter with Bluetooth built in is open and reading, under a Bluetooth
+# name this tool does not look for, said once. $meter is the meter, e.g.
+# OWON CM2100B; $name the name it advertises. Each app follows it with how
+# to report it.
+unlisted-bluetooth-name = { $meter } の Bluetooth 名「{ $name }」は、このツールの検索対象に含まれていません。
 # The meter sent data this tool doesn't read yet, said once per run. $meter
 # is the meter, e.g. UNI-T UT61E+; $detail what it sent, in English, e.g.
 # mode byte: 0x7f. Each app follows it with how to report it.

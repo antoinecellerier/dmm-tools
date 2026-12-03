@@ -27,6 +27,37 @@ settings-device-replay = (マルチメーターを選択するには --replay �
 # clock, set by command-line options for testing.
 settings-device-clock = (マルチメーターを選択するにはクロックのオプションなしで再起動してください)
 
+## The Bluetooth device row: which Bluetooth adapter or meter is opened.
+
+# The row's caption; .a11y names its dropdown for a screen reader.
+# .hover-chosen is the hover while a device is chosen; $address is its
+# Bluetooth address, e.g. 12:34:56:78:9A:BC.
+settings-bluetooth-device = Bluetooth デバイス:
+    .a11y = Bluetooth デバイス
+    .hover = 接続する Bluetooth アダプターまたはマルチメーター
+    .hover-chosen = 接続する Bluetooth アダプターまたはマルチメーター (アドレス: { $address })
+# A device in the open list, and under a "no meter found" notice, when
+# another in range has the same name. $name is its name, e.g. UT-D07B;
+# $address its Bluetooth address.
+settings-bluetooth-device-entry = { $name } ({ $address })
+# The dropdown and its first entry while no device is chosen: the first one
+# in range whose name the meter is known by is opened.
+settings-bluetooth-device-auto = 自動 (名前で検索)
+# In the open list, while it looks for devices in range.
+settings-bluetooth-device-scanning = スキャン中…
+# In the open list, when the scan heard no device; one that gives no name
+# is never listed.
+settings-bluetooth-device-none = 通信範囲内で応答したデバイスはありません
+# Beside the greyed dropdown while --adapter, a command-line option, names
+# the device this session opens.
+settings-bluetooth-device-adapter = (選択するには --adapter なしで再起動してください)
+# Beside the greyed dropdown while the meter picked on the Device row is one
+# that only connects through a USB cable.
+settings-bluetooth-device-no-link = ([デバイス] で選択したマルチメーターは Bluetooth に対応していません)
+# Beside the greyed dropdown while Bluetooth is not searched. $setting is
+# that checkbox's label, e.g. Look for Bluetooth devices.
+settings-bluetooth-device-off = (選択するには [{ $setting }] チェック ボックスをオンにしてください)
+
 ## The open Device dropdown: Auto-detect, then every meter under its brand.
 
 # An entry's hover and screen-reader name. $name is the meter, e.g. UNI-T
