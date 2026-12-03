@@ -45,8 +45,9 @@ settings-bluetooth-device-entry = { $name } ({ $address })
 settings-bluetooth-device-auto = Auto (found by name)
 # In the open list, while it looks for devices in range.
 settings-bluetooth-device-scanning = Scanning…
-# In the open list, when the scan heard no device with a name.
-settings-bluetooth-device-none = No named device heard
+# In the open list, when the scan heard no device; one that gives no name
+# is never listed.
+settings-bluetooth-device-none = No device heard in range
 # Beside the greyed dropdown while --adapter, a command-line option, names
 # the device this session opens.
 settings-bluetooth-device-adapter = (restart without --adapter to choose one)
