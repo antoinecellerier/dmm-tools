@@ -27,6 +27,37 @@ settings-device-replay = (reinicie sem --replay para escolher um multímetro)
 # clock, set by command-line options for testing.
 settings-device-clock = (reinicie sem as opções de relógio para escolher um multímetro)
 
+## The Bluetooth device row: which Bluetooth adapter or meter is opened.
+
+# The row's caption; .a11y names its dropdown for a screen reader.
+# .hover-chosen is the hover while a device is chosen; $address is its
+# Bluetooth address, e.g. 12:34:56:78:9A:BC.
+settings-bluetooth-device = Dispositivo Bluetooth:
+    .a11y = Dispositivo Bluetooth
+    .hover = Adaptador ou multímetro Bluetooth a abrir
+    .hover-chosen = Adaptador ou multímetro Bluetooth a abrir, no endereço { $address }
+# A device in the open list, and under a "no meter found" notice, when
+# another in range has the same name. $name is its name, e.g. UT-D07B;
+# $address its Bluetooth address.
+settings-bluetooth-device-entry = { $name } ({ $address })
+# The dropdown and its first entry while no device is chosen: the first one
+# in range whose name the meter is known by is opened.
+settings-bluetooth-device-auto = Auto (procura pelo nome)
+# In the open list, while it looks for devices in range.
+settings-bluetooth-device-scanning = Procurando…
+# In the open list, when the scan heard no device; one that gives no name
+# is never listed.
+settings-bluetooth-device-none = Nenhum dispositivo detectado ao alcance
+# Beside the greyed dropdown while --adapter, a command-line option, names
+# the device this session opens.
+settings-bluetooth-device-adapter = (reinicie sem --adapter para escolher um dispositivo)
+# Beside the greyed dropdown while the meter picked on the Device row is one
+# that only connects through a USB cable.
+settings-bluetooth-device-no-link = (o multímetro escolhido em Dispositivo não se conecta via Bluetooth)
+# Beside the greyed dropdown while Bluetooth is not searched. $setting is
+# that checkbox's label, e.g. Look for Bluetooth devices.
+settings-bluetooth-device-off = (marque “{ $setting }” para escolher um dispositivo)
+
 ## The open Device dropdown: Auto-detect, then every meter under its brand.
 
 # An entry's hover and screen-reader name. $name is the meter, e.g. UNI-T
