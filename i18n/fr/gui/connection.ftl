@@ -36,8 +36,32 @@ connection-selected-meter-named = Si vous utilisez un autre multimètre, sélect
 # After shared.ftl's unrecognised-data, in a toast: where to report it.
 # { project-link } is the top bar's Help & Feedback link.
 connection-unrecognised-report = Signalez-le via le lien { project-link } de la barre supérieure.
+# After shared.ftl's unlisted-bluetooth-name, in a toast: where to report
+# the name, unless its owner chose it. { project-link } as above.
+connection-unlisted-name-report = S’il s’agit du nom d’origine du multimètre, signalez-le via le lien { project-link } de la barre supérieure.
 # The closing line under the steps. "Connect" is the top bar's button.
 connection-click-connect = Résolvez le problème, puis appuyez de nouveau sur « Connecter ».
+# The notice's title when the device chosen on Settings' Bluetooth device
+# row did not answer. $name is that device's name, e.g. CM2100B.
+connection-chosen-not-heard = Appareil Bluetooth { $name } non détecté
+# A button under a notice about the chosen Bluetooth device. "Bluetooth
+# device" and "Auto" are the Settings row and its first entry.
+connection-chosen-auto = Choisir Auto comme appareil Bluetooth
+    .hover = Rechercher plutôt le multimètre par son nom
+# Under a notice that no meter was found: a line that unfolds into the other
+# Bluetooth devices in range, each a button. $count is 1 or more.
+connection-others-heard =
+    { $count ->
+        [one] { $count } autre appareil Bluetooth détecté
+       *[other] { $count } autres appareils Bluetooth détectés
+    }
+# Under that line, above the devices. $meter is the meter picked on the
+# Device row, e.g. UNI-T UT61E+. The .hover is each device button's.
+connection-others-pick = Si l’un d’eux est votre multimètre, sélectionnez-le pour l’ouvrir en tant que modèle { $meter }.
+    .hover = Ouvrir cet appareil et le conserver comme appareil Bluetooth
+# The same while the Device row is on Auto-detect. "Settings" and "Device"
+# are the panel and its row.
+connection-others-pick-auto = Si l’un d’eux est votre multimètre, sélectionnez-le. Son modèle sera détecté automatiquement : si les mesures semblent incorrectes, choisissez le multimètre dans Paramètres → Appareil.
 # The closing line after the Bluetooth steps when nothing answered at the
 # address given with --adapter, a command-line option kept as it is. "It"
 # is the scan command the steps above name.

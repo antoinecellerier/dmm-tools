@@ -119,6 +119,7 @@ data transmission	transmission des données	n. f.	connection notices, activation
 detect / Auto-detect	détecter / Détection automatique	v. / n. f.	settings-auto-detect, top-bar-auto-detect, device-auto, toasts	Voltsoft FR PDF p.15 «détecter si un périphérique est connecté»	"Detected X → «X détecté». ""Detecting the meter…"" → «Détection du multimètre…»."
 scan (Bluetooth) / Scanning…	rechercher / Recherche…	v. / n. f.	list-scanning, setup-bluetooth-scan	UNI-T UT197 FR PDF p.39 «on recherche automatiquement les compteurs compatibles Bluetooth à proximité»; MS Terminology Search => Rechercher	MS «scan => numériser» is for paper: avoid.
 in range (Bluetooth)	à portée	loc.	"list, errors ""in Bluetooth range"""	UNI-T UT197 FR PDF p.39 «à proximité»; Voltcraft VC925 FR PDF p.144 «zone de couverture»	«à portée Bluetooth».
+heard (Bluetooth scan)	détecter / détecté	v.	list-not-heard, connection-others-heard, settings-bluetooth-device-none	no approved source found	Same word wherever a scan hears or does not hear a device.
 adapter (any --adapter target)	adaptateur	n. m.	connection-adapter-*, CLI	MS Terminology Bluetooth adapter => adaptateur Bluetooth	
 identify itself (a meter)	s'identifier	v.	connection-not-identified, no-meter-answered	no approved source found	No meter answered → «Aucun multimètre n'a répondu».
 driver	pilote	n. m.	setup-usb-windows-warning	MS Terminology driver => pilote	
