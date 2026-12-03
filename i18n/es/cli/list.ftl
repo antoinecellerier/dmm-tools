@@ -19,6 +19,16 @@ list-none-found = No se encuentra ningún dispositivo.
 # Paired Bluetooth adapters are listed above, but the scan heard none.
 list-none-heard = No se detecta ningún dispositivo al alcance.
 
+## The radio scan found no adapter or meter this tool knows by name, but
+## heard other named devices: this heading, one line per device (what
+## --adapter takes, then its name, as the system reports them), then how to
+## open one. A meter that goes by an unexpected name is among them.
+
+list-unrecognised-heading = Otros dispositivos Bluetooth detectados en la búsqueda:
+# --device <id> and --adapter are command-line options, kept as they are;
+# each device's line starts with its address. $url is the issue tracker.
+list-unrecognised-open = Si alguno es tu multímetro, ábrelo con --device <id> y --adapter seguido de su dirección (--help muestra los identificadores). Después, abre una incidencia en { $url } con su nombre para que esta herramienta lo encuentre.
+
 ## Dim, under a listing of more than one device.
 
 # $selector is the option as typed, --adapter <serial-path-or-address>.

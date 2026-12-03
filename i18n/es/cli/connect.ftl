@@ -18,6 +18,9 @@ connect-unrecognised-report = Abre una incidencia en { $url } y adjunta la salid
 # The same when the data came from a recording being played back: $url as
 # above.
 connect-unrecognised-report-file = Abre una incidencia en { $url } y adjunta la grabación.
+# After shared.ftl's unlisted-bluetooth-name, on a warning line: where to
+# report the name, unless its owner chose it. $url is the issue tracker.
+connect-unlisted-name-report = Si es el nombre de fábrica, abre una incidencia en { $url } para que ese nombre se incluya en la búsqueda.
 # The late-readings notice's last line (lib-errors.ftl), on a link the tool
 # has no fix for yet. $url is the issue tracker.
 connect-late-readings-report = Abre una incidencia en { $url } e indica el multímetro y el sistema operativo.
@@ -50,6 +53,12 @@ connect-selected =
         [settings] Seleccionado: { $meter } (guardado por dmm-gui; indica --device auto para detectar el multímetro)
         [recording] Seleccionado: { $meter } (indicado por la grabación)
     }
+# Under a failed open's headline, after connect-selected: the Bluetooth
+# device this run looked for,
+# chosen in dmm-gui's Settings on its Bluetooth device row, whose first
+# entry is Auto. $name is the device's name, e.g. CM2100B; --adapter is a
+# command-line option, kept as it is.
+connect-bluetooth-device = Dispositivo Bluetooth: { $name } (elegido en dmm-gui; indica --adapter para abrir otro o elige allí Auto)
 # The name the meter gave for itself. $name is that name as the meter sent
 # it, or connect-reported-name-none.
 connect-reported-name = Se identifica como: { $name }

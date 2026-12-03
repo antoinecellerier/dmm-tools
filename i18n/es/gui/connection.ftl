@@ -36,8 +36,32 @@ connection-selected-meter-named = Si tu multímetro es otro, selecciónalo en Co
 # After shared.ftl's unrecognised-data, in a toast: where to report it.
 # { project-link } is the top bar's Help & Feedback link.
 connection-unrecognised-report = Comunícalo desde { project-link }, en la barra superior.
+# After shared.ftl's unlisted-bluetooth-name, in a toast: where to report
+# the name, unless its owner chose it. { project-link } as above.
+connection-unlisted-name-report = Si es el nombre de fábrica, comunícalo desde { project-link }, en la barra superior.
 # The closing line under the steps. "Connect" is the top bar's button.
 connection-click-connect = Resuelve el problema y vuelve a presionar “Conectar”.
+# The notice's title when the device chosen on Settings' Bluetooth device
+# row did not answer. $name is that device's name, e.g. CM2100B.
+connection-chosen-not-heard = No se detectó { $name } por Bluetooth
+# A button under a notice about the chosen Bluetooth device. "Bluetooth
+# device" and "Auto" are the Settings row and its first entry.
+connection-chosen-auto = Elegir Auto en Dispositivo Bluetooth
+    .hover = Buscar el multímetro por su nombre
+# Under a notice that no meter was found: a line that unfolds into the other
+# Bluetooth devices in range, each a button. $count is 1 or more.
+connection-others-heard =
+    { $count ->
+        [one] Otro dispositivo Bluetooth detectado
+       *[other] Otros { $count } dispositivos Bluetooth detectados
+    }
+# Under that line, above the devices. $meter is the meter picked on the
+# Device row, e.g. UNI-T UT61E+. The .hover is each device button's.
+connection-others-pick = Si alguno es tu multímetro, elígelo para abrirlo como el modelo { $meter }.
+    .hover = Abrirlo y dejarlo como dispositivo Bluetooth
+# The same while the Device row is on Auto-detect. "Settings" and "Device"
+# are the panel and its row.
+connection-others-pick-auto = Si alguno es tu multímetro, elígelo. El modelo se detectará automáticamente. Si las lecturas parecen incorrectas, selecciona el multímetro en Configuración → Dispositivo.
 # The closing line after the Bluetooth steps when nothing answered at the
 # address given with --adapter, a command-line option kept as it is. "It"
 # is the scan command the steps above name.

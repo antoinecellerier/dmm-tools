@@ -183,6 +183,11 @@ other-model-detected = El multímetro se identifica como “{ $reported }”; la
 # $named is that model, e.g. ZOYI / ZOTEK ZT-5566SE; $opened the one opened,
 # e.g. ZOYI / ZOTEK ZT-300AB. Each app follows it with what to pick.
 other-data = El multímetro envía datos del modelo { $named }, no del modelo { $opened } elegido al abrir la conexión.
+# A meter with Bluetooth built in is open and reading, under a Bluetooth
+# name this tool does not look for, said once. $meter is the meter, e.g.
+# OWON CM2100B; $name the name it advertises. Each app follows it with how
+# to report it.
+unlisted-bluetooth-name = El multímetro { $meter } se anuncia por Bluetooth con el nombre “{ $name }”, que esta herramienta no busca.
 # The meter sent data this tool doesn't read yet, said once per run. $meter
 # is the meter, e.g. UNI-T UT61E+; $detail what it sent, in English, e.g.
 # mode byte: 0x7f. Each app follows it with how to report it.
