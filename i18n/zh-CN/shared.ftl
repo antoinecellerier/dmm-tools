@@ -178,6 +178,11 @@ other-model-detected = 万用表报告的名称为“{ $reported }”，但检�
 # $named is that model, e.g. ZOYI / ZOTEK ZT-5566SE; $opened the one opened,
 # e.g. ZOYI / ZOTEK ZT-300AB. Each app follows it with what to pick.
 other-data = 万用表发送的是 { $named } 的数据，而本次是作为 { $opened } 打开的。
+# A meter with Bluetooth built in is open and reading, under a Bluetooth
+# name this tool does not look for, said once. $meter is the meter, e.g.
+# OWON CM2100B; $name the name it advertises. Each app follows it with how
+# to report it.
+unlisted-bluetooth-name = 万用表 { $meter } 的蓝牙名称为“{ $name }”，本工具不会按这个名称查找。
 # The meter sent data this tool doesn't read yet, said once per run. $meter
 # is the meter, e.g. UNI-T UT61E+; $detail what it sent, in English, e.g.
 # mode byte: 0x7f. Each app follows it with how to report it.

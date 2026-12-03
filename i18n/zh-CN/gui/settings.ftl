@@ -27,6 +27,37 @@ settings-device-replay = (不带 --replay 重新启动后才能选择万用表)
 # clock, set by command-line options for testing.
 settings-device-clock = (不带时钟选项重新启动后才能选择万用表)
 
+## The Bluetooth device row: which Bluetooth adapter or meter is opened.
+
+# The row's caption; .a11y names its dropdown for a screen reader.
+# .hover-chosen is the hover while a device is chosen; $address is its
+# Bluetooth address, e.g. 12:34:56:78:9A:BC.
+settings-bluetooth-device = 蓝牙设备:
+    .a11y = 蓝牙设备
+    .hover = 要打开的蓝牙适配器或万用表
+    .hover-chosen = 要打开的蓝牙适配器或万用表，地址为 { $address }
+# A device in the open list, and under a "no meter found" notice, when
+# another in range has the same name. $name is its name, e.g. UT-D07B;
+# $address its Bluetooth address.
+settings-bluetooth-device-entry = { $name } ({ $address })
+# The dropdown and its first entry while no device is chosen: the first one
+# in range whose name the meter is known by is opened.
+settings-bluetooth-device-auto = 自动 (按名称查找)
+# In the open list, while it looks for devices in range.
+settings-bluetooth-device-scanning = 正在扫描…
+# In the open list, when the scan heard no device; one that gives no name
+# is never listed.
+settings-bluetooth-device-none = 蓝牙范围内没有检测到设备
+# Beside the greyed dropdown while --adapter, a command-line option, names
+# the device this session opens.
+settings-bluetooth-device-adapter = (不带 --adapter 重新启动后才能选择设备)
+# Beside the greyed dropdown while the meter picked on the Device row is one
+# that only connects through a USB cable.
+settings-bluetooth-device-no-link = (“设备”中所选的万用表不支持蓝牙连接)
+# Beside the greyed dropdown while Bluetooth is not searched. $setting is
+# that checkbox's label, e.g. Look for Bluetooth devices.
+settings-bluetooth-device-off = (勾选“{ $setting }”后才能选择设备)
+
 ## The open Device dropdown: Auto-detect, then every meter under its brand.
 
 # An entry's hover and screen-reader name. $name is the meter, e.g. UNI-T

@@ -36,8 +36,31 @@ connection-selected-meter-named = 如果万用表不是这个型号，请在“�
 # After shared.ftl's unrecognised-data, in a toast: where to report it.
 # { project-link } is the top bar's Help & Feedback link.
 connection-unrecognised-report = 请通过顶栏中的“{ project-link }”报告此问题。
+# After shared.ftl's unlisted-bluetooth-name, in a toast: where to report
+# the name, unless its owner chose it. { project-link } as above.
+connection-unlisted-name-report = 如果万用表出厂时就是这个名称，请通过顶栏中的“{ project-link }”报告该名称。
 # The closing line under the steps. "Connect" is the top bar's button.
 connection-click-connect = 解决问题后，再次选择“连接”。
+# The notice's title when the device chosen on Settings' Bluetooth device
+# row did not answer. $name is that device's name, e.g. CM2100B.
+connection-chosen-not-heard = 蓝牙未检测到 { $name }
+# A button under a notice about the chosen Bluetooth device. "Bluetooth
+# device" and "Auto" are the Settings row and its first entry.
+connection-chosen-auto = 将“蓝牙设备”设为“自动”
+    .hover = 改为按名称查找万用表
+# Under a notice that no meter was found: a line that unfolds into the other
+# Bluetooth devices in range, each a button. $count is 1 or more.
+connection-others-heard =
+    { $count ->
+       *[other] 另外检测到 { $count } 个蓝牙设备
+    }
+# Under that line, above the devices. $meter is the meter picked on the
+# Device row, e.g. UNI-T UT61E+. The .hover is each device button's.
+connection-others-pick = 如果其中有你的万用表，选择该设备即可作为 { $meter } 打开。
+    .hover = 打开此设备，并在“蓝牙设备”中选定
+# The same while the Device row is on Auto-detect. "Settings" and "Device"
+# are the panel and its row.
+connection-others-pick-auto = 如果其中有你的万用表，请选择该设备，型号会自动检测。如果读数不对，请在“设置”→“设备”中选择型号。
 # The closing line after the Bluetooth steps when nothing answered at the
 # address given with --adapter, a command-line option kept as it is. "It"
 # is the scan command the steps above name.

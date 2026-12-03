@@ -18,6 +18,9 @@ connect-unrecognised-report = 请保持万用表的当前状态，在 { $url } �
 # The same when the data came from a recording being played back: $url as
 # above.
 connect-unrecognised-report-file = 请在 { $url } 报告此问题，并附上该回放文件。
+# After shared.ftl's unlisted-bluetooth-name, on a warning line: where to
+# report the name, unless its owner chose it. $url is the issue tracker.
+connect-unlisted-name-report = 如果万用表出厂时就是这个名称，请在 { $url } 报告该名称，以便本工具今后按它查找。
 # The late-readings notice's last line (lib-errors.ftl), on a link the tool
 # has no fix for yet. $url is the issue tracker.
 connect-late-readings-report = 请在 { $url } 报告此问题，并注明万用表型号和操作系统。
@@ -50,6 +53,12 @@ connect-selected =
         [settings] 已选择: { $meter } (由 dmm-gui 保存；传入 --device auto 可检测万用表)
         [recording] 已选择: { $meter } (由回放文件指定)
     }
+# Under a failed open's headline, after connect-selected: the Bluetooth
+# device this run looked for,
+# chosen in dmm-gui's Settings on its Bluetooth device row, whose first
+# entry is Auto. $name is the device's name, e.g. CM2100B; --adapter is a
+# command-line option, kept as it is.
+connect-bluetooth-device = 蓝牙设备: { $name } (在 dmm-gui 中选定；传入 --adapter 可打开其他设备，也可在 dmm-gui 中改选“自动”)
 # The name the meter gave for itself. $name is that name as the meter sent
 # it, or connect-reported-name-none.
 connect-reported-name = 万用表上报的名称: { $name }

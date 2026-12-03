@@ -120,6 +120,7 @@ data transmission	数据传输	n.	connection notices, activation (title), shared
 detect / Auto-detect	检测 / 自动检测	v.	settings-auto-detect, top-bar-auto-detect, device-auto, toasts	MS-T detect => 检测	"""Detected X"" → «已检测到 X»; ""Detecting the meter…"" → «正在检测万用表…»."
 scan (Bluetooth) / Scanning…	扫描 / 正在扫描…	v.	list-scanning, setup-bluetooth-scan	MS-T scan => 扫描	Unlike fr, «扫描» has no paper-only sense in Chinese.
 in range (Bluetooth)	在蓝牙范围内	loc.	"list, errors ""in Bluetooth range"""	no approved source found (MS-T range => 范围)	Never «量程» here.
+heard (Bluetooth scan)	检测到	v.	list-not-heard, connection-others-heard, settings-bluetooth-device-none	no approved source found	Same word wherever a scan hears or does not hear a device.
 adapter (any --adapter target)	适配器	n.	connection-adapter-*, CLI	MS-T adapter => 适配器	
 identify itself (a meter)	识别	v.	connection-not-identified, no-meter-answered	no approved source found	No meter answered → «没有万用表响应».
 driver	驱动程序	n.	setup-usb-windows-warning	MS-T driver => 驱动程序	
