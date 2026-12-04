@@ -1,0 +1,8 @@
+# Diode with the leads open
+# Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step diode).
+raw_hex: "08 30 20 20 2E 4F 4C 20 20 03 00 30 34 30"
+mode: "Diode"
+value: "OL"
+unit: "V"
+range_label: "Diode"
+flags: {}

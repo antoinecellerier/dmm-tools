@@ -15,8 +15,9 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
     }
 
     // The list is shared by the whole UT61+/UT161 family; the UT61E+, the
-    // UT61B+ (issue #19) and the UT161E (issue #7) have run every step of
-    // it. A step a verified model has not run must not ride on this flag —
+    // UT61B+ (issue #19), the UT161E and the UT161D (issue #7) have run
+    // every step of it their dial reaches. A step a verified model has not
+    // run must not ride on this flag —
     // the two ladder steps were held back that way for the B+ until it
     // walked them on 2026-09-11.
     let hw = profile.stability == Stability::Verified;
@@ -131,18 +132,14 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
         ran("acma", "Set meter to mA and press SELECT for AC mA.").expect(Expect::mode("AC mA")),
         ran("dca", "Set meter to DC A (A\u{2393}).").expect(Expect::mode("DC A")),
         ran("aca", "Set meter to A and press SELECT for AC A.").expect(Expect::mode("AC A")),
-        // Temperature needs a thermocouple, so it has never been run.
-        CaptureStep::basic("temp", "Set meter to temperature (K-type thermocouple).")
-            .samples(3)
+        // The UT61D+ and UT161D positions, run on a UT161D (issue #7).
+        ran("temp", "Set meter to temperature (K-type thermocouple).")
             .needs(&[Need::Thermocouple])
             .expect(Expect::mode("\u{00B0}C")),
-        CaptureStep::basic("tempf", "Temperature position: press SELECT for \u{00B0}F.")
-            .samples(3)
+        ran("tempf", "Temperature position: press SELECT for \u{00B0}F.")
             .needs(&[Need::Thermocouple])
             .expect(Expect::mode("\u{00B0}F")),
-        CaptureStep::basic("loz", "Set meter to LoZ (low-impedance volts).")
-            .samples(3)
-            .expect(Expect::mode("LoZ V")),
+        ran("loz", "Set meter to LoZ (low-impedance volts).").expect(Expect::mode("LoZ V")),
     ];
     // The list names every mode in the family; a model's dial table says
     // which it reaches (spec §2.1: temperature and LoZ are UT61D+/UT161D
@@ -163,16 +160,19 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
         };
         reached.iter().any(|mode| mode.as_static_str() == label)
     });
-    // LoZ's Hz/% ring, in the UT61D+ and UT161D manuals but not in the dial
-    // table: which mode byte it sends is unknown, so the steps assert
-    // nothing.
+    // LoZ's Hz/% ring, in the manuals but not in the dial table, so the
+    // operator presses it: it sends the family's Hz and Duty % bytes (a
+    // UT161D, issue #7). `loz_duty` names no mode: in Hz the driver takes
+    // the meter for the Hz/% position and would press for Duty % itself.
     if reached.contains(&Mode::LozV) {
         steps.push(
             CaptureStep::basic(
                 "loz_hz",
                 "LoZ: short-press Hz%/USB for frequency, then Enter.",
             )
-            .wait_for_enter(),
+            .wait_for_enter()
+            .verified_if(hw)
+            .expect(Expect::mode("Hz")),
         );
         steps.push(
             CaptureStep::basic(
@@ -180,7 +180,8 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
                 "LoZ: short-press Hz%/USB again for duty ratio, then Enter. \
                  Press it until LoZ volts show again afterwards.",
             )
-            .wait_for_enter(),
+            .wait_for_enter()
+            .verified_if(hw),
         );
     }
     // A model whose dial differs words those steps its own way.

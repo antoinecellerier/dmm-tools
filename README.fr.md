@@ -71,8 +71,9 @@ $ dmm-cli read --interval-ms 2500 --count 5
 |---|---|---|---|
 | UNI-T UT61E+ | ✅ Vérifié | ✅ Vérifié (adaptateur) | — |
 | UNI-T UT61B+ | ✅ Vérifié | 🧪 Expérimental (adaptateur) | [#7](https://github.com/antoinecellerier/dmm-tools/issues/7) |
+| UNI-T UT161D | ✅ Vérifié | 🧪 Expérimental (adaptateur) | [#7](https://github.com/antoinecellerier/dmm-tools/issues/7) |
 | UNI-T UT161E | ✅ Vérifié | 🧪 Expérimental (adaptateur) | [#7](https://github.com/antoinecellerier/dmm-tools/issues/7) |
-| UNI-T UT61D+, UT161B/D | 🧪 Expérimental | 🧪 Expérimental (adaptateur) | [#7](https://github.com/antoinecellerier/dmm-tools/issues/7) |
+| UNI-T UT61D+, UT161B | 🧪 Expérimental | 🧪 Expérimental (adaptateur) | [#7](https://github.com/antoinecellerier/dmm-tools/issues/7) |
 | UNI-T UT71D | ✅ Vérifié | 🧪 Expérimental (adaptateur) | [#22](https://github.com/antoinecellerier/dmm-tools/issues/22) |
 | UNI-T UT71A/B, UT71C/E | 🧪 Expérimental | 🧪 Expérimental (adaptateur) | [#22](https://github.com/antoinecellerier/dmm-tools/issues/22) |
 | UNI-T UT804 | ✅ Vérifié | — | [#16](https://github.com/antoinecellerier/dmm-tools/issues/16) |

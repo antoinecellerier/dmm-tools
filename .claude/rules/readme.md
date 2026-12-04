@@ -57,7 +57,7 @@ point, not a fourth reference. The general rules are in
   `device-catalog.md` gives them.
 - A verified model has a row of its own, unless it is a rebrand with no
   functional change. Models not yet verified may share a row when they are
-  close siblings with one issue and status ("UT61D+, UT161B/D"). Brand first
+  close siblings with one issue and status ("UT61D+, UT161B"). Brand first
   in the Meter cell; columns Meter, USB, Bluetooth, Issue. A Bluetooth status
   says "(adapter)" or "(built in)"; `—` marks a link the meter is not
   supported over.

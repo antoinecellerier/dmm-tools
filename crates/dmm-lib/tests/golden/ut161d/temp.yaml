@@ -1,0 +1,9 @@
+# °C from a K-type thermocouple at room temperature
+# Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step temp).
+raw_hex: "0A 30 20 20 20 31 39 2E 37 00 00 30 30 30"
+mode: "°C"
+value: "19.7"
+unit: "°C"
+range_label: "-40~300°C"
+flags:
+  auto_range: true

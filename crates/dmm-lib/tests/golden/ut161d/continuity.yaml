@@ -1,0 +1,8 @@
+# Continuity across 124.7 Ω
+# Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step continuity).
+raw_hex: "07 30 20 20 31 32 34 2E 37 03 00 30 34 30"
+mode: "Continuity"
+value: "124.7"
+unit: "Ω"
+range_label: "Cont"
+flags: {}

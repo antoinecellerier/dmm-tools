@@ -1,0 +1,8 @@
+# DC µA on the 6000µA rung after RANGE
+# Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step dcua/range:6000µA).
+raw_hex: "0C 31 20 20 20 20 20 30 20 00 00 30 34 30"
+mode: "DC µA"
+value: "0"
+unit: "µA"
+range_label: "6000µA"
+flags: {}

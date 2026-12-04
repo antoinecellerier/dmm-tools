@@ -1,0 +1,9 @@
+# Duty % from the LoZ position, Hz%/USB pressed by hand again
+# Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step loz_duty).
+raw_hex: "05 30 20 20 20 20 30 2E 30 00 00 30 30 30"
+mode: "Duty %"
+value: "0"
+unit: "%"
+range_label: "Duty"
+flags:
+  auto_range: true

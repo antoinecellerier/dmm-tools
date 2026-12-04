@@ -1,0 +1,9 @@
+# Hz at 49.98 Hz, two decimals, in a step the reporter added
+# Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step extra_1).
+raw_hex: "04 30 20 20 34 39 2E 39 38 00 00 30 30 30"
+mode: "Hz"
+value: "49.98"
+unit: "Hz"
+range_label: "99.99Hz"
+flags:
+  auto_range: true

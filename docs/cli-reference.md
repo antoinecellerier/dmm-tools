@@ -96,7 +96,7 @@ The CLI also opens the Bluetooth device chosen in `dmm-gui`'s Settings (`bluetoo
 | `ut71b` |  | UT71B (experimental) |
 | `ut71cde` | `ut71c`, `ut71d`, `ut71e` | UT71C/D/E (verified) |
 | `ut161b` |  | UT161B (experimental) |
-| `ut161d` |  | UT161D (experimental) |
+| `ut161d` |  | UT161D (verified) |
 | `ut161e` | `ut161` | UT161E (verified) |
 | `ut171` | `ut171a`, `ut171b`, `ut171c` | UT171A/B/C (experimental) |
 | `ut181a` | `ut181` | UT181A (partly verified) |

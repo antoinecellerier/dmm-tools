@@ -1,0 +1,8 @@
+# AC V on the 1000V rung after RANGE
+# Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step acv/range:1000V).
+raw_hex: "00 33 20 20 20 20 20 30 20 00 00 30 34 30"
+mode: "AC V"
+value: "0"
+unit: "V"
+range_label: "1000V"
+flags: {}

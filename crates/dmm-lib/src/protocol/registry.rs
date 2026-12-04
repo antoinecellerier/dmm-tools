@@ -883,8 +883,9 @@ mod tests {
     /// from two captures reported in issue #19 (2026-09-09 and 2026-09-10),
     /// the UT804 from one reporter's meter (issue #16), which walked every
     /// dial position on 2026-09-18, and the ZT-5B from one reporter's two
-    /// captures (issue #31, 2026-10-03), and the UT161E from one reporter's two
-    /// captures (issue #7, both 2026-10-21). The UT181A, the Brymen BM82x
+    /// captures (issue #31, 2026-10-03), the UT161E from one reporter's two
+    /// captures (issue #7, both 2026-10-21) and the UT161D from another's
+    /// (issue #7, 2026-12-04). The UT181A, the Brymen BM82x
     /// from one reporter's BM827s (issue #35, 2026-10-27 and 2026-10-28) and
     /// the Brymen BM52x from the same reporter's BM525s (issue #36,
     /// 2026-10-28) have run for their main modes only, so they are
@@ -900,6 +901,7 @@ mod tests {
             "ut61eplus",
             "ut61b+",
             "ut161e",
+            "ut161d",
             "ut804",
             "zt5b",
             "cms061",

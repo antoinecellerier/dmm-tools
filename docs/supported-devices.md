@@ -44,10 +44,10 @@ meter on, long-press USB/Hz until the S icon shows.
 | UT61B+ | 6000 | ✅ Verified ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) | 10 A max current |
 | UT61D+ | 6000 | 🧪 Experimental ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) | adds temperature and LoZ AC V |
 | UT161E | 22000 | ✅ Verified ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) | same modes and ranges as UT61E+ |
-| UT161D | 6000 | 🧪 Experimental ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) | same modes and ranges as UT61D+ |
+| UT161D | 6000 | ✅ Verified ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) | same modes and ranges as UT61D+ |
 | UT161B | 6000 | 🧪 Experimental ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) | same modes and ranges as UT61B+ |
 
-The UT61D+, UT161B and UT161D have not been run on a meter yet:
+The UT61D+ and UT161B have not been run on a meter yet:
 [#7](https://github.com/antoinecellerier/dmm-tools/issues/7) lists the modes
 that need a capture ([open checks](research/ut61-family/verification.md)).
 

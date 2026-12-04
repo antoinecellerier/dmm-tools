@@ -246,15 +246,18 @@ What UNI-T's software does with a byte its tables lack — [VENDOR]:
 "—" for Live (0x13) is the manual's dial, which lists no such function on
 any of the three models; no capture has shown the byte.
 
-**LoZ is 0x15** — [VENDOR + VENDOR-DOC]: V2.02's lists (`LozV`, 600 and
-1000 V), the protocol deck and iDMM2.0 all put it there. 0x16 and 0x17 are
-FREQ and Duty Cycle in V2.02's lists, a clamp meter's AC A and DC A in the
-deck and iDMM2.0 (UT61E+ spec §2.5); which bytes LoZ's Hz/% sends (§3.1)
-no source states. Every other position sends Hz/% as 0x04/0x05, but
-V2.02's FREQ and Duty Cycle rows sit right after `LozV` and keep the
-6,000-count Hz ladder even in the 22,000-count list, which would fit the
-6,000-count UT61D+'s LoZ Hz/% at 0x16/0x17 [DEDUCED]. No UT61D+ has
-confirmed any of it.
+**LoZ is 0x15** — [VERIFIED] on a UT161D (issue #7, CH9329, @Brachyurus):
+the LoZ position sent `15 30 20 20 20 20 30 2E 30 00 00 30 30 30`, as
+V2.02's lists (`LozV`, 600 and 1000 V), the protocol deck and iDMM2.0 have
+it. Its Hz/% sends the family's 0x04 and 0x05, as every other position does
+[VERIFIED]: one press of Hz%/USB on the meter brought `04 30 …` and a second
+`05 30 …`. 0x16 and 0x17, FREQ and Duty Cycle in V2.02's lists and a clamp
+meter's AC A and DC A in the deck and iDMM2.0 (UT61E+ spec §2.5), came from
+no position.
+
+**The UT61D+ / UT161D column** — [VERIFIED] on a UT161D (issue #7, CH9329,
+@Brachyurus, 2026-12-04): every byte it marks came from the meter and
+decoded to what its screen showed. No UT61D+ has been connected.
 
 **The UT61B+ column** — [VERIFIED]: every byte it marks has come from a
 UT61B+ and decoded correctly (issue #19, CH9329, @ChrisTheExpie, 2026-09-09
@@ -264,7 +267,8 @@ to 2026-09-11).
 @ChrisTheExpie): the dash count is the level, as on the UT61E+ (UT61E+ spec
 §2.4). `   ----` came with all four bars lit on the LCD, and one dash beside
 a weaker field. What it shows with no field near is [UNVERIFIED]; the E+
-idles at `EF`.
+idles at `EF`. A UT161D idles at `   EF  ` and sent `     - ` too
+(issue #7, CH9329, @Brachyurus).
 
 ---
 
@@ -350,16 +354,22 @@ Every row of this table, ring orders included, was walked on a real UT61E+ on
 | mV | DC mV, AC mV | AC mV, Hz, Duty % |
 | Ω | Ω, Continuity, Diode, Capacitance | — |
 | °C/°F | °C, °F | — |
-| LoZ | LoZ V | Hz, Duty % (manual printed p.14; bytes [UNVERIFIED]) |
+| LoZ | LoZ V | LoZ V, Hz, Duty % |
 | µA | DC µA, AC µA | AC µA, Hz, Duty % |
 | mA | DC mA, AC mA | AC mA, Hz, Duty % |
 | A | DC A, AC A | AC A, Hz, Duty % |
 | NCV | NCV | — |
 
 This model combines AC and DC volts on one position (§2.1) and has no hFE,
-no LPF and no AC+DC. Both ring contents and ring order are **[UNVERIFIED]** —
-no UT61D+ has been connected. The LoZ position sends 0x15 per V2.02, the
-protocol deck and iDMM2.0 (§3).
+no LPF and no AC+DC. On a UT161D (issue #7, CH9329, @Brachyurus, 2026-12-04)
+these legs are **[VERIFIED]**, each reached in one press by the driver:
+SELECT took Ω → Continuity → Diode → Capacitance, DC V → AC V on V≂, DC → AC
+on mV, µA, mA and A, and °C → °F; Hz/% took AC mV → Hz → Duty %. On LoZ the
+owner pressed Hz%/USB on the meter: LoZ V → Hz → Duty % (manual printed
+p.14). The new mode showed 0.3–0.6 s after a driver's press, 1.3 s for °F.
+**[UNVERIFIED]**: the Hz/% rings on V≂, µA, mA, A and the Hz/% position, the
+way back to the first member of each ring, and a 0x49 sent on LoZ. No UT61D+
+has been connected.
 
 #### UT61B+ / UT161B
 
@@ -418,6 +428,11 @@ A UT61B+ sets the bits the UT61E+ does — [VERIFIED] (issue #19, CH9329,
 the MIN/MAX ring MAX then MIN, AUTO under RANGE and AUTO, and the HV
 warning on 236.6 V of mains in AC V.
 
+A UT161D sets them too, and the Peak bits — [VERIFIED] (issue #7, CH9329,
+@Brachyurus): HOLD, REL, MIN and MAX wherever §6.2 has the command, AUTO
+under RANGE and AUTO, and P-MAX (`30 34 34`) then P-MIN (`30 34 32`) in AC
+V, AC mV, AC µA, AC mA and AC A. Its bar reads 30 at OL in Ω.
+
 **Bar graph on the 6,000-count models** — 31 segments by the manual. A
 UT61B+ sends the bar in the UT61E+'s bytes and encoding (UT61E+ spec §2.6),
 and it tops out at 30 — [VERIFIED] (issue #19, CH9329, @ChrisTheExpie): 30
@@ -466,12 +481,14 @@ loses one decimal per rung (`  0.001`, `   0.00`, `    0.0`, `     0 `). In
 AC V, index 0 is [VERIFIED] by the 2026-09-09 capture (`  0.037` with the
 screen reading volts) and index 2 by 236.6 V of mains on 2026-09-11; indices
 1 and 3 are the order V2.02's 6,000-count list, the deck and iDMM2.0's
-UT61B+ asset all give [VENDOR], unseen on a meter. 60 mV and 600 mV are the mV modes on their own dial
-position; rung 0 of both is [VERIFIED] at 60.00 mV full scale (`1.43` in DC
-mV, `11.72` in AC mV, two decimals each; issue #19, CH9329, @ChrisTheExpie),
-rung 1 stays [DEDUCED].
-The UT61D+ shares the table shape and is assumed to match, unverified —
-issue #7.
+UT61B+ asset all give [VENDOR], unseen on a meter. 60 mV and 600 mV are the
+mV modes on their own dial position; rung 0 of both is [VERIFIED] at 60.00
+mV full scale (`1.43` in DC mV, `11.72` in AC mV, two decimals each; issue
+#19, CH9329, @ChrisTheExpie), rung 1 stays [DEDUCED]. A UT161D has the same
+indices — [VERIFIED] (issue #7, CH9329, @Brachyurus): RANGE walked all four
+rungs in DC V and in AC V, losing one decimal per rung (`0.016`, `0.00`,
+`0.0`, `0` in AC V), and both mV rungs in DC mV and AC mV (`17.79` then
+`0.0`). 8.33 V DC auto-ranged onto 60V.
 
 ### 5.2 AC Voltage
 
@@ -486,7 +503,9 @@ and 1000.0 V. The top rung is 1000 V in the manual's AC table (printed page
 from a 750.0 V one, which would carry the same 0.1 V; its label is the
 manual's.
 
-LoZ ACV ranges (UT61D+ only): 600.0 V and 1000 V.
+LoZ ACV ranges (UT61D+ only): 600.0 V at range byte 0 and 1000 V at byte 1 —
+[VERIFIED] on a UT161D by one RANGE press (`0.0`, then `0`; issue #7,
+CH9329, @Brachyurus).
 
 ### 5.3 Resistance
 
@@ -501,7 +520,8 @@ LoZ ACV ranges (UT61D+ only): 600.0 V and 1000 V.
 | 6 | — | 220.00 MΩ (10 kΩ) |
 
 All six 6,000-count rungs are [VERIFIED] on a UT61B+ by the 2026-09-11 RANGE
-walk, each identified by the decimal its overload dump lights (section 5.8).
+walk, each identified by the decimal its overload dump lights (section 5.8),
+and on a UT161D the same way (issue #7, CH9329, @Brachyurus).
 
 All seven 22,000-count rungs are [VERIFIED] on our UT61E+ (2026-09-10), one
 per RANGE press, each named by the decimal count the meter sent there. An
@@ -530,7 +550,8 @@ before its reading came into range.
 
 Rung 5 is [VERIFIED] on a UT61B+ at 4.514 mF on 2026-09-11; with rung 0 above,
 that leaves 1-4 and 6 unseen on a meter, in the order V2.02's 6,000-count
-list, the deck and iDMM2.0's UT61B+ asset all give [VENDOR].
+list, the deck and iDMM2.0's UT61B+ asset all give [VENDOR]. A UT161D sent
+rung 0 only, `0.02` with the leads open (issue #7, CH9329, @Brachyurus).
 
 ### 5.5 Current
 
@@ -552,7 +573,7 @@ list, the deck and iDMM2.0's UT61B+ asset all give [VENDOR].
 
 | Range | UT61B+ | UT61D+ | UT61E+ |
 |-------|--------|--------|--------|
-| 0 | 6.000 A (1 mA) | 6.000 A (1 mA) [VENDOR + VENDOR-DOC] | [UNVERIFIED] |
+| 0 | 6.000 A (1 mA) | 6.000 A (1 mA) [VERIFIED] | [UNVERIFIED] |
 | 1 | 10.00 A (10 mA) | 20.00 A (10 mA) [UNVERIFIED] | 20.000 A (1 mA) |
 
 The UT61E+ manual prints one A range, and the captures show range 1 — the
@@ -564,8 +585,12 @@ order follows the UT61B+'s, which issue #19 verified; V2.02's 6,000-count
 list, the deck's joint UT61B+/UT61D+ table and iDMM2.0's UT61D+ asset all
 put 6A at byte 0. The sources split on byte 1: 10A in V2.02's 6,000-count
 list and the deck, both shared by the two models; 20A in the manual and in
-iDMM2.0's per-model UT61D+ asset, whose UT61B+ asset has 10A. No UT61D+ has
-confirmed either — issue #7.
+iDMM2.0's per-model UT61D+ asset, whose UT61B+ asset has 10A. A UT161D sent
+both bytes in DC A and AC A, `0.000` at byte 0 and `0.00` at byte 1 after
+one RANGE press (issue #7, CH9329, @Brachyurus): three decimals fit 6.000 A,
+and two fit 10.00 A as well as 20.00 A, so byte 1's full scale stays
+[UNVERIFIED]. RANGE reached both rungs of its µA and mA ladders too
+[VERIFIED].
 
 [VERIFIED] values: in DC µA our UT61E+ read 59 µA through 56 kΩ where a
 PPK2 read about 61 µA, and in DC mA it auto-ranged 10 mA onto 22mA and
@@ -587,8 +612,13 @@ its six current ladders to both (2026-09-10, issue #19, CH9329,
 K-type thermocouple only. Uses mode bytes 0x0A (°C) and 0x0B (°F), each
 with two range bytes in the protocol deck [VENDOR-DOC], V2.02's lists and
 iDMM2.0's UT61D+ asset [VENDOR]: 0 for -40~300 °C (-40~572 °F) and 1 for
-300~1000 °C (572~1832 °F), the split where the resolution changes. How the display field carries a °C or °F reading is
-[UNVERIFIED]: no UT61D+ has sent one.
+300~1000 °C (572~1832 °F), the split where the resolution changes.
+
+[VERIFIED] on a UT161D with a K-type thermocouple at room temperature (issue
+#7, CH9329, @Brachyurus): the field carries the number alone, right-aligned
+as any other reading, `   19.7` at byte 0 and `    20 ` at byte 1 after one
+RANGE press, `   68.0` and `    68 ` in °F. With no reading it sent
+`   OL  ` at °F byte 1, auto-ranged there, with no decimal point.
 
 ### 5.7 Other Modes
 
@@ -599,7 +629,8 @@ Same across all models:
 - **NCV** (0x14): no rungs in the manual or the deck. V2.02 lists it at
   range bytes 0 and 1, with no unit, in both lists [VENDOR]; what byte 1
   stands for is [UNVERIFIED]: the UT61E+, UT161E and UT61B+ NCV frames
-  captured, the B+'s at level 4 included, all carry byte 0.
+  captured, the B+'s at level 4 included, and a UT161D's all carry
+  byte 0.
 
 ---
 
@@ -624,7 +655,20 @@ OL string is not fixed.
 
 The point's position is also a second reading of the range byte: the B+'s
 `  O.L ` in Ω sits where a 60.00 MΩ rung puts its decimal, which is range
-byte 5, exactly as section 9 has it.
+byte 5, exactly as section 9 has it. A UT161D's six Ω rungs show the same
+three shapes in the same order (issue #7, CH9329, @Brachyurus).
+
+**Blank display** — [VERIFIED] on a UT161D (issue #7, CH9329, @Brachyurus):
+while it has nothing to show the meter sends `  ---- `, four dashes in slots
+2-5, under whatever mode byte the frame carries: briefly after a dial turn,
+on entering Peak and on leaving it, 31 frames in one run and in NCV too. No
+NCV level reaches slot 2: our UT61E+ and a UT61B+ send `     - `, `    -- `
+and, on the E+, `   --- ` for levels 1 to 3, and the UT61B+ `   ----` for
+level 4 (§3). One such frame, the first after the dial reached LoZ and
+2.4 s after the last reply, was
+`00 00 20 20 2D 2D 2D 2D 20 00 00 30 30 30`: a zero mode byte and a range
+byte without its 0x30 prefix. No UT61E+, UT61B+ or UT161E capture holds a
+blank frame.
 
 ### 5.9 Frequency — [VENDOR-DOC]
 
@@ -647,10 +691,13 @@ short of the manual's 10.00 MHz. Rung 0 fits both UT61B+ Hz/%-position
 frames (`0.00`, `49.98`) and the UT61E+'s (`0.00`). Rung 1 is 220 Hz on the
 22,000-count models [VERIFIED]: `49.9` on our UT61E+ (2026-10-08) and `50.0`
 on a UT161E (issue #7), one decimal each. No other rung has been seen on a
-meter. From the UT61B+'s V~ position the same index 0 came with
-`0.0`, one decimal, on 2026-09-09; the manual's AC remarks give the
-6,000-count models 0.1 Hz resolution on the AC positions, which fits, and
-whether the range byte leaves 0 there above 99.99 Hz is [UNVERIFIED].
+meter. From the UT61B+'s V~ position the same index 0 came with `0.0`, one
+decimal, on 2026-09-09; the manual's AC remarks give the 6,000-count models
+0.1 Hz resolution on the AC positions, which fits, and whether the range
+byte leaves 0 there above 99.99 Hz is [UNVERIFIED]. A UT161D does the same
+(issue #7, CH9329, @Brachyurus): index 0 with one decimal from AC mV (`1.4`)
+and from LoZ (`0.0`), and with two (`0.00`, `49.98`) in a step its owner
+added, whose dial position the report does not name.
 
 ## 6. Commands — [VENDOR]
 
@@ -664,21 +711,26 @@ no effect on models lacking the corresponding feature:
 | GetMeasurement | 0x5E | Yes | Yes | Yes |
 | Hold | 0x4A | Yes | Yes | Yes |
 | Range | 0x46 | Yes | Yes | Yes |
-| Auto | 0x47 | [VERIFIED]* | [DEDUCED] | Yes (§6.1) |
-| Rel | 0x48 | [VERIFIED]* | [DEDUCED] | [VERIFIED]† |
-| MinMax | 0x41 | [VERIFIED]* | [DEDUCED] | [VERIFIED]† |
-| ExitMinMax | 0x42 | [VERIFIED]* | [DEDUCED] | [VERIFIED]† |
-| Select | 0x4C | [VERIFIED] (§3.1) | [DEDUCED] | [VERIFIED] (§3.1) |
-| Select2 | 0x49 | [VERIFIED] (§3.1) | [DEDUCED] | [VERIFIED] (§3.1) |
+| Auto | 0x47 | [VERIFIED]* | [VERIFIED]‡ | Yes (§6.1) |
+| Rel | 0x48 | [VERIFIED]* | [VERIFIED]‡ | [VERIFIED]† |
+| MinMax | 0x41 | [VERIFIED]* | [VERIFIED]‡ | [VERIFIED]† |
+| ExitMinMax | 0x42 | [VERIFIED]* | [VERIFIED]‡ | [VERIFIED]† |
+| Select | 0x4C | [VERIFIED] (§3.1) | [VERIFIED]‡ | [VERIFIED] (§3.1) |
+| Select2 | 0x49 | [VERIFIED] (§3.1) | [VERIFIED]‡ | [VERIFIED] (§3.1) |
 | Light | 0x4B | [DEDUCED] | [DEDUCED] | [VERIFIED]† |
-| PeakMinMax | 0x4D | No effect | [DEDUCED] | [VERIFIED]† |
-| ExitPeak | 0x4E | No effect | [DEDUCED] | [VERIFIED]† |
-| GetName | 0x5F | [VERIFIED]* | [UNVERIFIED] | [VERIFIED]† |
+| PeakMinMax | 0x4D | No effect | [VERIFIED]‡ | [VERIFIED]† |
+| ExitPeak | 0x4E | No effect | [VERIFIED]‡ | [VERIFIED]† |
+| GetName | 0x5F | [VERIFIED]* | [VERIFIED]‡ | [VERIFIED]† |
 
 \* UT61B+ capture, 2026-09-09 (issue #19): each command moved the flag the
 tool expected on the next frame, and GetName answered `UT61B+`. Hold and
 Range were already [VENDOR]-confirmed and behaved the same way there, and
 MinMax walked MAX then MIN, as on the E+.
+
+‡ UT161D capture, 2026-12-04 (issue #7, CH9329, @Brachyurus): each command
+moved its flag, range byte or mode, Hold and Range too, MinMax walked MAX
+then MIN, and GetName answered `UT161D`. Every press was acked with `FF 00`
+28–152 ms later.
 
 † Our UT61E+, the UT61E+ spec §2.3 table. It beeps on every GetName
 (2026-09-11).
@@ -725,7 +777,8 @@ positions):
   above never saw 0x46 do it.
 - Modes whose range is fixed ignore 0x46 entirely — on the E+ that is DC mV
   and AC mV (section 9), where neither the range byte nor the AUTO
-  annunciator moves.
+  annunciator moves. A UT161D's two-rung mV ladders step (issue #7, CH9329,
+  @Brachyurus).
 
 **MIN/MAX and Peak rings — [VERIFIED]** on the same meter: MinMax (0x41)
 walks off → MAX → MIN, one press per step; the ring never comes back to off
@@ -734,7 +787,8 @@ ExitMinMax (0x42) is what leaves. MIN/MAX locks the range, as recording
 does, and ExitMinMax leaves it locked: a 2026-09-10 `ohm_ranges` capture on
 our UT61E+ entered MIN/MAX on auto and ended manually ranged. PeakMinMax
 (0x4D) walks P-MAX → P-MIN the same way in AC V, and in AC µA, AC mA and AC
-A on a UT161E (issue #7), and ExitPeak (0x4E) leaves.
+A on a UT161E (issue #7), and ExitPeak (0x4E) leaves. A UT161D takes both
+in AC V, AC mV, AC µA, AC mA and AC A (issue #7, CH9329, @Brachyurus).
 Hold (0x4A) and Rel (0x48) each toggle on one press.
 
 ### 6.2 Which modes take which command — [VERIFIED] (UT61E+ and UT61B+)
@@ -758,6 +812,8 @@ meters are the only record.
 | Duty % (0x05) | Yes | **No effect** | **No effect** | fixed range |
 | NCV (0x14) | **No effect** | **No effect** | **No effect** | no table |
 | AC+DC V (0x19) | Yes | **No effect** | Yes | Yes |
+| °C, °F (0x0A, 0x0B) | Yes | **No effect** | Yes | Yes |
+| LoZ V (0x15) | Yes | **No effect** | Yes | Yes |
 | Every other mode | Yes | Yes | Yes | Yes (section 6.1) |
 
 "Fixed range" means the mode has one rung, so there is nothing for 0x46 to
@@ -783,11 +839,18 @@ the mode, the UT61B+ having no such dial position. Hold and MinMax both work
 there, so it is Rel specifically: `acdcv/minmax:min` read 0.0652 V back with
 the MIN flag set.
 
+**Temperature and LoZ V** refused Rel on a UT161D (issue #7, CH9329,
+@Brachyurus, 2026-12-04), the one meter with either asked so far: the flag
+stayed off over 19.9 °C, 68.0 °F and 0.0 V of LoZ, each press acked, where
+Hold and MinMax were taken in the same steps and Rel was taken over 0.000 V
+of DC V.
+
 The rows in bold are the ones the code acts on (`HOLD_DEAD`, `REL_DEAD`,
 `MINMAX_DEAD` in `ut61eplus/mod.rs`, `FAMILY_FIXED_RANGE_MODES` in
-`tables/mod.rs`); the rest stay offered. The D+ and the UT161 models are
-[DEDUCED] to match: section 1 establishes that all six run the same command
-code.
+`tables/mod.rs`); the rest stay offered. The UT161D took every press it
+was sent outside those rows and the two above; the presses the rows rule
+out were not sent to it. The UT61D+ and UT161B are [DEDUCED] to match:
+section 1 establishes that all six run the same command code.
 
 ### 6.3 Commands under HOLD — [VERIFIED] (UT61E+, 2026-09-14)
 
@@ -874,8 +937,8 @@ have confirmed is tagged [VERIFIED] where sections 3-6 and 9 state it.
 | Mode availability per model | **MANUAL** | Function dial tables |
 | Range tables per count type | **MANUAL** | Specifications pages |
 | Modes 0x16, 0x17 | **VENDOR** FREQ, Duty Cycle; **VENDOR-DOC** clamp AC A, DC A | V2.02 table builder; deck and iDMM2.0 (UT61E+ spec §2.5) |
-| LoZ mode byte sent by UT61D+ | **VENDOR + VENDOR-DOC** (0x15) | V2.02, deck, iDMM2.0; no UT61D+ capture |
-| Temperature mode bytes (0x0A, 0x0B) and range bytes | **VENDOR + VENDOR-DOC** | V2.02, deck and iDMM2.0's UT61D+ asset agree (§5.6) |
+| LoZ mode byte sent by UT61D+ | **VERIFIED** on a UT161D (0x15) | Issue #7 capture (§3); no UT61D+ capture |
+| Temperature mode bytes (0x0A, 0x0B) and range bytes | **VERIFIED** on a UT161D | Issue #7 capture (§5.6) |
 | Range index → full-scale mapping | **DEDUCED** (E+ V, AC+DC V and Ω, B+ Ω and DC V **VERIFIED**) | Ascending order; the ladders walked with RANGE on the device (section 5), the rest pinned between measured rungs or assumed |
 | Commands beyond 0x5E/0x4A/0x46 | **VENDOR-DOC** | Protocol deck; per-model effects in §6 |
 
@@ -1083,8 +1146,9 @@ Source: `ut61d_plus.rs` (52 ranges).
 | `loz_v` | LozV | 1 | 1000V | V | 1000 | -1000 |
 
 The `dc_a`/`ac_a` rows are the manual's values in the UT61B+'s order, with
-iDMM2.0's UT61D+ asset; the deck and V2.02 give 10A at index 1, and no
-UT61D+ has confirmed either (§5.5).
+iDMM2.0's UT61D+ asset; the deck and V2.02 give 10A at index 1, and a
+UT161D's frames fit both (§5.5). Every other table but `capacitance` and
+`hz`, which sent index 0 alone, had each index sent by a UT161D (issue #7).
 
 ### UT60BT (9,999 counts)
 

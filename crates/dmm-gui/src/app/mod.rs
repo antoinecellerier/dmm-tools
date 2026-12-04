@@ -2660,7 +2660,7 @@ mod tests {
     #[test]
     fn a_top_bar_wider_than_the_window_stays_inside_it() {
         let mut app = crate::app::test_support::test_app();
-        app.settings.shared.device_family = "ut161d".to_string();
+        app.settings.shared.device_family = "ut161b".to_string();
         let width = 280.0;
         let nodes = frame_nodes(&mut app, width, 400.0, |app, ui| {
             let ctx = ui.ctx().clone();

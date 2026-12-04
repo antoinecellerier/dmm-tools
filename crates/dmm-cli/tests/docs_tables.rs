@@ -139,7 +139,7 @@ fn cli_reference_device_table_matches_the_registry() {
 ///
 /// Links are per device: a row links one issue at most, and a row naming a
 /// model links that model's issue, or none if it has none. A model an
-/// abbreviation hides ("UT161B/D" for the UT161D) names no row, so only the
+/// abbreviation hides ("UT71A/B" for the UT71B) names no row, so only the
 /// whole-table check covers its issue.
 #[test]
 fn readme_device_table_names_every_family_and_issue() {

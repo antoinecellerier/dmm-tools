@@ -2469,6 +2469,11 @@ mod tests {
             unverified("ut61b+")
         );
         assert!(
+            unverified("ut161d").is_empty(),
+            "the UT161D has run every step it declares: {:?}",
+            unverified("ut161d")
+        );
+        assert!(
             unverified("ut161e").is_empty(),
             "the UT161E has run every step it declares: {:?}",
             unverified("ut161e")

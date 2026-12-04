@@ -1,0 +1,9 @@
+# LoZ V with MIN/MAX sent twice: MIN
+# Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step loz/minmax:min).
+raw_hex: "15 30 20 20 20 20 30 2E 30 00 00 34 34 30"
+mode: "LoZ V"
+value: "0"
+unit: "V"
+range_label: "600V"
+flags:
+  min: true

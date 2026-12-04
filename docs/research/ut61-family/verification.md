@@ -18,9 +18,15 @@ families are in the [verification backlog](../../verification-backlog.md).
 - The UT61B+ rings no driver has pressed ([§3.1][s31]): `set mode duty` from
   AC mV, AC µA, AC mA and AC A, SELECT between DC mV and AC mV, and SELECT on
   V~, which should do nothing — decides `ut61b_plus.rs`'s dial table. (#7)
-- The UT61D+ and UT161 dial tables, from the manual alone ([§3.1][s31]): on
-  each position `get mode` lists what SELECT and Hz/% reach and each `set
-  mode` lands — AC V/DC V on the V≂ SELECT, °C/°F on temperature. (#7)
+- The UT161D's Hz/% rings on V≂, µA, mA and A, where only the mV one and
+  the SELECT legs were pressed by a driver ([§3.1][s31]): `set mode Hz` then
+  `set mode duty` from each — decides `ut61d_plus.rs`'s dial. (#7)
+- 0x49 on a UT161D's LoZ position, whose ring its owner walked on the meter
+  ([§3.1][s31]) — decides adding the ring to the dial and LoZ V to
+  `HZ_PERCENT_RING`. Needs `command select2` there, twice. (#7)
+- The UT61D+ and UT161B dial tables, from the manual and their twins
+  ([§3.1][s31]): on each position `get mode` lists what SELECT and Hz/%
+  reach and each `set mode` lands. Needs either meter. (#7)
 - Hz → Duty % → AC V on a UT61B+, which stopped at Duty % with a timeout
   ([§3.1][s31], [§6.1][s61]) — checks the ack wait and the re-read since.
   Needs a re-run of the `hz-walk.yaml` plan from #20. (#20)
@@ -39,9 +45,9 @@ families are in the [verification backlog](../../verification-backlog.md).
 - 0x4D on a UT61B+, whose manual gives it no Peak: ignored, answered with an
   error or acted on ([§6][s6]) — decides whether it gets PEAK back. Needs `dmm-cli
   --device ut61eplus command peak` under `RUST_LOG=dmm_lib=debug`. (#7)
-- The UT61D+'s Peak modes, offered as the E+'s, and its refusals, [DEDUCED]
-  from [§6.2][s62] — decide `AC_PEAK_MODES` and the dead lists for it. Needs
-  a UT61D+ `capture --unverified`. (#7)
+- The presses [§6.2][s62] rules out, never sent to a UT161D, and Peak in
+  its LoZ V — decide the dead lists and `AC_PEAK_MODES` for it. Needs `command
+  rel`, `minmax` and `peak` there under `RUST_LOG=dmm_lib=debug`. (#7)
 - A rung other than 1000V in LPF V, where AUTO does nothing ([§3.1][s31]) —
   decides what `set range` offers there. Needs LPF V with a signal applied
   and RANGE pressed.
@@ -49,9 +55,9 @@ families are in the [verification backlog](../../verification-backlog.md).
 ## Range commands
 
 - RANGE on the 6,000-count mV ladders, where the B+'s other two-rung ladders
-  step ([§5.5][s55]) — decides whether `range_ladder` offers them. A plain
-  `capture` on a UT61B+ or UT61D+ files `dcmv/range:600mV` or "RANGE did
-  nothing". (#7)
+  step ([§5.5][s55]) and a UT161D's do — decides whether `range_ladder`
+  offers them. A plain `capture` on a UT61B+ files `dcmv/range:600mV` or
+  "RANGE did nothing". (#7)
 - A UT61B+ Ω walk: four presses from 600kΩ auto read 3, 4, 5, 0, then 1
   unpressed, though its rungs hold ([§6.1][s61]) — a press doubled by the
   CH9329 or the meter. Needs RANGE walks on a UT61+ over a CH9329 (a
@@ -72,14 +78,16 @@ families are in the [verification backlog](../../verification-backlog.md).
   whether index 0 holds above 99.99 Hz, labelling a kHz reading Hz. Needs
   Hz/% on V~ with a ~1 kHz signal. (#7)
 - UT61D+ A byte 1: 20A by the manual and iDMM2.0, 10A by the deck and V2.02
-  ([§5.5][s55]) — decides `ut61d_plus.rs`'s current tables. Needs a D+ frame
-  in each A range. (#7)
+  ([§5.5][s55]); a UT161D's open-lead frames fit both — decides
+  `ut61d_plus.rs`'s current tables. Needs more than 10 A through one. (#7)
+- UT161D capacitance rungs 1-6, the vendor sources' order only
+  ([§5.4][s54]) — the unit changes along the ladder. Needs a capacitor per
+  decade: RANGE does nothing there. (#7)
 - UT61E+ A range byte 0, never sent, whose `20A` placeholder no source backs
   (V2.02 has 2 A, the deck and iDMM2.0 none; [§5.5][s55]) — decides index 0 of
   `ut61e_plus.rs`'s current tables. Needs any A frame with byte 0. (#6)
-- The UT61D+ and UT161D tables ([§9][s9]), on which V2.02, the deck and
-  iDMM2.0 agree but for A byte 1 — a first `capture --unverified` confirms
-  them. Needs a UT61D+ or a UT161D. (#7)
+- The UT61D+ tables ([§9][s9]), which a UT161D sent — decides the UT61D+'s
+  status. Needs a `capture --unverified` on a UT61D+. (#7)
 - NCV range byte 1, which V2.02 lists beside byte 0 ([§5.7][s57]) — decides
   whether NCV needs a range table. Needs step `ncv` at each level a field
   reaches, on any UT61+, our UT61E+ first. (#6)
@@ -95,16 +103,17 @@ families are in the [verification backlog](../../verification-backlog.md).
 - The UT61B+ NCV display with no field near ([§3][s3]) — the E+ idles at
   `EF`; decides `ncv_level` there. Needs step `ncv` away from any cable. (#7)
 
-## The UT61D+
+## The UT61D+ and UT161D
 
-- LoZ V, 0x15 by V2.02, the deck and iDMM2.0 ([§3][s3]) — decides
-  `Mode::LozV`'s byte. Needs step `loz`. (#7)
-- LoZ's Hz and duty, which the manual (printed p.14) gives a short press of
-  Hz%/USB: 0x04/0x05, or V2.02's FREQ/Duty Cycle at 0x16/0x17 ([§3][s3]) —
-  decides their bytes and the LoZ ring. Needs steps `loz_hz`, `loz_duty`. (#7)
-- Temperature: how °C and °F fill the display field, and range bytes 0 and
-  1, on which the vendor sources agree ([§5.6][s56]) — decides
-  `temp_c`/`temp_f`. Needs a K-type thermocouple, steps `temp` and `tempf`. (#7)
+- The blank frame with a zero mode byte and an unprefixed range byte, once
+  as a UT161D's dial reached LoZ ([§5.8][s58]) — decides reading it silently.
+  Needs `debug` under `RUST_LOG=dmm_lib=debug`, the dial turned to LoZ. (#7)
+- Temperature above 300 °C and below 0 °C on the wire ([§5.6][s56]): the
+  upper rung was only reached by RANGE at room temperature. Needs a hot or
+  cold thermocouple, step `temp`. (#7)
+- Frequency on a UT161D: which positions give index 0 one decimal and which
+  two, and the rungs above ([§5.9][s59]). Needs Hz/% on each position, and a
+  signal for the rungs. (#7)
 
 ## UT60BT and UT202BT
 
@@ -129,6 +138,8 @@ families are in the [verification backlog](../../verification-backlog.md).
   Peak. Needs steps `peak` and `peak_off`, then each byte sent. (#27)
 - 0x41 MIN/MAX on the UT60BT, which the app disables and a community client
   sends ([§10][s10]) — offered once it sets the MIN or MAX flag. (#26)
+- REL in °C on either, ruled out on a UT161D's refusal ([§6.2][s62]) —
+  decides `REL_DEAD` per model. Needs `command rel` there. (#26, #27)
 - 0x47 AUTO on the UT202BT, which the app never sends — decides whether it
   gets a range ladder. Needs `command auto` after a RANGE press. (#27)
 - The UT60BT's SELECT ring and the UT202BT's 0x31/0x33/0x35 buttons
@@ -172,7 +183,7 @@ a later manual or UNI-T's word.
 
 ## Detection
 
-- The UT61D+, UT161B and UT161D reported names and the UT60BT and UT202BT rows:
+- The UT61D+ and UT161B reported names and the UT60BT and UT202BT rows:
   [Device auto-detection](../../verification-backlog.md#device-auto-detection).
 
 [e25]: ../ut61eplus/reverse-engineered-protocol.md#25-mode-byte-values--vendor
@@ -187,6 +198,7 @@ a later manual or UNI-T's word.
 [s55]: reverse-engineered-protocol.md#55-current
 [s56]: reverse-engineered-protocol.md#56-temperature-ut61d--ut161d-only--manual
 [s57]: reverse-engineered-protocol.md#57-other-modes
+[s58]: reverse-engineered-protocol.md#58-overload-display--verified-ut61e-and-ut61b
 [s59]: reverse-engineered-protocol.md#59-frequency--vendor-doc
 [s6]: reverse-engineered-protocol.md#6-commands--vendor
 [s61]: reverse-engineered-protocol.md#61-range-and-auto-semantics--verified-ut61e-2026-09-07

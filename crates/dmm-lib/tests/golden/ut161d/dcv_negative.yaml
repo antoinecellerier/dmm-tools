@@ -1,0 +1,9 @@
+# DC V with the leads reversed on a DC source, auto-ranged to 60V
+# Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step dcv_negative).
+raw_hex: "02 31 20 2D 20 38 2E 33 33 00 04 30 30 31"
+mode: "DC V"
+value: "-8.33"
+unit: "V"
+range_label: "60V"
+flags:
+  auto_range: true

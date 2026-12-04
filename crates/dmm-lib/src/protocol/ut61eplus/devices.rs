@@ -122,7 +122,7 @@ pub(crate) static UT161D: SelectableDevice = SelectableDevice {
     fingerprint: Some(&FINGERPRINT),
     manual_url: Some("https://meters.uni-trend.com/product/ut161-series/"),
     links: LINKS,
-    detection_verified: &[],
+    detection_verified: &[ch9329::NAME],
     bluetooth_names: &[],
 };
 
@@ -235,12 +235,17 @@ pub(super) fn ut161b() -> Ut61PlusProtocol {
     )
 }
 
-/// Same table as the UT61D+.
+/// Same table as the UT61D+. Verified by a capture reported in issue #7
+/// (@Brachyurus, CH9329, 2026-12-04): every mode its dial reaches decoded
+/// to what the screen showed, temperature and LoZ included, RANGE walked
+/// each ladder it steps, every command moved its flag and detection found
+/// the meter after a restart. What is left open on this model is in
+/// `docs/research/ut61-family/verification.md`.
 pub(super) fn ut161d() -> Ut61PlusProtocol {
     Ut61PlusProtocol::model(
         &UT161D,
         &tables::ut61d_plus::UT61D_PLUS,
-        Stability::Experimental,
+        Stability::Verified,
         SpecModel::Ut161d,
         Some(7),
     )
