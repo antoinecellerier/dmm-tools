@@ -800,6 +800,15 @@ impl cycle::CycleMeter for Ut61PlusProtocol {
 /// What the NCV display shows while no field is detected.
 const NCV_IDLE: &str = "EF";
 
+/// The display field while the meter has nothing to show: four dashes in
+/// the middle slots, in whatever mode the frame names, briefly after a dial
+/// turn and on entering or leaving Peak (a UT161D, family spec §5.8).
+///
+/// In NCV too, where dashes are the level: a level's dashes never reach
+/// this far left. Our UT61E+ and a UT61B+ draw levels 1 to 3 leftwards from
+/// the sixth slot, and the UT61B+ adds the last slot for level 4.
+const BLANK_DISPLAY: &str = "  ---- ";
+
 /// The NCV level on the display, `None` for text that is none of its forms.
 ///
 /// The level is drawn as "-" segments, not a digit: "EF" while no field is
@@ -1144,6 +1153,9 @@ const AC_COMPONENT_LABEL: &str = "AC";
 /// and a secondary display (UT61E+ spec §2.4). `None` for a mode no table
 /// lists.
 fn display_value(id: &'static str, mode: Option<Mode>, display_raw: &str) -> MeasuredValue {
+    if display_raw == BLANK_DISPLAY {
+        return MeasuredValue::NoReading("----");
+    }
     let display_compact: String = display_raw.trim().chars().filter(|c| *c != ' ').collect();
     if mode == Some(Mode::Ncv) {
         match ncv_level(&display_compact) {
@@ -2806,8 +2818,8 @@ raw_payload=14"#
         assert_eq!(reports.len(), 1, "{reports:?}");
     }
 
-    /// NCV level from the "-" segments (manual §13). Only "EF" and a single
-    /// dash have been seen on hardware; two dashes follow our counting rule.
+    /// NCV level from the "-" segments (manual §13), in the slots our UT61E+
+    /// and a UT61B+ light for levels 1 and 2.
     #[test]
     fn parse_ncv_dash_levels() {
         let table = &UT61E_PLUS;
@@ -2817,6 +2829,34 @@ raw_payload=14"#
             assert!(
                 matches!(m.value, MeasuredValue::NcvLevel(l) if l == level),
                 "display {display:?}: {:?}",
+                m.value
+            );
+        }
+    }
+
+    /// The blank display a UT161D sends after a dial turn and around Peak
+    /// (issue #7) is no reading and no report, in NCV too, where the levels
+    /// our UT61E+ and a UT61B+ have sent sit further right (issue #19).
+    #[test]
+    fn blank_display_is_no_reading_in_every_mode() {
+        let table = &tables::ut61d_plus::UT61D_PLUS;
+        for mode in [0x00, 0x0A, 0x14] {
+            let payload = make_payload(mode, 0x00, b"  ---- ", (0x00, 0x00), (0x00, 0x00, 0x00));
+            let (m, reports) =
+                crate::protocol::capture_reports(|| parse_measurement(&payload, table).unwrap());
+            assert!(
+                matches!(m.value, MeasuredValue::NoReading("----")),
+                "mode {mode:#04x}: {:?}",
+                m.value
+            );
+            assert!(reports.is_empty(), "mode {mode:#04x}: {reports:?}");
+        }
+        for (display, level) in [(b"   --- ", 3), (b"   ----", 4)] {
+            let payload = make_payload(0x14, 0x00, display, (0x00, 0x00), (0x00, 0x00, 0x00));
+            let m = parse_measurement(&payload, table).unwrap();
+            assert!(
+                matches!(m.value, MeasuredValue::NcvLevel(l) if l == level),
+                "{display:?}: {:?}",
                 m.value
             );
         }
