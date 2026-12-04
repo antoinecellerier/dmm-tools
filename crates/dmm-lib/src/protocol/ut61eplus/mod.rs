@@ -639,6 +639,11 @@ const HOLD_DEAD: &[Mode] = &[Mode::Ncv];
 /// Diode is here on both meters that have the mode, each asked with a diode
 /// fitted rather than over OL: our UT61E+ with a Schottky forward-biased at
 /// 0.1968 V (2026-09-10) and a UT61B+ at 0.515 V (issue #19, 2026-09-11).
+///
+/// Temperature and LoZ V are here on a UT161D, the one meter with either
+/// asked so far (issue #7, 2026-12-04): REL left the flag off over 19.9 °C,
+/// 68.0 °F and 0.0 V of LoZ, where HOLD and MIN/MAX were taken, and the
+/// same run took REL over 0.000 V of DC V.
 const REL_DEAD: &[Mode] = &[
     Mode::Continuity,
     Mode::Diode,
@@ -646,6 +651,9 @@ const REL_DEAD: &[Mode] = &[
     Mode::DutyCycle,
     Mode::Ncv,
     Mode::AcDcV,
+    Mode::TempC,
+    Mode::TempF,
+    Mode::LozV,
 ];
 
 /// Modes where a MIN/MAX press (0x41) leaves the flags where they were.
@@ -2473,6 +2481,17 @@ mod tests {
     /// had been asked with a diode fitted instead of over OL.
     #[test]
     fn a_dead_flag_offers_nothing_to_switch_to() {
+        // The UT161D's table: it has every mode below but AC+DC V.
+        let d = Ut61PlusProtocol::for_id("ut161d");
+        for mode in [0x0Au8, 0x0B, 0x15] {
+            let m = make_test_measurement(mode, 0x00, b"   19.9", (0, 0), (0, MANUAL, 0));
+            assert!(!d.choices(Setting::Hold, &m).is_empty(), "HOLD {mode:#04x}");
+            assert!(d.choices(Setting::Rel, &m).is_empty(), "REL {mode:#04x}");
+            assert!(
+                !d.choices(Setting::MinMax, &m).is_empty(),
+                "MIN/MAX {mode:#04x}"
+            );
+        }
         let proto = Ut61PlusProtocol::new();
         // (mode byte, HOLD, REL, MIN/MAX) — true means the meter takes it.
         let cases = [
