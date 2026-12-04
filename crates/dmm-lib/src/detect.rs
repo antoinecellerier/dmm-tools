@@ -85,11 +85,11 @@ struct Heard {
 /// by name. A family has one fingerprint and several entries point at it, so
 /// the list is deduplicated by identity.
 ///
-/// `named` narrows it further: the meters the peer's advertised name belongs
-/// to ([`crate::built_in_meters`]). Such a meter's name already says which
-/// families it can be, so the other families' probes stay off it. Empty —
-/// an adapter, a cable, a peer no name was heard from — leaves the bridge's
-/// whole set.
+/// `named` narrows it further: the meters the peer's advertised name or
+/// advertisement belongs to ([`crate::built_in_meters`]). Either already
+/// says which families the meter can be, so the other families' probes stay
+/// off it. Empty — an adapter, a cable, a peer neither was heard from —
+/// leaves the bridge's whole set.
 fn fingerprints_on(bridge: &str, named: &[&'static SelectableDevice]) -> Vec<&'static Fingerprint> {
     let entries = if named.is_empty() {
         crate::devices_on_bridge(bridge)
@@ -192,8 +192,8 @@ pub fn detect_device(transport: &dyn Transport) -> Result<Detected> {
 }
 
 /// [`detect_device`], `named` being the meters the peer's advertised name
-/// belongs to: their fingerprints alone run, and when the name is one
-/// meter's alone, that meter is what a frame naming no model falls back to.
+/// or advertisement belongs to: their fingerprints alone run, and when the
+/// name is one meter's alone, that meter is what a frame naming no model falls back to.
 /// Several meters sharing a name leave the fallback to the frames.
 fn detect_among(
     transport: &dyn Transport,
@@ -735,6 +735,8 @@ mod tests {
         name: &'static str,
         /// What the link read at bring-up, as OWON's profile reads FFF2.
         info: Option<Vec<u8>>,
+        /// The registry advertisement the search took it by.
+        advert: Option<&'static crate::transport::Advert>,
     }
 
     impl Advertising {
@@ -743,6 +745,7 @@ mod tests {
                 inner: MockTransport::new(responses),
                 name,
                 info: None,
+                advert: None,
             }
         }
 
@@ -779,6 +782,10 @@ mod tests {
 
         fn info_characteristic(&self) -> Option<&[u8]> {
             self.info.as_deref()
+        }
+
+        fn advert(&self) -> Option<&'static crate::transport::Advert> {
+            self.advert
         }
     }
 
@@ -846,6 +853,7 @@ mod tests {
                     links: &[crate::BLUETOOTH],
                     detection_verified: &[],
                     bluetooth_names: &["Shared DMM"],
+                    bluetooth_adverts: &[],
                     ..*base
                 }))
             })
@@ -1182,6 +1190,56 @@ mod tests {
         assert_eq!(claims, [DeviceFamily::Owon]);
     }
 
+    /// The HP-7200-APP's and HP-770HC-APP's frames, after the handshake
+    /// reply that may still arrive, run past every rule a Bluetooth link
+    /// carries: only AiLink's claims them.
+    #[test]
+    fn an_ailink_stream_is_claimed_by_ailink_alone() {
+        use crate::protocol::ailink::tests::{example, hex, second};
+        let reply = hex("A6 11 24 DF AC BB F0 E7 D1 B1 D8 E2 8A 6D 88 F9 42 5C 9F 43");
+        let stream = [reply, [example(), second()].concat().repeat(3)].concat();
+        let probing = Probing::default();
+        let claims: Vec<DeviceFamily> = fingerprints_on(crate::BLUETOOTH, &[])
+            .iter()
+            .filter(|fp| (fp.recognise)(&stream, &probing).is_some())
+            .map(|fp| fp.family)
+            .collect();
+        assert_eq!(claims, [DeviceFamily::Ailink]);
+    }
+
+    /// A peer taken by AiLink's advertisement, under the SDK's name, is an
+    /// HP-7200-APP: AiLink's listen window alone runs, nothing is written,
+    /// the error calls the link the meter's own radio, and its frames open
+    /// its entry.
+    #[test]
+    fn an_ailink_advert_keeps_every_probe_off_the_meter() {
+        use crate::protocol::ailink::tests::{example, second};
+        let ailink = || {
+            let mut meter = Advertising::new("AiLink_XXXX", vec![]);
+            meter.advert = Some(&crate::protocol::ailink::devices::ADVERT);
+            meter
+        };
+        let meter = ailink();
+        let ids: Vec<&str> = crate::built_in_meters(&meter)
+            .iter()
+            .map(|d| d.id)
+            .collect();
+        assert_eq!(ids, ["hp7200app"]);
+        let (sent, built_in_radio) = probes_to_silent(&meter, &meter.inner);
+        assert!(sent.is_empty(), "{sent:02X?}");
+        assert!(built_in_radio);
+
+        let mut meter = ailink();
+        meter.inner = MockTransport::new(vec![[example(), second()].concat()]);
+        let detected = detect_device(&meter).unwrap();
+        assert_eq!(detected.device.id, "hp7200app");
+        assert!(meter.inner.written.borrow().is_empty());
+
+        // Without the advertisement, the SDK's name is no meter's.
+        let unnamed = Advertising::new("AiLink_XXXX", vec![]);
+        assert!(crate::built_in_meters(&unnamed).is_empty());
+    }
+
     /// The full cascade as it comes out of the registry and the rules: Get
     /// Name first (the registry's first entry, and the most verified probe),
     /// SET_MONITOR before the UT171 connect because the UT171 asks to be sent
@@ -1256,8 +1314,8 @@ mod tests {
         assert_eq!(families("CH9325"), vec![DeviceFamily::Ut80x]);
         // The UT-D07B gets the probes of the families UNI-T lists for it, and
         // not the UT80x's — the UT71 is on the UT-D07A, a different adapter.
-        // The ZOTEK meters, the 121GW, the BM78xBT and OWON's meters have
-        // the radio built in.
+        // The ZOTEK meters, the 121GW, the BM78xBT, OWON's meters and the
+        // HP-7200-APP and HP-770HC-APP have the radio built in.
         assert_eq!(
             families(crate::BLUETOOTH),
             vec![
@@ -1268,6 +1326,7 @@ mod tests {
                 DeviceFamily::Eevblog121gw,
                 DeviceFamily::Bm78xbt,
                 DeviceFamily::Owon,
+                DeviceFamily::Ailink,
             ],
             "the registry places these families on the UT-D07B"
         );

@@ -226,6 +226,34 @@ Android-only and which is presumably classic Bluetooth `[UNVERIFIED]`.
 
 ---
 
+### HP-570C-APP (grantee 2A7T4, as the Holdpeak HP-7200-APP; separate Bluetooth protocol)
+
+**HP-570C-APP** (FCC ID 2A7T4-HP-570C-APP,
+[filing](https://fccid.io/2A7T4-HP-570C-APP)): a 4000-count clamp meter whose
+manual names a "CLAMP METER" app (p.2 §3.9; the QR code's label on p.1), not
+AiLink; its filing's manual (p.3) carries the HP-7200-APP's FCC ID. That app
+(1.0.9, from aicare.net.cn, read 2026-10-29) talks over GATT service FFB0 with
+a 14-byte LCD-mirror frame and no handshake found in a cursory read: a
+separate protocol, which `ailink` does not cover. Adding it needs its own spec
+from that app and a capture.
+
+### Holdpeak HP-570T-APP (likely AiLink's clamp-meter type)
+
+**HP-570T-APP** (FCC ID 2A7T4-570T-APP): a 4000-count clamp meter, to 1000 A,
+whose manual names the Intelligent Meter app. That app carries AiLink's
+clamp-meter module, so the meter likely sends the HP-7200-APP's frames after
+the same handshake (ailink spec §1, §6.3). Nobody has run one, and nothing known
+tells it from the HP-7200-APP over Bluetooth, so it has no entry of its own; if
+it advertises AiLink's type 21 it may open as `hp7200app`. Adding it needs a
+capture: whether it advertises type 21 (`dmm-cli list`), whether B0 bit 3 and
+icon 5 are its Bluetooth and continuity signs, how 1000A⎓ shows its 1 A
+resolution, and how its one 400A~/1000A~ position picks a range. Its
+advertisement may tell it apart: our HP-7200-APP advertises VID 3 and our
+HP-770HC-APP-C VID 11 (ailink spec §2.1), so a VID set per model would let
+detection name it; the module's firmware string cannot, being the same on both.
+
+---
+
 ### Mooshimeter (Discontinued)
 
 | Aspect | Details |

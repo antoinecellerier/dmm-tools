@@ -1,0 +1,8 @@
+# Continuity, probe tips together: Ω with the continuity sign (icon 5).
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step cont).
+raw_hex: "18 2E 3B 4E 5B 6E 7B 85 9E A0 B8 C2 D0 E0 F0"
+mode: "Continuity"
+value: "0.4"
+unit: "Ω"
+range_label: ""
+flags: {}

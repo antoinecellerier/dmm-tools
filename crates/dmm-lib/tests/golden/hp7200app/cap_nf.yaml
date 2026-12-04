@@ -1,0 +1,9 @@
+# Capacitance, leads open: nF.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step cap).
+raw_hex: "1C 2E 3B 4F 5B 6A 7D 8A 9D A2 B0 C1 D0 E0 F0"
+mode: "Capacitance"
+value: "0.022"
+unit: "nF"
+range_label: ""
+flags:
+  auto_range: true

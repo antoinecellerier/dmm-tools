@@ -158,6 +158,12 @@ of a VC871 or VC891. A meter under any other name opens with
 `dmm-cli list` heard, or in dmm-gui from the **Bluetooth device** list in
 Settings.
 
+The Holdpeak HP-7200-APP and HP-770HC-APP have Bluetooth built in:
+disconnect any other app and turn the meter on; on an HP-770HC-APP, then
+hold REL▲ for over 2 seconds until the Bluetooth symbol shows. An
+HP-7200-APP or HP-770HC-APP-C shows up as `AiLink_` followed by four hex
+digits, and `auto` and `--device hp7200app` find it without an address.
+
 A device opened by its address, either way, is taken for the meter: if it
 offers a Bluetooth service the supported meters use, it is sent that meter's
 requests. Choose only your own meter.

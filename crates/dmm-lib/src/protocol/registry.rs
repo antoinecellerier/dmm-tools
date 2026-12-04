@@ -11,10 +11,11 @@
 
 use super::{DeviceFamily, Fingerprint, Protocol};
 use super::{
-    bm78xbt, bm86x, eevblog121gw, owon, ut61eplus, ut80x, ut171, ut181a, ut8802, ut8803, vc8x0,
-    zotek,
+    ailink, bm78xbt, bm86x, eevblog121gw, owon, ut61eplus, ut80x, ut171, ut181a, ut8802, ut8803,
+    vc8x0, zotek,
 };
 use crate::mock;
+use crate::transport::Advert;
 
 /// A selectable device in the GUI device picker and CLI --device flag.
 pub struct SelectableDevice {
@@ -83,8 +84,15 @@ pub struct SelectableDevice {
     pub detection_verified: &'static [&'static str],
     /// The name prefixes a meter with the radio built in advertises, which
     /// is how an open for it tells it from an adapter or another meter in
-    /// range; empty for every other entry.
+    /// range; empty for every other entry, and for a built-in meter whose
+    /// name tells it from nothing.
     pub(crate) bluetooth_names: &'static [&'static str],
+    /// What the advertisement of a meter with the radio built in carries,
+    /// for one whose name tells it from nothing
+    /// ([`crate::transport::advert_matches`]); a peer that matches either
+    /// this or [`Self::bluetooth_names`] is taken. Empty for every other
+    /// entry.
+    pub(crate) bluetooth_adverts: &'static [Advert],
 }
 
 /// An entry prints as its id: it is a table of function pointers, and the id
@@ -139,10 +147,10 @@ impl SelectableDevice {
         without_brand(reported.trim()).eq_ignore_ascii_case(self.model)
     }
 
-    /// A meter with the radio built in, looked for by its own names over
-    /// Bluetooth alone, whatever the bus holds.
+    /// A meter with the radio built in, on Bluetooth alone whatever the bus
+    /// holds: looked for by its own names or advertisement.
     pub fn bluetooth_only(&self) -> bool {
-        !self.bluetooth_names.is_empty()
+        self.links == [crate::BLUETOOTH]
     }
 
     /// Whether a meter with the radio built in goes by `advertised`, a name
@@ -261,6 +269,7 @@ pub enum Brand {
     Brymen,
     Bside,
     Eevblog,
+    Holdpeak,
     Minipa,
     Owon,
     UniT,
@@ -271,11 +280,12 @@ pub enum Brand {
 
 impl Brand {
     /// Every brand, in display order.
-    pub const ALL: [Brand; 10] = [
+    pub const ALL: [Brand; 11] = [
         Brand::Aneng,
         Brand::Brymen,
         Brand::Bside,
         Brand::Eevblog,
+        Brand::Holdpeak,
         Brand::Minipa,
         Brand::Owon,
         Brand::UniT,
@@ -291,6 +301,7 @@ impl Brand {
             Brand::Brymen => "Brymen",
             Brand::Bside => "BSIDE",
             Brand::Eevblog => "EEVblog",
+            Brand::Holdpeak => "Holdpeak",
             Brand::Minipa => "Minipa",
             Brand::Owon => "OWON",
             Brand::UniT => "UNI-T",
@@ -432,6 +443,8 @@ pub static DEVICES: &[&SelectableDevice] = &[
     &owon::devices::VC891,
     &owon::devices::VC915,
     &owon::devices::VC925PV,
+    // AiLink's clamp-meter type, found by its advertisement
+    &ailink::devices::HP7200APP,
     // Mock
     &mock::devices::MOCK,
     &zotek::sim::MOCK_ZT5B,
@@ -543,6 +556,29 @@ fn advertising_in<'a>(devices: &[&'a SelectableDevice], name: &str) -> Vec<&'a S
                 .any(|prefix| crate::transport::name_matches(prefix, name))
         })
         .collect()
+}
+
+/// The entries of the meters with the radio built in whose advertisement
+/// is `advert`, in registry order: what a peer the search took by it
+/// ([`crate::transport::Transport::advert`]) can be.
+pub(crate) fn sending(advert: &Advert) -> Vec<&'static SelectableDevice> {
+    DEVICES
+        .iter()
+        .copied()
+        .filter(|d| d.bluetooth_adverts.contains(advert))
+        .collect()
+}
+
+/// Every advertisement the registry lists, each once: what `auto` and
+/// `dmm-cli list` take a peer by, beside the names.
+pub(crate) fn adverts() -> Vec<&'static Advert> {
+    let mut adverts: Vec<&'static Advert> = Vec::new();
+    for advert in DEVICES.iter().flat_map(|d| d.bluetooth_adverts) {
+        if !adverts.contains(&advert) {
+            adverts.push(advert);
+        }
+    }
+    adverts
 }
 
 #[cfg(test)]
@@ -891,7 +927,10 @@ mod tests {
     /// PartlyVerified (see their profiles). The OWON CMS061 is Verified from
     /// one reporter's UT217A, keys included (issue #45, 2026-11-06), and the
     /// UT71C/D/E from one reporter's UT71D, every function and button
-    /// (issue #22, 2026-11-18 and 2026-11-22). Everything else
+    /// (issue #22, 2026-11-18 and 2026-11-22). The Holdpeak HP-7200-APP and
+    /// HP-770HC-APP are Verified from our own HP-7200-APP and HP-770HC-APP-C,
+    /// every capture step and detection after a restart (2026-11-03 to
+    /// 2026-12-01). Everything else
     /// must stay flagged so the GUI shows the stability badge and links to the
     /// verification issue.
     #[test]
@@ -904,6 +943,7 @@ mod tests {
             "zt5b",
             "cms061",
             "ut71cde",
+            "hp7200app",
         ];
         const PARTLY_VERIFIED: &[&str] = &["ut181a", "bm82x", "bm52x"];
         for device in DEVICES {
@@ -1110,16 +1150,19 @@ mod tests {
             &SelectableDevice {
                 id: "first",
                 bluetooth_names: &["Shared DMM"],
+                bluetooth_adverts: &[],
                 ..*ut60bt
             },
             &SelectableDevice {
                 id: "own",
                 bluetooth_names: &["Own DMM"],
+                bluetooth_adverts: &[],
                 ..*ut60bt
             },
             &SelectableDevice {
                 id: "second",
                 bluetooth_names: &["Own DMM", "Shared DMM"],
+                bluetooth_adverts: &[],
                 ..*ut60bt
             },
         ];
@@ -1149,21 +1192,28 @@ mod tests {
         assert!(!behind_adapter.lacks_bluetooth_name("Bench meter"));
     }
 
-    /// A meter that advertises names of its own is on Bluetooth alone, and a
-    /// meter on Bluetooth alone has the radio built in: the two read as one
-    /// thing today. A meter with both a radio and a cable fails this, and
-    /// has to decide what `bluetooth_only()` means for it: the open path,
-    /// which never tries USB for such a meter, and the "built-in radio"
-    /// wording in both binaries.
+    /// A meter on Bluetooth alone lists the names or the advertisement a
+    /// search finds it by, and a meter that lists either is on Bluetooth
+    /// alone. A meter with both a radio and a cable fails this, and has to
+    /// decide what `bluetooth_only()` means for it: the open path, which
+    /// never tries USB for such a meter, and the "built-in radio" wording in
+    /// both binaries.
     #[test]
-    fn a_built_in_radio_means_bluetooth_alone() {
+    fn a_bluetooth_only_entry_lists_names_or_adverts() {
         for device in DEVICES {
-            assert_eq!(
-                !device.bluetooth_names.is_empty(),
-                device.links == [crate::BLUETOOTH],
-                "{}",
-                device.id
-            );
+            let findable =
+                !device.bluetooth_names.is_empty() || !device.bluetooth_adverts.is_empty();
+            assert_eq!(findable, device.bluetooth_only(), "{}", device.id);
         }
+    }
+
+    /// An advertisement finds the meters that list it, and is listed once
+    /// for `auto` however many do.
+    #[test]
+    fn an_advert_finds_the_meters_that_send_it() {
+        let ailink = &ailink::devices::ADVERT;
+        let ids: Vec<&str> = sending(ailink).iter().map(|d| d.id).collect();
+        assert_eq!(ids, ["hp7200app"]);
+        assert_eq!(adverts(), [ailink]);
     }
 }

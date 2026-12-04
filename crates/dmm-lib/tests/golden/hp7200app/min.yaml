@@ -1,0 +1,10 @@
+# DC mV, MAX/MIN at MIN.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step min).
+raw_hex: "1A 2F 3B 4E 5B 6A 7D 8D 9F A0 B1 C0 D2 E0 F2"
+mode: "DC V"
+value: "-2.9"
+unit: "mV"
+range_label: ""
+flags:
+  min: true
+  dc: true

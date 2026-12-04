@@ -1,0 +1,8 @@
+# °C with a thermocouple.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step temp_c).
+raw_hex: "18 2E 3B 4E 5B 6A 7D 8E 97 A0 B0 C0 D0 E2 F0"
+mode: "°C"
+value: "26"
+unit: "°C"
+range_label: ""
+flags: {}

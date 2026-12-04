@@ -1,0 +1,8 @@
+# NCV away from wiring: EF shows, no reading.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step ncv_idle).
+raw_hex: "18 20 30 4E 55 6E 74 80 90 A0 B0 C0 D0 E8 F0"
+mode: "NCV"
+value: "NCV"
+unit: ""
+range_label: ""
+flags: {}

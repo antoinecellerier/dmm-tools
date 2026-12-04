@@ -36,6 +36,7 @@ pub(crate) static VC880: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static VC650BT: SelectableDevice = SelectableDevice {
@@ -55,6 +56,7 @@ pub(crate) static VC650BT: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static VC890: SelectableDevice = SelectableDevice {
@@ -74,4 +76,5 @@ pub(crate) static VC890: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };

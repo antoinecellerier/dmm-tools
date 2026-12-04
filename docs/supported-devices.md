@@ -5,7 +5,8 @@
 Most supported meters talk over a USB cable; the UT-D07
 Bluetooth adapters serve the meters listed for them below, and the UT60BT,
 UT202BT, ZOTEK meters, EEVblog 121GW, Brymen BM788BT/BM787BT, OWON's meters
-(UNI-T's UT217A and UT217B among them) and the Voltcraft VC871, VC891, VC915 and VC925 PV have Bluetooth built in. The tool works out which link and which
+(UNI-T's UT217A and UT217B among them), the Voltcraft VC871, VC891, VC915 and VC925 PV and the Holdpeak HP-7200-APP
+and HP-770HC-APP have Bluetooth built in. The tool works out which link and which
 meter are attached from the bytes the meter sends ([how](detection-design.md)),
 so the default `auto` device finds most meters once their data transmission
 is on, as listed per family below.
@@ -275,6 +276,23 @@ model has run yet. The meter reports its
 model when it connects, which picks its entry; the OW16B opens as the
 OW18B's, `ow18b`, the UT217A as `cms061`, and the UT217B is expected to
 open as `cms101` ([open checks](research/owon/verification.md)).
+
+## Holdpeak HP-7200-APP and HP-770HC-APP
+
+A clamp meter and a handheld multimeter. Bluetooth built in, no cable
+([setup](setup.md#bluetooth)). No remote commands. Switch on:
+disconnect any other app and turn the meter on; on an HP-770HC-APP, then hold
+REL▲ for over 2 seconds until the Bluetooth symbol shows.
+
+| Model | Counts | Status | Notes |
+|---|---|---|---|
+| HP-7200-APP | 6000 | ✅ Verified | clamp, 400 A or 600 A |
+| HP-770HC-APP | 6000 | ✅ Verified | handheld, 20 A, 600 A with a clamp adapter; hFE |
+
+Verified on one HP-7200-APP and one HP-770HC-APP-C, every mode, and
+detection after a restart. The HP-770HC-APP-C is the HP-770HC-APP with an
+inverted colour display; a plain HP-770HC-APP has not been run
+([open checks](research/ailink/verification.md)).
 
 ## Not supported yet
 

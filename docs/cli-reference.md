@@ -72,6 +72,8 @@ The CLI also opens the Bluetooth device chosen in `dmm-gui`'s Settings (`bluetoo
 | `bside-zt300ab` |  | ZT-300AB (experimental) |
 | **EEVblog** |  |  |
 | `121gw` | `eevblog121gw`, `eevblog-121gw` | 121GW (experimental) |
+| **Holdpeak** |  |  |
+| `hp7200app` | `hp-7200-app`, `holdpeak-hp-7200-app`, `hp770hcapp`, `hp-770hc-app`, `holdpeak-hp-770hc-app` | HP-7200-APP/HP-770HC-APP (verified) |
 | **Minipa** |  |  |
 | `et2517a` | `et-2517a` | ET-2517A (partly verified) |
 | `et2615a` | `et-2615a` | ET-2615A (partly verified) |
@@ -650,7 +652,7 @@ watch the reading for what a key did. Each model offers only its own keys.
 | `ac_dc` | AC/DC key |
 | `motor` | Motor key: motor rotation |
 
-#### UT8802 / UT8803 / UT803 / UT804 / UT71 / VC920 / VC940 / VC960 / Brymen
+#### UT8802 / UT8803 / UT803 / UT804 / UT71 / VC920 / VC940 / VC960 / Brymen / Holdpeak
 
 No remote commands: these meters only send readings
 ([supported devices](supported-devices.md)).

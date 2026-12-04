@@ -1,0 +1,8 @@
+# Diode, leads open: the diode sign (icon 4) beside V, OL.
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (0.10.0-dev 8b5a79a report, step diode).
+raw_hex: "18 20 30 4F 5B 66 71 80 90 A8 B0 C0 D2 E0 F0"
+mode: "Diode"
+value: "OL"
+unit: "V"
+range_label: ""
+flags: {}

@@ -297,6 +297,7 @@ fn command_table(family: DeviceFamily) -> Option<&'static str> {
         | DeviceFamily::Bm86x
         | DeviceFamily::Bm82x
         | DeviceFamily::Bm52x
+        | DeviceFamily::Ailink
         | DeviceFamily::Mock => None,
     }
 }

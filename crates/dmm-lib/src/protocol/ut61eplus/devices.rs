@@ -55,6 +55,7 @@ pub(crate) static UT61EPLUS: SelectableDevice = SelectableDevice {
     // Our UT61E+, on its CP2110 cable and through a UT-D07B.
     detection_verified: &[cp2110::NAME, crate::BLUETOOTH],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static UT61BPLUS: SelectableDevice = SelectableDevice {
@@ -73,6 +74,7 @@ pub(crate) static UT61BPLUS: SelectableDevice = SelectableDevice {
     // Issue #19.
     detection_verified: &[ch9329::NAME],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static UT61DPLUS: SelectableDevice = SelectableDevice {
@@ -90,6 +92,7 @@ pub(crate) static UT61DPLUS: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static UT161B: SelectableDevice = SelectableDevice {
@@ -107,6 +110,7 @@ pub(crate) static UT161B: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static UT161D: SelectableDevice = SelectableDevice {
@@ -124,6 +128,7 @@ pub(crate) static UT161D: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static UT161E: SelectableDevice = SelectableDevice {
@@ -142,6 +147,7 @@ pub(crate) static UT161E: SelectableDevice = SelectableDevice {
     // Issue #7, on both cables.
     detection_verified: &[cp2110::NAME, ch9329::NAME],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static UT60BT: SelectableDevice = SelectableDevice {
@@ -162,6 +168,7 @@ pub(crate) static UT60BT: SelectableDevice = SelectableDevice {
     // One UT60BT advertises `UT60BTk` (docs/research/ut61-family/
     // reverse-engineering-approach.md, cross-reference).
     bluetooth_names: &["UT60BT"],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static UT202BT: SelectableDevice = SelectableDevice {
@@ -180,6 +187,7 @@ pub(crate) static UT202BT: SelectableDevice = SelectableDevice {
     links: &[crate::BLUETOOTH],
     detection_verified: &[],
     bluetooth_names: &["UT202BT"],
+    bluetooth_adverts: &[],
 };
 
 // Each model's protocol: its table, stability, spec tables and verification

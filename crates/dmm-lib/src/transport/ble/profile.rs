@@ -1,6 +1,7 @@
 //! The GATT profiles a peer's byte stream can ride on, which one a peer's
 //! services carry, and how to write to it.
 
+use super::ailink::AILINK;
 use super::brymen::BRYMEN;
 use super::eevblog121gw::EEVBLOG_121GW;
 use super::fff0::FFF0;
@@ -42,13 +43,50 @@ pub(super) struct GattProfile {
     pub(super) strips_adapter_heartbeat: bool,
 }
 
-/// What a profile's bring-up does before the subscribe.
+impl GattProfile {
+    /// Whether the write characteristic notifies too, its notifications
+    /// joining the stream: it is subscribed, best-effort, before the notify
+    /// one. Only AiLink's does (`ailink.rs`).
+    pub(super) fn notifies_on_write(&self) -> bool {
+        self.bring_up == BringUp::AiLinkHandshake
+    }
+
+    /// Whether a setup that failed with the link down earns one new link
+    /// before its retry. Only AiLink's does: on BlueZ's first look at the
+    /// HP-7200-APP the meter stalls the setup and drops the link, and the
+    /// next link finds the services cached
+    /// (`docs/research/ailink/reverse-engineered-protocol.md` §3.1). The
+    /// reconnect has been tried on that meter only, so the other profiles
+    /// keep the retry on the same link.
+    pub(super) fn reconnects_after_lost_setup(&self) -> bool {
+        self.bring_up == BringUp::AiLinkHandshake
+    }
+
+    /// Which of the profile's subscribed characteristics `uuid` is: the
+    /// notify one, or the write one where that notifies too. `None` for
+    /// anything else, which is the platform replaying a subscription we did
+    /// not make.
+    pub(super) fn source(&self, uuid: &str) -> Option<&'static str> {
+        if uuid == self.notify {
+            Some(self.notify)
+        } else if self.notifies_on_write() && uuid == self.write {
+            Some(self.write)
+        } else {
+            None
+        }
+    }
+}
+
+/// What a profile's bring-up does around the subscribe.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum BringUp {
     /// Nothing: subscribe and go.
     Subscribe,
     /// The BM78xBT's password login (`brymen.rs`).
     BrymenLogin,
+    /// AiLink's challenge/response handshake (`ailink.rs`), which runs
+    /// after the subscribe, on the notifications it opens.
+    AiLinkHandshake,
     /// Read this characteristic, in the profile's service, once before the
     /// subscribe, and hand its value to the protocol
     /// ([`crate::transport::Transport::info_characteristic`]). The profile
@@ -64,15 +102,19 @@ pub(super) enum BringUp {
 /// (`docs/research/ut-d07b/reverse-engineered-protocol.md` §2), and one that
 /// carried any would be read over ISSC. Then the meters'
 /// own services, the 121GW's and Brymen's, whose UUIDs alone say which meter
-/// it is; the order between those two never meets a real peer. FFF0 last:
-/// it is a common service on generic modules, so a peer that also carries a
-/// meter's own service is read over that.
+/// it is, and AiLink's FFE0, taken only with both its FFE2 and FFE3 (a
+/// generic module's FFE0 carries FFE1); the order among those never meets a
+/// real peer. FFF0 last: it is a common service on generic modules, so a
+/// peer that also carries a meter's own service is read over that. A peer
+/// with both FFF0/FFF4 and FFE0/FFE2/FFE3 would now be read as AiLink, and
+/// none is known.
 ///
 /// OWON's after it, in the same service: it is taken only by a peer whose
 /// FFF4 offers no write, which FFF0 refuses, so every peer that was read
 /// over a profile before still is. A peer whose FFF4 takes writes is read
 /// over FFF0 even with OWON's other characteristics beside it.
-pub(super) const PROFILES: [&GattProfile; 5] = [&ISSC_UART, &EEVBLOG_121GW, &BRYMEN, &FFF0, &OWON];
+pub(super) const PROFILES: [&GattProfile; 6] =
+    [&ISSC_UART, &EEVBLOG_121GW, &BRYMEN, &AILINK, &FFF0, &OWON];
 
 /// A profile's characteristics, as one look at a peer's services found them.
 pub(super) struct Chosen {
@@ -122,7 +164,7 @@ pub(super) fn choose_profile(
                 Some(info) if info.properties.contains(CharPropFlags::READ) => Some(info.clone()),
                 _ => continue,
             },
-            BringUp::Subscribe | BringUp::BrymenLogin => None,
+            BringUp::Subscribe | BringUp::BrymenLogin | BringUp::AiLinkHandshake => None,
         };
         return Ok(Chosen {
             profile,
@@ -521,6 +563,100 @@ mod tests {
             choose(brymen().into_iter().chain([fff4_as_listed()])),
             Ok(BRYMEN.name)
         );
+    }
+
+    /// AiLink's FFE0 service: FFE2 notifies, FFE3 notifies and takes
+    /// `write`, as the app uses them
+    /// (`docs/research/ailink/reverse-engineered-protocol.md` §2.2).
+    fn ailink(write: CharPropFlags) -> [Characteristic; 2] {
+        [
+            characteristic(AILINK.service, AILINK.notify, CharPropFlags::NOTIFY),
+            characteristic(AILINK.service, AILINK.write, write | CharPropFlags::NOTIFY),
+        ]
+    }
+
+    /// Only AiLink's profile reconnects after a setup that lost the link:
+    /// the reconnect has been tried on the HP-7200-APP only.
+    #[test]
+    fn only_ailink_reconnects_after_a_lost_setup() {
+        for profile in PROFILES {
+            assert_eq!(
+                profile.reconnects_after_lost_setup(),
+                profile.name == AILINK.name,
+                "{}",
+                profile.name
+            );
+        }
+    }
+
+    /// A peer with AiLink's FFE0 tree is read over it: subscribed on FFE2,
+    /// written on FFE3, which notifies too, whichever write FFE3 takes.
+    #[test]
+    fn the_ffe0_tree_picks_ailink() {
+        for write in [CharPropFlags::WRITE, CharPropFlags::WRITE_WITHOUT_RESPONSE] {
+            let chosen = choose_profile(&ailink(write).into()).unwrap();
+            assert_eq!(chosen.profile.name, AILINK.name);
+            assert!(chosen.profile.reconnects_after_lost_setup());
+            assert_eq!(chosen.notify.uuid.to_string(), AILINK.notify);
+            assert_eq!(chosen.write.uuid.to_string(), AILINK.write);
+            assert_eq!(chosen.info, None);
+            assert!(chosen.profile.notifies_on_write());
+            assert_eq!(chosen.profile.bring_up, BringUp::AiLinkHandshake);
+        }
+    }
+
+    /// FFE0 is no meter's own UUID, so half of it, or an FFE2 that cannot
+    /// notify, is no profile; and a generic module's FFE0/FFE1 is not
+    /// AiLink's.
+    #[test]
+    fn ailink_needs_both_its_characteristics() {
+        let [notify, write] = ailink(CharPropFlags::WRITE);
+        assert_eq!(choose([notify.clone()]), Err(CharacteristicRole::Write));
+        assert_eq!(choose([write.clone()]), Err(CharacteristicRole::Notify));
+        let silent = characteristic(AILINK.service, AILINK.notify, CharPropFlags::READ);
+        assert_eq!(choose([silent, write]), Err(CharacteristicRole::Notify));
+        let ffe1 = characteristic(
+            AILINK.service,
+            "0000ffe1-0000-1000-8000-00805f9b34fb",
+            CharPropFlags::WRITE_WITHOUT_RESPONSE | CharPropFlags::NOTIFY,
+        );
+        assert_eq!(choose([ffe1]), Err(CharacteristicRole::Write));
+    }
+
+    /// ISSC and the meters' own services come before FFE0, and FFE0 before
+    /// the generic FFF0 and OWON's.
+    #[test]
+    fn ailink_sits_between_the_meters_services_and_fff0() {
+        let ffe0 = ailink(CharPropFlags::WRITE);
+        assert_eq!(
+            choose(issc().into_iter().chain(ffe0.clone())),
+            Ok(ISSC_UART.name)
+        );
+        assert_eq!(
+            choose(brymen().into_iter().chain(ffe0.clone())),
+            Ok(BRYMEN.name)
+        );
+        assert_eq!(
+            choose(ffe0.clone().into_iter().chain([fff4_as_listed()])),
+            Ok(AILINK.name)
+        );
+        assert_eq!(
+            choose(ffe0.into_iter().chain(owon(CharPropFlags::READ))),
+            Ok(AILINK.name)
+        );
+        assert_eq!(PROFILES[3], &AILINK);
+        assert_eq!(PROFILES[4], &FFF0);
+    }
+
+    /// The stream takes the notify characteristic, and the write one only
+    /// where that notifies too; nothing else.
+    #[test]
+    fn only_the_subscribed_characteristics_are_sources() {
+        assert_eq!(AILINK.source(AILINK.notify), Some(AILINK.notify));
+        assert_eq!(AILINK.source(AILINK.write), Some(AILINK.write));
+        assert_eq!(ISSC_UART.source(ISSC_UART.notify), Some(ISSC_UART.notify));
+        assert_eq!(ISSC_UART.source(ISSC_UART.write), None);
+        assert_eq!(AILINK.source(ISSC_UART.notify), None);
     }
 
     /// A peer whose FFF4 only notifies, with a readable FFF2 and a writable

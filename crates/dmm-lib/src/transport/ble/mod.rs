@@ -1,6 +1,7 @@
 //! Bluetooth LE transport for UNI-T's UT-D07 adapters and the meters with
 //! the radio built in (the UT60BT, UT202BT, ZOTEK's meters, the EEVblog
-//! 121GW, the Brymen BM78xBT and OWON's meters), called peers here.
+//! 121GW, the Brymen BM78xBT, OWON's meters and AiLink's Bluetooth
+//! clamp-meter type), called peers here.
 //!
 //! The UT-D07B is a transparent BLE-to-UART bridge: the bytes it carries are
 //! the ones the USB cable carries. The UT60BT and UT202BT send the same UT61+
@@ -10,14 +11,15 @@
 //! Everything Bluetooth-specific is here
 //! (`docs/research/ut-d07b/reverse-engineered-protocol.md`).
 //!
-//! A peer carries its byte stream over one of five GATT profiles, picked
+//! A peer carries its byte stream over one of six GATT profiles, picked
 //! from the services it offers once connected (`profile.rs`): ISSC's
 //! transparent UART (`issc.rs`), the EEVblog 121GW's own
-//! (`eevblog121gw.rs`), Brymen's own (`brymen.rs`), the FFF0/FFF4 one
-//! (`fff0.rs`), or OWON's, in the same service (`owon.rs`). Between
-//! discovery and the subscribe, Brymen's logs in and OWON's reads one
-//! characteristic, whose value the transport hands on without knowing what
-//! it says ([`Transport::info_characteristic`]).
+//! (`eevblog121gw.rs`), Brymen's own (`brymen.rs`), AiLink's FFE0
+//! (`ailink.rs`), the FFF0/FFF4 one (`fff0.rs`), or OWON's, in the same
+//! service (`owon.rs`). Between discovery and the subscribe, Brymen's logs
+//! in and OWON's reads one characteristic, whose value the transport hands
+//! on without knowing what it says ([`Transport::info_characteristic`]).
+//! AiLink's runs its handshake once subscribed, on the notifications.
 //!
 //! There is no background thread and no channel: the struct owns a
 //! current-thread tokio runtime and every btleplug call runs inside
@@ -30,6 +32,7 @@
 //! continuously, so its notifications don't wait long there, and `Dmm` drops
 //! what queued while nobody read (a pause, a reconnect).
 
+mod ailink;
 mod brymen;
 mod eevblog121gw;
 mod fff0;
@@ -41,11 +44,12 @@ mod search;
 mod winrt;
 
 use crate::error::{BluetoothIssue, CharacteristicRole, Error, Result};
-use crate::transport::{BluetoothPeers, LateReadings, Link, Transport};
+use crate::protocol::ailink::handshake::HANDSHAKE_TIMEOUT;
+use crate::transport::{Advert, BluetoothPeers, LateReadings, Link, Transport};
 use crate::{BluetoothListing, DeviceInfo};
 use btleplug::api::{
-    Central, CentralState, Characteristic, DEFAULT_MTU_SIZE, Manager as _, Peripheral as _,
-    ValueNotification,
+    Central, CentralState, CharPropFlags, Characteristic, DEFAULT_MTU_SIZE, Manager as _,
+    Peripheral as _, ValueNotification,
 };
 use btleplug::platform::{Adapter, Manager, Peripheral};
 use futures::stream::{Stream, StreamExt};
@@ -99,6 +103,14 @@ const INFO_READ_TIMEOUT: Duration = Duration::from_secs(3);
 const SETUP_STEP_TIMEOUT: Duration = Duration::from_secs(3);
 /// The pause before retrying a link setup that failed.
 const SETUP_RETRY_PAUSE: Duration = Duration::from_millis(500);
+/// How long a failed setup waits for its link to go down before connecting
+/// again, for a profile that reconnects
+/// (`GattProfile::reconnects_after_lost_setup`). A run that closed the link
+/// just before leaves it to BlueZ, which takes it down only once its own
+/// 2 s `DISCONNECT_TIMER` has run (BlueZ 5.82 `src/device.c`); until then a
+/// new run's setup on it fails. Seen on our HP-7200-APP: runs started back
+/// to back failed every other time.
+const LINK_DOWN_WAIT: Duration = Duration::from_millis(2500);
 /// How often to look again while the service tree is still filling in.
 const DISCOVERY_POLL: Duration = Duration::from_millis(500);
 /// How long asking for a short connection interval may take
@@ -266,6 +278,9 @@ pub(crate) struct Ble {
     /// Heartbeats stripped so far, for `transport_status`: a rising count
     /// with no readings says the adapter is up and the meter is not.
     heartbeats: Cell<u32>,
+    /// For a profile whose write characteristic notifies too, the one of
+    /// the two that delivered the first reading ([`ailink::takes`]).
+    reading_source: Cell<Option<&'static str>>,
     /// What `dmm-cli list` printed for this peer, and what `--adapter`
     /// takes to pin it.
     selector: String,
@@ -275,6 +290,8 @@ pub(crate) struct Ble {
     /// What the peer advertised beside its name, as the search saw it
     /// before connecting ([`search::advertisement`]).
     advertising: Option<String>,
+    /// The registry advertisement the peer carries ([`Transport::advert`]).
+    advert: Option<&'static Advert>,
     /// The short-interval request, kept for as long as the link is open:
     /// dropping it withdraws it ([`request_short_interval`]).
     _short_interval: Option<ShortInterval>,
@@ -447,6 +464,7 @@ struct Opened {
     selector: String,
     advertised_name: Option<String>,
     advertising: Option<String>,
+    advert: Option<&'static Advert>,
     short_interval: Option<ShortInterval>,
     /// How many peers matched as well as this one ([`Candidate::tied`]).
     tied: usize,
@@ -538,9 +556,11 @@ fn open(
         notifications: RefCell::new(opened.notifications),
         pending: RefCell::new(VecDeque::new()),
         heartbeats: Cell::new(0),
+        reading_source: Cell::new(None),
         selector: opened.selector,
         advertised_name: opened.advertised_name,
         advertising: opened.advertising,
+        advert: opened.advert,
         tied: opened.tied,
         _short_interval: opened.short_interval,
         #[cfg(target_os = "android")]
@@ -685,6 +705,38 @@ async fn connect(
             debug!("Bluetooth: link setup failed, trying once more: {e}");
             tokio::time::sleep_until(deadline.min(tokio::time::Instant::now() + SETUP_RETRY_PAUSE))
                 .await;
+            // A profile that asks for it gets a new link when the setup
+            // dropped this one (`GattProfile::reconnects_after_lost_setup`):
+            // only AiLink's, as the HP-7200-APP dropped the link on BlueZ's
+            // first look at it. The characteristics the failed setup
+            // discovered tell which profile it was. Only when the stack says
+            // the link is down: a state it cannot report keeps the retry on
+            // the same link. A link still up may be the one a run just before
+            // this closed, which BlueZ keeps until its own timer runs out
+            // ([`LINK_DOWN_WAIT`]): it is waited for. The reconnect sits
+            // inside the discovery bound, as the retry does.
+            let reconnects = choose_profile(&peripheral.characteristics())
+                .is_ok_and(|chosen| chosen.profile.reconnects_after_lost_setup());
+            let link_down = reconnects
+                && link_down_by(
+                    &peripheral,
+                    deadline.min(tokio::time::Instant::now() + LINK_DOWN_WAIT),
+                )
+                .await;
+            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if link_down && !left.is_zero() {
+                debug!("Bluetooth: the link went down during setup; connecting again");
+                // A stop now takes this link down too.
+                begun.borrow_mut().connecting = Some(peripheral.clone());
+                if let Err(e) = peripheral
+                    .connect_with_timeout(CONNECT_TIMEOUT.min(left))
+                    .await
+                    && !peripheral.is_connected().await.unwrap_or(false)
+                {
+                    disconnect(&peripheral).await;
+                    return Err(link_error(e));
+                }
+            }
             subscribe_profile(&peripheral, deadline).await
         }
         subscribed => subscribed,
@@ -738,9 +790,24 @@ async fn connect(
         selector,
         advertised_name: candidate.taken_by,
         advertising: candidate.advertising,
+        advert: candidate.advert,
         short_interval,
         tied: candidate.tied,
     })
+}
+
+/// Whether the stack reports `peripheral`'s link down by `until`, looking
+/// every [`SCAN_POLL`]; a state it cannot report counts as up.
+async fn link_down_by(peripheral: &Peripheral, until: tokio::time::Instant) -> bool {
+    loop {
+        if !peripheral.is_connected().await.unwrap_or(true) {
+            return true;
+        }
+        if tokio::time::Instant::now() >= until {
+            return false;
+        }
+        tokio::time::sleep_until(until.min(tokio::time::Instant::now() + SCAN_POLL)).await;
+    }
 }
 
 /// The link's ATT MTU, read once while the link is being set up.
@@ -897,9 +964,10 @@ fn handle_in(connections: &str, address: &str) -> Option<u16> {
 /// changing, so a service that outranks it still resolving had its chance —
 /// or at the deadline.
 ///
-/// The login and the information read have bounds of their own
-/// ([`LOGIN_TIMEOUT`], [`INFO_READ_TIMEOUT`]), so one that starts near
-/// `deadline` still gets its time ([`bring_up_deadline`]).
+/// The login, the information read and the handshake have bounds of their
+/// own ([`LOGIN_TIMEOUT`], [`INFO_READ_TIMEOUT`], [`HANDSHAKE_TIMEOUT`]), so
+/// one that starts near `deadline` still gets its time
+/// ([`bring_up_deadline`], [`handshake_deadline`]).
 async fn subscribe_profile(
     peripheral: &Peripheral,
     deadline: tokio::time::Instant,
@@ -963,15 +1031,87 @@ async fn subscribe_profile(
                 tokio::time::sleep(brymen::SETTLE).await;
             }
         }
+        // Once subscribed, below.
+        BringUp::AiLinkHandshake => {}
+    }
+    // The app subscribes FFE3, then FFE2
+    // (`docs/research/ailink/reverse-engineered-protocol.md` §2.2).
+    if chosen.profile.notifies_on_write() {
+        subscribe_write(peripheral, &chosen.write).await;
     }
     answered(peripheral.subscribe(&chosen.notify), subscribe_until()).await?;
-    let notifications = peripheral.notifications().await.map_err(link_error)?;
+    let mut notifications = peripheral.notifications().await.map_err(link_error)?;
+    // The handshake comes first after the subscribe, and its reply arrives
+    // as a notification (`docs/research/ailink/reverse-engineered-protocol.md`
+    // §3.2).
+    if chosen.profile.bring_up == BringUp::AiLinkHandshake {
+        let now = tokio::time::Instant::now();
+        let until = handshake_deadline(deadline, now);
+        if until <= now {
+            // The first try's handshake spent the bound.
+            debug!("Bluetooth: no time left for the handshake; waiting for readings");
+        } else {
+            match tokio::time::timeout_at(
+                until,
+                ailink::handshake(peripheral, &chosen.write, &mut notifications),
+            )
+            .await
+            {
+                Ok(done) => done?,
+                // The stream shows whether the meter took it.
+                Err(_) => warn!(
+                    "Bluetooth: the meter did not answer the handshake in time; waiting for readings"
+                ),
+            }
+        }
+    }
     Ok(Subscribed {
         profile: chosen.profile,
         write_char: chosen.write,
         notifications,
         info_characteristic,
     })
+}
+
+/// Subscribe to the write characteristic too, for a profile whose write
+/// characteristic notifies ([`GattProfile::notifies_on_write`]).
+///
+/// Best-effort: one that lists neither notify nor indicate, or refuses the
+/// subscribe, leaves the stream to the notify characteristic.
+async fn subscribe_write(peripheral: &Peripheral, write: &Characteristic) {
+    if !write
+        .properties
+        .intersects(CharPropFlags::NOTIFY | CharPropFlags::INDICATE)
+    {
+        debug!("Bluetooth: {} lists no notify; not subscribed", write.uuid);
+        return;
+    }
+    // Bounded as the notify subscribe is ([`subscribe_until`]); a dead link
+    // shows at that subscribe, right after.
+    match tokio::time::timeout_at(subscribe_until(), peripheral.subscribe(write)).await {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => debug!("Bluetooth: subscribing to {} failed: {e}", write.uuid),
+        Err(_) => debug!("Bluetooth: subscribing to {} went unanswered", write.uuid),
+    }
+}
+
+/// The next notification on `stream` that `keep` accepts, within `timeout`
+/// (the others are dropped): `Ok(None)` when the stream ends, `Err` when
+/// the time passes.
+async fn next_kept(
+    stream: &mut (impl Stream<Item = ValueNotification> + Unpin),
+    timeout: Duration,
+    mut keep: impl FnMut(&ValueNotification) -> bool,
+) -> std::result::Result<Option<ValueNotification>, tokio::time::error::Elapsed> {
+    tokio::time::timeout(timeout, async {
+        loop {
+            match stream.next().await {
+                Some(note) if !keep(&note) => {}
+                next => return next,
+            }
+        }
+    })
+    .await
 }
 
 /// What [`subscribe_profile`] set up.
@@ -992,6 +1132,17 @@ fn bring_up_deadline(
     bound: Duration,
 ) -> tokio::time::Instant {
     deadline.max(now + bound).min(deadline + bound)
+}
+
+/// When the handshake starting at `now` has to end: [`HANDSHAKE_TIMEOUT`]
+/// after its start, so a meter that never answers costs no more than that,
+/// and never later than that past the discovery `deadline`, so both tries
+/// of the setup share one bound.
+fn handshake_deadline(
+    deadline: tokio::time::Instant,
+    now: tokio::time::Instant,
+) -> tokio::time::Instant {
+    (now + HANDSHAKE_TIMEOUT).min(deadline + HANDSHAKE_TIMEOUT)
 }
 
 /// Read `info` once, within [`INFO_READ_TIMEOUT`].
@@ -1144,17 +1295,22 @@ fn missing_characteristic(role: CharacteristicRole) -> Error {
     BluetoothIssue::NoCharacteristic { role }.into()
 }
 
+/// `bytes` in hex, space-separated: `12 63 04`.
+fn hex(bytes: &[u8]) -> String {
+    let hex: Vec<String> = bytes.iter().map(|b| format!("{b:02X}")).collect();
+    hex.join(" ")
+}
+
 /// What `transport_info` adds for a profile that reads a characteristic at
 /// bring-up: its value in hex, or that it was not read, so a report shows
 /// the bytes the protocol went by. Nothing for any other profile.
 fn info_note(bring_up: &BringUp, value: Option<&[u8]>) -> String {
     match (bring_up, value) {
         (BringUp::ReadInfo(_), Some(value)) => {
-            let hex: Vec<String> = value.iter().map(|b| format!("{b:02X}")).collect();
-            format!(", device information: {}", hex.join(" "))
+            format!(", device information: {}", hex(value))
         }
         (BringUp::ReadInfo(_), None) => ", device information: not read".to_string(),
-        (BringUp::Subscribe | BringUp::BrymenLogin, _) => String::new(),
+        (BringUp::Subscribe | BringUp::BrymenLogin | BringUp::AiLinkHandshake, _) => String::new(),
     }
 }
 
@@ -1189,6 +1345,15 @@ impl Transport for Ble {
         }
 
         let timeout = Duration::from_millis(timeout_ms.max(0) as u64);
+        // Where both characteristics notify, a notification the stream
+        // does not take is passed over for the next one, within the same
+        // timeout: returned as nothing, it would read as a quiet link.
+        let keep = |note: &ValueNotification| match self.profile.source(&note.uuid.to_string()) {
+            Some(source) if self.profile.notifies_on_write() => {
+                ailink::takes(&self.reading_source, source, &note.value)
+            }
+            _ => true,
+        };
         // The borrow is taken outside the future: nothing else touches the
         // stream, and holding a `RefCell` guard across an await point is a
         // deadlock waiting to happen on any runtime but this one.
@@ -1197,15 +1362,16 @@ impl Transport for Ble {
             // The timer is created inside the runtime: built outside
             // `block_on` it has no reactor and panics.
             self.rt
-                .block_on(async { tokio::time::timeout(timeout, stream.next()).await })
+                .block_on(async { next_kept(&mut *stream, timeout, keep).await })
         };
 
         match received {
             Ok(Some(note)) => {
-                // Only the profile's notify characteristic is subscribed, so
-                // anything else is the platform replaying a subscription we
-                // did not make; its bytes are not the meter's.
-                if note.uuid.to_string() != self.profile.notify {
+                // Only the profile's notify characteristic is subscribed, and
+                // its write one where that notifies too, so anything else is
+                // the platform replaying a subscription we did not make; its
+                // bytes are not the meter's.
+                if self.profile.source(&note.uuid.to_string()).is_none() {
                     debug!("Bluetooth: ignoring a notification from {}", note.uuid);
                     return Ok(0);
                 }
@@ -1331,6 +1497,10 @@ impl Transport for Ble {
 
     fn advertised_name(&self) -> Option<&str> {
         self.advertised_name.as_deref()
+    }
+
+    fn advert(&self) -> Option<&'static Advert> {
+        self.advert
     }
 
     fn info_characteristic(&self) -> Option<&[u8]> {
@@ -1541,6 +1711,7 @@ mod tests {
         let peers = BluetoothPeers {
             adapters: true,
             meters: Vec::new(),
+            adverts: Vec::new(),
         };
         assert!(matches!(
             open_first(&peers, Some(&stop), None),
@@ -1594,6 +1765,60 @@ mod tests {
         assert!(bring_up_deadline(deadline, spent, bound) <= spent);
     }
 
+    /// Once readings come on one of AiLink's two characteristics, a
+    /// notification from the other is passed over for the next one within
+    /// the same read: returned as nothing, it would read as a quiet link
+    /// and end the drain of what queued before the first read.
+    #[test]
+    fn a_dropped_notification_does_not_end_the_read() {
+        use btleplug::api::bleuuid::uuid_from_u16;
+        let profile = &ailink::AILINK;
+        let note = |uuid: u16, value: &[u8]| ValueNotification {
+            uuid: uuid_from_u16(uuid),
+            service_uuid: uuid_from_u16(0xFFE0),
+            value: value.to_vec(),
+        };
+        // A frame (§4.1): byte i's high nibble is i + 1.
+        let reading: Vec<u8> = (0u8..15).map(|i| (i + 1) << 4).collect();
+        let locked = Cell::new(Some(profile.write));
+        let keep = |note: &ValueNotification| match profile.source(&note.uuid.to_string()) {
+            Some(source) => ailink::takes(&locked, source, &note.value),
+            None => true,
+        };
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        let mut stream = futures::stream::iter([note(0xFFE2, &reading), note(0xFFE3, &reading)])
+            .chain(futures::stream::pending());
+        let timeout = Duration::from_millis(50);
+        let next = rt.block_on(next_kept(&mut stream, timeout, keep));
+        assert_eq!(next.unwrap().unwrap().uuid, uuid_from_u16(0xFFE3));
+        // Only dropped ones: the read waits out its timeout.
+        let mut stream =
+            futures::stream::iter([note(0xFFE2, &reading)]).chain(futures::stream::pending());
+        assert!(rt.block_on(next_kept(&mut stream, timeout, keep)).is_err());
+    }
+
+    /// The handshake gets its own bound from its start, however early that
+    /// is, and both tries end by `deadline + HANDSHAKE_TIMEOUT`.
+    #[test]
+    fn the_handshake_is_bounded_from_its_start() {
+        let deadline = tokio::time::Instant::now() + DISCOVERY_TIMEOUT;
+        let early = deadline - Duration::from_secs(10);
+        assert_eq!(
+            handshake_deadline(deadline, early),
+            early + HANDSHAKE_TIMEOUT
+        );
+        let late = deadline + Duration::from_secs(1);
+        assert_eq!(
+            handshake_deadline(deadline, late),
+            deadline + HANDSHAKE_TIMEOUT
+        );
+        let spent = deadline + HANDSHAKE_TIMEOUT;
+        assert!(handshake_deadline(deadline, spent) <= spent);
+    }
+
     /// The value read at bring-up reaches `info` and capture reports in
     /// hex, a failed read says so, and a profile with no read adds nothing.
     #[test]
@@ -1606,22 +1831,26 @@ mod tests {
         assert_eq!(info_note(&reads, None), ", device information: not read");
         assert_eq!(info_note(&BringUp::Subscribe, None), "");
         assert_eq!(info_note(&BringUp::BrymenLogin, None), "");
+        assert_eq!(info_note(&BringUp::AiLinkHandshake, None), "");
     }
 
     /// The opener's bounds have to keep the GUI's synchronous reconnect loop
     /// responsive: worst case is one scan, one connect, one discovery, one
     /// login, a subscribe that is not answered and the disconnect after it.
-    /// The setup retry sits inside the discovery bound, a discovery left
+    /// The setup retry, and the reconnect before it when the link went
+    /// down, sit inside the discovery bound, a discovery left
     /// unanswered past it inside the login's, and both tries' logins inside
     /// one login bound.
-    /// A profile has one bring-up, a login or a read, so the read fits in
-    /// the login's place.
+    /// A profile has one bring-up, a login, a read or a handshake, so the
+    /// read and the handshake fit in the login's place.
     #[test]
     fn open_is_bounded() {
         assert!(SCAN_POLL < SCAN_WINDOW);
         assert!(SETUP_RETRY_PAUSE < DISCOVERY_TIMEOUT);
+        assert!(SETUP_RETRY_PAUSE + LINK_DOWN_WAIT + CONNECT_TIMEOUT < DISCOVERY_TIMEOUT);
         assert!(INFO_READ_TIMEOUT <= LOGIN_TIMEOUT);
         assert!(SETUP_STEP_TIMEOUT <= LOGIN_TIMEOUT);
+        assert!(HANDSHAKE_TIMEOUT <= LOGIN_TIMEOUT);
         let worst_case = SCAN_WINDOW
             + CONNECT_TIMEOUT
             + DISCOVERY_TIMEOUT

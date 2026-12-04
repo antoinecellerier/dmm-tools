@@ -1,0 +1,11 @@
+# DC V at 30.3 V: the high-voltage sign (icon 1).
+# Captured 2026-11-03 from our HP-7200-APP over Bluetooth (bit watcher log).
+raw_hex: "1E 28 3F 4E 5B 69 7F 8E 9B A0 B0 C0 D2 E0 F4"
+mode: "DC V"
+value: "30.3"
+unit: "V"
+range_label: ""
+flags:
+  auto_range: true
+  hv_warning: true
+  dc: true

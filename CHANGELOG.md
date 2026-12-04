@@ -5,6 +5,7 @@
 ### Devices
 
 - **The UNI-T UT71D is verified** — thanks to [@wanthalf](https://github.com/wanthalf) for the retake and the recall trace ([#22](https://github.com/antoinecellerier/dmm-tools/issues/22)).
+- **The Holdpeak HP-7200-APP and HP-770HC-APP Bluetooth meters are supported and verified**
 
 ### GUI
 

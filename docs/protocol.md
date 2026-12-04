@@ -63,6 +63,11 @@ Researched, not implemented:
   CMS061, OW65B, OW67B, OW69B and the Voltcraft VC871, VC891, VC915 and
   VC925 PV the 15-byte one.
 
+## Holdpeak
+
+- [AiLink's Bluetooth clamp-meter type (Holdpeak HP-7200-APP, HP-770HC-APP) — Bluetooth LE, a TEA challenge/response, then 15-byte LCD-mirror frames](research/ailink/reverse-engineered-protocol.md)
+  — vendor-only spec, implemented, verified on the HP-7200-APP and HP-770HC-APP-C.
+
 ## Framing and cables
 
 How each family delimits a frame, in short; each row links the spec section
@@ -87,6 +92,8 @@ that owns it.
 | [BM86x live reply](research/bm86x/reverse-engineered-protocol.md#41-reports-and-numbering) | none; three 9-byte HID reports | none, fixed 27 bytes | none |
 | [OWON readings](research/owon/reverse-engineered-protocol.md#5-live-frame-framing) | none | none, fixed 6 bytes | none |
 | [OWON 15-byte readings](research/owon/reverse-engineered-protocol.md#102-framing) | none | none, fixed 15 bytes | none |
+| [AiLink readings](research/ailink/reverse-engineered-protocol.md#41-framing) | none; high nibble of byte *i* is *i*+1 | none, fixed 15 bytes | none |
+| [AiLink module frames](research/ailink/reverse-engineered-protocol.md#51-a6-ble-module-frames-ffe3) | `A6`; ends `6A` (handshake: no end byte) | 1 byte, payload | 8-bit sum of length and payload |
 
 A family's bytes are the same on every cable or adapter that relays them.
 Which cable and bridge chip serve which meter is the

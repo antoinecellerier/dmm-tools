@@ -1,3 +1,4 @@
+pub(crate) mod ailink;
 pub(crate) mod bm78xbt;
 pub(crate) mod bm86x;
 mod capture_step;
@@ -133,6 +134,7 @@ pub(crate) fn all_labels(out: &mut crate::text::Labels) {
     zotek::all_labels(out);
     owon::all_labels(out);
     bm86x::all_labels(out);
+    ailink::decode::all_labels(out);
     crate::mock::all_labels(out);
 }
 
@@ -161,6 +163,7 @@ pub(crate) fn all_units() -> &'static Units {
         zotek::all_units(&mut out);
         owon::all_units(&mut out);
         bm86x::all_units(&mut out);
+        ailink::decode::all_units(&mut out);
         crate::mock::all_units(&mut out);
         out
     })
@@ -663,6 +666,9 @@ pub enum DeviceFamily {
     Bm52x,
     /// OWON's Bluetooth frames, 6-byte or 15-byte, one entry per model code.
     Owon,
+    /// AiLink's Bluetooth clamp-meter type (Holdpeak HP-7200-APP,
+    /// HP-770HC-APP).
+    Ailink,
     /// Simulated device for testing and demos.
     Mock,
 }
@@ -686,6 +692,7 @@ impl DeviceFamily {
             DeviceFamily::Bm82x => "BM82x",
             DeviceFamily::Bm52x => "BM52x",
             DeviceFamily::Owon => "OWON",
+            DeviceFamily::Ailink => "AiLink",
             DeviceFamily::Mock => "mock",
         }
     }

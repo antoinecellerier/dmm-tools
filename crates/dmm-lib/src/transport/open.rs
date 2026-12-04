@@ -72,9 +72,10 @@ pub(crate) fn cable_kinds(links: &[&str]) -> Vec<&'static str> {
         .collect()
 }
 
-/// The Bluetooth peers an open for `device` takes, by name: UNI-T's adapters
-/// for a meter behind one, a meter with the radio built in by its own names,
-/// and every one of both for a meter not named yet (`auto`, `dmm-cli list`).
+/// The Bluetooth peers an open for `device` takes: UNI-T's adapters by name
+/// for a meter behind one, a meter with the radio built in by its own names
+/// or advertisement, and every one of these for a meter not named yet
+/// (`auto`, `dmm-cli list`).
 ///
 /// A meter is never taken for another: a UT60BT answering an open for a
 /// UT61E+ would be decoded with the UT61E+'s range tables. An address on
@@ -84,10 +85,12 @@ pub(crate) fn bluetooth_peers(device: Option<&SelectableDevice>) -> BluetoothPee
         Some(device) if device.bluetooth_only() => BluetoothPeers {
             adapters: false,
             meters: device.bluetooth_names.to_vec(),
+            adverts: device.bluetooth_adverts.iter().collect(),
         },
         Some(_) => BluetoothPeers {
             adapters: true,
             meters: Vec::new(),
+            adverts: Vec::new(),
         },
         None => {
             // Several meters may advertise one name; the search needs it once.
@@ -100,6 +103,7 @@ pub(crate) fn bluetooth_peers(device: Option<&SelectableDevice>) -> BluetoothPee
             BluetoothPeers {
                 adapters: true,
                 meters,
+                adverts: registry::adverts(),
             }
         }
     }
@@ -166,7 +170,8 @@ fn check_cable(device: &SelectableDevice, bridge: &'static str) -> Result<()> {
 /// It is on no cable, so whatever the bus holds is another meter and the bus
 /// is not opened. Every way this fails is the meter's own: a stack fault
 /// ([`Error::Bluetooth`]) is passed on, and the rest name what kept the radio
-/// from being searched, or that nothing in range carried the meter's name.
+/// from being searched, or that nothing in range carried the meter's name or
+/// advertisement.
 pub(crate) fn open_bluetooth_only(
     entry: &SelectableDevice,
     opts: OpenOptions<'_>,
@@ -891,6 +896,7 @@ mod tests {
         let adapters = BluetoothPeers {
             adapters: true,
             meters: Vec::new(),
+            adverts: Vec::new(),
         };
         for id in ["ut61eplus", "ut61b+", "ut161e", "ut171", "ut181a"] {
             assert_eq!(peers(id), adapters, "{id}");
@@ -910,6 +916,7 @@ mod tests {
                 BluetoothPeers {
                     adapters: false,
                     meters: vec![name],
+                    adverts: Vec::new(),
                 }
             );
         }
@@ -926,6 +933,7 @@ mod tests {
                 BluetoothPeers {
                     adapters: false,
                     meters: [&["BDM", "LILLIPUT"], own].concat(),
+                    adverts: Vec::new(),
                 },
                 "{id}"
             );
@@ -942,6 +950,7 @@ mod tests {
                 BluetoothPeers {
                     adapters: false,
                     meters: vec!["BDM", own],
+                    adverts: Vec::new(),
                 },
                 "{id}"
             );
@@ -952,6 +961,7 @@ mod tests {
                 BluetoothPeers {
                     adapters: false,
                     meters: vec!["BDM", "VC8", "VC9"],
+                    adverts: Vec::new(),
                 },
                 "{id}"
             );
@@ -980,6 +990,7 @@ mod tests {
                     "VC8",
                     "VC9"
                 ],
+                adverts: vec![&crate::protocol::ailink::devices::ADVERT],
             }
         );
     }
@@ -1021,6 +1032,21 @@ mod tests {
         };
         assert_eq!(miss(switched_off), off);
         assert_eq!(miss(usb_adapter), usb);
+    }
+
+    /// A meter found by its advertisement takes the peers that carry it,
+    /// and no others; `auto` takes them too, beside every name.
+    #[test]
+    fn a_meter_found_by_its_advert_takes_it() {
+        let hp = registry::find_device("hp7200app").expect("registry entry");
+        assert_eq!(
+            bluetooth_peers(Some(hp)),
+            BluetoothPeers {
+                adapters: false,
+                meters: Vec::new(),
+                adverts: vec![&crate::protocol::ailink::devices::ADVERT],
+            }
+        );
     }
 
     /// Pull the hex value out of `ATTRS{idVendor}=="1a86"` in a udev rule.

@@ -58,6 +58,7 @@ pub(crate) static UT803: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static UT804: SelectableDevice = SelectableDevice {
@@ -76,6 +77,7 @@ pub(crate) static UT804: SelectableDevice = SelectableDevice {
     // Issue #16.
     detection_verified: &[ch9325::NAME],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 // The UT71A and UT71B send the same packets, so the user names the model;
@@ -95,6 +97,7 @@ pub(crate) static UT71A: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static UT71B: SelectableDevice = SelectableDevice {
@@ -112,6 +115,7 @@ pub(crate) static UT71B: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static UT71CDE: SelectableDevice = SelectableDevice {
@@ -130,6 +134,7 @@ pub(crate) static UT71CDE: SelectableDevice = SelectableDevice {
     // Found as a UT804 after a restart, as the shared packet allows (#22).
     detection_verified: &[ch9325::NAME],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
 
 pub(crate) static VC920: SelectableDevice = SelectableDevice {
@@ -147,4 +152,5 @@ pub(crate) static VC920: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    bluetooth_adverts: &[],
 };
