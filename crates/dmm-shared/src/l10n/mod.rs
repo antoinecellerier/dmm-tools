@@ -211,6 +211,43 @@ macro_rules! tr {
     };
 }
 
+/// The message [`tr_keys!`](crate::tr_keys) puts a text and its keys
+/// together with.
+pub const KEY_HINT: &str = "shortcuts-key-hint";
+
+/// [`tr!`](crate::tr) for a text that ends with an action's keyboard
+/// shortcut, which a user may have taken away:
+/// `tr_keys!(l10n, "id", keys = text, name = value)`. The message says what
+/// the action does and never names the keys; with `keys` not empty,
+/// [`KEY_HINT`] adds them after it, so a language writes each sentence once
+/// and the brackets once.
+#[macro_export]
+macro_rules! tr_keys {
+    ($l10n:expr, $id:literal, keys = $keys:expr $(, $name:ident = $value:expr)* $(,)?) => {{
+        let keys = $keys;
+        let keys: &str = ::core::convert::AsRef::<str>::as_ref(&keys);
+        let text = $l10n.message(
+            $id,
+            &[$((stringify!($name), $crate::l10n::Arg::from($value))),*],
+        );
+        if keys.is_empty() {
+            text
+        } else {
+            ::std::borrow::Cow::Owned(
+                $l10n
+                    .message(
+                        $crate::l10n::KEY_HINT,
+                        &[
+                            ("text", $crate::l10n::Arg::from(&*text)),
+                            ("keys", $crate::l10n::Arg::from(keys)),
+                        ],
+                    )
+                    .into_owned(),
+            )
+        }
+    }};
+}
+
 /// The messages of one language, falling back to en-US one message at a
 /// time.
 pub struct Localizer {

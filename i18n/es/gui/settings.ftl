@@ -3,11 +3,9 @@
 ### chips, each row led by its caption, in groups a rule apart. The colour
 ### and theme rows have a file of their own.
 ###
-### Rows wrap on a narrow window, so keep the chips short. $keys and the
-### other shortcut variables are keyboard shortcuts as this computer writes
-### them, e.g. Ctrl+O or ⌘O. Text in parentheses starting with -- names a
-### command-line option, kept as it is, that set the row for this session
-### only.
+### Rows wrap on a narrow window, so keep the chips short. Text in parentheses
+### starting with -- names a command-line option, kept as it is, that set the
+### row for this session only.
 
 ## The meter: which one, how the mock runs, and how a connection is made.
 
@@ -226,12 +224,12 @@ settings-full-screen = Pantalla completa
     .hover = Ocultar las barras de estado y de navegación. Para volver a mostrarlas, desliza el dedo desde el borde de la pantalla
 # Window decorations are the title bar and border.
 settings-hide-decorations = Ocultar el marco de la ventana
-    .hover = Ventana sin marco: usa { $keys } para volver a mostrarlo
+    .hover = Ventana sin marco
 # On Wayland the checkbox is greyed: .wayland is its hover there, and
 # settings-always-on-top-wayland the note beside it. Keep both the same as
 # shortcuts-always-on-top-toast, which Ctrl+T shows there.
 settings-always-on-top = Siempre visible
-    .hover = Mantener la ventana encima de las demás del escritorio ({ $keys })
+    .hover = Mantener la ventana encima de las demás del escritorio
     .wayland = No disponible en Wayland. Haz clic con el botón derecho en la barra de título para mantener la ventana encima de las demás
 # The note after the greyed checkbox on Wayland, in small grey text.
 settings-always-on-top-wayland = (No disponible en Wayland. Haz clic con el botón derecho en la barra de título para mantener la ventana encima de las demás)

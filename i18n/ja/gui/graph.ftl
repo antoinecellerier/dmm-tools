@@ -4,31 +4,29 @@
 ### histogram beside or under it, the minimap under it, and the menu its
 ### right-click opens.
 ###
-### A sample is one reading the meter sent; the plotted series is the
-### reading the graph draws, the meter's main reading or one of the other
-### values it sends (a sub-value, e.g. Frequency or T2); a trace is a series'
-### line. The chips sit in tight rows, so keep their labels short. $keys is
-### a key that does the same as the chip, as this computer writes it, e.g.
-### M or End; keep it as it is. Series names ($series) are the meter's own
-### labels, e.g. T2 or Frequency, and units ($unit) are symbols, e.g. V or
-### Hz: phrase around them.
+### A sample is one reading the meter sent; the plotted series is the reading
+### the graph draws, the meter's main reading or one of the other values it
+### sends (a sub-value, e.g. Frequency or T2); a trace is a series' line. The
+### chips sit in tight rows, so keep their labels short. Series names
+### ($series) are the meter's own labels, e.g. T2 or Frequency, and units
+### ($unit) are symbols, e.g. V or Hz: phrase around them.
 
 ## The first row of chips over the graph.
 
 # The chips 5s, 10s, 30s, 1m, 5m and 10m, which pick how much time the graph
-# shows; they have no text of their own. $window is the chip's own label,
-# e.g. 30s; $keys the two keys that step through them, e.g. [ / ].
+# shows; they have no text of their own. $window is the chip's own label, e.g.
+# 30s.
 graph-window =
-    .hover = 直近 { $window } のサンプルを表示する ({ $keys } で切り替え)
+    .hover = 直近 { $window } のサンプルを表示する
 # The same choice as one list, in place of the chips on a row too narrow for
-# them. Its text is the window shown, e.g. 1m. $keys as above.
+# them. Its text is the window shown, e.g. 1m.
 graph-window-list =
-    .hover = グラフに表示する時間幅 ({ $keys } で切り替え)
+    .hover = グラフに表示する時間幅
     .a11y = 時間幅
 # A chip, lit while the graph follows the newest samples; dragging the graph
 # turns it off. Keep it short; it is set in small capitals.
 graph-live = ライブ
-    .hover = 最新のサンプルに自動で追従する (スクロール中はオフ、{ $keys } で戻る)
+    .hover = 最新のサンプルに自動で追従する (スクロール中はオフ)
 # The chip for the Y (vertical) axis while its bounds are typed in: Y is the
 # axis, Fixed the mode. Clicking it switches to Y:Auto.
 graph-y-fixed = Y:固定
@@ -98,11 +96,11 @@ graph-show-chip =
 
 # A chip that draws a line at the mean (average) of the readings in view.
 graph-mean = 平均値
-    .hover = 表示中のサンプルの平均値に水平線を描画する ({ $keys })
+    .hover = 表示中のサンプルの平均値に水平線を描画する
 # A chip that draws a shaded band between the lowest and highest readings
 # over a sliding window of time.
 graph-envelope = 最小/最大
-    .hover = 時間幅をずらしながら求めた最小値と最大値の間を網掛けで描画する ({ $keys })
+    .hover = 時間幅をずらしながら求めた最小値と最大値の間を網掛けで描画する
 # The small field after Min/Max, about 30 pixels wide: how many seconds the
 # band's window spans. The text shows greyed inside the field while it is
 # empty; "s" after the field is the symbol for seconds.
@@ -116,12 +114,12 @@ graph-histogram = ヒストグラム
     .hover =
         { $state ->
             [hidden] ヒストグラムを表示するには、プロット中のトレースを表示してください。クリックしてオフにすることもできます。
-           *[shown] 表示中の測定値の分布を示す ({ $keys })
+           *[shown] 表示中の測定値の分布を示す
         }
 # A chip that draws reference lines: horizontal lines at the values typed
 # in the field after it. Short for reference.
 graph-ref = 基準
-    .hover = 右のフィールドに入力した値の位置に水平の基準線を描画する ({ $keys })
+    .hover = 右のフィールドに入力した値の位置に水平の基準線を描画する
 # The field after Ref, about 80 pixels wide. The text shows greyed inside
 # the field while it is empty; the numbers in the hover are an example of
 # what to type, kept as they are.
@@ -141,11 +139,11 @@ graph-ref-other-quantity-unitless = { $entry }: 単位のない測定値のと�
 # A chip, after the reference values, that marks where the trace crosses a
 # reference line.
 graph-triggers = トリガー
-    .hover = 信号が基準線と交差する点をマークする ({ $keys })
+    .hover = 信号が基準線と交差する点をマークする
 # A chip that lets clicks on the graph place two vertical lines, A and B,
 # and measure between them.
 graph-cursors = カーソル
-    .hover = グラフをクリックして 2 本のカーソルを配置する ({ $keys })
+    .hover = グラフをクリックして 2 本のカーソルを配置する
 # Small text after Cursors until both are placed.
 graph-cursors-hint = グラフ上にカーソルを配置
 

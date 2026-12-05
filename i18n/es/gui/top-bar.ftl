@@ -3,8 +3,7 @@
 ### shortcuts and settings buttons on the right
 ### (assets/gui-wide-layout.webp).
 ###
-### The bar is one row on a wide window: keep these short. $keys is a
-### keyboard shortcut as this computer writes it, e.g. Ctrl+O or ⌘O.
+### The bar is one row on a wide window: keep these short.
 
 ## The meter's name, at the left end.
 
@@ -16,20 +15,20 @@ top-bar-imported-file = Archivo importado
 ## Connection buttons.
 
 top-bar-connect = Conectar
-    .hover = Conectar con el multímetro ({ $keys })
+    .hover = Conectar con el multímetro
 # In place of Connect while the meter is being opened: stops the attempt.
 top-bar-cancel = Cancelar
-    .hover = Detener el intento de conexión ({ $keys })
+    .hover = Detener el intento de conexión
 top-bar-disconnect = Desconectar
-    .hover = Cerrar la conexión activa con el multímetro ({ $keys })
+    .hover = Cerrar la conexión activa con el multímetro
 # A button; ▶ and ⏸ are part of it.
 top-bar-resume = ▶ Reanudar
-    .hover = Reanudar la adquisición ({ $keys })
+    .hover = Reanudar la adquisición
 top-bar-pause = ⏸ Pausar
-    .hover = Detener la adquisición: se interrumpen la grabación y la actualización del gráfico ({ $keys })
+    .hover = Detener la adquisición: se interrumpen la grabación y la actualización del gráfico
 # Clears the graph and the statistics, not the recording.
 top-bar-clear = Borrar
-    .hover = Borrar el historial del gráfico y las estadísticas ({ $keys })
+    .hover = Borrar el historial del gráfico y las estadísticas
 # While the connection is being retried after it dropped.
 top-bar-reconnecting = Reconectando…
 # $attempt counts the retries, from 1.
@@ -43,7 +42,7 @@ top-bar-reconnecting-hover-error =
 # top bar's button.
 top-bar-own-cable-action = Para usar el otro cable, haz clic en Desconectar y después en Conectar.
 top-bar-stop-retrying = Desconectar
-    .hover = Dejar de reintentar y cerrar la conexión ({ $keys })
+    .hover = Dejar de reintentar y cerrar la conexión
 
 ## The status beside the coloured dot. $name is the meter's name, e.g.
 ## UT61E+. $link is how it is connected (USB cable, Bluetooth). $paused is
@@ -126,9 +125,9 @@ top-bar-update =
     .a11y = { $version } disponible: abrir la página de la versión
 top-bar-project-link =
     .hover = Abrir la página del proyecto dmm-tools en GitHub
-# The ? button. $keys and $other are its two keys, ? and F1.
+# The ? button.
 top-bar-shortcuts =
-    .hover = Mostrar los métodos abreviados de teclado y los gestos del gráfico ({ $keys } o { $other })
+    .hover = Mostrar los métodos abreviados de teclado y los gestos del gráfico
     .a11y = Métodos abreviados de teclado y gestos del gráfico
 # The ⚙ button.
 top-bar-settings =

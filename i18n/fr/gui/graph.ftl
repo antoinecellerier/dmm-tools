@@ -4,31 +4,29 @@
 ### histogram beside or under it, the minimap under it, and the menu its
 ### right-click opens.
 ###
-### A sample is one reading the meter sent; the plotted series is the
-### reading the graph draws, the meter's main reading or one of the other
-### values it sends (a sub-value, e.g. Frequency or T2); a trace is a series'
-### line. The chips sit in tight rows, so keep their labels short. $keys is
-### a key that does the same as the chip, as this computer writes it, e.g.
-### M or End; keep it as it is. Series names ($series) are the meter's own
-### labels, e.g. T2 or Frequency, and units ($unit) are symbols, e.g. V or
-### Hz: phrase around them.
+### A sample is one reading the meter sent; the plotted series is the reading
+### the graph draws, the meter's main reading or one of the other values it
+### sends (a sub-value, e.g. Frequency or T2); a trace is a series' line. The
+### chips sit in tight rows, so keep their labels short. Series names
+### ($series) are the meter's own labels, e.g. T2 or Frequency, and units
+### ($unit) are symbols, e.g. V or Hz: phrase around them.
 
 ## The first row of chips over the graph.
 
 # The chips 5s, 10s, 30s, 1m, 5m and 10m, which pick how much time the graph
-# shows; they have no text of their own. $window is the chip's own label,
-# e.g. 30s; $keys the two keys that step through them, e.g. [ / ].
+# shows; they have no text of their own. $window is the chip's own label, e.g.
+# 30s.
 graph-window =
-    .hover = Afficher les derniers échantillons sur { $window } ({ $keys } pour changer de durée)
+    .hover = Afficher les derniers échantillons sur { $window }
 # The same choice as one list, in place of the chips on a row too narrow for
-# them. Its text is the window shown, e.g. 1m. $keys as above.
+# them. Its text is the window shown, e.g. 1m.
 graph-window-list =
-    .hover = Durée affichée sur le graphique ({ $keys } pour en changer)
+    .hover = Durée affichée sur le graphique
     .a11y = Fenêtre de temps
 # A chip, lit while the graph follows the newest samples; dragging the graph
 # turns it off. Keep it short; it is set in small capitals.
 graph-live = DIRECT
-    .hover = Suivre les échantillons les plus récents (se désactive pendant le défilement, { $keys } pour y revenir)
+    .hover = Suivre les échantillons les plus récents (se désactive pendant le défilement)
 # The chip for the Y (vertical) axis while its bounds are typed in: Y is the
 # axis, Fixed the mode. Clicking it switches to Y:Auto.
 graph-y-fixed = Y:fixe
@@ -98,11 +96,11 @@ graph-show-chip =
 
 # A chip that draws a line at the mean (average) of the readings in view.
 graph-mean = Moyenne
-    .hover = Tracer une ligne horizontale à la moyenne des échantillons visibles ({ $keys })
+    .hover = Tracer une ligne horizontale à la moyenne des échantillons visibles
 # A chip that draws a shaded band between the lowest and highest readings
 # over a sliding window of time.
 graph-envelope = Min/Max
-    .hover = Tracer une bande ombrée entre le min. et le max. glissants ({ $keys })
+    .hover = Tracer une bande ombrée entre le min. et le max. glissants
 # The small field after Min/Max, about 30 pixels wide: how many seconds the
 # band's window spans. The text shows greyed inside the field while it is
 # empty; "s" after the field is the symbol for seconds.
@@ -116,12 +114,12 @@ graph-histogram = Histogramme
     .hover =
         { $state ->
             [hidden] Affichez la courbe tracée pour voir son histogramme, ou cliquez pour le désactiver
-           *[shown] Afficher la répartition des mesures visibles ({ $keys })
+           *[shown] Afficher la répartition des mesures visibles
         }
 # A chip that draws reference lines: horizontal lines at the values typed
 # in the field after it. Short for reference.
 graph-ref = Réf.
-    .hover = Tracer des lignes de référence horizontales aux valeurs du champ suivant ({ $keys })
+    .hover = Tracer des lignes de référence horizontales aux valeurs du champ suivant
 # The field after Ref, about 120 pixels wide. The text shows greyed inside
 # the field while it is empty; the numbers in the hover are an example of
 # what to type, kept as they are.
@@ -141,11 +139,11 @@ graph-ref-other-quantity-unitless = { $entry } : ligne tracée sur les mesures 
 # A chip, after the reference values, that marks where the trace crosses a
 # reference line.
 graph-triggers = Déclencheurs
-    .hover = Marquer les points où le signal franchit une ligne de référence ({ $keys })
+    .hover = Marquer les points où le signal franchit une ligne de référence
 # A chip that lets clicks on the graph place two vertical lines, A and B,
 # and measure between them.
 graph-cursors = Curseurs
-    .hover = Cliquer sur le graphique pour placer deux curseurs ({ $keys })
+    .hover = Cliquer sur le graphique pour placer deux curseurs
 # Small text after Cursors until both are placed.
 graph-cursors-hint = placez les curseurs sur le graphique
 

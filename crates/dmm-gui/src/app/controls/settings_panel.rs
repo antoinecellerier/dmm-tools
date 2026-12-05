@@ -3,7 +3,7 @@ use dmm_lib::mock::MockMode;
 use dmm_lib::protocol::registry;
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
-use dmm_shared::tr;
+use dmm_shared::{tr, tr_keys};
 use eframe::egui::{self, RichText, Ui};
 use std::borrow::Cow;
 
@@ -612,8 +612,8 @@ impl App {
         let l10n = self.l10n.clone();
         let l10n = l10n.as_ref();
         let zoom_row = ui.horizontal_wrapped(|ui| {
-            let step = Shortcut::ZoomIn.keys(ui.ctx(), l10n);
-            let reset = Shortcut::ZoomReset.keys(ui.ctx(), l10n);
+            let step = self.keymap.keys(Shortcut::ZoomIn, ui.ctx(), l10n);
+            let reset = self.keymap.keys(Shortcut::ZoomReset, ui.ctx(), l10n);
             let chips = Self::ZOOM_LEVELS.iter().map(|&level| Chip {
                 value: level,
                 selected: self.settings.zoom_pct == level,
@@ -688,10 +688,12 @@ impl App {
                     ui,
                     &mut self.settings.hide_decorations,
                     &tr!(l10n, "settings-hide-decorations"),
-                    &tr!(
+                    &tr_keys!(
                         l10n,
                         "settings-hide-decorations.hover",
-                        keys = Shortcut::ToggleDecorations.keys(ui.ctx(), l10n)
+                        keys = self
+                            .keymap
+                            .keys(Shortcut::ToggleDecorations, ui.ctx(), l10n)
                     ),
                 ) {
                     self.apply_decorations(ui.ctx());
@@ -705,10 +707,12 @@ impl App {
                     &mut self.settings.always_on_top,
                     &tr!(l10n, "settings-always-on-top"),
                 )
-                .on_hover_text(tr!(
+                .on_hover_text(tr_keys!(
                     l10n,
                     "settings-always-on-top.hover",
-                    keys = Shortcut::ToggleAlwaysOnTop.keys(ui.ctx(), l10n)
+                    keys = self
+                        .keymap
+                        .keys(Shortcut::ToggleAlwaysOnTop, ui.ctx(), l10n)
                 ))
                 .on_disabled_hover_text(tr!(l10n, "settings-always-on-top.wayland"));
                 if response.changed() {

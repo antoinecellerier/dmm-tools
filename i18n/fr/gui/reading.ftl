@@ -47,9 +47,8 @@ reading-badge-below = LIM. BASSE
 # a reading; also what a screen reader says there.
 reading-none = Aucune mesure
 # The big meter's second line under the connection problem that takes the
-# reading's place: hovering it shows the steps, and $keys (the shortcut that
-# turns the big meter off, e.g. Ctrl+B or ⌘B) brings the whole window back.
-reading-big-meter-hint = Quittez le mode grand affichage pour voir les détails ({ $keys })
+# reading's place: hovering it shows the steps.
+reading-big-meter-hint = Quittez le mode grand affichage pour voir les détails
 
 ## What a screen reader says for the reading: never drawn, read aloud each
 ## time the reading changes. It is one list of phrases, in this order: the

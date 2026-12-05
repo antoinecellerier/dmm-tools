@@ -3,8 +3,7 @@
 ### shortcuts and settings buttons on the right
 ### (assets/gui-wide-layout.webp).
 ###
-### The bar is one row on a wide window: keep these short. $keys is a
-### keyboard shortcut as this computer writes it, e.g. Ctrl+O or ⌘O.
+### The bar is one row on a wide window: keep these short.
 
 ## The meter's name, at the left end.
 
@@ -16,20 +15,20 @@ top-bar-imported-file = 导入的文件
 ## Connection buttons.
 
 top-bar-connect = 连接
-    .hover = 连接万用表 ({ $keys })
+    .hover = 连接万用表
 # In place of Connect while the meter is being opened: stops the attempt.
 top-bar-cancel = 取消
-    .hover = 停止连接 ({ $keys })
+    .hover = 停止连接
 top-bar-disconnect = 断开连接
-    .hover = 关闭当前的万用表连接 ({ $keys })
+    .hover = 关闭当前的万用表连接
 # A button; ▶ and ⏸ are part of it.
 top-bar-resume = ▶ 继续
-    .hover = 继续采集 ({ $keys })
+    .hover = 继续采集
 top-bar-pause = ⏸ 暂停
-    .hover = 暂停采集: 记录和图表都停止更新 ({ $keys })
+    .hover = 暂停采集: 记录和图表都停止更新
 # Clears the graph and the statistics, not the recording.
 top-bar-clear = 清除
-    .hover = 清除图表历史和统计 ({ $keys })
+    .hover = 清除图表历史和统计
 # While the connection is being retried after it dropped.
 top-bar-reconnecting = 正在重新连接…
 # $attempt counts the retries, from 1.
@@ -43,7 +42,7 @@ top-bar-reconnecting-hover-error =
 # top bar's button.
 top-bar-own-cable-action = 要使用另一根连接线，请单击“断开连接”，再单击“连接”。
 top-bar-stop-retrying = 断开连接
-    .hover = 停止重试并关闭连接 ({ $keys })
+    .hover = 停止重试并关闭连接
 
 ## The status beside the coloured dot. $name is the meter's name, e.g.
 ## UT61E+. $link is how it is connected (USB cable, Bluetooth). $paused is
@@ -125,9 +124,9 @@ top-bar-update =
     .a11y = { $version } 已发布，打开发行版页面
 top-bar-project-link =
     .hover = 在 GitHub 上打开 dmm-tools 项目页面
-# The ? button. $keys and $other are its two keys, ? and F1.
+# The ? button.
 top-bar-shortcuts =
-    .hover = 显示键盘快捷键和图表手势 ({ $keys } 或 { $other })
+    .hover = 显示键盘快捷键和图表手势
     .a11y = 键盘快捷键和图表手势
 # The ⚙ button.
 top-bar-settings =

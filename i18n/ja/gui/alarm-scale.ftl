@@ -35,9 +35,8 @@ alarm-settings =
 # recording both hidden in Settings, there is no room for the row of
 # fields.
 alarm-scale-setup-in-settings = 先に [設定] でグラフまたは記録を表示してください。
-# The same in the big meter, which has no room for the row. $keys is the
-# shortcut that leaves the big meter, e.g. Ctrl+B or ⌘B.
-alarm-scale-setup-in-normal-layout = 先に通常のレイアウトで設定してください ({ $keys })。
+# The same in the big meter, which has no room for the row.
+alarm-scale-setup-in-normal-layout = 先に通常のレイアウトで設定してください。
 
 ## The Scale row, under the chips while Scale's caret is open:
 ## "× [Scale factor] + [Offset] → [Unit label] [Apply] [Off]". The ×, +
