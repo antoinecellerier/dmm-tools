@@ -19,7 +19,7 @@ mod keymap;
 
 use std::borrow::Cow;
 
-pub(super) use chord::{Chord, Unbindable};
+pub(super) use chord::{Chord, SideButton, Trigger, Unbindable};
 pub(super) use edit::{assign, remove, reset, reset_all};
 pub(super) use keymap::Keymap;
 
@@ -101,18 +101,22 @@ impl Os {
 }
 
 /// One key combination and the shortcut it triggers: a row of the default
-/// table, or of the [`Keymap`] in force.
+/// table, or of the [`Keymap`] in force. `key` is what is pressed, which
+/// in the keymap may be a side button of the mouse.
 #[derive(Clone, Copy)]
 struct Binding {
     modifiers: Modifiers,
-    key: Key,
+    key: Trigger,
     shortcut: Shortcut,
     os: Os,
 }
 
 impl Binding {
     const fn chord(&self) -> Chord {
-        Chord::new(self.modifiers, self.key)
+        Chord {
+            modifiers: self.modifiers,
+            trigger: self.key,
+        }
     }
 }
 
@@ -120,7 +124,7 @@ impl Binding {
 const fn graph_key(key: Key, action: GraphAction) -> Binding {
     Binding {
         modifiers: Modifiers::NONE,
-        key,
+        key: Trigger::Key(key),
         shortcut: Shortcut::Graph(action),
         os: Os::Any,
     }
@@ -149,13 +153,13 @@ const BINDINGS: &[Binding] = &[
     // would swallow these if it were tried first.
     Binding {
         modifiers: MAC_FULLSCREEN,
-        key: Key::F,
+        key: Trigger::Key(Key::F),
         shortcut: Shortcut::ToggleFullscreen,
         os: Os::Mac,
     },
     Binding {
         modifiers: Modifiers::MAC_CMD,
-        key: Key::M,
+        key: Trigger::Key(Key::M),
         shortcut: Shortcut::Minimize,
         os: Os::Mac,
     },
@@ -167,62 +171,62 @@ const BINDINGS: &[Binding] = &[
     // key when no text field has focus.
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::O,
+        key: Trigger::Key(Key::O),
         shortcut: Shortcut::ConnectToggle,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::Q,
+        key: Trigger::Key(Key::Q),
         shortcut: Shortcut::Quit,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::L,
+        key: Trigger::Key(Key::L),
         shortcut: Shortcut::ClearSession,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::R,
+        key: Trigger::Key(Key::R),
         shortcut: Shortcut::ToggleRecording,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::B,
+        key: Trigger::Key(Key::B),
         shortcut: Shortcut::CycleBigMeter,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::T,
+        key: Trigger::Key(Key::T),
         shortcut: Shortcut::ToggleAlwaysOnTop,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::D,
+        key: Trigger::Key(Key::D),
         shortcut: Shortcut::ToggleDecorations,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::E,
+        key: Trigger::Key(Key::E),
         shortcut: Shortcut::ExportRecording,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::I,
+        key: Trigger::Key(Key::I),
         shortcut: Shortcut::ImportFile,
         os: Os::Any,
     },
     // Fires inside a note too: from one note, it moves on to the next marker.
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::N,
+        key: Trigger::Key(Key::N),
         shortcut: Shortcut::AddMarkerAndNote,
         os: Os::Any,
     },
@@ -230,25 +234,25 @@ const BINDINGS: &[Binding] = &[
     // still report the logical `=`.
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::Plus,
+        key: Trigger::Key(Key::Plus),
         shortcut: Shortcut::ZoomIn,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::Equals,
+        key: Trigger::Key(Key::Equals),
         shortcut: Shortcut::ZoomIn,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::Minus,
+        key: Trigger::Key(Key::Minus),
         shortcut: Shortcut::ZoomOut,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::Num0,
+        key: Trigger::Key(Key::Num0),
         shortcut: Shortcut::ZoomReset,
         os: Os::Any,
     },
@@ -260,7 +264,7 @@ const BINDINGS: &[Binding] = &[
     // and handles its own close.
     Binding {
         modifiers: Modifiers::COMMAND,
-        key: Key::W,
+        key: Trigger::Key(Key::W),
         shortcut: Shortcut::Close,
         os: Os::Any,
     },
@@ -269,32 +273,32 @@ const BINDINGS: &[Binding] = &[
     // the function keys are ours whatever has focus.
     Binding {
         modifiers: Modifiers::NONE,
-        key: Key::Space,
+        key: Trigger::Key(Key::Space),
         shortcut: Shortcut::TogglePause,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::NONE,
-        key: Key::Questionmark,
+        key: Trigger::Key(Key::Questionmark),
         shortcut: Shortcut::ToggleHelp,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::NONE,
-        key: Key::N,
+        key: Trigger::Key(Key::N),
         shortcut: Shortcut::AddMarker,
         os: Os::Any,
     },
     Binding {
         modifiers: Modifiers::NONE,
-        key: Key::F1,
+        key: Trigger::Key(Key::F1),
         shortcut: Shortcut::ToggleHelp,
         os: Os::Any,
     },
     // F11 is Show Desktop on macOS, where `Ctrl+Cmd+F` above does this.
     Binding {
         modifiers: Modifiers::NONE,
-        key: Key::F11,
+        key: Trigger::Key(Key::F11),
         shortcut: Shortcut::ToggleFullscreen,
         os: Os::NotMac,
     },
@@ -590,14 +594,22 @@ impl Keymap {
     }
 }
 
-/// `chord` as this machine writes it, by [`shortcut_text`].
+/// `chord` as this machine writes it, by [`shortcut_text`]; a side button
+/// of the mouse by its name, after the modifiers as that writes them.
 pub(super) fn render(ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> String {
-    if chord.modifiers.is_none() {
+    match chord.trigger {
         // A bare key is written as the keyboard prints it, and not by
         // `shortcut_text`: on macOS that draws an arrow as a glyph.
-        printed_key(l10n, chord.key).into_owned()
-    } else {
-        shortcut_text(ctx, l10n, chord.modifiers, chord.key)
+        Trigger::Key(key) if chord.modifiers.is_none() => printed_key(l10n, key).into_owned(),
+        Trigger::Key(key) => shortcut_text(ctx, l10n, chord.modifiers, key),
+        Trigger::Side(button) => {
+            let (mut text, _) = held_text(ctx, l10n, chord.modifiers);
+            text.push_str(&match button {
+                SideButton::Back => tr!(l10n, "shortcuts-key-mouse-back"),
+                SideButton::Forward => tr!(l10n, "shortcuts-key-mouse-forward"),
+            });
+            text
+        }
     }
 }
 
@@ -661,6 +673,18 @@ pub(crate) fn shortcut_text(
     modifiers: Modifiers,
     key: Key,
 ) -> String {
+    let (mut text, symbols) = held_text(ctx, l10n, modifiers);
+    let symbol = (key.symbol_or_name() != key.name()).then(|| key.symbol_or_name());
+    match symbol.filter(|_| symbols) {
+        Some(symbol) => text.push_str(symbol),
+        None => text.push_str(&printed_key(l10n, key)),
+    }
+    text
+}
+
+/// `modifiers` as [`shortcut_text`] writes them ahead of a key, with what
+/// joins them to it, and whether this machine draws symbols for them.
+fn held_text(ctx: &egui::Context, l10n: &Localizer, modifiers: Modifiers) -> (String, bool) {
     let is_mac = ctx.os().is_mac();
     // egui draws symbols only on a macOS whose font has them: ask it how it
     // writes one shortcut, rather than guessing the font.
@@ -686,12 +710,7 @@ pub(crate) fn shortcut_text(
     if !text.is_empty() {
         text.push_str(names.concat);
     }
-    let symbol = (key.symbol_or_name() != key.name()).then(|| key.symbol_or_name());
-    match symbol.filter(|_| symbols) {
-        Some(symbol) => text.push_str(symbol),
-        None => text.push_str(&printed_key(l10n, key)),
-    }
-    text
+    (text, symbols)
 }
 
 /// `modifiers` alone, as this machine writes them in a shortcut: `Ctrl`,
@@ -733,6 +752,12 @@ fn press_of(event: &egui::Event) -> Option<Chord> {
             modifiers,
             ..
         } => Some(Chord::new(*modifiers, *key)),
+        egui::Event::PointerButton {
+            button,
+            pressed: true,
+            modifiers,
+            ..
+        } => SideButton::of(*button).map(|side| Chord::side(*modifiers, side)),
         _ => None,
     }
 }
@@ -789,6 +814,27 @@ fn consume_fresh_key(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> boo
             _ => true,
         });
         fresh
+    })
+}
+
+/// Consume the presses of `button` with `modifiers` held, matched as a
+/// key's are, and say whether there was one. A button does not repeat:
+/// every press is a fresh one.
+fn consume_side_button(ctx: &egui::Context, modifiers: Modifiers, button: SideButton) -> bool {
+    ctx.input_mut(|i| {
+        let before = i.events.len();
+        i.events.retain(|event| {
+            !matches!(
+                event,
+                egui::Event::PointerButton {
+                    button: b,
+                    pressed: true,
+                    modifiers: held,
+                    ..
+                } if *b == button.button() && held.matches_logically(modifiers)
+            )
+        });
+        i.events.len() != before
     })
 }
 
@@ -908,7 +954,7 @@ impl App {
             // Guards that decide whether the key press is *consumed* at all.
             // A key that types has to stay available to the focused widget.
             if chord.types(is_mac) {
-                let theirs = match binding.shortcut.yields_to(Some(chord.key)) {
+                let theirs = match binding.shortcut.yields_to(chord.key()) {
                     Yield::AnyWidget => wants_keyboard_input,
                     Yield::TextField => ctx.text_edit_focused(),
                 };
@@ -946,13 +992,17 @@ impl App {
             if !ours || self.help_scrolls_with(chord) {
                 continue;
             }
-            let pressed = match binding.shortcut {
+            let pressed = match (binding.key, binding.shortcut) {
+                // Wherever the pointer is: the button is a key that happens
+                // to sit on the mouse.
+                (Trigger::Side(button), _) => consume_side_button(ctx, binding.modifiers, button),
                 // A held key repeats; one press places one marker, and a
                 // pedal held down presses HOLD once.
-                Shortcut::AddMarker | Shortcut::AddMarkerAndNote | Shortcut::Meter(_) => {
-                    consume_fresh_key(ctx, binding.modifiers, binding.key)
-                }
-                _ => ctx.input_mut(|i| i.consume_key(binding.modifiers, binding.key)),
+                (
+                    Trigger::Key(key),
+                    Shortcut::AddMarker | Shortcut::AddMarkerAndNote | Shortcut::Meter(_),
+                ) => consume_fresh_key(ctx, binding.modifiers, key),
+                (Trigger::Key(key), _) => ctx.input_mut(|i| i.consume_key(binding.modifiers, key)),
             };
             if !pressed {
                 continue;
@@ -1210,7 +1260,7 @@ mod tests {
     #[test]
     fn no_key_is_bound_twice_on_one_os() {
         for is_mac in [false, true] {
-            let mut seen: Vec<(Modifiers, Key)> = Vec::new();
+            let mut seen: Vec<(Modifiers, Trigger)> = Vec::new();
             for binding in BINDINGS.iter().filter(|b| b.os.applies(is_mac)) {
                 let combo = (binding.modifiers, binding.key);
                 assert!(
@@ -1545,6 +1595,146 @@ mod tests {
         assert_eq!(
             pressed_with(Focused::TextField, Key::N, Modifiers::COMMAND),
             MARKER
+        );
+    }
+
+    /// What the app did with a press of a mouse button over a focused note
+    /// field, with `saved` for its keys: [`pressed_with`]'s three, and
+    /// whether the press was left in the frame's input.
+    fn clicked_with(
+        saved: &[(&str, &str)],
+        button: egui::PointerButton,
+        modifiers: Modifiers,
+        help_open: bool,
+    ) -> ((bool, usize, bool), bool) {
+        let ctx = crate::app::styled_context();
+        let mut app = crate::app::test_support::test_app();
+        for (id, key) in saved {
+            let keys = &mut app.settings.keybindings;
+            keys.entry((*id).to_owned())
+                .or_default()
+                .push((*key).to_owned());
+        }
+        app.shortcut_help.open = help_open;
+        let mut text = String::new();
+        let mut left = false;
+        let at = egui::pos2(300.0, 200.0);
+        let tap = crate::app::test_support::button_tap(at, button, modifiers);
+        for events in [vec![], vec![], tap] {
+            headless_frame(&ctx, None, None, events, |ui| {
+                app.handle_keyboard_shortcuts(ui.ctx());
+                left = ui.input(|i| {
+                    i.events.iter().any(|event| {
+                        matches!(event, egui::Event::PointerButton { pressed: true, .. })
+                    })
+                });
+                ui.add(
+                    egui::TextEdit::singleline(&mut text).id(egui::Id::unique("yield_test_field")),
+                )
+                .request_focus();
+            });
+        }
+        (
+            (
+                app.shortcut_help.open != help_open,
+                app.graph.presses().len(),
+                app.toasts.latest().is_some(),
+            ),
+            left,
+        )
+    }
+
+    /// A side button the user bound fires its action, over a text field
+    /// too, and its press goes no further; the button with Ctrl held is
+    /// another binding, tried first.
+    #[test]
+    fn a_bound_side_button_fires_its_action() {
+        use egui::PointerButton::{Extra1, Extra2, Primary};
+        let saved = [("add_marker", "Mouse4"), ("graph_mean", "Ctrl+Mouse4")];
+        let pressed = |button, modifiers| clicked_with(&saved, button, modifiers, false);
+        assert_eq!(pressed(Extra1, Modifiers::NONE), (MARKER, false));
+        assert_eq!(pressed(Extra1, Modifiers::COMMAND), (GRAPH, false));
+        // Shift is no part of either binding, and is not in their way.
+        assert_eq!(pressed(Extra1, Modifiers::SHIFT), (MARKER, false));
+        // The other button is bound to nothing, and a click is a click.
+        assert_eq!(pressed(Extra2, Modifiers::NONE), (NOTHING, true));
+        assert_eq!(pressed(Primary, Modifiers::NONE), (NOTHING, true));
+        // As with a key, Ctrl held is another chord than the bare button.
+        let bare = [("add_marker", "Mouse4")];
+        assert_eq!(
+            clicked_with(&bare, Extra1, Modifiers::COMMAND, false),
+            (NOTHING, true)
+        );
+    }
+
+    /// The guards are the action's, whatever triggers it: no marker is
+    /// placed behind a modal, and the press is left alone.
+    #[test]
+    fn a_side_button_does_not_reach_past_a_modal() {
+        use egui::PointerButton::Extra1;
+        let saved = [("add_marker", "Mouse4"), ("graph_mean", "Mouse5")];
+        assert_eq!(
+            clicked_with(&saved, Extra1, Modifiers::NONE, true),
+            (NOTHING, true)
+        );
+        // As the keys do, the graph's toggles still fire behind the help.
+        assert_eq!(
+            clicked_with(&saved, egui::PointerButton::Extra2, Modifiers::NONE, true),
+            (GRAPH, false)
+        );
+    }
+
+    /// A side button's press that its binding leaves alone is not the
+    /// press of the same button bound with fewer modifiers.
+    #[test]
+    fn a_side_button_left_alone_is_no_lesser_bindings() {
+        use egui::PointerButton::Extra1;
+        let saved = [("add_marker", "Shift+Mouse4"), ("graph_mean", "Mouse4")];
+        assert_eq!(
+            clicked_with(&saved, Extra1, Modifiers::SHIFT, true),
+            (NOTHING, true)
+        );
+        assert_eq!(
+            clicked_with(&saved, Extra1, Modifiers::NONE, true),
+            (GRAPH, false)
+        );
+    }
+
+    /// With nothing saved the side buttons do nothing at all.
+    #[test]
+    fn an_unbound_side_button_does_nothing() {
+        for button in [egui::PointerButton::Extra1, egui::PointerButton::Extra2] {
+            for modifiers in [Modifiers::NONE, Modifiers::COMMAND, Modifiers::ALT] {
+                assert_eq!(
+                    clicked_with(&[], button, modifiers, false),
+                    (NOTHING, true),
+                    "{button:?} with {modifiers:?}"
+                );
+            }
+        }
+    }
+
+    /// A side button is written in the help and the hovers as in the
+    /// editor: by its name, after the modifiers held for it.
+    #[test]
+    fn a_side_button_is_named_in_the_help_and_the_hovers() {
+        let ctx = nix_context();
+        let l10n = crate::l10n::english();
+        let saved = [
+            ("pause", vec!["Space", "Mouse5"]),
+            ("graph_mean", vec!["Ctrl+Shift+Mouse4"]),
+        ];
+        let saved = saved
+            .into_iter()
+            .map(|(id, keys)| (id.to_owned(), keys.into_iter().map(str::to_owned).collect()))
+            .collect();
+        let keymap = Keymap::new(&saved, false);
+        let rows: Vec<_> = help_rows(&keymap, &ctx, &l10n, false, false).collect();
+        assert_eq!(rows[1].0, "Space / Mouse forward");
+        let mean = Shortcut::Graph(GraphAction::ToggleMean);
+        assert_eq!(keymap.keys(mean, &ctx, &l10n), "Ctrl+Shift+Mouse back");
+        assert!(
+            graph_help_rows(&keymap, &ctx, &l10n).any(|(key, _, _)| key == "Ctrl+Shift+Mouse back")
         );
     }
 

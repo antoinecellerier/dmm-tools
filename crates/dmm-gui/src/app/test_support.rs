@@ -110,6 +110,22 @@ pub(crate) fn key_tap_with(key: egui::Key, modifiers: egui::Modifiers) -> Vec<eg
         .collect()
 }
 
+/// `button` of the mouse pressed and released within one frame at `pos`,
+/// with `modifiers` held.
+pub(crate) fn button_tap(
+    pos: egui::Pos2,
+    button: egui::PointerButton,
+    modifiers: egui::Modifiers,
+) -> Vec<egui::Event> {
+    let press = |pressed| egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers,
+    };
+    vec![egui::Event::PointerMoved(pos), press(true), press(false)]
+}
+
 /// One frame on `ctx` from `raw`, as `Context::run_ui` runs it, with the
 /// frame's texture changes dropped: nothing here paints, and a
 /// `TexturesDelta` dropped without being applied fails a debug assertion.

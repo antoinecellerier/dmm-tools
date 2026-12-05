@@ -730,7 +730,7 @@ Android.
 
 | Control | What it does |
 |---|---|
-| A key | Click it, or press `Enter` on it, then press the key to use instead, with any of `Ctrl`, `Shift` and `Alt` held; `Esc` cancels. `Delete` or `Backspace` removes it while it has the keyboard focus, reached with `Tab` |
+| A key | Click it, or press `Enter` on it, then press the key or mouse side button to use instead, with any of `Ctrl`, `Shift` and `Alt` held; `Esc` cancels. `Delete` or `Backspace` removes it while it has the keyboard focus, reached with `Tab` |
 | **×** | Removes the key it is joined to |
 | **+** | Adds a key the same way; an action can have several, or none |
 | **↺** | Puts the action's default keys back; shown on a changed action |
@@ -743,7 +743,9 @@ Android.
 picked in **Device**; those given a key are listed in the help too, under
 the same heading. The keys marked fixed are not listed and can't be given
 to another action, nor can `Tab`, `Enter` or the text-editing keys
-([Shortcut fields](#shortcut-fields)).
+([Shortcut fields](#shortcut-fields)). A mouse's two side buttons
+act wherever the pointer is over the window; its other buttons can't be
+given to an action.
 
 ## Command-Line Options
 
@@ -870,7 +872,7 @@ meter without that button, or a reading it is not shown for, gets a message
 instead.
 
 A key is written as its modifiers, then the key, joined with `+`:
-`Ctrl+Shift+N`, `Alt+Left`, `F13`, `[`, `Space`.
+`Ctrl+Shift+N`, `Alt+Left`, `F13`, `[`, `Space`, `Ctrl+Mouse4`.
 
 - **Modifiers:** `Ctrl` and `Cmd` both mean Ctrl on Linux and Windows and
   Cmd on macOS; `Shift`; `Alt`; `MacCtrl` is the Control key of a Mac.
@@ -878,14 +880,17 @@ A key is written as its modifiers, then the key, joined with `+`:
   `,`, `?`) or by name (`Plus`, `Minus`, `Backslash`), and `Space`, `Left`,
   `Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `Insert`,
   `Delete`, `Backspace`.
+- **Mouse side buttons:** `Mouse4` is the Back button, shown as **Mouse
+  back**, and `Mouse5` the Forward button, in a key's place. No other mouse
+  button can be listed.
 - **Not available:** `Esc`, `Enter`, `Tab` with any modifier, `Ctrl` with `C`,
   `X`, `V`, `Z`, `Y` or `A`, and the keys marked fixed.
 - A key listed for an action is taken from the action that has it by
   default. Listed for two actions, it works for one of them.
-- A key without `Ctrl`, `Cmd` or `Alt` that is not a function key types into
-  a focused text field instead. `Space`, the arrows, `Home`, `End`, `Page Up`
-  and `Page Down`, and the keys of `pause`, `help` and the graph actions, are
-  left to any focused button or field.
+- A key without `Ctrl`, `Cmd` or `Alt` that is not a function key or a mouse
+  button types into a focused text field instead. `Space`, the arrows,
+  `Home`, `End`, `Page Up` and `Page Down`, and the keys of `pause`, `help`
+  and the graph actions, are left to any focused button or field.
 
 A key that can't be used is skipped; `RUST_LOG=warn dmm-gui`, started from a
 terminal, says which.
