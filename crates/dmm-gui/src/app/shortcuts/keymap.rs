@@ -1,0 +1,869 @@
+//! The bindings in force: the default table for this machine, with the keys
+//! the user saved for an action in place of that action's defaults.
+//!
+//! The settings name an action by its id and a key by its chord string
+//! ([`Chord::parse`]); both are a file format.
+
+use std::collections::BTreeMap;
+
+use crate::graph::GraphAction;
+
+use super::{BINDINGS, Binding, Chord, Os, Shortcut, Unbindable};
+
+impl Shortcut {
+    /// Every shortcut that is not one of the graph's.
+    const APP: [Self; 19] = [
+        Self::ConnectToggle,
+        Self::TogglePause,
+        Self::ClearSession,
+        Self::ToggleRecording,
+        Self::ExportRecording,
+        Self::ImportFile,
+        Self::AddMarker,
+        Self::AddMarkerAndNote,
+        Self::CycleBigMeter,
+        Self::ToggleAlwaysOnTop,
+        Self::ToggleDecorations,
+        Self::ToggleFullscreen,
+        Self::ToggleHelp,
+        Self::Minimize,
+        Self::ZoomIn,
+        Self::ZoomOut,
+        Self::ZoomReset,
+        Self::Close,
+        Self::Quit,
+    ];
+
+    /// Every shortcut there is.
+    pub(super) fn all() -> impl Iterator<Item = Self> {
+        Self::APP
+            .into_iter()
+            .chain(GraphAction::ALL.map(Self::Graph))
+    }
+
+    /// The name the settings file knows this action by. Never renamed: a
+    /// saved binding would silently fall back to the default key.
+    ///
+    /// No id has a `:` in it, which leaves `<group>:<name>` for actions
+    /// that are not this table's to list.
+    pub(in crate::app) const fn id(self) -> &'static str {
+        match self {
+            Self::ConnectToggle => "connect",
+            Self::TogglePause => "pause",
+            Self::ClearSession => "clear",
+            Self::ToggleRecording => "toggle_recording",
+            Self::ExportRecording => "export",
+            Self::ImportFile => "import",
+            Self::AddMarker => "add_marker",
+            Self::AddMarkerAndNote => "add_marker_note",
+            Self::CycleBigMeter => "big_meter",
+            Self::ToggleAlwaysOnTop => "always_on_top",
+            Self::ToggleDecorations => "decorations",
+            Self::ToggleFullscreen => "fullscreen",
+            Self::ToggleHelp => "help",
+            Self::Minimize => "minimize",
+            Self::ZoomIn => "zoom_in",
+            Self::ZoomOut => "zoom_out",
+            Self::ZoomReset => "zoom_reset",
+            Self::Close => "close",
+            Self::Quit => "quit",
+            Self::Graph(action) => match action {
+                GraphAction::WindowShorter => "graph_window_shorter",
+                GraphAction::WindowLonger => "graph_window_longer",
+                GraphAction::ScrollBack => "graph_scroll_back",
+                GraphAction::ScrollForward => "graph_scroll_forward",
+                GraphAction::JumpToStart => "graph_start",
+                GraphAction::JumpToLive => "graph_live",
+                GraphAction::ToggleMean => "graph_mean",
+                GraphAction::ToggleEnvelope => "graph_min_max",
+                GraphAction::ToggleHistogram => "graph_histogram",
+                GraphAction::ToggleRefLines => "graph_ref",
+                GraphAction::ToggleTriggers => "graph_triggers",
+                GraphAction::ToggleCursors => "graph_cursors",
+            },
+        }
+    }
+
+    /// The action the settings file calls `id`, if it is one of these.
+    pub(in crate::app) fn from_id(id: &str) -> Option<Self> {
+        Self::all().find(|shortcut| shortcut.id() == id)
+    }
+
+    /// Whether this action's keys are fixed: the settings can't change
+    /// them, and no other action may have them. Zoom has to stay where
+    /// egui's own zoom keys are, and the ways out of the help and of the
+    /// app have to be where every user expects them, whatever a settings
+    /// file did.
+    pub(in crate::app) const fn is_fixed(self) -> bool {
+        matches!(
+            self,
+            Self::ZoomIn
+                | Self::ZoomOut
+                | Self::ZoomReset
+                | Self::Close
+                | Self::Quit
+                | Self::Minimize
+        )
+    }
+}
+
+/// Why `chord` was refused, as a log line ends.
+fn refusal(why: Unbindable) -> String {
+    match why {
+        Unbindable::Navigation => "is kept for dialogs and for moving the focus".to_owned(),
+        Unbindable::TextEditing => "is kept for text fields".to_owned(),
+        Unbindable::Fixed(shortcut) => {
+            format!("is the key of `{}`, which is fixed", shortcut.id())
+        }
+    }
+}
+
+/// The key bindings in force on this machine.
+pub(in crate::app) struct Keymap {
+    is_mac: bool,
+    /// The settings' `keybindings` this was built from, to tell when they
+    /// have changed.
+    saved: BTreeMap<String, Vec<String>>,
+    /// In table order: an action's first row is the key its label names.
+    bindings: Vec<Binding>,
+    /// [`Keymap::bindings`] in the order the handler tries them.
+    match_order: Vec<Binding>,
+}
+
+impl Keymap {
+    /// The default keys of this kind of machine with `saved` over them.
+    ///
+    /// An action with an entry in `saved` has the keys listed there and
+    /// none of its defaults — none at all for an empty list. An entry
+    /// under an id that is no action of ours is left alone: another
+    /// build's, or one for a meter that is not connected. What can't be
+    /// honoured is skipped and logged, never an error: the rest of a
+    /// hand-edited file still applies.
+    pub(in crate::app) fn new(saved: &BTreeMap<String, Vec<String>>, is_mac: bool) -> Self {
+        let mut keymap = Self {
+            is_mac,
+            saved: saved.clone(),
+            bindings: Vec::new(),
+            match_order: Vec::new(),
+        };
+        let mut overrides = Vec::new();
+        for (id, chords) in saved {
+            match Shortcut::from_id(id) {
+                None => {}
+                Some(shortcut) if shortcut.is_fixed() => {
+                    log::warn!("keybindings: the keys of `{id}` are fixed; its entry is ignored");
+                }
+                Some(shortcut) => overrides.push((shortcut, chords)),
+            }
+        }
+        // The saved keys first, so that one of them beats another action's
+        // default on the same chord wherever the two sit in the table: the
+        // user moved that key. Among themselves they are settled in the
+        // table's order.
+        let overridden = |shortcut| overrides.iter().any(|(s, _)| *s == shortcut);
+        let mut placed = Vec::new();
+        for row in BINDINGS {
+            if let Some(&(shortcut, chords)) = overrides.iter().find(|(s, _)| *s == row.shortcut)
+                && !placed.contains(&shortcut)
+            {
+                placed.push(shortcut);
+                for text in chords {
+                    keymap.bind_saved(shortcut, text);
+                }
+            }
+        }
+        // Then the table as it reads: an action's saved keys in the place
+        // of its first default row, and the defaults nobody saved over.
+        let saved_keys = std::mem::take(&mut keymap.bindings);
+        placed.clear();
+        for row in BINDINGS {
+            if !overridden(row.shortcut) {
+                if row.os.applies(is_mac) {
+                    keymap.claim(row.chord(), row.shortcut, &saved_keys);
+                }
+            } else if !placed.contains(&row.shortcut) {
+                placed.push(row.shortcut);
+                let own = saved_keys.iter().filter(|b| b.shortcut == row.shortcut);
+                keymap.bindings.extend(own);
+            }
+        }
+        // `consume_key` matches modifiers *logically*: an extra Shift or
+        // Alt on the pressed key is ignored, so Shift+Space would satisfy a
+        // bare Space pattern, and Ctrl+Shift+R a Ctrl+R one. Trying the
+        // binding that asks for more first is what keeps the lesser one
+        // from taking its press. Stable: bindings that ask for as much keep
+        // the table's order.
+        keymap.match_order = keymap.bindings.clone();
+        keymap
+            .match_order
+            .sort_by_key(|b| std::cmp::Reverse(b.chord().specificity()));
+        keymap
+    }
+
+    /// The default keys alone.
+    #[cfg(test)]
+    pub(in crate::app) fn defaults(is_mac: bool) -> Self {
+        Self::new(&BTreeMap::new(), is_mac)
+    }
+
+    /// Whether this is what [`Keymap::new`] makes of `saved` and `is_mac`.
+    pub(super) fn is_built_from(
+        &self,
+        saved: &BTreeMap<String, Vec<String>>,
+        is_mac: bool,
+    ) -> bool {
+        self.is_mac == is_mac && self.saved == *saved
+    }
+
+    /// Give `shortcut` the key a settings entry names as `text`, if it
+    /// names one that may be bound.
+    fn bind_saved(&mut self, shortcut: Shortcut, text: &str) {
+        let id = shortcut.id();
+        let Some(chord) = Chord::parse(text) else {
+            log::warn!("keybindings: `{id}`: {text:?} names no key; skipped");
+            return;
+        };
+        // As the file means it on this machine: the pattern a press is
+        // matched against, and what a later entry is compared with.
+        let chord = chord.normalised(self.is_mac);
+        if let Some(why) = self.unbindable(chord) {
+            let written = chord.written(self.is_mac);
+            log::warn!("keybindings: `{id}`: {written} {}; skipped", refusal(why));
+            return;
+        }
+        match self.holder(chord) {
+            Some(holder) if holder == shortcut => {}
+            Some(holder) => log::warn!(
+                "keybindings: {} is saved for `{}` too, which keeps it; `{id}` is left without it",
+                chord.written(self.is_mac),
+                holder.id()
+            ),
+            None => self.bindings.push(Binding {
+                modifiers: chord.modifiers,
+                key: chord.key,
+                shortcut,
+                os: Os::Any,
+            }),
+        }
+    }
+
+    /// Bind a default row unless one of `saved_keys` is the same press: a
+    /// default that gives way to a saved key is the user moving that key,
+    /// not a mistake in the file.
+    fn claim(&mut self, chord: Chord, shortcut: Shortcut, saved_keys: &[Binding]) {
+        let normalised = chord.normalised(self.is_mac);
+        let taken = saved_keys
+            .iter()
+            .find(|b| b.chord().normalised(self.is_mac) == normalised);
+        match taken {
+            Some(by) => log::info!(
+                "keybindings: {} is saved for `{}`; `{}` is left without it",
+                chord.written(self.is_mac),
+                by.shortcut.id(),
+                shortcut.id()
+            ),
+            None => self.bindings.push(Binding {
+                modifiers: chord.modifiers,
+                key: chord.key,
+                shortcut,
+                os: Os::Any,
+            }),
+        }
+    }
+
+    /// The action `chord` triggers, if any: the same press under another
+    /// spelling counts ([`Chord::normalised`]).
+    pub(in crate::app) fn holder(&self, chord: Chord) -> Option<Shortcut> {
+        let chord = chord.normalised(self.is_mac);
+        self.bindings
+            .iter()
+            .find(|b| b.chord().normalised(self.is_mac) == chord)
+            .map(|b| b.shortcut)
+    }
+
+    /// Why `chord` may not be bound to any action, or `None` if it may:
+    /// the reserved keys, and those of the fixed actions on this machine.
+    pub(in crate::app) fn unbindable(&self, chord: Chord) -> Option<Unbindable> {
+        chord.reserved(self.is_mac).or_else(|| {
+            let chord = chord.normalised(self.is_mac);
+            BINDINGS
+                .iter()
+                .filter(|b| b.shortcut.is_fixed() && b.os.applies(self.is_mac))
+                .find(|b| b.chord().normalised(self.is_mac) == chord)
+                .map(|b| Unbindable::Fixed(b.shortcut))
+        })
+    }
+
+    /// `shortcut`'s bindings, the one its label names first.
+    pub(super) fn of(&self, shortcut: Shortcut) -> impl Iterator<Item = &Binding> {
+        self.bindings.iter().filter(move |b| b.shortcut == shortcut)
+    }
+
+    /// The binding the handler tries in `place`: most specific first, table
+    /// order otherwise.
+    pub(super) fn tried(&self, place: usize) -> Option<Binding> {
+        self.match_order.get(place).copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::App;
+    use crate::app::test_support::{headless_frame, key_tap_with};
+    use crate::settings::Settings;
+    use dmm_shared::tr_keys;
+    use eframe::egui::{self, Key, Modifiers};
+
+    fn saved(entries: &[(&str, &[&str])]) -> BTreeMap<String, Vec<String>> {
+        entries
+            .iter()
+            .map(|(id, chords)| {
+                (
+                    id.to_string(),
+                    chords.iter().map(|c| c.to_string()).collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn keymap(entries: &[(&str, &[&str])]) -> Keymap {
+        Keymap::new(&saved(entries), false)
+    }
+
+    /// `shortcut`'s keys in `keymap`, as the settings would write them.
+    fn keys_of(keymap: &Keymap, shortcut: Shortcut) -> Vec<String> {
+        keymap
+            .of(shortcut)
+            .map(|b| b.chord().written(false))
+            .collect()
+    }
+
+    fn nix_context() -> egui::Context {
+        let ctx = crate::app::styled_context();
+        ctx.set_os(egui::os::OperatingSystem::Nix);
+        ctx
+    }
+
+    /// Pinned literally: the ids are a file format, and one renamed would
+    /// drop a user's key without a word.
+    #[test]
+    fn action_ids_are_stable_and_unique() {
+        let ids: Vec<_> = Shortcut::all().map(Shortcut::id).collect();
+        assert_eq!(
+            ids,
+            [
+                "connect",
+                "pause",
+                "clear",
+                "toggle_recording",
+                "export",
+                "import",
+                "add_marker",
+                "add_marker_note",
+                "big_meter",
+                "always_on_top",
+                "decorations",
+                "fullscreen",
+                "help",
+                "minimize",
+                "zoom_in",
+                "zoom_out",
+                "zoom_reset",
+                "close",
+                "quit",
+                "graph_window_shorter",
+                "graph_window_longer",
+                "graph_scroll_back",
+                "graph_scroll_forward",
+                "graph_start",
+                "graph_live",
+                "graph_mean",
+                "graph_min_max",
+                "graph_histogram",
+                "graph_ref",
+                "graph_triggers",
+                "graph_cursors",
+            ]
+        );
+        for (i, id) in ids.iter().enumerate() {
+            assert!(!ids[..i].contains(id), "{id} names two actions");
+            assert!(
+                id.chars().all(|c| c.is_ascii_lowercase() || c == '_'),
+                "{id} is not snake_case"
+            );
+        }
+        for shortcut in Shortcut::all() {
+            assert_eq!(Shortcut::from_id(shortcut.id()), Some(shortcut));
+        }
+        assert_eq!(Shortcut::from_id("meter:hold"), None);
+        assert_eq!(Shortcut::from_id("Connect"), None);
+    }
+
+    /// Every row of the table is of a listed shortcut, so each has an id
+    /// the settings can name.
+    #[test]
+    fn every_bound_shortcut_is_listed() {
+        for row in BINDINGS {
+            assert!(
+                Shortcut::all().any(|s| s == row.shortcut),
+                "{:?} is missing from `Shortcut::all`",
+                row.shortcut
+            );
+        }
+    }
+
+    /// With nothing saved the table in force is the default one, row for
+    /// row, on either kind of machine.
+    #[test]
+    fn nothing_saved_leaves_the_defaults() {
+        for is_mac in [false, true] {
+            let keymap = Keymap::defaults(is_mac);
+            let defaults: Vec<_> = BINDINGS.iter().filter(|b| b.os.applies(is_mac)).collect();
+            assert_eq!(keymap.bindings.len(), defaults.len());
+            for (bound, default) in keymap.bindings.iter().zip(defaults) {
+                assert_eq!(
+                    (bound.modifiers, bound.key, bound.shortcut),
+                    (default.modifiers, default.key, default.shortcut)
+                );
+            }
+        }
+    }
+
+    /// `consume_key` lets a press with more held satisfy a pattern asking
+    /// for less, so the handler tries the binding that asks for more first,
+    /// and otherwise in table order: the app's bare keys before the graph's.
+    #[test]
+    fn the_handler_tries_the_most_specific_binding_first() {
+        for keymap in [
+            Keymap::defaults(false),
+            Keymap::defaults(true),
+            keymap(&[("clear", &["Ctrl+Shift+R", "Alt+Shift+F13", "P"])]),
+        ] {
+            assert_eq!(keymap.match_order.len(), keymap.bindings.len());
+            let place = |b: &Binding| {
+                keymap
+                    .bindings
+                    .iter()
+                    .position(|t| (t.modifiers, t.key) == (b.modifiers, b.key))
+            };
+            for pair in keymap.match_order.windows(2) {
+                let (first, second) = (pair[0].chord(), pair[1].chord());
+                assert!(
+                    first.specificity() >= second.specificity(),
+                    "{first:?} is tried before {second:?}"
+                );
+                if first.specificity() == second.specificity() {
+                    assert!(place(&pair[0]) < place(&pair[1]), "the sort is not stable");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_saved_entry_replaces_the_default_keys() {
+        let keymap = keymap(&[("add_marker", &["F13", "Ctrl+Shift+M"])]);
+        assert_eq!(
+            keys_of(&keymap, Shortcut::AddMarker),
+            ["F13", "Ctrl+Shift+M"]
+        );
+        // N is nobody's now, and the other actions keep their defaults.
+        assert_eq!(
+            keymap.holder(Chord::new(Modifiers::NONE, Key::N)),
+            None,
+            "the default key outlived its replacement"
+        );
+        assert_eq!(keys_of(&keymap, Shortcut::AddMarkerAndNote), ["Ctrl+N"]);
+        assert_eq!(keys_of(&keymap, Shortcut::ToggleHelp), ["?", "F1"]);
+        assert_eq!(
+            keymap.holder(Chord::new(Modifiers::NONE, Key::F13)),
+            Some(Shortcut::AddMarker)
+        );
+    }
+
+    /// An empty list leaves the action without a key: its hover drops the
+    /// key, and its row of the help shows a dash.
+    #[test]
+    fn an_empty_list_unbinds_the_action() {
+        let ctx = nix_context();
+        let l10n = crate::l10n::english();
+        let keymap = keymap(&[("connect", &[]), ("graph_mean", &[]), ("graph_start", &[])]);
+        assert_eq!(keys_of(&keymap, Shortcut::ConnectToggle), [""; 0]);
+        assert_eq!(keymap.holder(Chord::new(Modifiers::COMMAND, Key::O)), None);
+
+        let keys = keymap.keys(Shortcut::ConnectToggle, &ctx, &l10n);
+        assert_eq!(keys, "");
+        assert_eq!(
+            tr_keys!(l10n, "top-bar-connect.hover", keys = &keys),
+            "Connect to the meter"
+        );
+        let general: Vec<_> = super::super::help_rows(&keymap, &ctx, &l10n, false, false)
+            .map(|(key, action, _)| (key, action.into_owned()))
+            .collect();
+        assert_eq!(
+            general[0],
+            ("\u{2014}".to_owned(), "Connect / Disconnect".to_owned())
+        );
+        assert_eq!(general[1].0, "Space");
+
+        let graph: Vec<_> = super::super::graph_help_rows(&keymap, &ctx, &l10n)
+            .map(|(key, _, _)| key)
+            .collect();
+        assert_eq!(
+            graph[..5],
+            ["[ / ]", "Left / Right", "\u{2014}", "End", "\u{2014}"]
+        );
+        let text = super::super::graph_key_text(&keymap, &ctx, &l10n);
+        assert_eq!(
+            tr_keys!(
+                l10n,
+                "graph-mean.hover",
+                keys = text.of(GraphAction::ToggleMean)
+            ),
+            "Draw a horizontal line at the mean of visible samples"
+        );
+    }
+
+    /// The help lists every key of an action; a hover names the first.
+    #[test]
+    fn the_help_lists_every_key_and_a_hover_the_first() {
+        let ctx = nix_context();
+        let l10n = crate::l10n::english();
+        let keymap = keymap(&[
+            ("pause", &["Space", "F14", "Ctrl+["]),
+            ("graph_window_shorter", &["[", ","]),
+            ("graph_window_longer", &[]),
+        ]);
+        assert_eq!(keymap.keys(Shortcut::TogglePause, &ctx, &l10n), "Space");
+        let general: Vec<_> = super::super::help_rows(&keymap, &ctx, &l10n, false, false)
+            .map(|(key, _, _)| key)
+            .collect();
+        // A key with a modifier is printed as the keyboard prints it too.
+        assert_eq!(general[1], "Space / F14 / Ctrl+[");
+        let graph: Vec<_> = super::super::graph_help_rows(&keymap, &ctx, &l10n)
+            .map(|(key, _, _)| key)
+            .collect();
+        assert_eq!(graph[0], "[ / , / \u{2014}");
+        // The pair's hover names the keys there are.
+        let text = super::super::graph_key_text(&keymap, &ctx, &l10n);
+        assert_eq!(
+            text.pair(GraphAction::WindowShorter, GraphAction::WindowLonger),
+            "["
+        );
+    }
+
+    /// The keys of zoom, close, quit and minimise are not the file's to
+    /// change, and nobody else's to take.
+    #[test]
+    fn an_entry_for_a_fixed_action_is_ignored() {
+        let keymap = keymap(&[
+            ("quit", &["F12"]),
+            ("zoom_in", &[]),
+            ("close", &["Ctrl+K"]),
+            (
+                "pause",
+                &[
+                    "Ctrl+W",
+                    "Ctrl+Q",
+                    "Ctrl+=",
+                    "Ctrl+Shift+Plus",
+                    "Ctrl+0",
+                    "F9",
+                ],
+            ),
+        ]);
+        assert_eq!(keys_of(&keymap, Shortcut::Quit), ["Ctrl+Q"]);
+        assert_eq!(keys_of(&keymap, Shortcut::ZoomIn), ["Ctrl+Plus", "Ctrl+="]);
+        assert_eq!(keys_of(&keymap, Shortcut::Close), ["Ctrl+W"]);
+        assert_eq!(keys_of(&keymap, Shortcut::TogglePause), ["F9"]);
+        assert_eq!(
+            keymap.unbindable(Chord::new(Modifiers::COMMAND, Key::W)),
+            Some(Unbindable::Fixed(Shortcut::Close))
+        );
+        assert_eq!(
+            keymap.unbindable(Chord::new(Modifiers::COMMAND, Key::Minus)),
+            Some(Unbindable::Fixed(Shortcut::ZoomOut))
+        );
+        // Minimise has its key on a Mac only.
+        let cmd_m = Chord::new(Modifiers::COMMAND, Key::M);
+        assert_eq!(keymap.unbindable(cmd_m), None);
+        assert_eq!(
+            Keymap::defaults(true).unbindable(cmd_m),
+            Some(Unbindable::Fixed(Shortcut::Minimize))
+        );
+        for shortcut in Shortcut::all() {
+            assert_eq!(
+                shortcut.is_fixed(),
+                [
+                    "zoom_in",
+                    "zoom_out",
+                    "zoom_reset",
+                    "close",
+                    "quit",
+                    "minimize"
+                ]
+                .contains(&shortcut.id())
+            );
+        }
+    }
+
+    /// A reserved key, or text that names none, is skipped; the entry's
+    /// other keys still apply.
+    #[test]
+    fn a_reserved_or_unreadable_key_is_skipped() {
+        let keymap = keymap(&[(
+            "add_marker",
+            &[
+                "Esc",
+                "Shift+Tab",
+                "Enter",
+                "Ctrl+C",
+                "Ctrl+Shift+Z",
+                "Hyper+N",
+                "",
+                "F13",
+            ],
+        )]);
+        assert_eq!(keys_of(&keymap, Shortcut::AddMarker), ["F13"]);
+        assert_eq!(
+            keymap.unbindable(Chord::new(Modifiers::SHIFT, Key::Tab)),
+            Some(Unbindable::Navigation)
+        );
+        assert_eq!(
+            keymap.unbindable(Chord::new(Modifiers::COMMAND, Key::V)),
+            Some(Unbindable::TextEditing)
+        );
+        assert_eq!(
+            keymap.unbindable(Chord::new(Modifiers::NONE, Key::F13)),
+            None,
+            "a key an action already has may still be bound: it moves"
+        );
+    }
+
+    /// A key saved for an action is that action's, whichever action had it
+    /// by default and wherever the two sit in the table: the user moved it.
+    #[test]
+    fn a_saved_key_beats_another_actions_default() {
+        // Pause's row comes before Add marker's, the mean line's after:
+        // either takes N from the marker.
+        for (id, shortcut) in [
+            ("pause", Shortcut::TogglePause),
+            ("graph_mean", Shortcut::Graph(GraphAction::ToggleMean)),
+        ] {
+            let moved = keymap(&[(id, &["N", "F7"])]);
+            assert_eq!(keys_of(&moved, shortcut), ["N", "F7"], "{id}");
+            assert_eq!(keys_of(&moved, Shortcut::AddMarker), [""; 0], "{id}");
+            assert_eq!(
+                moved.holder(Chord::new(Modifiers::NONE, Key::N)),
+                Some(shortcut)
+            );
+        }
+        // Under another spelling of the same press too.
+        let spelled = keymap(&[("graph_cursors", &["Shift+?"])]);
+        assert_eq!(keys_of(&spelled, Shortcut::ToggleHelp), ["F1"]);
+        // The rows keep the table's order: labels and ties depend on it.
+        let moved = keymap(&[("graph_mean", &["Ctrl+O"])]);
+        let order: Vec<_> = moved.bindings.iter().map(|b| b.shortcut).collect();
+        let defaults: Vec<_> = Keymap::defaults(false)
+            .bindings
+            .iter()
+            .map(|b| b.shortcut)
+            .filter(|s| *s != Shortcut::ConnectToggle)
+            .collect();
+        assert_eq!(order, defaults);
+    }
+
+    /// A key saved for two actions goes to the one the table has first,
+    /// under whatever spelling the second asks for it.
+    #[test]
+    fn a_key_saved_twice_goes_to_the_first_in_table_order() {
+        let both = keymap(&[
+            ("clear", &["Shift+?", "F8", "f8"]),
+            ("help", &["?", "F1"]),
+            ("import", &["MacCtrl+L", "F8"]),
+        ]);
+        assert_eq!(keys_of(&both, Shortcut::ClearSession), ["?", "F8"]);
+        assert_eq!(keys_of(&both, Shortcut::ToggleHelp), ["F1"]);
+        // Ctrl+L was Clear's default, which its entry gave up.
+        assert_eq!(keys_of(&both, Shortcut::ImportFile), ["Ctrl+L"]);
+    }
+
+    /// An entry under an id that names no action here stays in the file as
+    /// it was — a later build's, or a meter's that is not connected — and
+    /// changes no key.
+    #[test]
+    fn an_unknown_action_is_kept_and_ignored() {
+        let json = r#"{"keybindings":{"meter:hold":["F13"],"no_such_action":["Ctrl+O","junk"],"pause":["F14"]}}"#;
+        let settings: Settings = serde_json::from_str(json).unwrap();
+        let keymap = Keymap::new(&settings.keybindings, false);
+        assert_eq!(keys_of(&keymap, Shortcut::TogglePause), ["F14"]);
+        assert_eq!(keys_of(&keymap, Shortcut::ConnectToggle), ["Ctrl+O"]);
+        assert_eq!(keymap.holder(Chord::new(Modifiers::NONE, Key::F13)), None);
+
+        let written = serde_json::to_string(&settings).unwrap();
+        let back: serde_json::Value = serde_json::from_str(&written).unwrap();
+        assert_eq!(
+            back["keybindings"],
+            serde_json::json!({
+                "meter:hold": ["F13"],
+                "no_such_action": ["Ctrl+O", "junk"],
+                "pause": ["F14"],
+            })
+        );
+    }
+
+    /// What holds the keyboard while a key is pressed.
+    #[derive(Clone, Copy)]
+    enum Focused {
+        Nothing,
+        Button,
+        TextField,
+    }
+
+    /// An app with `entries` saved, connected so that pause and the
+    /// recording answer their keys.
+    fn app_with(entries: &[(&str, &[&str])]) -> App {
+        let mut app = crate::app::test_support::connected_app(&[], "V");
+        app.settings.keybindings = saved(entries);
+        app
+    }
+
+    /// Press `key` in `app` with `focused` holding the keyboard: two frames
+    /// for the focus to settle, then the press.
+    fn press(app: &mut App, focused: Focused, modifiers: Modifiers, key: Key) {
+        let ctx = crate::app::styled_context();
+        ctx.set_os(egui::os::OperatingSystem::Nix);
+        let mut text = String::new();
+        for events in [vec![], vec![], key_tap_with(key, modifiers)] {
+            headless_frame(&ctx, None, None, events, |ui| {
+                app.handle_keyboard_shortcuts(ui.ctx());
+                let button = ui.button("a button");
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut text).id(egui::Id::unique("keymap_test_field")),
+                );
+                match focused {
+                    Focused::Nothing => {}
+                    Focused::Button => button.request_focus(),
+                    Focused::TextField => field.request_focus(),
+                }
+            });
+        }
+    }
+
+    /// The table follows the settings from the next key on, with no call
+    /// but the change itself.
+    #[test]
+    fn a_change_to_the_settings_is_in_force_at_the_next_key() {
+        let mut app = app_with(&[]);
+        press(&mut app, Focused::Nothing, Modifiers::NONE, Key::P);
+        assert!(!app.connection.paused);
+        app.settings.keybindings = saved(&[("pause", &["P"])]);
+        press(&mut app, Focused::Nothing, Modifiers::NONE, Key::P);
+        assert!(app.connection.paused, "P did not pause once bound");
+        press(&mut app, Focused::Nothing, Modifiers::NONE, Key::Space);
+        assert!(app.connection.paused, "Space still answers for pause");
+        app.settings.keybindings.clear();
+        press(&mut app, Focused::Nothing, Modifiers::NONE, Key::Space);
+        assert!(!app.connection.paused, "the default did not come back");
+    }
+
+    /// A user's `Ctrl+Shift+R` on one action and the default `Ctrl+R` on
+    /// another: each press reaches its own, as the lesser pattern would
+    /// match both.
+    #[test]
+    fn a_saved_chord_with_more_modifiers_wins_its_press() {
+        let mut app = app_with(&[("pause", &["Ctrl+Shift+R"])]);
+        let ctrl_shift = Modifiers::COMMAND | Modifiers::SHIFT;
+        press(&mut app, Focused::Nothing, ctrl_shift, Key::R);
+        assert!(app.connection.paused, "Ctrl+Shift+R did not pause");
+        assert!(
+            !app.capture.recording.is_active(),
+            "Ctrl+Shift+R also recorded"
+        );
+        press(&mut app, Focused::Nothing, Modifiers::COMMAND, Key::R);
+        assert!(app.connection.paused, "Ctrl+R reached pause");
+    }
+
+    /// A bare letter a user binds types into a text field as any letter
+    /// does, and fires everywhere else.
+    #[test]
+    fn a_saved_bare_letter_stays_out_of_a_text_field() {
+        let bound: &[(&str, &[&str])] = &[("toggle_recording", &["P"]), ("pause", &["Shift+P"])];
+        let mut app = app_with(bound);
+        press(&mut app, Focused::TextField, Modifiers::NONE, Key::P);
+        assert!(
+            !app.capture.recording.is_active(),
+            "P recorded from a text field"
+        );
+        press(&mut app, Focused::TextField, Modifiers::SHIFT, Key::P);
+        assert!(!app.connection.paused, "Shift+P paused from a text field");
+        // A button has no use for a letter.
+        press(&mut app, Focused::Button, Modifiers::NONE, Key::P);
+        assert!(app.capture.recording.is_active(), "P did not record");
+        // Pause is the focused widget's while it types, as Space is.
+        press(&mut app, Focused::Button, Modifiers::SHIFT, Key::P);
+        assert!(!app.connection.paused, "Shift+P took a button's key");
+        press(&mut app, Focused::Nothing, Modifiers::SHIFT, Key::P);
+        assert!(app.connection.paused, "Shift+P did not pause");
+    }
+
+    /// A function key types nothing, so a pedal on F13 marks whatever has
+    /// the keyboard — but still not past a modal.
+    #[test]
+    fn a_saved_function_key_fires_whatever_has_focus_but_not_past_a_modal() {
+        let bound: &[(&str, &[&str])] = &[("add_marker", &["F13"])];
+        // With no reading the graph holds, the marker key answers with a
+        // toast.
+        let asked = |app: &App| app.toasts.latest().is_some();
+        for focused in [Focused::Nothing, Focused::Button, Focused::TextField] {
+            let mut app = app_with(bound);
+            press(&mut app, focused, Modifiers::NONE, Key::F13);
+            assert!(asked(&app), "F13 placed no marker");
+        }
+        // The key it replaced is no longer the marker's.
+        let mut app = app_with(bound);
+        press(&mut app, Focused::Nothing, Modifiers::NONE, Key::N);
+        assert!(!asked(&app), "N still places a marker");
+
+        app.shortcut_help.open = true;
+        press(&mut app, Focused::Nothing, Modifiers::NONE, Key::F13);
+        assert!(!asked(&app), "F13 reached past the help");
+    }
+
+    /// While the help is open its scroll keys are its own, whichever
+    /// action a user gave them to and with Shift held or not; with Ctrl
+    /// the press was never the help's.
+    #[test]
+    fn the_open_help_keeps_its_scroll_keys_from_saved_bindings() {
+        let bound: &[(&str, &[&str])] = &[
+            ("pause", &["PageDown", "Shift+Home"]),
+            ("toggle_recording", &["Ctrl+End"]),
+        ];
+        let frame = |app: &mut App, modifiers, key| {
+            let ctx = crate::app::styled_context();
+            ctx.set_os(egui::os::OperatingSystem::Nix);
+            headless_frame(&ctx, None, None, key_tap_with(key, modifiers), |ui| {
+                app.handle_keyboard_shortcuts(ui.ctx());
+                app.handle_shortcut_help_keys(ui.ctx());
+            });
+        };
+        let mut app = app_with(bound);
+        frame(&mut app, Modifiers::NONE, Key::PageDown);
+        assert!(app.connection.paused, "PageDown did not pause");
+        frame(&mut app, Modifiers::SHIFT, Key::Home);
+        assert!(!app.connection.paused, "Shift+Home did not resume");
+
+        app.shortcut_help.open = true;
+        frame(&mut app, Modifiers::NONE, Key::PageDown);
+        assert!(!app.connection.paused, "PageDown paused behind the help");
+        assert_eq!(app.shortcut_help.scroll, crate::app::HelpScroll::Page(1.0));
+        frame(&mut app, Modifiers::SHIFT, Key::Home);
+        assert!(!app.connection.paused, "Shift+Home paused behind the help");
+        assert_eq!(app.shortcut_help.scroll, crate::app::HelpScroll::Top);
+        frame(&mut app, Modifiers::COMMAND, Key::End);
+        assert!(
+            app.capture.recording.is_active(),
+            "Ctrl+End is not the help's"
+        );
+    }
+}

@@ -3,8 +3,7 @@
 ### shortcuts and settings buttons on the right
 ### (assets/gui-wide-layout.webp).
 ###
-### The bar is one row on a wide window: keep these short. $keys is a
-### keyboard shortcut as this computer writes it, e.g. Ctrl+O or ⌘O.
+### The bar is one row on a wide window: keep these short.
 
 ## The meter's name, at the left end.
 
@@ -16,20 +15,20 @@ top-bar-imported-file = インポートしたファイル
 ## Connection buttons.
 
 top-bar-connect = 接続
-    .hover = マルチメーターに接続する ({ $keys })
+    .hover = マルチメーターに接続する
 # In place of Connect while the meter is being opened: stops the attempt.
 top-bar-cancel = キャンセル
-    .hover = 接続を中止する ({ $keys })
+    .hover = 接続を中止する
 top-bar-disconnect = 切断
-    .hover = マルチメーターとの接続を切断する ({ $keys })
+    .hover = マルチメーターとの接続を切断する
 # A button; ▶ and ⏸ are part of it.
 top-bar-resume = ▶ 再開
-    .hover = データ取得を再開する ({ $keys })
+    .hover = データ取得を再開する
 top-bar-pause = ⏸ 一時停止
-    .hover = データ取得を一時停止し、記録とグラフの更新を止める ({ $keys })
+    .hover = データ取得を一時停止し、記録とグラフの更新を止める
 # Clears the graph and the statistics, not the recording.
 top-bar-clear = クリア
-    .hover = グラフの履歴と統計をクリアする ({ $keys })
+    .hover = グラフの履歴と統計をクリアする
 # While the connection is being retried after it dropped.
 top-bar-reconnecting = 再接続中…
 # $attempt counts the retries, from 1.
@@ -43,7 +42,7 @@ top-bar-reconnecting-hover-error =
 # top bar's button.
 top-bar-own-cable-action = 別のケーブルを使用するには、[切断] をクリックしてから [接続] をクリックしてください。
 top-bar-stop-retrying = 切断
-    .hover = 再試行をやめて切断する ({ $keys })
+    .hover = 再試行をやめて切断する
 
 ## The status beside the coloured dot. $name is the meter's name, e.g.
 ## UT61E+. $link is how it is connected (USB cable, Bluetooth). $paused is
@@ -122,9 +121,9 @@ top-bar-update =
     .a11y = { $version } が公開されています: リリース ページを開く
 top-bar-project-link =
     .hover = GitHub で dmm-tools のプロジェクト ページを開く
-# The ? button. $keys and $other are its two keys, ? and F1.
+# The ? button.
 top-bar-shortcuts =
-    .hover = キーボード ショートカットとグラフの操作を表示する ({ $keys } または { $other })
+    .hover = キーボード ショートカットとグラフの操作を表示する
     .a11y = キーボード ショートカットとグラフの操作
 # The ⚙ button.
 top-bar-settings =

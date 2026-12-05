@@ -23,9 +23,10 @@ fn the_histogram_shows_while_on_and_its_trace_is_drawn() {
     g.main_hidden = true;
     graph_frame(&mut g, &ctx, vec![]);
     assert_eq!(g.histogram_place, None, "no bars for a trace not drawn");
-    assert!(
-        g.histogram_hover(&crate::l10n::english(), "H")
-            .starts_with("Show the plotted trace")
+    // Whole: this one ends without the chip's key.
+    assert_eq!(
+        g.histogram_hover(&crate::l10n::english(), "H"),
+        "Show the plotted trace to see its histogram, or click to turn it off"
     );
 }
 

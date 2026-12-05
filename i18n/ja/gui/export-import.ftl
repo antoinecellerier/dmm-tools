@@ -7,26 +7,24 @@
 ### save dialogs list, and the messages both buttons show when they are
 ### done.
 ###
-### A sample is one reading the meter sent; a reading, in the import
-### messages, is one row of the file. The buttons sit in one row with
-### Record and Discard, so keep them short. CSV, JSON and replay are the
-### file types; a replay file is one dmm-gui plays back as if the meter were
-### attached. $keys is a keyboard shortcut as this computer writes it, e.g.
-### Ctrl+E or ⌘E.
+### A sample is one reading the meter sent; a reading, in the import messages,
+### is one row of the file. The buttons sit in one row with Record and
+### Discard, so keep them short. CSV, JSON and replay are the file types; a
+### replay file is one dmm-gui plays back as if the meter were attached.
 
 ## The row of buttons under the graph.
 
 # The first button of the row.
 import-button = インポート…
-    .hover = エクスポートした CSV、JSON、またはリプレイ ファイルを開く ({ $keys })
+    .hover = エクスポートした CSV、JSON、またはリプレイ ファイルを開く
 # The left part of the Export… split button: saves a CSV file at once.
 # $buffer is recording when a recording holds the samples, graph when
 # nothing is recorded and Export… saves the samples the graph holds.
 export-button = エクスポート…
     .hover =
         { $buffer ->
-            [recording] 記録を CSV ファイルとして保存する ({ $keys })
-           *[graph] グラフのサンプルを CSV ファイルとして保存する ({ $keys })
+            [recording] 記録を CSV ファイルとして保存する
+           *[graph] グラフのサンプルを CSV ファイルとして保存する
         }
 # The arrow at the right of the Export… split button, which drops the menu
 # of file types. It has no text. $buffer is as for Export….

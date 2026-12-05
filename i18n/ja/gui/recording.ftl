@@ -7,21 +7,20 @@
 ### panel but the reading.
 ###
 ### A sample is one reading the meter sent. The buttons sit in one row with
-### Import… and Export…, so keep them short. $keys is a keyboard shortcut as
-### this computer writes it, e.g. Ctrl+R or ⌘R.
+### Import… and Export…, so keep them short.
 
 ## The row of buttons under the graph, after Import….
 
 # A button; ● is part of it.
 recording-record = ● 記録
-    .hover = 記録を開始する ({ $keys })
+    .hover = 記録を開始する
 # The Record button while recording; ■ is part of it.
 recording-stop = ■ 停止
-    .hover = 記録を停止する ({ $keys })
+    .hover = 記録を停止する
 # A button: puts a numbered marker on the reading the meter shows now. The
 # graph's menu has an entry of the same name; keep the two alike.
 recording-mark = マーカーの追加
-    .hover = 画面上の測定値にマーカーを追加する ({ $keys })
+    .hover = 画面上の測定値にマーカーを追加する
 # Shown after Export… once a recording has stopped. Export… is the button
 # beside it, which saves the samples to a file.
 recording-discard = 破棄
@@ -66,10 +65,10 @@ recording-reading-resize =
 ## last row of buttons. Its hover is also what screen readers read.
 
 recording-big-meter-on =
-    .hover = サイド パネルを隠して測定値を全画面表示する ({ $keys })
+    .hover = サイド パネルを隠して測定値を全画面表示する
 # While the reading is full-screen with its buttons under it.
 recording-big-meter-minimal =
-    .hover = ボタンを隠して測定値だけを表示する ({ $keys })
+    .hover = ボタンを隠して測定値だけを表示する
 # While the reading is full-screen.
 recording-big-meter-off =
-    .hover = 通常の複数パネルのレイアウトに戻す ({ $keys })
+    .hover = 通常の複数パネルのレイアウトに戻す

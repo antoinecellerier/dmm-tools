@@ -5,7 +5,7 @@
 
 use crate::app::shortcuts::Shortcut;
 use dmm_lib::specs::{ModeSpecInfo, SpecInfo};
-use dmm_shared::tr;
+use dmm_shared::{tr, tr_keys};
 use eframe::egui::{self, RichText, Ui};
 
 use super::stats_panel::StatsPlace;
@@ -167,14 +167,16 @@ impl App {
     /// Paint the big meter toggle button at a given rect (overlay, no layout impact).
     pub(super) fn show_big_meter_toggle_at(&mut self, ui: &mut Ui, rect: egui::Rect) {
         let icon = Self::big_meter_toggle_icon(self.big_meter_mode);
-        let keys = Shortcut::CycleBigMeter.keys(ui.ctx(), &self.l10n);
+        let keys = self
+            .keymap
+            .keys(Shortcut::CycleBigMeter, ui.ctx(), &self.l10n);
         let tooltip = match self.big_meter_mode {
-            BigMeterMode::Off => tr!(self.l10n, "recording-big-meter-on.hover", keys = &keys),
+            BigMeterMode::Off => tr_keys!(self.l10n, "recording-big-meter-on.hover", keys = &keys),
             BigMeterMode::Full => {
-                tr!(self.l10n, "recording-big-meter-minimal.hover", keys = &keys)
+                tr_keys!(self.l10n, "recording-big-meter-minimal.hover", keys = &keys)
             }
             BigMeterMode::Minimal => {
-                tr!(self.l10n, "recording-big-meter-off.hover", keys = &keys)
+                tr_keys!(self.l10n, "recording-big-meter-off.hover", keys = &keys)
             }
         }
         .into_owned();

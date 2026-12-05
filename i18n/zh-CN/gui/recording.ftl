@@ -7,21 +7,20 @@
 ### panel but the reading.
 ###
 ### A sample is one reading the meter sent. The buttons sit in one row with
-### Import… and Export…, so keep them short. $keys is a keyboard shortcut as
-### this computer writes it, e.g. Ctrl+R or ⌘R.
+### Import… and Export…, so keep them short.
 
 ## The row of buttons under the graph, after Import….
 
 # A button; ● is part of it.
 recording-record = ● 记录
-    .hover = 开始记录 ({ $keys })
+    .hover = 开始记录
 # The Record button while recording; ■ is part of it.
 recording-stop = ■ 停止
-    .hover = 停止记录 ({ $keys })
+    .hover = 停止记录
 # A button: puts a numbered marker on the reading the meter shows now. The
 # graph's menu has an entry of the same name; keep the two alike.
 recording-mark = 标记
-    .hover = 标记屏幕上的读数 ({ $keys })
+    .hover = 标记屏幕上的读数
 # Shown after Export… once a recording has stopped. Export… is the button
 # beside it, which saves the samples to a file.
 recording-discard = 放弃
@@ -75,10 +74,10 @@ recording-reading-resize =
 ## last row of buttons. Its hover is also what screen readers read.
 
 recording-big-meter-on =
-    .hover = 隐藏侧边面板，全屏显示万用表读数 ({ $keys })
+    .hover = 隐藏侧边面板，全屏显示万用表读数
 # While the reading is full-screen with its buttons under it.
 recording-big-meter-minimal =
-    .hover = 只显示读数，不显示按钮 ({ $keys })
+    .hover = 只显示读数，不显示按钮
 # While the reading is full-screen.
 recording-big-meter-off =
-    .hover = 返回常规的多面板布局 ({ $keys })
+    .hover = 返回常规的多面板布局

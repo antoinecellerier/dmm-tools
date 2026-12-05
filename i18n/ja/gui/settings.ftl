@@ -3,11 +3,9 @@
 ### chips, each row led by its caption, in groups a rule apart. The colour
 ### and theme rows have a file of their own.
 ###
-### Rows wrap on a narrow window, so keep the chips short. $keys and the
-### other shortcut variables are keyboard shortcuts as this computer writes
-### them, e.g. Ctrl+O or ⌘O. Text in parentheses starting with -- names a
-### command-line option, kept as it is, that set the row for this session
-### only.
+### Rows wrap on a narrow window, so keep the chips short. Text in parentheses
+### starting with -- names a command-line option, kept as it is, that set the
+### row for this session only.
 
 ## The meter: which one, how the mock runs, and how a connection is made.
 
@@ -218,12 +216,12 @@ settings-full-screen = 全画面表示にする
     .hover = ステータス バーとナビゲーション バーを隠す (画面の端からスワイプすると表示される)
 # Window decorations are the title bar and border.
 settings-hide-decorations = ウィンドウ枠を非表示にする
-    .hover = 枠なしウィンドウ ({ $keys } で元に戻す)
+    .hover = 枠なしウィンドウ
 # On Wayland the checkbox is greyed: .wayland is its hover there, and
 # settings-always-on-top-wayland the note beside it. Keep both the same as
 # shortcuts-always-on-top-toast, which Ctrl+T shows there.
 settings-always-on-top = 常に手前に表示する
-    .hover = ウィンドウをほかのデスクトップ ウィンドウより手前に表示する ({ $keys })
+    .hover = ウィンドウをほかのデスクトップ ウィンドウより手前に表示する
     .wayland = Wayland では使用できません。ウィンドウを常に手前に表示するには、タイトル バーを右クリックしてください。
 # The note after the greyed checkbox on Wayland, in small grey text.
 settings-always-on-top-wayland = (Wayland では使用できません。ウィンドウを常に手前に表示するには、タイトル バーを右クリックしてください)

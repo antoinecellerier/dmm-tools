@@ -3,9 +3,9 @@
 //! shown before a new capture or a Discard would lose unexported samples, and
 //! the drag-resizable split between the graph and the recording panel.
 
-use crate::app::shortcuts::Shortcut;
+use crate::app::shortcuts::{Keymap, Shortcut};
 use dmm_shared::l10n::Localizer;
-use dmm_shared::tr;
+use dmm_shared::{tr, tr_keys};
 use eframe::egui::{self, FocusDirection, Key, Modifiers, RichText, Ui};
 use log::info;
 use std::time::Instant;
@@ -25,14 +25,19 @@ const EXPORT_MENU_ARROW: &str = "\u{23F7}";
 
 /// The Export… segments' hover text, label first, then arrow: what they save
 /// for the buffer's role.
-fn export_tooltips(l10n: &Localizer, ctx: &egui::Context, role: BufferRole) -> (String, String) {
-    let keys = Shortcut::ExportRecording.keys(ctx, l10n);
+fn export_tooltips(
+    keymap: &Keymap,
+    l10n: &Localizer,
+    ctx: &egui::Context,
+    role: BufferRole,
+) -> (String, String) {
+    let keys = keymap.keys(Shortcut::ExportRecording, ctx, l10n);
     let buffer = match role {
         BufferRole::Recording => "recording",
         BufferRole::History => "graph",
     };
     (
-        tr!(l10n, "export-button.hover", buffer = buffer, keys = &keys).into_owned(),
+        tr_keys!(l10n, "export-button.hover", keys = &keys, buffer = buffer).into_owned(),
         tr!(l10n, "export-menu.hover", buffer = buffer).into_owned(),
     )
 }
@@ -390,16 +395,16 @@ impl App {
     fn show_recording_section(&mut self, ui: &mut Ui) {
         let l10n = self.l10n.clone();
         let l10n = l10n.as_ref();
-        let keys = Shortcut::ToggleRecording.keys(ui.ctx(), l10n);
+        let keys = self.keymap.keys(Shortcut::ToggleRecording, ui.ctx(), l10n);
         let (btn_label, btn_tooltip) = if self.capture.recording.is_active() {
             (
                 tr!(l10n, "recording-stop"),
-                tr!(l10n, "recording-stop.hover", keys = &keys),
+                tr_keys!(l10n, "recording-stop.hover", keys = &keys),
             )
         } else {
             (
                 tr!(l10n, "recording-record"),
-                tr!(l10n, "recording-record.hover", keys = &keys),
+                tr_keys!(l10n, "recording-record.hover", keys = &keys),
             )
         };
 
@@ -410,10 +415,10 @@ impl App {
             // First, apart from the recording's own controls: an import
             // replaces the session, where the rest act on the recording and
             // Export… sits next to the count it saves.
-            let keys = Shortcut::ImportFile.keys(ui.ctx(), l10n);
+            let keys = self.keymap.keys(Shortcut::ImportFile, ui.ctx(), l10n);
             if ui
                 .button(tr!(l10n, "import-button"))
-                .on_hover_text(tr!(l10n, "import-button.hover", keys = &keys))
+                .on_hover_text(tr_keys!(l10n, "import-button.hover", keys = &keys))
                 .clicked()
             {
                 self.begin_import(ui.ctx());
@@ -425,15 +430,13 @@ impl App {
             }
             // The `N` key's button: a touchscreen has no other way to mark
             // the reading on screen.
-            let keys = Shortcut::AddMarker.keys(ui.ctx(), l10n);
+            let keys = self.keymap.keys(Shortcut::AddMarker, ui.ctx(), l10n);
             // Never greyed: with no reading to mark the toast says so, as
             // for the key, where a greyed button's hover would not under a
             // finger.
-            let mark = ui.button(tr!(l10n, "recording-mark")).on_hover_text(tr!(
-                l10n,
-                "recording-mark.hover",
-                keys = &keys
-            ));
+            let mark = ui
+                .button(tr!(l10n, "recording-mark"))
+                .on_hover_text(tr_keys!(l10n, "recording-mark.hover", keys = &keys));
             if mark.clicked() {
                 self.add_marker(false);
             }
@@ -500,7 +503,7 @@ impl App {
     fn show_export_button(&mut self, ui: &mut Ui) {
         let l10n = self.l10n.clone();
         let (label_tooltip, arrow_tooltip) =
-            export_tooltips(&l10n, ui.ctx(), self.capture.recording.role());
+            export_tooltips(&self.keymap, &l10n, ui.ctx(), self.capture.recording.role());
         // The two halves wrap as one, measured before they are placed: in
         // the scope below, the row's wrapping can no longer move the first.
         let width = |ui: &Ui, text: &str| {
@@ -763,7 +766,7 @@ impl App {
         let recording = &self.capture.recording;
         let digits = |at, label: Option<&str>| reading_digits(recording, at, label);
         self.graph.feed = feed;
-        self.graph.key_text = super::shortcuts::graph_key_text(ui.ctx(), &self.l10n);
+        self.graph.key_text = super::shortcuts::graph_key_text(&self.keymap, ui.ctx(), &self.l10n);
         self.graph
             .show(ui, &self.l10n, tc, &self.markers, limits, &digits);
         self.take_graph_actions(ui.ctx());
@@ -1367,9 +1370,11 @@ mod tests {
     fn the_export_tooltips_follow_the_buffer() {
         let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
-        let (label, arrow) = export_tooltips(&l10n, &ctx, BufferRole::History);
+        let (label, arrow) =
+            export_tooltips(&Keymap::defaults(false), &l10n, &ctx, BufferRole::History);
         assert!(label.contains("from the graph") && arrow.contains("from the graph"));
-        let (label, arrow) = export_tooltips(&l10n, &ctx, BufferRole::Recording);
+        let (label, arrow) =
+            export_tooltips(&Keymap::defaults(false), &l10n, &ctx, BufferRole::Recording);
         assert!(label.contains("the recording") && arrow.contains("the recording"));
     }
 

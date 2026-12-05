@@ -7,21 +7,20 @@
 ### panel but the reading.
 ###
 ### A sample is one reading the meter sent. The buttons sit in one row with
-### Import… and Export…, so keep them short. $keys is a keyboard shortcut as
-### this computer writes it, e.g. Ctrl+R or ⌘R.
+### Import… and Export…, so keep them short.
 
 ## The row of buttons under the graph, after Import….
 
 # A button; ● is part of it.
 recording-record = ● Enregistrer
-    .hover = Démarrer l’enregistrement ({ $keys })
+    .hover = Démarrer l’enregistrement
 # The Record button while recording; ■ is part of it.
 recording-stop = ■ Arrêter
-    .hover = Arrêter l’enregistrement ({ $keys })
+    .hover = Arrêter l’enregistrement
 # A button: puts a numbered marker on the reading the meter shows now. The
 # graph's menu has an entry of the same name; keep the two alike.
 recording-mark = Marquer
-    .hover = Marquer la mesure affichée ({ $keys })
+    .hover = Marquer la mesure affichée
 # Shown after Export… once a recording has stopped. Export… is the button
 # beside it, which saves the samples to a file.
 recording-discard = Abandonner
@@ -78,10 +77,10 @@ recording-reading-resize =
 ## last row of buttons. Its hover is also what screen readers read.
 
 recording-big-meter-on =
-    .hover = Masquer les panneaux latéraux et afficher la mesure en plein écran ({ $keys })
+    .hover = Masquer les panneaux latéraux et afficher la mesure en plein écran
 # While the reading is full-screen with its buttons under it.
 recording-big-meter-minimal =
-    .hover = Afficher la mesure seule, sans ses boutons ({ $keys })
+    .hover = Afficher la mesure seule, sans ses boutons
 # While the reading is full-screen.
 recording-big-meter-off =
-    .hover = Revenir à la disposition normale à plusieurs panneaux ({ $keys })
+    .hover = Revenir à la disposition normale à plusieurs panneaux

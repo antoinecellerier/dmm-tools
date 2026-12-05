@@ -35,9 +35,8 @@ alarm-settings =
 # recording both hidden in Settings, there is no room for the row of
 # fields.
 alarm-scale-setup-in-settings = Affichez d’abord le graphique ou l’enregistrement dans Paramètres
-# The same in the big meter, which has no room for the row. $keys is the
-# shortcut that leaves the big meter, e.g. Ctrl+B or ⌘B.
-alarm-scale-setup-in-normal-layout = Effectuez d’abord le réglage dans la disposition normale ({ $keys })
+# The same in the big meter, which has no room for the row.
+alarm-scale-setup-in-normal-layout = Effectuez d’abord le réglage dans la disposition normale
 
 ## The Scale row, under the chips while Scale's caret is open:
 ## "× [Scale factor] + [Offset] → [Unit label] [Apply] [Off]". The ×, +

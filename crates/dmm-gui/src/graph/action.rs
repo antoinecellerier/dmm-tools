@@ -42,8 +42,9 @@ impl GraphAction {
     ];
 }
 
-/// Each action's key as the hovers and the help write it. Empty until the
-/// app sets it: the binding table is the app's.
+/// Each action's key as the hovers write it: empty for an action the user
+/// left without one, and for all until the app sets it — the binding table
+/// is the app's.
 #[derive(Default)]
 pub(crate) struct KeyText([String; GraphAction::ALL.len()]);
 
@@ -56,9 +57,14 @@ impl KeyText {
         &self.0[action as usize]
     }
 
-    /// The keys of a pair of actions named together: `[ / ]`.
+    /// The keys of a pair of actions named together: `[ / ]`, or the one
+    /// key of the two that is bound, or nothing.
     pub(crate) fn pair(&self, first: GraphAction, second: GraphAction) -> String {
-        format!("{} / {}", self.of(first), self.of(second))
+        [self.of(first), self.of(second)]
+            .into_iter()
+            .filter(|key| !key.is_empty())
+            .collect::<Vec<_>>()
+            .join(" / ")
     }
 }
 

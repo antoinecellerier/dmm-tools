@@ -175,3 +175,8 @@ shortcuts-note-scroll = Up/Down, PgUp/PgDn and Home/End scroll this help.
 # A message that pops up briefly over the window. Keep it the same as
 # settings-always-on-top.wayland.
 shortcuts-always-on-top-toast = Not available on Wayland — right-click the title bar to keep the window above others
+
+# A button's hover with the keys that do the same: $text is the hover's
+# sentence, e.g. Start recording, and $keys the keys as this computer writes
+# them, e.g. Ctrl+R or ⌘R, or two as [ / ].
+shortcuts-key-hint = { $text } ({ $keys })
