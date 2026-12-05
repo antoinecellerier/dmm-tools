@@ -749,7 +749,8 @@ given to an action.
 
 A **global key** also works while another app has the focus, and no other
 app receives it while `dmm-gui` runs. To turn a key into a global key or
-back, remove it and add it again.
+back, remove it and add it again. Global keys are available on Linux in an
+X11 session.
 
 ## Command-Line Options
 

@@ -7,6 +7,11 @@
 //! window takes. How a system is asked is a [`Backend`]; where there is
 //! none, or it refuses a key, that key stays a key of the window's own.
 
+#[cfg(target_os = "linux")]
+mod x11;
+
+use eframe::egui;
+
 use super::App;
 use super::shortcuts::{Chord, Keymap, Shortcut};
 
@@ -25,8 +30,11 @@ pub(super) type KeyId = u32;
 /// Why the system does not hold a key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "made by a backend, and no system has one yet")
+    not(any(test, target_os = "linux")),
+    expect(
+        dead_code,
+        reason = "made by a backend, which this system has none of yet"
+    )
 )]
 pub(super) enum Refusal {
     /// Another app holds it.
@@ -52,8 +60,11 @@ pub(super) enum KeyState {
 /// What a backend has to tell since it was last asked.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "made by a backend, and no system has one yet")
+    not(any(test, target_os = "linux")),
+    expect(
+        dead_code,
+        reason = "made by a backend, which this system has none of yet"
+    )
 )]
 pub(super) enum Event {
     /// The key was pressed: once for a press, however long it is held.
@@ -68,8 +79,8 @@ pub(super) enum Event {
 /// press arrives, since the window may be drawing nothing while another app
 /// has the focus, and keeps what it has to tell in a bounded queue.
 ///
-/// Shaped for X11 key grabs, the first backend to come, which hold one key
-/// at a time and know at once. The desktop portal's will not fit as it stands:
+/// Shaped by the X11 backend, the only one so far, which holds one key at a
+/// time and knows at once. The desktop portal's will not fit as it stands:
 /// there the desktop asks the user about the whole set in a dialog of its
 /// own, answers later, and may grant another key than the one asked for,
 /// named in its own words. For it, `register` gains an answer that says
@@ -106,19 +117,59 @@ pub(super) struct GlobalKeys {
     next_id: KeyId,
     /// Whether the keys are given back for now.
     suspended: bool,
+    /// Whether the session's backend is still to be looked for
+    /// ([`GlobalKeys::start`]).
+    unstarted: bool,
 }
 
 impl GlobalKeys {
     /// The keys as `backend` holds them.
     #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "made by a backend, and no system has one yet")
+        not(any(test, target_os = "linux")),
+        expect(
+            dead_code,
+            reason = "made by a backend, which this system has none of yet"
+        )
     )]
     pub(super) fn with(backend: Box<dyn Backend>) -> Self {
         Self {
             backend: Some(backend),
             ..Self::default()
         }
+    }
+
+    /// The keys of a window on screen, which looks for its session's
+    /// backend at its first frame. Every other [`GlobalKeys`] has the
+    /// backend it was made with, or none: a test never reaches the desktop
+    /// it runs on.
+    pub(super) fn for_window() -> Self {
+        Self {
+            unstarted: true,
+            ..Self::default()
+        }
+    }
+
+    /// Look for the backend of the session the window is in, once. From a
+    /// frame and not from `App::new`: eframe's fallback from one renderer
+    /// to the other builds the app twice, and two of them would refuse
+    /// each other's keys.
+    ///
+    /// Only an X11 session has one so far. Under Wayland the X server that
+    /// may be there too is not asked: it sees the keys of X11 windows
+    /// alone.
+    pub(super) fn start(&mut self, ctx: &egui::Context, on_wayland: bool) {
+        if !std::mem::take(&mut self.unstarted) {
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        if !on_wayland {
+            match x11::X11Keys::connect(ctx.clone()) {
+                Ok(backend) => *self = Self::with(Box::new(backend)),
+                Err(error) => log::info!("global keys: no X server to ask: {error}"),
+            }
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (ctx, on_wayland);
     }
 
     /// Whether this session can hold a global key at all: where it cannot,
@@ -139,6 +190,7 @@ impl GlobalKeys {
             keys,
             next_id,
             suspended: was_suspended,
+            unstarted: _,
         } = self;
         let wanted: Vec<_> = keymap.global_keys().collect();
         keys.retain(|key| {
