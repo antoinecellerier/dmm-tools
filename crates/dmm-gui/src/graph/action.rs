@@ -76,7 +76,8 @@ impl Graph {
     }
 
     /// Drop the presses no frame drew the graph for. The app calls this
-    /// before it reads a frame's keys, which is also what bounds the list.
+    /// before it reads a frame's keys, the global ones first, which is also
+    /// what bounds the list.
     pub(crate) fn forget_presses(&mut self) {
         self.pressed.clear();
     }

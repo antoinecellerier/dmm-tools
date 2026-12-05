@@ -189,6 +189,19 @@ Tab order, and Delete on a focused key stays the keyboard's way.
 **"No key" is written out.** A dash in a key column reads as the dash key,
 so the words stand there, in the weak colour and not in the key face.
 
+**Global is a property of a key, not of an action.** An action keeps its
+key for work in the window and gains one that reaches it from another app;
+the system holds or refuses a key, so the mark and the notes are a key's (#7).
+
+**A key's kind is chosen when it is added.** **+** offers both kinds where
+the system has global keys. A click on a key already replaces it, and a
+toggle would be one more target on every key; changing kind is remove and add.
+
+**A global key that types is warned of, not refused.** No other app can type
+it, which a note under its row says; a programmable key that sends a letter
+and nothing else is the user's to judge. A key the system does not hold gets
+a note too: its mark would promise what it can't do.
+
 **Reset shortcuts… shows only while a key is changed.** In the title row of
 the help and of the editor, seen without scrolling; with every key a default
 it would do nothing.

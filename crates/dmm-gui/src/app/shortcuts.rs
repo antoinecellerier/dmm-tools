@@ -19,7 +19,7 @@ mod keymap;
 
 use std::borrow::Cow;
 
-pub(super) use chord::{Chord, SideButton, Trigger, Unbindable};
+pub(super) use chord::{BoundKey, Chord, SideButton, Trigger, Unbindable};
 pub(super) use edit::{assign, remove, reset, reset_all};
 pub(super) use keymap::Keymap;
 
@@ -30,6 +30,7 @@ use dmm_shared::tr;
 use eframe::egui::{self, Key, Modifiers};
 
 use super::controls::meter_buttons::{Buttons, MeterAction, is_shared};
+use super::global_keys;
 use super::toast::Toast;
 use super::{App, ConnectionState};
 
@@ -561,7 +562,7 @@ impl Keymap {
     }
 
     /// Every key of `shortcut` joined with ` / `, for its row of the help,
-    /// which is where a second key is found; `shortcuts-no-key`, in words,
+    /// which is where a second key is found, a global key under its mark; `shortcuts-no-key`, in words,
     /// when it has none: a dash there read as the dash key. The grid draws
     /// those words apart from the keys (`help_section`).
     /// The rows composed by hand ([`Keymap::keys`]) are of fixed keys.
@@ -571,7 +572,14 @@ impl Keymap {
         }
         let keys: Vec<_> = self
             .of(shortcut)
-            .map(|b| render(ctx, l10n, b.chord()))
+            .map(|b| {
+                let key = render(ctx, l10n, b.chord());
+                if self.is_global(b.chord()) {
+                    global_keys::marked(&key)
+                } else {
+                    key
+                }
+            })
             .collect();
         if keys.is_empty() {
             tr!(l10n, "shortcuts-no-key").into_owned()
@@ -767,10 +775,11 @@ fn press_of(event: &egui::Event) -> Option<Chord> {
 ///
 /// A binding that reads its presses takes every one of them, so one still
 /// there was left on purpose: for the focused widget to type, for the help
-/// to scroll with, or because its action is not ours in this state of the
-/// app. It is that binding's press still, and a binding of the same key
-/// that asks for fewer modifiers, which `consume_key` would give it to,
-/// leaves it too, where it was, for whoever it was left to.
+/// to scroll with, because its action is not ours in this state of the
+/// app, or because the system reports it as a global key's. It is that
+/// binding's press still, and a binding of the same key that asks for
+/// fewer modifiers, which `consume_key` would give it to, leaves it too,
+/// where it was, for whoever it was left to.
 fn left_by_an_earlier_binding(keymap: &Keymap, ctx: &egui::Context, place: usize) -> bool {
     // As `consume_key` matches: the same key, with at least the modifiers
     // the binding asks for.
@@ -927,6 +936,11 @@ impl App {
         {
             self.keymap = Keymap::new(&self.settings.keybindings, is_mac);
         }
+        // And the system's hold on the global keys in line with the
+        // keymap. It holds none while the editor waits for a key: the one
+        // pressed may be one of them.
+        let waiting = self.shortcut_editor_waits();
+        self.global_keys.reconcile(&self.keymap, waiting);
     }
 
     pub(super) fn handle_keyboard_shortcuts(&mut self, ctx: &egui::Context) {
@@ -936,8 +950,6 @@ impl App {
         // two a typing chord is held back by is its shortcut's `yields_to`.
         let wants_keyboard_input = ctx.egui_wants_keyboard_input();
         let is_mac = ctx.os().is_mac();
-        // Last frame's, if nothing drew the graph to act on them.
-        self.graph.forget_presses();
 
         // By place, not by borrowing the table: what a key does needs the
         // whole app.
@@ -963,33 +975,17 @@ impl App {
                 }
             }
             // And some shortcuts are ours only in some states of the app.
-            let ours = match binding.shortcut {
-                // Only a text field owns Ctrl+W, where it deletes the
-                // previous word. A focused button must not block the window
-                // from closing — so this is `text_edit_focused()`, not the
-                // any-widget `egui_wants_keyboard_input()`.
-                Shortcut::Close => self.shortcut_help.open || !ctx.text_edit_focused(),
-                // Neither key reaches past a modal: a marker placed under
-                // the discard prompt would change what the prompt is asking
-                // about.
-                Shortcut::AddMarker | Shortcut::AddMarkerAndNote => self.no_modal(ctx),
-                // Nor does a press of the meter's buttons: it would change
-                // the reading a prompt asks about, behind it.
-                Shortcut::Meter(_) => self.no_modal(ctx),
-                // Nor do the keys that act on the session reach past the
-                // discard prompt: they would swap its question for their
-                // own, or stop, clear or disconnect behind it. Export stays,
-                // as saving the recording answers the prompt.
-                Shortcut::ToggleRecording
-                | Shortcut::ClearSession
-                | Shortcut::ConnectToggle
-                | Shortcut::ImportFile => self.recording_panel_idle(),
-                _ => true,
-            };
             // The open help scrolls with Home and End, whoever holds them
             // otherwise: left for `handle_shortcut_help_keys`, which runs
             // next.
-            if !ours || self.help_scrolls_with(chord) {
+            if !self.acts_now(ctx, binding.shortcut) || self.help_scrolls_with(chord) {
+                continue;
+            }
+            // A global key the system holds for us comes from there
+            // (`App::handle_global_keys`), this window focused or not: read
+            // here as well, one press would act twice. One the system does
+            // not hold is a key of the window's like any other.
+            if self.global_keys.holds(chord) {
                 continue;
             }
             let pressed = match (binding.key, binding.shortcut) {
@@ -1004,119 +1000,152 @@ impl App {
                 ) => consume_fresh_key(ctx, binding.modifiers, key),
                 (Trigger::Key(key), _) => ctx.input_mut(|i| i.consume_key(binding.modifiers, key)),
             };
-            if !pressed {
-                continue;
+            if pressed {
+                self.run_shortcut(ctx, binding.shortcut);
             }
+        }
+    }
 
-            // Guards below run *after* the key is consumed: the shortcut is
-            // ours either way, it just does nothing while disconnected.
-            let connected = self.connection.state == ConnectionState::Connected;
+    /// Whether `shortcut` is ours in the state the app is in: where it is
+    /// not, its key is left alone, and a global key's press does nothing.
+    pub(super) fn acts_now(&self, ctx: &egui::Context, shortcut: Shortcut) -> bool {
+        match shortcut {
+            // Only a text field owns Ctrl+W, where it deletes the
+            // previous word. A focused button must not block the window
+            // from closing — so this is `text_edit_focused()`, not the
+            // any-widget `egui_wants_keyboard_input()`.
+            Shortcut::Close => self.shortcut_help.open || !ctx.text_edit_focused(),
+            // Neither key reaches past a modal: a marker placed under
+            // the discard prompt would change what the prompt is asking
+            // about.
+            Shortcut::AddMarker | Shortcut::AddMarkerAndNote => self.no_modal(ctx),
+            // Nor does a press of the meter's buttons: it would change
+            // the reading a prompt asks about, behind it.
+            Shortcut::Meter(_) => self.no_modal(ctx),
+            // Nor do the keys that act on the session reach past the
+            // discard prompt: they would swap its question for their
+            // own, or stop, clear or disconnect behind it. Export stays,
+            // as saving the recording answers the prompt.
+            Shortcut::ToggleRecording
+            | Shortcut::ClearSession
+            | Shortcut::ConnectToggle
+            | Shortcut::ImportFile => self.recording_panel_idle(),
+            _ => true,
+        }
+    }
 
-            match binding.shortcut {
-                Shortcut::ConnectToggle => match self.connection.state {
-                    ConnectionState::Disconnected => self.request_connect(ctx),
-                    // Connecting cancels the open and Reconnecting the retry
-                    // loop, matching the Cancel and Disconnect buttons shown
-                    // in those states.
-                    ConnectionState::Connecting
-                    | ConnectionState::Connected
-                    | ConnectionState::Reconnecting => self.disconnect(),
-                },
-                // A close request like the window's own, which `hold_close`
-                // holds while a recording isn't exported. macOS never gets
-                // here: Cmd+Q is the Quit item of winit's default menu,
-                // which calls AppKit's `terminate:` (winit-0.30.13
-                // `src/platform_impl/macos/menu.rs`) without the app ever
-                // seeing the key, so it quits without asking.
-                Shortcut::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-                Shortcut::ClearSession => {
-                    if connected {
-                        self.clear_session();
-                    }
+    /// Do what `shortcut` does: the one path a press takes, of a key in the
+    /// window or of a global key.
+    pub(super) fn run_shortcut(&mut self, ctx: &egui::Context, shortcut: Shortcut) {
+        // The shortcut is ours either way, it just does nothing while
+        // disconnected.
+        let connected = self.connection.state == ConnectionState::Connected;
+
+        match shortcut {
+            Shortcut::ConnectToggle => match self.connection.state {
+                ConnectionState::Disconnected => self.request_connect(ctx),
+                // Connecting cancels the open and Reconnecting the retry
+                // loop, matching the Cancel and Disconnect buttons shown
+                // in those states.
+                ConnectionState::Connecting
+                | ConnectionState::Connected
+                | ConnectionState::Reconnecting => self.disconnect(),
+            },
+            // A close request like the window's own, which `hold_close`
+            // holds while a recording isn't exported. macOS never gets
+            // here: Cmd+Q is the Quit item of winit's default menu,
+            // which calls AppKit's `terminate:` (winit-0.30.13
+            // `src/platform_impl/macos/menu.rs`) without the app ever
+            // seeing the key, so it quits without asking.
+            Shortcut::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Shortcut::ClearSession => {
+                if connected {
+                    self.clear_session();
                 }
-                Shortcut::ToggleRecording => {
-                    if connected {
-                        self.toggle_recording();
-                    }
+            }
+            Shortcut::ToggleRecording => {
+                if connected {
+                    self.toggle_recording();
                 }
-                Shortcut::CycleBigMeter => self.cycle_big_meter(),
-                Shortcut::ToggleAlwaysOnTop => {
-                    if self.on_wayland {
-                        // Flipping the setting there moved a checkbox and
-                        // nothing else; say so instead.
-                        self.toasts
-                            .push(Toast::info(tr!(self.l10n, "shortcuts-always-on-top-toast")));
-                    } else {
-                        self.settings.always_on_top = !self.settings.always_on_top;
-                        self.apply_always_on_top(ctx);
-                    }
+            }
+            Shortcut::CycleBigMeter => self.cycle_big_meter(),
+            Shortcut::ToggleAlwaysOnTop => {
+                if self.on_wayland {
+                    // Flipping the setting there moved a checkbox and
+                    // nothing else; say so instead.
+                    self.toasts
+                        .push(Toast::info(tr!(self.l10n, "shortcuts-always-on-top-toast")));
+                } else {
+                    self.settings.always_on_top = !self.settings.always_on_top;
+                    self.apply_always_on_top(ctx);
                 }
-                Shortcut::ToggleDecorations => {
-                    self.settings.hide_decorations = !self.settings.hide_decorations;
-                    self.apply_decorations(ctx);
+            }
+            Shortcut::ToggleDecorations => {
+                self.settings.hide_decorations = !self.settings.hide_decorations;
+                self.apply_decorations(ctx);
+            }
+            Shortcut::ExportRecording => {
+                self.export_recording(ctx, super::export::ExportFormat::Csv)
+            }
+            Shortcut::ImportFile => self.begin_import(ctx),
+            Shortcut::AddMarker => self.add_marker(false),
+            Shortcut::AddMarkerAndNote => self.add_marker(true),
+            // Transient window state, deliberately not saved in settings:
+            // a session that ended fullscreen should not reopen that way.
+            // On Android the window is the screen already: the key is
+            // the Full screen setting, which hides the system's bars.
+            Shortcut::ToggleFullscreen if cfg!(target_os = "android") => {
+                self.settings.full_screen = !self.settings.full_screen;
+                crate::set_full_screen(self.settings.full_screen);
+            }
+            Shortcut::ToggleFullscreen => {
+                let on = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!on));
+            }
+            // One-way: the window manager restores the window, so there
+            // is no un-minimise key to pair with this.
+            Shortcut::Minimize => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
+            Shortcut::ZoomIn => self.zoom_in(),
+            Shortcut::ZoomOut => self.zoom_out(),
+            Shortcut::ZoomReset => self.zoom_reset(),
+            Shortcut::Close => {
+                // The topmost first: the reset prompt, then the help
+                // under it.
+                if self.reset_prompt_open() {
+                    self.close_reset_prompt();
+                } else if self.shortcut_help.open {
+                    self.shortcut_help.open = false;
+                    // Defer focus restoration until after top_modal_layer
+                    // clears — same reason as the in-modal close path in
+                    // `show_shortcut_help`.
+                    self.shortcut_help.restore_focus = self.shortcut_help.opener.take();
+                } else {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
-                Shortcut::ExportRecording => {
-                    self.export_recording(ctx, super::export::ExportFormat::Csv)
+            }
+            Shortcut::TogglePause => {
+                if connected {
+                    self.set_paused(!self.connection.paused);
                 }
-                Shortcut::ImportFile => self.begin_import(ctx),
-                Shortcut::AddMarker => self.add_marker(false),
-                Shortcut::AddMarkerAndNote => self.add_marker(true),
-                // Transient window state, deliberately not saved in settings:
-                // a session that ended fullscreen should not reopen that way.
-                // On Android the window is the screen already: the key is
-                // the Full screen setting, which hides the system's bars.
-                Shortcut::ToggleFullscreen if cfg!(target_os = "android") => {
-                    self.settings.full_screen = !self.settings.full_screen;
-                    crate::set_full_screen(self.settings.full_screen);
-                }
-                Shortcut::ToggleFullscreen => {
-                    let on = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!on));
-                }
-                // One-way: the window manager restores the window, so there
-                // is no un-minimise key to pair with this.
-                Shortcut::Minimize => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
-                Shortcut::ZoomIn => self.zoom_in(),
-                Shortcut::ZoomOut => self.zoom_out(),
-                Shortcut::ZoomReset => self.zoom_reset(),
-                Shortcut::Close => {
-                    // The topmost first: the reset prompt, then the help
-                    // under it.
-                    if self.reset_prompt_open() {
-                        self.close_reset_prompt();
-                    } else if self.shortcut_help.open {
-                        self.shortcut_help.open = false;
-                        // Defer focus restoration until after top_modal_layer
-                        // clears — same reason as the in-modal close path in
-                        // `show_shortcut_help`.
-                        self.shortcut_help.restore_focus = self.shortcut_help.opener.take();
-                    } else {
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    }
-                }
-                Shortcut::TogglePause => {
-                    if connected {
-                        self.set_paused(!self.connection.paused);
-                    }
-                }
-                // Acted on when the graph is drawn, and dropped by the next
-                // frame's keys if it is not: a hidden graph has no keys.
-                Shortcut::Graph(action) => self.graph.press(action),
-                Shortcut::Meter(action) => self.press_meter_button(action.command()),
-                Shortcut::ToggleHelp => {
-                    let will_open = !self.shortcut_help.open;
-                    self.shortcut_help.open = will_open;
-                    if will_open {
-                        // Capture whatever widget currently has focus so we
-                        // can restore to it when the modal closes. Can't rely
-                        // on "egui will retain focus" — Focus::begin_pass
-                        // clears focused_widget unconditionally when it sees
-                        // Escape, so without an explicit opener the next Tab
-                        // lands on the first widget in the top bar instead of
-                        // the one the user was on.
-                        self.shortcut_help.opener = ctx.memory(|m| m.focused());
-                        self.shortcut_help.focus_pending = true;
-                    }
+            }
+            // Acted on when the graph is drawn, and dropped at the start
+            // of the next frame's keys (`App::handle_global_keys`) if it
+            // is not: a hidden graph has no keys.
+            Shortcut::Graph(action) => self.graph.press(action),
+            Shortcut::Meter(action) => self.press_meter_button(action.command()),
+            Shortcut::ToggleHelp => {
+                let will_open = !self.shortcut_help.open;
+                self.shortcut_help.open = will_open;
+                if will_open {
+                    // Capture whatever widget currently has focus so we
+                    // can restore to it when the modal closes. Can't rely
+                    // on "egui will retain focus" — Focus::begin_pass
+                    // clears focused_widget unconditionally when it sees
+                    // Escape, so without an explicit opener the next Tab
+                    // lands on the first widget in the top bar instead of
+                    // the one the user was on.
+                    self.shortcut_help.opener = ctx.memory(|m| m.focused());
+                    self.shortcut_help.focus_pending = true;
                 }
             }
         }
@@ -1738,13 +1767,15 @@ mod tests {
         );
     }
 
-    /// One frame as `App::ui` orders it: the keys, the help's keys, then
-    /// the window. The help modal itself is not drawn, so nothing holds the
-    /// keyboard while it is open — the state a click on its frame leaves.
+    /// One frame as `App::logic` and `App::ui` order it: the global keys,
+    /// the keys, the help's keys, then the window. The help modal itself is
+    /// not drawn, so nothing holds the keyboard while it is open — the state
+    /// a click on its frame leaves.
     fn window_frame(ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>) {
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
         headless_frame(ctx, Some(screen), None, events, |ui| {
             let ctx = ui.ctx().clone();
+            app.handle_global_keys(&ctx);
             app.handle_keyboard_shortcuts(&ctx);
             app.handle_shortcut_help_keys(&ctx);
             app.show_window(ui, &ctx);

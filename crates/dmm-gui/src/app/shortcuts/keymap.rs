@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use crate::graph::GraphAction;
 
-use super::{BINDINGS, Binding, Chord, MeterAction, Os, Shortcut, Unbindable};
+use super::{BINDINGS, Binding, BoundKey, Chord, MeterAction, Os, Shortcut, Unbindable};
 
 impl Shortcut {
     /// Every shortcut that is not one of the graph's.
@@ -125,6 +125,7 @@ fn refusal(why: Unbindable) -> String {
         Unbindable::Fixed(shortcut) => {
             format!("is the key of `{}`, which is fixed", shortcut.id())
         }
+        Unbindable::SideButtonGlobal => "is no key, and only a key can be global".to_owned(),
     }
 }
 
@@ -138,6 +139,9 @@ pub(in crate::app) struct Keymap {
     bindings: Vec<Binding>,
     /// [`Keymap::bindings`] in the order the handler tries them.
     match_order: Vec<Binding>,
+    /// The chords of [`Keymap::bindings`] that are global keys, each in its
+    /// one form ([`Chord::normalised`]).
+    global: Vec<Chord>,
 }
 
 impl Keymap {
@@ -155,6 +159,7 @@ impl Keymap {
             saved: saved.clone(),
             bindings: Vec::new(),
             match_order: Vec::new(),
+            global: Vec::new(),
         };
         let mut overrides = Vec::new();
         for (id, chords) in saved {
@@ -239,15 +244,19 @@ impl Keymap {
     /// names one that may be bound.
     fn bind_saved(&mut self, shortcut: Shortcut, text: &str) {
         let id = shortcut.id();
-        let Some(chord) = Chord::parse(text) else {
+        let Some(key) = BoundKey::parse(text) else {
             log::warn!("keybindings: `{id}`: {text:?} names no key; skipped");
             return;
         };
         // As the file means it on this machine: the pattern a press is
         // matched against, and what a later entry is compared with.
-        let chord = chord.normalised(self.is_mac);
-        if let Some(why) = self.unbindable(chord) {
-            let written = chord.written(self.is_mac);
+        let key = BoundKey {
+            chord: key.chord.normalised(self.is_mac),
+            ..key
+        };
+        let chord = key.chord;
+        if let Some(why) = self.unbindable(key) {
+            let written = key.written(self.is_mac);
             log::warn!("keybindings: `{id}`: {written} {}; skipped", refusal(why));
             return;
         }
@@ -258,12 +267,17 @@ impl Keymap {
                 chord.written(self.is_mac),
                 holder.id()
             ),
-            None => self.bindings.push(Binding {
-                modifiers: chord.modifiers,
-                key: chord.trigger,
-                shortcut,
-                os: Os::Any,
-            }),
+            None => {
+                self.bindings.push(Binding {
+                    modifiers: chord.modifiers,
+                    key: chord.trigger,
+                    shortcut,
+                    os: Os::Any,
+                });
+                if key.global {
+                    self.global.push(chord);
+                }
+            }
         }
     }
 
@@ -301,11 +315,11 @@ impl Keymap {
             .map(|b| b.shortcut)
     }
 
-    /// Why `chord` may not be bound to any action, or `None` if it may:
-    /// the reserved keys, and those of the fixed actions on this machine.
-    pub(in crate::app) fn unbindable(&self, chord: Chord) -> Option<Unbindable> {
-        chord.reserved(self.is_mac).or_else(|| {
-            let chord = chord.normalised(self.is_mac);
+    /// Why `key` may not be bound to any action, or `None` if it may: the
+    /// reserved keys, and those of the fixed actions on this machine.
+    pub(in crate::app) fn unbindable(&self, key: BoundKey) -> Option<Unbindable> {
+        key.reserved(self.is_mac).or_else(|| {
+            let chord = key.chord.normalised(self.is_mac);
             BINDINGS
                 .iter()
                 .filter(|b| b.shortcut.is_fixed() && b.os.applies(self.is_mac))
@@ -318,22 +332,42 @@ impl Keymap {
         self.is_mac
     }
 
-    /// `shortcut`'s keys in force, each in its one form
+    /// `shortcut`'s keys in force, each chord in its one form
     /// ([`Chord::normalised`]), the one its label names first.
-    pub(in crate::app) fn chords(&self, shortcut: Shortcut) -> Vec<Chord> {
+    pub(in crate::app) fn bound_keys(&self, shortcut: Shortcut) -> Vec<BoundKey> {
         self.of(shortcut)
-            .map(|b| b.chord().normalised(self.is_mac))
+            .map(|b| {
+                let chord = b.chord().normalised(self.is_mac);
+                BoundKey {
+                    chord,
+                    global: self.global.contains(&chord),
+                }
+            })
             .collect()
     }
 
     /// The keys `shortcut` has on this machine while nothing is saved, in
-    /// the form [`Keymap::chords`] gives them.
-    pub(in crate::app) fn default_chords(&self, shortcut: Shortcut) -> Vec<Chord> {
+    /// the form [`Keymap::bound_keys`] gives them. None is global.
+    pub(in crate::app) fn default_keys(&self, shortcut: Shortcut) -> Vec<BoundKey> {
         BINDINGS
             .iter()
             .filter(|b| b.shortcut == shortcut && b.os.applies(self.is_mac))
-            .map(|b| b.chord().normalised(self.is_mac))
+            .map(|b| b.chord().normalised(self.is_mac).into())
             .collect()
+    }
+
+    /// Whether `chord` is a global key: one the system is asked to send
+    /// while another app has the focus.
+    pub(in crate::app) fn is_global(&self, chord: Chord) -> bool {
+        self.global.contains(&chord.normalised(self.is_mac))
+    }
+
+    /// Every global key and the action it triggers, in the table's order.
+    pub(in crate::app) fn global_keys(&self) -> impl Iterator<Item = (Shortcut, Chord)> {
+        self.bindings
+            .iter()
+            .map(|b| (b.shortcut, b.chord().normalised(self.is_mac)))
+            .filter(|(_, chord)| self.global.contains(chord))
     }
 
     /// `shortcut`'s bindings, the one its label names first.
@@ -511,6 +545,38 @@ mod tests {
         }
     }
 
+    /// `Global+` marks a key as global and changes nothing else about it:
+    /// it is that action's key, and nobody else's.
+    #[test]
+    fn a_global_key_is_one_of_the_actions_keys() {
+        let keymap = keymap(&[
+            ("toggle_recording", &["Ctrl+R", "Global+F13"]),
+            ("add_marker", &["Global+F13", "Global+Mouse4", "N"]),
+        ]);
+        let f13 = Chord::new(Modifiers::NONE, Key::F13);
+        assert_eq!(
+            keys_of(&keymap, Shortcut::ToggleRecording),
+            ["Ctrl+R", "F13"]
+        );
+        assert_eq!(keymap.holder(f13), Some(Shortcut::ToggleRecording));
+        assert!(keymap.is_global(f13));
+        assert!(!keymap.is_global(Chord::new(Modifiers::COMMAND, Key::R)));
+        assert_eq!(
+            keymap.global_keys().collect::<Vec<_>>(),
+            [(Shortcut::ToggleRecording, f13)]
+        );
+        let written: Vec<_> = keymap
+            .bound_keys(Shortcut::ToggleRecording)
+            .iter()
+            .map(|key| key.written(false))
+            .collect();
+        assert_eq!(written, ["Ctrl+R", "Global+F13"]);
+        // The second action is left without the key the first has, and
+        // without the side button, which is no key to hold.
+        assert_eq!(keys_of(&keymap, Shortcut::AddMarker), ["N"]);
+        assert!(Keymap::defaults(false).global_keys().next().is_none());
+    }
+
     #[test]
     fn a_saved_entry_replaces_the_default_keys() {
         let keymap = keymap(&[("add_marker", &["F13", "Ctrl+Shift+M"])]);
@@ -628,18 +694,18 @@ mod tests {
         assert_eq!(keys_of(&keymap, Shortcut::Close), ["Ctrl+W"]);
         assert_eq!(keys_of(&keymap, Shortcut::TogglePause), ["F9"]);
         assert_eq!(
-            keymap.unbindable(Chord::new(Modifiers::COMMAND, Key::W)),
+            keymap.unbindable(Chord::new(Modifiers::COMMAND, Key::W).into()),
             Some(Unbindable::Fixed(Shortcut::Close))
         );
         assert_eq!(
-            keymap.unbindable(Chord::new(Modifiers::COMMAND, Key::Minus)),
+            keymap.unbindable(Chord::new(Modifiers::COMMAND, Key::Minus).into()),
             Some(Unbindable::Fixed(Shortcut::ZoomOut))
         );
         // Minimise has its key on a Mac only.
         let cmd_m = Chord::new(Modifiers::COMMAND, Key::M);
-        assert_eq!(keymap.unbindable(cmd_m), None);
+        assert_eq!(keymap.unbindable(cmd_m.into()), None);
         assert_eq!(
-            Keymap::defaults(true).unbindable(cmd_m),
+            Keymap::defaults(true).unbindable(cmd_m.into()),
             Some(Unbindable::Fixed(Shortcut::Minimize))
         );
         for shortcut in Shortcut::all() {
@@ -677,15 +743,15 @@ mod tests {
         )]);
         assert_eq!(keys_of(&keymap, Shortcut::AddMarker), ["F13"]);
         assert_eq!(
-            keymap.unbindable(Chord::new(Modifiers::SHIFT, Key::Tab)),
+            keymap.unbindable(Chord::new(Modifiers::SHIFT, Key::Tab).into()),
             Some(Unbindable::Navigation)
         );
         assert_eq!(
-            keymap.unbindable(Chord::new(Modifiers::COMMAND, Key::V)),
+            keymap.unbindable(Chord::new(Modifiers::COMMAND, Key::V).into()),
             Some(Unbindable::TextEditing)
         );
         assert_eq!(
-            keymap.unbindable(Chord::new(Modifiers::NONE, Key::F13)),
+            keymap.unbindable(Chord::new(Modifiers::NONE, Key::F13).into()),
             None,
             "a key an action already has may still be bound: it moves"
         );

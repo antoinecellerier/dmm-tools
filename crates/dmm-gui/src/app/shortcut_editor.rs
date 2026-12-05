@@ -15,11 +15,12 @@ use eframe::egui::{self, Key, Modifiers, RichText};
 use super::App;
 use super::controls::meter_buttons::{Buttons, MeterAction, is_shared};
 use super::controls::remote::{split_corners, split_gap};
+use super::global_keys::{self, KeyState, Refusal};
 use super::shortcut_help::{
     COLUMN_GAP, COLUMN_SECTIONS, SCREEN_MARGIN, TitleAction, columns_for, reset_action, scroll_by,
     title_row,
 };
-use super::shortcuts::{self, Chord, Shortcut, SideButton, Unbindable};
+use super::shortcuts::{self, BoundKey, Chord, Shortcut, SideButton, Unbindable};
 use super::toast::ERROR_GLYPH;
 use crate::a11y::ResponseA11yExt;
 
@@ -78,25 +79,34 @@ impl Slot {
 pub(super) enum Editing {
     #[default]
     Resting,
-    /// The next press is the key for `slot`. `refused` is the last press,
-    /// when it was one no action may have.
+    /// The "+" of `shortcut` was pressed where a key can be global, and its
+    /// menu asks which kind of key to add.
+    Choosing { shortcut: Shortcut },
+    /// The next press is the key for `slot`, a global key if `global`.
+    /// `refused` is the last press, when it was one no action may have.
     Capturing {
         slot: Slot,
+        global: bool,
         refused: Option<(Chord, Unbindable)>,
     },
-    /// `chord` was pressed for `slot` and is `holder`'s: asked before it is
+    /// `key` was pressed for `slot` and is `holder`'s: asked before it is
     /// taken.
     Conflict {
         slot: Slot,
-        chord: Chord,
+        key: BoundKey,
         holder: Shortcut,
     },
 }
+
+/// The "+" menu's choices, in the order it lists them.
+const KINDS: [bool; 2] = [false, true];
 
 /// A widget owed the keyboard the next time it is drawn.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Target {
     Slot(Slot),
+    /// A choice of the "+" menu, by its place in [`KINDS`].
+    Kind(usize),
     /// The answer to a key in use that changes nothing.
     KeepKey,
     /// The title row's reset button, or Done while there is nothing to
@@ -178,6 +188,8 @@ pub(super) struct Editor {
     /// The key chip that had the keyboard when last drawn: the one Delete
     /// removes.
     focused: Option<Slot>,
+    /// The choice of the "+" menu that had the keyboard when last drawn.
+    focused_kind: Option<usize>,
     /// How tall the note under the list was drawn, the spacing above it
     /// included: the list gets what is left.
     footer_height: f32,
@@ -326,15 +338,27 @@ fn take_press(ctx: &egui::Context) -> Option<Captured> {
     })
 }
 
+/// One key of a row.
+struct KeyChip {
+    /// The key as written.
+    text: String,
+    /// Whether it is none of the defaults.
+    changed: bool,
+    global: bool,
+}
+
 /// One action's row, as plain data: the modal's closure borrows nothing of
 /// the app.
 struct Row {
     shortcut: Shortcut,
     label: String,
-    /// Each key as written, and whether it is none of the defaults.
-    keys: Vec<(String, bool)>,
+    keys: Vec<KeyChip>,
     /// Whether the keys are not the defaults: the row then offers "↺".
     changed: bool,
+    /// What there is to know about its global keys for as long as it
+    /// holds: one that no other app receives any more, one the system does
+    /// not hold.
+    notes: Vec<String>,
 }
 
 struct Group {
@@ -352,7 +376,11 @@ struct OtherMeterKeys {
 
 /// What a click in the editor asked for, applied once the modal is drawn.
 enum Act {
-    Capture(Slot),
+    /// Wait for `slot`'s key, a global one if the flag is set.
+    Capture(Slot, bool),
+    /// Open the "+" menu of an action, or close the open one.
+    Choose(Shortcut),
+    CloseMenu,
     Remove(Slot),
     Reset(Shortcut),
     Replace,
@@ -489,6 +517,24 @@ fn question_block(
     question: &str,
     answers: impl FnOnce(&mut egui::Ui),
 ) {
+    framed_block(ui, warning, |ui| {
+        inline_line(ui, RichText::new(question).strong());
+        let line = ui.spacing().interact_size.y;
+        let wrapped = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true);
+        let width = ui.available_width();
+        ui.allocate_ui_with_layout(egui::vec2(width, line), wrapped, answers);
+    });
+}
+
+/// Something a row's global key calls for the user to know, for as long as
+/// it holds: the question's frame and glyph around a statement, with
+/// nothing to answer.
+fn note_block(ui: &mut egui::Ui, warning: egui::Color32, note: &str) {
+    framed_block(ui, warning, |ui| inline_line(ui, RichText::new(note)));
+}
+
+/// A frame in the warning colour with the warning glyph, around `body`.
+fn framed_block(ui: &mut egui::Ui, warning: egui::Color32, body: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new()
         .stroke(egui::Stroke::new(QUESTION_STROKE, warning))
         .corner_radius(ui.visuals().widgets.noninteractive.corner_radius)
@@ -497,14 +543,7 @@ fn question_block(
             ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
                 ui.label(RichText::new(ERROR_GLYPH).color(warning));
-                ui.vertical(|ui| {
-                    inline_line(ui, RichText::new(question).strong());
-                    let line = ui.spacing().interact_size.y;
-                    let wrapped =
-                        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true);
-                    let width = ui.available_width();
-                    ui.allocate_ui_with_layout(egui::vec2(width, line), wrapped, answers);
-                });
+                ui.vertical(body);
             });
         });
 }
@@ -526,6 +565,7 @@ fn refusal_text(ctx: &egui::Context, l10n: &Localizer, chord: Chord, why: Unbind
         }
         // The zoom keys are the only other fixed ones.
         Unbindable::Fixed(_) => tr!(l10n, "shortcuts-edit-refused-zoom", key = key),
+        Unbindable::SideButtonGlobal => tr!(l10n, "shortcuts-edit-refused-global", key = key),
     }
     .into_owned()
 }
@@ -542,6 +582,9 @@ struct RowContext<'a> {
     refusal: Option<&'a str>,
     /// The theme's warning colour, for a question's frame and glyph.
     warning: egui::Color32,
+    /// Whether "+" asks which kind of key to add: where a key can be
+    /// global.
+    kinds: bool,
 }
 
 /// What a drawn row reports back.
@@ -550,6 +593,8 @@ struct RowOutcome {
     act: Option<Act>,
     /// The key chip that has the keyboard.
     focused: Option<Slot>,
+    /// The choice of the "+" menu that has the keyboard.
+    focused_kind: Option<usize>,
     /// Whether the widget [`RowContext::focus`] names was drawn and given
     /// the keyboard.
     took_focus: bool,
@@ -563,9 +608,13 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
     let (waiting, losing) = match context.state {
         Editing::Capturing { slot, .. } if slot.shortcut == row.shortcut => (Some(slot), None),
         Editing::Conflict { slot, .. } if slot.shortcut == row.shortcut => (Some(slot), None),
-        Editing::Conflict { chord, holder, .. } if holder == row.shortcut => (None, Some(chord)),
+        Editing::Conflict { key, holder, .. } if holder == row.shortcut => (None, Some(key.chord)),
         _ => (None, None),
     };
+    let choosing = context.state
+        == Editing::Choosing {
+            shortcut: row.shortcut,
+        };
     let capturing = matches!(context.state, Editing::Capturing { .. });
     let mut chips = |ui: &mut egui::Ui| {
         let mut chip = |ui: &mut egui::Ui,
@@ -573,7 +622,8 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
                         text: RichText,
                         hover: &str,
                         name: &str,
-                        remove: Option<&str>| {
+                        remove: Option<&str>,
+                        click: Act| {
             let pressing = waiting == Some(slot);
             let text = match context.pressed {
                 // The key that was pressed for it, while the question of
@@ -617,32 +667,61 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
                 out.focused = Some(slot);
             }
             if chip.clicked() {
-                out.act = Some(Act::Capture(slot));
+                out.act = Some(click);
             }
             whole
         };
-        for (index, (key, changed)) in row.keys.iter().enumerate() {
+        for (index, key) in row.keys.iter().enumerate() {
             let slot = Slot {
                 shortcut: row.shortcut,
                 place: Place::Key(index),
             };
-            let mut text = RichText::new(key).monospace();
+            // A global key under its mark: a sign, so that it does not
+            // rest on colour, which the hover and the name spell out.
+            let shown = if key.global {
+                global_keys::marked(&key.text)
+            } else {
+                key.text.clone()
+            };
+            let mut text = RichText::new(shown).monospace();
             // The app has no bold face: a changed key is underlined as
             // well as drawn in the strong colour.
-            if *changed {
+            if key.changed {
                 text = text.strong().underline();
             }
-            let name = tr!(l10n, "shortcuts-edit-key.a11y", action = label, key = key);
-            let hover = tr!(l10n, "shortcuts-edit-key.hover");
+            let key_text = key.text.as_str();
+            let (name, hover) = if key.global {
+                (
+                    tr!(
+                        l10n,
+                        "shortcuts-edit-global-key.a11y",
+                        action = label,
+                        key = key_text
+                    ),
+                    tr!(l10n, "shortcuts-edit-global-key.hover"),
+                )
+            } else {
+                (
+                    tr!(
+                        l10n,
+                        "shortcuts-edit-key.a11y",
+                        action = label,
+                        key = key_text
+                    ),
+                    tr!(l10n, "shortcuts-edit-key.hover"),
+                )
+            };
             let remove = tr!(
                 l10n,
                 "shortcuts-edit-remove.a11y",
                 action = label,
-                key = key
+                key = key_text
             );
-            let chip = chip(ui, slot, text, &hover, &name, Some(&remove));
+            // Changed, a key stays the kind it is.
+            let click = Act::Capture(slot, key.global);
+            let chip = chip(ui, slot, text, &hover, &name, Some(&remove), click);
             let rendered = |chord| shortcuts::render(ui.ctx(), l10n, chord);
-            if losing.is_some_and(|chord| rendered(chord) == *key) {
+            if losing.is_some_and(|chord| rendered(chord) == key.text) {
                 dashed_frame(ui, chip);
             }
         }
@@ -652,7 +731,15 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
         };
         let name = tr!(l10n, "shortcuts-edit-add.a11y", action = label);
         let hover = tr!(l10n, "shortcuts-edit-add.hover");
-        chip(ui, add, RichText::new("+"), &hover, &name, None);
+        let click = if context.kinds {
+            Act::Choose(row.shortcut)
+        } else {
+            Act::Capture(add, false)
+        };
+        let plus = chip(ui, add, RichText::new("+"), &hover, &name, None, click);
+        if choosing {
+            kind_menu(ui, context, add, plus, out);
+        }
         if row.changed {
             let id = egui::Id::unique(("shortcut_reset", row.shortcut.id()));
             // At the row's end where the line has the room, else next in
@@ -703,11 +790,14 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
             });
         });
     }
+    for note in &row.notes {
+        note_block(ui, context.warning, note);
+    }
     if waiting.is_none() {
         return;
     }
     match context.state {
-        Editing::Capturing { .. } => {
+        Editing::Capturing { global, .. } => {
             // Told, not asked: the warning's glyph and colour without the
             // frame a question has.
             if let Some(refusal) = context.refusal {
@@ -717,10 +807,12 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
                 });
             }
             let weak = ui.visuals().weak_text_color();
-            inline_line(
-                ui,
-                RichText::new(tr!(l10n, "shortcuts-edit-capture")).color(weak),
-            );
+            let waiting = if global {
+                tr!(l10n, "shortcuts-edit-capture-global")
+            } else {
+                tr!(l10n, "shortcuts-edit-capture")
+            };
+            inline_line(ui, RichText::new(waiting).color(weak));
         }
         Editing::Conflict { .. } => {
             let question = context.conflict.unwrap_or_default();
@@ -748,7 +840,62 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
                 }
             });
         }
-        Editing::Resting => {}
+        Editing::Resting | Editing::Choosing { .. } => {}
+    }
+}
+
+/// The menu "+" opens where a key can be global: which kind of key to add.
+/// A popup under the "+" (`plus`), above the modal's layer, so its
+/// choices take the keyboard; the keys that move in it and leave it are
+/// [`App::handle_shortcut_editor_keys`]'s.
+fn kind_menu(
+    ui: &egui::Ui,
+    context: &RowContext<'_>,
+    add: Slot,
+    plus: egui::Rect,
+    out: &mut RowOutcome,
+) {
+    let l10n = context.l10n;
+    let id = egui::Id::unique("shortcut_add_menu");
+    let anchor = egui::PopupAnchor::ParentRect(plus);
+    let shown = egui::Popup::new(id, ui.ctx().clone(), anchor, ui.layer_id())
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .layout(egui::Layout::top_down_justified(egui::Align::Min))
+        .show(|ui| {
+            for (place, global) in KINDS.into_iter().enumerate() {
+                let text = if global {
+                    tr!(l10n, "shortcuts-edit-add-global")
+                } else {
+                    tr!(l10n, "shortcuts-edit-add-key")
+                };
+                let hover = if global {
+                    tr!(l10n, "shortcuts-edit-add-global.hover")
+                } else {
+                    tr!(l10n, "shortcuts-edit-add-key.hover")
+                };
+                let id = egui::Id::unique(("shortcut_add_kind", place));
+                // As wide as the menu, both of them: the layout's doing.
+                let choice = ui
+                    .scope_builder(egui::UiBuilder::new().scope_id(id), |ui| {
+                        ui.add(egui::Button::new(text))
+                    })
+                    .inner
+                    .on_hover_text(hover);
+                if context.focus == Some(Target::Kind(place)) {
+                    choice.request_focus();
+                    out.took_focus = true;
+                }
+                if choice.has_focus() {
+                    out.focused_kind = Some(place);
+                }
+                if choice.clicked() {
+                    out.act = Some(Act::Capture(add, global));
+                }
+            }
+        });
+    // A click anywhere else is the user going elsewhere.
+    if out.act.is_none() && shown.is_some_and(|shown| shown.response.should_close()) {
+        out.act = Some(Act::CloseMenu);
     }
 }
 
@@ -756,6 +903,14 @@ impl App {
     /// Whether the help modal shows the editor.
     fn editor_open(&self) -> bool {
         self.shortcut_help.open && self.shortcut_help.editor.is_some()
+    }
+
+    /// Whether the editor is waiting for the key to give an action: every
+    /// press is then that key, one the system holds for us included.
+    pub(super) fn shortcut_editor_waits(&self) -> bool {
+        let editor = self.shortcut_help.editor.as_ref();
+        self.editor_open()
+            && editor.is_some_and(|editor| matches!(editor.state, Editing::Capturing { .. }))
     }
 
     /// The editor's share of the keyboard, taken before anything else
@@ -796,7 +951,36 @@ impl App {
         let escaped =
             |ctx: &egui::Context| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
         match editor.state {
-            Editing::Capturing { slot, .. } => {
+            // The menu's keys, as a list's: the arrows move between its
+            // choices, Esc and Tab leave it for the "+" that opened it, and
+            // Enter or Space presses the choice that has the keyboard.
+            Editing::Choosing { shortcut } => {
+                let add = Target::Slot(Slot {
+                    shortcut,
+                    place: Place::Add,
+                });
+                let (leave, step) = ctx.input_mut(|i| {
+                    let leave = i.consume_key(Modifiers::NONE, Key::Escape)
+                        | i.consume_key(Modifiers::SHIFT, Key::Tab)
+                        | i.consume_key(Modifiers::NONE, Key::Tab);
+                    let down = i.consume_key(Modifiers::NONE, Key::ArrowDown);
+                    let up = i.consume_key(Modifiers::NONE, Key::ArrowUp);
+                    (leave, isize::from(down) - isize::from(up))
+                });
+                // egui has moved the focus on Tab and the arrows already.
+                if leave || step != 0 {
+                    ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+                }
+                if leave {
+                    editor.state = Editing::Resting;
+                    editor.focus = Some(add);
+                } else if step != 0 {
+                    let last = KINDS.len() - 1;
+                    let at = editor.focused_kind.unwrap_or(0);
+                    editor.focus = Some(Target::Kind(at.saturating_add_signed(step).min(last)));
+                }
+            }
+            Editing::Capturing { slot, global, .. } => {
                 // A click anywhere is the user going elsewhere; what it
                 // lands on acts on it as usual. A side button clicks
                 // nothing: its press is the key being given.
@@ -824,7 +1008,9 @@ impl App {
                         editor.state = Editing::Resting;
                         editor.focus = Some(Target::Slot(slot));
                     }
-                    Some(Captured::Chord(chord)) => self.capture(ctx, slot, chord),
+                    Some(Captured::Chord(chord)) => {
+                        self.capture(ctx, slot, BoundKey { chord, global });
+                    }
                 }
             }
             // Esc answers the question instead of closing the modal under
@@ -858,7 +1044,11 @@ impl App {
         let Place::Key(index) = slot.place else {
             return;
         };
-        let left = self.keymap.chords(slot.shortcut).len().saturating_sub(1);
+        let left = self
+            .keymap
+            .bound_keys(slot.shortcut)
+            .len()
+            .saturating_sub(1);
         shortcuts::remove(
             &mut self.settings.keybindings,
             &self.keymap,
@@ -877,42 +1067,42 @@ impl App {
         self.sync_keymap(ctx);
     }
 
-    /// `chord` was pressed for `slot`: bind it, ask before taking it from
+    /// `key` was pressed for `slot`: bind it, ask before taking it from
     /// another action, or say why nobody may have it.
-    fn capture(&mut self, ctx: &egui::Context, slot: Slot, chord: Chord) {
-        let chord = chord.normalised(self.keymap.is_mac());
+    fn capture(&mut self, ctx: &egui::Context, slot: Slot, key: BoundKey) {
+        let key = BoundKey {
+            chord: key.chord.normalised(self.keymap.is_mac()),
+            ..key
+        };
         let Some(editor) = self.shortcut_help.editor.as_mut() else {
             return;
         };
-        if let Some(why) = self.keymap.unbindable(chord) {
+        if let Some(why) = self.keymap.unbindable(key) {
             // Still waiting: the next press may be one that can be bound.
             editor.state = Editing::Capturing {
                 slot,
-                refused: Some((chord, why)),
+                global: key.global,
+                refused: Some((key.chord, why)),
             };
             return;
         }
-        match self.keymap.holder(chord) {
+        match self.keymap.holder(key.chord) {
             Some(holder) if holder != slot.shortcut => {
-                editor.state = Editing::Conflict {
-                    slot,
-                    chord,
-                    holder,
-                };
+                editor.state = Editing::Conflict { slot, key, holder };
                 editor.focus = Some(Target::KeepKey);
             }
-            _ => self.assign(ctx, slot, chord),
+            _ => self.assign(ctx, slot, key),
         }
     }
 
-    /// Save `chord` as `slot`'s key and leave the keyboard on that chip.
-    fn assign(&mut self, ctx: &egui::Context, slot: Slot, chord: Chord) {
+    /// Save `key` as `slot`'s and leave the keyboard on that chip.
+    fn assign(&mut self, ctx: &egui::Context, slot: Slot, key: BoundKey) {
         shortcuts::assign(
             &mut self.settings.keybindings,
             &self.keymap,
             slot.shortcut,
             slot.index(),
-            chord,
+            key,
         );
         self.sync_keymap(ctx);
         if let Some(editor) = self.shortcut_help.editor.as_mut() {
@@ -932,26 +1122,58 @@ impl App {
                     .iter()
                     .map(|action| Shortcut::Meter(*action)),
             )
-            .any(|shortcut| self.keymap.chords(shortcut) != self.keymap.default_chords(shortcut))
+            .any(|shortcut| self.keymap.bound_keys(shortcut) != self.keymap.default_keys(shortcut))
     }
 
     fn editor_row(&self, ctx: &egui::Context, shortcut: Shortcut, label: String) -> Row {
-        let chords = self.keymap.chords(shortcut);
-        let defaults = self.keymap.default_chords(shortcut);
+        let keys = self.keymap.bound_keys(shortcut);
+        let defaults = self.keymap.default_keys(shortcut);
         Row {
             shortcut,
             label,
-            keys: chords
+            keys: keys
                 .iter()
-                .map(|chord| {
-                    (
-                        shortcuts::render(ctx, &self.l10n, *chord),
-                        !defaults.contains(chord),
-                    )
+                .map(|key| KeyChip {
+                    text: shortcuts::render(ctx, &self.l10n, key.chord),
+                    changed: !defaults.contains(key),
+                    global: key.global,
                 })
                 .collect(),
-            changed: chords != defaults,
+            changed: keys != defaults,
+            notes: keys
+                .iter()
+                .filter(|key| key.global)
+                .filter_map(|key| self.global_key_note(ctx, key.chord))
+                .collect(),
         }
+    }
+
+    /// What the user has to know about the global key `chord`, if
+    /// anything. Held, a key that types is no other app's any more: said,
+    /// not refused, since a key nothing else uses is the user's to judge.
+    /// Not held, it is a key of this window's alone, or of another app's
+    /// altogether, which the mark on it does not say.
+    fn global_key_note(&self, ctx: &egui::Context, chord: Chord) -> Option<String> {
+        let l10n = &self.l10n;
+        let key = shortcuts::render(ctx, l10n, chord);
+        let key = key.as_str();
+        let note = match self.global_keys.state(chord)? {
+            KeyState::Held if chord.types(self.keymap.is_mac()) => {
+                tr!(l10n, "shortcuts-edit-global-typing", key = key)
+            }
+            KeyState::Held => return None,
+            KeyState::Refused(Refusal::Taken) => {
+                tr!(l10n, "shortcuts-edit-global-taken", key = key)
+            }
+            KeyState::Refused(Refusal::NoSuchKey) => {
+                tr!(l10n, "shortcuts-edit-global-no-key", key = key)
+            }
+            KeyState::Refused(Refusal::Failed) => {
+                tr!(l10n, "shortcuts-edit-global-failed", key = key)
+            }
+            KeyState::Unsupported => tr!(l10n, "shortcuts-edit-global-unsupported", key = key),
+        };
+        Some(note.into_owned())
     }
 
     /// The meter's buttons the editor lists: those of the meter the session
@@ -1044,8 +1266,15 @@ impl App {
                 }
                 let keys: Vec<_> = keys
                     .iter()
-                    .map(|text| match Chord::parse(text) {
-                        Some(chord) => shortcuts::render(ctx, &self.l10n, chord),
+                    .map(|text| match BoundKey::parse(text) {
+                        Some(key) => {
+                            let written = shortcuts::render(ctx, &self.l10n, key.chord);
+                            if key.global {
+                                global_keys::marked(&written)
+                            } else {
+                                written
+                            }
+                        }
                         None => text.clone(),
                     })
                     .collect();
@@ -1082,7 +1311,7 @@ impl App {
             focus => focus,
         };
         let pressed = match state {
-            Editing::Conflict { chord, .. } => Some(shortcuts::render(ctx, l10n, chord)),
+            Editing::Conflict { key, .. } => Some(shortcuts::render(ctx, l10n, key.chord)),
             _ => None,
         };
         let conflict = match (state, &pressed) {
@@ -1112,6 +1341,7 @@ impl App {
             conflict: conflict.as_deref(),
             refusal: refusal.as_deref(),
             warning,
+            kinds: self.global_keys.supported(),
         };
         let scroll = std::mem::take(&mut self.shortcut_help.scroll);
 
@@ -1312,6 +1542,7 @@ impl App {
             return;
         };
         editor.focused = out.focused;
+        editor.focused_kind = out.focused_kind;
         if out.took_focus {
             editor.focus = None;
         }
@@ -1328,15 +1559,29 @@ impl App {
             Editing::Capturing { slot, .. } | Editing::Conflict { slot, .. } => {
                 Some(Target::Slot(slot))
             }
-            Editing::Resting => None,
+            Editing::Resting | Editing::Choosing { .. } => None,
         };
         match out.act {
             None => {}
-            Some(Act::Capture(slot)) => {
+            Some(Act::Capture(slot, global)) => {
                 editor.state = Editing::Capturing {
                     slot,
+                    global,
                     refused: None,
                 };
+            }
+            // "+" again closes its menu, as a click anywhere else does.
+            Some(Act::Choose(shortcut)) if editor.state == (Editing::Choosing { shortcut }) => {
+                editor.state = Editing::Resting;
+            }
+            Some(Act::Choose(shortcut)) => {
+                editor.state = Editing::Choosing { shortcut };
+                editor.focus = Some(Target::Kind(0));
+            }
+            Some(Act::CloseMenu) => {
+                if matches!(editor.state, Editing::Choosing { .. }) {
+                    editor.state = Editing::Resting;
+                }
             }
             Some(Act::Cancel) => {
                 editor.state = Editing::Resting;
@@ -1347,8 +1592,8 @@ impl App {
                 self.ask_to_reset_shortcuts();
             }
             Some(Act::Replace) => {
-                if let Editing::Conflict { slot, chord, .. } = editor.state {
-                    self.assign(ctx, slot, chord);
+                if let Editing::Conflict { slot, key, .. } = editor.state {
+                    self.assign(ctx, slot, key);
                 }
             }
             Some(Act::Remove(slot)) => self.remove_key(ctx, slot),
@@ -1442,8 +1687,9 @@ mod tests {
         }
     }
 
-    /// One frame in `App::ui`'s order: the editor's keys, the shortcuts, the
-    /// help's scroll keys, a widget under the modal, the modal.
+    /// One frame in `App::logic`'s and `App::ui`'s order: the global keys,
+    /// the editor's keys, the shortcuts, the help's scroll keys, a widget
+    /// under the modal, the modal.
     fn frame_on(
         ctx: &egui::Context,
         app: &mut App,
@@ -1458,6 +1704,7 @@ mod tests {
         let time = f64::from(FRAMES.replace(FRAMES.get() + 1)) / 4.0;
         let out = headless_frame(ctx, Some(screen), Some(time), events, |ui| {
             let ctx = ui.ctx().clone();
+            app.handle_global_keys(&ctx);
             app.handle_shortcut_editor_keys(&ctx);
             app.handle_keyboard_shortcuts(&ctx);
             app.handle_shortcut_help_keys(&ctx);
@@ -1589,6 +1836,7 @@ mod tests {
             state(&app),
             Editing::Capturing {
                 slot: add,
+                global: false,
                 refused: None
             }
         );
@@ -1689,6 +1937,7 @@ mod tests {
         let slot = Slot { shortcut, place };
         app.shortcut_help.editor.as_mut().unwrap().state = Editing::Capturing {
             slot,
+            global: false,
             refused: None,
         };
         slot
@@ -1894,8 +2143,8 @@ mod tests {
             [("add_marker", vec!["N", "Ctrl+Mouse4", "Mouse4"])]
         );
         assert_eq!(
-            app.keymap.chords(Shortcut::TogglePause),
-            [Chord::new(Modifiers::NONE, Key::Space)]
+            app.keymap.bound_keys(Shortcut::TogglePause),
+            [Chord::new(Modifiers::NONE, Key::Space).into()]
         );
     }
 
@@ -2627,7 +2876,7 @@ mod tests {
             let line = format!("Ctrl+{key} edits text in a field and can't be a shortcut.");
             assert!(after.says(&line), "no {line:?}");
             assert!(
-                matches!(state(&app), Editing::Capturing { slot: s, refused: Some(_) } if s == slot),
+                matches!(state(&app), Editing::Capturing { slot: s, refused: Some(_), .. } if s == slot),
                 "Ctrl+{key}: {:?}",
                 state(&app)
             );
@@ -2666,5 +2915,431 @@ mod tests {
         let (ctx, mut app) = editor_app(test_app());
         let frame = settle(&ctx, &mut app);
         assert!(frame.says("Click a key to change it, × to remove it, + to add one."));
+    }
+
+    // --- Global keys ---
+
+    use crate::app::global_keys::fake::Handle;
+    use crate::app::global_keys::{GlobalKeys, MARK};
+
+    const RECORD_R: &str =
+        "Toggle recording: Ctrl+R. Press Enter to change, Delete or Backspace to remove";
+    const RECORD_ADD: &str = "Toggle recording: add a key";
+    const RECORD_WAITING: &str = "Toggle recording: press the key to use, Esc cancels";
+    const RECORD_F13_GLOBAL: &str = "Toggle recording: F13, works while another app has the focus. Press Enter to change, Delete or Backspace to remove";
+
+    fn record_add() -> Slot {
+        Slot {
+            shortcut: Shortcut::ToggleRecording,
+            place: Place::Add,
+        }
+    }
+
+    /// The editor where the system holds global keys.
+    fn global_editor() -> (egui::Context, App, Handle) {
+        let system = Handle::default();
+        let mut app = test_app();
+        app.global_keys = GlobalKeys::with(system.backend());
+        let (ctx, app) = editor_app(app);
+        (ctx, app, system)
+    }
+
+    fn f(key: Key) -> Chord {
+        Chord::new(Modifiers::NONE, key)
+    }
+
+    /// Where no key can be global the "+" adds a key as it always did,
+    /// with no menu to pass through.
+    #[test]
+    fn plus_adds_a_key_directly_where_no_key_can_be_global() {
+        let (ctx, mut app) = editor_app(test_app());
+        let waiting = click(&ctx, &mut app, RECORD_ADD);
+        assert_eq!(
+            state(&app),
+            Editing::Capturing {
+                slot: record_add(),
+                global: false,
+                refused: None
+            }
+        );
+        assert!(!waiting.has("Add a global key…"));
+    }
+
+    #[test]
+    fn plus_opens_a_menu_and_a_global_key_is_added_from_it() {
+        let (ctx, mut app, system) = global_editor();
+        let menu = click(&ctx, &mut app, RECORD_ADD);
+        assert_eq!(
+            state(&app),
+            Editing::Choosing {
+                shortcut: Shortcut::ToggleRecording
+            }
+        );
+        assert!(menu.has("Add a key") && menu.has("Add a global key…"));
+        assert_eq!(menu.focused(), Some("Add a key"), "{:?}", menu.labels());
+
+        let waiting = click(&ctx, &mut app, "Add a global key…");
+        assert_eq!(
+            state(&app),
+            Editing::Capturing {
+                slot: record_add(),
+                global: true,
+                refused: None
+            }
+        );
+        assert!(!waiting.has("Add a global key…"), "the menu stayed open");
+        assert_eq!(waiting.focused(), Some(RECORD_WAITING));
+        assert!(waiting.says(
+            "Press the key to use while another app has the focus. Esc cancels. If nothing happens, the system keeps that key for itself."
+        ));
+
+        let done = tap(&ctx, &mut app, Key::F13, Modifiers::NONE);
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global+F13"])]
+        );
+        assert_eq!(system.held(), [f(Key::F13)]);
+        assert!(done.has(RECORD_F13_GLOBAL), "{:?}", done.labels());
+        assert_eq!(done.focused(), Some(RECORD_ADD));
+        // A function key is nobody's to type: nothing to warn of.
+        assert!(
+            !done
+                .nodes
+                .iter()
+                .any(|(_, n)| { n.value().is_some_and(|text| text.contains("no other app")) })
+        );
+    }
+
+    /// The first choice adds a key of the window's own.
+    #[test]
+    fn the_menus_first_choice_adds_an_ordinary_key() {
+        let (ctx, mut app, system) = global_editor();
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a key");
+        tap(&ctx, &mut app, Key::F13, Modifiers::NONE);
+        assert_eq!(saved(&app), [("toggle_recording", vec!["Ctrl+R", "F13"])]);
+        assert_eq!(system.held(), []);
+    }
+
+    /// A global key saved for another meter is written as a row's is: its
+    /// key under the mark, not the settings' own spelling of it.
+    #[test]
+    fn a_global_key_saved_for_another_meter_is_marked() {
+        let (ctx, mut app) = editor_app(test_app());
+        app.settings.shared.device_family = "ut61eplus".to_owned();
+        save(&mut app, "meter:save", &["F14", "Global+Ctrl+F15"]);
+        let open = click(&ctx, &mut app, "Keys saved for other meters");
+        let keys = format!("F14 / {} Ctrl+F15", global_keys::MARK);
+        let said: Vec<_> = open.nodes.iter().filter_map(|(_, n)| n.value()).collect();
+        assert!(open.says(&keys), "{said:?}");
+    }
+
+    /// The menu by keyboard: Enter on "+" opens it with the keyboard on its
+    /// first choice, the arrows move between the two and stop at the ends,
+    /// Enter picks, and Esc or Tab leaves for the "+".
+    #[test]
+    fn the_menu_is_used_from_the_keyboard() {
+        let (ctx, mut app, _system) = global_editor();
+        settle(&ctx, &mut app);
+        app.shortcut_help.editor.as_mut().unwrap().focus = Some(Target::Slot(record_add()));
+        assert_eq!(settle(&ctx, &mut app).focused(), Some(RECORD_ADD));
+        let choosing = Editing::Choosing {
+            shortcut: Shortcut::ToggleRecording,
+        };
+
+        let menu = tap(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+        assert_eq!(state(&app), choosing);
+        assert_eq!(menu.focused(), Some("Add a key"));
+        let down = tap(&ctx, &mut app, Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(down.focused(), Some("Add a global key…"));
+        let end = tap(&ctx, &mut app, Key::ArrowDown, Modifiers::NONE);
+        assert_eq!(end.focused(), Some("Add a global key…"));
+        let up = tap(&ctx, &mut app, Key::ArrowUp, Modifiers::NONE);
+        assert_eq!(up.focused(), Some("Add a key"));
+        let top = tap(&ctx, &mut app, Key::ArrowUp, Modifiers::NONE);
+        assert_eq!(top.focused(), Some("Add a key"));
+
+        // Esc leaves the menu, and not the editor under it.
+        let left = tap(&ctx, &mut app, Key::Escape, Modifiers::NONE);
+        assert_eq!(state(&app), Editing::Resting);
+        assert!(app.shortcut_help.open && app.shortcut_help.editor.is_some());
+        assert_eq!(left.focused(), Some(RECORD_ADD));
+        assert!(!left.has("Add a global key…"));
+
+        // So does Tab, in either direction, without walking on.
+        for held in [Modifiers::NONE, Modifiers::SHIFT] {
+            tap(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+            assert_eq!(state(&app), choosing);
+            let left = tap(&ctx, &mut app, Key::Tab, held);
+            assert_eq!(state(&app), Editing::Resting);
+            assert_eq!(left.focused(), Some(RECORD_ADD));
+        }
+
+        // Down and Enter: the second choice.
+        tap(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+        tap(&ctx, &mut app, Key::ArrowDown, Modifiers::NONE);
+        tap(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+        assert_eq!(
+            state(&app),
+            Editing::Capturing {
+                slot: record_add(),
+                global: true,
+                refused: None
+            }
+        );
+        tap(&ctx, &mut app, Key::F14, Modifiers::NONE);
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global+F14"])]
+        );
+        assert!(saved(&app).len() == 1, "nothing saved behind the menu");
+    }
+
+    /// A click elsewhere closes the menu, and so does "+" again.
+    #[test]
+    fn a_click_elsewhere_closes_the_menu() {
+        let (ctx, mut app, _system) = global_editor();
+        click(&ctx, &mut app, RECORD_ADD);
+        assert!(matches!(state(&app), Editing::Choosing { .. }));
+        // On the title, which is no control.
+        let title = text_rect(&settle(&ctx, &mut app), "Customize shortcuts").center();
+        for events in click_frames(title, egui::PointerButton::Primary) {
+            frame(&ctx, &mut app, events);
+        }
+        let closed = settle(&ctx, &mut app);
+        assert_eq!(state(&app), Editing::Resting);
+        assert!(!closed.has("Add a global key…"));
+
+        click(&ctx, &mut app, RECORD_ADD);
+        assert!(matches!(state(&app), Editing::Choosing { .. }));
+        click(&ctx, &mut app, RECORD_ADD);
+        assert_eq!(state(&app), Editing::Resting);
+        assert!(saved(&app).is_empty());
+    }
+
+    /// The menu is no stop of its own: Tab from the key before "+" still
+    /// lands on "+", and from "+" on the next row.
+    #[test]
+    fn the_rows_tab_order_is_what_it_was() {
+        let walk = |ctx: &egui::Context, app: &mut App| {
+            settle(ctx, app);
+            let first = Slot {
+                shortcut: Shortcut::ToggleRecording,
+                place: Place::Key(0),
+            };
+            app.shortcut_help.editor.as_mut().unwrap().focus = Some(Target::Slot(first));
+            let mut stops = vec![settle(ctx, app).focused().map(str::to_owned)];
+            for _ in 0..2 {
+                let next = tap(ctx, app, Key::Tab, Modifiers::NONE);
+                stops.push(next.focused().map(str::to_owned));
+            }
+            stops
+        };
+        let (ctx, mut app) = editor_app(test_app());
+        let plain = walk(&ctx, &mut app);
+        let (ctx, mut app, _system) = global_editor();
+        let with_menu = walk(&ctx, &mut app);
+        assert_eq!(plain, with_menu);
+        assert_eq!(plain[0].as_deref(), Some(RECORD_R));
+        assert_eq!(plain[1].as_deref(), Some(RECORD_ADD));
+        assert!(
+            plain[2]
+                .as_deref()
+                .is_some_and(|l| l.starts_with("Export CSV…"))
+        );
+    }
+
+    /// A side button of the mouse pressed for a global key is refused, and
+    /// the wait goes on.
+    #[test]
+    fn a_side_button_is_refused_as_a_global_key() {
+        let (ctx, mut app, _system) = global_editor();
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a global key…");
+        let centre = roomy().center();
+        frame(
+            &ctx,
+            &mut app,
+            button_tap(centre, egui::PointerButton::Extra1, Modifiers::NONE),
+        );
+        let refused = settle(&ctx, &mut app);
+        assert!(matches!(
+            state(&app),
+            Editing::Capturing {
+                global: true,
+                refused: Some((_, Unbindable::SideButtonGlobal)),
+                ..
+            }
+        ));
+        assert!(
+            refused.says("Mouse back is a mouse button, and only a key can be a global key."),
+            "{:?}",
+            refused
+                .nodes
+                .iter()
+                .filter_map(|(_, n)| n.value())
+                .collect::<Vec<_>>()
+        );
+        assert!(saved(&app).is_empty());
+    }
+
+    /// A global key that is another action's key is asked about like any
+    /// other, and Replace moves it with its kind.
+    #[test]
+    fn a_global_key_in_use_is_asked_about() {
+        let (ctx, mut app, system) = global_editor();
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a global key…");
+        let asked = tap(&ctx, &mut app, Key::N, Modifiers::NONE);
+        assert!(matches!(
+            state(&app),
+            Editing::Conflict {
+                holder: Shortcut::AddMarker,
+                ..
+            }
+        ));
+        assert!(asked.says(
+            "N is the key for “Add a marker at the reading on screen”. Replace takes it from there."
+        ));
+        click(&ctx, &mut app, "Replace");
+        assert_eq!(
+            saved(&app),
+            [
+                ("add_marker", vec![]),
+                ("toggle_recording", vec!["Ctrl+R", "Global+N"])
+            ]
+        );
+        assert_eq!(system.held(), [f(Key::N)]);
+
+        // And the reverse: the global key pressed for another action's
+        // ordinary key. The system gave it back for the wait, so the press
+        // arrives.
+        click(&ctx, &mut app, MARKER_ADD);
+        click(&ctx, &mut app, "Add a key");
+        assert_eq!(system.held(), [], "held while a key is waited for");
+        tap(&ctx, &mut app, Key::N, Modifiers::NONE);
+        assert!(matches!(
+            state(&app),
+            Editing::Conflict {
+                holder: Shortcut::ToggleRecording,
+                ..
+            }
+        ));
+        click(&ctx, &mut app, "Replace");
+        assert_eq!(saved(&app), []);
+        settle(&ctx, &mut app);
+        assert_eq!(system.held(), []);
+    }
+
+    /// While a chip waits the system holds no key, and holds them again
+    /// once the wait is over.
+    #[test]
+    fn the_global_keys_are_given_back_while_a_chip_waits() {
+        let (ctx, mut app, system) = global_editor();
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global+F13"]);
+        settle(&ctx, &mut app);
+        assert_eq!(system.held(), [f(Key::F13)]);
+        click(&ctx, &mut app, RECORD_F13_GLOBAL);
+        assert!(matches!(
+            state(&app),
+            Editing::Capturing { global: true, .. }
+        ));
+        assert_eq!(system.held(), []);
+        // Its own key pressed again changes nothing, and it is held again.
+        tap(&ctx, &mut app, Key::F13, Modifiers::NONE);
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global+F13"])]
+        );
+        settle(&ctx, &mut app);
+        assert_eq!(system.held(), [f(Key::F13)]);
+        // A key changed stays the kind it was.
+        click(&ctx, &mut app, RECORD_F13_GLOBAL);
+        tap(&ctx, &mut app, Key::F14, Modifiers::NONE);
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global+F14"])]
+        );
+        settle(&ctx, &mut app);
+        assert_eq!(system.held(), [f(Key::F14)]);
+    }
+
+    fn values(frame: &TestFrame) -> Vec<&str> {
+        frame.nodes.iter().filter_map(|(_, n)| n.value()).collect()
+    }
+
+    /// The notes under a row, for as long as they hold: a held key that
+    /// types, a key the system refused, a system with no global keys.
+    #[test]
+    fn a_rows_global_keys_are_explained_under_it() {
+        use crate::app::global_keys::Refusal;
+        const TYPING: &str = "While this app runs, no other app receives N: it can't be typed anywhere else. A key pressed with Ctrl or Alt, or a function key, avoids that.";
+        const TAKEN: &str = "Another app already holds F13 wherever the focus is, so this app does not receive it. Choose another key.";
+        const NO_KEY: &str = "This keyboard has no F14 key the system can hold, so it only works while this window has the focus.";
+        const FAILED: &str =
+            "The system no longer holds F15, so it only works while this window has the focus.";
+        const UNSUPPORTED: &str = "This system gives apps no global keys, so F13 only works while this window has the focus.";
+
+        let (ctx, mut app, system) = global_editor();
+        system.refuse(f(Key::F13), Refusal::Taken);
+        system.refuse(f(Key::F14), Refusal::NoSuchKey);
+        save(
+            &mut app,
+            "toggle_recording",
+            &[
+                "Global+N",
+                "Global+F13",
+                "Global+F14",
+                "Global+F15",
+                "Global+Ctrl+Alt+R",
+            ],
+        );
+        let shown = settle(&ctx, &mut app);
+        for note in [TYPING, TAKEN, NO_KEY] {
+            assert!(shown.says(note), "{note:?} missing: {:?}", values(&shown));
+        }
+        assert!(!shown.says(FAILED));
+        system.lose(f(Key::F15), Refusal::Failed);
+        frame(&ctx, &mut app, vec![]);
+        let shown = settle(&ctx, &mut app);
+        assert!(shown.says(FAILED), "{:?}", values(&shown));
+        // None for the held key that types nothing.
+        assert!(
+            !values(&shown)
+                .iter()
+                .any(|text| text.contains("Ctrl+Alt+R")),
+            "{:?}",
+            values(&shown)
+        );
+
+        // A note leaves with its key.
+        save(&mut app, "toggle_recording", &["Global+Ctrl+Alt+R"]);
+        let shown = settle(&ctx, &mut app);
+        assert!(!shown.says(TYPING) && !shown.says(TAKEN));
+
+        // Without a backend the key is marked and explained all the same:
+        // a settings file from another session.
+        let (ctx, mut app) = editor_app(test_app());
+        save(&mut app, "toggle_recording", &["Global+F13"]);
+        let shown = settle(&ctx, &mut app);
+        assert!(shown.says(UNSUPPORTED), "{:?}", values(&shown));
+        assert!(shown.has(RECORD_F13_GLOBAL));
+    }
+
+    /// The help's tables mark a global key and say what the mark means.
+    #[test]
+    fn the_help_marks_a_global_key() {
+        const LEGEND: &str = "\u{1F310} marks a key that works while another app has the focus.";
+        let ctx = crate::app::styled_context();
+        ctx.enable_accesskit();
+        let mut app = test_app();
+        app.shortcut_help.open = true;
+        let plain = settle(&ctx, &mut app);
+        assert!(!plain.says(LEGEND));
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global+F13"]);
+        let help = settle(&ctx, &mut app);
+        let keys = format!("Ctrl+R / {MARK} F13");
+        assert!(help.says(&keys), "{:?}", values(&help));
+        assert!(help.says(LEGEND), "{:?}", values(&help));
     }
 }

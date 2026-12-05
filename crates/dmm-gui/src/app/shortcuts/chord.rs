@@ -71,6 +71,64 @@ pub(in crate::app) enum Unbindable {
     TextEditing,
     /// A key of an action whose keys are fixed.
     Fixed(Shortcut),
+    /// A mouse's side button asked for as a global key: a system holds
+    /// keys for an app, and no button of the mouse.
+    SideButtonGlobal,
+}
+
+/// One of an action's keys: the chord, and whether the system is asked to
+/// send it to the app while another has the focus (a global key).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::app) struct BoundKey {
+    pub(in crate::app) chord: Chord,
+    pub(in crate::app) global: bool,
+}
+
+/// What a global key's chord string starts with, before a `+`.
+const GLOBAL: &str = "Global";
+
+impl From<Chord> for BoundKey {
+    /// `chord` as a key of the window's own.
+    fn from(chord: Chord) -> Self {
+        Self {
+            chord,
+            global: false,
+        }
+    }
+}
+
+impl BoundKey {
+    /// The key `text` names: a chord as [`Chord::parse`] reads it, after
+    /// `Global+` for a global key.
+    pub(in crate::app) fn parse(text: &str) -> Option<Self> {
+        let global = text
+            .split_once('+')
+            .filter(|(first, _)| first.trim().eq_ignore_ascii_case(GLOBAL))
+            .map(|(_, rest)| rest);
+        Some(Self {
+            chord: Chord::parse(global.unwrap_or(text))?,
+            global: global.is_some(),
+        })
+    }
+
+    /// This key as the settings file writes it on this machine, which
+    /// [`BoundKey::parse`] reads back.
+    pub(in crate::app) fn written(self, is_mac: bool) -> String {
+        let chord = self.chord.written(is_mac);
+        if self.global {
+            format!("{GLOBAL}+{chord}")
+        } else {
+            chord
+        }
+    }
+
+    /// Why this may not be bound whatever the table holds, if so.
+    pub(super) fn reserved(self, is_mac: bool) -> Option<Unbindable> {
+        if self.global && self.chord.key().is_none() {
+            return Some(Unbindable::SideButtonGlobal);
+        }
+        self.chord.reserved(is_mac)
+    }
 }
 
 /// The modifiers as the settings file names them. `Ctrl` and `Cmd` are one
@@ -419,6 +477,66 @@ mod tests {
         let ctrl = Chord::side(Modifiers::COMMAND, SideButton::Back);
         assert!(ctrl.specificity() > bare.specificity());
         assert_ne!(bare, Chord::side(Modifiers::NONE, SideButton::Forward));
+    }
+
+    /// `Global+` ahead of a chord, pinned: it is a file format. A chord
+    /// without it reads as it always did.
+    #[test]
+    fn a_global_key_reads_back_as_written() {
+        let f13 = Chord::new(Modifiers::NONE, Key::F13);
+        let global = BoundKey {
+            chord: f13,
+            global: true,
+        };
+        assert_eq!(global.written(false), "Global+F13");
+        assert_eq!(BoundKey::from(f13).written(false), "F13");
+        assert_eq!(BoundKey::parse("F13"), Some(BoundKey::from(f13)));
+        for text in ["Global+F13", "global+f13", " GLOBAL + F13 "] {
+            assert_eq!(BoundKey::parse(text), Some(global), "{text:?}");
+        }
+        for is_mac in [false, true] {
+            for &key in Key::ALL {
+                for modifiers in [Modifiers::NONE, Modifiers::COMMAND | Modifiers::SHIFT] {
+                    let key = BoundKey {
+                        chord: Chord::new(modifiers, key).normalised(is_mac),
+                        global: true,
+                    };
+                    let text = key.written(is_mac);
+                    let read = BoundKey::parse(&text).map(|read| BoundKey {
+                        chord: read.chord.normalised(is_mac),
+                        ..read
+                    });
+                    assert_eq!(read, Some(key), "{text:?} does not read back");
+                }
+            }
+        }
+        // `Global` is no modifier of a chord, and names no key alone.
+        for text in ["Global", "Global+", "Ctrl+Global+R", "Global+Global+R"] {
+            assert_eq!(BoundKey::parse(text), None, "{text:?}");
+        }
+        assert_eq!(Chord::parse("Global+F13"), None);
+    }
+
+    /// A system holds keys, not a mouse's buttons.
+    #[test]
+    fn a_side_button_is_no_global_key() {
+        let side = Chord::side(Modifiers::NONE, SideButton::Back);
+        let global = BoundKey::parse("Global+Mouse4").unwrap();
+        assert_eq!(
+            global,
+            BoundKey {
+                chord: side,
+                global: true
+            }
+        );
+        assert_eq!(global.reserved(false), Some(Unbindable::SideButtonGlobal));
+        assert_eq!(BoundKey::from(side).reserved(false), None);
+        // What no key may be, no global key may be.
+        assert_eq!(
+            BoundKey::parse("Global+Tab").unwrap().reserved(false),
+            Some(Unbindable::Navigation)
+        );
+        assert_eq!(BoundKey::parse("Global+F13").unwrap().reserved(false), None);
     }
 
     #[test]

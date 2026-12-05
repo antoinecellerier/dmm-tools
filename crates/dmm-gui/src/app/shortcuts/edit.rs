@@ -4,33 +4,33 @@
 
 use std::collections::BTreeMap;
 
-use super::{Chord, Keymap, Shortcut};
+use super::{BoundKey, Chord, Keymap, Shortcut};
 
 /// The settings' `keybindings`: an action's id to its chord strings.
 pub(in crate::app) type Saved = BTreeMap<String, Vec<String>>;
 
-/// Save `chords` as `shortcut`'s keys. A list that is its defaults is no
-/// entry at all, so that a default changed in a later release still
-/// reaches it.
-fn write(saved: &mut Saved, keymap: &Keymap, shortcut: Shortcut, chords: &[Chord]) {
-    if chords == keymap.default_chords(shortcut) {
+/// Save `keys` as `shortcut`'s. A list that is its defaults is no entry at
+/// all, so that a default changed in a later release still reaches it.
+fn write(saved: &mut Saved, keymap: &Keymap, shortcut: Shortcut, keys: &[BoundKey]) {
+    if keys == keymap.default_keys(shortcut) {
         saved.remove(shortcut.id());
     } else {
-        let written = chords.iter().map(|c| c.written(keymap.is_mac())).collect();
+        let written = keys.iter().map(|k| k.written(keymap.is_mac())).collect();
         saved.insert(shortcut.id().to_owned(), written);
     }
 }
 
-/// Take `chords` from every action but `keep`. An action that loses one
-/// gets its shorter list saved, a default it gave up included: it would
-/// have the key back otherwise, the moment `keep` let go of it.
+/// Take `chords` from every action but `keep`, global keys or not. An
+/// action that loses one gets its shorter list saved, a default it gave up
+/// included: it would have the key back otherwise, the moment `keep` let go
+/// of it.
 fn take_from_others(saved: &mut Saved, keymap: &Keymap, keep: Shortcut, chords: &[Chord]) {
     for other in Shortcut::all().filter(|other| *other != keep) {
-        let held = keymap.chords(other);
+        let held = keymap.bound_keys(other);
         let rest: Vec<_> = held
             .iter()
             .copied()
-            .filter(|chord| !chords.contains(chord))
+            .filter(|key| !chords.contains(&key.chord))
             .collect();
         if rest.len() != held.len() {
             write(saved, keymap, other, &rest);
@@ -38,25 +38,34 @@ fn take_from_others(saved: &mut Saved, keymap: &Keymap, keep: Shortcut, chords: 
     }
 }
 
-/// Give `shortcut` the key `chord`, in the place of its key number `index`
-/// or as one more. Whichever action had it loses it.
+/// Give `shortcut` the key `key`, in the place of its key number `index`
+/// or as one more. Whichever action had its chord loses it, as a global key
+/// or as the window's own: a chord is one action's.
 pub(in crate::app) fn assign(
     saved: &mut Saved,
     keymap: &Keymap,
     shortcut: Shortcut,
     index: Option<usize>,
-    chord: Chord,
+    key: BoundKey,
 ) {
-    let chord = chord.normalised(keymap.is_mac());
-    let mut own = keymap.chords(shortcut);
+    let key = BoundKey {
+        chord: key.chord.normalised(keymap.is_mac()),
+        ..key
+    };
+    let mut own = keymap.bound_keys(shortcut);
     // Already one of its keys: listing it twice would say nothing more.
-    if own.contains(&chord) {
+    // Asked for as the other kind, it is that kind now, where it is.
+    if let Some(same) = own.iter_mut().find(|own| own.chord == key.chord) {
+        if same.global != key.global {
+            same.global = key.global;
+            write(saved, keymap, shortcut, &own);
+        }
         return;
     }
-    take_from_others(saved, keymap, shortcut, &[chord]);
+    take_from_others(saved, keymap, shortcut, &[key.chord]);
     match index.and_then(|index| own.get_mut(index)) {
-        Some(slot) => *slot = chord,
-        None => own.push(chord),
+        Some(slot) => *slot = key,
+        None => own.push(key),
     }
     write(saved, keymap, shortcut, &own);
 }
@@ -64,7 +73,7 @@ pub(in crate::app) fn assign(
 /// Take key number `index` from `shortcut`; the last one leaves it without
 /// a key.
 pub(in crate::app) fn remove(saved: &mut Saved, keymap: &Keymap, shortcut: Shortcut, index: usize) {
-    let mut own = keymap.chords(shortcut);
+    let mut own = keymap.bound_keys(shortcut);
     if index < own.len() {
         own.remove(index);
         write(saved, keymap, shortcut, &own);
@@ -74,7 +83,12 @@ pub(in crate::app) fn remove(saved: &mut Saved, keymap: &Keymap, shortcut: Short
 /// Give `shortcut` its default keys back, from whichever actions were
 /// saved one of them since.
 pub(in crate::app) fn reset(saved: &mut Saved, keymap: &Keymap, shortcut: Shortcut) {
-    take_from_others(saved, keymap, shortcut, &keymap.default_chords(shortcut));
+    let defaults: Vec<_> = keymap
+        .default_keys(shortcut)
+        .iter()
+        .map(|k| k.chord)
+        .collect();
+    take_from_others(saved, keymap, shortcut, &defaults);
     saved.remove(shortcut.id());
 }
 
@@ -101,8 +115,15 @@ mod tests {
             .collect()
     }
 
-    fn bare(key: Key) -> Chord {
-        Chord::new(Modifiers::NONE, key)
+    fn bare(key: Key) -> BoundKey {
+        Chord::new(Modifiers::NONE, key).into()
+    }
+
+    fn global(key: Key) -> BoundKey {
+        BoundKey {
+            global: true,
+            ..bare(key)
+        }
     }
 
     /// One change on top of `before`, as the editor makes it.
@@ -134,6 +155,56 @@ mod tests {
             remove(map, keymap, Shortcut::AddMarker, 0);
         });
         assert_eq!(unbound, saved(&[("add_marker", &[])]));
+    }
+
+    /// A global key is saved as one, moves as any key does, and one asked
+    /// for as the other kind changes kind where it is.
+    #[test]
+    fn a_global_key_is_saved_with_its_kind() {
+        let added = after(&[], |map, keymap| {
+            assign(
+                map,
+                keymap,
+                Shortcut::ToggleRecording,
+                None,
+                global(Key::F13),
+            );
+        });
+        let both: &[(&str, &[&str])] = &[("toggle_recording", &["Ctrl+R", "Global+F13"])];
+        assert_eq!(added, saved(both));
+
+        // The window's own key of another action takes it, and the reverse.
+        let taken = after(both, |map, keymap| {
+            assign(map, keymap, Shortcut::AddMarker, None, bare(Key::F13));
+        });
+        assert_eq!(taken, saved(&[("add_marker", &["N", "F13"])]));
+        let taken = after(&[("add_marker", &["N", "F13"])], |map, keymap| {
+            assign(
+                map,
+                keymap,
+                Shortcut::ToggleRecording,
+                None,
+                global(Key::F13),
+            );
+        });
+        assert_eq!(taken, saved(both));
+
+        let other_kind = after(both, |map, keymap| {
+            assign(map, keymap, Shortcut::ToggleRecording, None, bare(Key::F13));
+        });
+        assert_eq!(
+            other_kind,
+            saved(&[("toggle_recording", &["Ctrl+R", "F13"])])
+        );
+        let removed = after(both, |map, keymap| {
+            remove(map, keymap, Shortcut::ToggleRecording, 1);
+        });
+        assert_eq!(removed, Saved::new());
+        // A default asked for as a global key is no default any more.
+        let default = after(&[], |map, keymap| {
+            assign(map, keymap, Shortcut::AddMarker, Some(0), global(Key::N));
+        });
+        assert_eq!(default, saved(&[("add_marker", &["Global+N"])]));
     }
 
     /// A list that is the defaults again leaves no entry behind.

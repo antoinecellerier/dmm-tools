@@ -28,7 +28,9 @@ shortcuts-customize = Customize…
 ## actions in groups (General, Graph, Meter buttons). Each row is an action's
 ## name, as the tables above call it, then one small button per key it has,
 ## a + button that adds a key, and a ↺ button that puts the default keys
-## back, shown only on a row that was changed. Under the list, a note and
+## back, shown only on a row that was changed. A key can be a "global key":
+## one the system sends to the app while the user is working in another
+## app's window; the others work only while this window has the focus. Under the list, a note and
 ## the Reset all button. $action is always the row's name, e.g. "Toggle
 ## recording", and $key a key as the tables write it, e.g. Ctrl+R or F13.
 
@@ -63,6 +65,17 @@ shortcuts-edit-remove =
 shortcuts-edit-add =
     .a11y = { $action }: add a key
     .hover = Add another key for this action
+# The menu the + button opens on a system that has global keys: its two
+# choices, with the hover of each. After either, the row waits for the key.
+shortcuts-edit-add-key = Add a key
+    .hover = A key that works while this window has the focus
+shortcuts-edit-add-global = Add a global key…
+    .hover = A key that works while another app has the focus
+# A key's button, as shortcuts-edit-key, for a global key, which shows a
+# small globe before $key.
+shortcuts-edit-global-key =
+    .a11y = { $action }: { $key }, works while another app has the focus. Press Enter to change, Delete or Backspace to remove
+    .hover = Works while another app has the focus. Click, then press the key to use instead. Delete or Backspace removes it.
 # The ↺ button at the end of a changed row.
 shortcuts-edit-reset =
     .a11y = { $action }: reset to the default keys
@@ -74,6 +87,8 @@ shortcuts-edit-press = Press a key…
 # Under the row while it waits. A mouse's side buttons are the two under
 # the thumb. Esc is a key name.
 shortcuts-edit-capture = Press the key or mouse side button to use. Esc cancels. If nothing happens, the system keeps that key for itself.
+# The same while the row waits for a global key.
+shortcuts-edit-capture-global = Press the key to use while another app has the focus. Esc cancels. If nothing happens, the system keeps that key for itself.
 # Under the row, when the key pressed can't be anyone's shortcut. $key is
 # the key pressed. Tab and Enter are key names.
 shortcuts-edit-refused-tab = { $key } moves between controls and can't be a shortcut.
@@ -84,6 +99,22 @@ shortcuts-edit-refused-zoom = { $key } is zoom and can't be reassigned.
 shortcuts-edit-refused-close = { $key } closes this dialog or the window and can't be reassigned.
 shortcuts-edit-refused-quit = { $key } quits the app and can't be reassigned.
 shortcuts-edit-refused-minimize = { $key } minimises the window and can't be reassigned.
+# A side button of the mouse pressed for a global key. $key is the button,
+# e.g. Mouse back.
+shortcuts-edit-refused-global = { $key } is a mouse button, and only a key can be a global key.
+# Notes in a frame under a row that has a global key, shown for as long as
+# they are true. $key is the global key. The first: the key works, and since
+# it is one that types (a letter, Space, an arrow) no other app gets it any
+# more. Ctrl and Alt are key names.
+shortcuts-edit-global-typing = While this app runs, no other app receives { $key }: it can't be typed anywhere else. A key pressed with Ctrl or Alt, or a function key, avoids that.
+# The second: another app has made the key its own global key first, so
+# pressing it does nothing in this app, focused or not.
+shortcuts-edit-global-taken = Another app already holds { $key } wherever the focus is, so this app does not receive it. Choose another key.
+# The others: the system does not send the key to the app from elsewhere,
+# and why. The key still works as an ordinary key of this window.
+shortcuts-edit-global-no-key = This keyboard has no { $key } key the system can hold, so it only works while this window has the focus.
+shortcuts-edit-global-failed = The system no longer holds { $key }, so it only works while this window has the focus.
+shortcuts-edit-global-unsupported = This system gives apps no global keys, so { $key } only works while this window has the focus.
 # Under the row, when the key pressed is another action's: $action is that
 # other action's name. A question in a frame, with two buttons under it:
 # first the one that changes nothing, then Replace; keep its name the same
@@ -293,6 +324,9 @@ shortcuts-key-mouse-forward = Mouse forward
 # Space, Escape, Up/Down, PgUp/PgDn and Home/End are key names: write them
 # the way the key names above do.
 shortcuts-note-focus = Graph and Space shortcuts are disabled while any widget has keyboard focus — press Escape to release it.
+# After it, while a table lists a global key: $mark is the small globe drawn
+# before such a key.
+shortcuts-note-global = { $mark } marks a key that works while another app has the focus.
 # Shown under the tables, and only while they are too tall for the
 # dialog and scroll.
 shortcuts-note-scroll = Up/Down, PgUp/PgDn and Home/End scroll this help.

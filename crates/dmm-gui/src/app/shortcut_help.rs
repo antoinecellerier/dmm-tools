@@ -8,6 +8,7 @@ use dmm_shared::tr;
 use eframe::egui::{self, Key, RichText};
 use std::borrow::Cow;
 
+use super::global_keys;
 use super::shortcut_editor::Editor;
 use super::shortcut_editor::Target;
 use super::shortcuts;
@@ -372,7 +373,7 @@ fn graph_keys(ui: &mut egui::Ui, keymap: &shortcuts::Keymap, l10n: &Localizer) {
 }
 
 /// The mouse table and the closing note, which stays last in every layout.
-fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer) {
+fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer, global_keys: bool) {
     // Each gesture travels with what it does, as one message. The modifiers
     // are the ones the graph reads: egui zooms on the command modifier, which
     // is Cmd on a Mac.
@@ -453,6 +454,14 @@ fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer) {
             .small()
             .color(ui.visuals().weak_text_color()),
     );
+    // What the mark before a key says, while a table has one.
+    if global_keys {
+        ui.label(
+            RichText::new(tr!(l10n, "shortcuts-note-global", mark = global_keys::MARK))
+                .small()
+                .color(ui.visuals().weak_text_color()),
+        );
+    }
 }
 
 /// Whether the help offers the editor. Not on Android: a key can only be
@@ -671,6 +680,7 @@ impl App {
         // reads as it always has.
         let meter_rows = self.meter_help_rows(ctx);
         let meter_heading = self.meter_heading();
+        let any_global = keymap.global_keys().next().is_some();
         let mut measured = None;
         // egui::Modal (vs. egui::Window) calls `set_modal_layer`, which makes
         // Tab navigation skip widgets in the layers below — i.e. it actually
@@ -771,7 +781,7 @@ impl App {
                                         .filter(|(_, rows)| !rows.is_empty()),
                                 ),
                                 1 => graph_keys(ui, keymap, l10n),
-                                _ => graph_mouse(ui, l10n),
+                                _ => graph_mouse(ui, l10n, any_global),
                             })
                             .response
                             .rect
