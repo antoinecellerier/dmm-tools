@@ -18,6 +18,122 @@ shortcuts-title = Shortcuts & gestures
 shortcuts-close =
     .a11y = Close keyboard shortcuts
 
+# The button left of the ×, which swaps the tables for the editor below,
+# where the keys are changed. Not shown on a phone.
+shortcuts-customize = Customize…
+    .hover = Change which key does what
+
+## The editor, in the same dialog once Customize… is clicked (no screenshot
+## in the docs): a title row, one line of instruction, then a list of the
+## actions in groups (General, Graph, Meter buttons). Each row is an action's
+## name, as the tables above call it, then one small button per key it has,
+## a + button that adds a key, and a ↺ button that puts the default keys
+## back, shown only on a row that was changed. Under the list, a note and
+## the Reset all button. $action is always the row's name, e.g. "Toggle
+## recording", and $key a key as the tables write it, e.g. Ctrl+R or F13.
+
+# The dialog's title while the editor shows.
+shortcuts-edit-title = Customize shortcuts
+# The button that returns to the tables.
+shortcuts-edit-done = Done
+    .hover = Back to the list of shortcuts
+# Under the title: what the pointer does. × and + are the small buttons
+# beside each key and after an action's keys; write them as they are.
+shortcuts-edit-intro = Click a key to change it, × to remove it, + to add one.
+# The second group's heading: the keys that act on the graph.
+shortcuts-edit-graph = Graph
+# Rows the tables above fold into one ("Shorter / longer time window",
+# "Scroll view") or leave out (the key that opens this dialog).
+shortcuts-edit-help = Open shortcuts & gestures
+shortcuts-edit-graph-shorter = Shorter time window
+shortcuts-edit-graph-longer = Longer time window
+shortcuts-edit-graph-back = Scroll view back
+shortcuts-edit-graph-forward = Scroll view forward
+# One of an action's keys, a small button showing $key: what a screen
+# reader says for it. Enter, Delete and Backspace are key names.
+shortcuts-edit-key =
+    .a11y = { $action }: { $key }. Press Enter to change, Delete or Backspace to remove
+    .hover = Click, then press the key to use instead. Delete or Backspace removes it.
+# The × joined to the right of each key's button: a click takes that key
+# from the action.
+shortcuts-edit-remove =
+    .a11y = { $action }: remove { $key }
+    .hover = Remove this key
+# The + button at the end of an action's keys.
+shortcuts-edit-add =
+    .a11y = { $action }: add a key
+    .hover = Add another key for this action
+# The ↺ button at the end of a changed row.
+shortcuts-edit-reset =
+    .a11y = { $action }: reset to the default keys
+    .hover = Put this action's default keys back
+# What a key's button, or the +, reads while the editor waits for the key
+# to use. Keep it short: it is a button's caption.
+shortcuts-edit-press = Press a key…
+    .a11y = { $action }: press the key to use, Esc cancels
+# Under the row while it waits. Esc is a key name.
+shortcuts-edit-capture = Press the key to use. Esc cancels. If nothing happens, the system keeps that key for itself.
+# Under the row, when the key pressed can't be anyone's shortcut. $key is
+# the key pressed. Tab and Enter are key names.
+shortcuts-edit-refused-tab = { $key } moves between controls and can't be a shortcut.
+shortcuts-edit-refused-enter = { $key } presses the control that has the focus and can't be a shortcut.
+# Copy, paste, undo and the like.
+shortcuts-edit-refused-text = { $key } edits text in a field and can't be a shortcut.
+shortcuts-edit-refused-zoom = { $key } is zoom and can't be reassigned.
+shortcuts-edit-refused-close = { $key } closes this dialog or the window and can't be reassigned.
+shortcuts-edit-refused-quit = { $key } quits the app and can't be reassigned.
+shortcuts-edit-refused-minimize = { $key } minimises the window and can't be reassigned.
+# Under the row, when the key pressed is another action's: $action is that
+# other action's name. A question in a frame, with two buttons under it:
+# first the one that changes nothing, then Replace; keep its name the same
+# as shortcuts-edit-replace.
+shortcuts-edit-conflict = { $key } is the key for “{ $action }”. Replace takes it from there.
+shortcuts-edit-replace = Replace
+shortcuts-edit-cancel = Cancel
+# The third group's heading, for the buttons on the meter itself. $model is
+# the meter's name, e.g. UNI-T UT61E+.
+shortcuts-edit-meter = Meter buttons — { $model }
+# The same heading while no meter is connected or picked.
+shortcuts-edit-meter-any = Meter buttons
+# Small grey text under that heading. Device is the setting where the
+# meter's model is picked: write it as settings-device does.
+shortcuts-edit-meter-caption = The buttons of this meter. Keys set for other models are kept.
+shortcuts-edit-meter-any-caption = Connect a meter, or pick one in Device, to list the keys of that model too.
+# A list under the groups that opens when clicked: keys saved for buttons
+# the meter above does not have.
+shortcuts-edit-others = Keys saved for other meters
+# The button on each of its rows. $button is the button's name in the
+# settings file, a lower-case word such as hold or select2.
+shortcuts-edit-others-remove = Remove
+    .a11y = Remove the keys saved for { $button }
+# Small grey text under the list. Ctrl is a key name.
+shortcuts-edit-note = A key without Ctrl types into a note field instead while you are writing one.
+# A button in the title row of this dialog, on the tables and on the
+# editor, shown while any action's keys are not the defaults. The … says
+# that a question follows. .short is the caption where the row has no room
+# for the whole one.
+shortcuts-reset = Reset shortcuts…
+    .short = Reset…
+    .hover = Put every action's default keys back. Asks first.
+# The prompt that button opens before anything changes: its title, its
+# text, and its two buttons, first the one that changes nothing, which has
+# the focus, then the one that goes ahead. Name the two differently from the
+# button above and from each other.
+shortcuts-reset-heading = Put every shortcut back to its default?
+shortcuts-reset-text = The keys you set are lost.
+shortcuts-reset-keep = Keep my keys
+shortcuts-reset-confirm = Reset every shortcut
+# The message that confirms it was done.
+shortcuts-reset-done = Shortcuts are back to their defaults
+
+# In a table's key column, for an action the user left without a key. Words,
+# and in brackets: a dash or any other sign there reads as the name of a key.
+shortcuts-no-key = (no key)
+# A button's hover with the keys that do the same: $text is the hover's
+# sentence, e.g. Start recording, and $keys the keys as this computer writes
+# them, e.g. Ctrl+R or ⌘R, or two as [ / ].
+shortcuts-key-hint = { $text } ({ $keys })
+
 ## The General table: the app's own shortcuts, shown in the left column of
 ## the dialog when it is wide.
 
@@ -63,7 +179,7 @@ shortcuts-close-help = Close this help
 # Ctrl+Q or Ctrl+W: closes the app.
 shortcuts-quit = Quit
 # After the app's own rows, one for each button of the meter the user gave
-# a key to, in settings.json: the key presses that button, as a click on it
+# a key to, in the editor below: the key presses that button, as a click on it
 # under the reading does. $button is the button's name as the meter prints
 # it (HOLD, MAX/MIN, Hz/%), never translated; the × that leaves a mode is
 # named after its button, e.g. REL ×.
@@ -181,11 +297,6 @@ shortcuts-note-scroll = Up/Down, PgUp/PgDn and Home/End scroll this help.
 # A message that pops up briefly over the window. Keep it the same as
 # settings-always-on-top.wayland.
 shortcuts-always-on-top-toast = Not available on Wayland — right-click the title bar to keep the window above others
-
-# A button's hover with the keys that do the same: $text is the hover's
-# sentence, e.g. Start recording, and $keys the keys as this computer writes
-# them, e.g. Ctrl+R or ⌘R, or two as [ / ].
-shortcuts-key-hint = { $text } ({ $keys })
 
 ## A key the user gave to one of the meter's buttons, pressed while there
 ## is no such button to press: messages that pop up briefly over the window.

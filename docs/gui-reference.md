@@ -169,8 +169,9 @@ measurement. LIGHT and the buttons below it in this table do not highlight. On t
 mock, the flag buttons act where a UT61E+'s would, and SELECT or Hz/%, or a pick
 in the mode dropdown, moves to the next scenario.
 
-A button can be given a key in `settings.json`, by its **Name** — see
-[Shortcut fields](#shortcut-fields).
+A button can be given a key — see [Changing
+shortcuts](#changing-shortcuts). Its **Name** is what `settings.json` calls
+it ([Shortcut fields](#shortcut-fields)).
 
 ## Graph
 
@@ -671,9 +672,9 @@ examples.
 
 Press `?` or `F1`, or click the `?` button in the top bar, to open an in-app reference of keyboard shortcuts and graph gestures.
 
-The keys below are the defaults. Those with a **Name** can be changed in
-`settings.json` — see [Shortcut fields](#shortcut-fields) — and the in-app
-help and the hovers show the keys in force.
+The keys below are the defaults. Those with a **Name** can be changed —
+see [Changing shortcuts](#changing-shortcuts) — and the in-app help and the
+hovers show the keys in force.
 
 ### General
 
@@ -720,6 +721,29 @@ shows the macOS spelling.
 Graph and `Space` shortcuts are disabled while any widget holds keyboard
 focus, a button reached with `Tab` included. Press `Escape` to release it.
 `N` waits only for a text field, where it types the letter.
+
+### Changing shortcuts
+
+**Customize…** in the help's title row lists each action with its keys; a
+change applies at once and is saved with the settings. It is not offered on
+Android.
+
+| Control | What it does |
+|---|---|
+| A key | Click it, or press `Enter` on it, then press the key to use instead, with any of `Ctrl`, `Shift` and `Alt` held; `Esc` cancels. `Delete` or `Backspace` removes it while it has the keyboard focus, reached with `Tab` |
+| **×** | Removes the key it is joined to |
+| **+** | Adds a key the same way; an action can have several, or none |
+| **↺** | Puts the action's default keys back; shown on a changed action |
+| **Replace** / **Cancel** | Shown when the key pressed is another action's: **Replace** takes it from that action |
+| **Keys saved for other meters** | The keys of buttons the current meter does not have, each with **Remove** |
+| **Reset shortcuts…** | Puts every action's default keys back, after a confirmation; in the title row here and in the help, while any key is changed |
+| **Done** | Returns to the help |
+
+**Meter buttons** lists the buttons of the connected meter, or of the model
+picked in **Device**; those given a key are listed in the help too, under
+the same heading. The keys marked fixed are not listed and can't be given
+to another action, nor can `Tab`, `Enter` or the text-editing keys
+([Shortcut fields](#shortcut-fields)).
 
 ## Command-Line Options
 
@@ -818,8 +842,9 @@ Derived colors auto-track their base: cursor dim/delta from `graph_cursor`, mini
 
 ### Shortcut fields
 
-`keybindings` in `settings.json` gives an action the keys listed for it, in
-place of its default keys:
+`keybindings` in `settings.json` is where the editor under [Changing
+shortcuts](#changing-shortcuts) saves, and can be written by hand. It gives
+an action the keys listed for it, in place of its default keys:
 
 ```json
 {

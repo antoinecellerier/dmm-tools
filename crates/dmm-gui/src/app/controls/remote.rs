@@ -176,7 +176,10 @@ fn glyph_width(ui: &Ui, text: RichText) -> f32 {
 
 /// The corners of a button and of the one `joined` to it, drawn as one shape:
 /// square where they meet across [`SPLIT_GAP`].
-fn split_corners(ui: &Ui, joined: bool) -> (egui::CornerRadius, egui::CornerRadius) {
+pub(in crate::app) fn split_corners(
+    ui: &Ui,
+    joined: bool,
+) -> (egui::CornerRadius, egui::CornerRadius) {
     let r = ui.visuals().widgets.inactive.corner_radius;
     if joined {
         (
@@ -297,7 +300,7 @@ impl SplitChip<'_> {
 const SPLIT_GAP: f32 = 1.0;
 /// The gap between a split chip's halves at the density in force: under
 /// Touch wide enough that the two read as two targets for a finger.
-fn split_gap(ui: &Ui) -> f32 {
+pub(in crate::app) fn split_gap(ui: &Ui) -> f32 {
     Sizing::of(ui.ctx()).split(SPLIT_GAP)
 }
 

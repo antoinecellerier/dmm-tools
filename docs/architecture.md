@@ -465,6 +465,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/alarm.rs` | The **Alarm** chip and row, the alarm behind them and the markers it places |
 | `app/shortcuts.rs` | The default key bindings, the keymap built from them and the saved keys, and the handler that walks it |
 | `app/shortcut_help.rs` | The keyboard and mouse help modal |
+| `app/shortcut_editor.rs` | The editor the help modal swaps to: the keys as chips, and the press that sets one |
 | `app/whats_new.rs` | The release-notes viewport |
 | `app/update_check.rs` | The daily update check |
 | `app/appearance.rs` | Fonts, theme, zoom, window commands; reading the themes folder |

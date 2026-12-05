@@ -12,7 +12,7 @@
 
 - **A Bluetooth device setting picks the adapter or meter to open from a scan** — for a meter under an unexpected name, or one adapter among several; a Connect that finds no meter offers the devices it heard.
 - **A Density setting gives buttons finger-sized targets** — Touch, the default on Android; Compact keeps the desktop's sizes.
-- **Keyboard shortcuts can be changed in `settings.json`** — a `keybindings` entry sets an action's keys, several or none, and gives the meter's buttons keys; zoom, close and quit keep theirs.
+- **The shortcut help has an editor for the keys** — an action takes several keys or none, and the meter's buttons take keys too; zoom, close and quit keep theirs.
 - **A finger can mark a row of the recording log** — tap it twice, or long-press it for **Mark**; a right-click opens the same menu.
 - **A narrow graph puts its time windows in a list** — their chips wrapped the toolbar onto another row.
 - **The graph's Plot: and Show: chips carry a sample of each line** — they replace the key over the plot, which covered the traces and lost entries in a short plot.
