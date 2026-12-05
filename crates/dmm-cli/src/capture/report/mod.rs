@@ -547,6 +547,41 @@ pub(super) fn already_captured(report: &CaptureReport, id: &str) -> bool {
         .any(|s| s.id == id && s.status == StepStatus::Captured)
 }
 
+/// What follows a step's id in the id of a take a retake replaced:
+/// `continuity~take1`, and `continuity~take1/hold:on` for its sweep.
+const EARLIER_TAKE: &str = "~take";
+
+/// The id the step's current result is kept under once a retake replaces
+/// it, numbered after the takes the report already keeps.
+pub(super) fn earlier_take_id(report: &CaptureReport, id: &str) -> String {
+    format!("{id}{EARLIER_TAKE}{}", takes_kept(report, id) + 1)
+}
+
+/// Whether the id is a take a retake replaced, or one of its sub-steps:
+/// kept as evidence of what the operator saw fit to redo, and no step of
+/// the run's list.
+pub(crate) fn is_earlier_take(id: &str) -> bool {
+    id.split('/')
+        .next()
+        .is_some_and(|step| step.contains(EARLIER_TAKE))
+}
+
+/// Whether `id` is a take kept of the step `step_id` itself, and of no step
+/// whose id merely starts the same (`ohm_short~take1` is not `ohm`'s).
+pub(crate) fn is_take_of(id: &str, step_id: &str) -> bool {
+    id.strip_prefix(step_id)
+        .is_some_and(|rest| rest.starts_with(EARLIER_TAKE) && !rest.contains('/'))
+}
+
+/// How many takes of the step the report keeps.
+pub(super) fn takes_kept(report: &CaptureReport, step_id: &str) -> usize {
+    report
+        .steps
+        .iter()
+        .filter(|s| is_take_of(&s.id, step_id))
+        .count()
+}
+
 /// The baseline a captured step's samples describe.
 pub(super) fn baseline_from_report(report: &CaptureReport, step_id: &str) -> Option<Baseline> {
     let step = report.steps.iter().find(|s| s.id == step_id)?;

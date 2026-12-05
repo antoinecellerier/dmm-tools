@@ -302,6 +302,18 @@ impl<'a> Triage<'a> {
             count(StepStatus::Timeout),
             count(StepStatus::Skipped),
         ));
+        let retaken: Vec<&str> = r
+            .steps
+            .iter()
+            .map(|s| s.id.as_str())
+            .filter(|id| !id.contains('/') && crate::capture::report::is_earlier_take(id))
+            .collect();
+        if !retaken.is_empty() {
+            out.push_str(&format!(
+                "Retaken: {} (earlier takes kept, with their sub-steps)\n",
+                retaken.join(", ")
+            ));
+        }
         if let Some(d) = &r.detection {
             out.push_str(&format!("Detection: {}\n", detection_line(d)));
         }
@@ -605,6 +617,58 @@ pub(super) mod tests {
             ],
             "{text}"
         );
+    }
+
+    /// A take a retake dropped is named in the header and left out of the
+    /// findings: it is no step of this build's list, its sub-steps are held
+    /// to no setting, and the retake that follows it did not go stale on it.
+    /// The step after it is still measured against what it left.
+    #[test]
+    fn an_earlier_take_is_named_and_not_judged() {
+        let report = ut61eplus_report(vec![
+            step("acv~take1", vec![dcv(b" 0.0002")]),
+            step("acv~take1/range:2.2V", vec![dcv(b" 0.0002")]),
+            step("acv", vec![acv(b" 0.0003")]),
+            step("acv~take2", vec![acv(b" 0.0004")]),
+        ]);
+        let text = triage(&report);
+        assert!(
+            text.contains(
+                "Retaken: acv~take1, acv~take2 (earlier takes kept, with their sub-steps)"
+            ),
+            "{text}"
+        );
+        assert_eq!(findings(&text), ["none"], "{text}");
+
+        // A retake is measured against the step before its dropped takes,
+        // not against them; another step's take is a step before like any.
+        let report = ut61eplus_report(vec![
+            step("dcv", vec![dcv(b" 0.0002")]),
+            step("acv~take1", vec![acv(b" 0.0002")]),
+            step("acv", vec![dcv(b" 0.0002")]),
+            step("dcmv~take1", vec![dcv(b" 0.0002")]),
+            step("ohm", vec![dcv(b" 0.0002")]),
+        ]);
+        let text = triage(&report);
+        let stale: Vec<&str> = findings(&text)
+            .into_iter()
+            .filter(|f| f.starts_with("[stale]"))
+            .map(|f| f.split(": DC V").next().unwrap())
+            .collect();
+        assert_eq!(
+            stale,
+            [
+                "[stale] acv: starts in the state dcv ended in, digits too",
+                "[stale] ohm: starts in the state dcmv~take1 ended in, digits too",
+            ],
+            "{text}"
+        );
+        // An answer of "did not match" on a take that was then retaken is
+        // not a finding: the retake is the answer.
+        let mut mismatched = step("dcv~take1", vec![dcv(b" 0.0002")]);
+        mismatched.confirmed = Some(false);
+        let text = triage(&ut61eplus_report(vec![mismatched]));
+        assert_eq!(findings(&text), ["none"], "{text}");
     }
 
     /// The reading this build makes of a sample is set beside what the

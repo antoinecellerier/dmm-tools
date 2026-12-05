@@ -33,8 +33,11 @@ impl Triage<'_> {
                 _ => {}
             }
         }
+        // Not for a take the operator retook: redoing it was their answer.
         for step in &self.steps {
-            if step.result.confirmed == Some(false) {
+            if step.result.confirmed == Some(false)
+                && !crate::capture::report::is_earlier_take(step.id())
+            {
                 out.push(lcd_finding(step));
             }
         }
@@ -202,7 +205,10 @@ impl Triage<'_> {
         let mut out = Vec::new();
         for step in self.steps.iter().filter(|s| s.captured()) {
             let id = step.id();
-            if id.starts_with(crate::capture::FREEFORM_STEP_ID) {
+            // A take the operator retook is not what the step is judged on.
+            if id.starts_with(crate::capture::FREEFORM_STEP_ID)
+                || crate::capture::report::is_earlier_take(id)
+            {
                 continue;
             }
             let Some(definition) = self.definition(id) else {
@@ -251,9 +257,15 @@ impl Triage<'_> {
     /// whatever was done ([`enter_only`]).
     fn stale_starts(&self) -> Vec<String> {
         let mut out = Vec::new();
-        let mut previous: Option<&StepView> = None;
-        for step in self.steps.iter().filter(|s| !s.is_sub_step()) {
-            let prev = previous.replace(step);
+        let own: Vec<&StepView> = self.steps.iter().filter(|s| !s.is_sub_step()).collect();
+        for (i, step) in own.iter().enumerate() {
+            // Past the takes the step's own retakes dropped, which sit just
+            // before it: the operator redid the step where the meter stood,
+            // and what must show arriving is the change from the step before.
+            let prev = own[..i]
+                .iter()
+                .rev()
+                .find(|p| !crate::capture::report::is_take_of(p.id(), step.id()));
             let Some(prev) = prev.filter(|p| p.captured()) else {
                 continue;
             };

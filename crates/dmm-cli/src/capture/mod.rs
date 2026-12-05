@@ -185,9 +185,11 @@ pub(crate) fn cmd_capture(
         let pass = run.protocol_pass(&cli_steps, &step_filter, unverified_only)?;
         run.report.drive = Some(drive::Drive::merged(run.report.drive, run.driver.state()));
 
-        run.batch_review(&pass.to_review)?;
+        let reviewed = run.batch_review(&pass.to_review, &cli_steps)?;
+        // A retake sweeps too, and may be where the driver gave up.
+        run.report.drive = Some(drive::Drive::merged(run.report.drive, run.driver.state()));
 
-        if !pass.quit {
+        if !pass.quit && reviewed != session::Reviewed::Quit {
             run.freeform_pass(&step_filter)?;
         }
         Ok::<_, crate::l10n::Failure>(())

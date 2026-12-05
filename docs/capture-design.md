@@ -150,7 +150,7 @@ the operator said what the screen held.
 
 `r` at the inline prompt retakes the step: its samples are dropped and the same wait runs
 again, so a step captured before the leads were in place is redone rather than corrected. The
-deferred review (F) has no retake, because by then the dial has moved on.
+deferred review (F) retakes by number instead, because by then the dial has moved on.
 
 Once every gate step has a result, `Trust::update` in `report/trust.rs` rules on it once and says so.
 All confirmed: the report records `core_semantics: confirmed` and the run moves to tier 2.
@@ -240,6 +240,13 @@ prompt (C) and the freeform pass ask the same way, a closed question first and t
 after it, so no answer to one is a valid answer to the other. A run with nobody to ask —
 stderr is not a terminal — skips the review and leaves those steps unconfirmed rather than
 recording agreement nobody gave.
+
+A second question takes the indices of the steps to run again, mismatched or not, for a
+reading taken before the meter was set up (issue #7). Each runs as a step of its own
+(`retake_step` in `step.rs`) and, once it has captured, is filed after the rest with its
+sweep run again. The earlier take and its sweep stay in the report as `<step>~take1`, since
+what the operator saw fit to redo may be the meter's doing; triage names them and holds
+only the retake to the step's expectation. A step that sends a key is refused: a second press would undo the first.
 
 The answers are structured fields on `StepResult` in `report/mod.rs`, which replaced a free-text
 `screen` string. Reports carrying that string still load, so a resume across versions works.

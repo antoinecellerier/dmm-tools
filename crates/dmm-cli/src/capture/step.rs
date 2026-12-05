@@ -6,7 +6,7 @@ use super::progress::Progress;
 use super::recording::{self, SharedRecorder, WireEvent};
 use super::report::{
     CaptureReport, FrameRecord, SampleData, StepResult, StepStatus, already_captured,
-    needs_attention, upsert_step,
+    earlier_take_id, needs_attention, upsert_step,
 };
 use super::session::CaptureRun;
 use super::watch::{Baseline, STABLE_FRAMES, State, StateWatcher, Verdict, enter_only};
@@ -273,6 +273,24 @@ pub(crate) struct PrevState {
     /// Its last reading. In-memory only: `None` after a resume, and after a
     /// step the operator skipped, where the meter's state is anyone's guess.
     pub last: Option<Measurement>,
+}
+
+/// Whether a step is taken for the first time or over again from the review.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Take {
+    First,
+    Again,
+}
+
+/// How a retake from the review ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Retaken {
+    /// The step holds the new samples and the operator's answer about them.
+    Captured,
+    /// Skipped, or nothing came back: the earlier result stands.
+    Kept,
+    /// The operator asked to finish; the earlier result stands.
+    Quit,
 }
 
 /// What a step left behind: whether the operator asked to finish, and the
@@ -715,7 +733,76 @@ impl CaptureRun {
             );
             return Ok(StepOutcome::nothing());
         }
+        self.take_step(step, interactive, prev, Take::First)
+    }
 
+    /// Take over a step the end-of-run review listed, at the operator's word
+    /// that its reading was not the one the step asks for: the probes were
+    /// still moving when the run captured it without stopping.
+    ///
+    /// It waits for Enter, since the meter settling is what went wrong the
+    /// first time, and asks about the reading at the step. The earlier result
+    /// stays in the report unless this one captures: a skip or `q` here must
+    /// not cost the samples the run already has. Once it captures, the earlier
+    /// take and its sweep are kept under a take's id — what the operator saw
+    /// fit to redo may be the meter's doing, not theirs — and the sweep is
+    /// run again.
+    pub(super) fn retake_step(
+        &mut self,
+        step: &CaptureStep,
+    ) -> Result<Retaken, crate::l10n::Failure> {
+        let Some(at) = self.report.steps.iter().position(|s| s.id == step.id) else {
+            return Ok(Retaken::Kept);
+        };
+        // The earlier take stays where it was, under a take's id, and the
+        // retake is filed after everything the run has: the report reads in
+        // the order things happened. Renamed first, so a take dropped during
+        // the retake is numbered after it.
+        let kept_as = earlier_take_id(&self.report, step.id);
+        self.report.steps[at].id = kept_as.clone();
+        let taken = self.take_step(step, true, &PrevState::default(), Take::Again);
+        let captured = already_captured(&self.report, step.id);
+        if !captured {
+            // Skipped, or the link went: the earlier take is the step again.
+            // A retake that failed — no reading came back — stays in the
+            // report as a take: the meter going silent is worth its frames.
+            self.report.steps[at].id = step.id.to_string();
+            let failed_as = earlier_take_id(&self.report, step.id);
+            let mut i = 0;
+            self.report.steps.retain_mut(|s| {
+                i += 1;
+                if i - 1 == at || s.id != step.id {
+                    return true;
+                }
+                s.id = failed_as.clone();
+                s.status != StepStatus::Skipped
+            });
+        }
+        let outcome = taken?;
+        if captured {
+            // The sweep saw the setup the retake corrects, and is run again.
+            self.keep_sweep_as(step, &kept_as);
+            if self.trust.drives()
+                && let Some(last) = &outcome.last
+            {
+                self.sweep_step(step, last)?;
+            }
+        }
+        Ok(match (outcome.quit, captured) {
+            (true, _) => Retaken::Quit,
+            (false, true) => Retaken::Captured,
+            (false, false) => Retaken::Kept,
+        })
+    }
+
+    fn take_step(
+        &mut self,
+        step: &CaptureStep,
+        interactive: bool,
+        prev: &PrevState,
+        take: Take,
+    ) -> Result<StepOutcome, crate::l10n::Failure> {
+        let l = crate::l10n::get();
         if interactive {
             eprintln!();
         }
@@ -727,7 +814,10 @@ impl CaptureRun {
 
         // A mode a button on the meter reaches — continuity from Ω, duty
         // from Hz — is the tool's to switch to; only the dial is the operator's.
-        if interactive && self.trust.drives() {
+        // Not on a retake from the review: the dial is rarely where the step
+        // needs it yet, and a switch pressed here would replace the sub-step
+        // the first take filed even if the retake is then skipped.
+        if interactive && self.trust.drives() && take == Take::First {
             self.switch_mode_from(step, prev.last.as_ref())?;
         }
 
@@ -842,7 +932,9 @@ impl CaptureRun {
                 // offered at once. A mode the tool just switched to is a change, so
                 // this is false there. A step that declares it waits for Enter is
                 // Enter-only wherever it runs.
-                let ask = step.wait_for_enter || enter_only(expect, prev.last.as_ref());
+                let ask = take == Take::Again
+                    || step.wait_for_enter
+                    || enter_only(expect, prev.last.as_ref());
                 // Something has to go on the probes, and the dial is usually
                 // turned first: Enter is offered at once, and the watcher only
                 // captures on its own once it has seen the reading fail first.
@@ -964,7 +1056,10 @@ impl CaptureRun {
                 // as "yes, that is what the meter showed" — and a gate confirmed
                 // that way promotes the run and writes `core_semantics: confirmed`
                 // into the report without anyone having looked at the meter.
-                if interactive && self.input.is_tty() && self.trust.confirm_inline(step) {
+                if interactive
+                    && self.input.is_tty()
+                    && (take == Take::Again || self.trust.confirm_inline(step))
+                {
                     match ask_confirmation(&self.input, Retake::Offered)? {
                         Confirmed::Retake => {
                             eprintln!("  {}", style(tr!(l, "capture-retaking")).dim());
@@ -1954,6 +2049,8 @@ mod tests {
         run: CaptureRun,
         frames: Arc<Mutex<usize>>,
         commands: Arc<Mutex<Vec<usize>>>,
+        /// The keyboard, for what is typed before the meter is read.
+        typed: std::sync::mpsc::Sender<Key>,
     }
 
     impl BenchRun {
@@ -1968,7 +2065,7 @@ mod tests {
                 frames: Arc::clone(&frames),
                 commands: Arc::clone(&commands),
                 keys,
-                typed: Mutex::new(typed),
+                typed: Mutex::new(typed.clone()),
             };
             let (recording, recorder) =
                 crate::capture::recording::RecordingTransport::new(Box::new(bench));
@@ -1986,6 +2083,7 @@ mod tests {
                 run,
                 frames,
                 commands,
+                typed,
             }
         }
 
@@ -2162,5 +2260,127 @@ mod tests {
             None
         );
         assert_eq!(left_mode(None, &left), None);
+    }
+
+    /// A run whose report holds `ohm` captured unasked at OL, with the
+    /// review's two questions answered by `mismatched` and `retake`. The
+    /// directory holds the report for as long as the test keeps it.
+    fn review_of_ohm(
+        mismatched: &str,
+        retake: &str,
+        keys: Vec<(usize, Key)>,
+    ) -> (BenchRun, tempfile::TempDir) {
+        let mut bench = BenchRun::new(ohms(20), Vec::new(), keys);
+        let dir = tempfile::tempdir().unwrap();
+        bench.run.output_path = dir.path().join("r.yaml").to_string_lossy().into_owned();
+        let open = make_test_measurement(0x06, 0x06, b"  OL.  ", (0x00, 0x00), (0x00, 0x00, 0x00));
+        let mut earlier = StepResult::new("ohm", "do the thing", StepStatus::Captured);
+        earlier.samples = SampleData::from_all(&[open]);
+        upsert_step(&mut bench.run.report, earlier);
+        for answer in [mismatched, retake] {
+            for c in answer.chars() {
+                bench.typed.send(Key::Char(c)).unwrap();
+            }
+            bench.typed.send(Key::Enter).unwrap();
+        }
+        (bench, dir)
+    }
+
+    fn values(step: &StepResult) -> Vec<&str> {
+        step.samples.iter().map(|s| s.value.as_str()).collect()
+    }
+
+    /// A step named at the review's retake question runs again: it waits for
+    /// Enter, asks about the reading there, and is filed after the earlier
+    /// take, which stays under a take's id. It need not have been called a
+    /// mismatch first.
+    #[test]
+    fn the_review_retakes_a_step_on_request() {
+        // Three readings watched, then Enter captures; the Enter typed while
+        // sampling answers the confirmation.
+        let keys = vec![(3, Key::Enter), (6, Key::Enter)];
+        let (mut bench, _dir) = review_of_ohm("", "1", keys);
+        let steps = [cli_step("ohm", false, false)];
+        bench
+            .run
+            .batch_review(&["ohm".to_string()], &steps)
+            .unwrap();
+
+        let ids: Vec<&str> = bench
+            .run
+            .report
+            .steps
+            .iter()
+            .map(|s| s.id.as_str())
+            .collect();
+        assert_eq!(ids, ["ohm~take1", "ohm"]);
+        let [earlier, step] = &bench.run.report.steps[..] else {
+            unreachable!()
+        };
+        assert_eq!(values(earlier), ["OL"]);
+        assert_eq!(values(step), ["5.678"; 5]);
+        assert_eq!(step.confirmed, Some(true));
+        assert!(crate::capture::report::is_earlier_take("ohm~take1/hold:on"));
+        assert!(!crate::capture::report::is_earlier_take(
+            "ohm/range~restore"
+        ));
+    }
+
+    /// A retake the operator skips costs nothing: the earlier samples stay,
+    /// under the answer the first question got.
+    #[test]
+    fn a_skipped_retake_keeps_the_earlier_samples() {
+        for (mismatched, confirmed) in [("1", false), ("", true)] {
+            let (mut bench, _dir) = review_of_ohm(mismatched, "1", vec![(3, Key::Char('s'))]);
+            let steps = [cli_step("ohm", false, false)];
+            bench
+                .run
+                .batch_review(&["ohm".to_string()], &steps)
+                .unwrap();
+
+            let step = &bench.run.report.steps[0];
+            assert_eq!(step.status, StepStatus::Captured);
+            assert_eq!(values(step), ["OL"]);
+            assert_eq!(step.confirmed, Some(confirmed));
+        }
+    }
+
+    /// `q` at a retake ends the review as it ends a step: the earlier samples
+    /// stay and the caller is told to finish.
+    #[test]
+    fn q_at_a_retake_finishes_the_review() {
+        let (mut bench, _dir) = review_of_ohm("", "1", vec![(3, Key::Char('q'))]);
+        let steps = [cli_step("ohm", false, false)];
+        let reviewed = bench
+            .run
+            .batch_review(&["ohm".to_string()], &steps)
+            .unwrap();
+
+        assert_eq!(reviewed, crate::capture::session::Reviewed::Quit);
+        assert_eq!(values(&bench.run.report.steps[0]), ["OL"]);
+    }
+
+    /// A key step is refused at the retake question, which is asked again:
+    /// pressing its key a second time would undo the first.
+    #[test]
+    fn a_command_step_is_not_retaken_from_the_review() {
+        let (mut bench, _dir) = review_of_ohm("", "1", Vec::new());
+        // The question again, answered with Enter.
+        bench.typed.send(Key::Enter).unwrap();
+        let steps = [CaptureStep::with_command(
+            "ohm",
+            "we will send REL",
+            "rel",
+            3,
+        )];
+        bench
+            .run
+            .batch_review(&["ohm".to_string()], &steps)
+            .unwrap();
+
+        let step = &bench.run.report.steps[0];
+        assert_eq!(values(step), ["OL"]);
+        assert_eq!(step.confirmed, Some(true));
+        assert_eq!(*bench.frames.lock().unwrap(), 0);
     }
 }

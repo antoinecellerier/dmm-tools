@@ -39,7 +39,9 @@ pub(super) fn render(triage: &Triage) -> String {
         .iter()
         .flat_map(|s| &s.parsed)
         .any(|p| p.as_ref().is_ok_and(|m| !m.aux_values.is_empty()));
-    for step in &triage.steps {
+    // Not from a take the operator retook: its setup was not the step's.
+    let current = |s: &&super::StepView| !crate::capture::report::is_earlier_take(s.id());
+    for step in triage.steps.iter().filter(current) {
         let mut seen: Vec<String> = Vec::new();
         for (sample, parsed) in step.result.samples.iter().zip(&step.parsed) {
             if parsed.is_err() || seen.contains(&sample.raw_hex) {
@@ -167,6 +169,21 @@ mod tests {
         assert!(text.ends_with("main_label: \"DC\"\n"), "{text}");
         let text = fixture(&dcv(b" 0.0001"), false);
         assert!(!text.contains("main_label"), "{text}");
+    }
+
+    /// A take a retake dropped, and its sweep, are not what a fixture is
+    /// made from: the meter was not set up as the step asked.
+    #[test]
+    fn an_earlier_take_gives_no_fixture() {
+        let report = ut61eplus_report(vec![
+            step("dcv~take1", vec![dcv(b" 0.0001")]),
+            step("dcv~take1/range:2.2V", vec![dcv(b" 0.0002")]),
+            step("dcv", vec![dcv(b" 0.0003")]),
+        ]);
+        let triage = Triage::new(&report, find_device("ut61eplus"), None);
+        let text = render(&triage);
+        assert_eq!(text.matches("--- ").count(), 1, "{text}");
+        assert!(text.contains("--- ut61eplus/dcv.yaml"), "{text}");
     }
 
     #[test]

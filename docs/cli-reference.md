@@ -731,7 +731,9 @@ asks what the meter showed instead, `r` retakes the step.
 The steps marked `gate` (DC V and Ω open and shorted, a negative reading)
 check the decoder's digits, decimal point, OL and sign. Once all of them are
 confirmed, later steps capture without stopping and are listed once at the
-end for review; if any is corrected or skipped, every later step keeps asking.
+end for review, where a step taken before the meter was set up as it asked
+can be retaken by number; if any gate step is corrected or skipped, every
+later step keeps asking.
 
 On the meters [`get`](#dmm-cli-get) serves, each mode step is followed by an
 automatic walk through the flags and ranges the meter offers, and the meter is

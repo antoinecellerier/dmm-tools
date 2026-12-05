@@ -364,6 +364,22 @@ impl CaptureRun {
         Ok(())
     }
 
+    /// Move the sweep a step's earlier take left under that take's id,
+    /// `kept_as`, so the retake's sweep can run: the sweep passes over a
+    /// sub-step the report already holds. The mode switch stays with the
+    /// step: it is how the tool reached it, not what it found there.
+    pub(super) fn keep_sweep_as(&mut self, step: &CaptureStep, kept_as: &str) {
+        let own = format!("{}/", step.id);
+        let switch = format!("{own}{}:", Setting::Mode.name());
+        for sub in &mut self.report.steps {
+            if let Some(rest) = sub.id.strip_prefix(&own)
+                && !sub.id.starts_with(&switch)
+            {
+                sub.id = format!("{kept_as}/{rest}");
+            }
+        }
+    }
+
     /// [`Self::switch_mode`], sourcing the reading it works from.
     ///
     /// `prev` is what an earlier step in this run left on screen. It is empty
@@ -916,6 +932,35 @@ mod tests {
                     .unwrap_or_default()
             );
         }
+    }
+
+    /// The earlier take's sweep moves under the take's id, so the retake's
+    /// sweep files every value again; the tool's switch into the mode and
+    /// other steps' sub-steps stay as they are.
+    #[test]
+    fn a_retakes_sweep_runs_beside_the_earlier_one() {
+        let mut bench = meter(mock(dmm_lib::mock::MockMode::DcV));
+        let dir = tempfile::tempdir().unwrap();
+        bench.run.output_path = dir.path().join("c.yaml").to_string_lossy().into_owned();
+        for id in ["dcv/hold:on", "dcv/mode:DC V", "dcv2/hold:on"] {
+            let first = StepResult::new(id, "first take", StepStatus::Captured);
+            crate::capture::report::upsert_step(&mut bench.run.report, first);
+        }
+        let step = CaptureStep {
+            samples: 2,
+            ..crate::capture::step::cli_step("dcv", false, false)
+        };
+        bench.run.keep_sweep_as(&step, "dcv~take1");
+        bench.run.sweep_step(&step, &bench.last).unwrap();
+
+        let filed = |id: &str| bench.run.report.steps.iter().find(|s| s.id == id);
+        assert_eq!(
+            filed("dcv~take1/hold:on").unwrap().instruction,
+            "first take"
+        );
+        assert!(!filed("dcv/hold:on").unwrap().samples.is_empty());
+        assert_eq!(filed("dcv/mode:DC V").unwrap().instruction, "first take");
+        assert_eq!(filed("dcv2/hold:on").unwrap().instruction, "first take");
     }
 
     /// `--settle` leaves the meter alone before sampling; without it the

@@ -10,7 +10,7 @@ use super::report::{
     baseline_from_report, needs_attention, save_report, upsert_step,
 };
 use super::step::{
-    CaptureStep, Confirmed, Frames, PrevState, Retake, ask_confirmation, capture_samples,
+    CaptureStep, Confirmed, Frames, PrevState, Retake, Retaken, ask_confirmation, capture_samples,
     empty_result, file_taken, take_frames,
 };
 use crate::open::BoxedDmm;
@@ -507,13 +507,17 @@ impl CaptureRun {
     /// Ask about every reading the run captured without stopping for it, once.
     ///
     /// A piped run has nobody to ask, so those readings stay unconfirmed rather
-    /// than being recorded as agreed. There is no retake here, unlike the inline
-    /// prompt: by now the dial has moved on from every step listed.
+    /// than being recorded as agreed. By now the dial has moved on from every
+    /// step listed, so one the operator wants over — probes not yet in place,
+    /// or anything else they noticed — is asked for by number and run again as
+    /// a step of its own, instruction and all, once the rest are answered. A
+    /// command step cannot be: pressing its key again would undo what the
+    /// first press did.
     pub(super) fn batch_review(
         &mut self,
         to_review: &[String],
-    ) -> Result<(), crate::l10n::Failure> {
-        let input = &self.input;
+        steps: &[CaptureStep],
+    ) -> Result<Reviewed, crate::l10n::Failure> {
         let rows: Vec<(String, String)> = to_review
             .iter()
             .filter_map(|id| {
@@ -521,8 +525,8 @@ impl CaptureRun {
                 Some((id.clone(), step.samples.last()?.summary()))
             })
             .collect();
-        if rows.is_empty() || !input.is_tty() {
-            return Ok(());
+        if rows.is_empty() || !self.input.is_tty() {
+            return Ok(Reviewed::Done);
         }
 
         let l = crate::l10n::get();
@@ -533,26 +537,87 @@ impl CaptureRun {
         eprint!("{}", render_review_table(&rows));
 
         let wrong = loop {
-            let answer = input.line(&format!("{} ", tr!(l, "capture-review-prompt")))?;
+            let answer = self
+                .input
+                .line(&format!("{} ", tr!(l, "capture-review-prompt")))?;
             match parse_review_indices(l, &answer, rows.len()) {
                 Ok(indices) => break indices,
                 Err(e) => eprintln!("  {}", style(e).yellow()),
             }
         };
+        let retakable = |i: usize| {
+            steps
+                .iter()
+                .find(|s| s.id == rows[i].0 && s.command.is_none())
+        };
+        let again = loop {
+            let answer = self
+                .input
+                .line(&format!("{} ", tr!(l, "capture-review-retake-prompt")))?;
+            let indices = match parse_review_indices(l, &answer, rows.len()) {
+                Ok(indices) => indices,
+                Err(e) => {
+                    eprintln!("  {}", style(e).yellow());
+                    continue;
+                }
+            };
+            let keyed: Vec<String> = indices
+                .iter()
+                .filter(|&&i| retakable(i).is_none())
+                .map(|i| (i + 1).to_string())
+                .collect();
+            if keyed.is_empty() {
+                break indices;
+            }
+            eprintln!(
+                "  {}",
+                style(tr!(
+                    l,
+                    "capture-review-no-retake",
+                    count = keyed.len(),
+                    numbers = keyed.join(", "),
+                ))
+                .yellow()
+            );
+        };
 
+        // Every answer is in the report before the first retake: a link lost
+        // during one must not cost the others theirs. A step to retake keeps
+        // the first question's answer, with no screen text to go with a
+        // mismatch, until its retake captures and asks at the step.
         let mut answers: Vec<(String, Option<String>)> = Vec::with_capacity(rows.len());
         for (i, (id, _)) in rows.iter().enumerate() {
-            let lcd = if wrong.contains(&i) {
-                Some(input.line(&format!("[{id}] {} ", tr!(l, "capture-what-shown")))?)
-            } else {
-                None
+            let lcd = match (wrong.contains(&i), again.contains(&i)) {
+                (false, _) => None,
+                (true, true) => Some(String::new()),
+                (true, false) => Some(
+                    self.input
+                        .line(&format!("[{id}] {} ", tr!(l, "capture-what-shown")))?,
+                ),
             };
             answers.push((id.clone(), lcd));
         }
         apply_review(&mut self.report, &answers);
         save_report(&self.report, &self.output_path)?;
-        Ok(())
+
+        for i in again {
+            let Some(step) = retakable(i) else { continue };
+            let retaken = self.retake_step(step)?;
+            save_report(&self.report, &self.output_path)?;
+            if retaken == Retaken::Quit {
+                return Ok(Reviewed::Quit);
+            }
+        }
+        Ok(Reviewed::Done)
     }
+}
+
+/// How the end-of-run review ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Reviewed {
+    Done,
+    /// `q` at a retake: the run finishes there, as it does on `q` at a step.
+    Quit,
 }
 
 /// Samples taken per freeform capture.

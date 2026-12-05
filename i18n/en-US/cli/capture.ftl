@@ -297,6 +297,17 @@ capture-drive-unreliable = remote control unreliable on this meter — no more a
 capture-review-heading = Review the readings
 # The user types the numbers of the wrong readings, or just presses Enter.
 capture-review-prompt = Numbers of the readings that did NOT match the meter's screen (Enter = all correct):
+# The second question of the review, over the same numbered list: each step
+# named runs again, with its instruction.
+capture-review-retake-prompt = Numbers of the steps to retake, where the meter was not set up as the step asked (Enter = none):
+# Yellow: the retake question named steps where the tool presses a key on
+# the meter itself, and is asked again. $numbers is those steps' numbers,
+# e.g. 4, 7; $count how many there are.
+capture-review-no-retake =
+    { $count ->
+        [one] In step { $numbers } the tool presses the key itself: there is no setup to redo.
+       *[other] In steps { $numbers } the tool presses the key itself: there is no setup to redo.
+    }
 
 ## The freeform pass: the user sets the meter to anything the steps didn't
 ## cover and describes it.
