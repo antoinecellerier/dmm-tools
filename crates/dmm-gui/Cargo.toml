@@ -59,6 +59,11 @@ eframe = { version = "0.37", default-features = false, features = ["glow", "defa
 winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
 ureq = { version = "3", default-features = false, features = ["rustls-webpki-roots", "rustls-no-provider"], optional = true }
 
+# Global keys on an X11 session (app/global_keys/x11.rs): key grabs on a
+# connection of our own. The version winit and arboard already build.
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.13", default-features = false }
+
 # Detaches from the console Windows opens for an Explorer launch (lib.rs).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Console"] }

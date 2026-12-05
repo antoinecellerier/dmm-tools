@@ -643,6 +643,7 @@ impl App {
         let update_notice = cli.update_notice.clone();
         let mut app = Self::from_cli(settings, cli);
         app.on_wayland = on_wayland;
+        app.global_keys = global_keys::GlobalKeys::for_window();
         // Here and not in `from_settings`, so tests speak English whatever
         // the desktop does, and install no system fonts.
         app.start_speaking(&cc.egui_ctx, l10n);
@@ -1243,6 +1244,7 @@ impl App {
     /// What's New after an upgrade, and the toast for a settings file that
     /// could not be loaded.
     fn on_first_frame(&mut self, ctx: &egui::Context) {
+        self.global_keys.start(ctx, self.on_wayland);
         if self.settings.always_on_top && !self.on_wayland {
             self.apply_always_on_top(ctx);
         }
