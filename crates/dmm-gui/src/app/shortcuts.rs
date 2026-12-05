@@ -950,7 +950,13 @@ impl App {
         // keymap. It holds none while the editor waits for a key: the one
         // pressed may be one of them.
         let waiting = self.shortcut_editor_waits();
-        self.global_keys.reconcile(&self.keymap, waiting);
+        // Out of the app for the call: what an action is called is the
+        // app's to say.
+        let mut global_keys = std::mem::take(&mut self.global_keys);
+        global_keys.reconcile(&self.keymap, waiting, &|shortcut| {
+            self.shortcut_label(shortcut)
+        });
+        self.global_keys = global_keys;
     }
 
     pub(super) fn handle_keyboard_shortcuts(&mut self, ctx: &egui::Context) {

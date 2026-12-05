@@ -749,8 +749,14 @@ given to an action.
 
 A **global key** also works while another app has the focus, and no other
 app receives it while `dmm-gui` runs. To turn a key into a global key or
-back, remove it and add it again. Global keys are available on Linux in an
-X11 session.
+back, remove it and add it again. Global keys are available on Linux: in an
+X11 session, and, **experimental**, in a Wayland session on a desktop with
+the global shortcuts portal (GNOME 48 and later, KDE Plasma, Hyprland).
+
+On Wayland the desktop decides. It shows its own dialog listing the keys
+`dmm-gui` asks for, where each can be accepted, given another key or left
+out, and its keyboard settings can change them later. The editor shows the
+key the desktop assigned; the settings file keeps the key that was pressed.
 
 ## Command-Line Options
 

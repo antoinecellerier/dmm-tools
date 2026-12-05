@@ -345,6 +345,9 @@ struct KeyChip {
     /// Whether it is none of the defaults.
     changed: bool,
     global: bool,
+    /// The desktop's words for the key it holds in this one's place, which
+    /// the chip then shows: the key that works.
+    granted_as: Option<String>,
 }
 
 /// One action's row, as plain data: the modal's closure borrows nothing of
@@ -678,10 +681,11 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
             };
             // A global key under its mark: a sign, so that it does not
             // rest on colour, which the hover and the name spell out.
+            let key_text = key.granted_as.as_deref().unwrap_or(&key.text);
             let shown = if key.global {
-                global_keys::marked(&key.text)
+                global_keys::marked(key_text)
             } else {
-                key.text.clone()
+                key_text.to_owned()
             };
             let mut text = RichText::new(shown).monospace();
             // The app has no bold face: a changed key is underlined as
@@ -689,7 +693,6 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
             if key.changed {
                 text = text.strong().underline();
             }
-            let key_text = key.text.as_str();
             let (name, hover) = if key.global {
                 (
                     tr!(
@@ -1137,6 +1140,11 @@ impl App {
                     text: shortcuts::render(ctx, &self.l10n, key.chord),
                     changed: !defaults.contains(key),
                     global: key.global,
+                    granted_as: self
+                        .global_keys
+                        .granted_as(key.chord)
+                        .filter(|_| key.global)
+                        .map(str::to_owned),
                 })
                 .collect(),
             changed: keys != defaults,
@@ -1150,18 +1158,33 @@ impl App {
 
     /// What the user has to know about the global key `chord`, if
     /// anything. Held, a key that types is no other app's any more: said,
-    /// not refused, since a key nothing else uses is the user's to judge.
-    /// Not held, it is a key of this window's alone, or of another app's
-    /// altogether, which the mark on it does not say.
+    /// not refused, since a key nothing else uses is the user's to judge;
+    /// and a key the desktop put in its place is not the one that was
+    /// pressed for it. Not held, it is a key of this window's alone, or of
+    /// another app's altogether, which the mark on it does not say.
     fn global_key_note(&self, ctx: &egui::Context, chord: Chord) -> Option<String> {
         let l10n = &self.l10n;
         let key = shortcuts::render(ctx, l10n, chord);
         let key = key.as_str();
+        let granted = self.global_keys.granted_as(chord);
         let note = match self.global_keys.state(chord)? {
+            KeyState::Held if granted.is_some() => {
+                let granted = granted.unwrap_or_default();
+                tr!(
+                    l10n,
+                    "shortcuts-edit-global-granted-as",
+                    key = key,
+                    granted = granted
+                )
+            }
             KeyState::Held if chord.types(self.keymap.is_mac()) => {
                 tr!(l10n, "shortcuts-edit-global-typing", key = key)
             }
             KeyState::Held => return None,
+            KeyState::Pending => tr!(l10n, "shortcuts-edit-global-pending", key = key),
+            KeyState::Refused(Refusal::Denied) => {
+                tr!(l10n, "shortcuts-edit-global-denied", key = key)
+            }
             KeyState::Refused(Refusal::Taken) => {
                 tr!(l10n, "shortcuts-edit-global-taken", key = key)
             }
@@ -3324,6 +3347,92 @@ mod tests {
         let shown = settle(&ctx, &mut app);
         assert!(shown.says(UNSUPPORTED), "{:?}", values(&shown));
         assert!(shown.has(RECORD_F13_GLOBAL));
+    }
+
+    /// On a desktop that decides about global keys itself: the key waits
+    /// for its answer under a note, a key granted as another shows on its
+    /// chip under the desktop's name with a note, and a key not granted
+    /// says so. The settings keep the key that was pressed throughout.
+    #[test]
+    fn a_desktops_answer_is_waited_for_and_shown() {
+        const PENDING: &str = "Waiting for the desktop to confirm F13. It may show a dialog of its own, where it can also be given another key.";
+        const GRANTED_AS: &str = "F13 was asked for, and the desktop assigned Super+R instead. The desktop's keyboard settings can change it.";
+        const DENIED: &str = "The desktop did not grant F13 as a global key, so it only works while this window has the focus. To ask again, remove it and add it again.";
+        const RECORD_SUPER_R: &str = "Toggle recording: Super+R, works while another app has the focus. Press Enter to change, Delete or Backspace to remove";
+
+        let (ctx, mut app, system) = global_editor();
+        system.ask_the_desktop();
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a global key…");
+        assert_eq!(system.asked(), 0, "asked while the chip waits");
+        tap(&ctx, &mut app, Key::F13, Modifiers::NONE);
+        let shown = settle(&ctx, &mut app);
+        assert_eq!(system.waiting().len(), 1);
+        assert_eq!(system.sets_sent(), 1);
+        assert!(shown.says(PENDING), "{:?}", values(&shown));
+        assert!(shown.has(RECORD_F13_GLOBAL), "{:?}", shown.labels());
+
+        system.grant(f(Key::F13), Some("Super+R"));
+        frame(&ctx, &mut app, vec![]);
+        let shown = settle(&ctx, &mut app);
+        assert!(!shown.says(PENDING));
+        assert!(shown.says(GRANTED_AS), "{:?}", values(&shown));
+        assert!(shown.has(RECORD_SUPER_R), "{:?}", shown.labels());
+        assert!(!shown.has(RECORD_F13_GLOBAL));
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global+F13"])]
+        );
+
+        // Granted as asked after all: the chip is the key's own, no note.
+        system.grant(f(Key::F13), None);
+        frame(&ctx, &mut app, vec![]);
+        let shown = settle(&ctx, &mut app);
+        assert!(shown.has(RECORD_F13_GLOBAL), "{:?}", shown.labels());
+        assert!(!shown.says(GRANTED_AS));
+
+        // Another key, which the desktop does not grant.
+        let (ctx, mut app, system) = global_editor();
+        system.ask_the_desktop();
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global+F13"]);
+        settle(&ctx, &mut app);
+        system.deny(f(Key::F13));
+        frame(&ctx, &mut app, vec![]);
+        let shown = settle(&ctx, &mut app);
+        assert!(shown.says(DENIED), "{:?}", values(&shown));
+        assert!(shown.has(RECORD_F13_GLOBAL));
+    }
+
+    /// The desktop is asked once for a run of edits, each when its key is
+    /// in, and never while a chip waits.
+    #[test]
+    fn the_desktop_is_asked_when_a_capture_completes() {
+        let (ctx, mut app, system) = global_editor();
+        system.ask_the_desktop();
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global+F13"]);
+        settle(&ctx, &mut app);
+        assert_eq!(system.sets_sent(), 1);
+        system.grant(f(Key::F13), None);
+        settle(&ctx, &mut app);
+
+        // The chip clicked and the wait given up: nothing is asked.
+        click(&ctx, &mut app, RECORD_F13_GLOBAL);
+        assert!(matches!(state(&app), Editing::Capturing { .. }));
+        assert_eq!(system.held(), [f(Key::F13)], "given back for the wait");
+        tap(&ctx, &mut app, Key::Escape, Modifiers::NONE);
+        settle(&ctx, &mut app);
+        assert_eq!(system.sets_sent(), 1);
+        assert_eq!(system.asked(), 1);
+
+        // A second global key: asked for once its key is pressed.
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a global key…");
+        settle(&ctx, &mut app);
+        assert_eq!(system.asked(), 1);
+        tap(&ctx, &mut app, Key::F14, Modifiers::NONE);
+        settle(&ctx, &mut app);
+        assert_eq!(system.asked(), 2);
+        assert_eq!(system.sets_sent(), 2);
     }
 
     /// The help's tables mark a global key and say what the mark means.

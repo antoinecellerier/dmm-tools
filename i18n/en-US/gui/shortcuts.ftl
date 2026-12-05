@@ -115,6 +115,17 @@ shortcuts-edit-global-taken = Another app already holds { $key } wherever the fo
 shortcuts-edit-global-no-key = This keyboard has no { $key } key the system can hold, so it only works while this window has the focus.
 shortcuts-edit-global-failed = The system no longer holds { $key }, so it only works while this window has the focus.
 shortcuts-edit-global-unsupported = This system gives apps no global keys, so { $key } only works while this window has the focus.
+# On a desktop that decides about global keys itself (Wayland): it was asked
+# for the key and has not answered yet. It usually shows the user a dialog
+# of its own, which lists the keys the app asks for.
+shortcuts-edit-global-pending = Waiting for the desktop to confirm { $key }. It may show a dialog of its own, where it can also be given another key.
+# The desktop, or the user in its dialog, gave the action another key than
+# the one pressed here. $key is the key that was asked for and $granted the
+# key that works, in the desktop's own words, e.g. Ctrl+Alt+T; the key's
+# button shows $granted.
+shortcuts-edit-global-granted-as = { $key } was asked for, and the desktop assigned { $granted } instead. The desktop's keyboard settings can change it.
+# The desktop's dialog was dismissed, or the key was left out in it.
+shortcuts-edit-global-denied = The desktop did not grant { $key } as a global key, so it only works while this window has the focus. To ask again, remove it and add it again.
 # Under the row, when the key pressed is another action's: $action is that
 # other action's name. A question in a frame, with two buttons under it:
 # first the one that changes nothing, then Replace; keep its name the same

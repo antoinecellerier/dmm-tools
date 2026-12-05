@@ -33,7 +33,7 @@ use x11rb::protocol::xproto::{
 };
 use x11rb::rust_connection::RustConnection;
 
-use super::{Backend, Chord, Event, KeyId, Refusal};
+use super::{Answer, Ask, Backend, Chord, Event, KeyId, Refusal};
 
 /// The core modifier bits of a key event's state.
 const SHIFT: u16 = 0x01;
@@ -447,15 +447,14 @@ impl X11Keys {
         }
         self.mapping = mapping;
         for grab in grabs {
-            if let Err(refusal) = self.register(grab.id, grab.chord) {
+            if let Err(refusal) = self.hold(grab.id, grab.chord) {
                 events.push(Event::Lost(grab.id, refusal));
             }
         }
     }
-}
 
-impl Backend for X11Keys {
-    fn register(&mut self, id: KeyId, chord: Chord) -> Result<(), Refusal> {
+    /// Grab `chord`'s key and report its presses as `id`.
+    fn hold(&mut self, id: KeyId, chord: Chord) -> Result<(), Refusal> {
         if self.dead {
             return Err(Refusal::Failed);
         }
@@ -468,6 +467,12 @@ impl Backend for X11Keys {
             mods,
         });
         Ok(())
+    }
+}
+
+impl Backend for X11Keys {
+    fn register(&mut self, id: KeyId, key: &Ask<'_>) -> Result<Answer, Refusal> {
+        self.hold(id, key.chord).map(|()| Answer::Held)
     }
 
     fn unregister(&mut self, id: KeyId) {

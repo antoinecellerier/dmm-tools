@@ -8,6 +8,10 @@
 //! none, or it refuses a key, that key stays a key of the window's own.
 
 #[cfg(target_os = "linux")]
+mod portal;
+#[cfg(any(test, target_os = "linux"))]
+mod trigger;
+#[cfg(target_os = "linux")]
 mod x11;
 
 use eframe::egui;
@@ -23,6 +27,9 @@ pub(super) const MARK: &str = "\u{1F310}";
 pub(super) fn marked(key: &str) -> String {
     format!("{MARK} {key}")
 }
+
+#[cfg(target_os = "linux")]
+const PORTAL_BUS_VAR: &str = "DMM_TOOLS_PORTAL_BUS";
 
 /// What a backend and [`GlobalKeys`] call one key between them.
 pub(super) type KeyId = u32;
@@ -43,6 +50,8 @@ pub(super) enum Refusal {
     NoSuchKey,
     /// The system stopped answering.
     Failed,
+    /// The desktop, or the user in the dialog it showed, did not grant it.
+    Denied,
 }
 
 /// What became of a global key.
@@ -51,6 +60,9 @@ pub(super) enum KeyState {
     /// The system sends it to the app wherever the focus is, and to no
     /// other app.
     Held,
+    /// The desktop was asked and has not answered: it may be showing the
+    /// user a dialog of its own.
+    Pending,
     Refused(Refusal),
     /// This system gives an app no global keys, or none in a way the app
     /// knows.
@@ -58,7 +70,7 @@ pub(super) enum KeyState {
 }
 
 /// What a backend has to tell since it was last asked.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(
     not(any(test, target_os = "linux")),
     expect(
@@ -69,8 +81,49 @@ pub(super) enum KeyState {
 pub(super) enum Event {
     /// The key was pressed: once for a press, however long it is held.
     Pressed(KeyId),
-    /// A key that was held is not any more.
+    /// A key that was held is not any more, or the late answer to a
+    /// [`Answer::Wait`] is a refusal.
     Lost(KeyId, Refusal),
+    /// The late answer to an [`Answer::Wait`], and again whenever the
+    /// desktop changes the key: it is held. With the desktop's own words
+    /// for the key where it is another than the one asked for.
+    Granted(KeyId, Option<String>),
+    /// The backend found nothing to ask after all: this session has no
+    /// global keys.
+    Gone,
+}
+
+/// One key as a backend is asked for it.
+#[cfg_attr(
+    not(any(test, target_os = "linux")),
+    expect(
+        dead_code,
+        reason = "read by a backend, which this system has none of yet"
+    )
+)]
+pub(super) struct Ask<'a> {
+    /// The key's chord in its one form ([`Chord::normalised`]).
+    pub(super) chord: Chord,
+    /// The id of the action the key triggers ([`Shortcut::id`]), and what
+    /// the editor calls that action: a desktop that asks the user shows
+    /// them, and remembers its answer by the id.
+    pub(super) action: &'static str,
+    pub(super) description: &'a str,
+}
+
+/// What a backend says to a key it does not refuse.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[cfg_attr(
+    not(any(test, target_os = "linux")),
+    expect(
+        dead_code,
+        reason = "said by a backend, which this system has none of yet"
+    )
+)]
+pub(super) enum Answer {
+    Held,
+    /// The answer comes later, as [`Event::Granted`] or [`Event::Lost`].
+    Wait,
 }
 
 /// One way of asking a system for global keys.
@@ -79,21 +132,31 @@ pub(super) enum Event {
 /// press arrives, since the window may be drawing nothing while another app
 /// has the focus, and keeps what it has to tell in a bounded queue.
 ///
-/// Shaped by the X11 backend, the only one so far, which holds one key at a
-/// time and knows at once. The desktop portal's will not fit as it stands:
-/// there the desktop asks the user about the whole set in a dialog of its
-/// own, answers later, and may grant another key than the one asked for,
-/// named in its own words. For it, `register` gains an answer that says
-/// "wait", and [`Event`] the late answer with the key as granted, which
-/// [`KeyState`] then has to show.
+/// Two shapes of system fit it. X11 holds one key at a time and knows at
+/// once: `register` answers [`Answer::Held`] or refuses. The desktop portal
+/// asks the user about the whole set in a dialog of the desktop's own,
+/// answers later and may grant another key than the one asked for:
+/// `register` answers [`Answer::Wait`], [`Backend::settle`] sends the set,
+/// and the answer arrives as an [`Event`].
 pub(super) trait Backend {
-    /// Ask the system to hold `chord`, a key's chord in its one form
-    /// ([`Chord::normalised`]), and to report its presses as `id`.
-    fn register(&mut self, id: KeyId, chord: Chord) -> Result<(), Refusal>;
-    /// Give `id`'s key back.
+    /// Ask the system to hold `key` and to report its presses as `id`.
+    fn register(&mut self, id: KeyId, key: &Ask<'_>) -> Result<Answer, Refusal>;
+    /// Give `id`'s key back: every key `register` did not refuse, held
+    /// still or lost since.
     fn unregister(&mut self, id: KeyId);
     /// What happened since the last call, oldest first.
     fn poll(&mut self) -> Vec<Event>;
+    /// Whether the keys have to be given back while the editor waits for a
+    /// key, for the press to reach the window. Not where giving back and
+    /// asking again is a dialog shown to the user: there a key held cannot
+    /// be pressed for the editor, and its presses are dropped meanwhile.
+    fn lends(&self) -> bool {
+        true
+    }
+    /// The calls of one round are made, and the editor is not waiting for a
+    /// key: a backend that asks for its keys as one set sends it now, if
+    /// it changed.
+    fn settle(&mut self) {}
 }
 
 /// One global key of the keymap.
@@ -103,9 +166,19 @@ struct Wanted {
     chord: Chord,
     /// `None` until the system has been asked.
     state: Option<KeyState>,
-    /// Whether the backend holds it right now: `state` stays what it was
-    /// while the keys are given back for the editor.
-    live: bool,
+    /// Whether the backend has it to give back: asked for, not refused on
+    /// the spot, and not given back since. `state` stays what it was while
+    /// the keys are given back for the editor.
+    asked: bool,
+    /// The desktop's own words for the key it holds instead of `chord`.
+    granted_as: Option<String>,
+}
+
+impl Wanted {
+    /// Whether its presses come from the backend right now.
+    fn held(&self) -> bool {
+        self.asked && self.state == Some(KeyState::Held)
+    }
 }
 
 /// The global keys of the keymap in force, and what the system made of
@@ -154,15 +227,26 @@ impl GlobalKeys {
     /// to the other builds the app twice, and two of them would refuse
     /// each other's keys.
     ///
-    /// Only an X11 session has one so far. Under Wayland the X server that
-    /// may be there too is not asked: it sees the keys of X11 windows
-    /// alone.
+    /// An X11 session's is its X server. A Wayland session's is the
+    /// desktop portal, which is looked for on a thread of its own and says
+    /// later if it is not there ([`Event::Gone`]); the X server that may be
+    /// there too is not asked: it sees the keys of X11 windows alone.
     pub(super) fn start(&mut self, ctx: &egui::Context, on_wayland: bool) {
         if !std::mem::take(&mut self.unstarted) {
             return;
         }
+        // For a test of the portal's backend where there is no such
+        // desktop: the address of a bus that has a portal on it, asked on
+        // any session (`docs/development.md`, Hidden flags).
         #[cfg(target_os = "linux")]
-        if !on_wayland {
+        let portal_bus = std::env::var(PORTAL_BUS_VAR).ok();
+        #[cfg(target_os = "linux")]
+        if on_wayland || portal_bus.is_some() {
+            match portal::PortalKeys::start(ctx.clone(), portal_bus) {
+                Ok(backend) => *self = Self::with(Box::new(backend)),
+                Err(error) => log::warn!("global keys: no thread to ask the desktop on: {error}"),
+            }
+        } else {
             match x11::X11Keys::connect(ctx.clone()) {
                 Ok(backend) => *self = Self::with(Box::new(backend)),
                 Err(error) => log::info!("global keys: no X server to ask: {error}"),
@@ -179,12 +263,19 @@ impl GlobalKeys {
     }
 
     /// Bring what the system holds in line with `keymap`'s global keys.
-    /// While `suspended` it holds none of them: the editor is waiting for a
-    /// key, which may be one of these.
+    /// While `suspended` the editor is waiting for a key, which may be one
+    /// of these: the system holds none of them, or ([`Backend::lends`])
+    /// their presses are dropped. `describe` is what the editor calls an
+    /// action.
     ///
     /// A key the system refused is asked for again only when the keys come
     /// back from a suspension, not on every call.
-    pub(super) fn reconcile(&mut self, keymap: &Keymap, suspended: bool) {
+    pub(super) fn reconcile(
+        &mut self,
+        keymap: &Keymap,
+        suspended: bool,
+        describe: &dyn Fn(Shortcut) -> String,
+    ) {
         let Self {
             backend,
             keys,
@@ -193,10 +284,12 @@ impl GlobalKeys {
             unstarted: _,
         } = self;
         let wanted: Vec<_> = keymap.global_keys().collect();
+        // A key moved to another action is another key to the system: a
+        // desktop that asks the user names it by its action.
         keys.retain(|key| {
-            let keep = wanted.iter().any(|(_, chord)| *chord == key.chord);
+            let keep = wanted.contains(&(key.shortcut, key.chord));
             if !keep
-                && key.live
+                && key.asked
                 && let Some(backend) = backend
             {
                 backend.unregister(key.id);
@@ -204,40 +297,50 @@ impl GlobalKeys {
             keep
         });
         for (shortcut, chord) in wanted {
-            match keys.iter_mut().find(|key| key.chord == chord) {
-                // Moved to another action, the system's hold on it stands.
-                Some(key) => key.shortcut = shortcut,
-                None => {
-                    keys.push(Wanted {
-                        id: *next_id,
-                        shortcut,
-                        chord,
-                        state: None,
-                        live: false,
-                    });
-                    *next_id = next_id.wrapping_add(1);
-                }
+            if !keys.iter().any(|key| key.chord == chord) {
+                keys.push(Wanted {
+                    id: *next_id,
+                    shortcut,
+                    chord,
+                    state: None,
+                    asked: false,
+                    granted_as: None,
+                });
+                *next_id = next_id.wrapping_add(1);
             }
         }
         let resumed = *was_suspended && !suspended;
         *was_suspended = suspended;
-        for key in keys {
-            let Some(backend) = backend else {
+        let Some(backend) = backend else {
+            for key in keys {
                 key.state = Some(KeyState::Unsupported);
-                continue;
-            };
+            }
+            return;
+        };
+        let lends = backend.lends();
+        for key in keys {
             if suspended {
-                if std::mem::take(&mut key.live) {
+                if lends && std::mem::take(&mut key.asked) {
                     backend.unregister(key.id);
                 }
-            } else if !key.live && (key.state.is_none() || resumed) {
-                let state = match backend.register(key.id, key.chord) {
-                    Ok(()) => KeyState::Held,
-                    Err(refusal) => KeyState::Refused(refusal),
+            } else if !key.asked && (key.state.is_none() || (resumed && lends)) {
+                let ask = Ask {
+                    chord: key.chord,
+                    action: key.shortcut.id(),
+                    description: &describe(key.shortcut),
                 };
-                key.live = state == KeyState::Held;
-                key.state = Some(state);
+                let answer = backend.register(key.id, &ask);
+                key.asked = answer.is_ok();
+                key.granted_as = None;
+                key.state = Some(match answer {
+                    Ok(Answer::Held) => KeyState::Held,
+                    Ok(Answer::Wait) => KeyState::Pending,
+                    Err(refusal) => KeyState::Refused(refusal),
+                });
             }
+        }
+        if !suspended {
+            backend.settle();
         }
     }
 
@@ -249,31 +352,62 @@ impl GlobalKeys {
             .and_then(|key| key.state)
     }
 
-    /// Whether the system holds `chord` for us right now: its presses then
-    /// come from [`GlobalKeys::pressed`] and from nowhere else.
+    /// The desktop's own words for the key it holds where `chord` was
+    /// asked for, if it holds another.
+    pub(super) fn granted_as(&self, chord: Chord) -> Option<&str> {
+        let key = self.keys.iter().find(|key| key.chord == chord)?;
+        key.granted_as.as_deref().filter(|_| key.held())
+    }
+
+    /// Whether the system holds `chord`'s key for us right now, under that
+    /// chord or one of the desktop's choosing: its presses then come from
+    /// [`GlobalKeys::pressed`] and from nowhere else.
     pub(super) fn holds(&self, chord: Chord) -> bool {
-        self.keys.iter().any(|key| key.live && key.chord == chord)
+        self.keys.iter().any(|key| key.held() && key.chord == chord)
     }
 
     /// The shortcuts whose global keys were pressed since the last call,
-    /// oldest first.
+    /// oldest first, and the system's late answers taken in.
     pub(super) fn pressed(&mut self) -> Vec<Shortcut> {
         let Some(backend) = &mut self.backend else {
             return Vec::new();
         };
         let mut pressed = Vec::new();
         for event in backend.poll() {
-            match event {
-                Event::Pressed(id) => {
-                    // Not one given back since: its press is the window's.
-                    let live = self.keys.iter().find(|key| key.id == id && key.live);
-                    pressed.extend(live.map(|key| key.shortcut));
+            let key = match event {
+                Event::Pressed(id) | Event::Lost(id, _) | Event::Granted(id, _) => {
+                    self.keys.iter_mut().find(|key| key.id == id)
                 }
-                Event::Lost(id, refusal) => {
-                    if let Some(key) = self.keys.iter_mut().find(|key| key.id == id) {
-                        key.live = false;
+                Event::Gone => None,
+            };
+            match event {
+                Event::Pressed(_) => {
+                    // Not one given back since, and not while the editor
+                    // waits for a key: that press is the window's, or
+                    // nobody's.
+                    let held = key.filter(|key| key.held() && !self.suspended);
+                    pressed.extend(held.map(|key| key.shortcut));
+                }
+                Event::Lost(_, refusal) => {
+                    if let Some(key) = key {
                         key.state = Some(KeyState::Refused(refusal));
+                        key.granted_as = None;
                     }
+                }
+                Event::Granted(_, granted_as) => {
+                    if let Some(key) = key {
+                        key.state = Some(KeyState::Held);
+                        key.granted_as = granted_as;
+                    }
+                }
+                Event::Gone => {
+                    self.backend = None;
+                    for key in &mut self.keys {
+                        key.state = Some(KeyState::Unsupported);
+                        key.asked = false;
+                        key.granted_as = None;
+                    }
+                    break;
                 }
             }
         }
@@ -306,13 +440,15 @@ impl App {
 }
 
 /// A backend for tests: it holds what it is asked for unless told to
-/// refuse it, and reports the presses a test makes.
+/// refuse it, and reports the presses a test makes. Told to
+/// ([`fake::Handle::ask_the_desktop`]), it answers as a desktop that asks
+/// the user does: later, when the test says what the user chose.
 #[cfg(test)]
 pub(super) mod fake {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use super::{Backend, Chord, Event, KeyId, Refusal};
+    use super::{Answer, Ask, Backend, Chord, Event, KeyId, Refusal};
 
     #[derive(Default)]
     struct State {
@@ -321,6 +457,15 @@ pub(super) mod fake {
         events: Vec<Event>,
         /// Every `register` call, refused ones included.
         asked: usize,
+        /// Whether it answers later, as a desktop that asks the user.
+        desktop: bool,
+        /// The keys asked for and not answered yet, with what each was
+        /// called.
+        waiting: Vec<(KeyId, Chord, String)>,
+        /// The `settle` calls that found a key asked for since the one
+        /// before.
+        sets_sent: usize,
+        unsent: bool,
     }
 
     /// The test's end of a [`FakeBackend`].
@@ -364,27 +509,102 @@ pub(super) mod fake {
                 state.events.push(Event::Lost(id, why));
             }
         }
+
+        /// Answer later from now on, and keep the keys while the editor
+        /// waits for one.
+        pub(in crate::app) fn ask_the_desktop(&self) {
+            self.0.borrow_mut().desktop = true;
+        }
+
+        /// The chords the desktop has not answered about, each with the
+        /// action it was asked for: `id: description`.
+        pub(in crate::app) fn waiting(&self) -> Vec<(Chord, String)> {
+            let state = self.0.borrow();
+            state
+                .waiting
+                .iter()
+                .map(|(_, chord, name)| (*chord, name.clone()))
+                .collect()
+        }
+
+        pub(in crate::app) fn sets_sent(&self) -> usize {
+            self.0.borrow().sets_sent
+        }
+
+        /// The desktop's answer about `chord`: held, as the key it names
+        /// if it chose another. Said again of a key it holds, the desktop
+        /// has changed the key.
+        pub(in crate::app) fn grant(&self, chord: Chord, granted_as: Option<&str>) {
+            let mut state = self.0.borrow_mut();
+            let waiting = state.waiting.iter().position(|(_, c, _)| *c == chord);
+            let id = match waiting {
+                Some(at) => {
+                    let (id, chord, _) = state.waiting.remove(at);
+                    state.held.push((id, chord));
+                    Some(id)
+                }
+                None => state.held.iter().find(|(_, c)| *c == chord).map(|k| k.0),
+            };
+            let granted_as = granted_as.map(str::to_owned);
+            state
+                .events
+                .extend(id.map(|id| Event::Granted(id, granted_as)));
+        }
+
+        /// The desktop's answer about `chord`: not granted.
+        pub(in crate::app) fn deny(&self, chord: Chord) {
+            let mut state = self.0.borrow_mut();
+            if let Some(at) = state.waiting.iter().position(|(_, c, _)| *c == chord) {
+                let (id, ..) = state.waiting.remove(at);
+                state.events.push(Event::Lost(id, Refusal::Denied));
+            }
+        }
+
+        /// The desktop turns out to give no global keys.
+        pub(in crate::app) fn vanish(&self) {
+            self.0.borrow_mut().events.push(Event::Gone);
+        }
     }
 
     impl Backend for FakeBackend {
-        fn register(&mut self, id: KeyId, chord: Chord) -> Result<(), Refusal> {
+        fn register(&mut self, id: KeyId, key: &Ask<'_>) -> Result<Answer, Refusal> {
             let mut state = self.0.borrow_mut();
             state.asked += 1;
+            let chord = key.chord;
             match state.refuse.iter().find(|(c, _)| *c == chord) {
                 Some((_, why)) => Err(*why),
+                None if state.desktop => {
+                    let name = format!("{}: {}", key.action, key.description);
+                    state.waiting.push((id, chord, name));
+                    state.unsent = true;
+                    Ok(Answer::Wait)
+                }
                 None => {
                     state.held.push((id, chord));
-                    Ok(())
+                    Ok(Answer::Held)
                 }
             }
         }
 
         fn unregister(&mut self, id: KeyId) {
-            self.0.borrow_mut().held.retain(|(held, _)| *held != id);
+            let mut state = self.0.borrow_mut();
+            state.held.retain(|(held, _)| *held != id);
+            state.waiting.retain(|(waiting, ..)| *waiting != id);
         }
 
         fn poll(&mut self) -> Vec<Event> {
             std::mem::take(&mut self.0.borrow_mut().events)
+        }
+
+        fn lends(&self) -> bool {
+            !self.0.borrow().desktop
+        }
+
+        fn settle(&mut self) {
+            let mut state = self.0.borrow_mut();
+            if std::mem::take(&mut state.unsent) {
+                state.sets_sent += 1;
+            }
         }
     }
 }
@@ -411,6 +631,11 @@ mod tests {
         Keymap::new(&saved, false)
     }
 
+    /// An action named by its id, where the test is not about the name.
+    fn by_id(shortcut: Shortcut) -> String {
+        shortcut.id().to_owned()
+    }
+
     fn bare(key: Key) -> Chord {
         Chord::new(Modifiers::NONE, key)
     }
@@ -422,10 +647,10 @@ mod tests {
         let system = Handle::default();
         let mut keys = GlobalKeys::with(system.backend());
         assert!(keys.supported());
-        keys.reconcile(&keymap(&[]), false);
+        keys.reconcile(&keymap(&[]), false, &by_id);
         assert_eq!(system.held(), []);
 
-        keys.reconcile(&keymap(RECORD_F13), false);
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
         assert_eq!(system.held(), [bare(Key::F13)]);
         assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Held));
         assert!(keys.holds(bare(Key::F13)));
@@ -439,27 +664,33 @@ mod tests {
             ("toggle_recording", &["Global+F13"]),
             ("add_marker", &["Global+Ctrl+Alt+M"]),
         ]);
-        keys.reconcile(&two, false);
+        keys.reconcile(&two, false, &by_id);
         let ctrl_alt_m = Chord::new(Modifiers::COMMAND | Modifiers::ALT, Key::M);
         assert_eq!(system.held(), [bare(Key::F13), ctrl_alt_m]);
-        keys.reconcile(&keymap(&[("add_marker", &["Global+Ctrl+Alt+M"])]), false);
+        keys.reconcile(
+            &keymap(&[("add_marker", &["Global+Ctrl+Alt+M"])]),
+            false,
+            &by_id,
+        );
         assert_eq!(system.held(), [ctrl_alt_m]);
         assert_eq!(keys.state(bare(Key::F13)), None);
 
         // A reset leaves none.
-        keys.reconcile(&keymap(&[]), false);
+        keys.reconcile(&keymap(&[]), false, &by_id);
         assert_eq!(system.held(), []);
         assert_eq!(system.asked(), 2, "a key held is not asked for again");
     }
 
-    /// The system's hold is on the key, whichever action it triggers.
+    /// A key is asked for under its action, so one moved to another action
+    /// is given back and asked for again.
     #[test]
-    fn a_key_moved_to_another_action_stays_held() {
+    fn a_key_moved_to_another_action_is_asked_for_under_it() {
         let system = Handle::default();
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_F13), false);
-        keys.reconcile(&keymap(&[("add_marker", &["Global+F13"])]), false);
-        assert_eq!(system.asked(), 1);
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap(&[("add_marker", &["Global+F13"])]), false, &by_id);
+        assert_eq!(system.asked(), 2);
+        assert_eq!(system.held(), [bare(Key::F13)]);
         assert!(system.press(bare(Key::F13)));
         assert_eq!(keys.pressed(), [Shortcut::AddMarker]);
         assert_eq!(keys.pressed(), []);
@@ -471,7 +702,7 @@ mod tests {
         system.refuse(bare(Key::F13), Refusal::Taken);
         let mut keys = GlobalKeys::with(system.backend());
         for _ in 0..3 {
-            keys.reconcile(&keymap(RECORD_F13), false);
+            keys.reconcile(&keymap(RECORD_F13), false, &by_id);
         }
         assert_eq!(
             keys.state(bare(Key::F13)),
@@ -485,7 +716,7 @@ mod tests {
     fn a_key_the_system_takes_back_is_refused_from_then_on() {
         let system = Handle::default();
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_F13), false);
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
         system.lose(bare(Key::F13), Refusal::Failed);
         assert_eq!(keys.pressed(), []);
         assert_eq!(
@@ -505,17 +736,17 @@ mod tests {
         system.refuse(f14, Refusal::Taken);
         let mut keys = GlobalKeys::with(system.backend());
         let both = keymap(&[("toggle_recording", &["Global+F13", "Global+F14"])]);
-        keys.reconcile(&both, false);
+        keys.reconcile(&both, false, &by_id);
         assert_eq!(system.asked(), 2);
 
         assert!(system.press(bare(Key::F13)));
-        keys.reconcile(&both, true);
+        keys.reconcile(&both, true, &by_id);
         assert_eq!(system.held(), []);
         assert!(!keys.holds(bare(Key::F13)));
         assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Held));
         assert_eq!(keys.pressed(), [], "a press from before the suspension");
 
-        keys.reconcile(&both, false);
+        keys.reconcile(&both, false, &by_id);
         assert_eq!(system.held(), [bare(Key::F13)]);
         assert!(keys.holds(bare(Key::F13)));
         assert_eq!(system.asked(), 4);
@@ -525,7 +756,7 @@ mod tests {
     fn without_a_backend_every_global_key_is_unsupported() {
         let mut keys = GlobalKeys::default();
         assert!(!keys.supported());
-        keys.reconcile(&keymap(RECORD_F13), false);
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
         assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Unsupported));
         assert!(!keys.holds(bare(Key::F13)));
         assert_eq!(keys.pressed(), []);
@@ -686,6 +917,169 @@ mod tests {
         assert!(system.press(bare(Key::F14)));
         frame(&ctx, &mut app, vec![]);
         assert!(app.toasts.is_empty());
+    }
+
+    // --- A desktop that asks the user, and answers later ---
+
+    const RECORD_AND_MARK: &[(&str, &[&str])] = &[
+        ("toggle_recording", &["Ctrl+R", "Global+F13"]),
+        ("add_marker", &["Global+Ctrl+Alt+M"]),
+    ];
+
+    /// The keys of a round are one set, each under its action's id and the
+    /// editor's name for it; each waits for the desktop's answer.
+    #[test]
+    fn a_desktops_keys_wait_for_its_answer() {
+        let system = Handle::default();
+        system.ask_the_desktop();
+        let mut keys = GlobalKeys::with(system.backend());
+        let describe = |shortcut: Shortcut| format!("Do {}", shortcut.id());
+        for _ in 0..3 {
+            keys.reconcile(&keymap(RECORD_AND_MARK), false, &describe);
+        }
+        let ctrl_alt_m = Chord::new(Modifiers::COMMAND | Modifiers::ALT, Key::M);
+        assert_eq!(
+            system.waiting(),
+            [
+                (
+                    bare(Key::F13),
+                    "toggle_recording: Do toggle_recording".to_owned()
+                ),
+                (ctrl_alt_m, "add_marker: Do add_marker".to_owned()),
+            ]
+        );
+        assert_eq!(system.asked(), 2);
+        assert_eq!(system.sets_sent(), 1);
+        assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Pending));
+        assert!(!keys.holds(bare(Key::F13)));
+
+        // Granted as asked, and granted as a key of the desktop's choosing.
+        system.grant(bare(Key::F13), None);
+        system.grant(ctrl_alt_m, Some("Super+M"));
+        assert_eq!(keys.pressed(), []);
+        assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Held));
+        assert_eq!(keys.granted_as(bare(Key::F13)), None);
+        assert_eq!(keys.state(ctrl_alt_m), Some(KeyState::Held));
+        assert_eq!(keys.granted_as(ctrl_alt_m), Some("Super+M"));
+        assert!(keys.holds(ctrl_alt_m));
+        assert!(system.press(ctrl_alt_m));
+        assert_eq!(keys.pressed(), [Shortcut::AddMarker]);
+
+        // The user gives it another key in the desktop's settings, then
+        // the one that was asked for.
+        system.grant(ctrl_alt_m, Some("Super+N"));
+        keys.pressed();
+        assert_eq!(keys.granted_as(ctrl_alt_m), Some("Super+N"));
+        system.grant(ctrl_alt_m, None);
+        keys.pressed();
+        assert_eq!(keys.granted_as(ctrl_alt_m), None);
+        assert_eq!(keys.state(ctrl_alt_m), Some(KeyState::Held));
+    }
+
+    #[test]
+    fn a_key_the_desktop_denies_is_refused_and_given_back_when_removed() {
+        let system = Handle::default();
+        system.ask_the_desktop();
+        let mut keys = GlobalKeys::with(system.backend());
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        system.deny(bare(Key::F13));
+        assert_eq!(keys.pressed(), []);
+        assert_eq!(
+            keys.state(bare(Key::F13)),
+            Some(KeyState::Refused(Refusal::Denied))
+        );
+        assert!(!keys.holds(bare(Key::F13)));
+        // Not asked for again, frame after frame.
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        assert_eq!(system.asked(), 1);
+    }
+
+    /// The desktop's keys are not given back while the editor waits for a
+    /// key, which would be its dialog again: their presses are dropped,
+    /// and a key added meanwhile is asked for when the wait is over.
+    #[test]
+    fn a_desktops_keys_stay_while_suspended_and_their_presses_are_dropped() {
+        let system = Handle::default();
+        system.ask_the_desktop();
+        let mut keys = GlobalKeys::with(system.backend());
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        system.grant(bare(Key::F13), None);
+        keys.pressed();
+
+        keys.reconcile(&keymap(RECORD_F13), true, &by_id);
+        assert_eq!(system.held(), [bare(Key::F13)]);
+        assert!(system.press(bare(Key::F13)));
+        assert_eq!(keys.pressed(), [], "a press while the editor waits");
+
+        let two = keymap(&[("toggle_recording", &["Global+F13", "Global+F14"])]);
+        keys.reconcile(&two, true, &by_id);
+        assert_eq!(system.asked(), 1, "asked while the editor waits");
+        keys.reconcile(&two, false, &by_id);
+        assert_eq!(system.asked(), 2);
+        assert_eq!(system.sets_sent(), 2);
+        assert_eq!(keys.state(bare(Key::F14)), Some(KeyState::Pending));
+        assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Held));
+        assert!(system.press(bare(Key::F13)));
+        assert_eq!(keys.pressed(), [Shortcut::ToggleRecording]);
+    }
+
+    /// A session that turns out to have no global keys is one without a
+    /// backend from then on.
+    #[test]
+    fn a_backend_that_finds_nothing_to_ask_is_dropped() {
+        let system = Handle::default();
+        system.ask_the_desktop();
+        let mut keys = GlobalKeys::with(system.backend());
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        assert!(keys.supported());
+        system.vanish();
+        assert_eq!(keys.pressed(), []);
+        assert!(!keys.supported());
+        assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Unsupported));
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Unsupported));
+    }
+
+    /// A global key the desktop granted comes from the desktop alone,
+    /// under whichever key: the one saved for it does not act in the
+    /// window as well. Waiting or denied, it is a key of the window's.
+    #[test]
+    fn a_granted_key_never_acts_in_the_window_and_a_denied_one_does() {
+        let ctx = crate::app::styled_context();
+        let system = Handle::default();
+        system.ask_the_desktop();
+        let mut app = app_with(&system, RECORD_F13);
+        frame(&ctx, &mut app, vec![]);
+        assert_eq!(system.waiting().len(), 1);
+        // Waiting for the answer, the key works in the window.
+        frame(&ctx, &mut app, key_tap(Key::F13));
+        assert!(app.capture.recording.is_active());
+
+        // Granted as another key: F13 in the window does nothing, the
+        // desktop's press does.
+        system.grant(bare(Key::F13), Some("Super+R"));
+        frame(&ctx, &mut app, vec![]);
+        frame(&ctx, &mut app, key_tap(Key::F13));
+        assert!(app.capture.recording.is_active(), "the saved key acted");
+        assert!(system.press(bare(Key::F13)));
+        frame(&ctx, &mut app, vec![]);
+        assert!(!app.capture.recording.is_active(), "the press was lost");
+
+        // Granted as asked: the same.
+        system.grant(bare(Key::F13), None);
+        frame(&ctx, &mut app, vec![]);
+        frame(&ctx, &mut app, key_tap(Key::F13));
+        assert!(!app.capture.recording.is_active(), "the saved key acted");
+
+        // Denied: a key of the window's.
+        let system = Handle::default();
+        system.ask_the_desktop();
+        let mut app = app_with(&system, RECORD_F13);
+        frame(&ctx, &mut app, vec![]);
+        system.deny(bare(Key::F13));
+        frame(&ctx, &mut app, vec![]);
+        frame(&ctx, &mut app, key_tap(Key::F13));
+        assert!(app.capture.recording.is_active());
     }
 
     /// The mark is drawn, not a box: `Fonts::has_glyph` cannot say
