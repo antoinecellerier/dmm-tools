@@ -1109,6 +1109,8 @@ fn a_decade_step_reaches_every_value_bearing_field() {
         main_hidden: _,
         solid_lines: _,
         feed: _,
+        pressed: _,
+        key_text: _,
         time_window_secs: _,
         live: _,
         view_center: _,

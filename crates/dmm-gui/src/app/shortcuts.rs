@@ -2,16 +2,20 @@
 //! rows the help modal shows.
 //!
 //! `BINDINGS` is the single source of truth. `handle_keyboard_shortcuts`
-//! walks it to dispatch key presses and `help_rows` renders the same
-//! shortcuts into the help modal's "General" grid, so a binding cannot be
-//! added or retired in one place and forgotten in the other.
+//! walks it to dispatch key presses, `help_rows` and `graph_help_rows`
+//! render the same shortcuts into the help modal's "General" and "Graph
+//! (keys)" grids, and every hover that names a key reads it here, so a
+//! binding cannot be added or retired in one place and forgotten in another.
 //!
-//! The graph's own keys (`[`, `]`, arrows, Home/End, and the overlay
-//! toggles) are handled in `graph::view` and documented by their own grid in
-//! the modal.
+//! The graph's keys are rows like any other: a press becomes a
+//! [`GraphAction`] the graph acts on when it is drawn, and the graph is
+//! handed the keys' text for its hovers ([`graph_key_text`]).
 
 use std::borrow::Cow;
 
+use std::sync::LazyLock;
+
+use crate::graph::{GraphAction, KeyText};
 use crate::l10n::key_name;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
@@ -42,6 +46,22 @@ pub(super) enum Shortcut {
     ToggleHelp,
     AddMarker,
     AddMarkerAndNote,
+    /// One of the graph's keys: the graph acts on it when it is drawn.
+    Graph(GraphAction),
+}
+
+/// What a focused widget keeps of a shortcut's typing chords
+/// ([`Binding::types`]). A chord that types nothing is never yielded.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Yield {
+    /// The key belongs to whatever holds the keyboard: Space has to press
+    /// the focused button rather than also toggling pause, and the arrows
+    /// have to drive the focused widget rather than panning the graph.
+    AnyWidget,
+    /// Only a text field would type the key. A focused button has no use for
+    /// a letter, and blocking N there would swallow the press after Tab
+    /// moved on from a note.
+    TextField,
 }
 
 /// The machines a binding applies to.
@@ -76,6 +96,41 @@ struct Binding {
     os: Os,
 }
 
+impl Binding {
+    /// Whether pressing this could type into a focused widget or move
+    /// within it: no Ctrl, Cmd or Alt held, and not a function key. Such a
+    /// chord is the widget's first ([`Yield`]); any other is ours whatever
+    /// has focus, as F1 and Ctrl+N are.
+    fn types(&self) -> bool {
+        let m = self.modifiers;
+        !(m.ctrl || m.command || m.mac_cmd || m.alt) && !(Key::F1..=Key::F35).contains(&self.key)
+    }
+
+    /// How much this asks of the modifiers held: the binding that asks for
+    /// more is tried first ([`MATCH_ORDER`]). `mac_cmd` counts twice, as a
+    /// pattern with it also pins Ctrl (see [`MAC_FULLSCREEN`]) — which puts
+    /// it ahead of a `COMMAND` binding on its key, whose pattern a ⌘ press
+    /// satisfies too.
+    fn specificity(&self) -> u8 {
+        let m = self.modifiers;
+        u8::from(m.alt)
+            + u8::from(m.ctrl)
+            + u8::from(m.shift)
+            + u8::from(m.command)
+            + 2 * u8::from(m.mac_cmd)
+    }
+}
+
+/// A bare graph key, its row no different from its neighbours'.
+const fn graph_key(key: Key, action: GraphAction) -> Binding {
+    Binding {
+        modifiers: Modifiers::NONE,
+        key,
+        shortcut: Shortcut::Graph(action),
+        os: Os::Any,
+    }
+}
+
 /// macOS fullscreen: `Ctrl+Cmd+F`.
 ///
 /// `MAC_CMD` rather than `COMMAND` on purpose. `consume_key` matches with
@@ -86,18 +141,14 @@ struct Binding {
 /// `CTRL | COMMAND` would take a bare `Ctrl+F` on Linux and Windows.
 const MAC_FULLSCREEN: Modifiers = Modifiers::CTRL.plus(Modifiers::MAC_CMD);
 
-/// Handler order — Ctrl shortcuts first, then bare keys, exactly as before
-/// this table existed.
-///
-/// `consume_key` matches modifiers *logically*: an extra Shift or Alt on the
-/// pressed key is ignored, so Shift+Space would satisfy a bare Space
-/// pattern. Most specific first is what keeps that from mis-firing. The help
-/// modal reads in a different order — see `Shortcut::HELP_ORDER`.
+/// Which key does what. A shortcut's first row here is the one its label
+/// names; the handler walks the rows in [`MATCH_ORDER`], and the help modal
+/// reads in an order of its own — see `Shortcut::HELP_ORDER`.
 const BINDINGS: &[Binding] = &[
     // --- macOS window chords ---
-    // Ahead of the Command shortcuts below: both patterns are the more
-    // specific of their kind, and a ⌘ press sets `command` as well as
-    // `mac_cmd`, so a Command binding on the same key would swallow these.
+    // Both patterns are the more specific of their kind, and a ⌘ press sets
+    // `command` as well as `mac_cmd`, so a Command binding on the same key
+    // would swallow these if it were tried first.
     Binding {
         modifiers: MAC_FULLSCREEN,
         key: Key::F,
@@ -216,8 +267,8 @@ const BINDINGS: &[Binding] = &[
         os: Os::Any,
     },
     // --- Bare-key shortcuts ---
-    // Space and `?` are printable, so they only fire while nothing holds
-    // keyboard focus; the function keys are ours whatever has focus.
+    // Space, `?` and N are a focused widget's first (`Shortcut::yields_to`);
+    // the function keys are ours whatever has focus.
     Binding {
         modifiers: Modifiers::NONE,
         key: Key::Space,
@@ -249,6 +300,50 @@ const BINDINGS: &[Binding] = &[
         shortcut: Shortcut::ToggleFullscreen,
         os: Os::NotMac,
     },
+    // --- Graph keys ---
+    // After the app's own bare keys: a press handled above — `?` opening the
+    // help — is in force by the time these are tried.
+    graph_key(Key::OpenBracket, GraphAction::WindowShorter),
+    graph_key(Key::CloseBracket, GraphAction::WindowLonger),
+    graph_key(Key::ArrowLeft, GraphAction::ScrollBack),
+    graph_key(Key::ArrowRight, GraphAction::ScrollForward),
+    graph_key(Key::Home, GraphAction::JumpToStart),
+    graph_key(Key::End, GraphAction::JumpToLive),
+    graph_key(Key::M, GraphAction::ToggleMean),
+    graph_key(Key::X, GraphAction::ToggleEnvelope),
+    graph_key(Key::H, GraphAction::ToggleHistogram),
+    graph_key(Key::R, GraphAction::ToggleRefLines),
+    graph_key(Key::T, GraphAction::ToggleTriggers),
+    graph_key(Key::C, GraphAction::ToggleCursors),
+];
+
+/// [`BINDINGS`] in the order the handler tries them: most specific first,
+/// table order otherwise.
+///
+/// `consume_key` matches modifiers *logically*: an extra Shift or Alt on the
+/// pressed key is ignored, so Shift+Space would satisfy a bare Space
+/// pattern, and Ctrl+Shift+R a Ctrl+R one. Trying the binding that asks for
+/// more first is what keeps the lesser one from taking its press.
+static MATCH_ORDER: LazyLock<Vec<&'static Binding>> = LazyLock::new(|| {
+    let mut order: Vec<_> = BINDINGS.iter().collect();
+    // Stable: bindings that ask for as much keep the table's order.
+    order.sort_by_key(|b| std::cmp::Reverse(b.specificity()));
+    order
+});
+
+/// The help's "Graph (keys)" grid, in display order: an action a row, or a
+/// pair that reads as one.
+const GRAPH_HELP_ORDER: &[&[GraphAction]] = &[
+    &[GraphAction::WindowShorter, GraphAction::WindowLonger],
+    &[GraphAction::ScrollBack, GraphAction::ScrollForward],
+    &[GraphAction::JumpToStart],
+    &[GraphAction::JumpToLive],
+    &[GraphAction::ToggleMean],
+    &[GraphAction::ToggleEnvelope],
+    &[GraphAction::ToggleHistogram],
+    &[GraphAction::ToggleRefLines],
+    &[GraphAction::ToggleTriggers],
+    &[GraphAction::ToggleCursors],
 ];
 
 impl Shortcut {
@@ -277,6 +372,16 @@ impl Shortcut {
         Self::Close,
         Self::Quit,
     ];
+
+    /// Who a typing chord bound to this is left to while a widget has focus.
+    /// Only a text field by default, so that no bare key ever both types
+    /// into a note and fires.
+    fn yields_to(self) -> Yield {
+        match self {
+            Self::TogglePause | Self::ToggleHelp | Self::Graph(_) => Yield::AnyWidget,
+            _ => Yield::TextField,
+        }
+    }
 
     /// This shortcut's rows of [`BINDINGS`] that apply on this machine, in
     /// table order.
@@ -385,6 +490,8 @@ impl Shortcut {
             // Not listed: the grid it opens *is* the documentation, and the
             // toolbar's `?` button spells the key out in its tooltip.
             Self::ToggleHelp => return None,
+            // The "Graph (keys)" grid's: `graph_help_rows`.
+            Self::Graph(_) => return None,
         };
         let key = self.keys(ctx, l10n);
         let inert = on_wayland && self == Self::ToggleAlwaysOnTop;
@@ -394,7 +501,52 @@ impl Shortcut {
 
 /// `binding`'s keys as this machine writes them, by [`shortcut_text`].
 fn render(ctx: &egui::Context, l10n: &Localizer, binding: &Binding) -> String {
-    shortcut_text(ctx, l10n, binding.modifiers, binding.key)
+    match binding.shortcut {
+        // A bare graph key is written as the keyboard prints it — a named
+        // key in the window's language, else its symbol — and not by
+        // `shortcut_text`: away from macOS that spells a bare key by name,
+        // so `[` would read "OpenBracket", and on it an arrow is a glyph.
+        Shortcut::Graph(_) if binding.modifiers.is_none() => key_name(l10n, binding.key)
+            .map_or_else(|| binding.key.symbol_or_name().to_owned(), Cow::into_owned),
+        _ => shortcut_text(ctx, l10n, binding.modifiers, binding.key),
+    }
+}
+
+/// The key of every graph action, for the graph's hovers and the help's
+/// grid.
+pub(super) fn graph_key_text(ctx: &egui::Context, l10n: &Localizer) -> KeyText {
+    KeyText::new(|action| Shortcut::Graph(action).keys(ctx, l10n))
+}
+
+/// The "Graph (keys)" grid of the shortcut help modal, in display order.
+pub(super) fn graph_help_rows<'a>(
+    ctx: &egui::Context,
+    l10n: &'a Localizer,
+) -> impl Iterator<Item = (String, Cow<'a, str>, bool)> + 'a {
+    let keys = graph_key_text(ctx, l10n);
+    GRAPH_HELP_ORDER.iter().map(move |row| {
+        let key = match **row {
+            [first, second] => keys.pair(first, second),
+            _ => keys.of(row[0]).to_owned(),
+        };
+        let action = match row[0] {
+            GraphAction::WindowShorter | GraphAction::WindowLonger => {
+                tr!(l10n, "shortcuts-graph-window")
+            }
+            GraphAction::ScrollBack | GraphAction::ScrollForward => {
+                tr!(l10n, "shortcuts-graph-scroll")
+            }
+            GraphAction::JumpToStart => tr!(l10n, "shortcuts-graph-start"),
+            GraphAction::JumpToLive => tr!(l10n, "shortcuts-graph-live"),
+            GraphAction::ToggleMean => tr!(l10n, "shortcuts-graph-mean"),
+            GraphAction::ToggleEnvelope => tr!(l10n, "shortcuts-graph-band"),
+            GraphAction::ToggleHistogram => tr!(l10n, "shortcuts-graph-histogram"),
+            GraphAction::ToggleRefLines => tr!(l10n, "shortcuts-graph-reference"),
+            GraphAction::ToggleTriggers => tr!(l10n, "shortcuts-graph-triggers"),
+            GraphAction::ToggleCursors => tr!(l10n, "shortcuts-graph-cursors"),
+        };
+        (key, action, false)
+    })
 }
 
 /// `modifiers`+`key` as this machine writes a shortcut, in the window's
@@ -518,40 +670,39 @@ impl App {
 
     pub(super) fn handle_keyboard_shortcuts(&mut self, ctx: &egui::Context) {
         // `egui_wants_keyboard_input()` is any focused widget, not just a
-        // TextEdit — and that is what we want for the printable keys: Space
-        // has to activate the focused button rather than also toggling pause,
-        // and arrow keys have to drive the focused widget rather than panning
-        // the graph. The Ctrl+W guard below wants the narrower
-        // `text_edit_focused()` instead, for the reason given there.
+        // TextEdit; `text_edit_focused()` is the narrower test. Which of the
+        // two a typing chord is held back by is its shortcut's `yields_to`.
         let wants_keyboard_input = ctx.egui_wants_keyboard_input();
         let is_mac = ctx.os().is_mac();
+        // Last frame's, if nothing drew the graph to act on them.
+        self.graph.forget_presses();
 
-        for binding in BINDINGS {
+        for binding in MATCH_ORDER.iter() {
             if !binding.os.applies(is_mac) {
                 continue;
             }
-            // Guards that decide whether the key press is *consumed* at all:
-            // a printable key has to stay available to the focused widget,
-            // and Ctrl+W has to stay available to a focused text field.
+            // Guards that decide whether the key press is *consumed* at all.
+            // A key that types has to stay available to the focused widget.
+            if binding.types() {
+                let theirs = match binding.shortcut.yields_to() {
+                    Yield::AnyWidget => wants_keyboard_input,
+                    Yield::TextField => ctx.text_edit_focused(),
+                };
+                if theirs {
+                    continue;
+                }
+            }
+            // And some shortcuts are ours only in some states of the app.
             let ours = match binding.shortcut {
-                Shortcut::TogglePause | Shortcut::ToggleHelp => match binding.key {
-                    Key::Space | Key::Questionmark => !wants_keyboard_input,
-                    // F1 is not a character anything can type, so it opens
-                    // the help whatever has focus.
-                    _ => true,
-                },
                 // Only a text field owns Ctrl+W, where it deletes the
                 // previous word. A focused button must not block the window
                 // from closing — so this is `text_edit_focused()`, not the
                 // any-widget `egui_wants_keyboard_input()`.
                 Shortcut::Close => self.shortcut_help.open || !ctx.text_edit_focused(),
-                // Only a text field would type the letter. A focused button
-                // has no use for it, and blocking N there would swallow the
-                // press after Tab moved on from a note. Neither key reaches
-                // past a modal: a marker placed under the discard prompt
-                // would change what the prompt is asking about.
-                Shortcut::AddMarker => !ctx.text_edit_focused() && self.no_modal(ctx),
-                Shortcut::AddMarkerAndNote => self.no_modal(ctx),
+                // Neither key reaches past a modal: a marker placed under
+                // the discard prompt would change what the prompt is asking
+                // about.
+                Shortcut::AddMarker | Shortcut::AddMarkerAndNote => self.no_modal(ctx),
                 // Nor do the keys that act on the session reach past the
                 // discard prompt: they would swap its question for their
                 // own, or stop, clear or disconnect behind it. Export stays,
@@ -560,6 +711,9 @@ impl App {
                 | Shortcut::ClearSession
                 | Shortcut::ConnectToggle
                 | Shortcut::ImportFile => self.recording_panel_idle(),
+                // The open help scrolls with Home and End: left for
+                // `handle_shortcut_help_keys`, which runs next.
+                Shortcut::Graph(_) => !self.help_scrolls_with(binding.key),
                 _ => true,
             };
             if !ours {
@@ -663,6 +817,9 @@ impl App {
                         self.set_paused(!self.connection.paused);
                     }
                 }
+                // Acted on when the graph is drawn, and dropped by the next
+                // frame's keys if it is not: a hidden graph has no keys.
+                Shortcut::Graph(action) => self.graph.press(action),
                 Shortcut::ToggleHelp => {
                     let will_open = !self.shortcut_help.open;
                     self.shortcut_help.open = will_open;
@@ -713,6 +870,8 @@ mod tests {
                 Shortcut::ZoomOut
                 // Documented by the toolbar `?` button's tooltip instead.
                     | Shortcut::ToggleHelp
+                // In the "Graph (keys)" grid: `every_graph_action_has_one_help_row`.
+                    | Shortcut::Graph(_)
             );
             assert_eq!(
                 binding
@@ -753,16 +912,21 @@ mod tests {
     macro_rules! every_shortcut {
         ($($shortcut:ident),* $(,)?) => {{
             let _exhaustive = |s: Shortcut| match s {
-                $(Shortcut::$shortcut)|* => {}
+                // Every one of these is in `GraphAction::ALL`, by a test of
+                // its own.
+                $(Shortcut::$shortcut)|* | Shortcut::Graph(_) => {}
             };
             [$(Shortcut::$shortcut),*]
+                .into_iter()
+                .chain(GraphAction::ALL.map(Shortcut::Graph))
         }};
     }
 
     /// `Shortcut::keys` names a shortcut by its first binding, so one bound
     /// to nothing would be labelled with nothing — or, for Close and Quit, a
     /// dangling ` / `. Every shortcut has one, `ToggleHelp` and any outside
-    /// `HELP_ORDER` included.
+    /// `HELP_ORDER` included, and every graph key, whose hover would end in
+    /// an empty pair of brackets.
     #[test]
     fn every_shortcut_has_a_binding() {
         let every = every_shortcut!(
@@ -845,6 +1009,332 @@ mod tests {
                 ("Ctrl+Q / Ctrl+W", "Quit"),
             ]
         );
+    }
+
+    /// The Graph grid, pinned as the General one is: these rows were
+    /// literals in `shortcut_help.rs`.
+    #[test]
+    fn graph_help_rows_are_the_documented_graph_rows() {
+        let ctx = nix_context();
+        let l10n = crate::l10n::english();
+        let rows: Vec<_> = graph_help_rows(&ctx, &l10n).collect();
+        assert!(rows.iter().all(|(_, _, inert)| !inert));
+        assert_eq!(
+            rows.iter()
+                .map(|(key, action, _)| (key.as_str(), action.as_ref()))
+                .collect::<Vec<_>>(),
+            vec![
+                ("[ / ]", "Shorter / longer time window"),
+                ("Left / Right", "Scroll view"),
+                ("Home", "Jump to start"),
+                ("End", "Jump to live"),
+                ("M", "Toggle the mean line"),
+                ("X", "Toggle the min/max band"),
+                ("H", "Toggle the histogram"),
+                ("R", "Toggle reference lines, and type the values"),
+                ("T", "Toggle trigger markers (with Ref on)"),
+                ("C", "Toggle cursors"),
+            ]
+        );
+    }
+
+    /// The grid is where the graph's keys are documented, so a new action
+    /// has to bring a row with it, and no row may name one twice.
+    #[test]
+    fn every_graph_action_has_one_help_row() {
+        for action in GraphAction::ALL {
+            let rows = GRAPH_HELP_ORDER
+                .iter()
+                .flat_map(|row| row.iter())
+                .filter(|a| **a == action)
+                .count();
+            assert_eq!(rows, 1, "{action:?} is in {rows} rows of the Graph grid");
+        }
+    }
+
+    /// The keys a graph hover names keep their symbols — `[`, not
+    /// "OpenBracket" — and are the table's.
+    #[test]
+    fn graph_hovers_write_keys_as_symbols() {
+        let ctx = nix_context();
+        let l10n = crate::l10n::english();
+        let keys = graph_key_text(&ctx, &l10n);
+        let cycle = keys.pair(GraphAction::WindowShorter, GraphAction::WindowLonger);
+        let window = tr!(l10n, "graph-window.hover", window = "10s", keys = &cycle);
+        assert_eq!(window, "Show the last 10s of samples ([ / ] to cycle)");
+        let live = tr!(
+            l10n,
+            "graph-live.hover",
+            keys = keys.of(GraphAction::JumpToLive)
+        );
+        assert_eq!(
+            live,
+            "Auto-follow the newest samples — off while panning (End to jump back)"
+        );
+        let mean = tr!(
+            l10n,
+            "graph-mean.hover",
+            keys = keys.of(GraphAction::ToggleMean)
+        );
+        assert_eq!(
+            mean,
+            "Draw a horizontal line at the mean of visible samples (M)"
+        );
+    }
+
+    /// On macOS egui draws a bare arrow as a glyph; the graph's rows name
+    /// it, as they always have.
+    #[test]
+    fn graph_keys_read_the_same_on_macos() {
+        let l10n = crate::l10n::english();
+        let ctx = crate::app::styled_context();
+        ctx.set_os(egui::os::OperatingSystem::Mac);
+        let mut rows = Vec::new();
+        headless_frame(&ctx, None, None, vec![], |ui| {
+            rows = graph_help_rows(ui.ctx(), &l10n)
+                .map(|(key, _, _)| key)
+                .collect();
+        });
+        assert_eq!(
+            rows,
+            [
+                "[ / ]",
+                "Left / Right",
+                "Home",
+                "End",
+                "M",
+                "X",
+                "H",
+                "R",
+                "T",
+                "C"
+            ]
+        );
+    }
+
+    fn binding(modifiers: Modifiers, key: Key) -> Binding {
+        Binding {
+            modifiers,
+            key,
+            shortcut: Shortcut::Quit,
+            os: Os::Any,
+        }
+    }
+
+    /// `consume_key` lets a press with more held satisfy a pattern asking
+    /// for less, so the handler has to try the binding that asks for more
+    /// first, wherever the table has it.
+    #[test]
+    fn the_more_specific_binding_is_tried_first() {
+        let specificity = |modifiers| binding(modifiers, Key::R).specificity();
+        let ctrl = specificity(Modifiers::COMMAND);
+        assert!(specificity(Modifiers::NONE) < specificity(Modifiers::SHIFT));
+        assert!(specificity(Modifiers::NONE) < ctrl);
+        assert!(ctrl < specificity(Modifiers::COMMAND | Modifiers::SHIFT));
+        assert!(ctrl < specificity(Modifiers::COMMAND | Modifiers::ALT));
+        // A ⌘ press satisfies both: the pattern that pins Ctrl goes first.
+        assert!(ctrl < specificity(Modifiers::MAC_CMD));
+        assert!(specificity(Modifiers::MAC_CMD) < specificity(MAC_FULLSCREEN));
+
+        assert_eq!(MATCH_ORDER.len(), BINDINGS.len());
+        let place = |b: &Binding| {
+            BINDINGS
+                .iter()
+                .position(|t| (t.modifiers, t.key, t.os) == (b.modifiers, b.key, b.os))
+        };
+        for pair in MATCH_ORDER.windows(2) {
+            let (first, second) = (pair[0], pair[1]);
+            assert!(
+                first.specificity() >= second.specificity(),
+                "{:?}+{:?} is tried before {:?}+{:?}",
+                first.modifiers,
+                first.key,
+                second.modifiers,
+                second.key
+            );
+            // Otherwise in table order: the app's bare keys are tried
+            // before the graph's, which the Home/End guard relies on.
+            if first.specificity() == second.specificity() {
+                assert!(place(first) < place(second), "the sort is not stable");
+            }
+        }
+    }
+
+    /// Which chords a focused widget may be owed: those that could type
+    /// into it or move within it.
+    #[test]
+    fn a_chord_types_unless_it_has_a_command_modifier_or_is_a_function_key() {
+        let types = |modifiers, key| binding(modifiers, key).types();
+        assert!(types(Modifiers::NONE, Key::N));
+        assert!(types(Modifiers::SHIFT, Key::N));
+        assert!(types(Modifiers::NONE, Key::Space));
+        assert!(types(Modifiers::NONE, Key::ArrowLeft));
+        assert!(types(Modifiers::NONE, Key::Home));
+        assert!(!types(Modifiers::COMMAND, Key::N));
+        assert!(!types(Modifiers::CTRL, Key::N));
+        assert!(!types(Modifiers::MAC_CMD, Key::M));
+        assert!(!types(Modifiers::ALT, Key::N));
+        assert!(!types(Modifiers::NONE, Key::F1));
+        assert!(!types(Modifiers::SHIFT, Key::F11));
+        assert!(!types(Modifiers::NONE, Key::F35));
+    }
+
+    /// What holds the keyboard while a key is pressed.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    enum Focused {
+        Nothing,
+        Button,
+        TextField,
+    }
+
+    /// What the app did with a press: `(help toggled, graph actions taken,
+    /// marker asked for)`.
+    fn pressed_with(focused: Focused, key: Key, modifiers: Modifiers) -> (bool, usize, bool) {
+        let ctx = crate::app::styled_context();
+        let mut app = crate::app::test_support::test_app();
+        let mut text = String::new();
+        let tap = crate::app::test_support::key_tap_with(key, modifiers);
+        // Two frames for the focus to settle, then the press.
+        for events in [vec![], vec![], tap] {
+            headless_frame(&ctx, None, None, events, |ui| {
+                app.handle_keyboard_shortcuts(ui.ctx());
+                let button = ui.button("a button");
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut text).id(egui::Id::unique("yield_test_field")),
+                );
+                match focused {
+                    Focused::Nothing => {}
+                    Focused::Button => button.request_focus(),
+                    Focused::TextField => field.request_focus(),
+                }
+            });
+        }
+        (
+            app.shortcut_help.open,
+            app.graph.presses().len(),
+            // With no reading to mark, the marker keys answer with a toast.
+            app.toasts.latest().is_some(),
+        )
+    }
+
+    const HELP: (bool, usize, bool) = (true, 0, false);
+    const GRAPH: (bool, usize, bool) = (false, 1, false);
+    const MARKER: (bool, usize, bool) = (false, 0, true);
+    const NOTHING: (bool, usize, bool) = (false, 0, false);
+
+    /// With nothing focused every bare key is the app's.
+    #[test]
+    fn bare_keys_fire_while_nothing_has_focus() {
+        let bare = |key| pressed_with(Focused::Nothing, key, Modifiers::NONE);
+        assert_eq!(bare(Key::Questionmark), HELP);
+        assert_eq!(bare(Key::F1), HELP);
+        assert_eq!(bare(Key::M), GRAPH);
+        assert_eq!(bare(Key::ArrowLeft), GRAPH);
+        assert_eq!(bare(Key::N), MARKER);
+    }
+
+    /// A focused button keeps the keys that could be meant for it — `?`,
+    /// the graph's letters and arrows — but has no use for N.
+    #[test]
+    fn a_focused_button_keeps_the_keys_that_yield_to_any_widget() {
+        let bare = |key| pressed_with(Focused::Button, key, Modifiers::NONE);
+        assert_eq!(bare(Key::Questionmark), NOTHING);
+        assert_eq!(bare(Key::M), NOTHING);
+        assert_eq!(bare(Key::ArrowLeft), NOTHING);
+        assert_eq!(bare(Key::N), MARKER);
+        assert_eq!(bare(Key::F1), HELP);
+    }
+
+    /// A text field keeps every key that types; a function key and a Ctrl
+    /// chord are still the app's.
+    #[test]
+    fn a_focused_text_field_keeps_every_typing_key() {
+        let bare = |key| pressed_with(Focused::TextField, key, Modifiers::NONE);
+        assert_eq!(bare(Key::Questionmark), NOTHING);
+        assert_eq!(bare(Key::M), NOTHING);
+        assert_eq!(bare(Key::Home), NOTHING);
+        assert_eq!(bare(Key::N), NOTHING);
+        assert_eq!(bare(Key::F1), HELP);
+        assert_eq!(
+            pressed_with(Focused::TextField, Key::N, Modifiers::COMMAND),
+            MARKER
+        );
+    }
+
+    /// One frame as `App::ui` orders it: the keys, the help's keys, then
+    /// the window. The help modal itself is not drawn, so nothing holds the
+    /// keyboard while it is open — the state a click on its frame leaves.
+    fn window_frame(ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>) {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+        headless_frame(ctx, Some(screen), None, events, |ui| {
+            let ctx = ui.ctx().clone();
+            app.handle_keyboard_shortcuts(&ctx);
+            app.handle_shortcut_help_keys(&ctx);
+            app.show_window(ui, &ctx);
+        });
+    }
+
+    fn tap(key: Key) -> Vec<egui::Event> {
+        crate::app::test_support::key_tap(key)
+    }
+
+    /// The graph's keys are the graph's while it is on screen: hidden, a
+    /// press does nothing, then or when the graph comes back.
+    #[test]
+    fn a_graph_key_does_nothing_while_the_graph_is_not_drawn() {
+        let ctx = crate::app::styled_context();
+        let mut app = crate::app::test_support::test_app();
+        app.settings.show_graph = false;
+        window_frame(&ctx, &mut app, tap(Key::M));
+        assert!(!app.graph.show_mean, "M reached a hidden graph");
+        app.settings.show_graph = true;
+        window_frame(&ctx, &mut app, vec![]);
+        assert!(!app.graph.show_mean, "the press waited for the graph");
+        window_frame(&ctx, &mut app, tap(Key::M));
+        assert!(app.graph.show_mean, "M did not reach the graph on screen");
+    }
+
+    /// The keys belong to whatever holds the keyboard, so the caret `R`
+    /// just placed in the values field types there instead.
+    #[test]
+    fn a_focused_field_keeps_the_overlay_keys() {
+        let ctx = crate::app::styled_context();
+        let mut app = crate::app::test_support::test_app();
+        window_frame(&ctx, &mut app, tap(Key::R));
+        assert!(
+            app.graph.show_ref_line,
+            "R did not switch the reference lines on"
+        );
+        assert!(ctx.text_edit_focused(), "the caret is not in a text field");
+        window_frame(&ctx, &mut app, tap(Key::M));
+        assert!(
+            !app.graph.show_mean,
+            "M drew the mean line from inside the field"
+        );
+        window_frame(&ctx, &mut app, tap(Key::R));
+        assert!(
+            app.graph.show_ref_line,
+            "R switched the lines off from their own field"
+        );
+    }
+
+    /// While the help is open Home and End scroll it and never reach the
+    /// graph behind; the graph's other keys still do.
+    #[test]
+    fn home_scrolls_the_open_help_and_leaves_the_graph_alone() {
+        let ctx = crate::app::styled_context();
+        let mut app = crate::app::test_support::test_app();
+        window_frame(&ctx, &mut app, tap(Key::Home));
+        assert!(!app.graph.live, "Home did not take the graph to its start");
+        window_frame(&ctx, &mut app, tap(Key::End));
+        assert!(app.graph.live, "End did not take the graph back to live");
+
+        app.shortcut_help.open = true;
+        window_frame(&ctx, &mut app, tap(Key::Home));
+        assert!(app.graph.live, "Home moved the graph behind the help");
+        assert_eq!(app.shortcut_help.scroll, crate::app::HelpScroll::Top);
+        window_frame(&ctx, &mut app, tap(Key::M));
+        assert!(app.graph.show_mean, "M no longer fires behind the help");
     }
 
     /// A phone has no window to keep on top, undress, close or quit: those
