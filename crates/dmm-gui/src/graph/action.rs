@@ -1,0 +1,158 @@
+//! What the graph's keys do, apart from which keys those are.
+//!
+//! The keys themselves are rows of the app's binding table
+//! (`app/shortcuts.rs`), walked with every other shortcut. The app hands a
+//! press over with [`Graph::press`] and the keys' text with
+//! [`Graph::key_text`]; the graph never names a key of its own.
+
+use super::Graph;
+
+/// One thing a key does to the graph.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum GraphAction {
+    WindowShorter,
+    WindowLonger,
+    ScrollBack,
+    ScrollForward,
+    JumpToStart,
+    JumpToLive,
+    ToggleMean,
+    ToggleEnvelope,
+    ToggleHistogram,
+    ToggleRefLines,
+    ToggleTriggers,
+    ToggleCursors,
+}
+
+impl GraphAction {
+    /// Every action, in declaration order: [`KeyText`] is indexed by it.
+    pub(crate) const ALL: [Self; 12] = [
+        Self::WindowShorter,
+        Self::WindowLonger,
+        Self::ScrollBack,
+        Self::ScrollForward,
+        Self::JumpToStart,
+        Self::JumpToLive,
+        Self::ToggleMean,
+        Self::ToggleEnvelope,
+        Self::ToggleHistogram,
+        Self::ToggleRefLines,
+        Self::ToggleTriggers,
+        Self::ToggleCursors,
+    ];
+}
+
+/// Each action's key as the hovers and the help write it. Empty until the
+/// app sets it: the binding table is the app's.
+#[derive(Default)]
+pub(crate) struct KeyText([String; GraphAction::ALL.len()]);
+
+impl KeyText {
+    pub(crate) fn new(text: impl FnMut(GraphAction) -> String) -> Self {
+        Self(GraphAction::ALL.map(text))
+    }
+
+    pub(crate) fn of(&self, action: GraphAction) -> &str {
+        &self.0[action as usize]
+    }
+
+    /// The keys of a pair of actions named together: `[ / ]`.
+    pub(crate) fn pair(&self, first: GraphAction, second: GraphAction) -> String {
+        format!("{} / {}", self.of(first), self.of(second))
+    }
+}
+
+impl Graph {
+    /// Take a key press the app resolved, to act on when the graph is next
+    /// drawn: a graph that is not on screen has no keys.
+    pub(crate) fn press(&mut self, action: GraphAction) {
+        self.pressed.push(action);
+    }
+
+    /// Drop the presses no frame drew the graph for. The app calls this
+    /// before it reads a frame's keys, which is also what bounds the list.
+    pub(crate) fn forget_presses(&mut self) {
+        self.pressed.clear();
+    }
+
+    /// The presses waiting for the graph to be drawn.
+    #[cfg(test)]
+    pub(crate) fn presses(&self) -> &[GraphAction] {
+        &self.pressed
+    }
+
+    /// Act on the presses taken since the graph was last drawn.
+    ///
+    /// Minimap pan keys are NOT among them — they live in `show_minimap`
+    /// instead, gated on `pointer_response.has_focus()`. Doing the focus
+    /// check + `move_focus(FocusDirection::None)` reset *after*
+    /// `interested_in_focus` has already run on the pointer response is
+    /// what lets Tab / Shift+Tab still escape the minimap. If we did the
+    /// reset at the top of the frame, it would also wipe egui's
+    /// `Focus::begin_pass` snapshot of Tab into `focus_direction = Next`
+    /// (egui treats Tab and arrow keys with the same field), trapping
+    /// keyboard focus on the minimap.
+    pub(super) fn act_on_presses(&mut self) {
+        for action in std::mem::take(&mut self.pressed) {
+            self.perform(action);
+        }
+    }
+
+    fn perform(&mut self, action: GraphAction) {
+        match action {
+            GraphAction::WindowShorter => self.cycle_time_window(-1),
+            GraphAction::WindowLonger => self.cycle_time_window(1),
+            GraphAction::ScrollBack => self.scroll_view(-0.25),
+            GraphAction::ScrollForward => self.scroll_view(0.25),
+            GraphAction::JumpToStart => self.jump_to_start(),
+            GraphAction::JumpToLive => self.set_live(true),
+            // The analysis overlays. Mean, Min/Max and Histogram are plain
+            // flags; the Ref and Cursors chips do more than flip one, so key
+            // and click share the one method. The toolbar is drawn later in
+            // the same frame, where the chips pick the new state up.
+            GraphAction::ToggleMean => self.show_mean = !self.show_mean,
+            GraphAction::ToggleEnvelope => self.show_envelope = !self.show_envelope,
+            GraphAction::ToggleHistogram => self.show_histogram = !self.show_histogram,
+            GraphAction::ToggleRefLines => self.toggle_ref_lines(),
+            // The key is taken whether or not it does anything, like the
+            // app's own keys: the Triggers chip exists only while the
+            // reference lines do, and the key is inert exactly where the
+            // chip is absent.
+            GraphAction::ToggleTriggers => {
+                if self.show_ref_line {
+                    self.show_crossings = !self.show_crossings;
+                }
+            }
+            GraphAction::ToggleCursors => self.cursors.toggle(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// [`KeyText`] finds an action's text by its place in `ALL`.
+    #[test]
+    fn all_lists_every_action_in_declaration_order() {
+        for (i, action) in GraphAction::ALL.into_iter().enumerate() {
+            assert_eq!(action as usize, i, "{action:?} is out of place");
+            // Exhaustive, so a new action fails to compile here until `ALL`
+            // has it too: its index would otherwise run off the end.
+            match action {
+                GraphAction::WindowShorter
+                | GraphAction::WindowLonger
+                | GraphAction::ScrollBack
+                | GraphAction::ScrollForward
+                | GraphAction::JumpToStart
+                | GraphAction::JumpToLive
+                | GraphAction::ToggleMean
+                | GraphAction::ToggleEnvelope
+                | GraphAction::ToggleHistogram
+                | GraphAction::ToggleRefLines
+                | GraphAction::ToggleTriggers
+                | GraphAction::ToggleCursors => {}
+            }
+        }
+    }
+}

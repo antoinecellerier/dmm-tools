@@ -379,21 +379,29 @@ fn ctrl_wheel_off_the_plot_changes_nothing() {
 
 // --- Overlay shortcuts -------------------------------------------------
 //
-// Driven through `Graph::show`, the way the app calls it: the key handler
-// runs before the toolbar is drawn, so a chip that appears in the same frame
+// What the keys do, pressed the way the app hands a press over
+// (`Graph::press`): which key does what, and what a focused widget keeps of
+// it, is the binding table's (`app/shortcuts.rs`). `Graph::show` acts on a
+// press before the toolbar is drawn, so a chip that appears in the same frame
 // already shows the new state — which is what lets the `R` test read the
 // caret off the field it opens.
+
+/// One frame of the graph with `action`'s key pressed in it.
+fn press_frame(g: &mut Graph, ctx: &egui::Context, action: GraphAction) {
+    g.press(action);
+    graph_frame(g, ctx, vec![]);
+}
 
 #[test]
 fn m_and_x_toggle_the_mean_and_the_envelope() {
     let ctx = crate::app::styled_context();
     let mut g = graph_with_a_minute_of_data();
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::M));
+    press_frame(&mut g, &ctx, GraphAction::ToggleMean);
     assert!(g.show_mean, "M did not draw the mean line");
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::X));
+    press_frame(&mut g, &ctx, GraphAction::ToggleEnvelope);
     assert!(g.show_envelope, "X did not draw the min/max band");
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::M));
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::X));
+    press_frame(&mut g, &ctx, GraphAction::ToggleMean);
+    press_frame(&mut g, &ctx, GraphAction::ToggleEnvelope);
     assert!(
         !g.show_mean && !g.show_envelope,
         "a second press left them on"
@@ -407,13 +415,13 @@ fn t_waits_for_the_reference_lines() {
     let ctx = crate::app::styled_context();
     let mut g = graph_with_a_minute_of_data();
     let crossings = g.show_crossings;
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::T));
+    press_frame(&mut g, &ctx, GraphAction::ToggleTriggers);
     assert_eq!(
         g.show_crossings, crossings,
         "T moved the triggers with Ref off"
     );
     g.show_ref_line = true;
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::T));
+    press_frame(&mut g, &ctx, GraphAction::ToggleTriggers);
     assert_eq!(
         g.show_crossings, !crossings,
         "T left the triggers alone with Ref on"
@@ -426,7 +434,7 @@ fn t_waits_for_the_reference_lines() {
 fn r_opens_the_reference_field_and_takes_the_caret_to_it() {
     let ctx = crate::app::styled_context();
     let mut g = graph_with_a_minute_of_data();
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::R));
+    press_frame(&mut g, &ctx, GraphAction::ToggleRefLines);
     assert!(g.show_ref_line, "R did not switch the reference lines on");
     assert!(
         !g.focus_ref_field,
@@ -436,22 +444,6 @@ fn r_opens_the_reference_field_and_takes_the_caret_to_it() {
     assert!(ctx.text_edit_focused(), "the caret is not in a text field");
 }
 
-/// The keys belong to whatever holds the keyboard, so the caret `R` just
-/// placed in the values field types there instead.
-#[test]
-fn a_focused_field_keeps_the_overlay_keys() {
-    let ctx = crate::app::styled_context();
-    let mut g = graph_with_a_minute_of_data();
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::R));
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::M));
-    assert!(!g.show_mean, "M drew the mean line from inside the field");
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::R));
-    assert!(
-        g.show_ref_line,
-        "R switched the lines off from their own field"
-    );
-}
-
 /// Cursors off is the chip's clearing too: a pair left behind would come
 /// back with the next press, measuring between two points the user has
 /// forgotten placing.
@@ -459,12 +451,12 @@ fn a_focused_field_keeps_the_overlay_keys() {
 fn c_clears_the_cursors_on_the_way_off() {
     let ctx = crate::app::styled_context();
     let mut g = graph_with_a_minute_of_data();
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::C));
+    press_frame(&mut g, &ctx, GraphAction::ToggleCursors);
     assert!(g.cursors.active, "C did not switch the cursors on");
     g.cursors.a = Some(1.0);
     g.cursors.b = Some(2.0);
     g.cursors.next_is_b = true;
-    graph_frame(&mut g, &ctx, key_tap(egui::Key::C));
+    press_frame(&mut g, &ctx, GraphAction::ToggleCursors);
     assert!(!g.cursors.active, "C did not switch the cursors off");
     assert_eq!(
         (g.cursors.a, g.cursors.b),
