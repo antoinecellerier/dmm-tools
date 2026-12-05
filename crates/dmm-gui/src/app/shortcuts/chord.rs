@@ -2,17 +2,62 @@
 //! same, and which may not be bound at all.
 //!
 //! Everything that depends on what a chord *is* lives here, so an input that
-//! is no key — a mouse's side button — has one type to join.
+//! is no key — a mouse's side button — is a [`Trigger`] of its own and
+//! nothing else has to know.
 
-use eframe::egui::{Key, Modifiers};
+use eframe::egui::{Key, Modifiers, PointerButton};
 
 use super::Shortcut;
 
-/// One key with the modifiers held for it.
+/// One of the two thumb buttons on a mouse's side. The only buttons that
+/// can be bound: the other three are how everything on screen is used.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::app) enum SideButton {
+    Back,
+    Forward,
+}
+
+impl SideButton {
+    const ALL: [Self; 2] = [Self::Back, Self::Forward];
+
+    /// The side button `button` is, if it is one.
+    pub(in crate::app) const fn of(button: PointerButton) -> Option<Self> {
+        match button {
+            PointerButton::Extra1 => Some(Self::Back),
+            PointerButton::Extra2 => Some(Self::Forward),
+            PointerButton::Primary | PointerButton::Secondary | PointerButton::Middle => None,
+        }
+    }
+
+    pub(in crate::app) const fn button(self) -> PointerButton {
+        match self {
+            Self::Back => PointerButton::Extra1,
+            Self::Forward => PointerButton::Extra2,
+        }
+    }
+
+    /// The name the settings file knows this button by: the fourth and
+    /// fifth buttons, as mouse software and Windows number them.
+    const fn written(self) -> &'static str {
+        match self {
+            Self::Back => "Mouse4",
+            Self::Forward => "Mouse5",
+        }
+    }
+}
+
+/// What is pressed for a binding: a key, or a mouse's side button.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::app) enum Trigger {
+    Key(Key),
+    Side(SideButton),
+}
+
+/// One key or side button with the modifiers held for it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(in crate::app) struct Chord {
     pub(in crate::app) modifiers: Modifiers,
-    pub(in crate::app) key: Key,
+    pub(in crate::app) trigger: Trigger,
 }
 
 /// Why a chord may not be bound to an action.
@@ -38,13 +83,32 @@ const SHIFT: &str = "Shift";
 
 impl Chord {
     pub(in crate::app) const fn new(modifiers: Modifiers, key: Key) -> Self {
-        Self { modifiers, key }
+        Self {
+            modifiers,
+            trigger: Trigger::Key(key),
+        }
     }
 
-    /// The chord `text` names — `Ctrl+Shift+N`, `F13`, `[` — or `None` if
-    /// it names none. Modifiers in any case and order, spaces anywhere, and
-    /// a key by any name egui knows it by (`-` and `Minus`, `Left` and
-    /// `ArrowLeft`).
+    /// A side button of the mouse with `modifiers` held.
+    pub(in crate::app) const fn side(modifiers: Modifiers, button: SideButton) -> Self {
+        Self {
+            modifiers,
+            trigger: Trigger::Side(button),
+        }
+    }
+
+    /// The key, if this is a key's chord.
+    pub(in crate::app) const fn key(self) -> Option<Key> {
+        match self.trigger {
+            Trigger::Key(key) => Some(key),
+            Trigger::Side(_) => None,
+        }
+    }
+
+    /// The chord `text` names — `Ctrl+Shift+N`, `F13`, `[`, `Mouse4` — or
+    /// `None` if it names none. Modifiers in any case and order, spaces
+    /// anywhere, and a key by any name egui knows it by (`-` and `Minus`,
+    /// `Left` and `ArrowLeft`).
     pub(in crate::app) fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
         // The key is what follows the last `+`, unless it is that `+`:
@@ -73,20 +137,27 @@ impl Chord {
             };
         }
         let key = key.trim();
-        let key = Key::from_name(key).or_else(|| {
-            // egui's names as written; a hand-typed `space` is no less clear.
-            Key::ALL
-                .iter()
-                .copied()
-                .find(|k| k.name().eq_ignore_ascii_case(key))
-        })?;
-        Some(Self { modifiers, key })
+        let side = SideButton::ALL
+            .into_iter()
+            .find(|button| button.written().eq_ignore_ascii_case(key));
+        let trigger = match side {
+            Some(button) => Trigger::Side(button),
+            None => Trigger::Key(Key::from_name(key).or_else(|| {
+                // egui's names as written; a hand-typed `space` is no less
+                // clear.
+                Key::ALL
+                    .iter()
+                    .copied()
+                    .find(|k| k.name().eq_ignore_ascii_case(key))
+            })?),
+        };
+        Some(Self { modifiers, trigger })
     }
 
     /// This chord as the settings file writes it on this machine, which
     /// [`Chord::parse`] reads back.
     pub(in crate::app) fn written(self, is_mac: bool) -> String {
-        let Self { modifiers, key } = self.normalised(is_mac);
+        let Self { modifiers, trigger } = self.normalised(is_mac);
         let mut text = String::new();
         let held = [
             (modifiers.ctrl, MAC_CTRL),
@@ -98,18 +169,21 @@ impl Chord {
             text.push_str(name);
             text.push('+');
         }
-        text.push_str(match key {
+        text.push_str(match trigger {
+            Trigger::Side(button) => button.written(),
             // By name where the symbol would be misread: egui's arrows are
             // glyphs few fonts have, its minus is U+2212, a `+` after the
             // joining `+` reads as a typo, and JSON doubles a backslash.
-            Key::ArrowDown
-            | Key::ArrowLeft
-            | Key::ArrowRight
-            | Key::ArrowUp
-            | Key::Minus
-            | Key::Plus
-            | Key::Backslash => key.name(),
-            _ => key.symbol_or_name(),
+            Trigger::Key(
+                key @ (Key::ArrowDown
+                | Key::ArrowLeft
+                | Key::ArrowRight
+                | Key::ArrowUp
+                | Key::Minus
+                | Key::Plus
+                | Key::Backslash),
+            ) => key.name(),
+            Trigger::Key(key) => key.symbol_or_name(),
         });
         text
     }
@@ -124,36 +198,44 @@ impl Chord {
     ///   with it on most layouts and without on some, and a pattern without
     ///   Shift matches both, so `Shift+?` and `?` are one chord.
     pub(in crate::app) fn normalised(self, is_mac: bool) -> Self {
-        let Self { mut modifiers, key } = self;
+        let Self {
+            mut modifiers,
+            trigger,
+        } = self;
         if modifiers.mac_cmd || (!is_mac && modifiers.ctrl) {
             modifiers.command = true;
             modifiers.mac_cmd = false;
             modifiers.ctrl &= is_mac;
         }
         if matches!(
-            key,
-            Key::Questionmark
-                | Key::Exclamationmark
-                | Key::Plus
-                | Key::Colon
-                | Key::Pipe
-                | Key::OpenCurlyBracket
-                | Key::CloseCurlyBracket
+            trigger,
+            Trigger::Key(
+                Key::Questionmark
+                    | Key::Exclamationmark
+                    | Key::Plus
+                    | Key::Colon
+                    | Key::Pipe
+                    | Key::OpenCurlyBracket
+                    | Key::CloseCurlyBracket
+            )
         ) {
             modifiers.shift = false;
         }
-        Self { modifiers, key }
+        Self { modifiers, trigger }
     }
 
     /// Whether pressing this could type into a focused widget or move
-    /// within it: no Ctrl or Cmd held, and not a function key. Such a chord
+    /// within it: a key, with no Ctrl or Cmd held, and not a function key —
+    /// a mouse's side button types nothing. Such a chord
     /// is the widget's first ([`super::Yield`]); any other is ours whatever
     /// has focus, as F1 and Ctrl+N are. Alt is a way out everywhere but on
     /// a Mac, where Option types the keyboard's third level.
     pub(in crate::app) fn types(self, is_mac: bool) -> bool {
         let m = self.modifiers;
-        !(m.ctrl || m.command || m.mac_cmd || (m.alt && !is_mac))
-            && !(Key::F1..=Key::F35).contains(&self.key)
+        self.key().is_some_and(|key| {
+            !(m.ctrl || m.command || m.mac_cmd || (m.alt && !is_mac))
+                && !(Key::F1..=Key::F35).contains(&key)
+        })
     }
 
     /// How much this asks of the modifiers held: the binding that asks for
@@ -173,9 +255,9 @@ impl Chord {
     /// The fixed actions' keys are the table's to name:
     /// [`super::Keymap::unbindable`] is the whole answer.
     pub(super) fn reserved(self, is_mac: bool) -> Option<Unbindable> {
-        let Self { modifiers, key } = self.normalised(is_mac);
-        let m = modifiers;
-        match key {
+        let m = self.normalised(is_mac).modifiers;
+        // No side button is reserved: nothing of ours or egui's reads one.
+        match self.key()? {
             Key::Tab => Some(Unbindable::Navigation),
             Key::Escape | Key::Enter if m.is_none() => Some(Unbindable::Navigation),
             // With Shift or without: Ctrl+Shift+Z is redo, and Ctrl+Shift+C
@@ -270,14 +352,73 @@ mod tests {
             assert_eq!(parse(text), ctrl_shift_n, "{text:?}");
         }
         assert_eq!(parse("MacCtrl+f").modifiers, Modifiers::CTRL);
-        assert_eq!(parse("space").key, Key::Space);
-        assert_eq!(parse("OpenBracket").key, Key::OpenBracket);
-        assert_eq!(parse("-").key, Key::Minus);
+        assert_eq!(parse("space").key(), Some(Key::Space));
+        assert_eq!(parse("OpenBracket").key(), Some(Key::OpenBracket));
+        assert_eq!(parse("-").key(), Some(Key::Minus));
         assert_eq!(parse("Ctrl+-"), Chord::new(Modifiers::COMMAND, Key::Minus));
-        assert_eq!(parse("+").key, Key::Plus);
+        assert_eq!(parse("+").key(), Some(Key::Plus));
         assert_eq!(parse("Ctrl++"), Chord::new(Modifiers::COMMAND, Key::Plus));
         assert_eq!(parse("Ctrl + +"), Chord::new(Modifiers::COMMAND, Key::Plus));
-        assert_eq!(parse("pagedown").key, Key::PageDown);
+        assert_eq!(parse("pagedown").key(), Some(Key::PageDown));
+        assert_eq!(
+            parse(" ctrl + mouse4 "),
+            Chord::side(Modifiers::COMMAND, SideButton::Back)
+        );
+    }
+
+    /// The side buttons by the names the reference gives them, with the
+    /// modifiers a key takes, on both kinds of machine.
+    #[test]
+    fn a_side_button_reads_back_as_written() {
+        let bare = |button| Chord::side(Modifiers::NONE, button);
+        assert_eq!(bare(SideButton::Back).written(false), "Mouse4");
+        assert_eq!(bare(SideButton::Forward).written(false), "Mouse5");
+        let held = Chord::side(Modifiers::COMMAND | Modifiers::SHIFT, SideButton::Back);
+        assert_eq!(held.written(false), "Ctrl+Shift+Mouse4");
+        assert_eq!(held.written(true), "Cmd+Shift+Mouse4");
+        for is_mac in [false, true] {
+            for button in SideButton::ALL {
+                for modifiers in [Modifiers::NONE, Modifiers::ALT, Modifiers::COMMAND] {
+                    let chord = Chord::side(modifiers, button).normalised(is_mac);
+                    assert_eq!(
+                        Chord::parse(&chord.written(is_mac)).map(|c| c.normalised(is_mac)),
+                        Some(chord)
+                    );
+                }
+                // egui's button and back.
+                assert_eq!(SideButton::of(button.button()), Some(button));
+            }
+        }
+        // The buttons everything on screen is used with are no trigger.
+        for button in [
+            PointerButton::Primary,
+            PointerButton::Secondary,
+            PointerButton::Middle,
+        ] {
+            assert_eq!(SideButton::of(button), None);
+        }
+        for text in ["Mouse1", "Mouse3", "Mouse6", "Mouse"] {
+            assert_eq!(Chord::parse(text), None, "{text:?}");
+        }
+    }
+
+    /// A side button is ours whatever has focus, as a function key is, with
+    /// Shift held or not; none is reserved; and one with a modifier is
+    /// tried ahead of the bare button.
+    #[test]
+    fn a_side_button_types_nothing_and_is_never_reserved() {
+        for modifiers in [Modifiers::NONE, Modifiers::SHIFT, Modifiers::COMMAND] {
+            let chord = Chord::side(modifiers, SideButton::Back);
+            assert!(!chord.types(false) && !chord.types(true));
+            assert_eq!(chord.reserved(false), None);
+            // Shift stays: it is folded into the key only where the key
+            // is typed with it.
+            assert_eq!(chord.normalised(false).modifiers, modifiers);
+        }
+        let bare = Chord::side(Modifiers::NONE, SideButton::Back);
+        let ctrl = Chord::side(Modifiers::COMMAND, SideButton::Back);
+        assert!(ctrl.specificity() > bare.specificity());
+        assert_ne!(bare, Chord::side(Modifiers::NONE, SideButton::Forward));
     }
 
     #[test]

@@ -19,7 +19,7 @@ use super::shortcut_help::{
     COLUMN_GAP, COLUMN_SECTIONS, SCREEN_MARGIN, TitleAction, columns_for, reset_action, scroll_by,
     title_row,
 };
-use super::shortcuts::{self, Chord, Shortcut, Unbindable};
+use super::shortcuts::{self, Chord, Shortcut, SideButton, Unbindable};
 use super::toast::ERROR_GLYPH;
 use crate::a11y::ResponseA11yExt;
 
@@ -261,9 +261,10 @@ fn is_modifier(key: Key) -> bool {
     )
 }
 
-/// Take every key out of this frame's input, and say what the first fresh
-/// press was. The one place an input becomes a binding: whatever else can
-/// be bound is read here.
+/// Take every key, and every press of the mouse's side buttons, out of
+/// this frame's input, and say what the first fresh press was. The one
+/// place an input becomes a binding: whatever else can be bound is read
+/// here.
 ///
 /// Releases and repeats go too: the Enter that started the wait is still
 /// held, and none of it may reach a shortcut, the help's scrolling or the
@@ -300,6 +301,16 @@ fn take_press(ctx: &egui::Context) -> Option<Captured> {
                     Some(Chord::new(Modifiers::COMMAND, Key::V))
                 }
                 egui::Event::Text(_) => None,
+                egui::Event::PointerButton {
+                    button,
+                    pressed,
+                    modifiers,
+                    ..
+                } => match SideButton::of(*button) {
+                    Some(side) => pressed.then(|| Chord::side(*modifiers, side)),
+                    // A click, which is not ours to take.
+                    None => return true,
+                },
                 _ => return true,
             };
             first = first.or(pressed);
@@ -503,7 +514,7 @@ fn refusal_text(ctx: &egui::Context, l10n: &Localizer, chord: Chord, why: Unbind
     let key = shortcuts::render(ctx, l10n, chord);
     let key = key.as_str();
     match why {
-        Unbindable::Navigation if chord.key == Key::Tab => {
+        Unbindable::Navigation if chord.key() == Some(Key::Tab) => {
             tr!(l10n, "shortcuts-edit-refused-tab", key = key)
         }
         Unbindable::Navigation => tr!(l10n, "shortcuts-edit-refused-enter", key = key),
@@ -787,8 +798,21 @@ impl App {
         match editor.state {
             Editing::Capturing { slot, .. } => {
                 // A click anywhere is the user going elsewhere; what it
-                // lands on acts on it as usual.
-                if ctx.input(|i| i.pointer.any_pressed()) {
+                // lands on acts on it as usual. A side button clicks
+                // nothing: its press is the key being given.
+                let clicked = ctx.input(|i| {
+                    i.events.iter().any(|event| {
+                        matches!(
+                            event,
+                            egui::Event::PointerButton {
+                                button,
+                                pressed: true,
+                                ..
+                            } if SideButton::of(*button).is_none()
+                        )
+                    })
+                });
+                if clicked {
                     editor.state = Editing::Resting;
                     return;
                 }
@@ -1359,8 +1383,8 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::test_support::{
-        a11y, click_frames, connected_to, headless_frame, key_tap, key_tap_with, node_rect,
-        test_app,
+        a11y, button_tap, click_frames, connected_to, headless_frame, key_tap, key_tap_with,
+        node_rect, test_app,
     };
     use eframe::egui::accesskit::{Node, NodeId};
     use eframe::egui::{Pos2, Rect, vec2};
@@ -1532,7 +1556,7 @@ mod tests {
         let waiting = click(&ctx, &mut app, MARKER_N);
         assert!(waiting.has(MARKER_WAITING), "{:?}", waiting.labels());
         assert!(waiting.says(
-            "Press the key to use. Esc cancels. If nothing happens, the system keeps that key for itself."
+            "Press the key or mouse side button to use. Esc cancels. If nothing happens, the system keeps that key for itself."
         ));
         assert_eq!(waiting.focused(), Some(MARKER_WAITING));
 
@@ -1769,6 +1793,110 @@ mod tests {
             [("add_marker", vec!["N", "Space"]), ("pause", vec![])]
         );
         assert_eq!(state(&app), Editing::Resting);
+    }
+
+    /// A side button pressed and released while the pointer is over the
+    /// list, then the frames that settle it.
+    fn side_tap(
+        ctx: &egui::Context,
+        app: &mut App,
+        button: egui::PointerButton,
+        modifiers: Modifiers,
+    ) -> TestFrame {
+        let at = modal_rect(ctx).center();
+        frame(ctx, app, button_tap(at, button, modifiers));
+        settle(ctx, app)
+    }
+
+    /// A side button is given as a key is: pressed while the chip waits.
+    /// The press is the key and no click: it neither ends the wait nor
+    /// fires what the button was just bound to.
+    #[test]
+    fn a_side_button_pressed_for_a_waiting_chip_is_bound() {
+        let (ctx, mut app) = editor_app(test_app());
+        settle(&ctx, &mut app);
+        waiting_for(&mut app, Shortcut::AddMarker, Place::Key(0));
+        let waiting = settle(&ctx, &mut app);
+        assert!(waiting.says(
+            "Press the key or mouse side button to use. Esc cancels. If nothing happens, the system keeps that key for itself."
+        ));
+        let back = side_tap(&ctx, &mut app, egui::PointerButton::Extra1, Modifiers::NONE);
+        assert_eq!(saved(&app), [("add_marker", vec!["Mouse4"])]);
+        assert_eq!(state(&app), Editing::Resting);
+        assert!(app.toasts.is_empty(), "the press went on to place a marker");
+        // The chip and what a screen reader says for it.
+        let chip = "Add a marker at the reading on screen: Mouse back. Press Enter to change, Delete or Backspace to remove";
+        assert_eq!(back.focused(), Some(chip), "{:?}", back.labels());
+
+        waiting_for(&mut app, Shortcut::AddMarker, Place::Add);
+        settle(&ctx, &mut app);
+        let forward = side_tap(&ctx, &mut app, egui::PointerButton::Extra2, CTRL);
+        assert_eq!(saved(&app), [("add_marker", vec!["Mouse4", "Ctrl+Mouse5"])]);
+        assert!(forward.has(
+            "Add a marker at the reading on screen: Ctrl+Mouse forward. Press Enter to change, Delete or Backspace to remove"
+        ));
+    }
+
+    /// The buttons that click still end the wait, and bind nothing.
+    #[test]
+    fn a_click_still_cancels_the_wait() {
+        for button in [
+            egui::PointerButton::Primary,
+            egui::PointerButton::Secondary,
+            egui::PointerButton::Middle,
+        ] {
+            let (ctx, mut app) = editor_app(test_app());
+            settle(&ctx, &mut app);
+            waiting_for(&mut app, Shortcut::AddMarker, Place::Key(0));
+            settle(&ctx, &mut app);
+            // On the modal's own margin: nothing there to act on the click.
+            let at = modal_rect(&ctx).left_top() + vec2(3.0, 3.0);
+            for events in click_frames(at, button) {
+                frame(&ctx, &mut app, events);
+            }
+            assert_eq!(state(&app), Editing::Resting, "{button:?}");
+            assert_eq!(saved(&app), [], "{button:?}");
+            assert!(app.shortcut_help.open && app.shortcut_help.editor.is_some());
+        }
+    }
+
+    /// A side button that is another action's is asked about as a key is,
+    /// and Replace leaves that action its other key.
+    #[test]
+    fn a_side_button_in_use_is_asked_about_before_it_moves() {
+        let (ctx, mut app) = editor_app(test_app());
+        save(&mut app, "pause", &["Space", "Mouse4"]);
+        settle(&ctx, &mut app);
+        let slot = waiting_for(&mut app, Shortcut::AddMarker, Place::Add);
+        settle(&ctx, &mut app);
+        let asked = side_tap(&ctx, &mut app, egui::PointerButton::Extra1, Modifiers::NONE);
+        assert!(
+            asked.says("Mouse back is the key for “Pause / Resume”. Replace takes it from there."),
+            "{:?}",
+            asked.labels()
+        );
+        assert!(matches!(state(&app), Editing::Conflict { slot: s, .. } if s == slot));
+        assert_eq!(saved(&app), [("pause", vec!["Space", "Mouse4"])]);
+        // The same button with Ctrl held is another chord, and free.
+        click(&ctx, &mut app, "Cancel");
+        waiting_for(&mut app, Shortcut::AddMarker, Place::Add);
+        settle(&ctx, &mut app);
+        side_tap(&ctx, &mut app, egui::PointerButton::Extra1, CTRL);
+        assert_eq!(state(&app), Editing::Resting);
+
+        waiting_for(&mut app, Shortcut::AddMarker, Place::Add);
+        settle(&ctx, &mut app);
+        side_tap(&ctx, &mut app, egui::PointerButton::Extra1, Modifiers::NONE);
+        click(&ctx, &mut app, "Replace");
+        // Pause is back on its default key alone, which needs no entry.
+        assert_eq!(
+            saved(&app),
+            [("add_marker", vec!["N", "Ctrl+Mouse4", "Mouse4"])]
+        );
+        assert_eq!(
+            app.keymap.chords(Shortcut::TogglePause),
+            [Chord::new(Modifiers::NONE, Key::Space)]
+        );
     }
 
     #[test]

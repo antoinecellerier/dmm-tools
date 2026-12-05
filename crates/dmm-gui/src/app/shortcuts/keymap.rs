@@ -260,7 +260,7 @@ impl Keymap {
             ),
             None => self.bindings.push(Binding {
                 modifiers: chord.modifiers,
-                key: chord.key,
+                key: chord.trigger,
                 shortcut,
                 os: Os::Any,
             }),
@@ -284,7 +284,7 @@ impl Keymap {
             ),
             None => self.bindings.push(Binding {
                 modifiers: chord.modifiers,
-                key: chord.key,
+                key: chord.trigger,
                 shortcut,
                 os: Os::Any,
             }),

@@ -470,7 +470,7 @@ impl App {
     pub(super) fn help_scrolls_with(&self, chord: shortcuts::Chord) -> bool {
         let m = chord.modifiers;
         self.shortcut_help.open
-            && SCROLL_KEYS.contains(&chord.key)
+            && chord.key().is_some_and(|key| SCROLL_KEYS.contains(&key))
             && !(m.ctrl || m.command || m.mac_cmd)
     }
 

@@ -71,8 +71,9 @@ shortcuts-edit-reset =
 # to use. Keep it short: it is a button's caption.
 shortcuts-edit-press = Press a key…
     .a11y = { $action }: press the key to use, Esc cancels
-# Under the row while it waits. Esc is a key name.
-shortcuts-edit-capture = Press the key to use. Esc cancels. If nothing happens, the system keeps that key for itself.
+# Under the row while it waits. A mouse's side buttons are the two under
+# the thumb. Esc is a key name.
+shortcuts-edit-capture = Press the key or mouse side button to use. Esc cancels. If nothing happens, the system keeps that key for itself.
 # Under the row, when the key pressed can't be anyone's shortcut. $key is
 # the key pressed. Tab and Enter are key names.
 shortcuts-edit-refused-tab = { $key } moves between controls and can't be a shortcut.
@@ -281,6 +282,10 @@ shortcuts-key-end = End
 # The + and - keys, named together for zooming in and out: Ctrl+Plus/Minus.
 shortcuts-key-plus = Plus
 shortcuts-key-minus = Minus
+# The two thumb buttons on a mouse's side, which browsers use for Back and
+# Forward, written where a key's name would be: Ctrl+Mouse back.
+shortcuts-key-mouse-back = Mouse back
+shortcuts-key-mouse-forward = Mouse forward
 
 ## The notes in small grey text: one after the last table, one under the
 ## tables.
