@@ -30,6 +30,7 @@ mod messages;
 mod meter_fit;
 mod plot_input;
 mod recording_panel;
+mod shortcut_editor;
 mod shortcut_help;
 mod shortcuts;
 mod stats_panel;
@@ -137,6 +138,23 @@ struct ShortcutHelp {
     /// What last frame measured of the help, for this one to pick its
     /// columns from.
     layout: shortcut_help::HelpLayout,
+    /// The shortcut editor, while the modal shows it in place of the help.
+    editor: Option<shortcut_editor::Editor>,
+    /// The key last pressed for a waiting chip of the editor, until it is
+    /// let go: held on, it presses nothing.
+    captured_key: Option<egui::Key>,
+    /// The prompt that asks before every shortcut is reset, over the help
+    /// or the editor.
+    reset_prompt: shortcut_help::ResetPrompt,
+    /// Set when that prompt hands the keyboard back to the help's reset
+    /// button (one-shot trigger).
+    focus_reset: bool,
+    /// What the editor last measured of itself at rest, for its columns.
+    /// Kept between its shows, so that it opens in the layout it left.
+    editor_layout: shortcut_editor::EditorLayout,
+    /// Set when the editor hands the modal back to the help, so the button
+    /// that opened it gets the keyboard back (one-shot trigger).
+    focus_customize: bool,
 }
 
 /// A pending keyboard scroll of the shortcut help.
@@ -1586,6 +1604,9 @@ impl eframe::App for App {
         self.apply_color_overrides(&ctx);
         self.apply_zoom(&ctx);
         self.apply_density(&ctx);
+        // The editor first: while it waits for a key, that press is no
+        // shortcut's and scrolls nothing.
+        self.handle_shortcut_editor_keys(&ctx);
         self.handle_keyboard_shortcuts(&ctx);
         self.handle_shortcut_help_keys(&ctx);
         // Shortcuts first: `N` marks the reading the user saw, not one that

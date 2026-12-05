@@ -8,7 +8,10 @@ use dmm_shared::tr;
 use eframe::egui::{self, Key, RichText};
 use std::borrow::Cow;
 
+use super::shortcut_editor::Editor;
+use super::shortcut_editor::Target;
 use super::shortcuts;
+use super::toast::Toast;
 use super::{App, HelpScroll};
 use crate::a11y::ResponseA11yExt;
 
@@ -16,13 +19,13 @@ use crate::a11y::ResponseA11yExt;
 const SCROLL_LINES: f32 = 3.0;
 
 /// Gap left between the modal and the window edge, on each axis.
-const SCREEN_MARGIN: f32 = 16.0;
+pub(super) const SCREEN_MARGIN: f32 = 16.0;
 
 /// Width of one column of tables; a narrow window gets less.
 const COLUMN_WIDTH: f32 = 520.0;
 
 /// Space between two columns, on top of the item spacing.
-const COLUMN_GAP: f32 = 24.0;
+pub(super) const COLUMN_GAP: f32 = 24.0;
 
 /// Space between two tables in a column, on top of the item spacing.
 const SECTION_GAP: f32 = 8.0;
@@ -38,11 +41,21 @@ const SCROLL_KEYS: [Key; 6] = [
     Key::End,
 ];
 
+/// The prompt that asks before every shortcut goes back to its default,
+/// shown over the help or the editor.
+#[derive(Default)]
+pub(super) struct ResetPrompt {
+    open: bool,
+    /// Set as it opens, so that its first frame gives the keyboard to the
+    /// answer that changes nothing (one-shot trigger).
+    focus_pending: bool,
+}
+
 /// The help's sections — General, Graph (keys), Graph (mouse and touch) with the
 /// note — split into one, two or three columns. General is the tallest, so
 /// it stands alone as soon as there are two. Each column is the `start..end`
 /// of its sections.
-const COLUMN_SECTIONS: [&[(usize, usize)]; 3] =
+pub(super) const COLUMN_SECTIONS: [&[(usize, usize)]; 3] =
     [&[(0, 3)], &[(0, 1), (1, 3)], &[(0, 1), (1, 2), (2, 3)]];
 
 /// What last frame measured of the help. The modal's width has to be set
@@ -77,10 +90,22 @@ impl Default for HelpLayout {
 /// `room`, or as many as its width holds when none does. `gap` is the space
 /// between columns (x) and between sections in a column (y).
 fn help_columns(heights: [f32; 3], room: egui::Vec2, gap: egui::Vec2) -> usize {
+    columns_for(heights, COLUMN_WIDTH, room, gap)
+}
+
+/// [`help_columns`] for three sections of any kind in columns
+/// `column_width` wide, split as [`COLUMN_SECTIONS`] says: the shortcut
+/// editor's groups are laid out by it too.
+pub(super) fn columns_for(
+    heights: [f32; 3],
+    column_width: f32,
+    room: egui::Vec2,
+    gap: egui::Vec2,
+) -> usize {
     if heights.iter().any(|h| *h <= 0.0) {
         return 1;
     }
-    let fit = ((room.x + gap.x) / (COLUMN_WIDTH + gap.x)).floor() as usize;
+    let fit = ((room.x + gap.x) / (column_width + gap.x)).floor() as usize;
     let most = fit.clamp(1, COLUMN_SECTIONS.len());
     (1..=most)
         .find(|&columns| tallest_column(heights, columns, gap.y) <= room.y)
@@ -89,7 +114,7 @@ fn help_columns(heights: [f32; 3], room: egui::Vec2, gap: egui::Vec2) -> usize {
 
 /// The height of the tallest column when the sections are split into
 /// `columns`, `gap_y` apart within a column.
-fn tallest_column(heights: [f32; 3], columns: usize, gap_y: f32) -> f32 {
+pub(super) fn tallest_column(heights: [f32; 3], columns: usize, gap_y: f32) -> f32 {
     COLUMN_SECTIONS[columns - 1]
         .iter()
         .map(|&(start, end)| {
@@ -98,16 +123,75 @@ fn tallest_column(heights: [f32; 3], columns: usize, gap_y: f32) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// A key cell's text: the keys in the monospace face, and the words that
+/// stand for "no key" (`no_key`) in the body face and the weak colour, so
+/// that they differ from a key's name by form as well as by colour.
+fn key_cell(ui: &egui::Ui, keys: &str, no_key: &str, inert: bool) -> egui::text::LayoutJob {
+    let weak = ui.visuals().weak_text_color();
+    let format = |style: egui::TextStyle, color| egui::TextFormat {
+        font_id: style.resolve(ui.style()),
+        color,
+        ..Default::default()
+    };
+    let key_color = if inert {
+        weak
+    } else {
+        ui.visuals().text_color()
+    };
+    let mut job = egui::text::LayoutJob::default();
+    let mut parts = keys.split(no_key);
+    if let Some(first) = parts.next() {
+        job.append(first, 0.0, format(egui::TextStyle::Monospace, key_color));
+    }
+    for part in parts {
+        job.append(no_key, 0.0, format(egui::TextStyle::Body, weak));
+        job.append(part, 0.0, format(egui::TextStyle::Monospace, key_color));
+    }
+    job
+}
+
 /// One heading and its table. `num_columns` is what makes the wrapped
 /// action column work: without it egui hands the last cell the previous
 /// frame's column width — the 120 pt minimum — and a wrapping label never
 /// grows past what it is given, so every row wrapped into a narrow ribbon.
 fn help_section<K: Into<String>, A: Into<String>>(
     ui: &mut egui::Ui,
+    l10n: &Localizer,
     id: &str,
     title: &str,
     rows: impl IntoIterator<Item = (K, A, bool)>,
 ) {
+    help_sections(ui, l10n, id, title, rows, None);
+}
+
+/// A second table's rows, with their heading.
+type MoreRows<'a> = (&'a str, &'a [(String, Cow<'static, str>, bool)]);
+
+/// [`help_section`], with `more` under it in the same grid, so the two
+/// tables' columns line up.
+fn help_sections<K: Into<String>, A: Into<String>>(
+    ui: &mut egui::Ui,
+    l10n: &Localizer,
+    id: &str,
+    title: &str,
+    rows: impl IntoIterator<Item = (K, A, bool)>,
+    more: Option<MoreRows<'_>>,
+) {
+    let no_key = tr!(l10n, "shortcuts-no-key");
+    let row = |ui: &mut egui::Ui, key: String, action: String, inert: bool| {
+        let mut action = RichText::new(action);
+        // Greyed like the setting it mirrors; the text still says
+        // why, so colour is only the cue.
+        if inert {
+            action = action.color(ui.visuals().weak_text_color());
+        }
+        ui.label(key_cell(ui, &key, &no_key, inert));
+        // Wrapped, not extended: the Wayland note on Ctrl+T is a
+        // sentence, and a grid cell that wide would push the modal
+        // past its max width.
+        ui.add(egui::Label::new(action).wrap());
+        ui.end_row();
+    };
     egui::Grid::new(id)
         .num_columns(2)
         .min_col_width(120.0)
@@ -115,29 +199,172 @@ fn help_section<K: Into<String>, A: Into<String>>(
             ui.label(RichText::new(title).strong());
             ui.end_row();
             for (key, action, inert) in rows {
-                let mut key = RichText::new(key).monospace();
-                let mut action = RichText::new(action);
-                // Greyed like the setting it mirrors; the text still says
-                // why, so colour is only the cue.
-                if inert {
-                    let weak = ui.visuals().weak_text_color();
-                    key = key.color(weak);
-                    action = action.color(weak);
-                }
-                ui.label(key);
-                // Wrapped, not extended: the Wayland note on Ctrl+T is a
-                // sentence, and a grid cell that wide would push the modal
-                // past its max width.
-                ui.add(egui::Label::new(action).wrap());
-                ui.end_row();
+                row(ui, key.into(), action.into(), inert);
+            }
+            let Some((title, rows)) = more else {
+                return;
+            };
+            // The gap the tables of a column keep, less the grid's own.
+            let gap = (ui.spacing().item_spacing.y - ui.spacing().interact_size.y).max(0.0);
+            ui.allocate_exact_size(egui::vec2(0.0, gap), egui::Sense::hover());
+            ui.end_row();
+            // A heading names a model and runs long: laid over the row, it
+            // takes no width, which would push every action column out.
+            let height = ui.text_style_height(&egui::TextStyle::Body);
+            let (cell, _) = ui.allocate_exact_size(egui::vec2(0.0, height), egui::Sense::hover());
+            let over = egui::Rect::from_min_size(cell.min, egui::vec2(f32::INFINITY, height));
+            ui.new_child(egui::UiBuilder::new().max_rect(over))
+                .add(egui::Label::new(RichText::new(title).strong()).extend());
+            ui.end_row();
+            for (key, action, inert) in rows {
+                row(ui, key.clone(), action.to_string(), *inert);
             }
         });
+}
+
+/// The modal's title row.
+pub(super) struct TitleRow {
+    pub(super) close: egui::Response,
+    /// The buttons beside the close button, one for each the row was given.
+    pub(super) actions: Vec<egui::Response>,
+}
+
+/// A button of the title row.
+pub(super) struct TitleAction<'a> {
+    pub(super) caption: &'a str,
+    /// The caption where the row has no room for the title beside the
+    /// whole one.
+    pub(super) short: Option<&'a str>,
+    pub(super) hover: &'a str,
+}
+
+/// The button that asks whether every action gets its default keys back:
+/// the same in the help's title row and in the editor's.
+pub(super) fn reset_action<'a>(
+    caption: &'a str,
+    short: &'a str,
+    hover: &'a str,
+) -> TitleAction<'a> {
+    TitleAction {
+        caption,
+        short: Some(short),
+        hover,
+    }
+}
+
+/// The title with the close button at the far end and, before it, the
+/// `actions`: the first is next to the close button. Tab walks them as
+/// they read, left to right, and reaches the close button last.
+pub(super) fn title_row(
+    ui: &mut egui::Ui,
+    l10n: &Localizer,
+    title: &str,
+    actions: &[TitleAction<'_>],
+) -> TitleRow {
+    let width_of = |ui: &egui::Ui, text: &str, style: egui::TextStyle| {
+        egui::WidgetText::from(text)
+            .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, style)
+            .size()
+            .x
+    };
+    let spacing = ui.spacing().item_spacing.x;
+    let padding = 2.0 * ui.spacing().button_padding.x;
+    let glyph = crate::app::Sizing::of(ui.ctx()).glyph().x;
+    let close_width =
+        (width_of(ui, "\u{00D7}", egui::TextStyle::Button) + padding).max(glyph) + spacing;
+    let buttons_width = |ui: &egui::Ui, short: bool| -> f32 {
+        actions
+            .iter()
+            .map(|action| {
+                let caption = action.short.filter(|_| short).unwrap_or(action.caption);
+                width_of(ui, caption, egui::TextStyle::Button) + padding + spacing
+            })
+            .sum()
+    };
+    // By the room measured, on any platform: the short captions where the
+    // whole ones would cut the title.
+    let whole_title = width_of(ui, title, egui::TextStyle::Heading);
+    let short = whole_title + close_width + buttons_width(ui, false) > ui.available_width();
+    let action_width = buttons_width(ui, short);
+    // What the buttons leave: a title too long for it is cut short with an
+    // ellipsis, and its hover reads it whole. A second line for it would
+    // come out of the tables' height, which a short window has none to
+    // spare of.
+    let title_width = whole_title
+        .min(ui.available_width() - close_width - action_width)
+        .max(0.0);
+    ui.horizontal(|ui| {
+        let height = ui.text_style_height(&egui::TextStyle::Heading);
+        ui.allocate_ui_with_layout(
+            egui::vec2(title_width, height),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| ui.add(egui::Label::new(RichText::new(title).heading()).truncate()),
+        );
+        // The buttons sit at the far end, but are made left to right: Tab
+        // takes widgets in the order they are made, and a row made from
+        // the close button back walked it right to left.
+        let buttons = egui::vec2(action_width + close_width - spacing, height);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.allocate_ui_with_layout(
+                buttons,
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    let mut actions: Vec<_> = actions
+                        .iter()
+                        .rev()
+                        .map(|action| match action.short.filter(|_| short) {
+                            // Named in full for a screen reader all the same.
+                            Some(caption) => ui
+                                .button(caption)
+                                .on_hover_text(action.hover)
+                                .a11y_label(action.caption),
+                            None => ui.button(action.caption).on_hover_text(action.hover),
+                        })
+                        .collect();
+                    actions.reverse();
+                    // U+00D7: none of egui's bundled fonts has U+2715
+                    // (MULTIPLICATION X), which drew a missing-glyph box.
+                    let close = ui
+                        .add(
+                            egui::Button::new("\u{00D7}")
+                                .min_size(crate::app::Sizing::of(ui.ctx()).glyph()),
+                        )
+                        .a11y_label(&tr!(l10n, "shortcuts-close.a11y"));
+                    TitleRow { close, actions }
+                },
+            )
+            .inner
+        })
+        .inner
+    })
+    .inner
+}
+
+/// Spend a pending keyboard scroll on the scroller `ui` is the content of.
+/// `ScrollArea` handles the wheel but no keys, so the keys arrive as a
+/// pending delta. A negative y moves the content up, i.e. scrolls down.
+pub(super) fn scroll_by(ui: &egui::Ui, scroll: HelpScroll) {
+    let line = ui.text_style_height(&egui::TextStyle::Body);
+    let delta = match scroll {
+        HelpScroll::None => None,
+        HelpScroll::Lines(dir) => Some(-dir * SCROLL_LINES * line),
+        // A line of overlap, so a page turn keeps a
+        // landmark on screen.
+        HelpScroll::Page(dir) => Some(-dir * (ui.clip_rect().height() - line)),
+        // Past either end; `ScrollArea` clamps the offset.
+        HelpScroll::Top => Some(1e4),
+        HelpScroll::Bottom => Some(-1e4),
+    };
+    if let Some(dy) = delta {
+        ui.scroll_with_delta(egui::vec2(0.0, dy));
+    }
 }
 
 fn graph_keys(ui: &mut egui::Ui, keymap: &shortcuts::Keymap, l10n: &Localizer) {
     // From the binding table, as the General rows are.
     help_section(
         ui,
+        l10n,
         "shortcuts_graph",
         &tr!(l10n, "shortcuts-graph-keys"),
         shortcuts::graph_help_rows(keymap, ui.ctx(), l10n),
@@ -214,6 +441,7 @@ fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer) {
     ];
     help_section(
         ui,
+        l10n,
         "gestures_graph",
         &tr!(l10n, "shortcuts-graph-mouse"),
         rows.into_iter()
@@ -225,6 +453,13 @@ fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer) {
             .small()
             .color(ui.visuals().weak_text_color()),
     );
+}
+
+/// Whether the help offers the editor. Not on Android: a key can only be
+/// given by pressing it, and the app has no way yet to tell that a keyboard
+/// is attached to the phone.
+fn can_customize() -> bool {
+    !cfg!(target_os = "android")
 }
 
 impl App {
@@ -251,7 +486,9 @@ impl App {
     /// top-bar widgets under the modal, and the close button would lose the
     /// keyboard to one of them. The minimap cancels the same way.
     pub(super) fn handle_shortcut_help_keys(&mut self, ctx: &egui::Context) {
-        if !self.shortcut_help.open {
+        // Under the reset prompt the help is out of reach, its scrolling
+        // too: the arrows are the prompt's, to move between its answers.
+        if !self.shortcut_help.open || self.reset_prompt_open() {
             return;
         }
 
@@ -287,9 +524,91 @@ impl App {
 
     pub(super) fn show_shortcut_help(&mut self, ctx: &egui::Context) {
         if !self.shortcut_help.open {
+            // However it was closed, it opens on the help again, and takes
+            // its prompt with it.
+            self.shortcut_help.editor = None;
+            self.shortcut_help.reset_prompt = ResetPrompt::default();
             return;
         }
+        if self.shortcut_help.editor.is_some() {
+            self.show_shortcut_editor(ctx);
+        } else {
+            self.show_help_tables(ctx);
+        }
+        // After the modal it is asked over, so that egui stacks it on top.
+        if self.shortcut_help.open {
+            self.show_reset_prompt(ctx);
+        }
+    }
 
+    /// Whether the reset prompt is up, over the help or the editor.
+    pub(super) fn reset_prompt_open(&self) -> bool {
+        self.shortcut_help.open && self.shortcut_help.reset_prompt.open
+    }
+
+    /// Ask before every shortcut goes back to its default: the reset
+    /// button's click, in the help or in the editor.
+    pub(super) fn ask_to_reset_shortcuts(&mut self) {
+        self.shortcut_help.reset_prompt = ResetPrompt {
+            open: true,
+            focus_pending: true,
+        };
+    }
+
+    /// Take the prompt down and give the keyboard back to the button that
+    /// asked, in whichever body the modal shows; where the reset left that
+    /// button nothing to offer, to the one beside it.
+    pub(super) fn close_reset_prompt(&mut self) {
+        self.shortcut_help.reset_prompt = ResetPrompt::default();
+        match self.shortcut_help.editor.as_mut() {
+            Some(editor) => editor.focus = Some(Target::ResetAll),
+            None => self.shortcut_help.focus_reset = true,
+        }
+    }
+
+    /// The prompt itself, built as the discard prompt is
+    /// (`show_discard_confirmation`): a modal of its own with a heading, a
+    /// sentence and two buttons, the one that changes nothing first and
+    /// with the keyboard. Esc and a click outside answer with that one, and
+    /// close nothing under it.
+    fn show_reset_prompt(&mut self, ctx: &egui::Context) {
+        if !self.shortcut_help.reset_prompt.open {
+            return;
+        }
+        let focus_pending = std::mem::take(&mut self.shortcut_help.reset_prompt.focus_pending);
+        let l10n = self.l10n.clone();
+        let l10n = l10n.as_ref();
+        let mut reset = false;
+        let mut keep = false;
+        let modal =
+            egui::Modal::new(egui::Id::unique("confirm_reset_shortcuts_modal")).show(ctx, |ui| {
+                ui.set_max_width(380.0);
+                ui.heading(tr!(l10n, "shortcuts-reset-heading"));
+                ui.add_space(4.0);
+                ui.label(tr!(l10n, "shortcuts-reset-text"));
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    let keep_btn = ui.button(tr!(l10n, "shortcuts-reset-keep"));
+                    if focus_pending {
+                        keep_btn.request_focus();
+                    }
+                    keep = keep_btn.clicked();
+                    reset = ui.button(tr!(l10n, "shortcuts-reset-confirm")).clicked();
+                });
+            });
+        if reset {
+            shortcuts::reset_all(&mut self.settings.keybindings);
+            self.sync_keymap(ctx);
+            self.toasts
+                .push(Toast::info(tr!(self.l10n, "shortcuts-reset-done")));
+            self.close_reset_prompt();
+        } else if keep || modal.should_close() {
+            self.close_reset_prompt();
+        }
+    }
+
+    /// The modal with the tables for a body.
+    fn show_help_tables(&mut self, ctx: &egui::Context) {
         let focus_pending = std::mem::take(&mut self.shortcut_help.focus_pending);
         // A fresh open starts at the top: egui keeps the scroll offset
         // between shows, so the help would otherwise reopen wherever it was
@@ -297,7 +616,17 @@ impl App {
         if focus_pending {
             self.shortcut_help.scroll = HelpScroll::Top;
         }
+        let mut focus_customize = std::mem::take(&mut self.shortcut_help.focus_customize);
+        let focus_reset = std::mem::take(&mut self.shortcut_help.focus_reset);
+        let can_customize = can_customize();
+        // Offered where the editor is, while there is something to reset.
+        let can_reset = can_customize && self.shortcuts_changed();
         let mut close_clicked = false;
+        let mut customize_clicked = false;
+        let mut reset_clicked = false;
+        // The reset button's place in the focus is Customize's while it is
+        // gone: after the reset, which leaves nothing to reset.
+        focus_customize |= focus_reset && !can_reset;
         // Both caps are measured against the screen rather than
         // `ui.available_*`: inside an `Area` the max rect is *last frame's*
         // area rect, which on the sizing pass is the default window. And the
@@ -338,9 +667,10 @@ impl App {
         let l10n = self.l10n.clone();
         let l10n = l10n.as_ref();
         let keymap = &self.keymap;
-        // Empty until the user gives a meter button a key: the grid then
+        // Empty until the user gives a meter button a key: the help then
         // reads as it always has.
         let meter_rows = self.meter_help_rows(ctx);
+        let meter_heading = self.meter_heading();
         let mut measured = None;
         // egui::Modal (vs. egui::Window) calls `set_modal_layer`, which makes
         // Tab navigation skip widgets in the layers below — i.e. it actually
@@ -354,28 +684,47 @@ impl App {
                     column_width
                 });
                 ui.set_max_height(room.y);
-                ui.horizontal(|ui| {
-                    ui.heading(tr!(l10n, "shortcuts-title"));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // U+00D7: none of egui's bundled fonts has U+2715
-                        // (MULTIPLICATION X), which drew a missing-glyph box.
-                        let close_btn = ui
-                            .add(
-                                egui::Button::new("\u{00D7}")
-                                    .min_size(crate::app::Sizing::of(ui.ctx()).glyph()),
-                            )
-                            .a11y_label(&tr!(l10n, "shortcuts-close.a11y"));
-                        // First focus stop: the close button. Tab/Shift+Tab
-                        // walks from here through the (non-interactive) grid
-                        // labels.
-                        if focus_pending {
-                            close_btn.request_focus();
-                        }
-                        if close_btn.clicked() {
-                            close_clicked = true;
-                        }
+                let (customize, hover) = (
+                    tr!(l10n, "shortcuts-customize"),
+                    tr!(l10n, "shortcuts-customize.hover"),
+                );
+                let (reset, reset_short, reset_hover) = (
+                    tr!(l10n, "shortcuts-reset"),
+                    tr!(l10n, "shortcuts-reset.short"),
+                    tr!(l10n, "shortcuts-reset.hover"),
+                );
+                let mut actions = Vec::new();
+                if can_customize {
+                    actions.push(TitleAction {
+                        caption: &customize,
+                        short: None,
+                        hover: &hover,
                     });
-                });
+                }
+                if can_reset {
+                    actions.push(reset_action(&reset, &reset_short, &reset_hover));
+                }
+                let title = title_row(ui, l10n, &tr!(l10n, "shortcuts-title"), &actions);
+                // First focus stop: the close button, or the button the
+                // editor was opened with on the way back from it.
+                if focus_pending {
+                    title.close.request_focus();
+                }
+                if title.close.clicked() {
+                    close_clicked = true;
+                }
+                if let Some(customize) = title.actions.first() {
+                    if focus_customize {
+                        customize.request_focus();
+                    }
+                    customize_clicked = customize.clicked();
+                }
+                if let Some(reset) = title.actions.get(1) {
+                    if focus_reset {
+                        reset.request_focus();
+                    }
+                    reset_clicked = reset.clicked();
+                }
                 ui.separator();
                 let title_height = ui.min_rect().height() + spacing.y;
                 // The title row stays put; only the tables scroll. With room
@@ -394,32 +743,21 @@ impl App {
                     .id_salt("shortcut_help_scroll")
                     .max_height((ui.available_height() - footer).max(0.0))
                     .show(ui, |ui| {
-                        // `ScrollArea` handles the wheel but no keys, and the
-                        // modal keeps focus on the close button, so the keys
-                        // arrive here as a pending delta. A negative y moves
-                        // the content up, i.e. scrolls down.
-                        let line = ui.text_style_height(&egui::TextStyle::Body);
-                        let delta = match std::mem::take(&mut self.shortcut_help.scroll) {
-                            HelpScroll::None => None,
-                            HelpScroll::Lines(dir) => Some(-dir * SCROLL_LINES * line),
-                            // A line of overlap, so a page turn keeps a
-                            // landmark on screen.
-                            HelpScroll::Page(dir) => Some(-dir * (ui.clip_rect().height() - line)),
-                            // Past either end; `ScrollArea` clamps the offset.
-                            HelpScroll::Top => Some(1e4),
-                            HelpScroll::Bottom => Some(-1e4),
-                        };
-                        if let Some(dy) = delta {
-                            ui.scroll_with_delta(egui::vec2(0.0, dy));
-                        }
+                        // The modal keeps focus on the close button, so
+                        // the keys that scroll arrive here.
+                        scroll_by(ui, std::mem::take(&mut self.shortcut_help.scroll));
 
                         let section = |ui: &mut egui::Ui, index: usize| {
                             ui.vertical(|ui| match index {
                                 // Rendered from the same table
                                 // `handle_keyboard_shortcuts` dispatches, so
-                                // the two cannot drift.
-                                0 => help_section(
+                                // the two cannot drift. The meter's buttons
+                                // that have a key follow under the editor's
+                                // heading for them: at the foot of General
+                                // they were not found.
+                                0 => help_sections(
                                     ui,
+                                    l10n,
                                     "shortcuts_app",
                                     &tr!(l10n, "shortcuts-general"),
                                     shortcuts::help_rows(
@@ -428,8 +766,9 @@ impl App {
                                         l10n,
                                         on_wayland,
                                         cfg!(target_os = "android"),
-                                    )
-                                    .chain(meter_rows.iter().cloned()),
+                                    ),
+                                    Some((meter_heading.as_str(), meter_rows.as_slice()))
+                                        .filter(|(_, rows)| !rows.is_empty()),
                                 ),
                                 1 => graph_keys(ui, keymap, l10n),
                                 _ => graph_mouse(ui, l10n),
@@ -514,16 +853,27 @@ impl App {
         // Modal::should_close, or (c) Ctrl+W (still consumed in
         // handle_keyboard_shortcuts so it works while focus is in the modal).
         if close_clicked || modal_response.should_close() {
-            self.shortcut_help.open = false;
-            // Defer focus restoration. On this frame `top_modal_layer` is
-            // still set, and egui's `create_widget` will call
-            // `surrender_focus` on every top-bar widget below the modal
-            // layer on the *next* frame — including the `?` button — which
-            // silently wipes any focus we set here. The deferred restore
-            // fires once `top_modal_layer` has actually cleared, so the
-            // target widget can keep the focus it's given.
-            self.shortcut_help.restore_focus = self.shortcut_help.opener.take();
+            self.close_shortcut_help();
+        } else if customize_clicked {
+            self.shortcut_help.editor = Some(Editor::opened());
+            self.shortcut_help.scroll = HelpScroll::Top;
+        } else if reset_clicked {
+            self.ask_to_reset_shortcuts();
         }
+    }
+
+    /// Close the modal, whichever body it shows.
+    pub(super) fn close_shortcut_help(&mut self) {
+        self.shortcut_help.open = false;
+        self.shortcut_help.editor = None;
+        // Defer focus restoration. On this frame `top_modal_layer` is
+        // still set, and egui's `create_widget` will call
+        // `surrender_focus` on every top-bar widget below the modal
+        // layer on the *next* frame — including the `?` button — which
+        // silently wipes any focus we set here. The deferred restore
+        // fires once `top_modal_layer` has actually cleared, so the
+        // target widget can keep the focus it's given.
+        self.shortcut_help.restore_focus = self.shortcut_help.opener.take();
     }
 }
 
@@ -767,6 +1117,34 @@ mod tests {
             at_top,
             "the help reopened scrolled"
         );
+    }
+
+    /// An action left without a key says so in words: a dash in the key
+    /// column read as the dash key.
+    #[test]
+    fn an_action_without_a_key_says_so_in_words() {
+        let ctx = crate::app::styled_context();
+        ctx.enable_accesskit();
+        let mut app = help_app();
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0));
+        let says = |frame: &TestFrame, text: &str| {
+            frame.nodes.iter().any(|(_, n)| n.value() == Some(text))
+        };
+        let bound = settled_help(&ctx, &mut app, screen);
+        assert!(!says(&bound, "(no key)"));
+        app.settings
+            .keybindings
+            .insert("connect".to_owned(), vec![]);
+        app.settings
+            .keybindings
+            .insert("graph_window_longer".to_owned(), vec![]);
+        app.sync_keymap(&ctx);
+        let unbound = settled_help(&ctx, &mut app, screen);
+        assert!(says(&unbound, "(no key)") && says(&unbound, "[ / (no key)"));
+        assert!(!unbound.nodes.iter().any(|(_, n)| {
+            n.value()
+                .is_some_and(|value| value.contains('\u{2014}') && value.len() < 12)
+        }));
     }
 
     const GAP: egui::Vec2 = egui::vec2(32.0, 12.0);

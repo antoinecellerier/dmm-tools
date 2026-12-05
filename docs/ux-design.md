@@ -169,6 +169,34 @@ writes every figure only while Statistics is hidden.
 nothing else, so it stands by them in every shape, as a small ↺ that fits
 the line at any width the table takes.
 
+**The shortcut editor is the help's other body.** Keys are looked up and
+changed in one place, so **Customize…** swaps the help's tables for the
+editor in the same dialog, and the help stays the read-only reference (#7).
+
+**A key is set by pressing it, and applies at once.** A key can come from a
+device whose owner does not know its name, so nothing is typed; with no Save
+step, the press that was just bound can be tried behind the dialog.
+
+**A row's question is asked in place, a view's in a prompt.** A key that is
+another action's is asked about under its row, beside the key it would take,
+in a warning-coloured frame with a ⚠; the reset, which undoes the whole view,
+gets the discard's prompt. The answer that changes nothing comes first.
+
+**A key's × is for the pointer.** A click on a key starts the wait for its
+replacement, so Delete then is a key to use; the × removes it, outside the
+Tab order, and Delete on a focused key stays the keyboard's way.
+
+**"No key" is written out.** A dash in a key column reads as the dash key,
+so the words stand there, in the weak colour and not in the key face.
+
+**Reset shortcuts… shows only while a key is changed.** In the title row of
+the help and of the editor, seen without scrolling; with every key a default
+it would do nothing.
+
+**The editor's groups take columns as the help's tables do.** The fewest
+whole-group columns that fit, chosen from the list at rest: a line opening
+under a row being edited scrolls its column and moves nothing sideways.
+
 ## Reading display
 
 **The meter's own digits.** The reading is the meter's display string in

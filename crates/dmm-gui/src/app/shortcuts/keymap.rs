@@ -314,6 +314,28 @@ impl Keymap {
         })
     }
 
+    pub(in crate::app) fn is_mac(&self) -> bool {
+        self.is_mac
+    }
+
+    /// `shortcut`'s keys in force, each in its one form
+    /// ([`Chord::normalised`]), the one its label names first.
+    pub(in crate::app) fn chords(&self, shortcut: Shortcut) -> Vec<Chord> {
+        self.of(shortcut)
+            .map(|b| b.chord().normalised(self.is_mac))
+            .collect()
+    }
+
+    /// The keys `shortcut` has on this machine while nothing is saved, in
+    /// the form [`Keymap::chords`] gives them.
+    pub(in crate::app) fn default_chords(&self, shortcut: Shortcut) -> Vec<Chord> {
+        BINDINGS
+            .iter()
+            .filter(|b| b.shortcut == shortcut && b.os.applies(self.is_mac))
+            .map(|b| b.chord().normalised(self.is_mac))
+            .collect()
+    }
+
     /// `shortcut`'s bindings, the one its label names first.
     pub(super) fn of(&self, shortcut: Shortcut) -> impl Iterator<Item = &Binding> {
         self.bindings.iter().filter(move |b| b.shortcut == shortcut)
@@ -531,7 +553,7 @@ mod tests {
             .collect();
         assert_eq!(
             general[0],
-            ("\u{2014}".to_owned(), "Connect / Disconnect".to_owned())
+            ("(no key)".to_owned(), "Connect / Disconnect".to_owned())
         );
         assert_eq!(general[1].0, "Space");
 
@@ -540,7 +562,7 @@ mod tests {
             .collect();
         assert_eq!(
             graph[..5],
-            ["[ / ]", "Left / Right", "\u{2014}", "End", "\u{2014}"]
+            ["[ / ]", "Left / Right", "(no key)", "End", "(no key)"]
         );
         let text = super::super::graph_key_text(&keymap, &ctx, &l10n);
         assert_eq!(
@@ -572,7 +594,7 @@ mod tests {
         let graph: Vec<_> = super::super::graph_help_rows(&keymap, &ctx, &l10n)
             .map(|(key, _, _)| key)
             .collect();
-        assert_eq!(graph[0], "[ / , / \u{2014}");
+        assert_eq!(graph[0], "[ / , / (no key)");
         // The pair's hover names the keys there are.
         let text = super::super::graph_key_text(&keymap, &ctx, &l10n);
         assert_eq!(

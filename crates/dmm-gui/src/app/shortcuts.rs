@@ -14,12 +14,13 @@
 //! handed the keys' text for its hovers ([`graph_key_text`]).
 
 mod chord;
+mod edit;
 mod keymap;
 
 use std::borrow::Cow;
 
-pub(super) use chord::Chord;
-use chord::Unbindable;
+pub(super) use chord::{Chord, Unbindable};
+pub(super) use edit::{assign, remove, reset, reset_all};
 pub(super) use keymap::Keymap;
 
 use crate::graph::{GraphAction, KeyText};
@@ -356,6 +357,72 @@ impl Shortcut {
         Self::Quit,
     ];
 
+    /// The "General" rows of the editor, in the help's order: every action
+    /// of the app's whose keys can change, the key that opens the help
+    /// last, which the help itself has no row for. `android` as in
+    /// [`Shortcut::help_row`].
+    pub(super) fn editable_general(android: bool) -> impl Iterator<Item = Self> {
+        Self::HELP_ORDER
+            .iter()
+            .copied()
+            .chain([Self::ToggleHelp])
+            .filter(|shortcut| !shortcut.is_fixed())
+            .filter(move |shortcut| {
+                !(android && matches!(shortcut, Self::ToggleAlwaysOnTop | Self::ToggleDecorations))
+            })
+    }
+
+    /// The "Graph" rows of the editor, in the help's order.
+    pub(super) fn editable_graph() -> impl Iterator<Item = Self> {
+        GRAPH_HELP_ORDER
+            .iter()
+            .flat_map(|row| row.iter())
+            .map(|action| Self::Graph(*action))
+    }
+
+    /// What the editor calls this action: its row of the help, or one half
+    /// of a row the help folds. `None` for a meter button, which is named
+    /// by its meter ([`App::shortcut_label`]), and for a fixed action,
+    /// which the editor does not list.
+    fn label(self, l10n: &Localizer) -> Option<Cow<'_, str>> {
+        Some(match self {
+            Self::ConnectToggle => tr!(l10n, "shortcuts-connect"),
+            Self::TogglePause => tr!(l10n, "shortcuts-pause"),
+            Self::ClearSession => tr!(l10n, "shortcuts-clear"),
+            Self::ToggleRecording => tr!(l10n, "shortcuts-record"),
+            Self::CycleBigMeter => tr!(l10n, "shortcuts-big-meter"),
+            Self::ToggleAlwaysOnTop => tr!(l10n, "shortcuts-always-on-top"),
+            Self::ToggleDecorations => tr!(l10n, "shortcuts-decorations"),
+            Self::ExportRecording => tr!(l10n, "shortcuts-export"),
+            Self::ImportFile => tr!(l10n, "shortcuts-import"),
+            Self::AddMarker => tr!(l10n, "shortcuts-add-marker"),
+            Self::AddMarkerAndNote => tr!(l10n, "shortcuts-add-marker-note"),
+            Self::ToggleFullscreen => tr!(l10n, "shortcuts-fullscreen"),
+            Self::ToggleHelp => tr!(l10n, "shortcuts-edit-help"),
+            Self::Graph(action) => match action {
+                GraphAction::WindowShorter => tr!(l10n, "shortcuts-edit-graph-shorter"),
+                GraphAction::WindowLonger => tr!(l10n, "shortcuts-edit-graph-longer"),
+                GraphAction::ScrollBack => tr!(l10n, "shortcuts-edit-graph-back"),
+                GraphAction::ScrollForward => tr!(l10n, "shortcuts-edit-graph-forward"),
+                GraphAction::JumpToStart => tr!(l10n, "shortcuts-graph-start"),
+                GraphAction::JumpToLive => tr!(l10n, "shortcuts-graph-live"),
+                GraphAction::ToggleMean => tr!(l10n, "shortcuts-graph-mean"),
+                GraphAction::ToggleEnvelope => tr!(l10n, "shortcuts-graph-band"),
+                GraphAction::ToggleHistogram => tr!(l10n, "shortcuts-graph-histogram"),
+                GraphAction::ToggleRefLines => tr!(l10n, "shortcuts-graph-reference"),
+                GraphAction::ToggleTriggers => tr!(l10n, "shortcuts-graph-triggers"),
+                GraphAction::ToggleCursors => tr!(l10n, "shortcuts-graph-cursors"),
+            },
+            Self::Meter(_)
+            | Self::Minimize
+            | Self::ZoomIn
+            | Self::ZoomOut
+            | Self::ZoomReset
+            | Self::Close
+            | Self::Quit => return None,
+        })
+    }
+
     /// Who a typing chord of `key` bound to this is left to while a widget
     /// has focus. A key widgets use (Space presses a button, the arrows and
     /// the page keys drive a slider, a list or a scroller) is any widget's,
@@ -445,10 +512,6 @@ impl Shortcut {
     }
 }
 
-/// What a help grid's key cell shows for an action the user left without a
-/// key: an em dash, as a table marks an empty cell.
-const NO_KEY: &str = "\u{2014}";
-
 impl Keymap {
     /// The key that triggers `shortcut`, as this machine renders it — for
     /// every tooltip that names a shortcut. The first of its keys; empty
@@ -494,7 +557,9 @@ impl Keymap {
     }
 
     /// Every key of `shortcut` joined with ` / `, for its row of the help,
-    /// which is where a second key is found; [`NO_KEY`] when it has none.
+    /// which is where a second key is found; `shortcuts-no-key`, in words,
+    /// when it has none: a dash there read as the dash key. The grid draws
+    /// those words apart from the keys (`help_section`).
     /// The rows composed by hand ([`Keymap::keys`]) are of fixed keys.
     fn help_keys_of(&self, shortcut: Shortcut, ctx: &egui::Context, l10n: &Localizer) -> String {
         if shortcut.is_fixed() {
@@ -505,7 +570,7 @@ impl Keymap {
             .map(|b| render(ctx, l10n, b.chord()))
             .collect();
         if keys.is_empty() {
-            NO_KEY.to_owned()
+            tr!(l10n, "shortcuts-no-key").into_owned()
         } else {
             keys.join(" / ")
         }
@@ -526,7 +591,7 @@ impl Keymap {
 }
 
 /// `chord` as this machine writes it, by [`shortcut_text`].
-fn render(ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> String {
+pub(super) fn render(ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> String {
     if chord.modifiers.is_none() {
         // A bare key is written as the keyboard prints it, and not by
         // `shortcut_text`: on macOS that draws an arrow as a glyph.
@@ -773,6 +838,28 @@ impl App {
             .collect()
     }
 
+    /// What the editor calls `shortcut`, and what it says a key is taken
+    /// from: the app's own by their rows of the help, a meter button as the
+    /// help's row for it reads, by the label of the meter the session is
+    /// about ([`App::named_meter`]).
+    pub(super) fn shortcut_label(&self, shortcut: Shortcut) -> String {
+        let l10n = &self.l10n;
+        match shortcut {
+            Shortcut::Meter(action) => {
+                let button = self
+                    .named_meter()
+                    .unwrap_or(Buttons::GENERIC)
+                    .name(l10n, action.command());
+                tr!(l10n, "shortcuts-meter-press", button = &*button).into_owned()
+            }
+            // A fixed action is never asked for: its keys are refused
+            // before anything names their holder.
+            _ => shortcut
+                .label(l10n)
+                .map_or_else(|| shortcut.id().to_owned(), Cow::into_owned),
+        }
+    }
+
     /// Whether no modal is up or about to be: egui's modal layer is last
     /// frame's, so a discard prompt asked for earlier in this frame — Ctrl+R
     /// and N in one batch of keys — is checked for too.
@@ -943,7 +1030,11 @@ impl App {
                 Shortcut::ZoomOut => self.zoom_out(),
                 Shortcut::ZoomReset => self.zoom_reset(),
                 Shortcut::Close => {
-                    if self.shortcut_help.open {
+                    // The topmost first: the reset prompt, then the help
+                    // under it.
+                    if self.reset_prompt_open() {
+                        self.close_reset_prompt();
+                    } else if self.shortcut_help.open {
                         self.shortcut_help.open = false;
                         // Defer focus restoration until after top_modal_layer
                         // clears — same reason as the in-modal close path in
