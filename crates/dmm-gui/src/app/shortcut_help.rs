@@ -338,6 +338,9 @@ impl App {
         let l10n = self.l10n.clone();
         let l10n = l10n.as_ref();
         let keymap = &self.keymap;
+        // Empty until the user gives a meter button a key: the grid then
+        // reads as it always has.
+        let meter_rows = self.meter_help_rows(ctx);
         let mut measured = None;
         // egui::Modal (vs. egui::Window) calls `set_modal_layer`, which makes
         // Tab navigation skip widgets in the layers below — i.e. it actually
@@ -425,7 +428,8 @@ impl App {
                                         l10n,
                                         on_wayland,
                                         cfg!(target_os = "android"),
-                                    ),
+                                    )
+                                    .chain(meter_rows.iter().cloned()),
                                 ),
                                 1 => graph_keys(ui, keymap, l10n),
                                 _ => graph_mouse(ui, l10n),

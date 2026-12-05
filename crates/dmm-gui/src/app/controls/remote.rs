@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use dmm_lib::flags::StatusFlags;
 use dmm_lib::protocol::command;
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
@@ -9,6 +10,7 @@ use eframe::egui::{self, RichText, Ui};
 use crate::a11y::ResponseA11yExt;
 use crate::text_marks::{Judge, show_judged};
 
+use super::meter_buttons::Button;
 use crate::app::{App, Sizing};
 
 /// A context key's tooltip: a press of the key, or the key's own words when
@@ -39,6 +41,26 @@ fn shared_hover<'a>(
     }
 }
 
+/// A shared button's generic tooltip; the flag is whether the model has the
+/// × that leaves the button's mode.
+type GenericHover = for<'a> fn(&'a Localizer, bool) -> Cow<'a, str>;
+
+/// One of the buttons every family names alike ([`command`]).
+pub(in crate::app) struct SharedButton {
+    pub(in crate::app) command: &'static str,
+    /// The generic word, shown unless the model has its own
+    /// ([`MeterKeys::button_label`]).
+    pub(in crate::app) label: &'static str,
+    /// The command of the "x" that leaves the button's state.
+    pub(in crate::app) exit: Option<&'static str>,
+    /// Whether a reading's flags light the button; `None` for a button with
+    /// no state to show.
+    pub(in crate::app) lit: Option<fn(&StatusFlags) -> bool>,
+    /// What multimeters generally do on the button; a model it isn't true
+    /// of says so in its `ButtonLabel`.
+    pub(in crate::app) hover: GenericHover,
+}
+
 /// MAX/MIN's generic tooltip: it promises the × only on a model that has one.
 fn min_max_hover(l10n: &Localizer, has_exit: bool) -> Cow<'_, str> {
     if has_exit {
@@ -56,6 +78,73 @@ fn peak_hover(l10n: &Localizer, has_exit: bool) -> Cow<'_, str> {
         tr!(l10n, "remote-peak-no-exit.hover")
     }
 }
+
+/// The shared buttons in the order the row draws them: the ones that light
+/// with their state, then SELECT and LIGHT. The MAX/MIN word puts MAX first,
+/// as on the meters with no label of their own.
+///
+/// A press is the key's short press, which on MAX/MIN and Peak cycles on
+/// most meters and never exits there, and on the Voltcraft meters' REL sets
+/// a new zero. The "x" joined to the button exits the mode (like the real
+/// device's long-press).
+pub(in crate::app) static SHARED: [SharedButton; 8] = [
+    SharedButton {
+        command: command::HOLD,
+        label: "HOLD",
+        exit: None,
+        lit: Some(|f| f.hold),
+        hover: |l10n, _| tr!(l10n, "remote-hold.hover"),
+    },
+    SharedButton {
+        command: command::REL,
+        label: "REL",
+        exit: Some(command::EXIT_REL),
+        lit: Some(|f| f.rel),
+        hover: |l10n, _| tr!(l10n, "remote-rel.hover"),
+    },
+    SharedButton {
+        command: command::RANGE,
+        label: "RANGE",
+        exit: None,
+        lit: Some(|f| !f.auto_range),
+        hover: |l10n, _| tr!(l10n, "remote-range.hover"),
+    },
+    SharedButton {
+        command: command::AUTO,
+        label: "AUTO",
+        exit: None,
+        lit: Some(|f| f.auto_range),
+        hover: |l10n, _| tr!(l10n, "remote-auto.hover"),
+    },
+    SharedButton {
+        command: command::MINMAX,
+        label: "MAX/MIN",
+        exit: Some(command::EXIT_MINMAX),
+        lit: Some(|f| f.min || f.max || f.avg),
+        hover: min_max_hover,
+    },
+    SharedButton {
+        command: command::PEAK,
+        label: "PEAK",
+        exit: Some(command::EXIT_PEAK),
+        lit: Some(|f| f.peak_min || f.peak_max),
+        hover: peak_hover,
+    },
+    SharedButton {
+        command: command::SELECT,
+        label: "SELECT",
+        exit: None,
+        lit: None,
+        hover: |l10n, _| tr!(l10n, "remote-select.hover"),
+    },
+    SharedButton {
+        command: command::LIGHT,
+        label: "LIGHT",
+        exit: None,
+        lit: None,
+        hover: |l10n, _| tr!(l10n, "remote-light.hover"),
+    },
+];
 
 /// Width of the rule between the meter's buttons and the Scale chip, in
 /// points before zoom: egui's own separator spacing.
@@ -312,18 +401,12 @@ impl App {
         scale: f32,
         right_reserve: f32,
     ) {
-        use crate::app::ConnectionState;
-
         let font_size = 12.0 * scale;
         let spacing = Sizing::of(ui.ctx()).gap(3.0) * scale;
 
-        // Only show controls when connected with measurement data and supported
-        // commands, in a session that draws them.
-        if self.connection.state != ConnectionState::Connected
-            || self.last_measurement.is_none()
-            || self.connection.supported_commands().is_empty()
-            || !self.draws_meter_controls()
-        {
+        // The meter's buttons only while there are some to offer
+        // (`App::meter_row`).
+        let Ok(row) = self.meter_row() else {
             // No button row to join: the app's chips keep their own, so an
             // active scale or alarm can still be turned off while
             // disconnected.
@@ -338,17 +421,14 @@ impl App {
                 .inner;
             self.take_app_chip_clicks(scale_clicked, alarm_clicked);
             return;
-        }
-        let flags = self.last_measurement.as_ref().map(|m| m.flags);
-        let keys = self.connection.meter_keys();
-        let has_cmd = |cmd: &str| self.connection.supported_commands().contains(&cmd);
+        };
+        let buttons = row.buttons;
+        let keys = buttons.keys;
         let l10n = self.l10n.clone();
         let l10n = l10n.as_ref();
-        // What a shared button shows: the model's own word, or the generic one.
-        let shown = |cmd: &str, generic: &'static str| keys.button_label(cmd).unwrap_or(generic);
 
         // Collected rather than acted on inside the closure, which holds
-        // `has_cmd`'s borrow of `self`.
+        // the row's borrow of `self`.
         let mut scale_clicked = ChipClick::None;
         let mut alarm_clicked = ChipClick::None;
         ui.horizontal_wrapped(|ui| {
@@ -357,75 +437,23 @@ impl App {
             // something for the Scale chip to be set apart from.
             let mut placed = false;
 
-            let hold = flags.is_some_and(|f| f.hold);
-            let rel = flags.is_some_and(|f| f.rel);
-            let manual_range = flags.is_some_and(|f| !f.auto_range);
-            let auto = flags.is_some_and(|f| f.auto_range);
-            let min_max = flags.is_some_and(|f| f.min || f.max || f.avg);
-            let peak = flags.is_some_and(|f| f.peak_min || f.peak_max);
-
-            // The buttons that light with their state: label, active flag,
-            // command, the command of the "x" that leaves the state, tooltip.
-            // A tooltip here describes the generic DMM behavior; a model it
-            // isn't true of says so in its `ButtonLabel`. The MAX/MIN word
-            // puts MAX first, as on the meters with no label of their own.
-            //
-            // A click sends the key's short press, which on MAX/MIN and Peak
-            // cycles on most meters and never exits there, and on the Voltcraft
-            // meters' REL sets a new zero. The "x" joined to the button exits
-            // the mode (like the real device's long-press).
-            for (label, active, cmd, exit_cmd, tooltip) in [
-                (
-                    "HOLD",
-                    hold,
-                    command::HOLD,
-                    None,
-                    tr!(l10n, "remote-hold.hover"),
-                ),
-                (
-                    "REL",
-                    rel,
-                    command::REL,
-                    Some(command::EXIT_REL),
-                    tr!(l10n, "remote-rel.hover"),
-                ),
-                (
-                    "RANGE",
-                    manual_range,
-                    command::RANGE,
-                    None,
-                    tr!(l10n, "remote-range.hover"),
-                ),
-                (
-                    "AUTO",
-                    auto,
-                    command::AUTO,
-                    None,
-                    tr!(l10n, "remote-auto.hover"),
-                ),
-                (
-                    "MAX/MIN",
-                    min_max,
-                    command::MINMAX,
-                    Some(command::EXIT_MINMAX),
-                    min_max_hover(l10n, has_cmd(command::EXIT_MINMAX)),
-                ),
-                (
-                    "PEAK",
-                    peak,
-                    command::PEAK,
-                    Some(command::EXIT_PEAK),
-                    peak_hover(l10n, has_cmd(command::EXIT_PEAK)),
-                ),
-            ] {
-                if !has_cmd(cmd) {
+            // Which buttons there are, which "x" and which keys the reading
+            // brings, and what a click sends are the row's answers
+            // (`MeterRow::press`), the ones a key bound to a button gets.
+            // First the buttons that light with their state.
+            for shared in &SHARED {
+                let Some(lit) = shared.lit else { continue };
+                let Ok(cmd) = row.press(shared.command) else {
                     continue;
-                }
-                let label = shown(cmd, label);
+                };
+                let active = lit(&row.reading.flags);
+                let has_exit = shared.exit.is_some_and(|exit| buttons.has(exit));
+                let tooltip = (shared.hover)(l10n, has_exit);
+                let label = buttons.shown(shared);
                 let font = egui::FontId::proportional(font_size);
                 let body = RichText::new(label).font(font.clone());
                 let exit = RichText::new("x").font(font);
-                let joined_to = exit_cmd.filter(|&exit_cmd| active && has_cmd(exit_cmd));
+                let joined_to = shared.exit.and_then(|exit| row.press(exit).ok());
                 // `selected` announces the state and paints the selected fill
                 // when on; the button keeps its frame when off so it still
                 // reads as actionable, unlike `Button::selectable`.
@@ -475,18 +503,15 @@ impl App {
             }
 
             // Non-toggle commands
-            for (label, cmd, tooltip) in [
-                ("SELECT", command::SELECT, tr!(l10n, "remote-select.hover")),
-                ("LIGHT", command::LIGHT, tr!(l10n, "remote-light.hover")),
-            ] {
-                if !has_cmd(cmd) {
+            for shared in SHARED.iter().filter(|shared| shared.lit.is_none()) {
+                let Ok(cmd) = row.press(shared.command) else {
                     continue;
-                }
-                let text =
-                    RichText::new(shown(cmd, label)).font(egui::FontId::proportional(font_size));
+                };
+                let text = RichText::new(buttons.shown(shared))
+                    .font(egui::FontId::proportional(font_size));
                 if ui
                     .add(egui::Button::new(text))
-                    .on_hover_text(shared_hover(l10n, &keys, cmd, tooltip))
+                    .on_hover_text(shared_hover(l10n, &keys, cmd, (shared.hover)(l10n, false)))
                     .clicked()
                 {
                     self.send_command(cmd);
@@ -500,9 +525,9 @@ impl App {
             // while the reading is one it applies to. Last, as they come and
             // go with the mode: a SELECT press that brings one in leaves SELECT
             // where it was, for the next press.
-            let reading = self.last_measurement.as_ref();
             for key in keys.context {
-                if !reading.is_some_and(|m| (key.applies)(m)) {
+                let button = Button::Context(key);
+                if !button.applies(row.reading) {
                     continue;
                 }
                 let text = RichText::new(l10n.label(TextKind::Key, key.label))
@@ -512,7 +537,7 @@ impl App {
                     .on_hover_text(context_key_hover(l10n, key))
                     .clicked()
                 {
-                    self.send_command(key.command);
+                    self.send_command(button.command());
                 }
                 placed = true;
             }

@@ -141,33 +141,36 @@ corner and expire on their own, pausing while the pointer is over them.
 A row of buttons shown when connected and receiving data (visible in the
 [reading display screenshot above](#reading-display)), except during a replay:
 
-| Button | Description |
-|---|---|
-| **HOLD** | Toggle hold mode. Reads **HOLD/AutoHOLD** on the 121GW, which steps to AutoHOLD too. |
-| **REL** | Toggle relative mode. On the Voltcraft VC871, VC891, VC915 and VC925 PV, a click zeroes the reading and **x** exits. On the UT171, a click takes the reading as the reference and **x** exits. On the OWON OW18B, OW16B and OW18E, in AC V, AC A and Hz a click steps Hz/Duty. |
-| **RANGE** | Press RANGE on the meter: one step through the manual ranges. To jump to a range, use the range dropdown under the reading. |
-| **AUTO** | Return to auto-range |
-| **MAX/MIN** | Click to enter or cycle MAX ↔ MIN. Shows stored value. **x** exits. On the OWON OW65B, OW67B and OW69B, the Voltcraft VC871, VC891 and VC915, and the ZOTEK ZT-300AB and ZT-5566SE, no **x**: leave MAX/MIN on the meter. Reads **MAX/MIN/AVG** on the VC-880, VC650BT and VC-890 and **MIN/MAX/AVG** on the 121GW, which cycle AVG too, as the UT171 does. |
-| **PEAK** | Click to enter or cycle P-MAX ↔ P-MIN. Shows stored peak. **x** exits. On the OW67B, OW69B, VC871 and VC891, a press of the Peak key only. Reads **1ms PEAK** on the 121GW, AC V only. On the UT171, a click enters or leaves Peak hold, AC V and AC A only. |
-| **SELECT** | Cycle sub-modes. Reads **SHIFT** on the VC-880, VC650BT and VC-890 and **MODE** on the 121GW. |
-| **LIGHT** | Toggle backlight, and the flashlight on an OW18 |
-| **ZERO** | Zero the reading (shown in capacitance on ZOTEK meters, and in DC A, capacitance and voltage on the OWON CM2100B) |
-| **1kHz** | Switch the 1 kHz low-pass filter on or off (121GW, shown in AC modes only) |
-| **Hz/Duty** | Step through frequency and duty (OWON meters and the Voltcraft VC891 with a Hz/Duty key, shown in AC V, AC A, Hz and duty only) |
-| **Hz/%** | Step through frequency and duty (UT61+ and UT161 series, shown in AC V, AC mV, AC µA, AC mA, AC A, Hz and duty only; UT171, shown in AC and AC+DC V and A, LoZ, VFC and Hz only) |
-| **SAVE** | Save the reading to the meter's memory (UT181A; reads **STORE** on the UT171) |
-| **Inrush** | Measure inrush current (OWON CMS101 and CMS061, UNI-T UT217A and UT217B, shown in AC A only) |
-| **4-20mA** | Read a 4-20 mA loop as a percentage (OWON OW67B and OW69B, shown in DC mA, AC mA and the loop reading; Voltcraft VC871, VC891, VC915 and VC925 PV, shown in DC mA and the loop reading) |
-| **Display** | Change what the displays show (OWON OW67B and Voltcraft VC871, shown in power readings only; Voltcraft VC915, shown in AC V, Hz and duty only; Voltcraft VC925 PV) |
-| **Lo** | Low-pass filter (OWON OW69B, shown in AC V, AC mV and AC+DC V only; Voltcraft VC891, shown in AC V only). Reads **LPF** on the Voltcraft VC915, shown in AC V only. |
-| **COMP** | Compare the reading with the limits set on the meter (Voltcraft VC925 PV, and the VC915 outside Motor) |
-| **AC/DC** | Show VAC or VDC on the second display (Voltcraft VC915, shown in AC+DC V only) |
-| **MOTOR** | Show 3-phase rotation direction (Voltcraft VC915, shown in AC V and Motor only) |
+| Button | Description | Name |
+|---|---|---|
+| **HOLD** | Toggle hold mode. Reads **HOLD/AutoHOLD** on the 121GW, which steps to AutoHOLD too. | `hold` |
+| **REL** | Toggle relative mode. On the Voltcraft VC871, VC891, VC915 and VC925 PV, a click zeroes the reading and **x** exits. On the UT171, a click takes the reading as the reference and **x** exits. On the OWON OW18B, OW16B and OW18E, in AC V, AC A and Hz a click steps Hz/Duty. | `rel`, **x** `exit_rel` |
+| **RANGE** | Press RANGE on the meter: one step through the manual ranges. To jump to a range, use the range dropdown under the reading. | `range` |
+| **AUTO** | Return to auto-range | `auto` |
+| **MAX/MIN** | Click to enter or cycle MAX ↔ MIN. Shows stored value. **x** exits. On the OWON OW65B, OW67B and OW69B, the Voltcraft VC871, VC891 and VC915, and the ZOTEK ZT-300AB and ZT-5566SE, no **x**: leave MAX/MIN on the meter. Reads **MAX/MIN/AVG** on the VC-880, VC650BT and VC-890 and **MIN/MAX/AVG** on the 121GW, which cycle AVG too, as the UT171 does. | `minmax`, **x** `exit_minmax` |
+| **PEAK** | Click to enter or cycle P-MAX ↔ P-MIN. Shows stored peak. **x** exits. On the OW67B, OW69B, VC871 and VC891, a press of the Peak key only. Reads **1ms PEAK** on the 121GW, AC V only. On the UT171, a click enters or leaves Peak hold, AC V and AC A only. | `peak`, **x** `exit_peak` |
+| **SELECT** | Cycle sub-modes. Reads **SHIFT** on the VC-880, VC650BT and VC-890 and **MODE** on the 121GW. | `select` |
+| **LIGHT** | Toggle backlight, and the flashlight on an OW18 | `light` |
+| **ZERO** | Zero the reading (shown in capacitance on ZOTEK meters, and in DC A, capacitance and voltage on the OWON CM2100B) | `zero` |
+| **1kHz** | Switch the 1 kHz low-pass filter on or off (121GW, shown in AC modes only) | `lpf` |
+| **Hz/Duty** | Step through frequency and duty (OWON meters and the Voltcraft VC891 with a Hz/Duty key, shown in AC V, AC A, Hz and duty only) | `hz_duty` |
+| **Hz/%** | Step through frequency and duty (UT61+ and UT161 series, shown in AC V, AC mV, AC µA, AC mA, AC A, Hz and duty only; UT171, shown in AC and AC+DC V and A, LoZ, VFC and Hz only) | `select2`; `hz` on the UT171 |
+| **SAVE** | Save the reading to the meter's memory (UT181A; reads **STORE** on the UT171) | `save` |
+| **Inrush** | Measure inrush current (OWON CMS101 and CMS061, UNI-T UT217A and UT217B, shown in AC A only) | `inrush` |
+| **4-20mA** | Read a 4-20 mA loop as a percentage (OWON OW67B and OW69B, shown in DC mA, AC mA and the loop reading; Voltcraft VC871, VC891, VC915 and VC925 PV, shown in DC mA and the loop reading) | `current_loop` |
+| **Display** | Change what the displays show (OWON OW67B and Voltcraft VC871, shown in power readings only; Voltcraft VC915, shown in AC V, Hz and duty only; Voltcraft VC925 PV) | `display` |
+| **Lo** | Low-pass filter (OWON OW69B, shown in AC V, AC mV and AC+DC V only; Voltcraft VC891, shown in AC V only). Reads **LPF** on the Voltcraft VC915, shown in AC V only. | `lpf` |
+| **COMP** | Compare the reading with the limits set on the meter (Voltcraft VC925 PV, and the VC915 outside Motor) | `compare` |
+| **AC/DC** | Show VAC or VDC on the second display (Voltcraft VC915, shown in AC+DC V only) | `ac_dc` |
+| **MOTOR** | Show 3-phase rotation direction (Voltcraft VC915, shown in AC V and Motor only) | `motor` |
 
 Buttons highlight blue when the corresponding flag is active in the current
 measurement. LIGHT and the buttons below it in this table do not highlight. On the
 mock, the flag buttons act where a UT61E+'s would, and SELECT or Hz/%, or a pick
 in the mode dropdown, moves to the next scenario.
+
+A button can be given a key in `settings.json`, by its **Name** — see
+[Shortcut fields](#shortcut-fields).
 
 ## Graph
 
@@ -832,6 +835,14 @@ The actions' names are in the **Name** column under [Keyboard
 Shortcuts](#keyboard-shortcuts). An empty list leaves the action without a
 key, and an action not listed keeps its defaults. The file is read when
 `dmm-gui` starts.
+
+A meter button is `meter:` and its **Name** under [Remote
+Control](#remote-control), the word [`dmm-cli
+command`](cli-reference.md#dmm-cli-command) takes, which also names the keys
+of the mode dropdown: `"meter:hold": ["F14"]`. It has no default key. The key
+does what a click on the button would on whichever meter is connected; a
+meter without that button, or a reading it is not shown for, gets a message
+instead.
 
 A key is written as its modifiers, then the key, joined with `+`:
 `Ctrl+Shift+N`, `Alt+Left`, `F13`, `[`, `Space`.
