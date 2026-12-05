@@ -28,6 +28,7 @@ use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, Key, Modifiers};
 
+use super::controls::meter_buttons::{Buttons, MeterAction, is_shared};
 use super::toast::Toast;
 use super::{App, ConnectionState};
 
@@ -55,6 +56,9 @@ pub(super) enum Shortcut {
     AddMarkerAndNote,
     /// One of the graph's keys: the graph acts on it when it is drawn.
     Graph(GraphAction),
+    /// One of the meter's buttons, which has no key until the user gives it
+    /// one.
+    Meter(MeterAction),
 }
 
 /// What a focused widget keeps of a shortcut's typing chords
@@ -415,6 +419,8 @@ impl Shortcut {
             Self::ToggleHelp => return None,
             // The "Graph (keys)" grid's: `graph_help_rows`.
             Self::Graph(_) => return None,
+            // Listed after these rows while it has a key: `meter_help_rows`.
+            Self::Meter(_) => return None,
         };
         let key = keymap.help_keys_of(self, ctx, l10n);
         let inert = on_wayland && self == Self::ToggleAlwaysOnTop;
@@ -672,6 +678,38 @@ pub(super) fn help_rows<'a>(
 }
 
 impl App {
+    /// The help's rows for the meter buttons that have a key, after the
+    /// "General" ones: the buttons of the meter the session is about
+    /// ([`App::named_meter`]) under its labels, or the shared buttons while
+    /// no meter is known. A button without a key is not listed: there are
+    /// dozens, and none has a key until the user gives it one.
+    pub(super) fn meter_help_rows(
+        &self,
+        ctx: &egui::Context,
+    ) -> Vec<(String, Cow<'static, str>, bool)> {
+        let l10n = &self.l10n;
+        let meter = self.named_meter();
+        MeterAction::all()
+            .iter()
+            .filter(|action| self.keymap.of(Shortcut::Meter(**action)).next().is_some())
+            .filter(|action| match &meter {
+                Some(buttons) => buttons.find(action.command()).is_some(),
+                None => is_shared(action.command()),
+            })
+            .map(|action| {
+                let button = meter
+                    .unwrap_or(Buttons::GENERIC)
+                    .name(l10n, action.command());
+                (
+                    self.keymap
+                        .help_keys_of(Shortcut::Meter(*action), ctx, l10n),
+                    Cow::Owned(tr!(l10n, "shortcuts-meter-press", button = &*button).into_owned()),
+                    false,
+                )
+            })
+            .collect()
+    }
+
     /// Whether no modal is up or about to be: egui's modal layer is last
     /// frame's, so a discard prompt asked for earlier in this frame — Ctrl+R
     /// and N in one batch of keys — is checked for too.
@@ -733,6 +771,9 @@ impl App {
                 // the discard prompt would change what the prompt is asking
                 // about.
                 Shortcut::AddMarker | Shortcut::AddMarkerAndNote => self.no_modal(ctx),
+                // Nor does a press of the meter's buttons: it would change
+                // the reading a prompt asks about, behind it.
+                Shortcut::Meter(_) => self.no_modal(ctx),
                 // Nor do the keys that act on the session reach past the
                 // discard prompt: they would swap its question for their
                 // own, or stop, clear or disconnect behind it. Export stays,
@@ -750,8 +791,9 @@ impl App {
                 continue;
             }
             let pressed = match binding.shortcut {
-                // A held key repeats; one press places one marker.
-                Shortcut::AddMarker | Shortcut::AddMarkerAndNote => {
+                // A held key repeats; one press places one marker, and a
+                // pedal held down presses HOLD once.
+                Shortcut::AddMarker | Shortcut::AddMarkerAndNote | Shortcut::Meter(_) => {
                     consume_fresh_key(ctx, binding.modifiers, binding.key)
                 }
                 _ => ctx.input_mut(|i| i.consume_key(binding.modifiers, binding.key)),
@@ -850,6 +892,7 @@ impl App {
                 // Acted on when the graph is drawn, and dropped by the next
                 // frame's keys if it is not: a hidden graph has no keys.
                 Shortcut::Graph(action) => self.graph.press(action),
+                Shortcut::Meter(action) => self.press_meter_button(action.command()),
                 Shortcut::ToggleHelp => {
                     let will_open = !self.shortcut_help.open;
                     self.shortcut_help.open = will_open;
@@ -951,7 +994,8 @@ mod tests {
             let _exhaustive = |s: Shortcut| match s {
                 // Every one of these is in `GraphAction::ALL`, by a test of
                 // its own.
-                $(Shortcut::$shortcut)|* | Shortcut::Graph(_) => {}
+                // And these in `MeterAction::all`, which is all there are.
+                $(Shortcut::$shortcut)|* | Shortcut::Graph(_) | Shortcut::Meter(_) => {}
             };
             [$(Shortcut::$shortcut),*]
                 .into_iter()

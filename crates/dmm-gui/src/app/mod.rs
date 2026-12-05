@@ -361,6 +361,18 @@ impl Worker {
         self.wake.store(true, Ordering::SeqCst);
     }
 
+    /// A worker with no thread behind it, and where the commands handed to
+    /// it for the meter come out.
+    #[cfg(test)]
+    fn taking_commands() -> (Self, mpsc::Receiver<RemoteCommand>) {
+        let (cmd_tx, commands) = mpsc::channel();
+        let worker = Self {
+            cmd_tx,
+            ..Self::reading(mpsc::channel().1)
+        };
+        (worker, commands)
+    }
+
     /// A worker that only hands over messages: its control and command
     /// channels lead nowhere.
     #[cfg(test)]
