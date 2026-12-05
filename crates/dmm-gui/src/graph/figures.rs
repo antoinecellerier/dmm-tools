@@ -4,7 +4,7 @@
 
 use dmm_lib::stats::RunningStats;
 use dmm_shared::l10n::Localizer;
-use dmm_shared::tr;
+use dmm_shared::tr_keys;
 use eframe::egui::{self, Ui};
 use std::borrow::Cow;
 
@@ -119,7 +119,7 @@ impl Graph {
         } else {
             "shown"
         };
-        tr!(l10n, "graph-histogram.hover", state = state, keys = keys)
+        tr_keys!(l10n, "graph-histogram.hover", keys = keys, state = state)
     }
 
     /// The key of the history readings `range`.

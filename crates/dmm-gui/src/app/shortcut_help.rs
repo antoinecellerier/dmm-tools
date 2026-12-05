@@ -134,13 +134,13 @@ fn help_section<K: Into<String>, A: Into<String>>(
         });
 }
 
-fn graph_keys(ui: &mut egui::Ui, l10n: &Localizer) {
+fn graph_keys(ui: &mut egui::Ui, keymap: &shortcuts::Keymap, l10n: &Localizer) {
     // From the binding table, as the General rows are.
     help_section(
         ui,
         "shortcuts_graph",
         &tr!(l10n, "shortcuts-graph-keys"),
-        shortcuts::graph_help_rows(ui.ctx(), l10n),
+        shortcuts::graph_help_rows(keymap, ui.ctx(), l10n),
     );
 }
 
@@ -228,10 +228,15 @@ fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer) {
 }
 
 impl App {
-    /// Whether `key` scrolls the help right now, so that no other binding
-    /// on it may take the press.
-    pub(super) fn help_scrolls_with(&self, key: Key) -> bool {
-        self.shortcut_help.open && SCROLL_KEYS.contains(&key)
+    /// Whether a press of `chord` scrolls the help right now, so that no
+    /// binding on it may take the press. The help reads its keys with
+    /// Shift or Alt held too (`consume_key` matches logically), so a chord
+    /// with either is as much the help's as the bare key.
+    pub(super) fn help_scrolls_with(&self, chord: shortcuts::Chord) -> bool {
+        let m = chord.modifiers;
+        self.shortcut_help.open
+            && SCROLL_KEYS.contains(&chord.key)
+            && !(m.ctrl || m.command || m.mac_cmd)
     }
 
     /// Turn the scroll keys into a pending [`HelpScroll`] while the help is
@@ -332,6 +337,7 @@ impl App {
         let on_wayland = self.on_wayland;
         let l10n = self.l10n.clone();
         let l10n = l10n.as_ref();
+        let keymap = &self.keymap;
         let mut measured = None;
         // egui::Modal (vs. egui::Window) calls `set_modal_layer`, which makes
         // Tab navigation skip widgets in the layers below — i.e. it actually
@@ -414,13 +420,14 @@ impl App {
                                     "shortcuts_app",
                                     &tr!(l10n, "shortcuts-general"),
                                     shortcuts::help_rows(
+                                        keymap,
                                         ctx,
                                         l10n,
                                         on_wayland,
                                         cfg!(target_os = "android"),
                                     ),
                                 ),
-                                1 => graph_keys(ui, l10n),
+                                1 => graph_keys(ui, keymap, l10n),
                                 _ => graph_mouse(ui, l10n),
                             })
                             .response

@@ -61,33 +61,43 @@ fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// `(line, id, variable names)` of each `tr!` call in `text`, outside
+/// `(line, id, variable names)` of each `tr!` call in `text`, and of both
+/// messages of each `tr_keys!` call, outside
 /// comments, string literals and inline `#[cfg(test)]` modules.
 fn scan_text(text: &str) -> Vec<(usize, String, Vec<String>)> {
     let (text, bare) = blank(text);
     let mut out = Vec::new();
-    let mut from = 0;
-    while let Some(at) = bare[from..].find("tr!(") {
-        let start = from + at;
-        from = start + 4;
-        // A word ending in `tr` (`attr!(`) is another macro.
-        let before = bare[..start].chars().next_back();
-        if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
-            continue;
+    for (opening, keyed) in [("tr!(", false), ("tr_keys!(", true)] {
+        let mut from = 0;
+        while let Some(at) = bare[from..].find(opening) {
+            let start = from + at;
+            from = start + opening.len();
+            // A word ending in `tr` (`attr!(`) is another macro.
+            let before = bare[..start].chars().next_back();
+            if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
+            let Some(args) = split_args(&text[from..]) else {
+                continue;
+            };
+            let line = text[..start].matches('\n').count() + 1;
+            let Some(id) = args.get(1).and_then(|a| string_literal(a)) else {
+                continue;
+            };
+            let names: Vec<String> = args[2..]
+                .iter()
+                .filter_map(|a| a.split_once('=').map(|(n, _)| n.trim().to_string()))
+                .collect();
+            if keyed {
+                // The call may format either message: the keyless one
+                // takes every variable but the keys.
+                let keyless = names.iter().filter(|n| *n != "keys").cloned().collect();
+                out.push((line, format!("{id}{}", super::NO_KEY_SUFFIX), keyless));
+            }
+            out.push((line, id, names));
         }
-        let Some(args) = split_args(&text[from..]) else {
-            continue;
-        };
-        let line = text[..start].matches('\n').count() + 1;
-        let Some(id) = args.get(1).and_then(|a| string_literal(a)) else {
-            continue;
-        };
-        let names = args[2..]
-            .iter()
-            .filter_map(|a| a.split_once('=').map(|(n, _)| n.trim().to_string()))
-            .collect();
-        out.push((line, id, names));
     }
+    out.sort();
     out
 }
 
@@ -576,6 +586,32 @@ mod tests {
                     "with-args".to_string(),
                     vec!["model".to_string(), "n".to_string()]
                 ),
+            ]
+        );
+    }
+
+    /// A `tr_keys!` call uses two messages: the one it names, with every
+    /// variable, and its keyless twin, without the keys.
+    #[test]
+    fn a_keyed_call_uses_the_keyless_message_too() {
+        let src = r#"
+fn f() {
+    let a = tr_keys!(l, "chip.hover", keys = &keys, window = w);
+    let b = tr_keys!(l, "hint", keys = keys);
+}
+"#;
+        let found: Vec<(String, Vec<String>)> = scan_text(src)
+            .into_iter()
+            .map(|(_, id, args)| (id, args))
+            .collect();
+        let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            found,
+            [
+                ("chip.hover".to_string(), names(&["keys", "window"])),
+                ("chip.hover-no-key".to_string(), names(&["window"])),
+                ("hint".to_string(), names(&["keys"])),
+                ("hint-no-key".to_string(), names(&[])),
             ]
         );
     }

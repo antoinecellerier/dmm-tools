@@ -1,0 +1,394 @@
+//! A key combination: how the settings file writes one, when two are the
+//! same, and which may not be bound at all.
+//!
+//! Everything that depends on what a chord *is* lives here, so an input that
+//! is no key — a mouse's side button — has one type to join.
+
+use eframe::egui::{Key, Modifiers};
+
+use super::Shortcut;
+
+/// One key with the modifiers held for it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::app) struct Chord {
+    pub(in crate::app) modifiers: Modifiers,
+    pub(in crate::app) key: Key,
+}
+
+/// Why a chord may not be bound to an action.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::app) enum Unbindable {
+    /// Esc, Enter or Tab: they close, confirm and move the focus in every
+    /// dialog and list, and a binding would take them from there.
+    Navigation,
+    /// Ctrl/Cmd with C, X, V, Z, Y or A: a text field's own, and the
+    /// clipboard three never reach the app as keys at all.
+    TextEditing,
+    /// A key of an action whose keys are fixed.
+    Fixed(Shortcut),
+}
+
+/// The modifiers as the settings file names them. `Ctrl` and `Cmd` are one
+/// modifier, the platform's command key, so a file carried from one machine
+/// to another keeps working; the Control key of a Mac is `MacCtrl`.
+const COMMAND_NAMES: [&str; 2] = ["Ctrl", "Cmd"];
+const MAC_CTRL: &str = "MacCtrl";
+const ALT: &str = "Alt";
+const SHIFT: &str = "Shift";
+
+impl Chord {
+    pub(in crate::app) const fn new(modifiers: Modifiers, key: Key) -> Self {
+        Self { modifiers, key }
+    }
+
+    /// The chord `text` names — `Ctrl+Shift+N`, `F13`, `[` — or `None` if
+    /// it names none. Modifiers in any case and order, spaces anywhere, and
+    /// a key by any name egui knows it by (`-` and `Minus`, `Left` and
+    /// `ArrowLeft`).
+    pub(in crate::app) fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        // The key is what follows the last `+`, unless it is that `+`:
+        // `Ctrl++`, or `+` alone.
+        let (held, key) = match text.strip_suffix('+') {
+            Some("") => (None, "+"),
+            Some(rest) => (Some(rest.trim_end().strip_suffix('+')?), "+"),
+            None => match text.rsplit_once('+') {
+                Some((held, key)) => (Some(held), key),
+                None => (None, text),
+            },
+        };
+        let mut modifiers = Modifiers::NONE;
+        for name in held.into_iter().flat_map(|h| h.split('+')).map(str::trim) {
+            let named = |candidate: &str| name.eq_ignore_ascii_case(candidate);
+            modifiers |= if COMMAND_NAMES.iter().any(|c| named(c)) {
+                Modifiers::COMMAND
+            } else if named(MAC_CTRL) {
+                Modifiers::CTRL
+            } else if named(ALT) {
+                Modifiers::ALT
+            } else if named(SHIFT) {
+                Modifiers::SHIFT
+            } else {
+                return None;
+            };
+        }
+        let key = key.trim();
+        let key = Key::from_name(key).or_else(|| {
+            // egui's names as written; a hand-typed `space` is no less clear.
+            Key::ALL
+                .iter()
+                .copied()
+                .find(|k| k.name().eq_ignore_ascii_case(key))
+        })?;
+        Some(Self { modifiers, key })
+    }
+
+    /// This chord as the settings file writes it on this machine, which
+    /// [`Chord::parse`] reads back.
+    pub(in crate::app) fn written(self, is_mac: bool) -> String {
+        let Self { modifiers, key } = self.normalised(is_mac);
+        let mut text = String::new();
+        let held = [
+            (modifiers.ctrl, MAC_CTRL),
+            (modifiers.command, COMMAND_NAMES[usize::from(is_mac)]),
+            (modifiers.alt, ALT),
+            (modifiers.shift, SHIFT),
+        ];
+        for (_, name) in held.into_iter().filter(|(held, _)| *held) {
+            text.push_str(name);
+            text.push('+');
+        }
+        text.push_str(match key {
+            // By name where the symbol would be misread: egui's arrows are
+            // glyphs few fonts have, its minus is U+2212, a `+` after the
+            // joining `+` reads as a typo, and JSON doubles a backslash.
+            Key::ArrowDown
+            | Key::ArrowLeft
+            | Key::ArrowRight
+            | Key::ArrowUp
+            | Key::Minus
+            | Key::Plus
+            | Key::Backslash => key.name(),
+            _ => key.symbol_or_name(),
+        });
+        text
+    }
+
+    /// The one form of the chords that are the same press on this machine,
+    /// so that two of them compare equal.
+    ///
+    /// - The command key is `command` alone: ⌘ on a Mac, where a binding may
+    ///   also ask for it as `mac_cmd`, and Ctrl elsewhere, where `ctrl` is
+    ///   that same key.
+    /// - Shift goes where the key says it already: `?` and `+` are typed
+    ///   with it on most layouts and without on some, and a pattern without
+    ///   Shift matches both, so `Shift+?` and `?` are one chord.
+    pub(in crate::app) fn normalised(self, is_mac: bool) -> Self {
+        let Self { mut modifiers, key } = self;
+        if modifiers.mac_cmd || (!is_mac && modifiers.ctrl) {
+            modifiers.command = true;
+            modifiers.mac_cmd = false;
+            modifiers.ctrl &= is_mac;
+        }
+        if matches!(
+            key,
+            Key::Questionmark
+                | Key::Exclamationmark
+                | Key::Plus
+                | Key::Colon
+                | Key::Pipe
+                | Key::OpenCurlyBracket
+                | Key::CloseCurlyBracket
+        ) {
+            modifiers.shift = false;
+        }
+        Self { modifiers, key }
+    }
+
+    /// Whether pressing this could type into a focused widget or move
+    /// within it: no Ctrl or Cmd held, and not a function key. Such a chord
+    /// is the widget's first ([`super::Yield`]); any other is ours whatever
+    /// has focus, as F1 and Ctrl+N are. Alt is a way out everywhere but on
+    /// a Mac, where Option types the keyboard's third level.
+    pub(in crate::app) fn types(self, is_mac: bool) -> bool {
+        let m = self.modifiers;
+        !(m.ctrl || m.command || m.mac_cmd || (m.alt && !is_mac))
+            && !(Key::F1..=Key::F35).contains(&self.key)
+    }
+
+    /// How much this asks of the modifiers held: the binding that asks for
+    /// more is tried first. `mac_cmd` counts twice, as a pattern with it
+    /// also pins Ctrl (see `MAC_FULLSCREEN`) — which puts it ahead of a
+    /// `COMMAND` binding on its key, whose pattern a ⌘ press satisfies too.
+    pub(in crate::app) fn specificity(self) -> u8 {
+        let m = self.modifiers;
+        u8::from(m.alt)
+            + u8::from(m.ctrl)
+            + u8::from(m.shift)
+            + u8::from(m.command)
+            + 2 * u8::from(m.mac_cmd)
+    }
+
+    /// Why no action may have this chord whatever the table holds, if so.
+    /// The fixed actions' keys are the table's to name:
+    /// [`super::Keymap::unbindable`] is the whole answer.
+    pub(super) fn reserved(self, is_mac: bool) -> Option<Unbindable> {
+        let Self { modifiers, key } = self.normalised(is_mac);
+        let m = modifiers;
+        match key {
+            Key::Tab => Some(Unbindable::Navigation),
+            Key::Escape | Key::Enter if m.is_none() => Some(Unbindable::Navigation),
+            // With Shift or without: Ctrl+Shift+Z is redo, and Ctrl+Shift+C
+            // is still turned into a copy.
+            Key::C | Key::X | Key::V | Key::Z | Key::Y | Key::A
+                if m.command && !m.alt && !m.ctrl =>
+            {
+                Some(Unbindable::TextEditing)
+            }
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(text: &str) -> Chord {
+        Chord::parse(text).unwrap_or_else(|| panic!("{text:?} names no chord"))
+    }
+
+    /// The forms the reference documents, pinned: they are a file format.
+    #[test]
+    fn chords_are_written_as_documented() {
+        let written = |modifiers, key| Chord::new(modifiers, key).written(false);
+        let ctrl_shift = Modifiers::COMMAND | Modifiers::SHIFT;
+        assert_eq!(written(ctrl_shift, Key::N), "Ctrl+Shift+N");
+        assert_eq!(written(Modifiers::NONE, Key::F13), "F13");
+        assert_eq!(written(Modifiers::NONE, Key::OpenBracket), "[");
+        assert_eq!(written(Modifiers::NONE, Key::Space), "Space");
+        assert_eq!(written(Modifiers::NONE, Key::Questionmark), "?");
+        assert_eq!(written(Modifiers::ALT, Key::ArrowLeft), "Alt+Left");
+        assert_eq!(written(Modifiers::COMMAND, Key::Plus), "Ctrl+Plus");
+        assert_eq!(written(Modifiers::COMMAND, Key::Minus), "Ctrl+Minus");
+        assert_eq!(written(Modifiers::COMMAND, Key::Num0), "Ctrl+0");
+        assert_eq!(written(Modifiers::NONE, Key::Backslash), "Backslash");
+        // The command key takes the machine's name, and only a Mac has a
+        // Control key beside it.
+        let mac = |modifiers, key| Chord::new(modifiers, key).written(true);
+        assert_eq!(mac(Modifiers::COMMAND, Key::O), "Cmd+O");
+        assert_eq!(mac(Modifiers::MAC_CMD, Key::M), "Cmd+M");
+        assert_eq!(
+            mac(Modifiers::CTRL | Modifiers::MAC_CMD, Key::F),
+            "MacCtrl+Cmd+F"
+        );
+        assert_eq!(written(Modifiers::CTRL, Key::F), "Ctrl+F");
+    }
+
+    /// Every key, bare and with every modifier, reads back as written, on
+    /// both kinds of machine.
+    #[test]
+    fn every_chord_reads_back_as_written() {
+        let held = [
+            Modifiers::NONE,
+            Modifiers::COMMAND,
+            Modifiers::SHIFT,
+            Modifiers::ALT,
+            Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT,
+        ];
+        for is_mac in [false, true] {
+            for &key in Key::ALL {
+                for modifiers in held {
+                    let chord = Chord::new(modifiers, key).normalised(is_mac);
+                    let text = chord.written(is_mac);
+                    assert_eq!(
+                        Chord::parse(&text).map(|c| c.normalised(is_mac)),
+                        Some(chord),
+                        "{text:?} does not read back"
+                    );
+                }
+            }
+            let mac_ctrl = Chord::new(Modifiers::CTRL | Modifiers::COMMAND, Key::F);
+            assert_eq!(
+                parse(&mac_ctrl.written(true)).normalised(true),
+                mac_ctrl.normalised(true)
+            );
+        }
+    }
+
+    /// A hand-edited file is read generously: case, spaces, either name of
+    /// the command key, a key by its symbol or its name.
+    #[test]
+    fn parsing_is_tolerant() {
+        let ctrl_shift_n = Chord::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::N);
+        for text in [
+            "Ctrl+Shift+N",
+            "ctrl+shift+n",
+            " Shift + Cmd + N ",
+            "CMD+SHIFT+KeyN",
+        ] {
+            assert_eq!(parse(text), ctrl_shift_n, "{text:?}");
+        }
+        assert_eq!(parse("MacCtrl+f").modifiers, Modifiers::CTRL);
+        assert_eq!(parse("space").key, Key::Space);
+        assert_eq!(parse("OpenBracket").key, Key::OpenBracket);
+        assert_eq!(parse("-").key, Key::Minus);
+        assert_eq!(parse("Ctrl+-"), Chord::new(Modifiers::COMMAND, Key::Minus));
+        assert_eq!(parse("+").key, Key::Plus);
+        assert_eq!(parse("Ctrl++"), Chord::new(Modifiers::COMMAND, Key::Plus));
+        assert_eq!(parse("Ctrl + +"), Chord::new(Modifiers::COMMAND, Key::Plus));
+        assert_eq!(parse("pagedown").key, Key::PageDown);
+    }
+
+    #[test]
+    fn what_names_no_chord_is_refused() {
+        for text in [
+            "",
+            "Ctrl",
+            "Ctrl+",
+            "Hyper+N",
+            "Ctrl++N",
+            "Ctrl+Shift",
+            "NoSuchKey",
+            "+N",
+        ] {
+            assert_eq!(Chord::parse(text), None, "{text:?}");
+        }
+    }
+
+    /// Chords that are one press on this machine are one chord.
+    #[test]
+    fn the_same_press_is_the_same_chord() {
+        let same = |a: &str, b: &str, is_mac| {
+            assert_eq!(
+                parse(a).normalised(is_mac),
+                parse(b).normalised(is_mac),
+                "{a} and {b}"
+            );
+        };
+        same("Shift+?", "?", false);
+        same("Ctrl+Shift+Plus", "Ctrl+Plus", false);
+        // Away from a Mac the Control key is the command key.
+        same("MacCtrl+R", "Ctrl+R", false);
+        assert_ne!(
+            parse("MacCtrl+R").normalised(true),
+            parse("Cmd+R").normalised(true)
+        );
+        assert_eq!(
+            Chord::new(Modifiers::MAC_CMD, Key::M).normalised(true),
+            parse("Cmd+M").normalised(true)
+        );
+        // Shift on a letter is a chord of its own.
+        assert_ne!(
+            parse("Shift+N").normalised(false),
+            parse("N").normalised(false)
+        );
+    }
+
+    /// Which chords a focused widget may be owed: those that could type
+    /// into it or move within it.
+    #[test]
+    fn a_chord_types_unless_it_has_a_command_modifier_or_is_a_function_key() {
+        let types = |modifiers, key| Chord::new(modifiers, key).types(false);
+        assert!(types(Modifiers::NONE, Key::N));
+        assert!(types(Modifiers::SHIFT, Key::N));
+        assert!(types(Modifiers::NONE, Key::Space));
+        assert!(types(Modifiers::NONE, Key::ArrowLeft));
+        assert!(types(Modifiers::NONE, Key::Home));
+        assert!(!types(Modifiers::COMMAND, Key::N));
+        assert!(!types(Modifiers::CTRL, Key::N));
+        assert!(!types(Modifiers::MAC_CMD, Key::M));
+        assert!(!types(Modifiers::ALT, Key::N));
+        assert!(!types(Modifiers::NONE, Key::F1));
+        assert!(!types(Modifiers::SHIFT, Key::F11));
+        assert!(!types(Modifiers::NONE, Key::F35));
+        // Option+N types `˜` on a Mac.
+        assert!(Chord::new(Modifiers::ALT, Key::N).types(true));
+        assert!(!Chord::new(Modifiers::ALT | Modifiers::COMMAND, Key::N).types(true));
+    }
+
+    #[test]
+    fn the_reserved_chords_are_refused_with_their_reason() {
+        let reserved = |text: &str| parse(text).reserved(false);
+        for text in [
+            "Esc",
+            "Enter",
+            "Tab",
+            "Shift+Tab",
+            "Ctrl+Tab",
+            "Ctrl+Alt+Tab",
+        ] {
+            assert_eq!(reserved(text), Some(Unbindable::Navigation), "{text}");
+        }
+        for text in [
+            "Ctrl+C",
+            "Ctrl+X",
+            "Ctrl+V",
+            "Ctrl+Z",
+            "Ctrl+Y",
+            "Ctrl+A",
+            "Ctrl+Shift+Z",
+            "Cmd+c",
+            "MacCtrl+C",
+        ] {
+            assert_eq!(reserved(text), Some(Unbindable::TextEditing), "{text}");
+        }
+        for text in [
+            "C",
+            "Shift+A",
+            "Ctrl+Alt+C",
+            "Ctrl+Enter",
+            "Alt+Enter",
+            "Space",
+            "Home",
+            "Left",
+            "Ctrl+B",
+            "F13",
+        ] {
+            assert_eq!(reserved(text), None, "{text}");
+        }
+        // A Mac's Control key is not its command key: Control+A is free.
+        assert_eq!(parse("MacCtrl+A").reserved(true), None);
+        assert_eq!(parse("Cmd+A").reserved(true), Some(Unbindable::TextEditing));
+    }
+}

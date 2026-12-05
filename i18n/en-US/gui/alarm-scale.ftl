@@ -38,6 +38,8 @@ alarm-scale-setup-in-settings = Show the graph or recording in Settings first
 # The same in the big meter, which has no room for the row. $keys is the
 # shortcut that leaves the big meter, e.g. Ctrl+B or ⌘B.
 alarm-scale-setup-in-normal-layout = Set up in the normal layout first ({ $keys })
+# The same when the user has left that shortcut without a key.
+alarm-scale-setup-in-normal-layout-no-key = Set up in the normal layout first
 
 ## The Scale row, under the chips while Scale's caret is open:
 ## "× [Scale factor] + [Offset] → [Unit label] [Apply] [Off]". The ×, +

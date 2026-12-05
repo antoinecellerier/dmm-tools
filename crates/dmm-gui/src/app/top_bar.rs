@@ -6,7 +6,7 @@ use dmm_lib::protocol::Stability;
 use dmm_lib::text::TextKind;
 use dmm_lib::transport::Link;
 use dmm_shared::l10n::Localizer;
-use dmm_shared::tr;
+use dmm_shared::{tr, tr_keys};
 use eframe::egui::{self, RichText, Ui};
 use std::borrow::Cow;
 
@@ -299,44 +299,44 @@ impl App {
     fn show_connection_buttons(&mut self, ui: &mut Ui, ctx: &egui::Context, l10n: &Localizer) {
         match &self.connection.state {
             ConnectionState::Connecting => {
-                let keys = Shortcut::ConnectToggle.keys(ctx, l10n);
+                let keys = self.keymap.keys(Shortcut::ConnectToggle, ctx, l10n);
                 if ui
                     .button(tr!(l10n, "top-bar-cancel"))
-                    .on_hover_text(tr!(l10n, "top-bar-cancel.hover", keys = &keys))
+                    .on_hover_text(tr_keys!(l10n, "top-bar-cancel.hover", keys = &keys))
                     .clicked()
                 {
                     self.disconnect();
                 }
             }
             ConnectionState::Disconnected => {
-                let keys = Shortcut::ConnectToggle.keys(ctx, l10n);
+                let keys = self.keymap.keys(Shortcut::ConnectToggle, ctx, l10n);
                 if ui
                     .button(tr!(l10n, "top-bar-connect"))
-                    .on_hover_text(tr!(l10n, "top-bar-connect.hover", keys = &keys))
+                    .on_hover_text(tr_keys!(l10n, "top-bar-connect.hover", keys = &keys))
                     .clicked()
                 {
                     self.request_connect(ctx);
                 }
             }
             ConnectionState::Connected => {
-                let keys = Shortcut::ConnectToggle.keys(ctx, l10n);
+                let keys = self.keymap.keys(Shortcut::ConnectToggle, ctx, l10n);
                 if ui
                     .button(tr!(l10n, "top-bar-disconnect"))
-                    .on_hover_text(tr!(l10n, "top-bar-disconnect.hover", keys = &keys))
+                    .on_hover_text(tr_keys!(l10n, "top-bar-disconnect.hover", keys = &keys))
                     .clicked()
                 {
                     self.disconnect();
                 }
-                let keys = Shortcut::TogglePause.keys(ctx, l10n);
+                let keys = self.keymap.keys(Shortcut::TogglePause, ctx, l10n);
                 let (pause_label, pause_tooltip) = if self.connection.paused {
                     (
                         tr!(l10n, "top-bar-resume"),
-                        tr!(l10n, "top-bar-resume.hover", keys = &keys),
+                        tr_keys!(l10n, "top-bar-resume.hover", keys = &keys),
                     )
                 } else {
                     (
                         tr!(l10n, "top-bar-pause"),
-                        tr!(l10n, "top-bar-pause.hover", keys = &keys),
+                        tr_keys!(l10n, "top-bar-pause.hover", keys = &keys),
                     )
                 };
                 if ui
@@ -346,10 +346,10 @@ impl App {
                 {
                     self.set_paused(!self.connection.paused);
                 }
-                let keys = Shortcut::ClearSession.keys(ctx, l10n);
+                let keys = self.keymap.keys(Shortcut::ClearSession, ctx, l10n);
                 if ui
                     .button(tr!(l10n, "top-bar-clear"))
-                    .on_hover_text(tr!(l10n, "top-bar-clear.hover", keys = &keys))
+                    .on_hover_text(tr_keys!(l10n, "top-bar-clear.hover", keys = &keys))
                     .clicked()
                 {
                     self.clear_session();
@@ -362,10 +362,10 @@ impl App {
                 // The reconnect loop retries every 2 s indefinitely, so this is
                 // the user's only way out short of killing the app — the status
                 // tooltip above tells them to click it.
-                let keys = Shortcut::ConnectToggle.keys(ctx, l10n);
+                let keys = self.keymap.keys(Shortcut::ConnectToggle, ctx, l10n);
                 if ui
                     .button(tr!(l10n, "top-bar-stop-retrying"))
-                    .on_hover_text(tr!(l10n, "top-bar-stop-retrying.hover", keys = &keys))
+                    .on_hover_text(tr_keys!(l10n, "top-bar-stop-retrying.hover", keys = &keys))
                     .clicked()
                 {
                     self.disconnect();
@@ -530,15 +530,17 @@ impl App {
         }
         ui.hyperlink_to(l10n.help().project_link(), dmm_shared::help::PROJECT_URL)
             .on_hover_text(tr!(l10n, "top-bar-project-link.hover"));
-        let (keys, other) = Shortcut::help_keys(ui.ctx(), l10n);
+        let (keys, other) = self.keymap.help_keys(ui.ctx(), l10n);
+        // The hover names two keys: with one left, or none, it is a
+        // sentence of its own.
+        let hover = if other.is_empty() {
+            tr_keys!(l10n, "top-bar-shortcuts.hover-one-key", keys = keys)
+        } else {
+            tr!(l10n, "top-bar-shortcuts.hover", keys = keys, other = other)
+        };
         let shortcuts_btn = ui
             .add(egui::Button::new("?").min_size(Sizing::of(ui.ctx()).glyph()))
-            .on_hover_text(tr!(
-                l10n,
-                "top-bar-shortcuts.hover",
-                keys = keys,
-                other = other
-            ))
+            .on_hover_text(hover)
             .a11y_label(&tr!(l10n, "top-bar-shortcuts.a11y"));
         if shortcuts_btn.clicked() {
             let will_open = !self.shortcut_help.open;

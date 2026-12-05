@@ -578,6 +578,9 @@ pub struct App {
     /// ([`App::keep_the_keyboard_as_it_is`]).
     last_ime: Option<(egui::Id, egui::output::IMEOutput)>,
     shortcut_help: ShortcutHelp,
+    /// The key bindings in force: the defaults with `settings.keybindings`
+    /// over them, kept in step by `sync_keymap`.
+    keymap: shortcuts::Keymap,
     whats_new: WhatsNew,
     /// Whether a newer release is out; off unless [`App::new`] turns it on.
     update_check: update_check::UpdateCheck,
@@ -717,6 +720,12 @@ impl App {
         let capture = Capture::new(settings.max_samples);
         let selection = SelectedDevice::for_family(&settings.shared.device_family);
         let settings_save = DeferredSave::new(&settings);
+        // For the machine this was built for, until a frame's context says
+        // which it runs on (`sync_keymap`).
+        let keymap = shortcuts::Keymap::new(
+            &settings.keybindings,
+            egui::os::OperatingSystem::default().is_mac(),
+        );
         Self {
             settings,
             l10n: crate::l10n::english(),
@@ -759,6 +768,7 @@ impl App {
             resized_at: None,
             last_ime: None,
             shortcut_help: ShortcutHelp::default(),
+            keymap,
             whats_new: WhatsNew::default(),
             update_check: update_check::UpdateCheck::default(),
             bluetooth: bluetooth_device::BluetoothPicker::default(),
@@ -854,8 +864,10 @@ impl App {
         if !self.settings.show_graph && !self.settings.show_recording {
             dmm_shared::tr!(self.l10n, "alarm-scale-setup-in-settings").into_owned()
         } else {
-            let keys = shortcuts::Shortcut::CycleBigMeter.keys(ctx, &self.l10n);
-            dmm_shared::tr!(self.l10n, "alarm-scale-setup-in-normal-layout", keys = keys)
+            let keys = self
+                .keymap
+                .keys(shortcuts::Shortcut::CycleBigMeter, ctx, &self.l10n);
+            dmm_shared::tr_keys!(self.l10n, "alarm-scale-setup-in-normal-layout", keys = keys)
                 .into_owned()
         }
     }
@@ -1020,8 +1032,10 @@ impl App {
         // The keys rendered by the context rather than spelled out: the
         // binding uses `Modifiers::COMMAND`, which is Cmd on macOS.
         let hint = in_readout.map(|_| {
-            let keys = shortcuts::Shortcut::CycleBigMeter.keys(ctx, &self.l10n);
-            dmm_shared::tr!(self.l10n, "reading-big-meter-hint", keys = keys).into_owned()
+            let keys = self
+                .keymap
+                .keys(shortcuts::Shortcut::CycleBigMeter, ctx, &self.l10n);
+            dmm_shared::tr_keys!(self.l10n, "reading-big-meter-hint", keys = keys).into_owned()
         });
 
         // A notice's line under a reading still on screen.

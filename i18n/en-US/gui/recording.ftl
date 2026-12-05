@@ -9,19 +9,25 @@
 ### A sample is one reading the meter sent. The buttons sit in one row with
 ### Import… and Export…, so keep them short. $keys is a keyboard shortcut as
 ### this computer writes it, e.g. Ctrl+R or ⌘R.
+### A message ending in -no-key is the one above it as shown when the user
+### has left the action without a shortcut: the same sentence, with no key
+### to name.
 
 ## The row of buttons under the graph, after Import….
 
 # A button; ● is part of it.
 recording-record = ● Record
     .hover = Start recording ({ $keys })
+    .hover-no-key = Start recording
 # The Record button while recording; ■ is part of it.
 recording-stop = ■ Stop
     .hover = Stop recording ({ $keys })
+    .hover-no-key = Stop recording
 # A button: puts a numbered marker on the reading the meter shows now. The
 # graph's menu has an entry of the same name; keep the two alike.
 recording-mark = Mark
     .hover = Mark the reading on screen ({ $keys })
+    .hover-no-key = Mark the reading on screen
 # Shown after Export… once a recording has stopped. Export… is the button
 # beside it, which saves the samples to a file.
 recording-discard = Discard
@@ -79,9 +85,12 @@ recording-reading-resize =
 
 recording-big-meter-on =
     .hover = Hide side panels and show the meter reading full-screen ({ $keys })
+    .hover-no-key = Hide side panels and show the meter reading full-screen
 # While the reading is full-screen with its buttons under it.
 recording-big-meter-minimal =
     .hover = Show the reading alone, without its buttons ({ $keys })
+    .hover-no-key = Show the reading alone, without its buttons
 # While the reading alone is full-screen.
 recording-big-meter-off =
     .hover = Return to the normal multi-panel layout ({ $keys })
+    .hover-no-key = Return to the normal multi-panel layout

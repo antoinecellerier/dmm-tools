@@ -211,6 +211,42 @@ macro_rules! tr {
     };
 }
 
+/// What [`tr_keys!`](crate::tr_keys) adds to a message's id for its wording
+/// without a key.
+pub const NO_KEY_SUFFIX: &str = "-no-key";
+
+/// [`tr!`](crate::tr) for a message that names an action's keyboard
+/// shortcut in a `$keys` variable, which a user may have taken away:
+/// `tr_keys!(l10n, "id", keys = text, name = value)`. With `keys` empty the
+/// text is that of the message `id-no-key` (for an attribute,
+/// `message.attribute-no-key`), which takes the other variables only: a
+/// whole sentence of its own, as a language may need more than dropping the
+/// brackets. A language that has not translated it yet shows the English.
+///
+/// The id scan checks both messages against every call.
+#[macro_export]
+macro_rules! tr_keys {
+    ($l10n:expr, $id:literal, keys = $keys:expr $(, $name:ident = $value:expr)* $(,)?) => {{
+        let keys = $keys;
+        let keys: &str = ::core::convert::AsRef::<str>::as_ref(&keys);
+        if keys.is_empty() {
+            $l10n.message(
+                // `NO_KEY_SUFFIX`, which `concat!` can't name.
+                concat!($id, "-no-key"),
+                &[$((stringify!($name), $crate::l10n::Arg::from($value))),*],
+            )
+        } else {
+            $l10n.message(
+                $id,
+                &[
+                    ("keys", $crate::l10n::Arg::from(keys)),
+                    $((stringify!($name), $crate::l10n::Arg::from($value))),*
+                ],
+            )
+        }
+    }};
+}
+
 /// The messages of one language, falling back to en-US one message at a
 /// time.
 pub struct Localizer {

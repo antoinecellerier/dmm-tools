@@ -8,6 +8,9 @@
 ### them, e.g. Ctrl+O or ⌘O. Text in parentheses starting with -- names a
 ### command-line option, kept as it is, that set the row for this session
 ### only.
+### A message ending in -no-key is the one above it as shown when the user
+### has left the action without a shortcut: the same sentence, with no key
+### to name.
 
 ## The meter: which one, how the mock runs, and how a connection is made.
 
@@ -229,11 +232,13 @@ settings-full-screen = Full screen
 # Window decorations are the title bar and border.
 settings-hide-decorations = Hide window decorations
     .hover = Borderless window — use { $keys } to toggle back
+    .hover-no-key = Borderless window
 # On Wayland the checkbox is greyed: .wayland is its hover there, and
 # settings-always-on-top-wayland the note beside it. Keep both the same as
 # shortcuts-always-on-top-toast, which Ctrl+T shows there.
 settings-always-on-top = Always on top
     .hover = Keep the window above other desktop windows ({ $keys })
+    .hover-no-key = Keep the window above other desktop windows
     .wayland = Not available on Wayland — right-click the title bar to keep the window above others
 # The note after the greyed checkbox on Wayland, in small grey text.
 settings-always-on-top-wayland = (Not available on Wayland — right-click the title bar to keep the window above others)

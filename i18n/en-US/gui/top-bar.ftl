@@ -5,6 +5,9 @@
 ###
 ### The bar is one row on a wide window: keep these short. $keys is a
 ### keyboard shortcut as this computer writes it, e.g. Ctrl+O or ⌘O.
+### A message ending in -no-key is the one above it as shown when the user
+### has left the action without a shortcut: the same sentence, with no key
+### to name.
 
 ## The meter's name, at the left end.
 
@@ -17,19 +20,25 @@ top-bar-imported-file = Imported file
 
 top-bar-connect = Connect
     .hover = Connect to the meter ({ $keys })
+    .hover-no-key = Connect to the meter
 # In place of Connect while the meter is being opened: stops the attempt.
 top-bar-cancel = Cancel
     .hover = Stop connecting ({ $keys })
+    .hover-no-key = Stop connecting
 top-bar-disconnect = Disconnect
     .hover = Close the active meter connection ({ $keys })
+    .hover-no-key = Close the active meter connection
 # A button; ▶ and ⏸ are part of it.
 top-bar-resume = ▶ Resume
     .hover = Resume acquisition ({ $keys })
+    .hover-no-key = Resume acquisition
 top-bar-pause = ⏸ Pause
     .hover = Halt acquisition — stops recording and graph updates ({ $keys })
+    .hover-no-key = Halt acquisition — stops recording and graph updates
 # Clears the graph and the statistics, not the recording.
 top-bar-clear = Clear
     .hover = Clear graph history and statistics ({ $keys })
+    .hover-no-key = Clear graph history and statistics
 # While the connection is being retried after it dropped.
 top-bar-reconnecting = Reconnecting...
 # $attempt counts the retries, from 1.
@@ -44,6 +53,7 @@ top-bar-reconnecting-hover-error =
 top-bar-own-cable-action = Click Disconnect, then Connect, to use the other cable.
 top-bar-stop-retrying = Disconnect
     .hover = Stop retrying and close the connection ({ $keys })
+    .hover-no-key = Stop retrying and close the connection
 
 ## The status beside the coloured dot. $name is the meter's name, e.g.
 ## UT61E+. $link is how it is connected (USB cable, Bluetooth). $paused is
@@ -126,9 +136,13 @@ top-bar-update =
     .a11y = { $version } available — open its release page
 top-bar-project-link =
     .hover = Open the dmm-tools project page on GitHub
-# The ? button. $keys and $other are its two keys, ? and F1.
+# The ? button. $keys and $other are its two keys, ? and F1. The user can
+# change them: with one key left the hover is .hover-one-key, and with none
+# .hover-one-key-no-key.
 top-bar-shortcuts =
     .hover = Show keyboard shortcuts and graph gestures ({ $keys } or { $other })
+    .hover-one-key = Show keyboard shortcuts and graph gestures ({ $keys })
+    .hover-one-key-no-key = Show keyboard shortcuts and graph gestures
     .a11y = Keyboard shortcuts and graph gestures
 # The ⚙ button.
 top-bar-settings =

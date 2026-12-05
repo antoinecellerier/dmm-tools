@@ -9,7 +9,9 @@
 ### values it sends (a sub-value, e.g. Frequency or T2); a trace is a series'
 ### line. The chips sit in tight rows, so keep their labels short. $keys is
 ### a key that does the same as the chip, as this computer writes it, e.g.
-### M or End; keep it as it is. Series names ($series) are the meter's own
+### M or End; keep it as it is. A message ending in -no-key is the one above
+### it as shown when the user has left the action without a key: the same
+### sentence, with no key to name. Series names ($series) are the meter's own
 ### labels, e.g. T2 or Frequency, and units ($unit) are symbols, e.g. V or
 ### Hz: phrase around them.
 
@@ -20,15 +22,18 @@
 # e.g. 30s; $keys the two keys that step through them, e.g. [ / ].
 graph-window =
     .hover = Show the last { $window } of samples ({ $keys } to cycle)
+    .hover-no-key = Show the last { $window } of samples
 # The same choice as one list, in place of the chips on a row too narrow for
 # them. Its text is the window shown, e.g. 1m. $keys as above.
 graph-window-list =
     .hover = How much time the graph shows ({ $keys } to cycle)
+    .hover-no-key = How much time the graph shows
     .a11y = Time window
 # A chip, lit while the graph follows the newest samples; dragging the graph
 # turns it off. Keep it short; it is set in small capitals.
 graph-live = LIVE
     .hover = Auto-follow the newest samples — off while panning ({ $keys } to jump back)
+    .hover-no-key = Auto-follow the newest samples — off while panning
 # The chip for the Y (vertical) axis while its bounds are typed in: Y is the
 # axis, Fixed the mode. Clicking it switches to Y:Auto.
 graph-y-fixed = Y:Fixed
@@ -99,10 +104,12 @@ graph-show-chip =
 # A chip that draws a line at the mean (average) of the readings in view.
 graph-mean = Mean
     .hover = Draw a horizontal line at the mean of visible samples ({ $keys })
+    .hover-no-key = Draw a horizontal line at the mean of visible samples
 # A chip that draws a shaded band between the lowest and highest readings
 # over a sliding window of time.
 graph-envelope = Min/Max
     .hover = Draw a shaded band between the rolling min and max ({ $keys })
+    .hover-no-key = Draw a shaded band between the rolling min and max
 # The small field after Min/Max, about 30 pixels wide: how many seconds the
 # band's window spans. The text shows greyed inside the field while it is
 # empty; "s" after the field is the symbol for seconds.
@@ -118,10 +125,16 @@ graph-histogram = Histogram
             [hidden] Show the plotted trace to see its histogram, or click to turn it off
            *[shown] Show how the visible readings spread ({ $keys })
         }
+    .hover-no-key =
+        { $state ->
+            [hidden] Show the plotted trace to see its histogram, or click to turn it off
+           *[shown] Show how the visible readings spread
+        }
 # A chip that draws reference lines: horizontal lines at the values typed
 # in the field after it. Short for reference.
 graph-ref = Ref
     .hover = Draw horizontal reference lines at the values in the next field ({ $keys })
+    .hover-no-key = Draw horizontal reference lines at the values in the next field
 # The field after Ref, about 120 pixels wide. The text shows greyed inside
 # the field while it is empty; the numbers in the hover are an example of
 # what to type, kept as they are.
@@ -142,10 +155,12 @@ graph-ref-other-quantity-unitless = { $entry }: draws on readings without a unit
 # reference line.
 graph-triggers = Triggers
     .hover = Mark the points where the signal crosses a reference line ({ $keys })
+    .hover-no-key = Mark the points where the signal crosses a reference line
 # A chip that lets clicks on the graph place two vertical lines, A and B,
 # and measure between them.
 graph-cursors = Cursors
     .hover = Click the graph to place two cursors ({ $keys })
+    .hover-no-key = Click the graph to place two cursors
 # Small text after Cursors until both are placed.
 graph-cursors-hint = place cursors on the graph
 

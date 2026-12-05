@@ -50,6 +50,8 @@ reading-none = No reading
 # reading's place: hovering it shows the steps, and $keys (the shortcut that
 # turns the big meter off, e.g. Ctrl+B or ⌘B) brings the whole window back.
 reading-big-meter-hint = Leave the big meter for details ({ $keys })
+# The same when the user has left that shortcut without a key.
+reading-big-meter-hint-no-key = Leave the big meter for details
 
 ## What a screen reader says for the reading: never drawn, read aloud each
 ## time the reading changes. It is one list of phrases, in this order: the

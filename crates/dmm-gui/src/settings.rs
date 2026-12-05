@@ -511,6 +511,16 @@ pub struct Settings {
     /// dismissed (`App::show_capture_ask`). Kept here and sent nowhere.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub capture_asks: BTreeMap<String, CaptureAsk>,
+    /// The keyboard shortcuts the user changed: an action's id
+    /// (`Shortcut::id`) to the keys that trigger it, each as a chord string
+    /// (`Chord::parse`). An entry replaces the action's default keys, all of
+    /// them, and an empty list leaves it without a key; an action with no
+    /// entry keeps its defaults, so a default changed in a later release
+    /// reaches only those who saved nothing for that action. An entry under
+    /// an id this build has no action for is kept as it is and binds
+    /// nothing.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) keybindings: BTreeMap<String, Vec<String>>,
     /// CLI overrides (not serialized).
     #[serde(skip)]
     pub overrides: Overrides,
@@ -613,6 +623,7 @@ impl Default for Settings {
             histogram_height: histogram::BAND_HEIGHT,
             hidden_series: BTreeSet::new(),
             capture_asks: BTreeMap::new(),
+            keybindings: BTreeMap::new(),
             overrides: Overrides::default(),
             user_themes: Arc::default(),
             load_problem: None,
@@ -1236,6 +1247,23 @@ mod tests {
         assert_eq!(shared.device_family, "vc880");
     }
 
+    /// A file written before shortcuts could be changed has no
+    /// `keybindings`, and one that never changed a key gets none written.
+    #[test]
+    fn keybindings_are_only_in_a_file_that_changed_one() {
+        let old: Settings = serde_json::from_str(r#"{"theme":"Light"}"#).unwrap();
+        assert!(old.keybindings.is_empty());
+        let saved = old.file_contents().unwrap();
+        assert!(!saved.contains("keybindings"), "{saved}");
+
+        // An empty list is a choice — no key — and is kept as one.
+        let unbound: Settings = serde_json::from_str(r#"{"keybindings":{"connect":[]}}"#).unwrap();
+        assert_eq!(unbound.keybindings["connect"], Vec::<String>::new());
+        let saved: serde_json::Value =
+            serde_json::from_str(&unbound.file_contents().unwrap()).unwrap();
+        assert_eq!(saved["keybindings"], serde_json::json!({"connect": []}));
+    }
+
     #[test]
     fn settings_roundtrip() {
         let s = Settings {
@@ -1292,6 +1320,10 @@ mod tests {
                     dismissed: true,
                 },
             )]),
+            keybindings: BTreeMap::from([
+                ("pause".to_string(), vec!["F14".to_string()]),
+                ("connect".to_string(), Vec::new()),
+            ]),
             overrides: Overrides::default(),
             user_themes: Arc::default(),
             load_problem: None,
@@ -1304,6 +1336,7 @@ mod tests {
         assert_eq!(deserialized.unknown, s.unknown);
         assert_eq!(deserialized.hidden_series, s.hidden_series);
         assert_eq!(deserialized.capture_asks, s.capture_asks);
+        assert_eq!(deserialized.keybindings, s.keybindings);
         assert_eq!(deserialized.graph_lines, GraphLines::Solid);
         assert_eq!(deserialized.density, Some(Density::Touch));
         assert_eq!(deserialized.theme, ThemeMode::Light);

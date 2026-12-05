@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
-use dmm_shared::{input, tr};
+use dmm_shared::{input, tr, tr_keys};
 use eframe::egui::{self, Ui};
 
 use super::field::{Mark, Undrawn};
@@ -448,11 +448,11 @@ impl Graph {
             self.show_window_list(ui, l10n, &cycle_keys);
         } else {
             for &(secs, label) in TIME_WINDOWS {
-                let tooltip = tr!(
+                let tooltip = tr_keys!(
                     l10n,
                     "graph-window.hover",
-                    window = label,
-                    keys = &cycle_keys
+                    keys = &cycle_keys,
+                    window = label
                 );
                 if ui
                     .selectable_label((self.time_window_secs - secs).abs() < 0.1, label)
@@ -479,7 +479,7 @@ impl Graph {
         };
         let live_resp = ui
             .add(egui::Button::new(live_text).selected(self.live))
-            .on_hover_text(tr!(
+            .on_hover_text(tr_keys!(
                 l10n,
                 "graph-live.hover",
                 keys = self.key_text.of(GraphAction::JumpToLive)
@@ -637,7 +637,7 @@ impl Graph {
             })
             .inner;
         response
-            .on_hover_text(tr!(l10n, "graph-window-list.hover", keys = cycle_keys))
+            .on_hover_text(tr_keys!(l10n, "graph-window-list.hover", keys = cycle_keys))
             .a11y_label(&tr!(l10n, "graph-window-list.a11y"));
         if let Some(i) = picked {
             self.set_time_window(TIME_WINDOWS[i].0);
@@ -666,7 +666,7 @@ impl Graph {
             ui,
             &mut self.show_mean,
             &tr!(l10n, "graph-mean"),
-            &tr!(
+            &tr_keys!(
                 l10n,
                 "graph-mean.hover",
                 keys = key(GraphAction::ToggleMean)
@@ -676,7 +676,7 @@ impl Graph {
             ui,
             &mut self.show_envelope,
             &tr!(l10n, "graph-envelope"),
-            &tr!(
+            &tr_keys!(
                 l10n,
                 "graph-envelope.hover",
                 keys = key(GraphAction::ToggleEnvelope)
@@ -710,7 +710,7 @@ impl Graph {
             ui,
             self.show_ref_line,
             &tr!(l10n, "graph-ref"),
-            &tr!(
+            &tr_keys!(
                 l10n,
                 "graph-ref.hover",
                 keys = key(GraphAction::ToggleRefLines)
@@ -767,7 +767,7 @@ impl Graph {
                 ui,
                 &mut self.show_crossings,
                 &tr!(l10n, "graph-triggers"),
-                &tr!(
+                &tr_keys!(
                     l10n,
                     "graph-triggers.hover",
                     keys = key(GraphAction::ToggleTriggers)
@@ -778,7 +778,7 @@ impl Graph {
             ui,
             self.cursors.active,
             &tr!(l10n, "graph-cursors"),
-            &tr!(
+            &tr_keys!(
                 l10n,
                 "graph-cursors.hover",
                 keys = key(GraphAction::ToggleCursors)

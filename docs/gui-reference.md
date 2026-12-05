@@ -668,47 +668,51 @@ examples.
 
 Press `?` or `F1`, or click the `?` button in the top bar, to open an in-app reference of keyboard shortcuts and graph gestures.
 
+The keys below are the defaults. Those with a **Name** can be changed in
+`settings.json` — see [Shortcut fields](#shortcut-fields) — and the in-app
+help and the hovers show the keys in force.
+
 ### General
 
 On macOS, `Cmd` replaces `Ctrl` in the shortcuts below, and the in-app help
 shows the macOS spelling.
 
-| Shortcut | Action |
-|---|---|
-| `Ctrl+O` | Connect / Disconnect |
-| `Space` | Pause / Resume (when connected) |
-| `Ctrl+L` | Clear graph & statistics |
-| `Ctrl+R` | Toggle recording |
-| `Ctrl+B` | Cycle big meter mode (off / full / minimal) |
-| `Ctrl+T` | Toggle always on top (not available on Wayland — right-click the title bar instead) |
-| `Ctrl+D` | Toggle window decorations |
-| `Ctrl+E` | Export CSV… |
-| `Ctrl+I` | Import a file… |
-| `N` | Add a marker at the reading on screen |
-| `Ctrl+N` | Add a marker and write its note |
-| `F11` (`Ctrl+Cmd+F` on macOS) | Toggle fullscreen |
-| `Cmd+M` (macOS) | Minimise window |
-| `Ctrl+Plus` / `Ctrl+Minus` | Zoom in / out |
-| `Ctrl+0` | Reset zoom to 100% |
-| `Ctrl+Q` | Quit |
-| `Ctrl+W` | Close the help overlay, or quit when it is closed |
-| `?` / `F1` | Toggle keyboard & mouse help overlay |
-| `Esc` | Close help overlay |
+| Shortcut | Action | Name |
+|---|---|---|
+| `Ctrl+O` | Connect / Disconnect | `connect` |
+| `Space` | Pause / Resume (when connected) | `pause` |
+| `Ctrl+L` | Clear graph & statistics | `clear` |
+| `Ctrl+R` | Toggle recording | `toggle_recording` |
+| `Ctrl+B` | Cycle big meter mode (off / full / minimal) | `big_meter` |
+| `Ctrl+T` | Toggle always on top (not available on Wayland — right-click the title bar instead) | `always_on_top` |
+| `Ctrl+D` | Toggle window decorations | `decorations` |
+| `Ctrl+E` | Export CSV… | `export` |
+| `Ctrl+I` | Import a file… | `import` |
+| `N` | Add a marker at the reading on screen | `add_marker` |
+| `Ctrl+N` | Add a marker and write its note | `add_marker_note` |
+| `F11` (`Ctrl+Cmd+F` on macOS) | Toggle fullscreen | `fullscreen` |
+| `Cmd+M` (macOS) | Minimise window | fixed |
+| `Ctrl+Plus` / `Ctrl+Minus` | Zoom in / out | fixed |
+| `Ctrl+0` | Reset zoom to 100% | fixed |
+| `Ctrl+Q` | Quit | fixed |
+| `Ctrl+W` | Close the help overlay, or quit when it is closed | fixed |
+| `?` / `F1` | Toggle keyboard & mouse help overlay | `help` |
+| `Esc` | Close help overlay | fixed |
 
 ### Graph
 
-| Shortcut | Action |
-|---|---|
-| `[` / `]` | Cycle to shorter / longer time window preset |
-| `Left` / `Right` | Scroll view (exits live mode) |
-| `Home` | Jump to start of data |
-| `End` | Jump to live mode |
-| `M` | Toggle the mean line |
-| `X` | Toggle the min/max band |
-| `H` | Toggle the histogram |
-| `R` | Toggle reference lines, and put the caret in the values field |
-| `T` | Toggle trigger markers (needs reference lines on) |
-| `C` | Toggle cursors |
+| Shortcut | Action | Name |
+|---|---|---|
+| `[` / `]` | Cycle to shorter / longer time window preset | `graph_window_shorter` / `graph_window_longer` |
+| `Left` / `Right` | Scroll view (exits live mode) | `graph_scroll_back` / `graph_scroll_forward` |
+| `Home` | Jump to start of data | `graph_start` |
+| `End` | Jump to live mode | `graph_live` |
+| `M` | Toggle the mean line | `graph_mean` |
+| `X` | Toggle the min/max band | `graph_min_max` |
+| `H` | Toggle the histogram | `graph_histogram` |
+| `R` | Toggle reference lines, and put the caret in the values field | `graph_ref` |
+| `T` | Toggle trigger markers (needs reference lines on) | `graph_triggers` |
+| `C` | Toggle cursors | `graph_cursors` |
 
 Graph and `Space` shortcuts are disabled while any widget holds keyboard
 focus, a button reached with `Tab` included. Press `Escape` to release it.
@@ -808,6 +812,46 @@ Available color fields, which a [theme file](#theme-files) takes too:
 - **Minimap:** `minimap_viewport`
 
 Derived colors auto-track their base: cursor dim/delta from `graph_cursor`, minimap line from `graph_line`, recording warning from `status_warning`, button hover/active from `button`, plot grid and axis labels from `text`; `frame`, `reading` and `heading` default to `background`, `text` and `weak_text`. `text` also governs button captions and headings, and `accent` selected toggles and chips, links, focus rings and selected text; left unset, both keep egui's defaults. `border` is set by the High Contrast preset and the named themes; left unset, it is egui's.
+
+### Shortcut fields
+
+`keybindings` in `settings.json` gives an action the keys listed for it, in
+place of its default keys:
+
+```json
+{
+  "keybindings": {
+    "add_marker": ["N", "F13"],
+    "toggle_recording": ["Ctrl+Shift+R"],
+    "graph_histogram": []
+  }
+}
+```
+
+The actions' names are in the **Name** column under [Keyboard
+Shortcuts](#keyboard-shortcuts). An empty list leaves the action without a
+key, and an action not listed keeps its defaults. The file is read when
+`dmm-gui` starts.
+
+A key is written as its modifiers, then the key, joined with `+`:
+`Ctrl+Shift+N`, `Alt+Left`, `F13`, `[`, `Space`.
+
+- **Modifiers:** `Ctrl` and `Cmd` both mean Ctrl on Linux and Windows and
+  Cmd on macOS; `Shift`; `Alt`; `MacCtrl` is the Control key of a Mac.
+- **Keys:** a letter, a digit, `F1`–`F35`, a punctuation key as typed (`[`,
+  `,`, `?`) or by name (`Plus`, `Minus`, `Backslash`), and `Space`, `Left`,
+  `Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `Insert`,
+  `Delete`, `Backspace`.
+- **Not available:** `Esc`, `Enter`, `Tab` with any modifier, `Ctrl` with `C`,
+  `X`, `V`, `Z`, `Y` or `A`, and the keys marked fixed.
+- A key listed for an action is taken from the action that has it by
+  default. Listed for two actions, it works for one of them.
+- A key without `Ctrl`, `Cmd` or `Alt` that is not a function key types into
+  a focused text field instead; for `pause`, `help` and the graph actions it
+  is left to any focused button or field, as their default keys are.
+
+A key that can't be used is skipped; `RUST_LOG=warn dmm-gui`, started from a
+terminal, says which.
 
 ## See Also
 
