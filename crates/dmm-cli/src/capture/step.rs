@@ -6,7 +6,7 @@ use super::progress::Progress;
 use super::recording::{self, SharedRecorder, WireEvent};
 use super::report::{
     CaptureReport, FrameRecord, SampleData, StepResult, StepStatus, already_captured,
-    earlier_take_id, needs_attention, upsert_step,
+    earlier_take_id, needs_attention, takes_kept, upsert_step,
 };
 use super::session::CaptureRun;
 use super::watch::{Baseline, STABLE_FRAMES, State, StateWatcher, Verdict, enter_only};
@@ -242,6 +242,12 @@ pub(crate) fn file_taken(
     report.wire_events_dropped = recording::lock(recorder).dropped();
     upsert_step(report, result);
 }
+
+/// How many dropped attempts a step keeps as takes. A meter that keeps
+/// leaving the step's mode retakes it until the operator steps in, and the
+/// report must not grow with every pass; later attempts leave their frames
+/// in the step, as every attempt did before takes were kept.
+const MAX_KEPT_TAKES: usize = 5;
 
 /// How long a step watches the meter before offering the keyboard: long
 /// enough to fetch a thermocouple, short enough not to look stuck.
@@ -680,6 +686,30 @@ impl CaptureRun {
         file_step(&mut self.report, &self.recorder, result, Frames::Drained);
     }
 
+    /// File the samples of an attempt the step is about to take over — `r` at
+    /// its prompt, or a meter that left its mode — as a take of their own,
+    /// with the frames recorded so far. What was dropped may be the meter's
+    /// doing, and the step's 500 newest frames would not reach back to it
+    /// once the retake has waited.
+    fn keep_attempt(&mut self, step: &CaptureStep, samples: Vec<SampleData>) {
+        let mut kept = StepResult {
+            samples,
+            ..StepResult::new(step.id, step.instruction, StepStatus::Captured)
+        };
+        if takes_kept(&self.report, step.id) >= MAX_KEPT_TAKES {
+            return;
+        }
+        // A key step's frames stay with the step: the key is in them, and
+        // triage judges the step by what followed it.
+        if step.command.is_none() {
+            (kept.frames, kept.frames_dropped) =
+                take_frames(&self.recorder, step.id, Frames::Drained);
+            recording::lock(&self.recorder).set_step(Some(step.id));
+        }
+        kept.id = earlier_take_id(&self.report, step.id);
+        file_taken(&mut self.report, &self.recorder, kept);
+    }
+
     /// File the step as skipped; the run goes on.
     fn skip(&mut self, step: &CaptureStep) -> StepOutcome {
         upsert_step(
@@ -848,9 +878,9 @@ impl CaptureRun {
             self.switch_mode_from(step, prev.last.as_ref())?;
         }
 
-        // One pass per attempt: `r` at the confirmation prompt drops the samples
-        // and runs the same wait again, on the same previous state. The recorder
-        // is not drained in between, so every attempt's frames reach the report.
+        // One pass per attempt: `r` at the confirmation prompt runs the same wait
+        // again, on the same previous state, and the attempt it drops is filed
+        // as a take of its own (`keep_attempt`).
         let mut attempt = 0usize;
         let (sample_data, mut measurements, confirmation) = loop {
             attempt += 1;
@@ -1048,6 +1078,7 @@ impl CaptureRun {
                     ))
                     .yellow()
                 );
+                self.keep_attempt(step, SampleData::from_all(&measurements));
                 continue;
             }
 
@@ -1101,6 +1132,7 @@ impl CaptureRun {
                     match ask_confirmation(&self.input, Retake::Offered)? {
                         Confirmed::Retake => {
                             eprintln!("  {}", style(tr!(l, "capture-retaking")).dim());
+                            self.keep_attempt(step, sample_data);
                             continue;
                         }
                         Confirmed::Reading(shown) => Some(shown),
@@ -1927,12 +1959,20 @@ mod tests {
         };
         run.capture_step(&step, true, &prev).unwrap();
 
-        let modes: Vec<&str> = run.report.steps[0]
-            .samples
-            .iter()
-            .map(|s| s.mode.as_str())
-            .collect();
-        assert_eq!(modes, ["Continuity"; 5]);
+        let modes = |step: &StepResult| -> Vec<String> {
+            step.samples.iter().map(|s| s.mode.clone()).collect()
+        };
+        let [dropped, kept] = &run.report.steps[..] else {
+            panic!(
+                "the dropped take and the step, not {}",
+                run.report.steps.len()
+            );
+        };
+        // What it dropped stays in the report, as a take of its own.
+        assert_eq!(dropped.id, "cont~take1");
+        assert!(modes(dropped).contains(&"Diode".to_string()));
+        assert_eq!(kept.id, "cont");
+        assert_eq!(modes(kept), ["Continuity"; 5]);
     }
 
     /// Issue #16: the UT804's REL step followed MAX MIN, whose instruction
