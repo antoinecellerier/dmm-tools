@@ -166,6 +166,10 @@ capture-did-nothing-silent = { $command } did nothing; the meter sent no reading
 # step starts over. $mode is the function the step is for, $other the one
 # the meter went to, e.g. Ω and Continuity.
 capture-left-mode = the meter left { $mode } for { $other } while sampling — retaking…
+# Yellow: the first sample showed what the step asks for and a later one
+# did not, e.g. the probes came apart. The line under it says how, and the
+# step then asks whether the meter showed the reading.
+capture-strayed = A later sample stopped matching what the step expects:
 # The reading the step took, in green. $reading is it, e.g. 5.5687 V [AUTO].
 capture-we-read = We read: { $reading }
 # Something the meter sent couldn't be read; the step goes on. $error is

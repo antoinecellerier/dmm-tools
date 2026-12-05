@@ -150,7 +150,9 @@ the operator said what the screen held.
 
 `r` at the inline prompt retakes the step: its samples are dropped and the same wait runs
 again, so a step captured before the leads were in place is redone rather than corrected. The
-deferred review (F) retakes by number instead, because by then the dial has moved on.
+deferred review (F) retakes by number instead, because by then the dial has moved on. A
+trusted run asks inline too when a step's later samples stop showing the kind of value it
+expects (`strayed_value` in `step.rs`, issue #7): the leads are still at hand there.
 
 Once every gate step has a result, `Trust::update` in `report/trust.rs` rules on it once and says so.
 All confirmed: the report records `core_semantics: confirmed` and the run moves to tier 2.

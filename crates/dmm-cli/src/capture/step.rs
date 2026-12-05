@@ -645,6 +645,33 @@ fn left_mode<'a>(
         .map(|m| (want, m.mode.as_ref()))
 }
 
+/// How a later sample stopped showing the kind of value the step asks for:
+/// the probes came apart between the reading that ended the wait and the
+/// rest (issue #7: continuity filed as 0.10 Ω, then OL twice).
+///
+/// Only the kind is compared — a reading, OL, a word — so a value that
+/// wanders is still none of this, and only when the first sample showed it:
+/// an Enter capture that never did is filed as it stands. Zero, a negative
+/// reading and an NCV level are thresholds a last digit of noise crosses,
+/// so they are left out; so are range and flags, as a meter still ranging
+/// while it is sampled is common.
+fn strayed_value(
+    expect: Option<&dmm_lib::protocol::Expect>,
+    samples: &[Measurement],
+) -> Option<Mismatch> {
+    let value = expect?.value?;
+    if !matches!(
+        value,
+        ValueExpect::Finite | ValueExpect::Overload | ValueExpect::NoReading
+    ) {
+        return None;
+    }
+    let kind = dmm_lib::protocol::Expect::new().value(value);
+    let (first, rest) = samples.split_first()?;
+    kind.check(first).ok()?;
+    rest.iter().find_map(|m| kind.check(m).err())
+}
+
 impl CaptureRun {
     /// File a step that ended before it sampled: the frames it did put on the
     /// wire are drained out of the recorder and into its result.
@@ -1037,6 +1064,17 @@ impl CaptureRun {
                 );
             }
 
+            // Not a retake of the tool's own making: a grip that flickers to OL
+            // would loop. The operator is asked here, where the dial and the
+            // leads still are, instead of in the review at the end.
+            // Only where the question can follow: a piped run has nobody to ask.
+            let strayed = strayed_value(expect.as_ref(), &measurements)
+                .filter(|_| interactive && self.input.is_tty());
+            if let Some(mismatch) = &strayed {
+                eprintln!("  {}", style(tr!(l, "capture-strayed")).yellow());
+                eprintln!("  {}", style(mismatch_line(l, mismatch)).dim());
+            }
+
             let confirmation = if let Some(last) = sample_data.last() {
                 if interactive {
                     eprintln!(
@@ -1058,7 +1096,7 @@ impl CaptureRun {
                 // into the report without anyone having looked at the meter.
                 if interactive
                     && self.input.is_tty()
-                    && (take == Take::Again || self.trust.confirm_inline(step))
+                    && (take == Take::Again || strayed.is_some() || self.trust.confirm_inline(step))
                 {
                     match ask_confirmation(&self.input, Retake::Offered)? {
                         Confirmed::Retake => {
@@ -2382,5 +2420,62 @@ mod tests {
         assert_eq!(values(step), ["OL"]);
         assert_eq!(step.confirmed, Some(true));
         assert_eq!(*bench.frames.lock().unwrap(), 0);
+    }
+
+    /// `n` Ω readings showing `digits`.
+    fn ohms_showing(digits: &[u8; 7], n: usize) -> Vec<Vec<u8>> {
+        let mut payload = vec![0x06, 0x30];
+        payload.extend_from_slice(digits);
+        payload.extend_from_slice(&[0, 0, 0x30, 0x30, 0x30]);
+        vec![frame(&payload); n]
+    }
+
+    fn finite_ohms() -> CaptureStep {
+        let expect = dmm_lib::protocol::Expect::mode("Ω").value(ValueExpect::Finite);
+        cli_step("ohm_short", false, false).expect(expect)
+    }
+
+    /// #7: the probes came apart after the readings that ended the wait, and
+    /// a run that had stopped asking filed the step with OL in it. It asks
+    /// there instead, while the leads are still at hand.
+    #[test]
+    fn samples_that_stop_showing_the_expected_value_are_asked_about() {
+        // One reading to see where the meter is and three to settle on, then
+        // the rest of the five samples; Enter, typed meanwhile, confirms.
+        let frames = [ohms_showing(b"   0.10", 4), ohms_showing(b"  OL.  ", 4)].concat();
+        let mut bench = BenchRun::new(frames, Vec::new(), vec![(6, Key::Enter)]);
+        let outcome = bench.capture(&finite_ohms());
+
+        let step = &bench.run.report.steps[0];
+        assert_eq!(values(step), ["0.1", "OL", "OL", "OL", "OL"]);
+        assert_eq!(step.confirmed, Some(true));
+        assert!(!outcome.to_review);
+    }
+
+    /// A value that wanders within what the step asks for is not a reason
+    /// to stop: the step goes to the review with the others.
+    #[test]
+    fn samples_that_wander_are_not_asked_about() {
+        let frames = [ohms_showing(b"   0.10", 4), ohms_showing(b"   0.45", 4)].concat();
+        let mut bench = BenchRun::new(frames, Vec::new(), Vec::new());
+        let outcome = bench.capture(&finite_ohms());
+
+        assert_eq!(bench.run.report.steps[0].confirmed, None);
+        assert!(outcome.to_review);
+    }
+
+    /// Zero and a sign are thresholds: a last digit of noise crosses them,
+    /// which is a wandering value and nothing to stop for.
+    #[test]
+    fn noise_across_zero_is_not_a_strayed_value() {
+        let ohm = |digits: &[u8; 7]| {
+            make_test_measurement(0x06, 0x00, digits, (0x00, 0x00), (0x00, 0x00, 0x00))
+        };
+        let samples = [ohm(b"   0.00"), ohm(b"   0.01"), ohm(b"-  0.01")];
+        for kind in [ValueExpect::Zero, ValueExpect::Negative] {
+            let expect = dmm_lib::protocol::Expect::new().value(kind);
+            assert!(strayed_value(Some(&expect), &samples[..2]).is_none());
+            assert!(strayed_value(Some(&expect), &samples[1..]).is_none());
+        }
     }
 }
