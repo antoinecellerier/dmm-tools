@@ -21,6 +21,7 @@ mod connection;
 mod connection_issue;
 mod controls;
 mod export;
+mod global_keys;
 mod held_reading;
 mod import;
 mod language;
@@ -611,6 +612,9 @@ pub struct App {
     /// The key bindings in force: the defaults with `settings.keybindings`
     /// over them, kept in step by `sync_keymap`.
     keymap: shortcuts::Keymap,
+    /// The keymap's global keys as the system holds them, kept in step by
+    /// `sync_keymap` too.
+    global_keys: global_keys::GlobalKeys,
     whats_new: WhatsNew,
     /// Whether a newer release is out; off unless [`App::new`] turns it on.
     update_check: update_check::UpdateCheck,
@@ -799,6 +803,7 @@ impl App {
             last_ime: None,
             shortcut_help: ShortcutHelp::default(),
             keymap,
+            global_keys: global_keys::GlobalKeys::default(),
             whats_new: WhatsNew::default(),
             update_check: update_check::UpdateCheck::default(),
             bluetooth: bluetooth_device::BluetoothPicker::default(),
@@ -1554,6 +1559,9 @@ impl eframe::App for App {
         self.hold_close(ctx);
         #[cfg(target_os = "android")]
         self.connect_to_offered_cable(ctx);
+        // Ahead of the readings, as the window's keys are: a marker is put
+        // on the reading on screen.
+        self.handle_global_keys(ctx);
         self.logic_pass();
     }
 

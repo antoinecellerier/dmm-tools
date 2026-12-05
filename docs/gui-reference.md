@@ -732,7 +732,7 @@ Android.
 |---|---|
 | A key | Click it, or press `Enter` on it, then press the key or mouse side button to use instead, with any of `Ctrl`, `Shift` and `Alt` held; `Esc` cancels. `Delete` or `Backspace` removes it while it has the keyboard focus, reached with `Tab` |
 | **×** | Removes the key it is joined to |
-| **+** | Adds a key the same way; an action can have several, or none |
+| **+** | Adds a key the same way; an action can have several, or none. Where global keys are available it first offers **Add a key** and **Add a global key…** |
 | **↺** | Puts the action's default keys back; shown on a changed action |
 | **Replace** / **Cancel** | Shown when the key pressed is another action's: **Replace** takes it from that action |
 | **Keys saved for other meters** | The keys of buttons the current meter does not have, each with **Remove** |
@@ -746,6 +746,10 @@ to another action, nor can `Tab`, `Enter` or the text-editing keys
 ([Shortcut fields](#shortcut-fields)). A mouse's two side buttons
 act wherever the pointer is over the window; its other buttons can't be
 given to an action.
+
+A **global key** also works while another app has the focus, and no other
+app receives it while `dmm-gui` runs. To turn a key into a global key or
+back, remove it and add it again.
 
 ## Command-Line Options
 
@@ -852,7 +856,7 @@ an action the keys listed for it, in place of its default keys:
 {
   "keybindings": {
     "add_marker": ["N", "F13"],
-    "toggle_recording": ["Ctrl+Shift+R"],
+    "toggle_recording": ["Ctrl+Shift+R", "Global+F16"],
     "graph_histogram": []
   }
 }
@@ -880,6 +884,9 @@ A key is written as its modifiers, then the key, joined with `+`:
   `,`, `?`) or by name (`Plus`, `Minus`, `Backslash`), and `Space`, `Left`,
   `Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `Insert`,
   `Delete`, `Backspace`.
+- **Global keys:** `Global+` before all of it, as in `Global+F16` or
+  `Global+Ctrl+Alt+R`. Where the system holds no such key for `dmm-gui`, it
+  works as a key without `Global+`.
 - **Mouse side buttons:** `Mouse4` is the Back button, shown as **Mouse
   back**, and `Mouse5` the Forward button, in a key's place. No other mouse
   button can be listed.
