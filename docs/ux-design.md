@@ -202,6 +202,24 @@ it, which a note under its row says; a programmable key that sends a letter
 and nothing else is the user's to judge. A key the system does not hold gets
 a note too: its mark would promise what it can't do.
 
+**On Wayland the desktop has the last word on a global key.** The portal
+takes a preferred key and lets the user accept, change or drop it in the
+desktop's own dialog, so the key pressed in the editor is a wish: the chip
+shows what the desktop granted, in its words, and a note says so. The
+settings keep the wish, which is what the next session asks for again and
+what an X11 session can hold; the desktop keeps its own answer.
+
+**A granted global key acts through the desktop alone.** The key the desktop
+holds may be another than the one saved, and the app cannot tell which, so
+the saved key does nothing in the window once granted; waiting for the
+answer, refused or left out, it works in the window like any key.
+
+**The desktop is asked once per change, never while a key is waited for.**
+Every set of global keys is one dialog of the desktop's: the keys of the
+settings are one set at startup, an edit is sent when its key is in, and a
+key the desktop left out is not asked for again until it is removed and
+added.
+
 **Reset shortcuts… shows only while a key is changed.** In the title row of
 the help and of the editor, seen without scrolling; with every key a default
 it would do nothing.

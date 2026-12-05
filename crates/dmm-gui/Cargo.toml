@@ -63,6 +63,11 @@ ureq = { version = "3", default-features = false, features = ["rustls-webpki-roo
 # connection of our own. The version winit and arboard already build.
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = { version = "0.13", default-features = false }
+# Global keys on a Wayland session (app/global_keys/portal.rs): the desktop
+# portal, on the zbus and the async-io runtime the build has already.
+ashpd = { version = "0.13.13", default-features = false, features = ["async-io", "global_shortcuts"] }
+async-channel = "2"
+futures-lite = "2"
 
 # Detaches from the console Windows opens for an Explorer launch (lib.rs).
 [target.'cfg(windows)'.dependencies]

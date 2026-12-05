@@ -198,6 +198,18 @@ screen reader has walked the rest.
 - The same checks under Narrator, NVDA or JAWS (UI Automation) and VoiceOver
   (NSAccessibility), AccessKit's other two backends.
 
+## GUI global keys
+
+- Wayland global keys are untested on a real desktop (GNOME 48 or later, KDE
+  Plasma): add one in the editor, and start with some saved. Decides
+  `app/global_keys/portal.rs` and the reference's "experimental"; no meter (#7).
+- The same run shows what that code assumes: whether a desktop shows its
+  dialog again for a set it has answered, how it words a key
+  (`trigger.rs`), and whether a held key repeats its press (#7).
+- X11 global keys beside a window manager with grabs of its own, across a
+  layout switch, and under XWayland; decides `app/global_keys/x11.rs`. Needs
+  an X11 desktop, no meter (#7).
+
 ## Translations
 
 Checked on Linux and Windows; macOS takes its fonts, console and screen

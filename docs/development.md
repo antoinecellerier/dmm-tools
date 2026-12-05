@@ -471,6 +471,12 @@ takes the same two flags, with `--device mock` or a saved mock. `--replay
 <FILE>` takes them in place of `--mock-mode`, and opens the recording at the
 instant the preseed names.
 
+**A portal for global keys.** `DMM_TOOLS_PORTAL_BUS=<D-Bus address>` in the
+environment of `dmm-gui` makes it ask the desktop portal on that bus for its
+global keys, on an X11 session too: a stand-in portal on a private
+`dbus-daemon` then drives `app/global_keys/portal.rs` where no desktop has
+the real one.
+
 **Buttons during a replay.** A `dmm-gui --replay` session draws no remote row,
 and its mode and range stay plain labels, as a click would only be refused. `--replay-draws-keys`
 keeps them, for the doc screenshots and for a look at the buttons of a meter
