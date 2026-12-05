@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use crate::graph::GraphAction;
 
-use super::{BINDINGS, Binding, Chord, Os, Shortcut, Unbindable};
+use super::{BINDINGS, Binding, Chord, MeterAction, Os, Shortcut, Unbindable};
 
 impl Shortcut {
     /// Every shortcut that is not one of the graph's.
@@ -34,18 +34,27 @@ impl Shortcut {
         Self::Quit,
     ];
 
-    /// Every shortcut there is.
-    pub(super) fn all() -> impl Iterator<Item = Self> {
+    /// Every shortcut there is: the app's and the graph's, which each have
+    /// a row of the default table, then the meter's buttons, which have
+    /// none.
+    pub(in crate::app) fn all() -> impl Iterator<Item = Self> {
         Self::APP
             .into_iter()
             .chain(GraphAction::ALL.map(Self::Graph))
+            .chain(Self::keyless())
+    }
+
+    /// The actions with no default key, in the order they follow the
+    /// table's rows in.
+    fn keyless() -> impl Iterator<Item = Self> {
+        MeterAction::all().iter().copied().map(Self::Meter)
     }
 
     /// The name the settings file knows this action by. Never renamed: a
     /// saved binding would silently fall back to the default key.
     ///
-    /// No id has a `:` in it, which leaves `<group>:<name>` for actions
-    /// that are not this table's to list.
+    /// No id of the table's has a `:` in it: `meter:<command>` is a button
+    /// of the meter's.
     pub(in crate::app) const fn id(self) -> &'static str {
         match self {
             Self::ConnectToggle => "connect",
@@ -81,6 +90,7 @@ impl Shortcut {
                 GraphAction::ToggleTriggers => "graph_triggers",
                 GraphAction::ToggleCursors => "graph_cursors",
             },
+            Self::Meter(action) => action.id(),
         }
     }
 
@@ -136,7 +146,7 @@ impl Keymap {
     /// An action with an entry in `saved` has the keys listed there and
     /// none of its defaults — none at all for an empty list. An entry
     /// under an id that is no action of ours is left alone: another
-    /// build's, or one for a meter that is not connected. What can't be
+    /// build's, or a meter button no model in this one has. What can't be
     /// honoured is skipped and logged, never an error: the rest of a
     /// hand-edited file still applies.
     pub(in crate::app) fn new(saved: &BTreeMap<String, Vec<String>>, is_mac: bool) -> Self {
@@ -159,11 +169,15 @@ impl Keymap {
         // The saved keys first, so that one of them beats another action's
         // default on the same chord wherever the two sit in the table: the
         // user moved that key. Among themselves they are settled in the
-        // table's order.
+        // table's order, the actions with no row there after it.
         let overridden = |shortcut| overrides.iter().any(|(s, _)| *s == shortcut);
         let mut placed = Vec::new();
-        for row in BINDINGS {
-            if let Some(&(shortcut, chords)) = overrides.iter().find(|(s, _)| *s == row.shortcut)
+        for shortcut in BINDINGS
+            .iter()
+            .map(|row| row.shortcut)
+            .chain(Shortcut::keyless())
+        {
+            if let Some(&(shortcut, chords)) = overrides.iter().find(|(s, _)| *s == shortcut)
                 && !placed.contains(&shortcut)
             {
                 placed.push(shortcut);
@@ -186,6 +200,12 @@ impl Keymap {
                 let own = saved_keys.iter().filter(|b| b.shortcut == row.shortcut);
                 keymap.bindings.extend(own);
             }
+        }
+        // And the keys of the actions the table has no row for, which have
+        // only saved ones.
+        for shortcut in Shortcut::keyless() {
+            let own = saved_keys.iter().filter(|b| b.shortcut == shortcut);
+            keymap.bindings.extend(own);
         }
         // `consume_key` matches modifiers *logically*: an extra Shift or
         // Alt on the pressed key is ignored, so Shift+Space would satisfy a
@@ -349,7 +369,12 @@ mod tests {
     /// drop a user's key without a word.
     #[test]
     fn action_ids_are_stable_and_unique() {
-        let ids: Vec<_> = Shortcut::all().map(Shortcut::id).collect();
+        // The meter's buttons follow, from the registry
+        // (`the_shared_buttons_come_first_under_stable_ids`).
+        let ids: Vec<_> = Shortcut::all()
+            .filter(|shortcut| !matches!(shortcut, Shortcut::Meter(_)))
+            .map(Shortcut::id)
+            .collect();
         assert_eq!(
             ids,
             [
@@ -396,8 +421,12 @@ mod tests {
         for shortcut in Shortcut::all() {
             assert_eq!(Shortcut::from_id(shortcut.id()), Some(shortcut));
         }
-        assert_eq!(Shortcut::from_id("meter:hold"), None);
         assert_eq!(Shortcut::from_id("Connect"), None);
+        assert_eq!(Shortcut::from_id("hold"), None);
+        assert_eq!(
+            Shortcut::from_id("meter:hold").map(Shortcut::id),
+            Some("meter:hold")
+        );
     }
 
     /// Every row of the table is of a listed shortcut, so each has an id
@@ -689,11 +718,11 @@ mod tests {
     }
 
     /// An entry under an id that names no action here stays in the file as
-    /// it was — a later build's, or a meter's that is not connected — and
+    /// it was — a later build's, or a button no meter of this one has — and
     /// changes no key.
     #[test]
     fn an_unknown_action_is_kept_and_ignored() {
-        let json = r#"{"keybindings":{"meter:hold":["F13"],"no_such_action":["Ctrl+O","junk"],"pause":["F14"]}}"#;
+        let json = r#"{"keybindings":{"meter:no_such_key":["F13"],"no_such_action":["Ctrl+O","junk"],"pause":["F14"]}}"#;
         let settings: Settings = serde_json::from_str(json).unwrap();
         let keymap = Keymap::new(&settings.keybindings, false);
         assert_eq!(keys_of(&keymap, Shortcut::TogglePause), ["F14"]);
@@ -705,11 +734,72 @@ mod tests {
         assert_eq!(
             back["keybindings"],
             serde_json::json!({
-                "meter:hold": ["F13"],
+                "meter:no_such_key": ["F13"],
                 "no_such_action": ["Ctrl+O", "junk"],
                 "pause": ["F14"],
             })
         );
+    }
+
+    /// A meter button's keys are read from the file and written back as
+    /// they were, under `meter:` and the command; with no default row,
+    /// they follow the table's.
+    #[test]
+    fn a_meter_buttons_keys_round_trip_through_the_settings() {
+        let json = r#"{"keybindings":{"meter:hold":["F13","Ctrl+Shift+H"],"meter:save":["F14"],"meter:rel":[]}}"#;
+        let settings: Settings = serde_json::from_str(json).unwrap();
+        let keymap = Keymap::new(&settings.keybindings, false);
+        let meter = |id| Shortcut::from_id(id).unwrap();
+        assert_eq!(
+            keys_of(&keymap, meter("meter:hold")),
+            ["F13", "Ctrl+Shift+H"]
+        );
+        assert_eq!(keys_of(&keymap, meter("meter:save")), ["F14"]);
+        assert_eq!(keys_of(&keymap, meter("meter:rel")), [""; 0]);
+        assert_eq!(
+            keymap.holder(Chord::new(Modifiers::NONE, Key::F13)),
+            Some(meter("meter:hold"))
+        );
+        // After every default row, and tried as its chord asks.
+        let defaults = Keymap::defaults(false).bindings.len();
+        assert_eq!(keymap.bindings.len(), defaults + 3);
+        assert!(
+            keymap.bindings[defaults..]
+                .iter()
+                .all(|b| matches!(b.shortcut, Shortcut::Meter(_)))
+        );
+        assert_eq!(keymap.match_order.len(), keymap.bindings.len());
+
+        let written = serde_json::to_string(&settings).unwrap();
+        let back: serde_json::Value = serde_json::from_str(&written).unwrap();
+        assert_eq!(
+            back["keybindings"],
+            serde_json::json!({
+                "meter:hold": ["F13", "Ctrl+Shift+H"],
+                "meter:rel": [],
+                "meter:save": ["F14"],
+            })
+        );
+    }
+
+    /// A meter button's key follows the rules of any saved key: it takes a
+    /// default from the action that had it, gives way to an action of the
+    /// table's saved on the same key, and may not be a reserved or fixed
+    /// one.
+    #[test]
+    fn a_meter_buttons_key_follows_the_saved_key_rules() {
+        let hold = Shortcut::from_id("meter:hold").unwrap();
+        let rel = Shortcut::from_id("meter:rel").unwrap();
+        let keymap = keymap(&[
+            ("meter:hold", &["N", "F13", "Ctrl+Q", "Esc", "F15"]),
+            ("meter:rel", &["F15", "F16"]),
+            ("pause", &["F13"]),
+        ]);
+        assert_eq!(keys_of(&keymap, Shortcut::AddMarker), [""; 0]);
+        assert_eq!(keys_of(&keymap, Shortcut::TogglePause), ["F13"]);
+        assert_eq!(keys_of(&keymap, hold), ["N", "F15"]);
+        // Between two buttons, the one the row draws first.
+        assert_eq!(keys_of(&keymap, rel), ["F16"]);
     }
 
     /// What holds the keyboard while a key is pressed.
@@ -800,6 +890,15 @@ mod tests {
         // A button has no use for a letter.
         press(&mut app, Focused::Button, Modifiers::NONE, Key::P);
         assert!(app.capture.recording.is_active(), "P did not record");
+        // A meter button's letter is a text field's too: nothing is said
+        // of a press that was typing.
+        let mut app = app_with(&[("meter:hold", &["H"])]);
+        press(&mut app, Focused::TextField, Modifiers::NONE, Key::H);
+        assert!(app.toasts.latest().is_none(), "H pressed HOLD from a field");
+        press(&mut app, Focused::Button, Modifiers::NONE, Key::H);
+        assert!(app.toasts.latest().is_some(), "H did not reach HOLD");
+        let mut app = app_with(bound);
+        press(&mut app, Focused::Button, Modifiers::NONE, Key::P);
         // Pause is the focused widget's while it types, as Space is.
         press(&mut app, Focused::Button, Modifiers::SHIFT, Key::P);
         assert!(!app.connection.paused, "Shift+P took a button's key");

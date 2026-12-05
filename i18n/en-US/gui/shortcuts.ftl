@@ -62,6 +62,12 @@ shortcuts-zoom-reset = Reset zoom to 100%
 shortcuts-close-help = Close this help
 # Ctrl+Q or Ctrl+W: closes the app.
 shortcuts-quit = Quit
+# After the app's own rows, one for each button of the meter the user gave
+# a key to, in settings.json: the key presses that button, as a click on it
+# under the reading does. $button is the button's name as the meter prints
+# it (HOLD, MAX/MIN, Hz/%), never translated; the × that leaves a mode is
+# named after its button, e.g. REL ×.
+shortcuts-meter-press = Press { $button } on the meter
 
 ## The Graph (keys) table: keys that act on the graph, while no button or
 ## field has the keyboard.
@@ -180,3 +186,21 @@ shortcuts-always-on-top-toast = Not available on Wayland — right-click the tit
 # sentence, e.g. Start recording, and $keys the keys as this computer writes
 # them, e.g. Ctrl+R or ⌘R, or two as [ / ].
 shortcuts-key-hint = { $text } ({ $keys })
+
+## A key the user gave to one of the meter's buttons, pressed while there
+## is no such button to press: messages that pop up briefly over the window.
+## $button is the button's name as the meter prints it (HOLD, MAX/MIN, Hz/%),
+## never translated; the × that leaves a mode is named after its button,
+## e.g. REL ×.
+
+# No meter is connected.
+shortcuts-meter-not-connected = Connect to the meter to press { $button }
+# The window is playing back a replay file, which no key press reaches.
+shortcuts-meter-replay = A replay takes no key presses: { $button } does nothing
+# Connected, but the meter has not sent its first reading yet.
+shortcuts-meter-no-reading = Wait for the meter's first reading to press { $button }
+# The connected meter has no button of that name.
+shortcuts-meter-no-button = This meter has no { $button } button
+# The meter has the button, but only for other readings: a key offered in
+# some functions only, or the × of a mode that is off.
+shortcuts-meter-not-now = { $button } does not apply to the reading on screen

@@ -75,6 +75,22 @@ impl App {
     }
 }
 
+/// The commands `app` sends the meter from here on, by name, as they are
+/// read off: a worker with no acquisition thread takes them.
+pub(crate) fn sent_commands(app: &mut App) -> impl FnMut() -> Vec<&'static str> + use<> {
+    let (worker, commands) = Worker::taking_commands();
+    app.connection.worker = Some(worker);
+    move || {
+        commands
+            .try_iter()
+            .map(|command| match command {
+                super::connection::RemoteCommand::Named(name) => name,
+                super::connection::RemoteCommand::Select(..) => "a switch",
+            })
+            .collect()
+    }
+}
+
 /// `key` pressed and released within one frame.
 pub(crate) fn key_tap(key: egui::Key) -> Vec<egui::Event> {
     key_tap_with(key, egui::Modifiers::NONE)
