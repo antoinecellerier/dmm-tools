@@ -763,6 +763,7 @@ impl App {
         let recording = &self.capture.recording;
         let digits = |at, label: Option<&str>| reading_digits(recording, at, label);
         self.graph.feed = feed;
+        self.graph.key_text = super::shortcuts::graph_key_text(ui.ctx(), &self.l10n);
         self.graph
             .show(ui, &self.l10n, tc, &self.markers, limits, &digits);
         self.take_graph_actions(ui.ctx());

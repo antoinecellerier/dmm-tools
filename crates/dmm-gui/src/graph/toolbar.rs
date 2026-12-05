@@ -1,7 +1,6 @@
 //! The graph's toolbar: the **Plot:** and **Show:** chip groups, the analysis
 //! toggles, and the text fields feeding them.
 
-use crate::l10n::key_name;
 use std::borrow::Cow;
 
 use dmm_lib::text::TextKind;
@@ -11,7 +10,7 @@ use eframe::egui::{self, Ui};
 
 use super::field::{Mark, Undrawn};
 use super::key::{KeyStyle, SAMPLE_STROKE, SAMPLE_WIDTH, line_sample};
-use super::{AxisRefusal, Graph, MAX_AXES, SeriesOption, TIME_WINDOWS};
+use super::{AxisRefusal, Graph, GraphAction, KeyText, MAX_AXES, SeriesOption, TIME_WINDOWS};
 use crate::a11y::ResponseA11yExt;
 use crate::text_marks::{self, MarkStyle, TextMark};
 
@@ -139,24 +138,6 @@ pub(super) fn chip_text<'a>(
     } else {
         Cow::Borrowed(label)
     }
-}
-
-/// A graph key as the hovers that name one write it: `M`, `[`, `End`.
-///
-/// A named key in the window's language ([`crate::l10n::key_name`]), else
-/// its symbol where it has one, not `ctx.format_shortcut`: away from macOS
-/// that spells a bare key by name, so `[` would read "OpenBracket".
-fn graph_key(l10n: &Localizer, key: egui::Key) -> std::borrow::Cow<'_, str> {
-    key_name(l10n, key).unwrap_or(std::borrow::Cow::Borrowed(key.symbol_or_name()))
-}
-
-/// The two keys that step through the time windows, as their hovers say.
-fn cycle_keys() -> String {
-    format!(
-        "{} / {}",
-        egui::Key::OpenBracket.symbol_or_name(),
-        egui::Key::CloseBracket.symbol_or_name()
-    )
 }
 
 /// One toolbar chip: a `selectable_label` showing `on`'s state, with hover
@@ -453,8 +434,9 @@ impl Graph {
     /// drew it, which the list leaves as it is: the choice never flips back
     /// and forth.
     fn show_view_row(&mut self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) {
-        let key = |k| graph_key(l10n, k);
-        let cycle_keys = cycle_keys();
+        let cycle_keys = self
+            .key_text
+            .pair(GraphAction::WindowShorter, GraphAction::WindowLonger);
         let spacing = ui.spacing().item_spacing.x;
         let chips: f32 = TIME_WINDOWS
             .iter()
@@ -497,7 +479,11 @@ impl Graph {
         };
         let live_resp = ui
             .add(egui::Button::new(live_text).selected(self.live))
-            .on_hover_text(tr!(l10n, "graph-live.hover", keys = key(egui::Key::End)));
+            .on_hover_text(tr!(
+                l10n,
+                "graph-live.hover",
+                keys = self.key_text.of(GraphAction::JumpToLive)
+            ));
         rest.add(&live_resp);
         if live_resp.clicked() {
             if self.live {
@@ -662,18 +648,39 @@ impl Graph {
     /// Histogram, Ref with its values and Triggers, and Cursors with their
     /// readout.
     fn show_analysis_row(&mut self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) {
-        let key = |k| graph_key(l10n, k);
+        // Taken for the row: its chips borrow the graph's flags mutably.
+        let keys = std::mem::take(&mut self.key_text);
+        self.show_analysis_chips(ui, l10n, tc, &keys);
+        self.key_text = keys;
+    }
+
+    fn show_analysis_chips(
+        &mut self,
+        ui: &mut Ui,
+        l10n: &Localizer,
+        tc: &ThemeColors,
+        keys: &KeyText,
+    ) {
+        let key = |action| keys.of(action);
         toggle_chip(
             ui,
             &mut self.show_mean,
             &tr!(l10n, "graph-mean"),
-            &tr!(l10n, "graph-mean.hover", keys = key(egui::Key::M)),
+            &tr!(
+                l10n,
+                "graph-mean.hover",
+                keys = key(GraphAction::ToggleMean)
+            ),
         );
         toggle_chip(
             ui,
             &mut self.show_envelope,
             &tr!(l10n, "graph-envelope"),
-            &tr!(l10n, "graph-envelope.hover", keys = key(egui::Key::X)),
+            &tr!(
+                l10n,
+                "graph-envelope.hover",
+                keys = key(GraphAction::ToggleEnvelope)
+            ),
         );
         if self.show_envelope {
             let changed = text_field(
@@ -696,14 +703,18 @@ impl Graph {
                     .color(ui.visuals().weak_text_color()),
             );
         }
-        let hover = self.histogram_hover(l10n, &key(egui::Key::H));
+        let hover = self.histogram_hover(l10n, key(GraphAction::ToggleHistogram));
         let label = tr!(l10n, "graph-histogram");
         toggle_chip(ui, &mut self.show_histogram, &label, &hover);
         if chip(
             ui,
             self.show_ref_line,
             &tr!(l10n, "graph-ref"),
-            &tr!(l10n, "graph-ref.hover", keys = key(egui::Key::R)),
+            &tr!(
+                l10n,
+                "graph-ref.hover",
+                keys = key(GraphAction::ToggleRefLines)
+            ),
         ) {
             self.toggle_ref_lines();
         }
@@ -756,14 +767,22 @@ impl Graph {
                 ui,
                 &mut self.show_crossings,
                 &tr!(l10n, "graph-triggers"),
-                &tr!(l10n, "graph-triggers.hover", keys = key(egui::Key::T)),
+                &tr!(
+                    l10n,
+                    "graph-triggers.hover",
+                    keys = key(GraphAction::ToggleTriggers)
+                ),
             );
         }
         if chip(
             ui,
             self.cursors.active,
             &tr!(l10n, "graph-cursors"),
-            &tr!(l10n, "graph-cursors.hover", keys = key(egui::Key::C)),
+            &tr!(
+                l10n,
+                "graph-cursors.hover",
+                keys = key(GraphAction::ToggleCursors)
+            ),
         ) {
             self.cursors.toggle();
         }
@@ -1117,36 +1136,5 @@ mod tests {
         assert_eq!(window_label(47.3, None), "47s");
         assert_eq!(window_label(72.0, None), "1m12s");
         assert_eq!(window_label(2.45, None), "2.5s");
-    }
-
-    /// The keys a hover names keep their symbols: `[`, not "OpenBracket".
-    #[test]
-    fn hovers_write_keys_as_symbols() {
-        let l10n = crate::l10n::english();
-        let window = tr!(
-            l10n,
-            "graph-window.hover",
-            window = "10s",
-            keys = &cycle_keys()
-        );
-        assert_eq!(window, "Show the last 10s of samples ([ / ] to cycle)");
-        let live = tr!(
-            l10n,
-            "graph-live.hover",
-            keys = graph_key(&l10n, egui::Key::End)
-        );
-        assert_eq!(
-            live,
-            "Auto-follow the newest samples — off while panning (End to jump back)"
-        );
-        let mean = tr!(
-            l10n,
-            "graph-mean.hover",
-            keys = graph_key(&l10n, egui::Key::M)
-        );
-        assert_eq!(
-            mean,
-            "Draw a horizontal line at the mean of visible samples (M)"
-        );
     }
 }

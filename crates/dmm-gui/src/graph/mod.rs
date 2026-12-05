@@ -4,6 +4,7 @@
 //! The concerns live in submodules. These add methods to the one [`Graph`]
 //! declared here, so callers see a single type: [`ingest`] (taking readings
 //! in), [`view`] (what slice is shown and the gestures that move it),
+//! [`action`] (what its keys do, the keys being the app's to bind),
 //! [`view_state`] (the view as an export saves it), [`toolbar`], [`render`]
 //! (the main plot), [`hover`] (the readings under the pointer), [`labels`]
 //! (the text painted over the plot), [`key`] (the line samples on the toolbar's chips), [`menu`] (the
@@ -24,6 +25,7 @@
 //! crossings — works on the visible slice, found by binary search, and never
 //! scans the whole history.
 
+mod action;
 mod analysis;
 mod axes;
 mod breaks;
@@ -46,6 +48,7 @@ mod toolbar;
 mod view;
 mod view_state;
 
+pub(crate) use action::{GraphAction, KeyText};
 pub(crate) use empty::Feed;
 pub(crate) use limits::{LimitSide, WatchedLimits};
 pub(crate) use menu::{MenuAction, ReadingDigits};
@@ -541,6 +544,12 @@ pub struct Graph {
     /// Whether readings are on their way, for what an empty plot says: the
     /// app's to set before each frame.
     pub(crate) feed: Feed,
+    /// The key presses the app resolved to graph actions, held until the
+    /// graph is drawn (see [`Graph::press`]).
+    pressed: Vec<GraphAction>,
+    /// The graph's keys as its hovers name them: the app's to set, from its
+    /// binding table.
+    pub(crate) key_text: KeyText,
 
     // -- View --
     /// Time window width in seconds for the main view.
@@ -698,6 +707,8 @@ impl Graph {
             main_hidden: false,
             solid_lines: false,
             feed: Feed::default(),
+            pressed: Vec::new(),
+            key_text: KeyText::default(),
             time_window_secs: 60.0,
             live: true,
             view_center: 0.0,
@@ -1245,7 +1256,7 @@ impl Graph {
         digits: ReadingDigits,
     ) {
         let before = self.figures_key();
-        self.handle_keyboard(ui.ctx());
+        self.act_on_presses();
         // Before the toolbar, whose Show: chips say which units have no axis.
         let width = ui.available_width();
         self.fit_axes_to(width);

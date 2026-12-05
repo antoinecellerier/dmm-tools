@@ -3,7 +3,6 @@
 //! that keeps it usable in a short window, and the focus bookkeeping that
 //! returns the caret to the button that opened it.
 
-use crate::l10n::key_name;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, Key, RichText};
@@ -27,6 +26,17 @@ const COLUMN_GAP: f32 = 24.0;
 
 /// Space between two tables in a column, on top of the item spacing.
 const SECTION_GAP: f32 = 8.0;
+
+/// The keys that scroll the open help, in the order
+/// `handle_shortcut_help_keys` reads them.
+const SCROLL_KEYS: [Key; 6] = [
+    Key::ArrowUp,
+    Key::ArrowDown,
+    Key::PageUp,
+    Key::PageDown,
+    Key::Home,
+    Key::End,
+];
 
 /// The help's sections — General, Graph (keys), Graph (mouse and touch) with the
 /// note — split into one, two or three columns. General is the tallest, so
@@ -125,35 +135,12 @@ fn help_section<K: Into<String>, A: Into<String>>(
 }
 
 fn graph_keys(ui: &mut egui::Ui, l10n: &Localizer) {
-    // Named keys in the window's language, as the General table writes them.
-    let name = |key| key_name(l10n, key).unwrap_or_default();
-    let rows = [
-        ("[ / ]".into(), tr!(l10n, "shortcuts-graph-window")),
-        (
-            format!("{} / {}", name(Key::ArrowLeft), name(Key::ArrowRight)),
-            tr!(l10n, "shortcuts-graph-scroll"),
-        ),
-        (
-            name(Key::Home).into_owned(),
-            tr!(l10n, "shortcuts-graph-start"),
-        ),
-        (
-            name(Key::End).into_owned(),
-            tr!(l10n, "shortcuts-graph-live"),
-        ),
-        ("M".into(), tr!(l10n, "shortcuts-graph-mean")),
-        ("X".into(), tr!(l10n, "shortcuts-graph-band")),
-        ("H".into(), tr!(l10n, "shortcuts-graph-histogram")),
-        ("R".into(), tr!(l10n, "shortcuts-graph-reference")),
-        ("T".into(), tr!(l10n, "shortcuts-graph-triggers")),
-        ("C".into(), tr!(l10n, "shortcuts-graph-cursors")),
-    ];
+    // From the binding table, as the General rows are.
     help_section(
         ui,
         "shortcuts_graph",
         &tr!(l10n, "shortcuts-graph-keys"),
-        rows.into_iter()
-            .map(|(key, action): (String, _)| (key, action, false)),
+        shortcuts::graph_help_rows(ui.ctx(), l10n),
     );
 }
 
@@ -241,33 +228,32 @@ fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer) {
 }
 
 impl App {
+    /// Whether `key` scrolls the help right now, so that no other binding
+    /// on it may take the press.
+    pub(super) fn help_scrolls_with(&self, key: Key) -> bool {
+        self.shortcut_help.open && SCROLL_KEYS.contains(&key)
+    }
+
     /// Turn the scroll keys into a pending [`HelpScroll`] while the help is
     /// open.
     ///
-    /// Called before the panels, for two reasons. `Graph::handle_keyboard`
-    /// runs while they are drawn — before the modal — and would take Home/End
-    /// the moment a click on the modal frame surrenders focus. And
-    /// `Focus::begin_pass` has already turned an unmodified Up/Down into a
-    /// focus move by the time we run, so the arrows have to cancel that too:
-    /// the focus cache still holds the top-bar widgets under the modal, and
-    /// the close button would lose the keyboard to one of them. The minimap
-    /// cancels the same way.
+    /// Called before the panels. The graph binds Home and End too, and
+    /// would take them the moment a click on the modal frame surrenders
+    /// focus: the binding walk leaves them here while the help is open
+    /// ([`App::help_scrolls_with`]). And `Focus::begin_pass` has already
+    /// turned an unmodified Up/Down into a focus move by the time we run, so
+    /// the arrows have to cancel that too: the focus cache still holds the
+    /// top-bar widgets under the modal, and the close button would lose the
+    /// keyboard to one of them. The minimap cancels the same way.
     pub(super) fn handle_shortcut_help_keys(&mut self, ctx: &egui::Context) {
-        use egui::{Key, Modifiers};
-
         if !self.shortcut_help.open {
             return;
         }
 
-        // Every key is consumed, not only the first that matches: an arrow
-        // left behind would still be there for the graph to pan with.
-        let taken = |key: Key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, key));
-        let up = taken(Key::ArrowUp);
-        let down = taken(Key::ArrowDown);
-        let page_up = taken(Key::PageUp);
-        let page_down = taken(Key::PageDown);
-        let home = taken(Key::Home);
-        let end = taken(Key::End);
+        // Every key is consumed, not only the first that matches: one left
+        // behind would still be there for a widget drawn later.
+        let taken = |key: Key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+        let [up, down, page_up, page_down, home, end] = SCROLL_KEYS.map(taken);
 
         // First match wins, so two keys arriving in one frame still scroll
         // somewhere sensible.

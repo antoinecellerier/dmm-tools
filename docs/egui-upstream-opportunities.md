@@ -374,12 +374,12 @@ The name reads as "is a text input focused" but the implementation is
 share arrow keys with a focused non-text widget has to additionally
 check `text_edit_focused()` or its own widget-id equality.
 
-**Symptom.** Our `Graph::handle_keyboard` originally guarded with
+**Symptom.** The graph's key handler originally guarded with
 `if ctx.egui_wants_keyboard_input() { return; }`. This silently
 prevented arrow-key panning while the minimap was focused — because
 the minimap *itself* counts as "any focused widget". We had to put
 the minimap-focused branch *before* the guard. See
-`crates/dmm-gui/src/graph/view.rs` `handle_keyboard`.
+`crates/dmm-gui/src/graph/action.rs` `act_on_presses`.
 
 **Suggested fix.**
 - Rename `egui_wants_keyboard_input` to `wants_focus` /
