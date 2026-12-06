@@ -11,7 +11,7 @@ use eframe::egui::Key;
 
 use crate::graph::GraphAction;
 
-use super::{BINDINGS, Binding, BoundKey, Chord, MeterAction, Shortcut, Unbindable};
+use super::{BINDINGS, Binding, BoundKey, Chord, Labels, MeterAction, Shortcut, Unbindable};
 
 impl Shortcut {
     /// Every shortcut that is not one of the graph's.
@@ -142,10 +142,15 @@ pub(in crate::app) struct Keymap {
     bindings: Vec<Binding>,
     /// [`Keymap::bindings`] in the order the handler tries them.
     match_order: Vec<Binding>,
-    /// The chords of [`Keymap::bindings`] that are global keys, each with
-    /// the place it was pressed at ([`BoundKey::position`]) and in its
+    /// The chords of [`Keymap::bindings`] that are global keys, each in its
     /// one form ([`Chord::normalised`]).
-    global: Vec<(Chord, Option<Key>)>,
+    global: Vec<Chord>,
+    /// The chords of [`Keymap::bindings`] whose settings say where the key
+    /// was pressed ([`BoundKey::position`]), each in its one form.
+    positions: Vec<(Chord, Key)>,
+    /// What the keyboard layout in use prints on its keys
+    /// ([`Keymap::show_layout`]). Only how a key is written.
+    layout: Labels,
     /// The global keys the system holds under another key's name, each
     /// with what the keyboard prints on the key held
     /// ([`Keymap::show_as_printed`]). Only how a key is written: no part
@@ -169,6 +174,8 @@ impl Keymap {
             bindings: Vec::new(),
             match_order: Vec::new(),
             global: Vec::new(),
+            positions: Vec::new(),
+            layout: Labels::default(),
             printed: Vec::new(),
         };
         let mut overrides = Vec::new();
@@ -260,7 +267,7 @@ impl Keymap {
         };
         if key.misplaced(text) {
             log::warn!(
-                "keybindings: `{id}`: what follows the `@` in {text:?} is no place of a global key; ignored"
+                "keybindings: `{id}`: what follows the `@` in {text:?} is no place this key can be known by; ignored"
             );
         }
         // As the file means it on this machine: the pattern a press is
@@ -285,7 +292,10 @@ impl Keymap {
             None => {
                 self.bindings.push(Binding::any(chord, shortcut));
                 if key.global {
-                    self.global.push((chord, key.position));
+                    self.global.push(chord);
+                }
+                if let Some(position) = key.position {
+                    self.positions.push((chord, position));
                 }
             }
         }
@@ -374,7 +384,7 @@ impl Keymap {
     /// while another app has the focus.
     pub(in crate::app) fn is_global(&self, chord: Chord) -> bool {
         let chord = chord.normalised(self.is_mac);
-        self.global.iter().any(|(global, _)| *global == chord)
+        self.global.contains(&chord)
     }
 
     /// Write each global key of `printed` with the character the keyboard
@@ -394,12 +404,23 @@ impl Keymap {
         printed.map(|(_, printed)| *printed)
     }
 
-    /// Where the global key `chord` was pressed when it was given
+    /// Where the key `chord` was pressed when it was given
     /// ([`BoundKey::position`]), if the settings say.
     pub(in crate::app) fn position(&self, chord: Chord) -> Option<Key> {
         let chord = chord.normalised(self.is_mac);
-        let global = self.global.iter().find(|(global, _)| *global == chord);
-        global.and_then(|(_, position)| *position)
+        let placed = self.positions.iter().find(|(placed, _)| *placed == chord);
+        placed.map(|(_, position)| *position)
+    }
+
+    /// Write the keys as the layout of `labels` prints them: the keyboard
+    /// layout in use, read again whenever it changes.
+    pub(in crate::app) fn show_layout(&mut self, labels: Labels) {
+        self.layout = labels;
+    }
+
+    /// What the keyboard layout in use prints on its keys.
+    pub(super) fn layout(&self) -> &Labels {
+        &self.layout
     }
 
     /// Every global key and the action it triggers, in the table's order.
@@ -644,11 +665,13 @@ mod tests {
             ["Global+Ctrl+Alt+A@Q", "Global+F13"]
         );
         // The same chord at another place is the same key, and stays the
-        // first action's. What follows an `@` and means nothing costs no
-        // key: it is dropped and the key is read without it.
-        assert_eq!(written(Shortcut::AddMarker), ["N", "Global+F14"]);
+        // first action's. A key of the window's keeps its place too. What
+        // follows an `@` and means nothing costs no key: it is dropped and
+        // the key is read without it.
+        assert_eq!(written(Shortcut::AddMarker), ["N@Q", "Global+F14"]);
         assert!(!keymap.is_global(n) && keymap.is_global(f14));
-        assert_eq!(keymap.position(n), None);
+        assert_eq!(keymap.position(n), Some(Key::Q));
+        assert_eq!(keymap.bound(n), BoundKey::window_at(n, Some(Key::Q)));
         assert_eq!(keymap.position(f14), None);
         assert_eq!(
             keymap.global_keys().collect::<Vec<_>>(),

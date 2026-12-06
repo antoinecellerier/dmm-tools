@@ -20,7 +20,7 @@ use dmm_shared::tr;
 use eframe::egui;
 
 use super::App;
-use super::shortcuts::{Chord, Keymap, Shortcut};
+use super::shortcuts::{Chord, Keymap, Labels, Shortcut};
 use super::toast::Toast;
 
 /// Drawn before a global key's name, in the editor and in the help. A
@@ -30,6 +30,20 @@ pub(super) const MARK: &str = "\u{1F310}";
 /// `key`, a key's name as the window writes it, marked as a global key.
 pub(super) fn marked(key: &str) -> String {
     format!("{MARK} {key}")
+}
+
+/// What the keyboard layout in use prints on its keys, if it is another
+/// layout than `seen`, which then becomes it; `None` while it is the same,
+/// and always on a system that is not asked: its keys keep the names egui
+/// gives them.
+pub(super) fn layout_labels(seen: &mut Option<usize>) -> Option<Labels> {
+    #[cfg(target_os = "windows")]
+    return hotkey::layout_labels(seen);
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = seen;
+        None
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -418,6 +432,27 @@ impl GlobalKeys {
         }
         if !suspended {
             backend.settle();
+        }
+    }
+
+    /// The keyboard layout changed. A system that holds a key by what the
+    /// layout has at its place holds another key now: every key is given
+    /// back, for the next [`GlobalKeys::reconcile`] to ask for again, the
+    /// refused ones too, which the new layout may have a key for. Not where
+    /// asking again is a dialog shown to the user ([`Backend::lends`]).
+    pub(super) fn layout_changed(&mut self) {
+        let Some(backend) = &mut self.backend else {
+            return;
+        };
+        if !backend.lends() {
+            return;
+        }
+        for key in &mut self.keys {
+            if std::mem::take(&mut key.asked) {
+                backend.unregister(key.id);
+            }
+            key.state = None;
+            key.prints = None;
         }
     }
 
@@ -884,6 +919,36 @@ mod tests {
         assert!(system.press(bare(Key::F13)));
         assert_eq!(keys.pressed(), [Shortcut::AddMarker]);
         assert_eq!(keys.pressed(), []);
+    }
+
+    /// After a layout switch a system that holds a key by what the layout
+    /// has at its place is asked for every key again, a refused one too;
+    /// a desktop that would show its dialog again is not.
+    #[test]
+    fn a_layout_switch_asks_for_the_keys_again() {
+        let system = Handle::default();
+        system.refuse(bare(Key::F14), Refusal::NoSuchKey);
+        let mut keys = GlobalKeys::with(system.backend());
+        let both = keymap(&[("toggle_recording", &["Global+F13", "Global+F14"])]);
+        keys.reconcile(&both, false, &by_id);
+        assert_eq!(system.asked(), 2);
+        keys.layout_changed();
+        assert_eq!(system.held(), [], "given back");
+        keys.reconcile(&both, false, &by_id);
+        assert_eq!(system.asked(), 4);
+        assert_eq!(system.held(), [bare(Key::F13)]);
+        assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Held));
+        keys.reconcile(&both, false, &by_id);
+        assert_eq!(system.asked(), 4);
+
+        let desktop = Handle::default();
+        desktop.ask_the_desktop();
+        let mut keys = GlobalKeys::with(desktop.backend());
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        let asked = desktop.asked();
+        keys.layout_changed();
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        assert_eq!(desktop.asked(), asked);
     }
 
     /// The system is told where a key was pressed when it was given, and

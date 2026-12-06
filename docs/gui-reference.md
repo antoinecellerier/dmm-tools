@@ -755,15 +755,16 @@ X11 session and, **experimental**, on Windows, on macOS and in a Wayland
 session on a desktop with the global shortcuts portal (GNOME 48 and later,
 KDE Plasma, Hyprland).
 
-Windows and macOS hold the key that was pressed when the global key was
-added: after a change of keyboard layout that key answers, whatever it
-types.
+A key added by pressing it is the key at that place of the keyboard: after
+a change of keyboard layout that key answers, whatever it types. Windows
+and macOS hold a global key the same way.
 
-A key that types a character the app has no name for is written under the
-name of the key a US keyboard has at that place: on AZERTY the `)` key reads
-`-`, and on Windows the `:` key pressed with `Ctrl+Alt` reads `Ctrl+Alt+.`.
-A global key that Windows holds is written with the character its keyboard
-layout has on that key, `Ctrl+Alt+:`.
+On Windows such a key is written as the keyboard layout in use prints it:
+AZERTY's `:` key pressed with `Ctrl+Alt` reads `Ctrl+Alt+:`. On a layout
+that is not Latin, such as Russian, it is written under the Latin name of
+its place. On Linux and macOS a key that types a character the app has no
+name for is written under the name of the key a US keyboard has at that
+place: on AZERTY the `)` key reads `-`.
 
 On Wayland the desktop picks the key. **Add a global key…** waits for no
 key: the desktop shows its own dialog, where the key is chosen, and the
@@ -911,15 +912,17 @@ A key is written as its modifiers, then the key, joined with `+`:
   `Delete`, `Backspace`.
 - **Global keys:** `Global+` before all of it, as in `Global+F16` or
   `Global+Ctrl+Alt+R`. Where the system holds no such key for `dmm-gui`, it
-  works as a key without `Global+`. The editor adds `@` and a key's name
-  where the key was pressed at another place than a US keyboard has it:
-  `Global+Ctrl+A@Q` is `Ctrl+A` pressed where a US keyboard has `Q`, as on
-  AZERTY. Windows and macOS hold the key at that place, or at the key's US
-  place where none is written; Linux doesn't use it. `Global` alone is a global
-  key the desktop picks, which the editor writes on Wayland; a Wayland
-  desktop is asked for a `Global+` key as the key to prefer. On other
-  systems `Global` alone does nothing until the editor is given a key for
-  it.
+  works as a key without `Global+`. `Global` alone is a global key the
+  desktop picks, which the editor writes on Wayland; a Wayland desktop is
+  asked for a `Global+` key as the key to prefer. On other systems `Global`
+  alone does nothing until the editor is given a key for it.
+- **Place:** the editor adds `@` and the name of the key a US keyboard has
+  where the key was pressed: `A@Q` is `A` pressed where a US keyboard has
+  `Q`, as on AZERTY. A key with a place answers to the key there, a key
+  without one to whichever key types it. A global key's place is written
+  where it is not the key's own (`Global+Ctrl+A@Q`): Windows and macOS hold
+  the key there, or at the key's US place where none is written, and Linux
+  doesn't use it.
 - **Mouse side buttons:** `Mouse4` is the Back button, shown as **Mouse
   back**, and `Mouse5` the Forward button, in a key's place. No other mouse
   button can be listed.

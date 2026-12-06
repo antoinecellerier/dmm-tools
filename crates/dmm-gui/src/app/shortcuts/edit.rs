@@ -54,10 +54,14 @@ pub(in crate::app) fn assign(
     };
     let mut own = keymap.bound_keys(shortcut);
     // Already one of its keys: listing it twice would say nothing more.
-    // Asked for as the other kind, or pressed at another place of the
-    // keyboard, it is that now, where it is.
+    // Asked for as the other kind, or pressed at another place than the one
+    // it was saved with, it is that now, where it is. One saved with no
+    // place (a default, or written by hand) answers to what a key types,
+    // which the key just pressed does: it stays as it is, so a default
+    // pressed again is no change saved.
     if let Some(same) = own.iter_mut().find(|own| own.chord == key.chord) {
-        if *same != key {
+        let as_it_was = same.global == key.global && same.position.is_none();
+        if *same != key && !as_it_was {
             *same = key;
             write(saved, keymap, shortcut, &own);
         }
@@ -114,6 +118,30 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    /// A key an action has already, pressed again in the editor, leaves
+    /// its list as it was: a default pressed is still the default, not a
+    /// change saved with the place it was pressed at.
+    #[test]
+    fn a_default_pressed_again_is_no_change() {
+        let pressed = |key| BoundKey::window_at(Chord::new(Modifiers::NONE, key), Some(key));
+        let map = saved(&[]);
+        let keymap = Keymap::new(&map, false);
+        let mut after = map.clone();
+        let index = Some(0);
+        assign(
+            &mut after,
+            &keymap,
+            Shortcut::AddMarker,
+            index,
+            pressed(Key::N),
+        );
+        assert_eq!(after, saved(&[]));
+        // As a global key it is another kind of key, and saved as one.
+        let global_n = BoundKey::global_at(Chord::new(Modifiers::NONE, Key::N), Some(Key::N));
+        assign(&mut after, &keymap, Shortcut::AddMarker, index, global_n);
+        assert_eq!(after, saved(&[("add_marker", &["Global+N"])]));
     }
 
     fn bare(key: Key) -> BoundKey {

@@ -298,48 +298,28 @@ fn take_press(ctx: &egui::Context) -> Option<Captured> {
     ctx.input_mut(|i| {
         let mut first = None;
         i.events.retain(|event| {
-            let position = match event {
-                egui::Event::Key {
-                    physical_key,
-                    pressed: true,
-                    ..
-                } => *physical_key,
-                _ => None,
-            };
+            let command = |key| Some((Chord::new(Modifiers::COMMAND, key), None));
             let pressed = match event {
                 egui::Event::Key {
                     key: Key::V,
                     pressed: false,
                     modifiers,
                     ..
-                } if modifiers.command_only() => Some(Chord::new(Modifiers::COMMAND, Key::V)),
-                egui::Event::Key {
-                    key,
-                    pressed,
-                    repeat,
-                    modifiers,
-                    ..
-                } => (*pressed && !*repeat && !is_modifier(*key))
-                    .then(|| Chord::new(*modifiers, *key)),
-                egui::Event::Copy => Some(Chord::new(Modifiers::COMMAND, Key::C)),
-                egui::Event::Cut => Some(Chord::new(Modifiers::COMMAND, Key::X)),
-                egui::Event::Paste(_) | egui::Event::PasteImage(_) => {
-                    Some(Chord::new(Modifiers::COMMAND, Key::V))
+                } if modifiers.command_only() => command(Key::V),
+                egui::Event::Key { key, repeat, .. } => {
+                    shortcuts::press_of(event).filter(|_| !*repeat && !is_modifier(*key))
                 }
+                egui::Event::Copy => command(Key::C),
+                egui::Event::Cut => command(Key::X),
+                egui::Event::Paste(_) | egui::Event::PasteImage(_) => command(Key::V),
                 egui::Event::Text(_) => None,
-                egui::Event::PointerButton {
-                    button,
-                    pressed,
-                    modifiers,
-                    ..
-                } => match SideButton::of(*button) {
-                    Some(side) => pressed.then(|| Chord::side(*modifiers, side)),
-                    // A click, which is not ours to take.
-                    None => return true,
-                },
+                egui::Event::PointerButton { button, .. } if SideButton::of(*button).is_some() => {
+                    shortcuts::press_of(event)
+                }
+                // A click, or anything else that presses no key.
                 _ => return true,
             };
-            first = first.or(pressed.map(|chord| (chord, position)));
+            first = first.or(pressed);
             false
         });
         first.map(|(chord, position)| {
@@ -1070,7 +1050,7 @@ impl App {
                         let key = if global {
                             BoundKey::global_at(chord, position)
                         } else {
-                            chord.into()
+                            BoundKey::window_at(chord, position)
                         };
                         self.capture(ctx, slot, key);
                     }
@@ -3499,8 +3479,8 @@ mod tests {
 
     /// A global key remembers where on the keyboard it was pressed, for a
     /// system that holds a key by its place; the chip and the file name
-    /// the key by what it types. A key of the window's own remembers
-    /// nothing.
+    /// the key by what it types. A key of the window's own remembers it
+    /// too, even where a US keyboard has the key there: it answers there.
     #[test]
     fn a_global_key_remembers_where_it_was_pressed() {
         let (ctx, mut app, system) = global_editor();
@@ -3544,7 +3524,45 @@ mod tests {
         click(&ctx, &mut app, MARKER_ADD);
         click(&ctx, &mut app, "Add a key");
         tap_at(&ctx, &mut app, Key::B, Key::N);
-        assert_eq!(saved(&app)[0], ("add_marker", vec!["N", "Ctrl+Alt+B"]));
+        assert_eq!(saved(&app)[0], ("add_marker", vec!["N", "Ctrl+Alt+B@N"]));
+        click(&ctx, &mut app, MARKER_ADD);
+        click(&ctx, &mut app, "Add a key");
+        tap_at(&ctx, &mut app, Key::Num0, Key::Num0);
+        assert_eq!(
+            saved(&app)[0],
+            ("add_marker", vec!["N", "Ctrl+Alt+B@N", "Ctrl+Alt+0@0"])
+        );
+    }
+
+    /// A key of the window's given by a press reads as the keyboard prints
+    /// the key at that place, on its chip and in what the editor says of
+    /// it: AZERTY's `:` key pressed with Ctrl and Alt is `Period` to egui.
+    #[test]
+    fn a_window_key_reads_as_the_keyboard_prints_it() {
+        let (ctx, mut app, _system) = global_editor();
+        app.key_labels = shortcuts::Labels::read(|place| match place {
+            Key::Period => Some(':'),
+            Key::Q => Some('A'),
+            _ => None,
+        });
+        app.keymap.show_layout(app.key_labels.clone());
+        click(&ctx, &mut app, MARKER_ADD);
+        click(&ctx, &mut app, "Add a key");
+        let done = tap_at(&ctx, &mut app, Key::Period, Key::Period);
+        assert_eq!(
+            saved(&app)[0],
+            ("add_marker", vec!["N", "Ctrl+Alt+.@Period"])
+        );
+        let chip = "Add a marker at the reading on screen: Ctrl+Alt+:. Press Enter to change, Delete or Backspace to remove";
+        assert!(done.has(chip), "{:?}", done.labels());
+        // The same key pressed for another action: asked about under the
+        // same name.
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a key");
+        let asked = tap_at(&ctx, &mut app, Key::Period, Key::Period);
+        assert!(matches!(state(&app), Editing::Conflict { .. }));
+        let question = "Ctrl+Alt+: is the key for “Add a marker at the reading on screen”. Replace takes it from there.";
+        assert!(asked.says(question), "{:?}", values(&asked));
     }
 
     /// The place goes with the key through the question a key in use
