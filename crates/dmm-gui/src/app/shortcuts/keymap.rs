@@ -11,6 +11,7 @@ use eframe::egui::Key;
 
 use crate::graph::GraphAction;
 
+use super::layout::Printed;
 use super::{BINDINGS, Binding, BoundKey, Chord, Labels, MeterAction, Shortcut, Unbindable};
 
 impl Shortcut {
@@ -155,7 +156,7 @@ pub(in crate::app) struct Keymap {
     /// with what the keyboard prints on the key held
     /// ([`Keymap::show_as_printed`]). Only how a key is written: no part
     /// of which key it is.
-    printed: Vec<(Chord, char)>,
+    printed: Vec<(Chord, Printed)>,
 }
 
 impl Keymap {
@@ -387,18 +388,18 @@ impl Keymap {
         self.global.contains(&chord)
     }
 
-    /// Write each global key of `printed` with the character the keyboard
-    /// prints on the key the system holds for it, and every other key by
-    /// its own name: what [`GlobalKeys::printed`] says after each round.
+    /// Write each global key of `printed` as the keyboard prints the key
+    /// the system holds for it, and every other global key by its own
+    /// name: what [`GlobalKeys::printed`] says after each round.
     ///
     /// [`GlobalKeys::printed`]: crate::app::global_keys::GlobalKeys::printed
-    pub(in crate::app) fn show_as_printed(&mut self, printed: Vec<(Chord, char)>) {
+    pub(in crate::app) fn show_as_printed(&mut self, printed: Vec<(Chord, Printed)>) {
         self.printed = printed;
     }
 
-    /// What the keyboard prints on the key held for the global key `chord`,
-    /// where its own name is another key's.
-    pub(in crate::app) fn printed(&self, chord: Chord) -> Option<char> {
+    /// What the keyboard has on the key held for the global key `chord`,
+    /// where the system says.
+    pub(in crate::app) fn printed(&self, chord: Chord) -> Option<Printed> {
         let chord = chord.normalised(self.is_mac);
         let printed = self.printed.iter().find(|(held, _)| *held == chord);
         printed.map(|(_, printed)| *printed)

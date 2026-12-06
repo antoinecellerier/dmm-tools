@@ -281,6 +281,14 @@ the writing changes: the settings keep the chord. A key without a place
 and every key off Windows keep egui's name: the other systems' layouts
 are not read yet.
 
+**Shift is written as the character it types.** Where Shift makes a key
+type another character that has no letter case, the label shows it and
+leaves Shift out: AZERTY's `Shift+&` is `1`, a US `Ctrl+Shift+1` is
+`Ctrl+!`, as `?` and `+` were named already. A letter keeps `Shift+A`, and
+the third level is spelled out (`Ctrl+Alt+à`): Ctrl+Alt is a chord of its
+own, and its character is not on every keycap. The rule is one function,
+`Printed::label` in `app/shortcuts/layout.rs`.
+
 **A layout that is not Latin keeps the Latin names.** A Russian or Greek
 keyboard has the Latin letters printed on its keys too, and shortcuts are
 written with them there, so a key is labelled with the name of its place

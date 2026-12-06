@@ -3540,9 +3540,13 @@ mod tests {
     #[test]
     fn a_window_key_reads_as_the_keyboard_prints_it() {
         let (ctx, mut app, _system) = global_editor();
+        let key = |plain, shifted| {
+            let shifted = Some(shifted);
+            Some(shortcuts::Printed { plain, shifted })
+        };
         app.key_labels = shortcuts::Labels::read(|place| match place {
-            Key::Period => Some(':'),
-            Key::Q => Some('A'),
+            Key::Period => key(':', '/'),
+            Key::Q => key('a', 'A'),
             _ => None,
         });
         app.keymap.show_layout(app.key_labels.clone());
