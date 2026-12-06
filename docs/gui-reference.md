@@ -917,8 +917,9 @@ A key is written as its modifiers, then the key, joined with `+`:
   button can be listed.
 - **Not available:** `Esc`, `Enter`, `Tab` with any modifier, `Ctrl` with `C`,
   `X`, `V`, `Z`, `Y` or `A`, and the keys marked fixed. On Linux and Windows
-  the Super (Windows) key can't be part of a key; a global key picked in a
-  Wayland desktop's dialog can use it.
+  the Super (Windows) key can't be part of a key, and a key pressed while
+  it is held does nothing in the window; a global key picked in a Wayland
+  desktop's dialog can use it.
 - A key listed for an action is taken from the action that has it by
   default. Listed for two actions, it works for one of them.
 - A key without `Ctrl`, `Cmd` or `Alt` that is not a function key or a mouse

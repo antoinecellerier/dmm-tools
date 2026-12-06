@@ -804,6 +804,18 @@ fn left_by_an_earlier_binding(keymap: &Keymap, ctx: &egui::Context, place: usize
     })
 }
 
+/// Whether the Super key (the Windows key) is held, off a Mac, where it is
+/// the command key and a modifier like any other.
+///
+/// egui-winit names only Ctrl, Shift and Alt among the modifiers there, so
+/// Super+N arrives as N. Super's own press does arrive, as a key, which is
+/// all there is to tell by: a Super pressed while another window had the
+/// focus is not seen, and egui forgets the keys held when the window loses
+/// the focus, so one let go elsewhere does not stay held here.
+pub(super) fn super_held(ctx: &egui::Context) -> bool {
+    !ctx.os().is_mac() && ctx.input(|i| i.key_down(Key::SuperLeft) || i.key_down(Key::SuperRight))
+}
+
 /// Consume the presses of `modifiers`+`key`, as `consume_key` does, and say
 /// whether one of them was a fresh press rather than the key repeating while
 /// held.
@@ -957,6 +969,11 @@ impl App {
         // two a typing chord is held back by is its shortcut's `yields_to`.
         let wants_keyboard_input = ctx.egui_wants_keyboard_input();
         let is_mac = ctx.os().is_mac();
+        // A key pressed with Super is the desktop's, or nobody's: never the
+        // plain key's action.
+        if super_held(ctx) {
+            return;
+        }
 
         // By place, not by borrowing the table: what a key does needs the
         // whole app.
@@ -1587,6 +1604,52 @@ mod tests {
         assert_eq!(bare(Key::M), GRAPH);
         assert_eq!(bare(Key::ArrowLeft), GRAPH);
         assert_eq!(bare(Key::N), MARKER);
+    }
+
+    /// A key pressed with Super held is not the plain key: egui names no
+    /// Super among the modifiers off a Mac, so Super+N would place a
+    /// marker. On a Mac Super is the command key, which the bindings know.
+    #[test]
+    fn a_key_pressed_with_super_is_not_the_plain_key() {
+        let key = |key, pressed| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let tap = |k| vec![key(k, true), key(k, false)];
+        for (os, acts) in [
+            (egui::os::OperatingSystem::Nix, false),
+            (egui::os::OperatingSystem::Windows, false),
+            (egui::os::OperatingSystem::Mac, true),
+        ] {
+            for held in [Key::SuperLeft, Key::SuperRight] {
+                let ctx = crate::app::styled_context();
+                ctx.set_os(os);
+                let mut app = crate::app::test_support::test_app();
+                let mut run = |events: Vec<egui::Event>| {
+                    headless_frame(&ctx, None, None, events, |ui| {
+                        app.handle_keyboard_shortcuts(ui.ctx());
+                    });
+                    app.toasts.take_latest().is_some()
+                };
+                // Pressed in the frame Super goes down, and in a later one.
+                let mut together = vec![key(held, true)];
+                together.extend(tap(Key::N));
+                assert_eq!(run(together), acts, "{os:?} {held:?}");
+                assert_eq!(run(tap(Key::N)), acts, "{os:?} {held:?}");
+                // Super let go: N is N again.
+                assert!(!run(vec![key(held, false)]));
+                assert!(run(tap(Key::N)), "{os:?} {held:?}");
+                // The window loses the focus with Super held, as when the
+                // desktop takes the combination: nothing stays held.
+                assert!(!run(vec![key(held, true)]));
+                assert!(!run(vec![egui::Event::WindowFocused(false)]));
+                assert!(!run(vec![egui::Event::WindowFocused(true)]));
+                assert!(run(tap(Key::N)), "{os:?} {held:?}");
+            }
+        }
     }
 
     /// A focused button keeps the keys that could be meant for it — `?`,

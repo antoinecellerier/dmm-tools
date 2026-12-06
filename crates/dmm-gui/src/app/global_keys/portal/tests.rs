@@ -748,3 +748,35 @@ fn the_desktop_shows_its_settings_when_ordered() {
         ["close", "open", "bind pause", "close"]
     );
 }
+
+/// A press the desktop reports under a name that is none of the set's is
+/// nobody's: a shortcut of a set since replaced, of a reset, or one the
+/// desktop remembers from another run.
+#[test]
+fn a_press_under_a_name_not_asked_for_is_ignored() {
+    let mut window = Window::with_two_keys();
+    window.answer(Ok(vec![
+        grant("toggle_recording", "F13"),
+        grant("add_marker", "Ctrl+Alt+M"),
+    ]));
+    for name in ["pause", "toggle_recording#2", "", "TOGGLE_RECORDING"] {
+        assert_eq!(window.say(Reply::Activated(name.into())), [], "{name:?}");
+    }
+    // One key removed: its name is no longer the set's.
+    window.keys.unregister(2);
+    window.keys.settle();
+    assert_eq!(window.sent().len(), 1);
+    assert_eq!(window.say(Reply::Activated("add_marker".into())), []);
+    // Every key removed, as a reset does: the session is closed by an
+    // empty set, and a press still on its way acts on nothing.
+    window.keys.unregister(1);
+    window.keys.settle();
+    assert_eq!(window.sent(), [vec![]]);
+    for name in ["toggle_recording", "add_marker"] {
+        assert_eq!(window.say(Reply::Activated(name.into())), [], "{name:?}");
+    }
+    assert_eq!(
+        window.say(Reply::Changed(vec![grant("toggle_recording", "F14")])),
+        []
+    );
+}
