@@ -235,6 +235,13 @@ settings-always-on-top = Always on top
     .wayland = Not available on Wayland — right-click the title bar to keep the window above others
 # The note after the greyed checkbox on Wayland, in small grey text.
 settings-always-on-top-wayland = (Not available on Wayland — right-click the title bar to keep the window above others)
+# The row that opens the keyboard shortcut editor, the shortcut help's
+# Customize… view. Not shown on Android. .a11y names its button for a
+# screen reader, which hears it without the caption.
+settings-shortcuts = Shortcuts:
+settings-shortcuts-customize = Customize…
+    .hover = Change which key does what
+    .a11y = Customize keyboard shortcuts
 
 ## The update check, in builds downloaded from GitHub.
 

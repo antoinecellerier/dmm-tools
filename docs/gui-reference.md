@@ -596,6 +596,7 @@ Opened via the gear icon. Persisted to `~/.config/dmm-tools/settings.json` on Li
 | **Full screen** | off | Android only, in place of the two window rows below: hides the status and navigation bars. |
 | **Hide window decorations** | off | Remove the title bar and window borders. On Linux, Alt+drag moves the window. |
 | **Always on top** | off | Keep the window above all other windows. Not available on Wayland (greyed out): right-click the title bar and use the window menu instead. |
+| **Shortcuts** | — | Not on Android. **Customize…** opens the [shortcut editor](#changing-shortcuts). |
 | **Check for new versions** | on | Only in downloaded builds. See [Update checks](#update-checks). |
 | **Screen reader updates** | 5s | How often a [screen reader](#screen-reader) speaks the reading as it changes: **Every reading**, at most once per 2, 5, 10 or 30 s, or **Never**. |
 | **Only while the reading has focus** | off | Speak the reading only while the screen reader is on it, at the **Screen reader updates** pace. Makes the reading a Tab stop. |
@@ -724,9 +725,9 @@ focus, a button reached with `Tab` included. Press `Escape` to release it.
 
 ### Changing shortcuts
 
-**Customize…** in the help's title row lists each action with its keys; a
-change applies at once and is saved with the settings. It is not offered on
-Android.
+**Customize…** in the help's title row, or in Settings' **Shortcuts** row,
+lists each action with its keys; a change applies at once and is saved with
+the settings. It is not offered on Android.
 
 | Control | What it does |
 |---|---|

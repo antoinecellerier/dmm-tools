@@ -3786,4 +3786,58 @@ mod tests {
             );
         }
     }
+
+    /// Settings' **Shortcuts** row opens the help on its editor, and the
+    /// row's button has the focus again once Esc closes it.
+    #[test]
+    fn the_settings_row_opens_the_shortcut_editor_and_gets_focus_back() {
+        const BUTTON: &str = "Customize keyboard shortcuts";
+        let mut app = crate::app::test_support::test_app();
+        app.settings_open = true;
+        let ctx = crate::app::styled_context();
+        ctx.enable_accesskit();
+        let mut frame = eframe::Frame::_new_kittest();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0));
+        let mut run = |app: &mut App, events: Vec<egui::Event>| {
+            headless_frame(&ctx, Some(screen), None, events, |ui| {
+                eframe::App::ui(app, ui, &mut frame)
+            })
+        };
+        let settle =
+            |app: &mut App, run: &mut dyn FnMut(&mut App, Vec<egui::Event>) -> egui::FullOutput| {
+                let mut out = run(app, vec![]);
+                for _ in 0..4 {
+                    out = run(app, vec![]);
+                }
+                out
+            };
+        let focused = |out: &egui::FullOutput| {
+            let (nodes, focus) = a11y(out);
+            let focus = focus?;
+            nodes
+                .into_iter()
+                .find(|(id, _)| *id == focus)
+                .and_then(|(_, n)| n.label().map(str::to_string))
+        };
+
+        let out = settle(&mut app, &mut run);
+        let at = node_centre(&out, |l| l == BUTTON).expect("the Shortcuts row");
+        for events in click_frames(at, egui::PointerButton::Primary) {
+            run(&mut app, events);
+        }
+        let out = settle(&mut app, &mut run);
+        assert!(
+            app.shortcut_help.open && app.shortcut_help.editor.is_some(),
+            "the editor is open"
+        );
+        assert_eq!(focused(&out).as_deref(), Some("Done"));
+
+        run(
+            &mut app,
+            crate::app::test_support::key_tap(egui::Key::Escape),
+        );
+        let out = settle(&mut app, &mut run);
+        assert!(!app.shortcut_help.open, "Esc closed the help");
+        assert_eq!(focused(&out).as_deref(), Some(BUTTON));
+    }
 }

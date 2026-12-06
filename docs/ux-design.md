@@ -313,8 +313,10 @@ changes (`ExportFormat` in `app/export.rs`).
 ## Key bindings
 
 **The shortcut editor is the help's other body.** Keys are looked up and
-changed in one place, so **Customize…** swaps the help's tables for the
-editor in the same dialog, and the help stays the read-only reference (#7).
+changed in one place: **Customize…** swaps the help's tables for the editor
+in the same dialog, the help stays the read-only reference, and Settings'
+**Shortcuts** row opens that dialog on the editor for whoever looks for keys
+among the settings (#7).
 
 **A key is set by pressing it, and applies at once.** A key can come with
 no printed name, so nothing is typed; with no Save step, the press that was

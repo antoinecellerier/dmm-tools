@@ -467,7 +467,7 @@ fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer, global_keys: bool) {
 /// Whether the help offers the editor. Not on Android: a key can only be
 /// given by pressing it, and the app has no way yet to tell that a keyboard
 /// is attached to the phone.
-fn can_customize() -> bool {
+pub(in crate::app) fn can_customize() -> bool {
     !cfg!(target_os = "android")
 }
 
@@ -874,6 +874,16 @@ impl App {
         } else if reset_clicked {
             self.ask_to_reset_shortcuts();
         }
+    }
+
+    /// Open the modal on the editor, from outside the help: Settings'
+    /// **Shortcuts** row. Focus starts on **Done**, as from **Customize…**,
+    /// and goes back to `opener` when the modal closes.
+    pub(in crate::app) fn open_shortcut_editor(&mut self, opener: egui::Id) {
+        self.shortcut_help.open = true;
+        self.shortcut_help.editor = Some(Editor::opened());
+        self.shortcut_help.opener = Some(opener);
+        self.shortcut_help.scroll = HelpScroll::Top;
     }
 
     /// Close the modal, whichever body it shows.

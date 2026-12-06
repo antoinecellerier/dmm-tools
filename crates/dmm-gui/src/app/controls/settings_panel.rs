@@ -1,3 +1,4 @@
+use crate::a11y::ResponseA11yExt;
 use crate::app::shortcuts::Shortcut;
 use dmm_lib::mock::MockMode;
 use dmm_lib::protocol::registry;
@@ -728,6 +729,8 @@ impl App {
             });
         }
 
+        self.show_shortcuts_row(ui);
+
         // Only downloaded builds ask, so only they have the row.
         if self.update_check.applies() {
             ui.horizontal_wrapped(|ui| {
@@ -738,6 +741,30 @@ impl App {
                     &tr!(l10n, "settings-check-updates.hover"),
                 );
             });
+        }
+    }
+
+    /// **Shortcuts: Customize…**, which opens the shortcut editor: keys are
+    /// looked for among the settings too. Not on Android, which has no
+    /// editor ([`can_customize`]).
+    ///
+    /// [`can_customize`]: crate::app::shortcuts::help::can_customize
+    fn show_shortcuts_row(&mut self, ui: &mut Ui) {
+        if !crate::app::shortcuts::help::can_customize() {
+            return;
+        }
+        let l10n = self.l10n.clone();
+        let l10n = l10n.as_ref();
+        let button = ui
+            .horizontal_wrapped(|ui| {
+                ui.label(tr!(l10n, "settings-shortcuts"));
+                ui.button(tr!(l10n, "settings-shortcuts-customize"))
+                    .on_hover_text(tr!(l10n, "settings-shortcuts-customize.hover"))
+                    .a11y_label(&tr!(l10n, "settings-shortcuts-customize.a11y"))
+            })
+            .inner;
+        if button.clicked() {
+            self.open_shortcut_editor(button.id);
         }
     }
 
