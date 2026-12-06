@@ -102,8 +102,14 @@ and each still wants a capture of our own.
 - Frames per notification, and notifications per second against the
   manuals' 3/s (B41T 2/s; its page "BLE link 2 times/s")
   ([§5](reverse-engineered-protocol.md#5-live-frame-framing); one per
-  notification, about 1.7/s on a B35T+ and 2/s on a B41T+, §14.4) — settles
-  §5. Needs the first-report trace.
+  notification, about 1.7/s on a B35T+ and 2/s on a B41T+, §14.4; a
+  CM2100B's rate is in §5) — settles §5. Needs a trace log
+  (`RUST_LOG=dmm_lib=trace`): a capture report joins reads under 50 ms apart.
+- Whether another 6-byte model sends some readings close behind the one
+  before, as a CM2100B does (§5) — decides which models skip the "Some
+  Bluetooth readings arrive late" notice (`groups_readings` in
+  `owon/model.rs`). Needs a capture per model, the OW18B and OW18E first
+  (the CM2100B's GATT layout).
 - Function-word bits 10-15: always `111100` in live frames, as in OWON's
   example ([§6.1](reverse-engineered-protocol.md#61-functionrange-word); so
   in every community capture) — decides whether they can confirm alignment.

@@ -976,6 +976,15 @@ pub trait Protocol: Send {
         false
     }
 
+    /// Whether the meter itself sends some readings two at a time, so
+    /// readings arriving in pairs say nothing about the link and get no
+    /// notice ([`crate::stream::MeasurementStream::take_late_readings`]).
+    ///
+    /// Default `false`.
+    fn groups_readings(&self) -> bool {
+        false
+    }
+
     /// Static device profile information.
     fn profile(&self) -> &DeviceProfile;
 

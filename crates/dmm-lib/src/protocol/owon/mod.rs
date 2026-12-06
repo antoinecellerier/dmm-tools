@@ -440,6 +440,11 @@ impl Protocol for OwonProtocol {
         &self.profile
     }
 
+    /// The meter the frames come from, as FFF2 named it.
+    fn groups_readings(&self) -> bool {
+        self.reads_as().groups_readings
+    }
+
     fn capture_steps(&self) -> Vec<CaptureStep> {
         capture::steps(self.model.code)
     }

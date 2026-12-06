@@ -410,6 +410,13 @@ impl<'a, T: Transport> MeasurementStream<'a, T> {
             return;
         }
         self.pairs.settled = true;
+        if self.dmm.groups_readings() {
+            // No link setting would change it, so there is nothing to say.
+            // A slow link would go unreported too: one CM2100B on a 45 ms
+            // Windows link backs the rule (OWON spec §5, #44).
+            debug!("stream: readings in pairs, frame period {period:?}, as the meter sends them");
+            return;
+        }
         match self.dmm.transport().late_readings() {
             Some(notice) => {
                 // Each app says it in its own language.
@@ -743,6 +750,7 @@ mod tests {
         offsets: Vec<Duration>,
         corrupt: Vec<usize>,
         next: usize,
+        groups: bool,
     }
 
     const TIMED_METER: crate::protocol::DeviceProfile = crate::protocol::DeviceProfile {
@@ -785,6 +793,9 @@ mod tests {
         fn profile(&self) -> &crate::protocol::DeviceProfile {
             &TIMED_METER
         }
+        fn groups_readings(&self) -> bool {
+            self.groups
+        }
     }
 
     /// A meter sending every `period`, each frame off by up to ±5 ms, in a
@@ -811,6 +822,17 @@ mod tests {
         offsets: Vec<Duration>,
         corrupt: Vec<usize>,
     ) -> (Dmm<T>, Clock) {
+        meter_dmm_on(transport, offsets, corrupt, false)
+    }
+
+    /// [`timed_dmm_on`], for a meter that groups readings itself when
+    /// `groups` is set.
+    fn meter_dmm_on<T: Transport>(
+        transport: T,
+        offsets: Vec<Duration>,
+        corrupt: Vec<usize>,
+        groups: bool,
+    ) -> (Dmm<T>, Clock) {
         let clock = Clock::manual();
         let meter = TimedMeter {
             start: clock.now(),
@@ -818,6 +840,7 @@ mod tests {
             offsets,
             corrupt,
             next: 0,
+            groups,
         };
         let dmm = Dmm::new(transport, Box::new(meter))
             .unwrap()
@@ -1115,6 +1138,21 @@ mod tests {
         assert_eq!(notices(&mut dmm, Duration::from_secs(1), 100), 1);
         // A link with nothing to say about it stays quiet.
         let (mut dmm, _clock) = timed_dmm(frames, vec![]);
+        assert_eq!(notices(&mut dmm, Duration::ZERO, 400), 0);
+    }
+
+    /// A meter that sends some readings close behind the one before itself,
+    /// as the CM2100B does on a 45 ms link (OWON spec §5, #44), gets no
+    /// notice: the link is not the cause, and nothing the user can change is.
+    #[test]
+    fn a_meter_that_groups_its_readings_gives_no_notice() {
+        let mut frames = on_events(adapter_meter(400), Duration::from_millis(45));
+        for k in [60, 140, 220, 300] {
+            frames[k] = frames[k + 1];
+        }
+        let (mut dmm, _clock) = meter_dmm_on(SlowLink, frames.clone(), vec![], false);
+        assert_eq!(notices(&mut dmm, Duration::ZERO, 400), 1);
+        let (mut dmm, _clock) = meter_dmm_on(SlowLink, frames, vec![], true);
         assert_eq!(notices(&mut dmm, Duration::ZERO, 400), 0);
     }
 

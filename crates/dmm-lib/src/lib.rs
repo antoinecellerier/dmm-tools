@@ -328,6 +328,12 @@ impl<T: Transport> Dmm<T> {
         self.protocol.profile()
     }
 
+    /// Whether the meter itself sends some readings two at a time
+    /// ([`protocol::Protocol::groups_readings`]).
+    pub(crate) fn groups_readings(&self) -> bool {
+        self.protocol.groups_readings()
+    }
+
     /// Get capture steps defined by the protocol.
     pub fn capture_steps(&self) -> Vec<protocol::CaptureStep> {
         self.protocol.capture_steps()

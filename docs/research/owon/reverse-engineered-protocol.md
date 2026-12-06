@@ -109,7 +109,9 @@ Confidence levels:
   real meter ([verification.md](verification.md) lists the checks)
 - **[HARDWARE]** — seen on a real meter, the issue named: so far one UNI-T
   UT217A (the CMS061) over Bluetooth on Linux, @jkay-png's capture in
-  [#45](https://github.com/antoinecellerier/dmm-tools/issues/45)
+  [#45](https://github.com/antoinecellerier/dmm-tools/issues/45), and one
+  CM2100B over Bluetooth on Windows, @Nuqvxz's capture in
+  [#44](https://github.com/antoinecellerier/dmm-tools/issues/44)
 - **[COMMUNITY]** — from a community source, §14 only
 
 ---
@@ -365,7 +367,11 @@ models run a version below 12 is [UNVERIFIED] (cross-reference §14).
 | A frame is 6 bytes: three 16-bit little-endian words | MC:212 (`COMMON_ONE_DATA_LENGTH = 6`), :1366-1388; BM:1155-1233; `bits_utils.dart:6-79` | [VENDOR, both] |
 | No start byte, length, sequence number or checksum | MC:1366-1733; R2W:10-147 | [VENDOR, both]; alignment is positional, so a lost byte shifts every later frame [INFERRED] |
 | Frames per notification: the PC joins notifications and carries a remainder over; the app cuts each notification into 6-byte chunks and drops a shorter remainder | MC:1374-1388, :1720-1730; BM:1155-1233 | [VENDOR, both]; whether a notification ever holds anything but whole frames is [UNVERIFIED] (cross-reference §14) |
-| Rate: the manuals give 3 samples a second (B33-UM p.50/45; B35-UM p.54/49; OW16 and OW18 p.48/43; CM2100-UM "Numerical Value Conversion Rate", p.33/30) and 2 for the B41T ("Sample rate for digital data", B35-UM p.54/49); the B41T page gives "shift rate(BLE link) 2 times/s" and "Update rate 3 times/s" | manuals, page B41T | [KNOWN]; the notification rate is [UNVERIFIED] (cross-reference §14) |
+| Rate: the manuals give 3 samples a second (B33-UM p.50/45; B35-UM p.54/49; OW16 and OW18 p.48/43; CM2100-UM "Numerical Value Conversion Rate", p.33/30) and 2 for the B41T ("Sample rate for digital data", B35-UM p.54/49); the B41T page gives "shift rate(BLE link) 2 times/s" and "Update rate 3 times/s" | manuals, page B41T | [KNOWN]; a CM2100B's frames came about every 540 ms in most functions and 180 or 225 ms apart in DC V and DC A, every gap a whole number of 45 ms connection events, and about 1 in 30 within 50 ms of the one before [HARDWARE]; other models' rate is [UNVERIFIED] (cross-reference §14) |
+
+A frame that close behind the one before, on a link that already runs at
+45 ms, was sent that way: the meter groups some readings itself, and a
+shorter connection interval would not spread them [INFERRED].
 
 Every frame is a reading: the PC decimates nothing (MC:1663-1668, :1709)
 [VENDOR, PC]. The app drops frames whose magnitude is the 0x6FFF sentinel

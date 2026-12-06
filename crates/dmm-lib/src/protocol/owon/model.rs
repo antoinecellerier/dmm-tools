@@ -78,6 +78,10 @@ pub(super) struct Model {
     /// CMS101 (spec §9.4). In its scope, functions 14 and 15 are volts and
     /// amps, and the rest of the frame copies the last multimeter frame.
     pub(super) cms_readings: bool,
+    /// Whether the meter sends some readings close behind the one before
+    /// itself (spec §5): the CM2100B, seen on hardware; a UT217A keeps its
+    /// pace (spec §10.2).
+    pub(super) groups_readings: bool,
 }
 
 /// Code 18, the OW18B: OWON's PC software names it `OW18_16`, the one
@@ -94,6 +98,7 @@ pub(super) static OW18B: Model = Model {
     meter_keys: keys::OW_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 pub(super) static OW18E: Model = Model {
@@ -108,6 +113,7 @@ pub(super) static OW18E: Model = Model {
     meter_keys: keys::OW_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 pub(super) static B33: Model = Model {
@@ -122,6 +128,7 @@ pub(super) static B33: Model = Model {
     meter_keys: keys::B_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 pub(super) static B35: Model = Model {
@@ -136,6 +143,7 @@ pub(super) static B35: Model = Model {
     meter_keys: keys::B_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 pub(super) static B41: Model = Model {
@@ -150,6 +158,7 @@ pub(super) static B41: Model = Model {
     meter_keys: keys::B_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 /// Code 21 is in OWON's app only (spec §1).
@@ -165,6 +174,7 @@ pub(super) static CM2100B: Model = Model {
     meter_keys: keys::CM2100_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: true,
 };
 
 /// The CMS101 and CMS061, clamp meters with an oscilloscope mode and NCV
@@ -181,6 +191,7 @@ pub(super) static CMS101: Model = Model {
     meter_keys: keys::CMS_METER_KEYS,
     sub_follows_main: false,
     cms_readings: true,
+    groups_readings: false,
 };
 
 pub(super) static CMS061: Model = Model {
@@ -195,6 +206,7 @@ pub(super) static CMS061: Model = Model {
     meter_keys: keys::CMS_METER_KEYS,
     sub_follows_main: false,
     cms_readings: true,
+    groups_readings: false,
 };
 
 pub(super) static OW65B: Model = Model {
@@ -209,6 +221,7 @@ pub(super) static OW65B: Model = Model {
     meter_keys: MeterKeys::NONE,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 /// The OW67B is the VC871's twin by its manual (spec §9.4), but the app
@@ -225,6 +238,7 @@ pub(super) static OW67B: Model = Model {
     meter_keys: keys::OW67_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 pub(super) static OW69B: Model = Model {
@@ -239,6 +253,7 @@ pub(super) static OW69B: Model = Model {
     meter_keys: keys::OW69_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 pub(super) static VC871: Model = Model {
@@ -253,6 +268,7 @@ pub(super) static VC871: Model = Model {
     meter_keys: keys::VC871_METER_KEYS,
     sub_follows_main: true,
     cms_readings: false,
+    groups_readings: false,
 };
 
 pub(super) static VC891: Model = Model {
@@ -267,6 +283,7 @@ pub(super) static VC891: Model = Model {
     meter_keys: keys::VC891_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 pub(super) static VC915: Model = Model {
@@ -281,6 +298,7 @@ pub(super) static VC915: Model = Model {
     meter_keys: keys::VC915_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 pub(super) static VC925PV: Model = Model {
@@ -295,6 +313,7 @@ pub(super) static VC925PV: Model = Model {
     meter_keys: keys::VC925_METER_KEYS,
     sub_follows_main: false,
     cms_readings: false,
+    groups_readings: false,
 };
 
 /// Every model, in registry order.
