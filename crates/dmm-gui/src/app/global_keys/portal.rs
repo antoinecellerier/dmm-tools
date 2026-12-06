@@ -366,7 +366,9 @@ impl Desktop for Portal {
                 log::debug!("global keys: the desktop bound {:?}", bound.shortcuts());
                 Ok(grants(bound.shortcuts()))
             }
-            Err(ashpd::Error::Response(ResponseError::Cancelled)) => {
+            // The user's own act, under either answer: GNOME says "other"
+            // for a dialog cancelled, and no more (#7).
+            Err(ashpd::Error::Response(ResponseError::Cancelled | ResponseError::Other)) => {
                 log::info!("global keys: the desktop's dialog was dismissed");
                 Err(Refusal::Denied)
             }

@@ -213,6 +213,10 @@ screen reader has walked the rest.
   key…** on the same action shows the dialog; after a restart it does not.
   What GNOME does with its record of the removed name is unknown: only its
   own settings can drop it. Decides `Token` in `shortcuts/chord.rs` (#7).
+- GNOME on Wayland: **Add a global key…**, cancel the dialog: the chip
+  goes, a toast says so, the settings lose the entry and the next start
+  shows no dialog. Decides `take_turned_down` in `global_keys.rs` and the
+  answer code read as a cancel in `portal.rs` (#7).
 - KDE Plasma and Hyprland global keys are untested: the same three runs.
   Decides `portal.rs` and the reference's "experimental"; no meter (#7).
 - macOS global keys are untested on a real machine: add one, press it from
@@ -249,18 +253,16 @@ screen reader has walked the rest.
 - X11 global keys beside a window manager with grabs of its own, and under
   XWayland; decides `app/global_keys/x11.rs`. Needs an X11 desktop, no
   meter (#7).
-- GNOME on Wayland, a real AZERTY keyboard: the help reads `^ / $` and
-  `Ctrl+à` and those keys act; `&`, `Shift+&` (`1`), `Ctrl+Alt+:` added by a
-  press read so. Decides `app/key_layout/wayland.rs`; no meter (#7).
-- GNOME on Wayland with two layouts (French, US): labels follow a switch
-  made while the window has the focus, and one made in another app once the
-  window has it again; KDE Plasma the same. Decides `wayland.rs` (#7).
+- KDE Plasma on Wayland, an AZERTY keyboard and a second layout: labels
+  read as the keyboard prints them and follow a switch, as on GNOME. On
+  either, a switch made in another app shows once the window has the focus
+  again. Decides `app/key_layout/wayland.rs`; no meter (#7).
 - GNOME on Wayland on AZERTY: a global key the desktop holds reads as the
   desktop names it, never as the layout's key. Decides
   `Keymap::show_held_by_desktop`; no meter (#7).
 - An X11 session on a real AZERTY keyboard: the help reads `^ / $` and
-  `Ctrl+à` and those keys act; `&`, `Shift+&` (`1`), `Ctrl+Alt+:` added by a
-  press read so. Decides `app/key_layout/x11.rs`; no meter (#7).
+  `Ctrl+à` and those keys act; `&`, `Shift+&` (`1`), `Ctrl+Alt+:` added by
+  a press read so. Decides `key_layout/x11.rs` (#7).
 - An X11 session on AZERTY: `Ctrl+Alt+)` added as a global key is held on
   the `)` key, not on `6`, and still after a switch to a US layout and
   back. Decides `Mapping::at_place` in `global_keys/x11.rs`; no meter (#7).

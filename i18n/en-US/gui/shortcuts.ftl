@@ -158,6 +158,11 @@ shortcuts-edit-desktop-unsupported = This system gives apps no global keys, so t
 # that picks global keys itself (Wayland): the app has let go of the key,
 # but the desktop keeps a list of its own that the app cannot change.
 shortcuts-edit-global-left = The desktop may still list the removed global key in its own settings: remove it there as well.
+# A message that pops up briefly when the desktop's own dialog for a new
+# global key was cancelled, or closed without a key for it (Wayland): the
+# app takes the key off the action again. $action is the action's name,
+# e.g. "Toggle recording".
+shortcuts-edit-desktop-turned-down = The desktop assigned no key to “{ $action }”, so its global key was removed.
 # Under the row, when the key pressed is another action's: $action is that
 # other action's name. A question in a frame, with two buttons under it:
 # first the one that changes nothing, then Replace; keep its name the same
