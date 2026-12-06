@@ -1056,7 +1056,11 @@ impl App {
                     editor.state = Editing::Resting;
                     return;
                 }
-                let pressed = take_press(ctx);
+                // With Super held the press is no key of its own: saved, it
+                // would be the plain key (`shortcuts::super_held`).
+                let with_super = shortcuts::super_held(ctx);
+                let pressed = take_press(ctx)
+                    .filter(|pressed| !with_super || matches!(pressed, Captured::Cancel));
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
                 match pressed {
                     None => {}
@@ -1992,6 +1996,32 @@ mod tests {
         let done = tap(&ctx, &mut app, Key::M, held);
         assert_eq!(saved(&app), [("add_marker", vec!["N", "Ctrl+Shift+M"])]);
         assert_eq!(done.focused(), Some(MARKER_ADD));
+    }
+
+    /// A key pressed with Super held is not captured: egui would name it
+    /// the plain key, and Super+F14 is not F14.
+    #[test]
+    fn a_key_pressed_with_super_is_not_captured() {
+        let (ctx, mut app) = editor_app(test_app());
+        settle(&ctx, &mut app);
+        let add = Slot {
+            shortcut: Shortcut::AddMarker,
+            place: Place::Add,
+        };
+        app.shortcut_help.editor.as_mut().unwrap().focus = Some(Target::Slot(add));
+        settle(&ctx, &mut app);
+        tap(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+        let mut with_super = key_tap(Key::SuperLeft);
+        with_super.truncate(1);
+        frame(&ctx, &mut app, with_super);
+        tap(&ctx, &mut app, Key::F14, Modifiers::NONE);
+        assert!(matches!(state(&app), Editing::Capturing { .. }));
+        assert_eq!(saved(&app), []);
+        let mut released = key_tap(Key::SuperLeft);
+        released.remove(0);
+        frame(&ctx, &mut app, released);
+        tap(&ctx, &mut app, Key::F14, Modifiers::NONE);
+        assert_eq!(saved(&app), [("add_marker", vec!["N", "F14"])]);
     }
 
     #[test]

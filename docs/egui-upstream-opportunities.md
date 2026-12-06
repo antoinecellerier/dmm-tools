@@ -546,9 +546,14 @@ plain N. Super's own press and release do arrive, as `Key::SuperLeft` and
 `Key::SuperRight` (`key_from_key_code`, `lib.rs:1803-1804`).
 
 **Symptom.** A shortcut can't ask for Super, the shortcut editor can't
-record a Super combination, and Super+N pressed in the window places the
-marker that N places. Found 2026-12-06 on GNOME with a global key the
+record a Super combination, and Super+N pressed in the window is the N
+that places a marker. Found 2026-12-06 on GNOME with a global key the
 desktop bound as Super+N (#7).
+
+**Workaround we used.** `super_held` in `app/shortcuts.rs` reads Super's
+own key events: while one is down the window's shortcuts do nothing and
+the editor records nothing. A Super pressed before the window had the
+focus is not seen.
 
 **Suggested fix.** A `Modifiers::super_key` (or `meta`) field set from
 winit's `ModifiersState::super_key()` on every platform, left out of
