@@ -396,14 +396,18 @@ impl Keymap {
         self.at_place = held;
     }
 
-    /// The place of the keyboard the key `key` is, where it is known by
-    /// one: where it was pressed when it was given, and, for a global key
-    /// the system holds at a place, else where a US keyboard has its key.
-    /// `None` for a key that is whichever key types it.
+    /// The place of the keyboard whose key `key` is, for its label: where
+    /// it was pressed when it was given, and, for a global key the system
+    /// holds at a place, else where a US keyboard has its key. Any other
+    /// key is whichever key types it: the place of the key that answers
+    /// to it on the layout in use ([`Labels::answering`]).
+    ///
+    /// `None` where no key is known to answer: the key keeps its name.
     pub(super) fn place(&self, key: BoundKey) -> Option<Key> {
         let chord = key.chord.normalised(self.is_mac);
         let own = chord.key().filter(|_| self.at_place.contains(&chord));
-        key.position.or(own).filter(|place| is_place(*place))
+        let known = key.position.or(own).filter(|place| is_place(*place));
+        known.or_else(|| self.layout.answering(chord.key()?, chord.modifiers.shift))
     }
 
     /// Where the key `chord` was pressed when it was given

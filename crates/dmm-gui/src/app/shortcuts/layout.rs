@@ -171,6 +171,38 @@ impl Labels {
         at.map(|(_, printed)| *printed)
     }
 
+    /// The place of the key that answers to a chord of `key`, with Shift
+    /// held (`shift`) or not, where the chord has no place of its own: a
+    /// default, or a key written by hand, which is whichever key types it.
+    ///
+    /// egui names a press after the character it types where it has a name
+    /// for that, and after the place of the key where it has none
+    /// (`egui-winit`: the logical key, else the physical one). So the key
+    /// that answers is one that types `key`'s character, and else the key
+    /// at `key`'s own place if what it types has no name: AZERTY's `^` key
+    /// answers to `[`, its `&` key to `1`, and its `-`, on the `6`, to `-`.
+    ///
+    /// `None` where no key answers at that level, or the layout does not
+    /// say: the chord keeps its name. AZERTY types `/` with Shift alone,
+    /// which is how `/` is written anyway, and QWERTZ has no key for `]`.
+    /// What a key types with Ctrl and Alt held, the third level, is not
+    /// known here: such a chord is read as its key alone.
+    pub(in crate::app) fn answering(&self, key: Key, shift: bool) -> Option<Key> {
+        // What egui calls the character the key at `place` types: `None`
+        // within where it has no name for it.
+        let named = |place: Key| {
+            let there = self.at(place)?;
+            let typed = there.shifted.filter(|_| shift).unwrap_or(there.plain);
+            Some(Key::from_name(typed.encode_utf8(&mut [0; 4])))
+        };
+        if !is_place(key) {
+            return None;
+        }
+        let mut places = std::iter::once(key).chain(PLACES);
+        let types_it = places.find(|place| named(*place) == Some(Some(key)));
+        types_it.or_else(|| (named(key) == Some(None)).then_some(key))
+    }
+
     /// Whether the layout writes another script than the Latin one: a key
     /// is then written under the name of its place, the Latin character a
     /// US keyboard has there.
@@ -240,6 +272,50 @@ mod tests {
         // punctuation everywhere a US keyboard does.
         let accented = Labels::read(|place| (place == Key::Semicolon).then(|| Printed::plain('ö')));
         assert!(!accented.is_foreign());
+    }
+
+    /// The key that answers to a chord nobody pressed: the one that types
+    /// its character, else the one egui names after its place.
+    #[test]
+    fn the_key_that_answers_a_chord_without_a_place() {
+        let key = |plain, shifted| {
+            let shifted = Some(shifted);
+            Some(Printed { plain, shifted })
+        };
+        let azerty = Labels::read(|place| match place {
+            Key::Num1 => key('&', '1'),
+            Key::Num6 => key('-', '6'),
+            Key::Minus => key(')', '°'),
+            Key::OpenBracket => key('^', '¨'),
+            Key::Semicolon => key('m', 'M'),
+            Key::M => key(',', '?'),
+            Key::Period => key(':', '/'),
+            Key::Slash => key('!', '§'),
+            _ => None,
+        });
+        // Typed by a key somewhere else.
+        assert_eq!(azerty.answering(Key::M, false), Some(Key::Semicolon));
+        assert_eq!(azerty.answering(Key::M, true), Some(Key::Semicolon));
+        assert_eq!(azerty.answering(Key::Minus, false), Some(Key::Num6));
+        assert_eq!(azerty.answering(Key::Comma, false), Some(Key::M));
+        // Typed by no key: the key at its own place, which types a
+        // character egui has no name for.
+        assert_eq!(
+            azerty.answering(Key::OpenBracket, false),
+            Some(Key::OpenBracket)
+        );
+        assert_eq!(azerty.answering(Key::Num1, false), Some(Key::Num1));
+        // With Shift the `&` key types the `1` itself.
+        assert_eq!(azerty.answering(Key::Num1, true), Some(Key::Num1));
+        // No key at that level: `/` takes Shift, and the key at its place
+        // is `!`, which egui has a name for.
+        assert_eq!(azerty.answering(Key::Slash, false), None);
+        assert_eq!(azerty.answering(Key::Slash, true), Some(Key::Period));
+        // A place the layout says nothing of, and no place at all.
+        assert_eq!(azerty.answering(Key::Q, false), None);
+        assert_eq!(azerty.answering(Key::F13, false), None);
+        assert_eq!(azerty.answering(Key::Questionmark, false), None);
+        assert_eq!(Labels::default().answering(Key::M, false), None);
     }
 
     /// The rule for Shift, case by case.

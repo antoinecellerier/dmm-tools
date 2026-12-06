@@ -610,12 +610,13 @@ impl Keymap {
     /// help's rows and every hover that names a shortcut. Two keys are told
     /// apart by their chords, never by what this returns.
     ///
-    /// By [`named`], but a key known by its place on the keyboard
+    /// By [`named`], but a key whose place on the keyboard is known
     /// ([`Keymap::place`]) as the layout in use prints the key there
     /// ([`Keymap::show_layout`]). AZERTY's `:` key pressed with Ctrl and
     /// Alt is `Ctrl+Alt+.` to egui, and `Ctrl+Alt+:` here; its `&` key is
-    /// egui's `1`, `&` here, and `1` with Shift ([`Printed::label`]). On a
-    /// layout of another script the key keeps the Latin name of its place.
+    /// egui's `1`, `&` here, and `1` with Shift ([`Printed::label`]); and
+    /// the default `[`, which nobody pressed, is the `^` key that answers
+    /// to it. On a layout of another script a key keeps its Latin name.
     pub(super) fn render(&self, ctx: &egui::Context, l10n: &Localizer, key: BoundKey) -> String {
         let chord = key.chord;
         let Some(place) = self.place(key) else {
@@ -1993,7 +1994,7 @@ mod tests {
         assert_eq!(shown(&keymap, "Ctrl+1@1"), "Ctrl+1");
         assert_eq!(shown(&keymap, "Ctrl+Shift+-@-"), "Ctrl+_");
         assert_eq!(shown(&keymap, "Ctrl+Shift+R@R"), "Ctrl+Shift+R");
-        // A key nobody pressed is not looked up: `Shift+1` by hand.
+        // No key of the layout types `1` with Shift: the name stays.
         assert_eq!(shown(&keymap, "Ctrl+Shift+1"), "Ctrl+Shift+1");
     }
 
@@ -2015,22 +2016,114 @@ mod tests {
         let mut keymap = Keymap::new(&saved.into_iter().collect(), false);
         keymap.show_layout(azerty());
         let chord = |text| Chord::parse(text).unwrap().normalised(false);
-        assert_eq!(shown(&keymap, "Global+Ctrl+Shift+1"), "Ctrl+Shift+1");
+        // Not held: `Alt+A`, written without a place, is the key that
+        // types `A`.
+        assert_eq!(shown(&keymap, "Global+Alt+A"), "Alt+A");
         assert_eq!(shown(&keymap, "Global+Ctrl+A@Q"), "Ctrl+A");
         keymap.show_held_at_place(vec![
             chord("Ctrl+Shift+1"),
             chord("Ctrl+2"),
             chord("Ctrl+A"),
+            chord("Alt+A"),
             chord("F13"),
         ]);
         assert_eq!(shown(&keymap, "Global+Ctrl+Shift+1"), "Ctrl+1");
         assert_eq!(shown(&keymap, "Global+Ctrl+2"), "Ctrl+é");
         assert_eq!(shown(&keymap, "Global+Ctrl+A@Q"), "Ctrl+A");
+        // Held where a US keyboard has `A`, which AZERTY's `Q` key is.
+        assert_eq!(shown(&keymap, "Global+Alt+A"), "Alt+Q");
         assert_eq!(shown(&keymap, "Global+F13"), "F13");
         // On a layout of another script: the Latin name of the place.
         keymap.show_layout(Labels::read(|_| Some(Printed::plain('й'))));
         assert_eq!(shown(&keymap, "Global+Ctrl+A@Q"), "Ctrl+Q");
         assert_eq!(shown(&keymap, "Global+Ctrl+2"), "Ctrl+2");
+    }
+
+    /// The keys nobody pressed, the defaults and those written by hand, on
+    /// the layouts users have: each is written as the key that answers to
+    /// it there, and by its name where none does or the layout is of
+    /// another script.
+    #[test]
+    fn a_key_without_a_place_is_written_as_the_key_that_answers() {
+        use crate::app::key_layout::fake::{AZERTY, Layout, NORDIC, QWERTZ, RUSSIAN, US};
+        let layouts = [US, AZERTY, QWERTZ, NORDIC, RUSSIAN];
+        // Each key as US, AZERTY, QWERTZ, Nordic and Russian write it.
+        let table: [(&str, [&str; 5]); 22] = [
+            // The graph's window keys, typed by no key off a US keyboard:
+            // the key at their place answers, unless egui names what it
+            // types after another key (QWERTZ's `+`, which leaves `]`
+            // without a key at all).
+            ("[", ["[", "^", "Ü", "Å", "["]),
+            ("]", ["]", "$", "]", "¨", "]"]),
+            // Letters are where the layout has them, under their names.
+            ("M", ["M", "M", "M", "M", "M"]),
+            ("Ctrl+Q", ["Ctrl+Q", "Ctrl+Q", "Ctrl+Q", "Ctrl+Q", "Ctrl+Q"]),
+            ("Y", ["Y", "Y", "Y", "Y", "Y"]),
+            (
+                "Shift+N",
+                ["Shift+N", "Shift+N", "Shift+N", "Shift+N", "Shift+N"],
+            ),
+            // AZERTY's digits take Shift: without it the key is its
+            // unshifted keycap, with it the digit.
+            ("Ctrl+0", ["Ctrl+0", "Ctrl+à", "Ctrl+0", "Ctrl+0", "Ctrl+0"]),
+            ("1", ["1", "&", "1", "1", "1"]),
+            ("2", ["2", "é", "2", "2", "2"]),
+            ("Shift+1", ["Shift+1", "1", "Shift+1", "Shift+1", "Shift+1"]),
+            // Shift on a US `1` types `!`, a key of its own to egui, so
+            // nothing answers to `Shift+1` there; on its `2` it types `@`,
+            // which egui has no name for.
+            (
+                "Ctrl+Shift+2",
+                ["Ctrl+@", "Ctrl+2", "Ctrl+\"", "Ctrl+\"", "Ctrl+Shift+2"],
+            ),
+            // Punctuation: typed elsewhere, at its own place under
+            // another character, or with Shift alone.
+            ("-", ["Minus", "Minus", "Minus", "Minus", "Minus"]),
+            ("=", ["=", "=", "´", "´", "="]),
+            (";", [";", ";", "Ö", "Ö", ";"]),
+            ("'", ["Quote", "Quote", "Ä", "Quote", "Quote"]),
+            (",", [",", ",", ",", ",", ","]),
+            ("/", ["/", "/", "/", "/", "/"]),
+            ("`", ["`", "²", "^", "§", "`"]),
+            // Keys named for a shifted character, and keys every layout
+            // has alike.
+            ("?", ["?", "?", "?", "?", "?"]),
+            ("Space", ["Space", "Space", "Space", "Space", "Space"]),
+            (
+                "Alt+Left",
+                ["Alt+Left", "Alt+Left", "Alt+Left", "Alt+Left", "Alt+Left"],
+            ),
+            ("F13", ["F13", "F13", "F13", "F13", "F13"]),
+        ];
+        let mut keymap = Keymap::defaults(false);
+        for (place, rows) in layouts.into_iter().enumerate() {
+            let layout = Layout::typing(rows).backend();
+            keymap.show_layout(Labels::read(|position| layout.printed(position)));
+            for (text, written) in table {
+                assert_eq!(
+                    shown(&keymap, text),
+                    written[place],
+                    "{text} on layout {place}"
+                );
+            }
+        }
+        // The help's rows and the hovers say the same: AZERTY's graph keys.
+        let ctx = crate::app::styled_context();
+        ctx.set_os(egui::os::OperatingSystem::Windows);
+        let l10n = crate::l10n::english();
+        let azerty = Layout::typing(AZERTY).backend();
+        keymap.show_layout(Labels::read(|position| azerty.printed(position)));
+        let graph: Vec<_> = graph_help_rows(&keymap, &ctx, &l10n).collect();
+        assert_eq!(graph[0].0, "^ / $");
+        let hover = keymap.keys(Shortcut::Graph(GraphAction::WindowShorter), &ctx, &l10n);
+        assert_eq!(hover, "^");
+        assert_eq!(keymap.keys(Shortcut::ZoomReset, &ctx, &l10n), "Ctrl+à");
+        // Nothing known of the layout: every key by its name, as on a
+        // layout of another script.
+        keymap.show_layout(Labels::default());
+        for (text, written) in table {
+            assert_eq!(shown(&keymap, text), written[4], "{text}");
+        }
     }
 
     /// A key pressed with Super held is not the plain key: egui names no
