@@ -137,6 +137,43 @@ mod tests {
         map
     }
 
+    /// A key of the desktop's choosing is saved as `Global`, once for an
+    /// action however often it is asked for, and for each action that
+    /// wants one: no two of them are one key.
+    #[test]
+    fn a_key_of_the_desktops_choosing_is_saved_once_per_action() {
+        let add = |map: &mut Saved, keymap: &Keymap, shortcut| {
+            assign(map, keymap, shortcut, None, BoundKey::desktops(shortcut));
+        };
+        let once = after(&[], |map, keymap| {
+            add(map, keymap, Shortcut::ToggleRecording);
+        });
+        let record: &[(&str, &[&str])] = &[("toggle_recording", &["Ctrl+R", "Global"])];
+        assert_eq!(once, saved(record));
+        let twice = after(record, |map, keymap| {
+            add(map, keymap, Shortcut::ToggleRecording);
+        });
+        assert_eq!(twice, saved(record));
+        let both = after(record, |map, keymap| {
+            add(map, keymap, Shortcut::AddMarker);
+        });
+        assert_eq!(
+            both,
+            saved(&[
+                ("add_marker", &["N", "Global"]),
+                ("toggle_recording", &["Ctrl+R", "Global"]),
+            ])
+        );
+        // Removed and reset like any key.
+        let removed = after(record, |map, keymap| {
+            remove(map, keymap, Shortcut::ToggleRecording, 1);
+        });
+        assert_eq!(removed, saved(&[]));
+        let mut all = saved(record);
+        reset_all(&mut all);
+        assert_eq!(all, saved(&[]));
+    }
+
     #[test]
     fn a_key_is_replaced_added_and_removed() {
         let replaced = after(&[], |map, keymap| {

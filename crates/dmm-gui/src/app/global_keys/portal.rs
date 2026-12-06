@@ -10,13 +10,22 @@
 //! of the portal's, so another set is another session, and the dialog
 //! again if the desktop does not remember its answer.
 //!
+//! A shortcut may be asked for with no key at all, and the desktop then has
+//! the user choose one: how a global key is added here, since a key first
+//! pressed in the editor would only be chosen again in the desktop's dialog
+//! (`Trigger::Desktop`). The desktop keeps its record of an app's shortcuts
+//! past the session, and the app cannot clear it: from version 2 of the
+//! portal the desktop can be asked to show its settings for them
+//! (`ConfigureShortcuts`), before that only to ask again.
+//!
 //! [`PortalKeys`] is the window's half: it collects the keys asked for,
 //! sends the set when a round of calls is made, and turns the answers into
 //! the events of a [`Backend`]. The other half is a thread that talks to
 //! the portal over D-Bus ([`serve`]) through the [`Desktop`] it is handed,
 //! so the window never waits for the bus, let alone for the user.
 //!
-//! Untested on a real desktop: see `docs/verification-backlog.md`.
+//! Binding and activation work on GNOME in a Wayland session (the owner's
+//! run, #7); what is untested is in `docs/verification-backlog.md`.
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -25,14 +34,15 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 use std::time::{Duration, Instant};
 
 use ashpd::desktop::global_shortcuts::{
-    Activated, GlobalShortcuts, NewShortcut, Shortcut as Bound, ShortcutsChanged,
+    Activated, ConfigureShortcutsOptions, GlobalShortcuts, NewShortcut, Shortcut as Bound,
+    ShortcutsChanged,
 };
 use ashpd::desktop::{ResponseError, Session};
 use ashpd::zbus;
 use eframe::egui;
 use futures_lite::{Stream, StreamExt, future};
 
-use super::{Answer, Ask, Backend, Chord, Event, KeyId, Refusal, trigger};
+use super::{Answer, Ask, Backend, Change, Chord, Event, KeyId, Refusal, trigger};
 
 /// The name the portal knows the app by: the one its desktop entry is
 /// installed under (`desktop_entry.rs`) and the window's app id, which is
@@ -43,8 +53,11 @@ const DESKTOP: &str = "org.freedesktop.portal.Desktop";
 const DESKTOP_PATH: &str = "/org/freedesktop/portal/desktop";
 const SHORTCUTS: &str = "org.freedesktop.portal.GlobalShortcuts";
 
-/// The sets waiting for the thread at most: it only binds the newest.
+/// The orders waiting for the thread at most: it only binds the newest set.
 const SETS: usize = 4;
+/// The first version of the portal that shows its settings for an app's
+/// shortcuts when asked.
+const CONFIGURES_FROM: u32 = 2;
 /// What is waiting for the window at most; more is a key stuck down, and
 /// is dropped.
 const QUEUE: usize = 64;
@@ -83,11 +96,21 @@ struct Bind {
     set: Vec<Named>,
 }
 
+/// What the window asks of the thread.
+#[derive(Debug)]
+enum Order {
+    Bind(Bind),
+    /// Have the desktop show its settings for the shortcuts bound.
+    Configure,
+}
+
 /// What the thread tells the window.
 #[derive(Debug, PartialEq)]
 enum Reply {
     /// This session has no portal for global keys. The thread has ended.
     Unavailable(String),
+    /// The portal is there, in this version of its interface.
+    Found(u32),
     /// The desktop's answer to the set `serial`: what it bound of it.
     Bound {
         serial: u64,
@@ -119,43 +142,62 @@ trait Desktop {
     /// Close the session, if one is open: its shortcuts are given back and
     /// a dialog still up is taken down.
     async fn close(&mut self);
+    /// Have the desktop show its settings for the open session's
+    /// shortcuts.
+    async fn configure(&mut self);
     /// Wait for the next thing the desktop has to say.
     async fn signal(&mut self) -> Signal;
 }
 
-/// Bind every set that arrives on `binds`, the newest only where several
+/// Bind every set that arrives on `orders`, the newest only where several
 /// wait, and pass on what the desktop says, until the window closes its
 /// end or the desktop its own.
 ///
 /// The portal lets a session bind once, so each set gets a session of its
 /// own and the one before is closed first. Only the wait for the answer is
-/// given up for a newer set; closing and opening are seen through.
+/// given up for a newer set; closing and opening are seen through. The
+/// desktop's settings are asked for between sets: while it is being asked
+/// for one its dialog is up already, and the order is dropped.
 async fn serve<D: Desktop>(
     desktop: &mut D,
-    binds: &async_channel::Receiver<Bind>,
+    orders: &async_channel::Receiver<Order>,
     tell: &dyn Fn(Reply),
 ) {
     enum Idle {
-        Bind(Option<Bind>),
+        Order(Option<Order>),
         Signal(Signal),
     }
     enum Asked {
         Bound(Result<Vec<Grant>, Refusal>),
         Newer(Option<Bind>),
     }
+    // The next set to bind, as it arrives: every order before it is over.
+    let newer = || async {
+        loop {
+            match orders.recv().await {
+                Ok(Order::Bind(bind)) => return Some(bind),
+                Ok(Order::Configure) => {}
+                Err(_) => return None,
+            }
+        }
+    };
     let mut waiting = None;
     loop {
         let next = match waiting.take() {
-            Some(bind) => Idle::Bind(Some(bind)),
+            Some(bind) => Idle::Order(Some(Order::Bind(bind))),
             None => {
-                let bind = async { Idle::Bind(binds.recv().await.ok()) };
+                let order = async { Idle::Order(orders.recv().await.ok()) };
                 let signal = async { Idle::Signal(desktop.signal().await) };
-                future::or(bind, signal).await
+                future::or(order, signal).await
             }
         };
         let mut bind = match next {
-            Idle::Bind(Some(bind)) => bind,
-            Idle::Bind(None) => break,
+            Idle::Order(Some(Order::Bind(bind))) => bind,
+            Idle::Order(Some(Order::Configure)) => {
+                desktop.configure().await;
+                continue;
+            }
+            Idle::Order(None) => break,
             Idle::Signal(Signal::Activated(name)) => {
                 tell(Reply::Activated(name));
                 continue;
@@ -169,8 +211,10 @@ async fn serve<D: Desktop>(
                 return;
             }
         };
-        while let Ok(newer) = binds.try_recv() {
-            bind = newer;
+        while let Ok(order) = orders.try_recv() {
+            if let Order::Bind(newer) = order {
+                bind = newer;
+            }
         }
         let serial = bind.serial;
         desktop.close().await;
@@ -185,7 +229,7 @@ async fn serve<D: Desktop>(
             continue;
         }
         let bound = async { Asked::Bound(desktop.bind(&bind.set).await) };
-        let newer = async { Asked::Newer(binds.recv().await.ok()) };
+        let newer = async { Asked::Newer(newer().await) };
         match future::or(bound, newer).await {
             Asked::Bound(outcome) => tell(Reply::Bound { serial, outcome }),
             // Its dialog goes with its session, which the next round
@@ -336,6 +380,19 @@ impl Desktop for Portal {
         }
     }
 
+    async fn configure(&mut self) {
+        let Some(session) = &self.session else {
+            log::info!("global keys: no session whose shortcuts the desktop could show");
+            return;
+        };
+        log::debug!("global keys: asking the desktop for its shortcut settings");
+        let options = ConfigureShortcutsOptions::default();
+        let shown = self.shortcuts.configure_shortcuts(session, None, options);
+        if let Err(error) = shown.await {
+            log::warn!("global keys: the desktop did not show its shortcut settings: {error}");
+        }
+    }
+
     async fn signal(&mut self) -> Signal {
         let Self {
             activated, changed, ..
@@ -363,7 +420,7 @@ impl Desktop for Portal {
 /// one at `bus`, then [`serve`] it.
 fn run(
     bus: Option<&str>,
-    binds: &async_channel::Receiver<Bind>,
+    orders: &async_channel::Receiver<Order>,
     replies: &SyncSender<Reply>,
     ctx: &egui::Context,
 ) {
@@ -377,7 +434,10 @@ fn run(
     let talk = AssertUnwindSafe(|| {
         future::block_on(async {
             match Portal::connect(bus).await {
-                Ok(mut portal) => serve(&mut portal, binds, &tell).await,
+                Ok(mut portal) => {
+                    tell(Reply::Found(portal.shortcuts.version()));
+                    serve(&mut portal, orders, &tell).await;
+                }
                 Err(why) => tell(Reply::Unavailable(why)),
             }
         });
@@ -407,7 +467,7 @@ struct Sent {
 }
 
 pub(super) struct PortalKeys {
-    binds: async_channel::Sender<Bind>,
+    orders: async_channel::Sender<Order>,
     replies: Receiver<Reply>,
     /// The keys asked for, in the order they were.
     wanted: Vec<Want>,
@@ -418,6 +478,8 @@ pub(super) struct PortalKeys {
     changed: bool,
     /// Whether nothing can be asked of the desktop any more.
     dead: bool,
+    /// The version of the portal's interface, once the thread found it.
+    version: Option<u32>,
 }
 
 impl PortalKeys {
@@ -426,28 +488,29 @@ impl PortalKeys {
     /// is said later, by [`Event::Gone`]. `ctx` is woken when the desktop
     /// has something to say.
     pub(super) fn start(ctx: egui::Context, bus: Option<String>) -> Result<Self, String> {
-        let (keys, binds, replies) = Self::unconnected();
+        let (keys, orders, replies) = Self::unconnected();
         std::thread::Builder::new()
             .name("global-keys".to_owned())
-            .spawn(move || run(bus.as_deref(), &binds, &replies, &ctx))
+            .spawn(move || run(bus.as_deref(), &orders, &replies, &ctx))
             .map_err(|e| e.to_string())?;
         Ok(keys)
     }
 
     /// The window's half, and the ends a thread takes.
-    fn unconnected() -> (Self, async_channel::Receiver<Bind>, SyncSender<Reply>) {
-        let (binds, thread_binds) = async_channel::bounded(SETS);
+    fn unconnected() -> (Self, async_channel::Receiver<Order>, SyncSender<Reply>) {
+        let (orders, thread_orders) = async_channel::bounded(SETS);
         let (thread_replies, replies) = sync_channel(QUEUE);
         let keys = Self {
-            binds,
+            orders,
             replies,
             wanted: Vec::new(),
             sent: Vec::new(),
             serial: 0,
             changed: false,
             dead: false,
+            version: None,
         };
-        (keys, thread_binds, thread_replies)
+        (keys, thread_orders, thread_replies)
     }
 
     /// The keys wanted as the set to send: each under its action's id, an
@@ -536,6 +599,7 @@ impl Backend for PortalKeys {
                     self.dead = true;
                     return vec![Event::Gone];
                 }
+                Reply::Found(version) => self.version = Some(version),
                 Reply::Bound { serial, outcome } if serial == self.serial => match outcome {
                     Ok(grants) => {
                         for sent in &mut self.sent {
@@ -602,7 +666,7 @@ impl Backend for PortalKeys {
             serial: self.serial + 1,
             set: set.iter().map(|sent| sent.named.clone()).collect(),
         };
-        match self.binds.try_send(bind) {
+        match self.orders.try_send(Order::Bind(bind)) {
             Ok(()) => {
                 self.serial += 1;
                 self.sent = set;
@@ -613,14 +677,40 @@ impl Backend for PortalKeys {
             Err(async_channel::TrySendError::Closed(_)) => self.dead = true,
         }
     }
+
+    /// The desktop picks the key of a shortcut asked for without one, and
+    /// of any other if the user says so in its dialog. Until the thread has
+    /// found the portal, it is taken for the older one.
+    fn picks(&self) -> Option<Change> {
+        Some(match self.version {
+            Some(version) if version >= CONFIGURES_FROM => Change::Settings,
+            _ => Change::AskAgain,
+        })
+    }
+
+    fn change(&mut self, how: Change) {
+        match how {
+            // Dropped where the thread is behind: it is binding a set, and
+            // the desktop's dialog is up.
+            Change::Settings => {
+                let _ = self.orders.try_send(Order::Configure);
+            }
+            // The set as it stands, in a session of its own: sent by the
+            // round's `settle`.
+            Change::AskAgain => {
+                self.sent.clear();
+                self.changed = true;
+            }
+        }
+    }
 }
 
 impl Drop for PortalKeys {
     /// Tell the thread to close the portal's session and give it a moment
-    /// to: it ends when the window's end of `binds` is closed, and its end
+    /// to: it ends when the window's end of `orders` is closed, and its end
     /// of `replies` with it.
     fn drop(&mut self) {
-        self.binds.close();
+        self.orders.close();
         let start = Instant::now();
         loop {
             let waited = Instant::now()

@@ -45,8 +45,18 @@ fn grant(name: &str, trigger: &str) -> Grant {
 /// The window's half and the thread's ends of its channels.
 struct Window {
     keys: PortalKeys,
-    binds: async_channel::Receiver<Bind>,
+    binds: async_channel::Receiver<Order>,
     replies: SyncSender<Reply>,
+}
+
+/// The sets among `orders`.
+fn sets_of(orders: impl Iterator<Item = Order>) -> Vec<Bind> {
+    orders
+        .filter_map(|order| match order {
+            Order::Bind(bind) => Some(bind),
+            Order::Configure => None,
+        })
+        .collect()
 }
 
 impl Window {
@@ -61,7 +71,8 @@ impl Window {
 
     /// The sets sent since the last call.
     fn sent(&self) -> Vec<Vec<Named>> {
-        std::iter::from_fn(|| self.binds.try_recv().ok())
+        sets_of(std::iter::from_fn(|| self.binds.try_recv().ok()))
+            .into_iter()
             .map(|bind| bind.set)
             .collect()
     }
@@ -332,7 +343,7 @@ fn the_settings_keys_are_bound_once_and_not_while_the_editor_waits() {
         ("add_marker", &["Global+Ctrl+Alt+M"]),
         ("meter:hold", &["Global+F14"]),
     ]);
-    let sets = || -> Vec<Bind> { std::iter::from_fn(|| binds.try_recv().ok()).collect() };
+    let sets = || sets_of(std::iter::from_fn(|| binds.try_recv().ok()));
     for _ in 0..3 {
         keys.reconcile(&saved, false, &label);
     }
@@ -402,7 +413,7 @@ struct Script {
     /// The signals in turn, then the end of the connection.
     signals: VecDeque<Signal>,
     /// A set to send, as the window would, when a dialog comes up.
-    during_dialog: Option<(async_channel::Sender<Bind>, Bind)>,
+    during_dialog: Option<(async_channel::Sender<Order>, Order)>,
 }
 
 impl Desktop for Script {
@@ -429,21 +440,25 @@ impl Desktop for Script {
         self.calls.borrow_mut().push("close".to_owned());
     }
 
+    async fn configure(&mut self) {
+        self.calls.borrow_mut().push("configure".to_owned());
+    }
+
     async fn signal(&mut self) -> Signal {
         self.signals.pop_front().unwrap_or(Signal::Ended)
     }
 }
 
-fn bind(serial: u64, names: &[&str]) -> Bind {
-    Bind {
+fn bind(serial: u64, names: &[&str]) -> Order {
+    Order::Bind(Bind {
         serial,
         set: names.iter().map(|name| named(name, None)).collect(),
-    }
+    })
 }
 
 /// Run [`serve`] on `script` with `sets` waiting, until the script's
 /// signals run out; what it told the window, and what it asked the desktop.
-fn served(mut script: Script, sets: Vec<Bind>) -> (Vec<Reply>, Vec<String>) {
+fn served(mut script: Script, sets: Vec<Order>) -> (Vec<Reply>, Vec<String>) {
     let (sender, binds) = async_channel::bounded(SETS);
     for set in sets {
         sender.try_send(set).unwrap();
@@ -601,6 +616,133 @@ fn the_session_is_closed_when_the_window_is_gone() {
     };
     drop(sender);
     future::block_on(serve(&mut script, &binds, &|_| {}));
+    assert_eq!(
+        script.calls.into_inner(),
+        ["close", "open", "bind pause", "close"]
+    );
+}
+
+// --- A key of the desktop's choosing ---
+
+fn desktops(shortcut: Shortcut) -> Chord {
+    crate::app::shortcuts::BoundKey::desktops(shortcut).chord
+}
+
+/// A key the desktop picks is asked for with no key to prefer, beside the
+/// keys that have one, and is held under whatever the desktop calls it.
+#[test]
+fn a_key_of_the_desktops_choosing_is_bound_without_a_trigger() {
+    let mut window = Window::new();
+    let record = desktops(Shortcut::ToggleRecording);
+    for (id, key) in [
+        (1, ask(record, "toggle_recording")),
+        (2, ask(bare(Key::F13), "toggle_recording")),
+        (3, ask(desktops(Shortcut::AddMarker), "add_marker")),
+    ] {
+        assert_eq!(window.keys.register(id, &key), Ok(Answer::Wait));
+    }
+    window.keys.settle();
+    assert_eq!(
+        window.sent(),
+        [vec![
+            named("toggle_recording", None),
+            named("toggle_recording#2", Some("F13")),
+            named("add_marker", None),
+        ]]
+    );
+    let events = window.answer(Ok(vec![
+        grant("toggle_recording", "Super+R"),
+        grant("toggle_recording#2", "F13"),
+        // Bound, and the desktop has no words for it.
+        grant("add_marker", ""),
+    ]));
+    assert_eq!(
+        events,
+        [
+            Event::Granted(1, Some("Super+R".to_owned())),
+            Event::Granted(2, None),
+            Event::Granted(3, None),
+        ]
+    );
+    assert_eq!(
+        window.say(Reply::Activated("toggle_recording".into())),
+        [Event::Pressed(1)]
+    );
+}
+
+/// How a key is changed follows the portal's version, once the thread has
+/// found it: its settings from version 2 on, its dialog again before.
+#[test]
+fn the_desktops_settings_are_asked_for_from_version_two() {
+    let mut window = Window::with_two_keys();
+    window.answer(Ok(vec![grant("toggle_recording", "F13")]));
+    assert_eq!(window.keys.picks(), Some(Change::AskAgain));
+    window.say(Reply::Found(1));
+    assert_eq!(window.keys.picks(), Some(Change::AskAgain));
+
+    // Asked again: the same set, the one left out included, as a new one.
+    window.keys.change(Change::AskAgain);
+    assert_eq!(window.sent(), [] as [Vec<Named>; 0], "sent before settled");
+    window.keys.settle();
+    let sent = window.sent();
+    assert_eq!(sent.len(), 1);
+    let names: Vec<_> = sent[0].iter().map(|n| n.name.as_str()).collect();
+    assert_eq!(names, ["toggle_recording", "add_marker"]);
+    assert_eq!(window.keys.serial, 2);
+    let events = window.answer(Ok(vec![grant("add_marker", "Super+M")]));
+    assert_eq!(
+        events,
+        [
+            Event::Lost(1, Refusal::Denied),
+            Event::Granted(2, Some("Super+M".to_owned())),
+        ]
+    );
+
+    window.say(Reply::Found(2));
+    assert_eq!(window.keys.picks(), Some(Change::Settings));
+    window.keys.change(Change::Settings);
+    let orders: Vec<_> = std::iter::from_fn(|| window.binds.try_recv().ok()).collect();
+    assert!(matches!(orders[..], [Order::Configure]), "{orders:?}");
+    window.keys.settle();
+    assert_eq!(
+        window.sent(),
+        [] as [Vec<Named>; 0],
+        "a set for the settings"
+    );
+}
+
+/// The thread has the desktop show its settings between sets; an order
+/// that arrives while a dialog is up is dropped, and takes no dialog down.
+#[test]
+fn the_desktop_shows_its_settings_when_ordered() {
+    let script = Script {
+        answers: [Some(Ok(vec![grant("pause", "F13")]))].into(),
+        signals: [Signal::Activated("pause".to_owned())].into(),
+        ..Script::default()
+    };
+    let (told, calls) = served(script, vec![bind(1, &["pause"]), Order::Configure]);
+    // The set first, whatever the order they were sent in: nothing is
+    // shown for a session about to be closed.
+    assert_eq!(calls, ["close", "open", "bind pause"]);
+    assert_eq!(told.len(), 3);
+
+    let script = Script {
+        signals: [Signal::Activated("pause".to_owned())].into(),
+        ..Script::default()
+    };
+    let (_, calls) = served(script, vec![Order::Configure]);
+    assert_eq!(calls, ["configure"]);
+
+    // While a dialog is up: dropped. Nothing is shown, and the dialog
+    // stays until the window is gone.
+    let (sender, orders) = async_channel::bounded(SETS);
+    sender.try_send(bind(1, &["pause"])).unwrap();
+    let mut script = Script {
+        answers: [None].into(),
+        during_dialog: Some((sender, Order::Configure)),
+        ..Script::default()
+    };
+    future::block_on(serve(&mut script, &orders, &|_| {}));
     assert_eq!(
         script.calls.into_inner(),
         ["close", "open", "bind pause", "close"]

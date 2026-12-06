@@ -608,8 +608,12 @@ impl App {
         if reset {
             shortcuts::reset_all(&mut self.settings.keybindings);
             self.sync_keymap(ctx);
-            self.toasts
-                .push(Toast::info(tr!(self.l10n, "shortcuts-reset-done")));
+            let done = if self.global_keys.take_left_with_desktop() {
+                tr!(self.l10n, "shortcuts-reset-done-desktop")
+            } else {
+                tr!(self.l10n, "shortcuts-reset-done")
+            };
+            self.toasts.push(Toast::info(done));
             self.close_reset_prompt();
         } else if keep || modal.should_close() {
             self.close_reset_prompt();

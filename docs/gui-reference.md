@@ -733,6 +733,7 @@ Android.
 | A key | Click it, or press `Enter` on it, then press the key or mouse side button to use instead, with any of `Ctrl`, `Shift` and `Alt` held; `Esc` cancels. `Delete` or `Backspace` removes it while it has the keyboard focus, reached with `Tab` |
 | **×** | Removes the key it is joined to |
 | **+** | Adds a key the same way; an action can have several, or none. Where global keys are available it first offers **Add a key** and **Add a global key…** |
+| A global key on Wayland | Click it, or press `Enter` on it, to change it in the desktop's shortcut settings, or in the desktop's dialog where it has no such settings |
 | **↺** | Puts the action's default keys back; shown on a changed action |
 | **Replace** / **Cancel** | Shown when the key pressed is another action's: **Replace** takes it from that action |
 | **Keys saved for other meters** | The keys of buttons the current meter does not have, each with **Remove** |
@@ -760,10 +761,12 @@ the key that types the character on the layout in use when `dmm-gui` starts
 or the key is added; a punctuation character that layout types with `Shift`
 or `AltGr` can't be a global key.
 
-On Wayland the desktop decides. It shows its own dialog listing the keys
-`dmm-gui` asks for, where each can be accepted, given another key or left
-out, and its keyboard settings can change them later. The editor shows the
-key the desktop assigned; the settings file keeps the key that was pressed.
+On Wayland the desktop picks the key. **Add a global key…** waits for no
+key: the desktop shows its own dialog, where the key is chosen, and the
+editor shows the key it assigned. The desktop keeps its own list of the
+global keys of `dmm-gui`: a key removed in the editor, or by **Reset
+shortcuts…**, stops working at once and may stay on that list until it is
+removed in the desktop's settings.
 
 ## Command-Line Options
 
@@ -904,12 +907,18 @@ A key is written as its modifiers, then the key, joined with `+`:
   where the key was pressed at another place than a US keyboard has it:
   `Global+Ctrl+A@Q` is `Ctrl+A` pressed where a US keyboard has `Q`, as on
   AZERTY. macOS holds the key at that place, or at the key's US place where
-  none is written; other systems don't use it.
+  none is written; other systems don't use it. `Global` alone is a global
+  key the desktop picks, which the editor writes on Wayland; a Wayland
+  desktop is asked for a `Global+` key as the key to prefer. On other
+  systems `Global` alone does nothing until the editor is given a key for
+  it.
 - **Mouse side buttons:** `Mouse4` is the Back button, shown as **Mouse
   back**, and `Mouse5` the Forward button, in a key's place. No other mouse
   button can be listed.
 - **Not available:** `Esc`, `Enter`, `Tab` with any modifier, `Ctrl` with `C`,
-  `X`, `V`, `Z`, `Y` or `A`, and the keys marked fixed.
+  `X`, `V`, `Z`, `Y` or `A`, and the keys marked fixed. On Linux and Windows
+  the Super (Windows) key can't be part of a key; a global key picked in a
+  Wayland desktop's dialog can use it.
 - A key listed for an action is taken from the action that has it by
   default. Listed for two actions, it works for one of them.
 - A key without `Ctrl`, `Cmd` or `Alt` that is not a function key or a mouse

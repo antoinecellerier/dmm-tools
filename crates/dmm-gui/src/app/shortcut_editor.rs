@@ -15,7 +15,7 @@ use eframe::egui::{self, Key, Modifiers, RichText};
 use super::App;
 use super::controls::meter_buttons::{Buttons, MeterAction, is_shared};
 use super::controls::remote::{split_corners, split_gap};
-use super::global_keys::{self, KeyState, Refusal};
+use super::global_keys::{self, Change, KeyState, Refusal};
 use super::shortcut_help::{
     COLUMN_GAP, COLUMN_SECTIONS, SCREEN_MARGIN, TitleAction, columns_for, reset_action, scroll_by,
     title_row,
@@ -362,6 +362,9 @@ struct KeyChip {
     /// The desktop's words for the key it holds in this one's place, which
     /// the chip then shows: the key that works.
     granted_as: Option<String>,
+    /// What a click does where the key is the desktop's to pick and this
+    /// session's desktop does pick: no key is waited for here.
+    change: Option<Change>,
 }
 
 /// One action's row, as plain data: the modal's closure borrows nothing of
@@ -395,6 +398,10 @@ struct OtherMeterKeys {
 enum Act {
     /// Wait for `slot`'s key, a global one if the flag is set.
     Capture(Slot, bool),
+    /// Give the action a global key of the desktop's choosing.
+    AddDesktopKey(Shortcut),
+    /// Have the desktop change the key it picked for `slot`.
+    ChangeDesktopKey(Slot),
     /// Open the "+" menu of an action, or close the open one.
     Choose(Shortcut),
     CloseMenu,
@@ -602,6 +609,9 @@ struct RowContext<'a> {
     /// Whether "+" asks which kind of key to add: where a key can be
     /// global.
     kinds: bool,
+    /// Whether a global key is the desktop's to pick: adding one waits for
+    /// no key here.
+    desktop_picks: bool,
 }
 
 /// What a drawn row reports back.
@@ -707,7 +717,27 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
             if key.changed {
                 text = text.strong().underline();
             }
-            let (name, hover) = if key.global {
+            let (name, hover) = if key.change == Some(Change::Settings) {
+                (
+                    tr!(
+                        l10n,
+                        "shortcuts-edit-desktop-key.a11y",
+                        action = label,
+                        key = key_text
+                    ),
+                    tr!(l10n, "shortcuts-edit-desktop-key.hover"),
+                )
+            } else if key.change == Some(Change::AskAgain) {
+                (
+                    tr!(
+                        l10n,
+                        "shortcuts-edit-desktop-key-ask.a11y",
+                        action = label,
+                        key = key_text
+                    ),
+                    tr!(l10n, "shortcuts-edit-desktop-key-ask.hover"),
+                )
+            } else if key.global {
                 (
                     tr!(
                         l10n,
@@ -735,7 +765,10 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
                 key = key_text
             );
             // Changed, a key stays the kind it is.
-            let click = Act::Capture(slot, key.global);
+            let click = match key.change {
+                Some(_) => Act::ChangeDesktopKey(slot),
+                None => Act::Capture(slot, key.global),
+            };
             let chip = chip(ui, slot, text, &hover, &name, Some(&remove), click);
             let rendered = |chord| shortcuts::render(ui.ctx(), l10n, chord);
             if losing.is_some_and(|chord| rendered(chord) == key.text) {
@@ -885,7 +918,9 @@ fn kind_menu(
                 } else {
                     tr!(l10n, "shortcuts-edit-add-key")
                 };
-                let hover = if global {
+                let hover = if global && context.desktop_picks {
+                    tr!(l10n, "shortcuts-edit-add-desktop.hover")
+                } else if global {
                     tr!(l10n, "shortcuts-edit-add-global.hover")
                 } else {
                     tr!(l10n, "shortcuts-edit-add-key.hover")
@@ -906,7 +941,11 @@ fn kind_menu(
                     out.focused_kind = Some(place);
                 }
                 if choice.clicked() {
-                    out.act = Some(Act::Capture(add, global));
+                    out.act = Some(if global && context.desktop_picks {
+                        Act::AddDesktopKey(add.shortcut)
+                    } else {
+                        Act::Capture(add, global)
+                    });
                 }
             }
         });
@@ -1133,6 +1172,30 @@ impl App {
         }
     }
 
+    /// Give `shortcut` a global key of the desktop's choosing, which is
+    /// asked at once, and leave the keyboard on its chip. An action has one
+    /// at most: asked for again, the one it has takes the keyboard.
+    fn add_desktop_key(&mut self, ctx: &egui::Context, shortcut: Shortcut) {
+        let key = BoundKey::desktops(shortcut);
+        shortcuts::assign(
+            &mut self.settings.keybindings,
+            &self.keymap,
+            shortcut,
+            None,
+            key,
+        );
+        self.sync_keymap(ctx);
+        let keys = self.keymap.bound_keys(shortcut);
+        let place = match keys.iter().position(|own| *own == key) {
+            Some(index) => Place::Key(index),
+            None => Place::Add,
+        };
+        if let Some(editor) = self.shortcut_help.editor.as_mut() {
+            editor.state = Editing::Resting;
+            editor.focus = Some(Target::Slot(Slot { shortcut, place }));
+        }
+    }
+
     /// Whether any action of this build, a button of any meter included,
     /// has other keys than its defaults: whether there is anything for the
     /// reset to do. A saved id no action answers to is not one.
@@ -1164,6 +1227,10 @@ impl App {
                         .granted_as(key.chord)
                         .filter(|_| key.global)
                         .map(str::to_owned),
+                    change: self
+                        .global_keys
+                        .change_of(key.chord)
+                        .filter(|_| key.is_desktops()),
                 })
                 .collect(),
             changed: keys != defaults,
@@ -1183,6 +1250,9 @@ impl App {
     /// another app's altogether, which the mark on it does not say.
     fn global_key_note(&self, ctx: &egui::Context, chord: Chord) -> Option<String> {
         let l10n = &self.l10n;
+        if chord.is_desktops() {
+            return self.desktop_key_note(chord);
+        }
         let key = shortcuts::render(ctx, l10n, chord);
         let key = key.as_str();
         let granted = self.global_keys.granted_as(chord);
@@ -1214,6 +1284,25 @@ impl App {
                 tr!(l10n, "shortcuts-edit-global-failed", key = key)
             }
             KeyState::Unsupported => tr!(l10n, "shortcuts-edit-global-unsupported", key = key),
+        };
+        Some(note.into_owned())
+    }
+
+    /// The same for a global key of the desktop's choosing, which has no
+    /// key to name: where the desktop is with it, or that this session has
+    /// no desktop that picks one. It types nothing the app knows of, so it
+    /// is never warned of as a key that does.
+    fn desktop_key_note(&self, chord: Chord) -> Option<String> {
+        let l10n = &self.l10n;
+        let note = match self.global_keys.state(chord)? {
+            KeyState::Unsupported => tr!(l10n, "shortcuts-edit-desktop-unsupported"),
+            _ if !self.global_keys.desktop_picks() => {
+                tr!(l10n, "shortcuts-edit-desktop-needs-key")
+            }
+            KeyState::Held => return None,
+            KeyState::Pending => tr!(l10n, "shortcuts-edit-desktop-pending"),
+            KeyState::Refused(Refusal::Denied) => tr!(l10n, "shortcuts-edit-desktop-denied"),
+            KeyState::Refused(_) => tr!(l10n, "shortcuts-edit-desktop-failed"),
         };
         Some(note.into_owned())
     }
@@ -1309,6 +1398,10 @@ impl App {
                 let keys: Vec<_> = keys
                     .iter()
                     .map(|text| match BoundKey::parse(text) {
+                        _ if BoundKey::names_the_desktops(text) => {
+                            let key = tr!(self.l10n, "shortcuts-key-desktop");
+                            global_keys::marked(&key)
+                        }
                         Some(key) => {
                             let written = shortcuts::render(ctx, &self.l10n, key.chord);
                             if key.global {
@@ -1384,6 +1477,7 @@ impl App {
             refusal: refusal.as_deref(),
             warning,
             kinds: self.global_keys.supported(),
+            desktop_picks: self.global_keys.desktop_picks(),
         };
         let scroll = std::mem::take(&mut self.shortcut_help.scroll);
 
@@ -1611,6 +1705,15 @@ impl App {
                     global,
                     refused: None,
                 };
+            }
+            Some(Act::AddDesktopKey(shortcut)) => self.add_desktop_key(ctx, shortcut),
+            Some(Act::ChangeDesktopKey(slot)) => {
+                editor.state = Editing::Resting;
+                editor.focus = Some(Target::Slot(slot));
+                let keys = self.keymap.bound_keys(slot.shortcut);
+                if let Some(key) = slot.index().and_then(|index| keys.get(index)) {
+                    self.global_keys.change(key.chord);
+                }
             }
             // "+" again closes its menu, as a click anywhere else does.
             Some(Act::Choose(shortcut)) if editor.state == (Editing::Choosing { shortcut }) => {
@@ -3513,6 +3616,222 @@ mod tests {
         let shown = settle(&ctx, &mut app);
         assert!(shown.says(DENIED), "{:?}", values(&shown));
         assert!(shown.has(RECORD_F13_GLOBAL));
+    }
+
+    // --- A desktop that picks the key itself ---
+
+    const RECORD_DESKTOPS_SETTINGS: &str = "Toggle recording: Super+R, works while another app has the focus. Press Enter to change it in the desktop's shortcut settings, Delete or Backspace to remove";
+    const RECORD_DESKTOPS_ASK: &str = "Toggle recording: Desktop's choice, works while another app has the focus. Press Enter to have the desktop ask for the key again, Delete or Backspace to remove";
+    const DESKTOP_PENDING: &str =
+        "Waiting for the desktop, which shows a dialog of its own to choose the key in.";
+    const DESKTOP_DENIED: &str =
+        "The desktop assigned no key to this action. Click the key to have it ask again.";
+    const LEFT: &str = "The desktop may still list the removed global key in its own settings: remove it there as well.";
+
+    fn picking_editor(how: Change) -> (egui::Context, App, Handle) {
+        let (ctx, app, system) = global_editor();
+        system.pick_the_keys(how);
+        (ctx, app, system)
+    }
+
+    fn desktops(shortcut: Shortcut) -> Chord {
+        BoundKey::desktops(shortcut).chord
+    }
+
+    /// Where the desktop picks the key, a global key is added without one
+    /// being pressed here: the desktop is asked at once, the chip waits
+    /// under a note and then shows the desktop's words for the key.
+    #[test]
+    fn a_global_key_is_added_without_a_press_where_the_desktop_picks() {
+        let (ctx, mut app, system) = picking_editor(Change::Settings);
+        let record = desktops(Shortcut::ToggleRecording);
+        let menu = click(&ctx, &mut app, RECORD_ADD);
+        assert!(menu.has("Add a global key…"));
+        click(&ctx, &mut app, "Add a global key…");
+        assert_eq!(state(&app), Editing::Resting, "a key is waited for");
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global"])]
+        );
+        let shown = settle(&ctx, &mut app);
+        assert_eq!(system.waiting().len(), 1);
+        assert_eq!(system.sets_sent(), 1);
+        assert!(shown.says(DESKTOP_PENDING), "{:?}", values(&shown));
+        // The chip has the keyboard, and says what a click does meanwhile.
+        assert!(shown.has(RECORD_DESKTOPS_ASK), "{:?}", shown.labels());
+        assert_eq!(shown.focused(), Some(RECORD_DESKTOPS_ASK));
+        assert!(app.toasts.is_empty());
+
+        system.grant(record, Some("Super+R"));
+        frame(&ctx, &mut app, vec![]);
+        let shown = settle(&ctx, &mut app);
+        assert!(!shown.says(DESKTOP_PENDING));
+        assert!(shown.has(RECORD_DESKTOPS_SETTINGS), "{:?}", shown.labels());
+        // No note: not the one of a key the desktop changed, and not the
+        // warning of a key that types, which the app cannot know it does.
+        assert!(
+            !values(&shown)
+                .iter()
+                .any(|v| v.contains("assigned") || v.contains("typed")),
+            "{:?}",
+            values(&shown)
+        );
+
+        // Asked for again, the action keeps the one it has.
+        click(&ctx, &mut app, RECORD_ADD);
+        let again = click(&ctx, &mut app, "Add a global key…");
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global"])]
+        );
+        assert_eq!(system.asked(), 1);
+        assert_eq!(again.focused(), Some(RECORD_DESKTOPS_SETTINGS));
+    }
+
+    /// A click on the desktop's key, or Enter, waits for no key: it opens
+    /// the desktop's settings where it has them, and has it ask again
+    /// where not, or where it assigned none.
+    #[test]
+    fn a_click_on_the_desktops_key_goes_to_the_desktop() {
+        let record = desktops(Shortcut::ToggleRecording);
+        let (ctx, mut app, system) = picking_editor(Change::Settings);
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+        settle(&ctx, &mut app);
+        system.grant(record, Some("Super+R"));
+        settle(&ctx, &mut app);
+        let clicked = click(&ctx, &mut app, RECORD_DESKTOPS_SETTINGS);
+        assert_eq!(state(&app), Editing::Resting);
+        assert_eq!(system.changes(), [Change::Settings]);
+        assert_eq!(clicked.focused(), Some(RECORD_DESKTOPS_SETTINGS));
+        tap(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+        settle(&ctx, &mut app);
+        assert_eq!(state(&app), Editing::Resting);
+        assert_eq!(system.changes(), [Change::Settings; 2]);
+        assert_eq!(system.sets_sent(), 1);
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global"])]
+        );
+
+        // The desktop's dialog dismissed: the note says how to ask again.
+        let (ctx, mut app, system) = picking_editor(Change::Settings);
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+        settle(&ctx, &mut app);
+        system.deny(record);
+        frame(&ctx, &mut app, vec![]);
+        let shown = settle(&ctx, &mut app);
+        assert!(shown.says(DESKTOP_DENIED), "{:?}", values(&shown));
+        click(&ctx, &mut app, RECORD_DESKTOPS_ASK);
+        let shown = settle(&ctx, &mut app);
+        assert_eq!(system.changes(), [Change::AskAgain]);
+        assert_eq!(system.sets_sent(), 2);
+        assert!(shown.says(DESKTOP_PENDING), "{:?}", values(&shown));
+
+        // A desktop with no settings to open: its dialog again.
+        const HELD_ASK: &str = "Toggle recording: Super+R, works while another app has the focus. Press Enter to have the desktop ask for the key again, Delete or Backspace to remove";
+        let (ctx, mut app, system) = picking_editor(Change::AskAgain);
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+        settle(&ctx, &mut app);
+        system.grant(record, Some("Super+R"));
+        settle(&ctx, &mut app);
+        click(&ctx, &mut app, HELD_ASK);
+        let shown = settle(&ctx, &mut app);
+        assert_eq!(system.changes(), [Change::AskAgain]);
+        assert!(shown.says(DESKTOP_PENDING), "{:?}", values(&shown));
+        assert_eq!(state(&app), Editing::Resting);
+    }
+
+    /// Settings that ask for the desktop's key, on a system where the app
+    /// names the key or none is held: the entry stays, its chip says what
+    /// to do, a click waits for the key to use and × removes it.
+    #[test]
+    fn the_desktops_key_asks_for_a_key_where_no_desktop_picks() {
+        const CHIP: &str = "Toggle recording: Desktop's choice, works while another app has the focus. Press Enter to change, Delete or Backspace to remove";
+        const NEEDS: &str =
+            "On this system a global key is chosen here: click the key, then press the one to use.";
+        let (ctx, mut app, system) = global_editor();
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+        let shown = settle(&ctx, &mut app);
+        assert!(shown.says(NEEDS), "{:?}", values(&shown));
+        assert!(shown.has(CHIP), "{:?}", shown.labels());
+        assert_eq!(system.asked(), 0);
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global"])]
+        );
+        click(&ctx, &mut app, CHIP);
+        assert!(matches!(
+            state(&app),
+            Editing::Capturing { global: true, .. }
+        ));
+        tap(&ctx, &mut app, Key::F13, Modifiers::NONE);
+        let shown = settle(&ctx, &mut app);
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global+F13"])]
+        );
+        assert_eq!(system.held(), [f(Key::F13)]);
+        assert!(!shown.says(NEEDS));
+
+        // No global keys at all.
+        let (ctx, mut app) = editor_app(test_app());
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+        let shown = settle(&ctx, &mut app);
+        assert!(
+            shown.says("This system gives apps no global keys, so this one does nothing here."),
+            "{:?}",
+            values(&shown)
+        );
+        click(&ctx, &mut app, "Toggle recording: remove Desktop's choice");
+        // Its default key alone is no entry at all.
+        assert_eq!(saved(&app), [] as [(&str, Vec<&str>); 0]);
+        assert!(app.toasts.is_empty());
+    }
+
+    /// A key taken back from a desktop that picks its keys may stay on the
+    /// desktop's own list: the removal says so, and so does the reset.
+    #[test]
+    fn a_removed_key_is_said_to_stay_with_the_desktop() {
+        let record = desktops(Shortcut::ToggleRecording);
+        let (ctx, mut app, system) = picking_editor(Change::Settings);
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+        settle(&ctx, &mut app);
+        system.grant(record, Some("Super+R"));
+        settle(&ctx, &mut app);
+        click(&ctx, &mut app, "Toggle recording: remove Super+R");
+        settle(&ctx, &mut app);
+        assert_eq!(saved(&app), [] as [(&str, Vec<&str>); 0]);
+        assert_eq!(system.held(), []);
+        assert_eq!(app.toasts.messages(), [LEFT]);
+
+        // The reset says it in its own message, once.
+        let (ctx, mut app, system) = picking_editor(Change::Settings);
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+        save(&mut app, "add_marker", &["Global+F13"]);
+        settle(&ctx, &mut app);
+        click(&ctx, &mut app, RESET);
+        click(&ctx, &mut app, "Reset every shortcut");
+        settle(&ctx, &mut app);
+        assert_eq!(saved(&app), [] as [(&str, Vec<&str>); 0]);
+        assert_eq!(system.waiting().len(), 0);
+        assert_eq!(
+            app.toasts.messages(),
+            [
+                "Shortcuts are back to their defaults. The desktop may still list the global keys in its own settings: remove them there as well."
+            ]
+        );
+
+        // Where the system holds a key only while asked, nothing stays.
+        let (ctx, mut app, _system) = global_editor();
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global+F13"]);
+        settle(&ctx, &mut app);
+        click(&ctx, &mut app, RESET);
+        click(&ctx, &mut app, "Reset every shortcut");
+        settle(&ctx, &mut app);
+        assert_eq!(
+            app.toasts.messages(),
+            ["Shortcuts are back to their defaults"]
+        );
     }
 
     /// The desktop is asked once for a run of edits, each when its key is

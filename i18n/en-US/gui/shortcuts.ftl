@@ -71,11 +71,28 @@ shortcuts-edit-add-key = Add a key
     .hover = A key that works while this window has the focus
 shortcuts-edit-add-global = Add a global key…
     .hover = A key that works while another app has the focus
+# The second choice's hover on a desktop that picks global keys itself
+# (Wayland): the row waits for nothing, the desktop shows a dialog of its
+# own in which the user chooses the key.
+shortcuts-edit-add-desktop =
+    .hover = A key that works while another app has the focus. The desktop asks which key to use.
 # A key's button, as shortcuts-edit-key, for a global key, which shows a
 # small globe before $key.
 shortcuts-edit-global-key =
     .a11y = { $action }: { $key }, works while another app has the focus. Press Enter to change, Delete or Backspace to remove
     .hover = Works while another app has the focus. Click, then press the key to use instead. Delete or Backspace removes it.
+# The same for a global key the desktop picked (Wayland): $key is the key in
+# the desktop's own words, or shortcuts-key-desktop until it has said. The
+# app cannot change this key itself; a click opens the desktop's own
+# settings for the app's shortcuts.
+shortcuts-edit-desktop-key =
+    .a11y = { $action }: { $key }, works while another app has the focus. Press Enter to change it in the desktop's shortcut settings, Delete or Backspace to remove
+    .hover = Works while another app has the focus. Click to change it in the desktop's shortcut settings. Delete or Backspace removes it.
+# The same on a desktop that has no such settings to open, or for a key the
+# desktop has not assigned: a click makes the desktop show its dialog again.
+shortcuts-edit-desktop-key-ask =
+    .a11y = { $action }: { $key }, works while another app has the focus. Press Enter to have the desktop ask for the key again, Delete or Backspace to remove
+    .hover = Works while another app has the focus. Click to have the desktop ask for the key again. Delete or Backspace removes it.
 # The ↺ button at the end of a changed row.
 shortcuts-edit-reset =
     .a11y = { $action }: reset to the default keys
@@ -126,6 +143,21 @@ shortcuts-edit-global-pending = Waiting for the desktop to confirm { $key }. It 
 shortcuts-edit-global-granted-as = { $key } was asked for, and the desktop assigned { $granted } instead. The desktop's keyboard settings can change it.
 # The desktop's dialog was dismissed, or the key was left out in it.
 shortcuts-edit-global-denied = The desktop did not grant { $key } as a global key, so it only works while this window has the focus. To ask again, remove it and add it again.
+# The same notes for a global key the desktop picks, which has no key to
+# name here. The first: the desktop was asked and has not answered.
+shortcuts-edit-desktop-pending = Waiting for the desktop, which shows a dialog of its own to choose the key in.
+# Its dialog was dismissed, or the action was given no key in it.
+shortcuts-edit-desktop-denied = The desktop assigned no key to this action. Click the key to have it ask again.
+shortcuts-edit-desktop-failed = The desktop no longer answers, so this action has no global key.
+# The settings ask for a key the desktop picks, and this system has global
+# keys but no desktop that picks them: the user chooses the key in this
+# dialog instead.
+shortcuts-edit-desktop-needs-key = On this system a global key is chosen here: click the key, then press the one to use.
+shortcuts-edit-desktop-unsupported = This system gives apps no global keys, so this one does nothing here.
+# A message that pops up briefly after a global key was removed on a desktop
+# that picks global keys itself (Wayland): the app has let go of the key,
+# but the desktop keeps a list of its own that the app cannot change.
+shortcuts-edit-global-left = The desktop may still list the removed global key in its own settings: remove it there as well.
 # Under the row, when the key pressed is another action's: $action is that
 # other action's name. A question in a frame, with two buttons under it:
 # first the one that changes nothing, then Replace; keep its name the same
@@ -168,6 +200,9 @@ shortcuts-reset-keep = Keep my keys
 shortcuts-reset-confirm = Reset every shortcut
 # The message that confirms it was done.
 shortcuts-reset-done = Shortcuts are back to their defaults
+# The same where a global key went with them on a desktop that picks global
+# keys itself (Wayland), which keeps a list of its own.
+shortcuts-reset-done-desktop = Shortcuts are back to their defaults. The desktop may still list the global keys in its own settings: remove them there as well.
 
 # In a table's key column, for an action the user left without a key. Words,
 # and in brackets: a dash or any other sign there reads as the name of a key.
@@ -328,6 +363,9 @@ shortcuts-key-minus = Minus
 # Forward, written where a key's name would be: Ctrl+Mouse back.
 shortcuts-key-mouse-back = Mouse back
 shortcuts-key-mouse-forward = Mouse forward
+# In a key's place, for a global key that the desktop picks (Wayland) and
+# has not named yet. Keep it short: it is a button's caption.
+shortcuts-key-desktop = Desktop's choice
 
 ## The notes in small grey text: one after the last table, one under the
 ## tables.

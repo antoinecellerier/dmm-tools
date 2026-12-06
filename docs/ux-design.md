@@ -202,12 +202,31 @@ it, which a note under its row says; a programmable key that sends a letter
 and nothing else is the user's to judge. A key the system does not hold gets
 a note too: its mark would promise what it can't do.
 
-**On Wayland the desktop has the last word on a global key.** The portal
-takes a preferred key and lets the user accept, change or drop it in the
-desktop's own dialog, so the key pressed in the editor is a wish: the chip
-shows what the desktop granted, in its words, and a note says so. The
-settings keep the wish, which is what the next session asks for again and
-what an X11 session can hold; the desktop keeps its own answer.
+**On Wayland the desktop captures a global key, not the editor.** The portal
+has the user confirm or choose every key in the desktop's own dialog, so a
+key pressed in the editor first was pressed twice (#7). **Add a global
+key…** asks the desktop at once, with no key to prefer; the settings hold
+`Global` alone, and the chip shows the desktop's words for what it picked.
+
+**A click on the desktop's key goes to the desktop.** The app cannot change
+that key, so the click opens the desktop's shortcut settings where the
+portal has them, and its dialog again otherwise or for a key it left
+unassigned; hover and accessible name say which.
+
+**A `Global+` key is a wish on Wayland.** One written in the settings, as an
+X11 session saves it, is sent as the key to prefer: the chip shows what the
+desktop granted, in its words, and a note says so. The settings keep the
+wish, which the next session asks for again and an X11 session can hold.
+
+**A removed global key is said to stay with the desktop.** Closing the
+portal's session stops the key, and the desktop may go on listing it with
+no call to clear it: the message after a removal or a reset says to remove
+it there too. The untested part is in the
+[backlog](verification-backlog.md#gui-global-keys).
+
+**`Global` alone is no key where no desktop picks one.** On X11, Windows and
+macOS the entry stays in the settings, and its chip asks for a key under a
+note: a click waits for it, as on any key.
 
 **A granted global key acts through the desktop alone.** The key the desktop
 holds may be another than the one saved, and the app cannot tell which, so

@@ -247,7 +247,7 @@ impl Keymap {
     /// names one that may be bound.
     fn bind_saved(&mut self, shortcut: Shortcut, text: &str) {
         let id = shortcut.id();
-        let Some(key) = BoundKey::parse(text) else {
+        let Some(key) = BoundKey::parse_for(shortcut, text) else {
             log::warn!("keybindings: `{id}`: {text:?} names no key; skipped");
             return;
         };
