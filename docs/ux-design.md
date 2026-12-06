@@ -264,10 +264,15 @@ wrong key, the `6` for AZERTY's `)` (#7).
 
 **A global key Windows holds is written as its keyboard prints it.** A
 punctuation key egui named after its US place would read as another key
-(`Ctrl+Alt+.` for AZERTY's `:` key), so the editor and the help show the
-character the layout has on the key held. Only the writing changes: the
-settings keep the chord, and a window's own key keeps egui's name, since
-only a key the system holds says which key it is.
+(`Ctrl+Alt+.` for AZERTY's `:` key), so the label shows the character the
+layout has on the key held. Only the writing changes: the settings keep the
+chord, and a window's own key keeps egui's name, since only a key the
+system holds says which key it is.
+
+**One function writes a key.** The editor's chips and messages, the help's
+rows and every hover take a key's label from `Keymap::render`, so a key
+reads the same wherever it is named; two keys are told apart by their
+chords, never by their labels, which two keys may share.
 
 **The Windows key is a modifier the app follows itself.** egui names no
 Super among the modifiers on Linux and Windows, so the app reads the key's

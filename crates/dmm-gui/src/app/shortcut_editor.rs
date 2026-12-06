@@ -87,7 +87,7 @@ pub(super) enum Editing {
     Capturing {
         slot: Slot,
         global: bool,
-        refused: Option<(Chord, Unbindable)>,
+        refused: Option<(BoundKey, Unbindable)>,
     },
     /// `key` was pressed for `slot` and is `holder`'s: asked before it is
     /// taken.
@@ -356,6 +356,8 @@ fn take_press(ctx: &egui::Context) -> Option<Captured> {
 struct KeyChip {
     /// The key as written.
     text: String,
+    /// The key itself: what one chip is told from another by.
+    chord: Chord,
     /// Whether it is none of the defaults.
     changed: bool,
     global: bool,
@@ -572,10 +574,9 @@ fn framed_block(ui: &mut egui::Ui, warning: egui::Color32, body: impl FnOnce(&mu
         });
 }
 
-/// Why `chord` was refused, as the line under the row says it.
-fn refusal_text(ctx: &egui::Context, l10n: &Localizer, chord: Chord, why: Unbindable) -> String {
-    let key = shortcuts::render(ctx, l10n, chord);
-    let key = key.as_str();
+/// Why the key written as `key`, whose chord is `chord`, was refused, as
+/// the line under the row says it.
+fn refusal_text(l10n: &Localizer, key: &str, chord: Chord, why: Unbindable) -> String {
     match why {
         Unbindable::Navigation if chord.key() == Some(Key::Tab) => {
             tr!(l10n, "shortcuts-edit-refused-tab", key = key)
@@ -770,8 +771,7 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
                 None => Act::Capture(slot, key.global),
             };
             let chip = chip(ui, slot, text, &hover, &name, Some(&remove), click);
-            let rendered = |chord| shortcuts::render(ui.ctx(), l10n, chord);
-            if losing.is_some_and(|chord| rendered(chord) == key.text) {
+            if losing == Some(key.chord) {
                 dashed_frame(ui, chip);
             }
         }
@@ -1145,7 +1145,7 @@ impl App {
             editor.state = Editing::Capturing {
                 slot,
                 global: key.global,
-                refused: Some((key.chord, why)),
+                refused: Some((key, why)),
             };
             return;
         }
@@ -1221,7 +1221,8 @@ impl App {
             keys: keys
                 .iter()
                 .map(|key| KeyChip {
-                    text: self.keymap.render(ctx, &self.l10n, key.chord),
+                    text: self.keymap.render(ctx, &self.l10n, *key),
+                    chord: key.chord,
                     changed: !defaults.contains(key),
                     global: key.global,
                     granted_as: self
@@ -1255,7 +1256,7 @@ impl App {
         if chord.is_desktops() {
             return self.desktop_key_note(chord);
         }
-        let key = self.keymap.render(ctx, l10n, chord);
+        let key = self.keymap.render(ctx, l10n, self.keymap.bound(chord));
         let key = key.as_str();
         let granted = self.global_keys.granted_as(chord);
         let note = match self.global_keys.state(chord)? {
@@ -1405,7 +1406,7 @@ impl App {
                             global_keys::marked(&key)
                         }
                         Some(key) => {
-                            let written = shortcuts::render(ctx, &self.l10n, key.chord);
+                            let written = self.keymap.render(ctx, &self.l10n, key);
                             if key.global {
                                 global_keys::marked(&written)
                             } else {
@@ -1448,7 +1449,7 @@ impl App {
             focus => focus,
         };
         let pressed = match state {
-            Editing::Conflict { key, .. } => Some(shortcuts::render(ctx, l10n, key.chord)),
+            Editing::Conflict { key, .. } => Some(self.keymap.render(ctx, l10n, key)),
             _ => None,
         };
         let conflict = match (state, &pressed) {
@@ -1465,9 +1466,12 @@ impl App {
         };
         let refusal = match state {
             Editing::Capturing {
-                refused: Some((chord, why)),
+                refused: Some((key, why)),
                 ..
-            } => Some(refusal_text(ctx, l10n, chord, why)),
+            } => {
+                let written = self.keymap.render(ctx, l10n, key);
+                Some(refusal_text(l10n, &written, key.chord, why))
+            }
             _ => None,
         };
         let context = RowContext {
