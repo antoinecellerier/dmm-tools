@@ -11,7 +11,7 @@ use eframe::egui::Key;
 
 use crate::graph::GraphAction;
 
-use super::layout::Printed;
+use super::layout::is_place;
 use super::{BINDINGS, Binding, BoundKey, Chord, Labels, MeterAction, Shortcut, Unbindable};
 
 impl Shortcut {
@@ -152,11 +152,10 @@ pub(in crate::app) struct Keymap {
     /// What the keyboard layout in use prints on its keys
     /// ([`Keymap::show_layout`]). Only how a key is written.
     layout: Labels,
-    /// The global keys the system holds under another key's name, each
-    /// with what the keyboard prints on the key held
-    /// ([`Keymap::show_as_printed`]). Only how a key is written: no part
-    /// of which key it is.
-    printed: Vec<(Chord, Printed)>,
+    /// The global keys the system holds at a place of the keyboard
+    /// ([`Keymap::show_held_at_place`]). Only how a key is written: no
+    /// part of which key it is.
+    at_place: Vec<Chord>,
 }
 
 impl Keymap {
@@ -177,7 +176,7 @@ impl Keymap {
             global: Vec::new(),
             positions: Vec::new(),
             layout: Labels::default(),
-            printed: Vec::new(),
+            at_place: Vec::new(),
         };
         let mut overrides = Vec::new();
         for (id, chords) in saved {
@@ -388,21 +387,23 @@ impl Keymap {
         self.global.contains(&chord)
     }
 
-    /// Write each global key of `printed` as the keyboard prints the key
-    /// the system holds for it, and every other global key by its own
-    /// name: what [`GlobalKeys::printed`] says after each round.
+    /// Write each global key of `held` as the keyboard prints the key at
+    /// the place the system holds it at: what
+    /// [`GlobalKeys::held_at_place`] says after each round.
     ///
-    /// [`GlobalKeys::printed`]: crate::app::global_keys::GlobalKeys::printed
-    pub(in crate::app) fn show_as_printed(&mut self, printed: Vec<(Chord, Printed)>) {
-        self.printed = printed;
+    /// [`GlobalKeys::held_at_place`]: crate::app::global_keys::GlobalKeys::held_at_place
+    pub(in crate::app) fn show_held_at_place(&mut self, held: Vec<Chord>) {
+        self.at_place = held;
     }
 
-    /// What the keyboard has on the key held for the global key `chord`,
-    /// where the system says.
-    pub(in crate::app) fn printed(&self, chord: Chord) -> Option<Printed> {
-        let chord = chord.normalised(self.is_mac);
-        let printed = self.printed.iter().find(|(held, _)| *held == chord);
-        printed.map(|(_, printed)| *printed)
+    /// The place of the keyboard the key `key` is, where it is known by
+    /// one: where it was pressed when it was given, and, for a global key
+    /// the system holds at a place, else where a US keyboard has its key.
+    /// `None` for a key that is whichever key types it.
+    pub(super) fn place(&self, key: BoundKey) -> Option<Key> {
+        let chord = key.chord.normalised(self.is_mac);
+        let own = chord.key().filter(|_| self.at_place.contains(&chord));
+        key.position.or(own).filter(|place| is_place(*place))
     }
 
     /// Where the key `chord` was pressed when it was given

@@ -3120,6 +3120,7 @@ mod tests {
 
     use crate::app::global_keys::fake::Handle;
     use crate::app::global_keys::{GlobalKeys, MARK};
+    use crate::app::key_layout;
 
     const RECORD_R: &str =
         "Toggle recording: Ctrl+R. Press Enter to change, Delete or Backspace to remove";
@@ -3540,16 +3541,8 @@ mod tests {
     #[test]
     fn a_window_key_reads_as_the_keyboard_prints_it() {
         let (ctx, mut app, _system) = global_editor();
-        let key = |plain, shifted| {
-            let shifted = Some(shifted);
-            Some(shortcuts::Printed { plain, shifted })
-        };
-        app.key_labels = shortcuts::Labels::read(|place| match place {
-            Key::Period => key(':', '/'),
-            Key::Q => key('a', 'A'),
-            _ => None,
-        });
-        app.keymap.show_layout(app.key_labels.clone());
+        let layout = key_layout::fake::Layout::typing(key_layout::fake::AZERTY);
+        app.key_layout = layout.backend();
         click(&ctx, &mut app, MARKER_ADD);
         click(&ctx, &mut app, "Add a key");
         let done = tap_at(&ctx, &mut app, Key::Period, Key::Period);
@@ -3729,8 +3722,10 @@ mod tests {
                 .find(|key| key.contains("Ctrl+Alt"))
         };
 
+        let azerty = || key_layout::fake::Layout::typing(key_layout::fake::AZERTY).backend();
         let (ctx, mut app, system) = global_editor();
-        system.print(colon, ':');
+        system.hold_by_place();
+        app.key_layout = azerty();
         save(&mut app, "toggle_recording", &["Global+Ctrl+Alt+."]);
         let shown = settle(&ctx, &mut app);
         assert!(shown.has(AS_PRINTED), "{:?}", shown.labels());
@@ -3746,7 +3741,9 @@ mod tests {
 
         // The same key on a keyboard that prints what egui calls it, and
         // one the system does not hold: the chord's own name.
-        let (ctx, mut app, _system) = global_editor();
+        let (ctx, mut app, system) = global_editor();
+        system.hold_by_place();
+        app.key_layout = key_layout::fake::Layout::typing(key_layout::fake::US).backend();
         save(&mut app, "toggle_recording", &["Global+Ctrl+Alt+."]);
         let shown = settle(&ctx, &mut app);
         assert!(shown.has(AS_NAMED), "{:?}", shown.labels());
@@ -3755,11 +3752,56 @@ mod tests {
             Some(global_keys::marked("Ctrl+Alt+."))
         );
         let (ctx, mut app, system) = global_editor();
-        system.print(colon, ':');
+        system.hold_by_place();
+        app.key_layout = azerty();
         system.refuse(colon, Refusal::Taken);
         save(&mut app, "toggle_recording", &["Global+Ctrl+Alt+."]);
         let shown = settle(&ctx, &mut app);
         assert!(shown.has(AS_NAMED), "{:?}", shown.labels());
+    }
+
+    /// The user switches keyboard layouts with the window open: the labels
+    /// are the new layout's at the next frame, and the system is asked
+    /// again for the keys it holds at a place.
+    #[test]
+    fn a_layout_switch_reaches_the_labels_and_the_global_keys() {
+        const MARKER: &str = "Add a marker at the reading on screen";
+        let chip = |action: &str, key: &str, global: bool| {
+            let global = if global {
+                ", works while another app has the focus"
+            } else {
+                ""
+            };
+            format!("{action}: {key}{global}. Press Enter to change, Delete or Backspace to remove")
+        };
+        let (ctx, mut app, system) = global_editor();
+        system.hold_by_place();
+        let layout = key_layout::fake::Layout::typing(key_layout::fake::AZERTY);
+        app.key_layout = layout.backend();
+        save(&mut app, "toggle_recording", &["Global+Ctrl+Alt+."]);
+        save(&mut app, "add_marker", &["A@Q", "Shift+1@1"]);
+        let shown = settle(&ctx, &mut app);
+        for label in [
+            chip("Toggle recording", "Ctrl+Alt+:", true),
+            chip(MARKER, "A", false),
+            chip(MARKER, "1", false),
+        ] {
+            assert!(shown.has(&label), "{label}: {:?}", shown.labels());
+        }
+        let asked = system.asked();
+
+        layout.switch_to(key_layout::fake::US);
+        let shown = settle(&ctx, &mut app);
+        for label in [
+            chip("Toggle recording", "Ctrl+Alt+.", true),
+            chip(MARKER, "Q", false),
+            chip(MARKER, "!", false),
+        ] {
+            assert!(shown.has(&label), "{label}: {:?}", shown.labels());
+        }
+        assert_eq!(system.asked(), asked + 1, "asked again at the place");
+        settle(&ctx, &mut app);
+        assert_eq!(system.asked(), asked + 1);
     }
 
     // --- A desktop that picks the key itself ---

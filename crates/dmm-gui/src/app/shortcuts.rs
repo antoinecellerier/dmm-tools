@@ -23,6 +23,8 @@ use std::borrow::Cow;
 pub(super) use chord::{BoundKey, Chord, SideButton, Trigger, Unbindable};
 pub(super) use edit::{assign, remove, reset, reset_all};
 pub(super) use keymap::Keymap;
+#[cfg(test)]
+pub(super) use layout::PLACES;
 pub(super) use layout::{Labels, Printed};
 
 use crate::graph::{GraphAction, KeyText};
@@ -608,25 +610,21 @@ impl Keymap {
     /// help's rows and every hover that names a shortcut. Two keys are told
     /// apart by their chords, never by what this returns.
     ///
-    /// By [`named`], but a key whose place on the keyboard is known as the
-    /// keyboard prints the key there: a global key the system holds
-    /// ([`Keymap::printed`]), and a key of the window's given by a press
-    /// ([`BoundKey::position`]), read off the layout in use
+    /// By [`named`], but a key known by its place on the keyboard
+    /// ([`Keymap::place`]) as the layout in use prints the key there
     /// ([`Keymap::show_layout`]). AZERTY's `:` key pressed with Ctrl and
     /// Alt is `Ctrl+Alt+.` to egui, and `Ctrl+Alt+:` here; its `&` key is
     /// egui's `1`, `&` here, and `1` with Shift ([`Printed::label`]). On a
     /// layout of another script the key keeps the Latin name of its place.
     pub(super) fn render(&self, ctx: &egui::Context, l10n: &Localizer, key: BoundKey) -> String {
         let chord = key.chord;
-        let there = match (self.printed(chord), key.global, key.position) {
-            (Some(held), ..) => Some(held),
-            (None, false, Some(position)) if self.layout().is_foreign() => {
-                return named(ctx, l10n, Chord::new(chord.modifiers, position));
-            }
-            (None, false, Some(position)) => self.layout().at(position),
-            _ => None,
+        let Some(place) = self.place(key) else {
+            return named(ctx, l10n, chord);
         };
-        let Some(there) = there.filter(|_| chord.key().is_some()) else {
+        if self.layout().is_foreign() {
+            return named(ctx, l10n, Chord::new(chord.modifiers, place));
+        }
+        let Some(there) = self.layout().at(place) else {
             return named(ctx, l10n, chord);
         };
         let (printed, folded) = there.label(chord.modifiers.shift);
@@ -1139,13 +1137,14 @@ impl App {
         // The labels follow the keyboard layout in use, and the system's
         // hold on a global key may: a layout switch is seen here, at the
         // next frame.
-        let switched = global_keys::layout_labels(&mut self.layout_seen);
-        if let Some(labels) = switched.clone() {
-            self.key_labels = labels;
+        let switched = self.key_layout.poll();
+        if switched {
             self.global_keys.layout_changed();
         }
-        if rebuilt || switched.is_some() {
-            self.keymap.show_layout(self.key_labels.clone());
+        if rebuilt || switched {
+            let layout = &self.key_layout;
+            self.keymap
+                .show_layout(Labels::read(|place| layout.printed(place)));
         }
         // And the system's hold on the global keys in line with the
         // keymap. It holds none while the editor waits for a key: the one
@@ -1157,7 +1156,7 @@ impl App {
         global_keys.reconcile(&self.keymap, waiting, &|shortcut| {
             self.shortcut_label(shortcut)
         });
-        self.keymap.show_as_printed(global_keys.printed());
+        self.keymap.show_held_at_place(global_keys.held_at_place());
         self.global_keys = global_keys;
     }
 
@@ -1998,26 +1997,40 @@ mod tests {
         assert_eq!(shown(&keymap, "Ctrl+Shift+1"), "Ctrl+Shift+1");
     }
 
-    /// A global key the system holds is written by the same rule, from
-    /// what the system says the keyboard has on the key held.
+    /// A global key the system holds at a place is written by the same
+    /// rule, off the layout: at the place it was pressed, and else where a
+    /// US keyboard has its key. One the system does not hold there is a
+    /// key like any other.
     #[test]
-    fn a_global_key_folds_shift_like_any_other() {
+    fn a_global_key_held_at_a_place_is_written_as_the_layout_prints_it() {
         let saved = [(
             "pause".to_owned(),
-            vec!["Global+Ctrl+Shift+1".to_owned(), "Global+Ctrl+2".to_owned()],
+            vec![
+                "Global+Ctrl+Shift+1".to_owned(),
+                "Global+Ctrl+2".to_owned(),
+                "Global+Ctrl+A@Q".to_owned(),
+                "Global+F13".to_owned(),
+            ],
         )];
         let mut keymap = Keymap::new(&saved.into_iter().collect(), false);
-        let key = |plain, shifted| Printed {
-            plain,
-            shifted: Some(shifted),
-        };
+        keymap.show_layout(azerty());
         let chord = |text| Chord::parse(text).unwrap().normalised(false);
-        keymap.show_as_printed(vec![
-            (chord("Ctrl+Shift+1"), key('&', '1')),
-            (chord("Ctrl+2"), key('é', '2')),
+        assert_eq!(shown(&keymap, "Global+Ctrl+Shift+1"), "Ctrl+Shift+1");
+        assert_eq!(shown(&keymap, "Global+Ctrl+A@Q"), "Ctrl+A");
+        keymap.show_held_at_place(vec![
+            chord("Ctrl+Shift+1"),
+            chord("Ctrl+2"),
+            chord("Ctrl+A"),
+            chord("F13"),
         ]);
         assert_eq!(shown(&keymap, "Global+Ctrl+Shift+1"), "Ctrl+1");
         assert_eq!(shown(&keymap, "Global+Ctrl+2"), "Ctrl+é");
+        assert_eq!(shown(&keymap, "Global+Ctrl+A@Q"), "Ctrl+A");
+        assert_eq!(shown(&keymap, "Global+F13"), "F13");
+        // On a layout of another script: the Latin name of the place.
+        keymap.show_layout(Labels::read(|_| Some(Printed::plain('й'))));
+        assert_eq!(shown(&keymap, "Global+Ctrl+A@Q"), "Ctrl+Q");
+        assert_eq!(shown(&keymap, "Global+Ctrl+2"), "Ctrl+2");
     }
 
     /// A key pressed with Super held is not the plain key: egui names no
@@ -2575,7 +2588,8 @@ mod tests {
         let saved = [("pause".to_owned(), vec!["Global+Ctrl+Alt+.".to_owned()])];
         let mut keymap = Keymap::new(&saved.into_iter().collect(), false);
         let chord = Chord::parse("Ctrl+Alt+.").unwrap().normalised(false);
-        keymap.show_as_printed(vec![(chord, Printed::plain(':'))]);
+        keymap.show_held_at_place(vec![chord]);
+        keymap.show_layout(azerty());
         assert_eq!(
             keymap.keys(Shortcut::TogglePause, &ctx, &l10n),
             "Ctrl+Alt+:"

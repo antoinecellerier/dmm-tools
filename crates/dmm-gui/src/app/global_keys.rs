@@ -20,7 +20,7 @@ use dmm_shared::tr;
 use eframe::egui;
 
 use super::App;
-use super::shortcuts::{Chord, Keymap, Labels, Printed, Shortcut};
+use super::shortcuts::{Chord, Keymap, Shortcut};
 use super::toast::Toast;
 
 /// Drawn before a global key's name, in the editor and in the help. A
@@ -32,19 +32,8 @@ pub(super) fn marked(key: &str) -> String {
     format!("{MARK} {key}")
 }
 
-/// What the keyboard layout in use prints on its keys, if it is another
-/// layout than `seen`, which then becomes it; `None` while it is the same,
-/// and always on a system that is not asked: its keys keep the names egui
-/// gives them.
-pub(super) fn layout_labels(seen: &mut Option<usize>) -> Option<Labels> {
-    #[cfg(target_os = "windows")]
-    return hotkey::layout_labels(seen);
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = seen;
-        None
-    }
-}
+#[cfg(target_os = "windows")]
+pub(super) use hotkey::WindowsLayout;
 
 #[cfg(target_os = "linux")]
 const PORTAL_BUS_VAR: &str = "DMM_TOOLS_PORTAL_BUS";
@@ -151,16 +140,11 @@ pub(super) struct Ask<'a> {
 )]
 pub(super) enum Answer {
     Held,
-    /// Held, and this is what the keyboard has on the key: its label shows
-    /// it where the chord names the key after another.
-    #[cfg_attr(
-        all(target_os = "linux", not(test)),
-        expect(
-            dead_code,
-            reason = "neither X11 nor the portal says what a key prints"
-        )
-    )]
-    HeldPrinting(Printed),
+    /// Held, at a place of the keyboard: the key where the chord's was
+    /// pressed, if the settings say ([`Ask::position`]), and else where a
+    /// US keyboard has the chord's key, whatever the layout in use types
+    /// there. Its label is what that layout has at the place.
+    HeldAtPlace,
     /// The answer comes later, as [`Event::Granted`] or [`Event::Lost`].
     Wait,
 }
@@ -232,8 +216,8 @@ struct Wanted {
     asked: bool,
     /// The desktop's own words for the key it holds instead of `chord`.
     granted_as: Option<String>,
-    /// What the keyboard has on the key held ([`Answer::HeldPrinting`]).
-    prints: Option<Printed>,
+    /// Whether the system holds it at a place ([`Answer::HeldAtPlace`]).
+    at_place: bool,
 }
 
 impl Wanted {
@@ -382,7 +366,7 @@ impl GlobalKeys {
                     state: None,
                     asked: false,
                     granted_as: None,
-                    prints: None,
+                    at_place: false,
                 });
                 *next_id = next_id.wrapping_add(1);
             }
@@ -418,12 +402,9 @@ impl GlobalKeys {
                 let answer = backend.register(key.id, &ask);
                 key.asked = answer.is_ok();
                 key.granted_as = None;
-                key.prints = match answer {
-                    Ok(Answer::HeldPrinting(printed)) => Some(printed),
-                    _ => None,
-                };
+                key.at_place = answer == Ok(Answer::HeldAtPlace);
                 key.state = Some(match answer {
-                    Ok(Answer::Held | Answer::HeldPrinting(_)) => KeyState::Held,
+                    Ok(Answer::Held | Answer::HeldAtPlace) => KeyState::Held,
                     Ok(Answer::Wait) => KeyState::Pending,
                     Err(refusal) => KeyState::Refused(refusal),
                 });
@@ -451,7 +432,7 @@ impl GlobalKeys {
                 backend.unregister(key.id);
             }
             key.state = None;
-            key.prints = None;
+            key.at_place = false;
         }
     }
 
@@ -470,12 +451,11 @@ impl GlobalKeys {
         key.granted_as.as_deref().filter(|_| key.held())
     }
 
-    /// The global keys held of which the system says what the keyboard
-    /// has on the key, each with that.
-    pub(super) fn printed(&self) -> Vec<(Chord, Printed)> {
-        let held = self.keys.iter().filter(|key| key.held());
-        held.filter_map(|key| Some((key.chord, key.prints?)))
-            .collect()
+    /// The global keys the system holds at a place of the keyboard
+    /// ([`Answer::HeldAtPlace`]).
+    pub(super) fn held_at_place(&self) -> Vec<Chord> {
+        let held = self.keys.iter().filter(|key| key.held() && key.at_place);
+        held.map(|key| key.chord).collect()
     }
 
     /// Whether the desktop picks this session's global keys itself: one is
@@ -620,8 +600,9 @@ pub(super) mod fake {
     struct State {
         held: Vec<(KeyId, Chord)>,
         refuse: Vec<(Chord, Refusal)>,
-        /// What the keyboard prints on the key held for a chord.
-        prints: Vec<(Chord, super::Printed)>,
+        /// Whether it holds a key at a place of the keyboard, as Windows
+        /// and macOS do.
+        by_place: bool,
         events: Vec<Event>,
         /// Every `register` call, refused ones included.
         asked: usize,
@@ -661,11 +642,10 @@ pub(super) mod fake {
             self.0.borrow_mut().refuse.push((chord, why));
         }
 
-        /// The keyboard prints `printed` on the key held for `chord`, from
-        /// the next time it is asked for.
-        pub(in crate::app) fn print(&self, chord: Chord, printed: char) {
-            let printed = super::Printed::plain(printed);
-            self.0.borrow_mut().prints.push((chord, printed));
+        /// Hold every key at a place of the keyboard from now on, as
+        /// Windows and macOS do.
+        pub(in crate::app) fn hold_by_place(&self) {
+            self.0.borrow_mut().by_place = true;
         }
 
         /// The chords held, in the order they were asked for.
@@ -784,8 +764,11 @@ pub(super) mod fake {
                 }
                 None => {
                     state.held.push((id, chord));
-                    let printed = state.prints.iter().find(|(c, _)| *c == chord);
-                    Ok(printed.map_or(Answer::Held, |(_, c)| Answer::HeldPrinting(*c)))
+                    Ok(if state.by_place {
+                        Answer::HeldAtPlace
+                    } else {
+                        Answer::Held
+                    })
                 }
             }
         }

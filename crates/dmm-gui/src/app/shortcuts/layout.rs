@@ -65,10 +65,6 @@ pub(in crate::app) fn is_place(key: Key) -> bool {
 }
 
 /// Whether `key` is a place whose key types a letter on a US keyboard.
-#[cfg_attr(
-    not(any(test, target_os = "windows")),
-    expect(dead_code, reason = "only Windows' layout is read so far")
-)]
 fn is_letter_place(key: Key) -> bool {
     (Key::A..=Key::Z).contains(&key)
 }
@@ -76,10 +72,6 @@ fn is_letter_place(key: Key) -> bool {
 /// Whether `c` is a letter of another script than the Latin one: Cyrillic,
 /// Greek, Hebrew and the rest. An accented Latin letter (`é`, `ö`, `å`) is
 /// Latin.
-#[cfg_attr(
-    not(any(test, target_os = "windows")),
-    expect(dead_code, reason = "only Windows' layout is read so far")
-)]
 fn is_foreign_letter(c: char) -> bool {
     let latin = c <= '\u{024F}' || ('\u{1E00}'..='\u{1EFF}').contains(&c);
     c.is_alphabetic() && !latin
@@ -159,10 +151,6 @@ impl Labels {
     /// labels: its keys keep their Latin names, which such a keyboard has
     /// printed on them too, and which is how a shortcut is written there
     /// ([`Labels::is_foreign`]).
-    #[cfg_attr(
-        not(any(test, target_os = "windows")),
-        expect(dead_code, reason = "only Windows' layout is read so far")
-    )]
     pub(in crate::app) fn read(printed: impl Fn(Key) -> Option<Printed>) -> Self {
         let printed: Vec<_> = PLACES
             .iter()
