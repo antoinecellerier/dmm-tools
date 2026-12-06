@@ -209,10 +209,10 @@ screen reader has walked the rest.
 - GNOME on Wayland: whether the dialog shows again for a set it has
   answered, how it words a key (`trigger.rs`), and whether a held key
   repeats its press. Decides `portal.rs`; no meter (#7).
-- GNOME on Wayland: remove a key the desktop picked, then **Add a global
-  key…** on the same action shows the dialog; after a restart it does not.
-  What GNOME does with its record of the removed name is unknown: only its
-  own settings can drop it. Decides `Token` in `shortcuts/chord.rs` (#7).
+- GNOME on Wayland, unconfirmed: a key the desktop picked, removed and
+  added again, should show the dialog, and not after a restart. The owner's
+  run still rebound it unasked, on a build not known to have the token:
+  compare the name in the debug log and the settings. Decides `Token` (#7).
 - GNOME on Wayland: **Add a global key…**, cancel the dialog: the chip
   goes, a toast says so, the settings lose the entry and the next start
   shows no dialog. Decides `take_turned_down` in `global_keys.rs` and the
@@ -222,6 +222,13 @@ screen reader has walked the rest.
 - macOS global keys are untested on a real machine: add one, press it from
   another app and with the window minimized, hold it, restart. Decides
   `app/global_keys/hotkey.rs` and the reference's "experimental"; no meter (#7).
+- A Mac, where the layout backend has never run: on AZERTY the help reads
+  `^ / $` and `Ctrl+à` and those keys act; keys added by a press read as
+  the keycap; a switch of input source shows. Decides `key_layout/macos.rs` (#7).
+- A Mac, a dead key (`^` then `e`) in a text field with the editor open
+  still types `ê`; an input method (Pinyin, Kotoeri) and a Russian layout
+  give Latin names. An ISO keyboard: the key left of `1` and the one beside
+  the left Shift read right. Decides `macos.rs` (#7).
 - A Mac on a layout that is not US (AZERTY, QWERTZ): add a letter and a
   punctuation key as global keys; the key pressed is the key held, and the
   settings have its `@` place. Decides whether winit's physical key is the

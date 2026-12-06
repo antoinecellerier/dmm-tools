@@ -15,6 +15,8 @@ use raw_window_handle::RawDisplayHandle;
 
 use super::shortcuts::Printed;
 
+#[cfg(any(test, target_os = "macos"))]
+mod macos;
 #[cfg(target_os = "linux")]
 mod wayland;
 #[cfg(target_os = "linux")]
@@ -49,7 +51,8 @@ impl KeyLayout for Unknown {
 }
 
 /// The way this system is asked, on the display the window is on:
-/// Windows' own, an X11 session's server, a Wayland session's compositor.
+/// Windows' and a Mac's own, an X11 session's server, a Wayland session's
+/// compositor.
 #[cfg(target_os = "windows")]
 pub(super) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
     Box::new(super::global_keys::WindowsLayout::default())
@@ -74,7 +77,12 @@ pub(super) fn of_this_system(display: Option<RawDisplayHandle>) -> Box<dyn KeyLa
     }
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+#[cfg(target_os = "macos")]
+pub(super) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
+    Box::new(macos::MacLayout::default())
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 pub(super) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
     Box::new(Unknown)
 }

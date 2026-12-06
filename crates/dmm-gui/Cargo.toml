@@ -79,6 +79,12 @@ ashpd = { version = "0.13.13", default-features = false, features = ["async-io",
 async-channel = "2"
 futures-lite = "2"
 
+# The keyboard layout of a Mac (app/key_layout/macos.rs): the types of the
+# Core Foundation objects Carbon's input sources hand out, on the version
+# the build has already.
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation-sys = "0.8"
+
 # Global keys on Windows and macOS (app/global_keys/hotkey.rs).
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 global-hotkey = "0.11"
