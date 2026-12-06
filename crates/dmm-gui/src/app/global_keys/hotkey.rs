@@ -29,14 +29,11 @@
 //!   fixed table). So the place is turned into its scancode
 //!   ([`scancode`]), Windows is asked which virtual key the layout has
 //!   there ([`Layout`]), and the crate is given the name its table turns
-//!   into that virtual key ([`code_of_vk`]). The chord's name for a
-//!   punctuation key may be that of another key, so Windows is asked what
-//!   the key held types as well, alone and with Shift, for its label
-//!   ([`printed`]); and
-//!   what every key of the layout types, for the labels of the window's own
-//!   keys ([`layout_labels`]). The layout asked about is the window's
-//!   thread's, asked for again every time: a layout switch changes which
-//!   key a place has.
+//!   into that virtual key ([`code_of_vk`]). The layout asked about is
+//!   the window's thread's, asked for again every time: a layout switch
+//!   changes which key a place has. What each key of that layout types is
+//!   asked here too, for the labels of the keys (`WindowsLayout`, the
+//!   [`KeyLayout`](crate::app::key_layout::KeyLayout) of Windows).
 //!   Hot keys register and act on a real machine (#7, a French keyboard);
 //!   that the key held is the one pressed on a layout that is not US is
 //!   untested there (`docs/verification-backlog.md`, "GUI global keys").
@@ -61,11 +58,12 @@ use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use keyboard_types::{Code, Modifiers};
 
 use super::Chord;
-#[cfg(any(test, target_os = "windows"))]
-use super::Labels;
-use super::Printed;
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use super::{Answer, Ask, Backend, Event, KeyId, Refusal};
+#[cfg(target_os = "windows")]
+use crate::app::key_layout::KeyLayout;
+#[cfg(any(test, target_os = "windows"))]
+use crate::app::shortcuts::Printed;
 
 /// The crate's name for `key`: the key that has it unshifted on a US
 /// keyboard, which is how egui names a place on the keyboard too. `None`
@@ -318,11 +316,13 @@ enum Lookup {
     /// Which character this virtual key types, with Shift held (`shift`)
     /// or nothing: 0 where it types none or more than one, with [`DEAD`]
     /// set where it is a dead key's.
+    #[cfg(any(test, target_os = "windows"))]
     Typed { vk: u32, shift: bool },
 }
 
 /// Set in what a dead key types ([`Lookup::Typed`]): an accent that waits
 /// for its letter.
+#[cfg(any(test, target_os = "windows"))]
 const DEAD: u32 = 1 << 31;
 
 /// The keyboard layout in use, as Windows answers for it. `None` on a
@@ -342,6 +342,7 @@ fn vk_at(key: Key, position: Option<Key>, layout: &dyn Fn(Lookup) -> u32) -> Opt
 /// What the keyboard has on the key Windows knows by the virtual key `vk`:
 /// what it types with nothing held and with Shift, a dead key's accent
 /// included. `None` wherever Windows names no character for the key alone.
+#[cfg(any(test, target_os = "windows"))]
 fn shown_on(vk: u32, layout: &dyn Fn(Lookup) -> u32) -> Option<Printed> {
     let typed = |shift| {
         char::from_u32(layout(Lookup::Typed { vk, shift }) & !DEAD)
@@ -353,23 +354,12 @@ fn shown_on(vk: u32, layout: &dyn Fn(Lookup) -> u32) -> Option<Printed> {
     })
 }
 
-/// What the keyboard has on the key Windows holds for `chord`
-/// ([`shown_on`]): its label shows that in the name's place, since egui
-/// called the key after its place on a US keyboard where it has no name
-/// for what the key types (AZERTY's `)` key is `Minus`, its `&` key `1`,
-/// and its `:` key pressed with Ctrl and Alt is `Period`).
-///
-/// `None` wherever Windows has nothing to show: the chord's own name stays.
-fn printed(chord: Chord, position: Option<Key>, layout: Layout<'_>) -> Option<Printed> {
-    let layout = layout?;
-    shown_on(vk_at(chord.key()?, position, layout)?, layout)
-}
-
-/// What `layout` has on every key of the typing block ([`shown_on`]),
-/// for the labels of the keys the window reads itself.
+/// What `layout` has on the key at `position`, a place of the typing block
+/// ([`shown_on`]): AZERTY has `)` where egui says `Minus`, `&` at `1`, and
+/// `:` at `Period`.
 #[cfg(any(test, target_os = "windows"))]
-fn labels(layout: &dyn Fn(Lookup) -> u32) -> Labels {
-    Labels::read(|place| shown_on(layout(Lookup::KeyAt(scancode(place)?)), layout))
+fn printed_at(position: Key, layout: &dyn Fn(Lookup) -> u32) -> Option<Printed> {
+    shown_on(layout(Lookup::KeyAt(scancode(position)?)), layout)
 }
 
 /// `chord`, in its one form ([`Chord::normalised`]), as the crate is asked
@@ -532,17 +522,27 @@ fn ask_layout(what: Lookup, layout: usize) -> u32 {
     }
 }
 
-/// What the keyboard layout in use prints on its keys, if it is another
-/// layout than `seen`, which then becomes it: asked every frame, answered
-/// when the user switches layouts, and the first time.
+/// The keyboard layout Windows has in use on the window's thread.
 #[cfg(target_os = "windows")]
-pub(super) fn layout_labels(seen: &mut Option<usize>) -> Option<Labels> {
-    let now = layout_in_use();
-    if *seen == Some(now) {
-        return None;
+#[derive(Default)]
+pub(in crate::app) struct WindowsLayout {
+    /// The layout the last poll saw ([`layout_in_use`]).
+    in_use: Option<usize>,
+}
+
+#[cfg(target_os = "windows")]
+impl KeyLayout for WindowsLayout {
+    fn poll(&mut self) -> bool {
+        let now = Some(layout_in_use());
+        let switched = self.in_use != now;
+        self.in_use = now;
+        switched
     }
-    *seen = Some(now);
-    Some(labels(&|what| ask_layout(what, now)))
+
+    fn printed(&self, position: Key) -> Option<Printed> {
+        let in_use = self.in_use?;
+        printed_at(position, &|what| ask_layout(what, in_use))
+    }
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -590,12 +590,17 @@ impl Backend for HotKeys {
         let mac = cfg!(target_os = "macos");
         let (modifiers, code) =
             hotkey_of(key.chord, key.position, mac, layout).ok_or(Refusal::NoSuchKey)?;
-        let printed = printed(key.chord, key.position, layout);
         let hotkey = HotKey::new(Some(modifiers), code);
         match self.manager.register(hotkey) {
             Ok(()) => {
                 self.held.push((id, hotkey));
-                Ok(printed.map_or(Answer::Held, Answer::HeldPrinting))
+                // Both systems hold a key of the typing block at a place.
+                let placed = key.chord.key().and_then(scancode).is_some();
+                Ok(if placed {
+                    Answer::HeldAtPlace
+                } else {
+                    Answer::Held
+                })
             }
             Err(global_hotkey::Error::AlreadyRegistered(_)) => Err(Refusal::Taken),
             Err(error) => {
@@ -979,10 +984,7 @@ mod tests {
         let never = |_: Lookup| panic!("asked about a key every layout has alike");
         for key in [Key::F13, Key::Space, Key::ArrowLeft, Key::Enter, Key::Plus] {
             assert_eq!(scancode(key), None);
-            assert_eq!(
-                printed(Chord::new(Held::NONE, key), None, Some(&never)),
-                None
-            );
+            assert_eq!(printed_at(key, &never), None);
             assert_eq!(
                 hotkey_of(Chord::new(Held::NONE, key), None, false, Some(&never)),
                 hotkey_of(Chord::new(Held::NONE, key), None, false, None),
@@ -1038,14 +1040,14 @@ mod tests {
                 hotkey_of(chord, position, false, Some(&azerty)),
                 Some((ctrl_alt, Code::Slash))
             );
-            let on = |layout| printed(chord, position, Some(layout)).map(|key| key.plain);
-            assert_eq!(on(&azerty), Some(':'));
-            assert_eq!(on(&us), Some('.'));
             assert_eq!(
                 hotkey_of(chord, position, false, Some(&us)),
                 Some((ctrl_alt, Code::Period))
             );
         }
+        // And its label reads off the place: `:` there, `.` on a US one.
+        assert_eq!(shown(azerty, Key::Period), Some((':', Some('/'))));
+        assert_eq!(shown(us, Key::Period), Some(('.', Some('>'))));
     }
 
     /// Refused as a key the keyboard has not: a place the layout has no key
@@ -1074,87 +1076,31 @@ mod tests {
         assert_eq!(held(azerty, Key::F13, Some(Key::Q)), Some(Code::F13));
     }
 
-    /// What the keyboard has on the key held for `key` pressed at
-    /// `position`: what it types alone, and with Shift.
-    fn shown(
-        layout: fn(Lookup) -> u32,
-        key: Key,
-        position: Option<Key>,
-    ) -> Option<(char, Option<char>)> {
-        let printed = printed(Chord::new(Held::NONE, key), position, Some(&layout));
-        printed.map(|key| (key.plain, key.shifted))
+    /// What `layout` has on the key at `position`: what it types alone,
+    /// and with Shift.
+    fn shown(layout: fn(Lookup) -> u32, position: Key) -> Option<(char, Option<char>)> {
+        printed_at(position, &layout).map(|key| (key.plain, key.shifted))
     }
 
-    /// A US keyboard has on every key what the chord calls it.
+    /// A US keyboard has on every key what egui calls its place.
     #[test]
     fn a_us_keyboard_has_every_key_under_its_own_name() {
         for (key, ..) in US {
-            let (plain, shifted) = shown(us, key, None).unwrap();
+            let (plain, shifted) = shown(us, key).unwrap();
             let own = Key::from_name(plain.encode_utf8(&mut [0; 4]));
             assert_eq!(own, Some(key), "{key:?}");
-            assert_eq!(shown(us, key, Some(key)), Some((plain, shifted)));
             assert!(shifted.is_some_and(|shifted| shifted != plain), "{key:?}");
         }
-        assert_eq!(shown(us, Key::Num1, None), Some(('1', Some('!'))));
-        assert_eq!(shown(us, Key::A, None), Some(('a', Some('A'))));
-        // No layout to ask, as on a Mac, and no key to ask about.
-        let minus = Chord::new(Held::NONE, Key::Minus);
-        assert_eq!(printed(minus, None, None), None);
-        assert_eq!(shown(us, Key::F13, None), None);
+        assert_eq!(shown(us, Key::Num1), Some(('1', Some('!'))));
+        assert_eq!(shown(us, Key::A), Some(('a', Some('A'))));
+        // No place of the typing block: nothing to ask about.
+        assert_eq!(shown(us, Key::F13), None);
     }
 
     /// AZERTY's keys are what they type there, not what the name of their
     /// US place says: the digits' keys too, whose digits take Shift.
     #[test]
-    fn a_key_named_after_its_us_place_has_what_it_types() {
-        assert_eq!(shown(azerty, Key::Minus, None), Some((')', Some('°'))));
-        assert_eq!(
-            shown(azerty, Key::CloseBracket, None),
-            Some(('$', Some('£')))
-        );
-        assert_eq!(shown(azerty, Key::Backslash, None), Some(('*', Some('µ'))));
-        assert_eq!(shown(azerty, Key::Backtick, None), Some(('²', None)));
-        // A dead key's accents.
-        assert_eq!(
-            shown(azerty, Key::OpenBracket, None),
-            Some(('^', Some('¨')))
-        );
-        assert_eq!(shown(azerty, Key::Quote, None), Some(('ù', Some('%'))));
-        assert_eq!(shown(azerty, Key::Num1, None), Some(('&', Some('1'))));
-        assert_eq!(shown(azerty, Key::Num2, None), Some(('é', Some('2'))));
-        assert_eq!(shown(azerty, Key::Num0, None), Some(('à', Some('0'))));
-        assert_eq!(shown(azerty, Key::A, Some(Key::Q)), Some(('a', Some('A'))));
-        assert_eq!(
-            shown(azerty, Key::Minus, Some(Key::Num6)),
-            Some(('-', Some('6')))
-        );
-        assert_eq!(shown(azerty, Key::Equals, None), Some(('=', Some('+'))));
-        // A letter written by hand without its place, or kept from another
-        // layout: the key held is the one a US keyboard has there.
-        assert_eq!(held(azerty, Key::A, None), Some(Code::KeyQ));
-        assert_eq!(shown(azerty, Key::A, None), Some(('q', Some('Q'))));
-    }
-
-    /// Nothing to show where Windows names no character: the chord's own
-    /// name stays.
-    #[test]
-    fn a_key_that_types_nothing_keeps_its_name() {
-        for typed in [0, 0x1B, u32::from(' '), 0xD800] {
-            let layout = move |what: Lookup| match what {
-                Lookup::KeyAt(_) => u32::from(vk::OEM_4),
-                Lookup::Typed { .. } => typed,
-            };
-            let minus = Chord::new(Held::NONE, Key::Minus);
-            assert_eq!(printed(minus, None, Some(&layout)), None, "{typed:#x}");
-        }
-    }
-
-    /// The labels of the window's own keys: what each key of the layout
-    /// has, by its place.
-    #[test]
-    fn a_layout_is_read_for_the_labels_of_every_place() {
-        let french = labels(&azerty);
-        assert!(!french.is_foreign());
+    fn a_place_has_what_the_layout_types_there() {
         for (place, plain, shifted) in [
             (Key::Q, 'a', 'A'),
             (Key::A, 'q', 'Q'),
@@ -1163,40 +1109,44 @@ mod tests {
             (Key::Period, ':', '/'),
             (Key::Slash, '!', '§'),
             (Key::Minus, ')', '°'),
+            (Key::CloseBracket, '$', '£'),
+            (Key::Backslash, '*', 'µ'),
+            // A dead key's accents.
             (Key::OpenBracket, '^', '¨'),
             (Key::Quote, 'ù', '%'),
             (Key::Equals, '=', '+'),
             (Key::Num1, '&', '1'),
+            (Key::Num2, 'é', '2'),
+            (Key::Num6, '-', '6'),
             (Key::Num0, 'à', '0'),
         ] {
-            let shifted = Some(shifted);
-            assert_eq!(
-                french.at(place),
-                Some(Printed { plain, shifted }),
-                "{place:?}"
-            );
+            let typed = Some((plain, Some(shifted)));
+            assert_eq!(shown(azerty, place), typed, "{place:?}");
         }
-        let american = labels(&us);
-        for (key, ..) in US {
-            let plain = american.at(key).unwrap().plain;
-            let own = Key::from_name(plain.encode_utf8(&mut [0; 4]));
-            assert_eq!(own, Some(key), "{key:?}");
+        assert_eq!(shown(azerty, Key::Backtick), Some(('²', None)));
+    }
+
+    /// Nothing to show where Windows names no character.
+    #[test]
+    fn a_key_that_types_nothing_has_nothing_on_it() {
+        for typed in [0, 0x1B, u32::from(' '), 0xD800] {
+            let layout = move |what: Lookup| match what {
+                Lookup::KeyAt(_) => u32::from(vk::OEM_4),
+                Lookup::Typed { .. } => typed,
+            };
+            assert_eq!(printed_at(Key::Minus, &layout), None, "{typed:#x}");
         }
     }
 
     /// A Russian keyboard has the virtual keys of a US one, and types
-    /// Cyrillic with them: none of it reaches a label.
+    /// Cyrillic with them, which is what the labels are then told.
     #[test]
-    fn a_layout_of_another_script_gives_no_labels() {
+    fn a_layout_of_another_script_is_read_as_it_types() {
         let russian = |what: Lookup| match what {
             Lookup::Typed { vk, .. } if vk == u32::from(b'Q') => u32::from('й'),
-            Lookup::Typed { vk, .. } if vk == u32::from(vk::OEM_2) => u32::from('.'),
             _ => us(what),
         };
-        let labels = labels(&russian);
-        assert!(labels.is_foreign());
-        assert_eq!(labels.at(Key::Q), None);
-        assert_eq!(labels.at(Key::Slash), None);
+        assert_eq!(printed_at(Key::Q, &russian).map(|key| key.plain), Some('й'));
     }
 
     /// A German keyboard has `VK_OEM_102` beside its left Shift, a place

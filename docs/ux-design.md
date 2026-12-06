@@ -271,15 +271,16 @@ can name most of them; one it can't (AZERTY's `!` key) is refused as a key
 the keyboard lacks. Asking which key types the chord's character held the
 wrong key, the `6` for AZERTY's `)` (#7).
 
-**Windows writes a key as its keyboard prints it.** A punctuation key egui
-named after its US place would read as another key (`Ctrl+Alt+.` for
-AZERTY's `:` key), so a key whose place is known, a global key or one
-given by a press, shows the character the layout in use has there, read
-again when the layout is switched; the global keys are asked for again
-then, since a hot key is a virtual key the layout gives the place. Only
-the writing changes: the settings keep the chord. A key without a place
-and every key off Windows keep egui's name: the other systems' layouts
-are not read yet.
+**A key is written as the keyboard in use prints it.** A punctuation key
+egui named after its US place would read as another key (`Ctrl+Alt+.` for
+AZERTY's `:` key), so a key known by its place, one given by a press or a
+global key the system holds there, shows what the layout in use has at the
+place. Only the writing changes: the settings keep the chord. The layout
+is asked through `KeyLayout` (`app/key_layout.rs`), polled every frame:
+after a switch the labels are read again and the global keys asked for
+again, since a Windows hot key is a virtual key the layout gives the
+place. Windows is the one system asked so far; elsewhere the layout is
+unknown and a key keeps egui's name.
 
 **Shift is written as the character it types.** Where Shift makes a key
 type another character that has no letter case, the label shows it and
