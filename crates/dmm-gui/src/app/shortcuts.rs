@@ -539,7 +539,9 @@ impl Keymap {
                         .iter()
                         .find(|b| b.shortcut == shortcut && shortcut.is_fixed())
                 })
-                .map_or_else(String::new, |b| render(ctx, l10n, b.chord()))
+                .map_or_else(String::new, |b| {
+                    self.render(ctx, l10n, self.bound(b.chord()))
+                })
         };
         match shortcut {
             // One pair, named together.
@@ -574,7 +576,7 @@ impl Keymap {
         let keys: Vec<_> = self
             .of(shortcut)
             .map(|b| {
-                let key = self.render(ctx, l10n, b.chord());
+                let key = self.render(ctx, l10n, self.bound(b.chord()));
                 if self.is_global(b.chord()) {
                     global_keys::marked(&key)
                 } else {
@@ -589,19 +591,23 @@ impl Keymap {
         }
     }
 
-    /// `chord` as the editor and the help's rows write it: by [`render`],
-    /// but a global key the system holds under another key's name
-    /// ([`Keymap::printed`]) with what the keyboard prints on the key
+    /// `key` as this machine writes it: the one place a key becomes a
+    /// label, for the editor's chips and what it says about a key, the
+    /// help's rows and every hover that names a shortcut. Two keys are told
+    /// apart by their chords, never by what this returns.
+    ///
+    /// By [`named`], but a global key the system holds under another key's
+    /// name ([`Keymap::printed`]) with what the keyboard prints on the key
     /// held. AZERTY's `:` key pressed with Ctrl and Alt is `Ctrl+Alt+.` to
     /// egui, and `Ctrl+Alt+:` here.
-    pub(super) fn render(&self, ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> String {
-        match self.printed(chord) {
+    pub(super) fn render(&self, ctx: &egui::Context, l10n: &Localizer, key: BoundKey) -> String {
+        match self.printed(key.chord) {
             Some(printed) => {
-                let (mut text, _) = held_text(ctx, l10n, chord.modifiers);
+                let (mut text, _) = held_text(ctx, l10n, key.chord.modifiers);
                 text.push(printed);
                 text
             }
-            None => render(ctx, l10n, chord),
+            None => named(ctx, l10n, key.chord),
         }
     }
 
@@ -611,7 +617,7 @@ impl Keymap {
     pub(super) fn help_keys(&self, ctx: &egui::Context, l10n: &Localizer) -> (String, String) {
         let mut keys = self
             .of(Shortcut::ToggleHelp)
-            .map(|b| render(ctx, l10n, b.chord()));
+            .map(|b| self.render(ctx, l10n, self.bound(b.chord())));
         (
             keys.next().unwrap_or_default(),
             keys.next().unwrap_or_default(),
@@ -619,9 +625,10 @@ impl Keymap {
     }
 }
 
-/// `chord` as this machine writes it, by [`shortcut_text`]; a side button
-/// of the mouse by its name, after the modifiers as that writes them.
-pub(super) fn render(ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> String {
+/// `chord` by the names of its keys, as [`shortcut_text`] writes them; a
+/// side button of the mouse by its name, after the modifiers as that writes
+/// them. What [`Keymap::render`] falls back on, and nothing else calls it.
+fn named(ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> String {
     match chord.trigger {
         // A bare key is written as the keyboard prints it, and not by
         // `shortcut_text`: on macOS that draws an arrow as a glyph.
@@ -1779,7 +1786,7 @@ mod tests {
         let ctx = crate::app::styled_context();
         let shown = |text: &str| {
             let chord = Chord::parse(text).unwrap().normalised(ctx.os().is_mac());
-            render(&ctx, &l10n, chord)
+            named(&ctx, &l10n, chord)
         };
         ctx.set_os(egui::os::OperatingSystem::Windows);
         assert_eq!(shown("Super+Shift+I"), "Win+Shift+I");
@@ -2268,6 +2275,29 @@ mod tests {
             keys = Keymap::defaults(false).help_keys(ui.ctx(), &l10n);
         });
         assert_eq!(keys, ("?".to_string(), "F1".to_string()));
+    }
+
+    /// A key is written the same wherever it is named: the hover, the
+    /// help's row and the editor's label all come from [`Keymap::render`].
+    #[test]
+    fn a_key_reads_the_same_in_a_hover_and_in_the_help() {
+        let ctx = crate::app::styled_context();
+        ctx.set_os(egui::os::OperatingSystem::Nix);
+        let l10n = crate::l10n::english();
+        let saved = [("pause".to_owned(), vec!["Global+Ctrl+Alt+.".to_owned()])];
+        let mut keymap = Keymap::new(&saved.into_iter().collect(), false);
+        let chord = Chord::parse("Ctrl+Alt+.").unwrap().normalised(false);
+        keymap.show_as_printed(vec![(chord, ':')]);
+        assert_eq!(
+            keymap.keys(Shortcut::TogglePause, &ctx, &l10n),
+            "Ctrl+Alt+:"
+        );
+        assert_eq!(
+            keymap.help_keys_of(Shortcut::TogglePause, &ctx, &l10n),
+            global_keys::marked("Ctrl+Alt+:")
+        );
+        let key = keymap.bound_keys(Shortcut::TogglePause)[0];
+        assert_eq!(keymap.render(&ctx, &l10n, key), "Ctrl+Alt+:");
     }
 
     /// A mouse gesture's label names the modifier the graph reads: the

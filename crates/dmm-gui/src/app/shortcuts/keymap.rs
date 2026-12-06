@@ -350,15 +350,19 @@ impl Keymap {
     /// ([`Chord::normalised`]), the one its label names first.
     pub(in crate::app) fn bound_keys(&self, shortcut: Shortcut) -> Vec<BoundKey> {
         self.of(shortcut)
-            .map(|b| {
-                let chord = b.chord().normalised(self.is_mac);
-                BoundKey {
-                    chord,
-                    global: self.is_global(chord),
-                    position: self.position(chord),
-                }
-            })
+            .map(|b| self.bound(b.chord().normalised(self.is_mac)))
             .collect()
+    }
+
+    /// `chord` as the key of the keymap it is: global or the window's, and
+    /// where it was pressed, if the settings say. A chord the keymap has no
+    /// key for is a key of the window's.
+    pub(in crate::app) fn bound(&self, chord: Chord) -> BoundKey {
+        BoundKey {
+            chord,
+            global: self.is_global(chord),
+            position: self.position(chord),
+        }
     }
 
     /// The keys `shortcut` has on this machine while nothing is saved, in
