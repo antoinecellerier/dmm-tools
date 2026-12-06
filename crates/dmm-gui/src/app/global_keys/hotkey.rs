@@ -64,6 +64,7 @@ use super::Chord;
 use super::{Answer, Ask, Backend, Event, KeyId, Refusal};
 #[cfg(target_os = "windows")]
 use crate::app::key_layout::KeyLayout;
+use crate::app::shortcuts as places;
 #[cfg(any(test, target_os = "windows"))]
 use crate::app::shortcuts::Printed;
 
@@ -166,61 +167,12 @@ fn code(key: Key, mac: bool) -> Option<Code> {
     })
 }
 
-/// The scancode (PC set 1, what Windows calls a key's place by) of the
-/// place `key` has on a US keyboard, for the keys of the typing block: the
-/// ones a layout decides the meaning of. `None` for every other key, which
-/// is the same key on any layout.
+/// The scancode of the place `key` has on a US keyboard, for the keys of
+/// the typing block ([`places::scancode`]): the ones a layout decides the
+/// meaning of. `None` for every other key, which is the same key on any
+/// layout.
 fn scancode(key: Key) -> Option<u32> {
-    Some(match key {
-        Key::Backtick => 0x29,
-        Key::Num1 => 0x02,
-        Key::Num2 => 0x03,
-        Key::Num3 => 0x04,
-        Key::Num4 => 0x05,
-        Key::Num5 => 0x06,
-        Key::Num6 => 0x07,
-        Key::Num7 => 0x08,
-        Key::Num8 => 0x09,
-        Key::Num9 => 0x0A,
-        Key::Num0 => 0x0B,
-        Key::Minus => 0x0C,
-        Key::Equals => 0x0D,
-        Key::Q => 0x10,
-        Key::W => 0x11,
-        Key::E => 0x12,
-        Key::R => 0x13,
-        Key::T => 0x14,
-        Key::Y => 0x15,
-        Key::U => 0x16,
-        Key::I => 0x17,
-        Key::O => 0x18,
-        Key::P => 0x19,
-        Key::OpenBracket => 0x1A,
-        Key::CloseBracket => 0x1B,
-        Key::A => 0x1E,
-        Key::S => 0x1F,
-        Key::D => 0x20,
-        Key::F => 0x21,
-        Key::G => 0x22,
-        Key::H => 0x23,
-        Key::J => 0x24,
-        Key::K => 0x25,
-        Key::L => 0x26,
-        Key::Semicolon => 0x27,
-        Key::Quote => 0x28,
-        Key::Backslash => 0x2B,
-        Key::Z => 0x2C,
-        Key::X => 0x2D,
-        Key::C => 0x2E,
-        Key::V => 0x2F,
-        Key::B => 0x30,
-        Key::N => 0x31,
-        Key::M => 0x32,
-        Key::Comma => 0x33,
-        Key::Period => 0x34,
-        Key::Slash => 0x35,
-        _ => return None,
-    })
+    places::scancode(key).map(u32::from)
 }
 
 /// The crate's name for the key Windows knows by the virtual-key code `vk`:

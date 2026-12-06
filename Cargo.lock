@@ -1181,6 +1181,7 @@ dependencies = [
  "winit",
  "winresource",
  "x11rb",
+ "xkbcommon-dl",
 ]
 
 [[package]]

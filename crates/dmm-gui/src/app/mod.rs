@@ -641,14 +641,13 @@ impl App {
         // Asked once, here: the display handle says which backend the window
         // actually got, where `WAYLAND_DISPLAY` only says which one is on
         // offer.
-        let on_wayland = cc
-            .display_handle()
-            .is_ok_and(|handle| matches!(handle.as_raw(), RawDisplayHandle::Wayland(_)));
+        let display = cc.display_handle().ok().map(|handle| handle.as_raw());
+        let on_wayland = matches!(display, Some(RawDisplayHandle::Wayland(_)));
         let update_notice = cli.update_notice.clone();
         let mut app = Self::from_cli(settings, cli);
         app.on_wayland = on_wayland;
         app.global_keys = global_keys::GlobalKeys::for_window();
-        app.key_layout = key_layout::of_this_system();
+        app.key_layout = key_layout::of_this_system(display);
         // Here and not in `from_settings`, so tests speak English whatever
         // the desktop does, and install no system fonts.
         app.start_speaking(&cc.egui_ctx, l10n);

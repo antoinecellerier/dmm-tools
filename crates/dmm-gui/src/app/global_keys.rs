@@ -114,13 +114,6 @@ pub(super) struct Ask<'a> {
     /// Where on the keyboard the key was pressed when it was given, if the
     /// settings say (`BoundKey::position`): for a system that holds a key
     /// by its place.
-    #[cfg_attr(
-        all(target_os = "linux", not(test)),
-        expect(
-            dead_code,
-            reason = "neither X11 nor the portal holds a key by its place"
-        )
-    )]
     pub(super) position: Option<egui::Key>,
     /// The id of the action the key triggers ([`Shortcut::id`]), and what
     /// the editor calls that action: a desktop that asks the user shows
