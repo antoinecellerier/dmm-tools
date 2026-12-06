@@ -666,7 +666,7 @@ fn named(ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> String {
             });
             text
         }
-        Trigger::Desktop(_) => tr!(l10n, "shortcuts-key-desktop").into_owned(),
+        Trigger::Desktop(..) => tr!(l10n, "shortcuts-key-desktop").into_owned(),
     }
 }
 
@@ -1226,7 +1226,7 @@ impl App {
                 ) => consume_presses(ctx, binding.modifiers, key, position).1,
                 (Trigger::Key(key), _) => consume_presses(ctx, binding.modifiers, key, position).0,
                 // Nothing pressed in the window is the desktop's key.
-                (Trigger::Desktop(_), _) => false,
+                (Trigger::Desktop(..), _) => false,
             };
             if pressed {
                 self.run_shortcut(ctx, binding.shortcut);

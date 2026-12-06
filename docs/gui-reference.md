@@ -917,10 +917,11 @@ A key is written as its modifiers, then the key, joined with `+`:
   `Delete`, `Backspace`.
 - **Global keys:** `Global+` before all of it, as in `Global+F16` or
   `Global+Ctrl+Alt+R`. Where the system holds no such key for `dmm-gui`, it
-  works as a key without `Global+`. `Global` alone is a global key the
+  works as a key without `Global+`. `Global` alone, or `Global~` and the
+  number the editor gave the key (`Global~1a2b3c4d`), is a global key the
   desktop picks, which the editor writes on Wayland; a Wayland desktop is
-  asked for a `Global+` key as the key to prefer. On other systems `Global`
-  alone does nothing until the editor is given a key for it.
+  asked for a `Global+` key as the key to prefer. On other systems such an
+  entry does nothing until the editor is given a key for it.
 - **Place:** the editor adds `@` and the name of the key a US keyboard has
   where the key was pressed: `A@Q` is `A` pressed where a US keyboard has
   `Q`, as on AZERTY. A key with a place answers to the key there, a key

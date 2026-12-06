@@ -1178,7 +1178,9 @@ impl App {
     /// asked at once, and leave the keyboard on its chip. An action has one
     /// at most: asked for again, the one it has takes the keyboard.
     fn add_desktop_key(&mut self, ctx: &egui::Context, shortcut: Shortcut) {
-        let key = BoundKey::desktops(shortcut);
+        // A key of its own, which the desktop has never been asked for:
+        // one it remembers is given again without a word to the user.
+        let key = BoundKey::desktops_added(shortcut);
         shortcuts::assign(
             &mut self.settings.keybindings,
             &self.keymap,
@@ -1188,7 +1190,7 @@ impl App {
         );
         self.sync_keymap(ctx);
         let keys = self.keymap.bound_keys(shortcut);
-        let place = match keys.iter().position(|own| *own == key) {
+        let place = match keys.iter().position(|own| own.is_desktops()) {
             Some(index) => Place::Key(index),
             None => Place::Add,
         };
@@ -3844,20 +3846,29 @@ mod tests {
         BoundKey::desktops(shortcut).chord
     }
 
+    /// The chord of the key of the desktop's choosing `shortcut` has.
+    fn added_desktops(app: &App, shortcut: Shortcut) -> Chord {
+        let keys = app.keymap.bound_keys(shortcut);
+        keys.iter().find(|key| key.is_desktops()).unwrap().chord
+    }
+
     /// Where the desktop picks the key, a global key is added without one
     /// being pressed here: the desktop is asked at once, the chip waits
     /// under a note and then shows the desktop's words for the key.
     #[test]
     fn a_global_key_is_added_without_a_press_where_the_desktop_picks() {
         let (ctx, mut app, system) = picking_editor(Change::Settings);
-        let record = desktops(Shortcut::ToggleRecording);
         let menu = click(&ctx, &mut app, RECORD_ADD);
         assert!(menu.has("Add a global key…"));
         click(&ctx, &mut app, "Add a global key…");
         assert_eq!(state(&app), Editing::Resting, "a key is waited for");
+        // Saved with a token of its own.
+        let record = added_desktops(&app, Shortcut::ToggleRecording);
+        let written = record.written(false);
+        assert!(written.starts_with("Global~"), "{written}");
         assert_eq!(
             saved(&app),
-            [("toggle_recording", vec!["Ctrl+R", "Global"])]
+            [("toggle_recording", vec!["Ctrl+R", written.as_str()])]
         );
         let shown = settle(&ctx, &mut app);
         assert_eq!(system.waiting().len(), 1);
@@ -3888,10 +3899,49 @@ mod tests {
         let again = click(&ctx, &mut app, "Add a global key…");
         assert_eq!(
             saved(&app),
-            [("toggle_recording", vec!["Ctrl+R", "Global"])]
+            [("toggle_recording", vec!["Ctrl+R", written.as_str()])]
         );
         assert_eq!(system.asked(), 1);
         assert_eq!(again.focused(), Some(RECORD_DESKTOPS_SETTINGS));
+    }
+
+    /// A key of the desktop's choosing removed and added again is another
+    /// key: the desktop, which remembers the one it gave the old one and
+    /// would give it again without asking, is asked for one it has never
+    /// seen. The settings keep which, so the next start asks for the same.
+    #[test]
+    fn a_desktops_key_added_again_is_asked_for_as_another() {
+        let (ctx, mut app, system) = picking_editor(Change::Settings);
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a global key…");
+        settle(&ctx, &mut app);
+        let first = added_desktops(&app, Shortcut::ToggleRecording);
+        assert_eq!(system.waiting()[0].0, first);
+        system.grant(first, Some("Super+R"));
+        settle(&ctx, &mut app);
+        click(&ctx, &mut app, "Toggle recording: remove Super+R");
+        settle(&ctx, &mut app);
+        assert_eq!(saved(&app), [] as [(&str, Vec<&str>); 0]);
+        // Time passes between a removal and the next click.
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a global key…");
+        settle(&ctx, &mut app);
+        let second = added_desktops(&app, Shortcut::ToggleRecording);
+        assert_ne!(second, first);
+        assert_ne!(second.desktops_token(), None);
+        assert_eq!(system.waiting().len(), 1);
+        assert_eq!(system.waiting()[0].0, second);
+
+        // Started again on the settings as saved: the same key.
+        let keymap = shortcuts::Keymap::new(&app.settings.keybindings, false);
+        let reread = keymap.bound_keys(Shortcut::ToggleRecording);
+        assert!(reread.iter().any(|key| key.chord == second));
+        // And settings from before there were tokens: the key they had.
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+        settle(&ctx, &mut app);
+        let old = added_desktops(&app, Shortcut::ToggleRecording);
+        assert_eq!(old, desktops(Shortcut::ToggleRecording));
     }
 
     /// A click on the desktop's key, or Enter, waits for no key: it opens

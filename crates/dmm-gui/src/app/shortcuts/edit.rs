@@ -53,6 +53,11 @@ pub(in crate::app) fn assign(
         ..key
     };
     let mut own = keymap.bound_keys(shortcut);
+    // An action has one key of the desktop's choosing at most: the one
+    // it has stays, with the token the desktop knows it by.
+    if key.is_desktops() && own.iter().any(|own| own.is_desktops()) {
+        return;
+    }
     // Already one of its keys: listing it twice would say nothing more.
     // Asked for as the other kind, or pressed at another place than the one
     // it was saved with, it is that now, where it is. One saved with no
@@ -192,6 +197,22 @@ mod tests {
                 ("toggle_recording", &["Ctrl+R", "Global"]),
             ])
         );
+        // One added in the editor is saved with its token, and stays the
+        // action's one however often another is asked for.
+        let added = BoundKey::desktops_added(Shortcut::ToggleRecording);
+        let written = added.written(false);
+        let tokened: &[(&str, &[&str])] = &[("toggle_recording", &["Ctrl+R", &written])];
+        let new = after(&[], |map, keymap| {
+            assign(map, keymap, Shortcut::ToggleRecording, None, added);
+        });
+        assert_eq!(new, saved(tokened));
+        for kept in [record, tokened] {
+            let again = after(kept, |map, keymap| {
+                let another = BoundKey::desktops_added(Shortcut::ToggleRecording);
+                assign(map, keymap, Shortcut::ToggleRecording, None, another);
+            });
+            assert_eq!(again, saved(kept));
+        }
         // Removed and reset like any key.
         let removed = after(record, |map, keymap| {
             remove(map, keymap, Shortcut::ToggleRecording, 1);
