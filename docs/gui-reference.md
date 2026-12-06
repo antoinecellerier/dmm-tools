@@ -773,7 +773,8 @@ on AZERTY the `)` key reads `-`.
 
 On Wayland the desktop picks the key. **Add a global key…** waits for no
 key: the desktop shows its own dialog, where the key is chosen, and the
-editor shows the key it assigned. The desktop keeps its own list of the
+editor shows the key it assigned; cancelling the dialog removes the key
+again. The desktop keeps its own list of the
 global keys of `dmm-gui`: a key removed in the editor, or by **Reset
 shortcuts…**, stops working at once and may stay on that list until it is
 removed in the desktop's settings.

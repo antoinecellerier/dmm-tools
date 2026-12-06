@@ -44,7 +44,7 @@ pub(super) type KeyId = u32;
 /// Why the system does not hold a key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[cfg_attr(
-    not(any(test, target_os = "linux")),
+    not(any(test, target_os = "linux", target_os = "windows", target_os = "macos")),
     expect(
         dead_code,
         reason = "made by a backend, and not by this system's, if it has one"
@@ -211,6 +211,9 @@ struct Wanted {
     granted_as: Option<String>,
     /// Whether the system holds it at a place ([`Answer::HeldAtPlace`]).
     at_place: bool,
+    /// Whether the user turned it down ([`GlobalKeys::take_turned_down`]):
+    /// the desktop has no record of it to be left with.
+    turned_down: bool,
 }
 
 impl Wanted {
@@ -236,6 +239,9 @@ pub(super) struct GlobalKeys {
     /// since [`GlobalKeys::take_left_with_desktop`] last asked: the desktop
     /// may go on listing it.
     left_with_desktop: bool,
+    /// The keys turned down since [`GlobalKeys::take_turned_down`] last
+    /// asked.
+    turned_down: Vec<(Shortcut, Chord)>,
 }
 
 impl GlobalKeys {
@@ -331,6 +337,7 @@ impl GlobalKeys {
             suspended: was_suspended,
             unstarted: _,
             left_with_desktop,
+            turned_down: _,
         } = self;
         let wanted: Vec<_> = keymap.global_keys().collect();
         // A key moved to another action is another key to the system: a
@@ -345,7 +352,7 @@ impl GlobalKeys {
                 && let Some(backend) = backend
             {
                 backend.unregister(key.id);
-                *left_with_desktop |= backend.picks().is_some();
+                *left_with_desktop |= backend.picks().is_some() && !key.turned_down;
             }
             keep
         });
@@ -360,6 +367,7 @@ impl GlobalKeys {
                     asked: false,
                     granted_as: None,
                     at_place: false,
+                    turned_down: false,
                 });
                 *next_id = next_id.wrapping_add(1);
             }
@@ -500,6 +508,21 @@ impl GlobalKeys {
         std::mem::take(&mut self.left_with_desktop)
     }
 
+    /// The keys of the desktop's choosing the user turned down since this
+    /// was last asked, each with its action: the desktop's dialog was
+    /// dismissed, or its answer left the key out, before the desktop ever
+    /// held it. Such a key has no key of its own and does nothing without
+    /// the desktop, so it is the caller's to remove: kept, the desktop
+    /// would ask for it again at every start.
+    ///
+    /// Not one the desktop held before the answer: dismissing the dialog
+    /// another key was asked in refuses the whole set, and that key is
+    /// still the one the desktop remembers. And not a key lost any other
+    /// way: the settings may serve a session where it works.
+    pub(super) fn take_turned_down(&mut self) -> Vec<(Shortcut, Chord)> {
+        std::mem::take(&mut self.turned_down)
+    }
+
     /// Whether the system holds `chord`'s key for us right now, under that
     /// chord or one of the desktop's choosing: its presses then come from
     /// [`GlobalKeys::pressed`] and from nowhere else.
@@ -531,6 +554,11 @@ impl GlobalKeys {
                 }
                 Event::Lost(_, refusal) => {
                     if let Some(key) = key {
+                        let never_held = key.state != Some(KeyState::Held);
+                        if refusal == Refusal::Denied && key.chord.is_desktops() && never_held {
+                            key.turned_down = true;
+                            self.turned_down.push((key.shortcut, key.chord));
+                        }
                         key.state = Some(KeyState::Refused(refusal));
                         key.granted_as = None;
                     }
@@ -582,6 +610,9 @@ impl App {
             if self.acts_now(ctx, shortcut) {
                 self.run_shortcut(ctx, shortcut);
             }
+        }
+        for (shortcut, chord) in self.global_keys.take_turned_down() {
+            self.drop_turned_down_key(ctx, shortcut, chord);
         }
     }
 }
@@ -740,6 +771,15 @@ pub(super) mod fake {
                 let denied = state.waiting.remove(at);
                 state.events.push(Event::Lost(denied.0, Refusal::Denied));
                 state.denied.push(denied);
+            }
+        }
+
+        /// The desktop stops answering before its answer about `chord`.
+        pub(in crate::app) fn fail(&self, chord: Chord) {
+            let mut state = self.0.borrow_mut();
+            if let Some(at) = state.waiting.iter().position(|(_, c, _)| *c == chord) {
+                let (id, ..) = state.waiting.remove(at);
+                state.events.push(Event::Lost(id, Refusal::Failed));
             }
         }
 

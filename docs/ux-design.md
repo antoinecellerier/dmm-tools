@@ -249,6 +249,16 @@ settings are one set at startup, an edit is sent when its key is in, and a
 key the desktop left out is not asked for again until it is removed and
 added.
 
+**A desktop's key the user turns down is removed.** It has no key of its
+own, so kept it does nothing and the desktop asks for it again at every
+start (#7). Dismissing the dialog, or leaving the key out of it, takes it
+from the settings with a toast, in the editor or at startup. Not a key the
+desktop held before, which a dismissed dialog for another key refuses with
+the rest of the set, nor one lost to a desktop that fails: the settings may
+serve a session where it works. Nothing is asked again for the keys that
+remain; they wait for a click or the next start
+(`GlobalKeys::take_turned_down`).
+
 **A key remembers the place it was pressed at.** The settings keep it
 beside the key (`A@Q`, `Global+Ctrl+A@Q`). What egui calls a key can't say
 which one it was: it names a key after its character where it has a name

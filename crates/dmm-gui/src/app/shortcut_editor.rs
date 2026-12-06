@@ -1130,6 +1130,43 @@ impl App {
         self.sync_keymap(ctx);
     }
 
+    /// The user turned `shortcut`'s key of the desktop's choosing down
+    /// (`GlobalKeys::take_turned_down`): take it from the settings and say
+    /// so. In an open editor the keyboard goes to the row's "+".
+    pub(super) fn drop_turned_down_key(
+        &mut self,
+        ctx: &egui::Context,
+        shortcut: Shortcut,
+        chord: Chord,
+    ) {
+        let keys = self.keymap.bound_keys(shortcut);
+        let Some(index) = keys.iter().position(|key| key.chord == chord) else {
+            return;
+        };
+        shortcuts::remove(
+            &mut self.settings.keybindings,
+            &self.keymap,
+            shortcut,
+            index,
+        );
+        // The chip that had the keyboard since the key was added is gone:
+        // the row's "+" takes it, unless a key is being waited for.
+        if let Some(editor) = self.shortcut_help.editor.as_mut()
+            && editor.state == Editing::Resting
+        {
+            let place = Place::Add;
+            editor.focus = Some(Target::Slot(Slot { shortcut, place }));
+        }
+        self.sync_keymap(ctx);
+        let action = self.shortcut_label(shortcut);
+        let dropped = tr!(
+            self.l10n,
+            "shortcuts-edit-desktop-turned-down",
+            action = action
+        );
+        self.toasts.push(crate::app::Toast::info(dropped));
+    }
+
     /// `key` was pressed for `slot`: bind it, ask before taking it from
     /// another action, or say why nobody may have it.
     fn capture(&mut self, ctx: &egui::Context, slot: Slot, key: BoundKey) {
@@ -3905,6 +3942,82 @@ mod tests {
         assert_eq!(again.focused(), Some(RECORD_DESKTOPS_SETTINGS));
     }
 
+    const TURNED_DOWN: &str =
+        "The desktop assigned no key to “Toggle recording”, so its global key was removed.";
+
+    /// A key of the desktop's choosing the user turns down, by dismissing
+    /// the desktop's dialog or leaving the key out of it, is taken from the
+    /// settings and said to be: it has no key of its own, and kept it would
+    /// only be asked for again at every start. The keyboard stays on the
+    /// row, and nothing more is asked of the desktop.
+    #[test]
+    fn a_desktops_key_turned_down_is_removed() {
+        // Right after it was added.
+        let (ctx, mut app, system) = picking_editor(Change::Settings);
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a global key…");
+        settle(&ctx, &mut app);
+        let added = added_desktops(&app, Shortcut::ToggleRecording);
+        system.deny(added);
+        frame(&ctx, &mut app, vec![]);
+        let shown = settle(&ctx, &mut app);
+        assert_eq!(saved(&app), [] as [(&str, Vec<&str>); 0]);
+        assert_eq!(app.toasts.messages(), [TURNED_DOWN]);
+        assert!(!shown.says(DESKTOP_DENIED) && !shown.says(DESKTOP_PENDING));
+        assert_eq!(shown.focused(), Some(RECORD_ADD));
+        assert_eq!(state(&app), Editing::Resting);
+        assert_eq!((system.sets_sent(), system.waiting().len()), (1, 0));
+
+        // At the start, from the settings, with the editor shut; a key
+        // with a key of its own in the same set stays, refused.
+        let (ctx, mut app, system) = picking_editor(Change::Settings);
+        app.shortcut_help.editor = None;
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+        save(&mut app, "add_marker", &["Global+F13"]);
+        frame(&ctx, &mut app, vec![]);
+        system.deny(desktops(Shortcut::ToggleRecording));
+        system.deny(f(Key::F13));
+        frame(&ctx, &mut app, vec![]);
+        frame(&ctx, &mut app, vec![]);
+        assert_eq!(saved(&app), [("add_marker", vec!["Global+F13"])]);
+        assert_eq!(app.toasts.messages(), [TURNED_DOWN]);
+        assert_eq!(system.sets_sent(), 1);
+    }
+
+    /// A key of the desktop's choosing lost any other way stays in the
+    /// settings: they may serve a session where the desktop answers.
+    #[test]
+    fn a_desktops_key_is_kept_when_the_desktop_fails() {
+        let record = desktops(Shortcut::ToggleRecording);
+        let kept = [("toggle_recording", vec!["Ctrl+R", "Global"])];
+        // No portal on this desktop after all.
+        let (ctx, mut app, system) = picking_editor(Change::Settings);
+        save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+        settle(&ctx, &mut app);
+        system.vanish();
+        frame(&ctx, &mut app, vec![]);
+        settle(&ctx, &mut app);
+        assert_eq!(saved(&app), kept);
+        assert!(app.toasts.is_empty());
+        // The desktop stopped answering, before its answer and after.
+        for granted in [false, true] {
+            let (ctx, mut app, system) = picking_editor(Change::Settings);
+            save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
+            settle(&ctx, &mut app);
+            if granted {
+                system.grant(record, Some("Super+R"));
+                settle(&ctx, &mut app);
+                system.lose(record, Refusal::Failed);
+            } else {
+                system.fail(record);
+            }
+            frame(&ctx, &mut app, vec![]);
+            settle(&ctx, &mut app);
+            assert_eq!(saved(&app), kept, "{granted}");
+            assert!(app.toasts.is_empty());
+        }
+    }
+
     /// A key of the desktop's choosing removed and added again is another
     /// key: the desktop, which remembers the one it gave the old one and
     /// would give it again without asking, is asked for one it has never
@@ -3969,11 +4082,14 @@ mod tests {
             [("toggle_recording", vec!["Ctrl+R", "Global"])]
         );
 
-        // The desktop's dialog dismissed: the note says how to ask again.
+        // A key the desktop held, lost to a dialog dismissed since: it
+        // stays, and the note says how to ask again.
         let (ctx, mut app, system) = picking_editor(Change::Settings);
         save(&mut app, "toggle_recording", &["Ctrl+R", "Global"]);
         settle(&ctx, &mut app);
-        system.deny(record);
+        system.grant(record, Some("Super+R"));
+        settle(&ctx, &mut app);
+        system.lose(record, Refusal::Denied);
         frame(&ctx, &mut app, vec![]);
         let shown = settle(&ctx, &mut app);
         assert!(shown.says(DESKTOP_DENIED), "{:?}", values(&shown));
