@@ -11,8 +11,14 @@
 //! [`Keymap::render`]: super::shortcuts::Keymap::render
 
 use eframe::egui::Key;
+use raw_window_handle::RawDisplayHandle;
 
 use super::shortcuts::Printed;
+
+#[cfg(target_os = "linux")]
+mod x11;
+#[cfg(target_os = "linux")]
+pub(super) mod xkb;
 
 /// One way of asking a system which keyboard layout is in use.
 pub(super) trait KeyLayout {
@@ -40,11 +46,26 @@ impl KeyLayout for Unknown {
     }
 }
 
-/// The way this system is asked: Windows', so far.
-pub(super) fn of_this_system() -> Box<dyn KeyLayout> {
-    #[cfg(target_os = "windows")]
-    return Box::new(super::global_keys::WindowsLayout::default());
-    #[cfg(not(target_os = "windows"))]
+/// The way this system is asked, on the display the window is on:
+/// Windows' own, and an X11 session's server.
+#[cfg(target_os = "windows")]
+pub(super) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
+    Box::new(super::global_keys::WindowsLayout::default())
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn of_this_system(display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
+    if let Some(RawDisplayHandle::Xlib(_) | RawDisplayHandle::Xcb(_)) = display {
+        match x11::X11Layout::connect() {
+            Ok(layout) => return Box::new(layout),
+            Err(error) => log::info!("keyboard layout: the X server is not asked: {error}"),
+        }
+    }
+    Box::new(Unknown)
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux")))]
+pub(super) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
     Box::new(Unknown)
 }
 

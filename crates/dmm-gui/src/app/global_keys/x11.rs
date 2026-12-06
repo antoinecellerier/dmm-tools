@@ -27,6 +27,7 @@ use x11rb::protocol::xproto::{
 use x11rb::rust_connection::RustConnection;
 
 use super::{Answer, Ask, Backend, Chord, Event, KeyId, Refusal};
+use crate::app::key_layout::xkb::keycode as place_keycode;
 
 /// The core modifier bits of a key event's state.
 const SHIFT: u16 = 0x01;
@@ -116,18 +117,9 @@ struct Mapping {
 }
 
 impl Mapping {
-    /// The keycode and modifier mask to grab for `chord`, if the keyboard
-    /// has its key.
-    ///
-    /// The key is looked for by its keysym, on the lowest level any keycode
-    /// has it: the first four columns of a row are two groups' unshifted
-    /// and shifted levels, so an odd column is a key typed with Shift, which
-    /// the chord does not say for `?` or `+` ([`Chord::normalised`]). The
-    /// columns after them are the levels behind AltGr, which no grab can
-    /// ask for: a key found only there (`[` on a German keyboard) is not
-    /// found, or the grab would take the key's plain level (`8`).
-    fn resolve(&self, chord: Chord) -> Option<(u8, u16)> {
-        let key = chord.key()?;
+    /// The modifier mask to grab `chord` with, if the keyboard has a
+    /// modifier for each one it asks for.
+    fn mods(&self, chord: Chord) -> Option<u16> {
         let m = chord.modifiers;
         let mut mods = 0;
         for (held, mask) in [
@@ -145,6 +137,35 @@ impl Mapping {
                 mods |= mask;
             }
         }
+        Some(mods)
+    }
+
+    /// The keycode and modifier mask to grab for `chord` at the place it
+    /// was pressed, `position`: a key of the typing block, which a server
+    /// numbers by its place whatever the layout has on it. `None` for any
+    /// other key, and for a chord named for a shifted character, which
+    /// does not say whether Shift was held.
+    fn at_place(&self, chord: Chord, position: Option<Key>) -> Option<(u8, u16)> {
+        chord.key().and_then(place_keycode)?;
+        let keycode = position.and_then(place_keycode)?;
+        let known = (self.min_keycode..=self.max_keycode).contains(&keycode);
+        let mods = self.mods(chord)?;
+        known.then_some((keycode, mods))
+    }
+
+    /// The keycode and modifier mask to grab for `chord`, if the keyboard
+    /// has its key.
+    ///
+    /// The key is looked for by its keysym, on the lowest level any keycode
+    /// has it: the first four columns of a row are two groups' unshifted
+    /// and shifted levels, so an odd column is a key typed with Shift, which
+    /// the chord does not say for `?` or `+` ([`Chord::normalised`]). The
+    /// columns after them are the levels behind AltGr, which no grab can
+    /// ask for: a key found only there (`[` on a German keyboard) is not
+    /// found, or the grab would take the key's plain level (`8`).
+    fn resolve(&self, chord: Chord) -> Option<(u8, u16)> {
+        let key = chord.key()?;
+        let mods = self.mods(chord)?;
         let found = keysym(key).and_then(|wanted| {
             (0..self.per_keycode.min(GRABBABLE_LEVELS)).find_map(|column| {
                 let row = self
@@ -186,6 +207,8 @@ enum Raw {
 struct Grab {
     id: KeyId,
     chord: Chord,
+    /// Where the key was pressed when it was given, if the settings say.
+    position: Option<Key>,
     keycode: u8,
     mods: u16,
 }
@@ -465,32 +488,41 @@ impl X11Keys {
         }
         self.mapping = mapping;
         for grab in grabs {
-            if let Err(refusal) = self.hold(grab.id, grab.chord) {
+            if let Err(refusal) = self.hold(grab.id, grab.chord, grab.position) {
                 events.push(Event::Lost(grab.id, refusal));
             }
         }
     }
 
-    /// Grab `chord`'s key and report its presses as `id`.
-    fn hold(&mut self, id: KeyId, chord: Chord) -> Result<(), Refusal> {
+    /// Grab `chord`'s key and report its presses as `id`: the key at
+    /// `position` where that says which ([`Mapping::at_place`]), and else
+    /// the one the mapping has the chord's keysym on.
+    fn hold(&mut self, id: KeyId, chord: Chord, position: Option<Key>) -> Result<Answer, Refusal> {
         if self.dead {
             return Err(Refusal::Failed);
         }
-        let (keycode, mods) = self.mapping.resolve(chord).ok_or(Refusal::NoSuchKey)?;
+        let placed = self.mapping.at_place(chord, position);
+        let (keycode, mods) = placed
+            .or_else(|| self.mapping.resolve(chord))
+            .ok_or(Refusal::NoSuchKey)?;
         self.grab(keycode, mods)?;
         self.grabs.push(Grab {
             id,
             chord,
+            position,
             keycode,
             mods,
         });
-        Ok(())
+        Ok(match placed {
+            Some(_) => Answer::HeldAtPlace,
+            None => Answer::Held,
+        })
     }
 }
 
 impl Backend for X11Keys {
     fn register(&mut self, id: KeyId, key: &Ask<'_>) -> Result<Answer, Refusal> {
-        self.hold(id, key.chord).map(|()| Answer::Held)
+        self.hold(id, key.chord, key.position)
     }
 
     fn unregister(&mut self, id: KeyId) {
@@ -692,6 +724,30 @@ mod tests {
             ..us()
         };
         assert_eq!(short.resolve(Chord::new(Modifiers::NONE, Key::F13)), None);
+    }
+
+    /// A key given by a press is grabbed where it was pressed, whatever
+    /// the mapping has there: AZERTY's `)` key, which egui names `-` after
+    /// its place, and not the `6` key that types `-`.
+    #[test]
+    fn a_key_with_a_place_is_grabbed_there() {
+        let at = |modifiers, key, position| us().at_place(Chord::new(modifiers, key), position);
+        let ctrl = Modifiers::CTRL;
+        assert_eq!(at(ctrl, Key::Minus, Some(Key::Minus)), Some((20, CONTROL)));
+        assert_eq!(at(ctrl, Key::A, Some(Key::Q)), Some((24, CONTROL)));
+        let shifted = Modifiers::CTRL | Modifiers::SHIFT;
+        let shifted_1 = at(shifted, Key::Num1, Some(Key::Num1));
+        assert_eq!(shifted_1, Some((10, CONTROL | SHIFT)));
+        // No place, or none of the typing block: found by its keysym.
+        assert_eq!(at(ctrl, Key::Minus, None), None);
+        assert_eq!(at(ctrl, Key::F9, Some(Key::F9)), None);
+        // A chord named for a shifted character does not say Shift.
+        assert_eq!(at(ctrl, Key::Questionmark, Some(Key::Slash)), None);
+        // No modifier for Super: no key.
+        let mut bare = us();
+        bare.supers = 0;
+        let win_q = Chord::new(Modifiers::MAC_CMD, Key::Q);
+        assert_eq!(bare.at_place(win_q, Some(Key::Q)), None);
     }
 
     /// A German keyboard's `8 (` key has `[` behind AltGr, on the fifth

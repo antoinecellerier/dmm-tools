@@ -242,9 +242,15 @@ screen reader has walked the rest.
   desktop: capture `Win+Shift+I`, press it in the window and as a global
   key, try a combination the system keeps, restart. Decides
   `mark_presses_with_super` in `app/shortcuts.rs`; no meter (#7).
-- X11 global keys beside a window manager with grabs of its own, across a
-  layout switch, and under XWayland; decides `app/global_keys/x11.rs`. Needs
-  an X11 desktop, no meter (#7).
+- X11 global keys beside a window manager with grabs of its own, and under
+  XWayland; decides `app/global_keys/x11.rs`. Needs an X11 desktop, no
+  meter (#7).
+- An X11 session on a real AZERTY keyboard: the help reads `^ / $` and
+  `Ctrl+à` and those keys act; `&`, `Shift+&` (`1`), `Ctrl+Alt+:` added by a
+  press read so. Decides `app/key_layout/x11.rs`; no meter (#7).
+- An X11 session on AZERTY: `Ctrl+Alt+)` added as a global key is held on
+  the `)` key, not on `6`, and still after a switch to a US layout and
+  back. Decides `Mapping::at_place` in `global_keys/x11.rs`; no meter (#7).
 
 ## Translations
 

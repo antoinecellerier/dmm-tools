@@ -23,7 +23,7 @@ use std::borrow::Cow;
 pub(super) use chord::{BoundKey, Chord, SideButton, Trigger, Unbindable};
 pub(super) use edit::{assign, remove, reset, reset_all};
 pub(super) use keymap::Keymap;
-#[cfg(test)]
+#[cfg(any(test, target_os = "linux"))]
 pub(super) use layout::PLACES;
 pub(super) use layout::{Labels, Printed};
 

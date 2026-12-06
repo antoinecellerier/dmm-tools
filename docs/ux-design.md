@@ -243,9 +243,9 @@ added.
 beside the key (`A@Q`, `Global+Ctrl+A@Q`). What egui calls a key can't say
 which one it was: it names a key after its character where it has a name
 for it and after its US place where it has none, so AZERTY's `)` key and the
-`-` on its `6` are both `-`. Windows and macOS hold a global key at its
-place, on any layout; untested on a Mac
-([backlog](verification-backlog.md#gui-global-keys)).
+`-` on its `6` are both `-`. Windows, macOS and X11 hold a global key at
+its place, on any layout: an X11 grab is of a keycode, which is the place.
+Untested on a Mac ([backlog](verification-backlog.md#gui-global-keys)).
 
 **A key of the window's given by a press answers at its place.** It is the
 key the user pressed and sees named, on the layout it was given on and
@@ -279,8 +279,15 @@ place. Only the writing changes: the settings keep the chord. The layout
 is asked through `KeyLayout` (`app/key_layout.rs`), polled every frame:
 after a switch the labels are read again and the global keys asked for
 again, since a Windows hot key is a virtual key the layout gives the
-place. Windows is the one system asked so far; elsewhere the layout is
-unknown and a key keeps egui's name.
+place. Windows and an X server are asked, the server for the XKB group in
+use (`app/key_layout/x11.rs`); elsewhere the layout is unknown and a key
+keeps egui's name.
+
+**What an X keysym types is asked of libxkbcommon.** The server names a
+key's levels by keysyms, and the table from the ones older than Unicode
+(Cyrillic, Greek) to characters is the library's. It is loaded at run time
+through `xkbcommon-dl`, as winit loads it, so the build gains no crate; a
+dead key's accent is a table of our own (`app/key_layout/xkb.rs`).
 
 **A key without a place is written as the key that answers.** A default
 or a hand-written key answers to whichever key types its name, so its label
