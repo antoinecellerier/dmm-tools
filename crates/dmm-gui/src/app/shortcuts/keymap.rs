@@ -155,6 +155,9 @@ pub(in crate::app) struct Keymap {
     /// ([`Keymap::show_held_at_place`]). Only how a key is written: no
     /// part of which key it is.
     at_place: Vec<Chord>,
+    /// The global keys a desktop that picks its keys itself holds
+    /// ([`Keymap::show_held_by_desktop`]). Only how a key is written.
+    by_desktop: Vec<Chord>,
 }
 
 impl Keymap {
@@ -176,6 +179,7 @@ impl Keymap {
             positions: Vec::new(),
             layout: Labels::default(),
             at_place: Vec::new(),
+            by_desktop: Vec::new(),
         };
         let mut overrides = Vec::new();
         for (id, chords) in saved {
@@ -401,15 +405,31 @@ impl Keymap {
         self.at_place = held;
     }
 
+    /// Write each global key of `held` by its name alone, whatever the
+    /// keyboard layout: what [`GlobalKeys::held_by_desktop`] says after
+    /// each round. The desktop holds the key it picked, which only it can
+    /// name, and a key the layout has where the saved one was is none it
+    /// was asked for.
+    ///
+    /// [`GlobalKeys::held_by_desktop`]: crate::app::global_keys::GlobalKeys::held_by_desktop
+    pub(in crate::app) fn show_held_by_desktop(&mut self, held: Vec<Chord>) {
+        self.by_desktop = held;
+    }
+
     /// The place of the keyboard whose key `key` is, for its label: where
     /// it was pressed when it was given, and, for a global key the system
     /// holds at a place, else where a US keyboard has its key. Any other
     /// key is whichever key types it: the place of the key that answers
     /// to it on the layout in use ([`Labels::answering`]).
     ///
-    /// `None` where no key is known to answer: the key keeps its name.
+    /// `None` where no key is known to answer, and for a global key the
+    /// desktop picked ([`Keymap::show_held_by_desktop`]): the key keeps
+    /// its name.
     pub(super) fn place(&self, key: BoundKey) -> Option<Key> {
         let chord = key.chord.normalised(self.is_mac);
+        if key.global && self.by_desktop.contains(&chord) {
+            return None;
+        }
         let own = chord.key().filter(|_| self.at_place.contains(&chord));
         let known = key.position.or(own).filter(|place| is_place(*place));
         known.or_else(|| self.layout.answering(chord.key()?, chord.modifiers.shift))

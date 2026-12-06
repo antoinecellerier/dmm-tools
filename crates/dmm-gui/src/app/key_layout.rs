@@ -16,6 +16,8 @@ use raw_window_handle::RawDisplayHandle;
 use super::shortcuts::Printed;
 
 #[cfg(target_os = "linux")]
+mod wayland;
+#[cfg(target_os = "linux")]
 mod x11;
 #[cfg(target_os = "linux")]
 pub(super) mod xkb;
@@ -47,7 +49,7 @@ impl KeyLayout for Unknown {
 }
 
 /// The way this system is asked, on the display the window is on:
-/// Windows' own, and an X11 session's server.
+/// Windows' own, an X11 session's server, a Wayland session's compositor.
 #[cfg(target_os = "windows")]
 pub(super) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
     Box::new(super::global_keys::WindowsLayout::default())
@@ -55,13 +57,21 @@ pub(super) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyL
 
 #[cfg(target_os = "linux")]
 pub(super) fn of_this_system(display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
-    if let Some(RawDisplayHandle::Xlib(_) | RawDisplayHandle::Xcb(_)) = display {
-        match x11::X11Layout::connect() {
-            Ok(layout) => return Box::new(layout),
-            Err(error) => log::info!("keyboard layout: the X server is not asked: {error}"),
+    match display {
+        Some(RawDisplayHandle::Wayland(handle)) => {
+            Box::new(wayland::WaylandLayout::of_window(handle.display))
         }
+        Some(RawDisplayHandle::Xlib(_) | RawDisplayHandle::Xcb(_)) => {
+            match x11::X11Layout::connect() {
+                Ok(layout) => Box::new(layout),
+                Err(error) => {
+                    log::info!("keyboard layout: the X server is not asked: {error}");
+                    Box::new(Unknown)
+                }
+            }
+        }
+        _ => Box::new(Unknown),
     }
-    Box::new(Unknown)
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]

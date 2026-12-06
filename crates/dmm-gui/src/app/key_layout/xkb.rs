@@ -1,9 +1,11 @@
 //! What X11 and Wayland share of a keyboard as XKB describes it: the
 //! number of a place's key, and the character a keysym stands for.
 
+use std::ffi::CStr;
+
 use eframe::egui::Key;
 
-use crate::app::shortcuts::PLACES;
+use crate::app::shortcuts::{PLACES, Printed};
 
 /// The kernel's numbers of the typing block's keys, in the order of
 /// [`PLACES`]: an X server and a Wayland compositor number a key 8 above
@@ -61,6 +63,66 @@ fn to_utf32(xkb: &xkbcommon_dl::XkbCommon, keysym: u32) -> u32 {
     unsafe { (xkb.xkb_keysym_to_utf32)(keysym) }
 }
 
+/// What the typing block's keys have on them in every layout of `keymap`,
+/// a keyboard as a Wayland compositor hands it out: XKB's text. A layout
+/// is a list of places and their keys, the plain level and Shift's, which
+/// is the second on every type of key the typing block has.
+///
+/// `None` without the library, or for a text it does not take.
+#[expect(
+    unsafe_code,
+    reason = "xkbcommon-dl gives the library's functions as they are"
+)]
+pub(super) fn layouts_of(keymap: &CStr) -> Option<Vec<Vec<(Key, Printed)>>> {
+    use xkbcommon_dl::{xkb_context_flags, xkb_keymap_compile_flags, xkb_keymap_format};
+
+    let xkb = xkbcommon_dl::xkbcommon_option()?;
+    // SAFETY: the context and the keymap are the library's own objects,
+    // checked for null, used on this thread alone and given back before
+    // the return; `keymap` is a C string that outlives the call reading
+    // it. A key's symbols are read at once, while the keymap they belong
+    // to lives, and only where the library says there is exactly one.
+    unsafe {
+        // Nothing is included: a compositor's keymap is whole.
+        let context = (xkb.xkb_context_new)(xkb_context_flags::XKB_CONTEXT_NO_DEFAULT_INCLUDES);
+        if context.is_null() {
+            return None;
+        }
+        let map = (xkb.xkb_keymap_new_from_string)(
+            context,
+            keymap.as_ptr(),
+            xkb_keymap_format::XKB_KEYMAP_FORMAT_TEXT_V1,
+            xkb_keymap_compile_flags::XKB_KEYMAP_COMPILE_NO_FLAGS,
+        );
+        (xkb.xkb_context_unref)(context);
+        if map.is_null() {
+            return None;
+        }
+        let typed = |keycode: u8, layout: u32, level: u32| {
+            let mut symbols = std::ptr::null();
+            let get = &xkb.xkb_keymap_key_get_syms_by_level;
+            let count = get(map, u32::from(keycode), layout, level, &raw mut symbols);
+            let one = count == 1 && !symbols.is_null();
+            one.then(|| *symbols).and_then(keysym_char)
+        };
+        let layouts = (0..(xkb.xkb_keymap_num_layouts)(map))
+            .map(|layout| {
+                let key = |place: Key| {
+                    let keycode = keycode(place)?;
+                    Some(Printed {
+                        plain: typed(keycode, layout, 0)?,
+                        shifted: typed(keycode, layout, 1),
+                    })
+                };
+                let places = PLACES.iter();
+                places.filter_map(|p| Some((*p, key(*p)?))).collect()
+            })
+            .collect();
+        (xkb.xkb_keymap_unref)(map);
+        Some(layouts)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,5 +159,46 @@ mod tests {
             assert_eq!(keysym_char(0x6ca), Some('й'));
             assert_eq!(keysym_char(0x13bd), Some('œ'));
         }
+    }
+
+    /// A keyboard of two layouts, US and French, cut down to three keys.
+    const KEYMAP: &CStr = c"xkb_keymap {
+        xkb_keycodes { <AE01> = 10; <AD01> = 24; <AD11> = 34; <TLDE> = 49; };
+        xkb_types {
+            type \"ONE_LEVEL\" { modifiers = none; };
+            type \"TWO_LEVEL\" { modifiers = Shift; map[Shift] = Level2; };
+        };
+        xkb_compatibility { };
+        xkb_symbols {
+            key <AE01> { type = \"TWO_LEVEL\", [ 1, exclam ], [ ampersand, 1 ] };
+            key <AD01> { type = \"TWO_LEVEL\", [ q, Q ], [ a, A ] };
+            key <AD11> { type = \"TWO_LEVEL\",
+                [ bracketleft, braceleft ], [ dead_circumflex, dead_diaeresis ] };
+            key <TLDE> { type[Group1] = \"TWO_LEVEL\", type[Group2] = \"ONE_LEVEL\",
+                [ grave, asciitilde ], [ twosuperior ] };
+        };
+    };";
+
+    #[test]
+    fn a_keymap_text_is_read_layout_by_layout() {
+        if xkbcommon_dl::xkbcommon_option().is_none() {
+            return;
+        }
+        let layouts = layouts_of(KEYMAP).unwrap();
+        let key = |plain, shifted| Printed { plain, shifted };
+        let us = vec![
+            (Key::Backtick, key('`', Some('~'))),
+            (Key::Num1, key('1', Some('!'))),
+            (Key::Q, key('q', Some('Q'))),
+            (Key::OpenBracket, key('[', Some('{'))),
+        ];
+        let french = vec![
+            (Key::Backtick, key('²', None)),
+            (Key::Num1, key('&', Some('1'))),
+            (Key::Q, key('a', Some('A'))),
+            (Key::OpenBracket, key('^', Some('¨'))),
+        ];
+        assert_eq!(layouts, [us, french]);
+        assert_eq!(layouts_of(c"not a keymap"), None);
     }
 }

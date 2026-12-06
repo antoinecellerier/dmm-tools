@@ -1177,6 +1177,8 @@ dependencies = [
  "sys-locale",
  "unicode-script",
  "ureq",
+ "wayland-backend",
+ "wayland-client",
  "windows-sys 0.61.2",
  "winit",
  "winresource",

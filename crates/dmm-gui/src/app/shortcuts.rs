@@ -1130,6 +1130,8 @@ impl App {
         // next frame.
         let switched = self.key_layout.poll();
         if switched {
+            let q = self.key_layout.printed(egui::Key::Q).map(|key| key.plain);
+            log::debug!("keyboard layout: another is in use, its Q key types {q:?}");
             self.global_keys.layout_changed();
         }
         if rebuilt || switched {
@@ -1148,6 +1150,8 @@ impl App {
             self.shortcut_label(shortcut)
         });
         self.keymap.show_held_at_place(global_keys.held_at_place());
+        self.keymap
+            .show_held_by_desktop(global_keys.held_by_desktop());
         self.global_keys = global_keys;
     }
 
@@ -2027,6 +2031,28 @@ mod tests {
         keymap.show_layout(Labels::read(|_| Some(Printed::plain('й'))));
         assert_eq!(shown(&keymap, "Global+Ctrl+A@Q"), "Ctrl+Q");
         assert_eq!(shown(&keymap, "Global+Ctrl+2"), "Ctrl+2");
+    }
+
+    /// A global key the desktop picked keeps its name, whatever the
+    /// layout has where a key of that name would be: the desktop holds a
+    /// key of its own choosing, and says which in its own words. One it
+    /// does not hold works in the window, and is written like any key
+    /// there.
+    #[test]
+    fn a_global_key_the_desktop_holds_keeps_its_name() {
+        let keys = vec!["Global+Ctrl+0".to_owned(), "Global+Ctrl+A@Q".to_owned()];
+        let saved = [("pause".to_owned(), keys)];
+        let mut keymap = Keymap::new(&saved.into_iter().collect(), false);
+        keymap.show_layout(azerty());
+        let chord = |text| Chord::parse(text).unwrap().normalised(false);
+        assert_eq!(shown(&keymap, "Global+Ctrl+0"), "Ctrl+à");
+        keymap.show_held_by_desktop(vec![chord("Ctrl+0"), chord("Ctrl+A")]);
+        assert_eq!(shown(&keymap, "Global+Ctrl+0"), "Ctrl+0");
+        assert_eq!(shown(&keymap, "Global+Ctrl+A@Q"), "Ctrl+A");
+        // Not the key of the window that shares its name.
+        assert_eq!(shown(&keymap, "Ctrl+0"), "Ctrl+à");
+        keymap.show_held_by_desktop(Vec::new());
+        assert_eq!(shown(&keymap, "Global+Ctrl+0"), "Ctrl+à");
     }
 
     /// The keys nobody pressed, the defaults and those written by hand, on
