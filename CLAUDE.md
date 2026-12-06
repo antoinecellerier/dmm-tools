@@ -75,6 +75,7 @@ Subsystem-specific rules live in path-scoped rule files that load when their fil
 - **Keep messages short.** Subject ≤72 chars; body normally ≤10 lines, and only where the *why* isn't evident from the diff. State the reason and any non-obvious consequence — not the investigation that produced it. Rejected alternatives, per-test rationale, and known limitations belong in code comments, `docs/`, or the backlog, where they stay findable; a commit body is read once.
 - Never commit `references/` — gitignored; holds vendor software, decompilations, and manuals that must not live in the repo.
 - Never commit device addresses or personal data — Bluetooth/MAC addresses, serial numbers, names, emails, locations (photo EXIF included) — from a reporter's file or this machine. Code, tests and docs use placeholders (`12:34:56:78:9A:BC`); swap them in before turning a capture, log or trace into a fixture or example, and grep the diff for `([0-9A-F]{2}:){5}` before committing. Reporters are credited by GitHub handle only; untracked `references/` keeps the originals.
+- Commit messages, comments and docs label no one by role. A result from our own hardware is "our UT61E+" or the setup it ran on ("a Windows machine with a French keyboard, #7"), never "the owner's run"; a decision is stated as the rule itself, never as someone's ruling; whose meter a capture came from is never "in-house" or "third-party". Code is no person either: "an action's key", not "someone's".
 
 ### Dependencies
 - `dmm-lib` stays self-contained (see `.claude/rules/protocol.md`).
