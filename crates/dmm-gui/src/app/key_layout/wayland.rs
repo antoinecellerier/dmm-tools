@@ -8,6 +8,11 @@
 //! queue of our own, which winit's reading of the connection fills and a
 //! poll empties. So the layout is known once the window has had the focus,
 //! and what was read last stays while it has not.
+//!
+//! On GNOME in a Wayland session with a French AZERTY keyboard the labels
+//! of the help and of the editor's chips read as the keyboard prints them,
+//! the keys act, a switch of layout shows at once, and quitting leaves no
+//! warning of libwayland's (#7).
 
 use std::ffi::{CStr, c_void};
 use std::fs::File;

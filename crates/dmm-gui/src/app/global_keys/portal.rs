@@ -28,8 +28,10 @@
 //! the portal over D-Bus ([`serve`]) through the [`Desktop`] it is handed,
 //! so the window never waits for the bus, let alone for the user.
 //!
-//! Binding and activation work on GNOME in a Wayland session (the owner's
-//! run, #7); what is untested is in `docs/verification-backlog.md`.
+//! Binding and activation work on GNOME in a Wayland session, a key removed
+//! and added again brings its dialog back, and a dialog cancelled takes the
+//! key with it and is not shown at the next start (#7);
+//! what is untested is in `docs/verification-backlog.md`.
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
