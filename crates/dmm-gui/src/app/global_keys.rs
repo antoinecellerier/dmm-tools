@@ -20,7 +20,7 @@ use dmm_shared::tr;
 use eframe::egui;
 
 use super::App;
-use super::shortcuts::{Chord, Keymap, Labels, Shortcut};
+use super::shortcuts::{Chord, Keymap, Labels, Printed, Shortcut};
 use super::toast::Toast;
 
 /// Drawn before a global key's name, in the editor and in the help. A
@@ -151,8 +151,8 @@ pub(super) struct Ask<'a> {
 )]
 pub(super) enum Answer {
     Held,
-    /// Held, and the keyboard prints this character on the key where the
-    /// chord names it after another: the editor and the help show it.
+    /// Held, and this is what the keyboard has on the key: its label shows
+    /// it where the chord names the key after another.
     #[cfg_attr(
         all(target_os = "linux", not(test)),
         expect(
@@ -160,7 +160,7 @@ pub(super) enum Answer {
             reason = "neither X11 nor the portal says what a key prints"
         )
     )]
-    HeldPrinting(char),
+    HeldPrinting(Printed),
     /// The answer comes later, as [`Event::Granted`] or [`Event::Lost`].
     Wait,
 }
@@ -232,9 +232,8 @@ struct Wanted {
     asked: bool,
     /// The desktop's own words for the key it holds instead of `chord`.
     granted_as: Option<String>,
-    /// What the keyboard prints on the key held, where the chord's name is
-    /// another key's ([`Answer::HeldPrinting`]).
-    prints: Option<char>,
+    /// What the keyboard has on the key held ([`Answer::HeldPrinting`]).
+    prints: Option<Printed>,
 }
 
 impl Wanted {
@@ -471,9 +470,9 @@ impl GlobalKeys {
         key.granted_as.as_deref().filter(|_| key.held())
     }
 
-    /// The global keys held whose chord names another key than the one
-    /// held, each with what the keyboard prints on that one.
-    pub(super) fn printed(&self) -> Vec<(Chord, char)> {
+    /// The global keys held of which the system says what the keyboard
+    /// has on the key, each with that.
+    pub(super) fn printed(&self) -> Vec<(Chord, Printed)> {
         let held = self.keys.iter().filter(|key| key.held());
         held.filter_map(|key| Some((key.chord, key.prints?)))
             .collect()
@@ -622,7 +621,7 @@ pub(super) mod fake {
         held: Vec<(KeyId, Chord)>,
         refuse: Vec<(Chord, Refusal)>,
         /// What the keyboard prints on the key held for a chord.
-        prints: Vec<(Chord, char)>,
+        prints: Vec<(Chord, super::Printed)>,
         events: Vec<Event>,
         /// Every `register` call, refused ones included.
         asked: usize,
@@ -665,6 +664,7 @@ pub(super) mod fake {
         /// The keyboard prints `printed` on the key held for `chord`, from
         /// the next time it is asked for.
         pub(in crate::app) fn print(&self, chord: Chord, printed: char) {
+            let printed = super::Printed::plain(printed);
             self.0.borrow_mut().prints.push((chord, printed));
         }
 

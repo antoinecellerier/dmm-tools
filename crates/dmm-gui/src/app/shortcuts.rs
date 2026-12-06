@@ -23,7 +23,7 @@ use std::borrow::Cow;
 pub(super) use chord::{BoundKey, Chord, SideButton, Trigger, Unbindable};
 pub(super) use edit::{assign, remove, reset, reset_all};
 pub(super) use keymap::Keymap;
-pub(super) use layout::Labels;
+pub(super) use layout::{Labels, Printed};
 
 use crate::graph::{GraphAction, KeyText};
 use crate::l10n::key_name;
@@ -598,38 +598,42 @@ impl Keymap {
     /// help's rows and every hover that names a shortcut. Two keys are told
     /// apart by their chords, never by what this returns.
     ///
-    /// By [`named`], but a key whose place on the keyboard is known with
-    /// what the keyboard prints on the key there, where the chord names it
-    /// after another: a global key the system holds ([`Keymap::printed`]),
-    /// and a key of the window's given by a press ([`BoundKey::position`]),
-    /// read off the layout in use ([`Keymap::show_layout`]). AZERTY's `:`
-    /// key pressed with Ctrl and Alt is `Ctrl+Alt+.` to egui, and
-    /// `Ctrl+Alt+:` here. On a layout of another script the key at that
-    /// place keeps the Latin name of the place.
+    /// By [`named`], but a key whose place on the keyboard is known as the
+    /// keyboard prints the key there: a global key the system holds
+    /// ([`Keymap::printed`]), and a key of the window's given by a press
+    /// ([`BoundKey::position`]), read off the layout in use
+    /// ([`Keymap::show_layout`]). AZERTY's `:` key pressed with Ctrl and
+    /// Alt is `Ctrl+Alt+.` to egui, and `Ctrl+Alt+:` here; its `&` key is
+    /// egui's `1`, `&` here, and `1` with Shift ([`Printed::label`]). On a
+    /// layout of another script the key keeps the Latin name of its place.
     pub(super) fn render(&self, ctx: &egui::Context, l10n: &Localizer, key: BoundKey) -> String {
         let chord = key.chord;
-        let printed = |printed: char| {
-            let (mut text, _) = held_text(ctx, l10n, chord.modifiers);
-            text.push(printed);
-            text
-        };
-        if let Some(held) = self.printed(chord) {
-            return printed(held);
-        }
-        if let (false, Some(name), Some(position)) = (key.global, chord.key(), key.position) {
-            let layout = self.layout();
-            if layout.is_foreign() {
+        let there = match (self.printed(chord), key.global, key.position) {
+            (Some(held), ..) => Some(held),
+            (None, false, Some(position)) if self.layout().is_foreign() => {
                 return named(ctx, l10n, Chord::new(chord.modifiers, position));
             }
-            // Under its own name where that is what the key prints: a
-            // named key is written in the window's language.
-            let own =
-                |printed: &char| Key::from_name(printed.encode_utf8(&mut [0; 4])) == Some(name);
-            if let Some(there) = layout.at(position).filter(|there| !own(there)) {
-                return printed(there);
+            (None, false, Some(position)) => self.layout().at(position),
+            _ => None,
+        };
+        let Some(there) = there.filter(|_| chord.key().is_some()) else {
+            return named(ctx, l10n, chord);
+        };
+        let (printed, folded) = there.label(chord.modifiers.shift);
+        let modifiers = Modifiers {
+            shift: chord.modifiers.shift && !folded,
+            ..chord.modifiers
+        };
+        // By its name where the character is a key's own: a named key is
+        // written in the window's language, and `-` as a word.
+        match Key::from_name(printed.encode_utf8(&mut [0; 4])) {
+            Some(key) => named(ctx, l10n, Chord::new(modifiers, key)),
+            None => {
+                let (mut text, _) = held_text(ctx, l10n, modifiers);
+                text.push(printed);
+                text
             }
         }
-        named(ctx, l10n, chord)
     }
 
     /// The help's first two keys, `?` and F1 until the user changes them,
@@ -1872,55 +1876,138 @@ mod tests {
         assert!(is_press_of(Key::F13, Some(Key::F13), Key::F13, None));
     }
 
-    /// A key of the window's given by a press is written as the keyboard
-    /// layout in use prints the key at its place, where the chord names it
-    /// after another; a key nobody pressed keeps its name.
-    #[test]
-    fn a_window_key_is_written_as_the_layout_prints_its_place() {
+    /// A French keyboard, the keys the tests press: what each types alone
+    /// and with Shift.
+    fn azerty() -> Labels {
+        let key = |plain, shifted| {
+            let shifted = Some(shifted);
+            Some(Printed { plain, shifted })
+        };
+        Labels::read(|place| match place {
+            Key::Q => key('a', 'A'),
+            Key::A => key('q', 'Q'),
+            Key::Period => key(':', '/'),
+            Key::Minus => key(')', '°'),
+            Key::OpenBracket => key('^', '¨'),
+            Key::Quote => key('ù', '%'),
+            Key::Num1 => key('&', '1'),
+            Key::Num2 => key('é', '2'),
+            Key::Num6 => key('-', '6'),
+            Key::Num0 => key('à', '0'),
+            Key::Equals => key('=', '+'),
+            _ => None,
+        })
+    }
+
+    /// `text`, a settings entry, as `keymap` writes its key.
+    fn shown(keymap: &Keymap, text: &str) -> String {
         let ctx = crate::app::styled_context();
         ctx.set_os(egui::os::OperatingSystem::Windows);
-        let l10n = crate::l10n::english();
+        let key = BoundKey::parse(text).unwrap();
+        let chord = key.chord.normalised(false);
+        keymap.render(&ctx, &crate::l10n::english(), BoundKey { chord, ..key })
+    }
+
+    /// A key of the window's given by a press is written as the keyboard
+    /// layout in use prints the key at its place; a key nobody pressed
+    /// keeps its name.
+    #[test]
+    fn a_window_key_is_written_as_the_layout_prints_its_place() {
         let mut keymap = Keymap::defaults(false);
-        let shown = |keymap: &Keymap, text: &str| {
-            let key = BoundKey::parse(text).unwrap();
-            let chord = key.chord.normalised(false);
-            keymap.render(&ctx, &l10n, BoundKey { chord, ..key })
-        };
         // Nothing known of the layout: egui's names, as before.
         assert_eq!(shown(&keymap, "Ctrl+Alt+.@."), "Ctrl+Alt+.");
-        let azerty = Labels::read(|place| match place {
-            Key::Q => Some('A'),
-            Key::A => Some('Q'),
-            Key::Period => Some(':'),
-            Key::Minus => Some(')'),
-            Key::OpenBracket => Some('^'),
-            Key::Space => Some('x'),
-            _ => None,
-        });
-        keymap.show_layout(azerty);
+        assert_eq!(shown(&keymap, "Ctrl+Shift+1@1"), "Ctrl+Shift+1");
+        keymap.show_layout(azerty());
         assert_eq!(shown(&keymap, "Ctrl+Alt+.@."), "Ctrl+Alt+:");
         assert_eq!(shown(&keymap, "-@-"), ")");
-        assert_eq!(shown(&keymap, "Shift+[@["), "Shift+^");
-        // Named after what it types: its own name stays.
+        assert_eq!(shown(&keymap, "[@["), "^");
+        // A letter is its capital, by egui's name for it, where it is:
+        // given on another layout, it is the key at that place now.
         assert_eq!(shown(&keymap, "A@Q"), "A");
-        // Given on another layout: the key at that place, as it reads now.
         assert_eq!(shown(&keymap, "Q@Q"), "A");
+        assert_eq!(shown(&keymap, "Ctrl+Shift+A@Q"), "Ctrl+Shift+A");
+        // A character that is a key's own is written as that key is.
+        assert_eq!(shown(&keymap, "-@6"), "Minus");
         // A place the layout says nothing of, and a key without a place.
-        assert_eq!(shown(&keymap, "Ctrl+0@0"), "Ctrl+0");
+        assert_eq!(shown(&keymap, "Ctrl+,@M"), "Ctrl+,");
         assert_eq!(shown(&keymap, "Ctrl+Alt+."), "Ctrl+Alt+.");
         assert_eq!(shown(&keymap, "-"), "Minus");
         assert_eq!(shown(&keymap, "Space"), "Space");
         assert_eq!(shown(&keymap, "Mouse4"), "Mouse back");
 
         // A layout of another script: the Latin name of the place.
-        keymap.show_layout(Labels::read(|place| match place {
-            Key::Slash => Some('.'),
-            _ => Some('Й'),
+        keymap.show_layout(Labels::read(|place| {
+            let plain = if place == Key::Slash { '.' } else { 'й' };
+            Some(Printed::plain(plain))
         }));
         assert_eq!(shown(&keymap, "Ctrl+.@/"), "Ctrl+/");
         assert_eq!(shown(&keymap, "Ctrl+.@."), "Ctrl+.");
         assert_eq!(shown(&keymap, "Q@Q"), "Q");
         assert_eq!(shown(&keymap, "Ctrl+."), "Ctrl+.");
+    }
+
+    /// The digits' row of AZERTY reads as its keycaps do without Shift,
+    /// and Shift is said by the character it makes of a key, where that is
+    /// no letter: the owner's examples.
+    #[test]
+    fn shift_is_written_as_the_character_it_types() {
+        let mut keymap = Keymap::defaults(false);
+        keymap.show_layout(azerty());
+        assert_eq!(shown(&keymap, "1@1"), "&");
+        assert_eq!(shown(&keymap, "2@2"), "é");
+        assert_eq!(shown(&keymap, "Shift+1@1"), "1");
+        assert_eq!(shown(&keymap, "Ctrl+Shift+1@1"), "Ctrl+1");
+        assert_eq!(shown(&keymap, "Ctrl+1@1"), "Ctrl+&");
+        // The third level is spelled out.
+        assert_eq!(shown(&keymap, "Ctrl+Alt+0@0"), "Ctrl+Alt+à");
+        assert_eq!(shown(&keymap, "Ctrl+Alt+Shift+0@0"), "Ctrl+Alt+0");
+        // Shift on other keys: a dead key's second accent, `+` by name.
+        assert_eq!(shown(&keymap, "Shift+[@["), "¨");
+        assert_eq!(shown(&keymap, "Ctrl+Shift+'@'"), "Ctrl+%");
+        assert_eq!(shown(&keymap, "Ctrl+Shift+=@="), "Ctrl+Plus");
+        assert_eq!(shown(&keymap, "Ctrl+Shift+.@."), "Ctrl+/");
+        // A letter keeps its Shift.
+        assert_eq!(shown(&keymap, "Shift+A@Q"), "Shift+A");
+
+        // A US keyboard.
+        let key = |plain, shifted| {
+            let shifted = Some(shifted);
+            Some(Printed { plain, shifted })
+        };
+        keymap.show_layout(Labels::read(|place| match place {
+            Key::Num1 => key('1', '!'),
+            Key::Minus => key('-', '_'),
+            Key::R => key('r', 'R'),
+            _ => None,
+        }));
+        assert_eq!(shown(&keymap, "Ctrl+Shift+1@1"), "Ctrl+!");
+        assert_eq!(shown(&keymap, "Ctrl+1@1"), "Ctrl+1");
+        assert_eq!(shown(&keymap, "Ctrl+Shift+-@-"), "Ctrl+_");
+        assert_eq!(shown(&keymap, "Ctrl+Shift+R@R"), "Ctrl+Shift+R");
+        // A key nobody pressed is not looked up: `Shift+1` by hand.
+        assert_eq!(shown(&keymap, "Ctrl+Shift+1"), "Ctrl+Shift+1");
+    }
+
+    /// A global key the system holds is written by the same rule, from
+    /// what the system says the keyboard has on the key held.
+    #[test]
+    fn a_global_key_folds_shift_like_any_other() {
+        let saved = [(
+            "pause".to_owned(),
+            vec!["Global+Ctrl+Shift+1".to_owned(), "Global+Ctrl+2".to_owned()],
+        )];
+        let mut keymap = Keymap::new(&saved.into_iter().collect(), false);
+        let key = |plain, shifted| Printed {
+            plain,
+            shifted: Some(shifted),
+        };
+        let chord = |text| Chord::parse(text).unwrap().normalised(false);
+        keymap.show_as_printed(vec![
+            (chord("Ctrl+Shift+1"), key('&', '1')),
+            (chord("Ctrl+2"), key('é', '2')),
+        ]);
+        assert_eq!(shown(&keymap, "Global+Ctrl+Shift+1"), "Ctrl+1");
+        assert_eq!(shown(&keymap, "Global+Ctrl+2"), "Ctrl+é");
     }
 
     /// A key pressed with Super held is not the plain key: egui names no
@@ -2478,7 +2565,7 @@ mod tests {
         let saved = [("pause".to_owned(), vec!["Global+Ctrl+Alt+.".to_owned()])];
         let mut keymap = Keymap::new(&saved.into_iter().collect(), false);
         let chord = Chord::parse("Ctrl+Alt+.").unwrap().normalised(false);
-        keymap.show_as_printed(vec![(chord, ':')]);
+        keymap.show_as_printed(vec![(chord, Printed::plain(':'))]);
         assert_eq!(
             keymap.keys(Shortcut::TogglePause, &ctx, &l10n),
             "Ctrl+Alt+:"

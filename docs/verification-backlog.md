@@ -221,16 +221,16 @@ screen reader has walked the rest.
 - Windows on a layout that is not US, fix untested on a real machine: the key
   pressed is the key held and reads as its keyboard prints it (AZERTY `)`,
   `Ctrl+Alt+:`). Decides `vk_at` and `printed` in `hotkey.rs`; no meter (#7).
-- Windows on AZERTY, keys of the window's own: add `Ctrl+Alt+:` and `)` by
-  pressing them; each chip, hover and help row reads as the keycap, and the
-  key answers. Decides `layout_labels` in `hotkey.rs` and `is_press_of` in
-  `app/shortcuts.rs`; no meter (#7).
+- Windows on AZERTY, keys added by pressing them, global and not: `&`,
+  `Shift+&` (`1`), `Ctrl+Alt+à`, `Ctrl+Alt+:`, `)`, `^` read as written here
+  and answer. Decides `ask_layout` in `hotkey.rs`, `is_press_of`; no meter (#7).
 - Windows, a layout switch (French to US and back) with the window open:
-  the labels of pressed keys follow at the next frame, the same physical
-  keys answer, and a global key still answers at its place. Decides the
-  layout poll in `sync_keymap` and `GlobalKeys::layout_changed`; no meter (#7).
+  labels follow, the same physical keys answer, a global key too. Decides
+  the poll in `sync_keymap` and `GlobalKeys::layout_changed`; no meter (#7).
 - Windows on a Russian layout: a key added by pressing it reads under its
   Latin name. Decides `Labels::read` in `app/shortcuts/layout.rs`; no meter (#7).
+- Windows, a dead key pressed after opening the editor (`^` then `e`) still
+  types `ê` in a text field. Decides `KEEP_STATE` in `ask_layout`; no meter (#7).
 - Windows with F12 alone, which it reserves for a debugger: refused, held, or
   held and silent. Decides whether `hotkey.rs` refuses it itself (#7).
 - The Win/Super modifier is untested on real Windows and on a real Linux

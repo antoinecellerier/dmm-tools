@@ -760,10 +760,13 @@ a change of keyboard layout that key answers, whatever it types. Windows
 and macOS hold a global key the same way.
 
 On Windows such a key is written as the keyboard layout in use prints it:
-AZERTY's `:` key pressed with `Ctrl+Alt` reads `Ctrl+Alt+:`. On a layout
-that is not Latin, such as Russian, it is written under the Latin name of
-its place. On Linux and macOS a key that types a character the app has no
-name for is written under the name of the key a US keyboard has at that
+AZERTY's `&` key reads `&`, and its `:` key pressed with `Ctrl+Alt` reads
+`Ctrl+Alt+:`. Where `Shift` makes a key type another character that is no
+letter, that character is written and `Shift` is not: AZERTY's `Shift+&`
+reads `1`, and a US keyboard's `Ctrl+Shift+1` reads `Ctrl+!`. On a layout
+that is not Latin, such as Russian, a key is written under the Latin name
+of its place. On Linux and macOS a key that types a character the app has
+no name for is written under the name of the key a US keyboard has at that
 place: on AZERTY the `)` key reads `-`.
 
 On Wayland the desktop picks the key. **Add a global key…** waits for no

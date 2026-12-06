@@ -85,11 +85,68 @@ fn is_foreign_letter(c: char) -> bool {
     c.is_alphabetic() && !latin
 }
 
-/// What a keyboard layout prints on the keys of the typing block: what
-/// each types with nothing held, a letter in capitals, as keys are written.
+/// What a keyboard layout has on one key.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::app) struct Printed {
+    /// What the key types with nothing held; a dead key's accent.
+    pub(in crate::app) plain: char,
+    /// What it types with Shift held, where that is known and anything.
+    pub(in crate::app) shifted: Option<char>,
+}
+
+/// `c` as a capital, where it has one of a single character.
+fn capital(c: char) -> char {
+    let mut capital = c.to_uppercase();
+    match (capital.next(), capital.next()) {
+        (Some(capital), None) => capital,
+        _ => c,
+    }
+}
+
+impl Printed {
+    /// A key of which only what it types with nothing held is known.
+    #[cfg(test)]
+    pub(in crate::app) const fn plain(plain: char) -> Self {
+        Self {
+            plain,
+            shifted: None,
+        }
+    }
+
+    /// The character a label shows for this key pressed with Shift held
+    /// (`shift`) or without, and whether the character says Shift already,
+    /// so that the label leaves the modifier out. The one place that rule
+    /// is.
+    ///
+    /// - A letter's key is its capital, as keys are written, and Shift
+    ///   stays a modifier: `Shift+A`.
+    /// - Where Shift makes the key type another character, one that has no
+    ///   letter case, the label shows that character and no Shift:
+    ///   AZERTY's `&` key with Shift is `1`, a US keyboard's `1` with Ctrl
+    ///   and Shift is `Ctrl+!`. It is how `?` and `+` are named already
+    ///   (`folds_shift` in `chord.rs`).
+    /// - Any other key is what it types with nothing held, in the case the
+    ///   keyboard prints it: AZERTY's `é` and `ù`, whose Shift types `2`
+    ///   and `%`.
+    ///
+    /// The third level is not folded: AZERTY's `à` pressed with Ctrl and
+    /// Alt, which types `@`, stays `Ctrl+Alt+à`. Ctrl+Alt is a chord of its
+    /// own on most systems, and the character is not on every keycap.
+    pub(in crate::app) fn label(self, shift: bool) -> (char, bool) {
+        let cased = |c: char| c.is_lowercase() || c.is_uppercase();
+        let letter = self.plain.is_lowercase() && self.shifted.is_none_or(char::is_uppercase);
+        match self.shifted {
+            _ if letter => (self.shifted.unwrap_or(capital(self.plain)), false),
+            Some(shifted) if shift && shifted != self.plain && !cased(shifted) => (shifted, true),
+            _ => (self.plain, false),
+        }
+    }
+}
+
+/// What a keyboard layout prints on the keys of the typing block.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub(in crate::app) struct Labels {
-    printed: Vec<(Key, char)>,
+    printed: Vec<(Key, Printed)>,
     /// Whether the layout writes another script than the Latin one.
     foreign: bool,
 }
@@ -106,22 +163,22 @@ impl Labels {
         not(any(test, target_os = "windows")),
         expect(dead_code, reason = "only Windows' layout is read so far")
     )]
-    pub(in crate::app) fn read(printed: impl Fn(Key) -> Option<char>) -> Self {
+    pub(in crate::app) fn read(printed: impl Fn(Key) -> Option<Printed>) -> Self {
         let printed: Vec<_> = PLACES
             .iter()
             .filter_map(|place| Some((*place, printed(*place)?)))
             .collect();
         let foreign = printed
             .iter()
-            .any(|(place, c)| is_letter_place(*place) && is_foreign_letter(*c));
+            .any(|(place, key)| is_letter_place(*place) && is_foreign_letter(key.plain));
         Self {
             printed: if foreign { Vec::new() } else { printed },
             foreign,
         }
     }
 
-    /// What the layout prints on the key at `position`, if that is known.
-    pub(in crate::app) fn at(&self, position: Key) -> Option<char> {
+    /// What the layout has on the key at `position`, if that is known.
+    pub(in crate::app) fn at(&self, position: Key) -> Option<Printed> {
         let at = self.printed.iter().find(|(place, _)| *place == position);
         at.map(|(_, printed)| *printed)
     }
@@ -149,17 +206,21 @@ mod tests {
         }
     }
 
+    fn typed(plain: char) -> Option<Printed> {
+        Some(Printed::plain(plain))
+    }
+
     #[test]
     fn a_layout_is_read_place_by_place() {
         let azerty = Labels::read(|place| match place {
-            Key::Q => Some('A'),
-            Key::Period => Some(':'),
-            Key::Quote => Some('Ù'),
+            Key::Q => typed('a'),
+            Key::Period => typed(':'),
+            Key::Quote => typed('ù'),
             Key::Slash => None,
-            _ => Some('x'),
+            _ => typed('x'),
         });
-        assert_eq!(azerty.at(Key::Q), Some('A'));
-        assert_eq!(azerty.at(Key::Period), Some(':'));
+        assert_eq!(azerty.at(Key::Q), typed('a'));
+        assert_eq!(azerty.at(Key::Period), typed(':'));
         assert_eq!(azerty.at(Key::Slash), None);
         assert_eq!(azerty.at(Key::F13), None);
         assert!(!azerty.is_foreign());
@@ -173,9 +234,9 @@ mod tests {
     #[test]
     fn a_layout_of_another_script_has_no_labels() {
         let russian = Labels::read(|place| match place {
-            Key::Q => Some('Й'),
-            Key::Slash => Some('.'),
-            _ => Some('Ф'),
+            Key::Q => typed('й'),
+            Key::Slash => typed('.'),
+            _ => typed('ф'),
         });
         assert!(russian.is_foreign());
         assert_eq!(russian.at(Key::Q), None);
@@ -189,7 +250,47 @@ mod tests {
         }
         // Only a letter's key says which script a layout writes: Greek has
         // punctuation everywhere a US keyboard does.
-        let accented = Labels::read(|place| (place == Key::Semicolon).then_some('Ö'));
+        let accented = Labels::read(|place| (place == Key::Semicolon).then(|| Printed::plain('ö')));
         assert!(!accented.is_foreign());
+    }
+
+    /// The owner's rule for Shift, case by case.
+    #[test]
+    fn shift_is_folded_into_a_character_without_case() {
+        let key = |plain, shifted| Printed {
+            plain,
+            shifted: Some(shifted),
+        };
+        // AZERTY's `&` key: the keycap's unshifted character, and `1` with
+        // Shift, which the label then leaves out.
+        assert_eq!(key('&', '1').label(false), ('&', false));
+        assert_eq!(key('&', '1').label(true), ('1', true));
+        // A US keyboard's `1` and `/`.
+        assert_eq!(key('1', '!').label(false), ('1', false));
+        assert_eq!(key('1', '!').label(true), ('!', true));
+        assert_eq!(key('/', '?').label(true), ('?', true));
+        // A letter keeps Shift, and is written as a capital either way:
+        // German's `ö` too.
+        assert_eq!(key('a', 'A').label(false), ('A', false));
+        assert_eq!(key('a', 'A').label(true), ('A', false));
+        assert_eq!(key('ö', 'Ö').label(true), ('Ö', false));
+        // AZERTY's `é` (`2` with Shift) and `ù` (`%`) are no letters' keys:
+        // lower case, as printed, and folded with Shift.
+        assert_eq!(key('é', '2').label(false), ('é', false));
+        assert_eq!(key('é', '2').label(true), ('2', true));
+        assert_eq!(key('ù', '%').label(false), ('ù', false));
+        assert_eq!(key('ù', '%').label(true), ('%', true));
+        // German's `ß`, whose Shift is `?`.
+        assert_eq!(key('ß', '?').label(false), ('ß', false));
+        assert_eq!(key('ß', '?').label(true), ('?', true));
+        // A dead key's accents.
+        assert_eq!(key('^', '¨').label(false), ('^', false));
+        assert_eq!(key('^', '¨').label(true), ('¨', true));
+        // Shift that changes nothing, or is not known: nothing folded.
+        assert_eq!(key('<', '<').label(true), ('<', false));
+        assert_eq!(Printed::plain(')').label(true), (')', false));
+        assert_eq!(Printed::plain('q').label(true), ('Q', false));
+        // Shift that types a letter of another key is no fold.
+        assert_eq!(key('1', 'A').label(true), ('1', false));
     }
 }
