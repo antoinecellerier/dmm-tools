@@ -84,11 +84,11 @@ $ dmm-cli read --interval-ms 2500 --count 5
 | UNI-T UT202BT | — | 🧪 Expérimental (intégré) | [#27](https://github.com/antoinecellerier/dmm-tools/issues/27) |
 | UNI-T UT8802, UT8802N | 🧪 Expérimental | — | [#12](https://github.com/antoinecellerier/dmm-tools/issues/12) |
 | UNI-T UT8803, UT8803E | 🧪 Expérimental | — | [#3](https://github.com/antoinecellerier/dmm-tools/issues/3) |
+| OWON CM2100B | — | ✅ Vérifié (intégré) | [#44](https://github.com/antoinecellerier/dmm-tools/issues/44) |
 | OWON CMS061 (UNI-T UT217A) | — | ✅ Vérifié (intégré) | [#45](https://github.com/antoinecellerier/dmm-tools/issues/45) |
 | OWON B33 | — | 🧪 Expérimental (intégré) | [#41](https://github.com/antoinecellerier/dmm-tools/issues/41) |
 | OWON B35T+ | — | 🧪 Expérimental (intégré) | [#42](https://github.com/antoinecellerier/dmm-tools/issues/42) |
 | OWON B41T+ | — | 🧪 Expérimental (intégré) | [#43](https://github.com/antoinecellerier/dmm-tools/issues/43) |
-| OWON CM2100B | — | 🧪 Expérimental (intégré) | [#44](https://github.com/antoinecellerier/dmm-tools/issues/44) |
 | OWON CMS101 (UNI-T UT217B) | — | 🧪 Expérimental (intégré) | [#45](https://github.com/antoinecellerier/dmm-tools/issues/45) |
 | OWON OW18B/OW16B | — | 🧪 Expérimental (intégré) | [#39](https://github.com/antoinecellerier/dmm-tools/issues/39) |
 | OWON OW18E | — | 🧪 Expérimental (intégré) | [#40](https://github.com/antoinecellerier/dmm-tools/issues/40) |

@@ -79,7 +79,7 @@ The CLI also opens the Bluetooth device chosen in `dmm-gui`'s Settings (`bluetoo
 | `b33` | `b33t`, `b33+`, `b33t+`, `owon-b33` | B33 (experimental) |
 | `b35t+` | `b35+`, `owon-b35t+` | B35T+ (experimental) |
 | `b41t+` | `b41t`, `owon-b41t+` | B41T+ (experimental) |
-| `cm2100b` | `owon-cm2100b` | CM2100B (experimental) |
+| `cm2100b` | `owon-cm2100b` | CM2100B (verified) |
 | `cms061` | `owon-cms061` | CMS061 (verified) |
 | `cms101` | `owon-cms101` | CMS101 (experimental) |
 | `ow18b` | `ow16b`, `owon-ow18b`, `owon-ow16b` | OW18B/OW16B (experimental) |

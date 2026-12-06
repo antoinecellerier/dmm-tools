@@ -1,0 +1,10 @@
+# DC V, leads just touched together
+# Captured 2026-12-06 from an OWON CM2100B over Bluetooth (issue #44, @Nuqvxz, 0.12.0-dev ff68a90 report, step dcv_short).
+raw_hex: "1A F0 04 00 99 01"
+mode: "DC V"
+value: "4.09"
+unit: "mV"
+range_label: ""
+flags:
+  auto_range: true
+  dc: true

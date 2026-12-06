@@ -1,0 +1,8 @@
+# AC A on 20A≃, nothing in the jaws
+# Captured 2026-12-06 from an OWON CM2100B over Bluetooth (issue #44, @Nuqvxz, 0.12.0-dev ff68a90 report, step aca_20a).
+raw_hex: "E2 F0 00 00 00 00"
+mode: "AC A"
+value: "0"
+unit: "A"
+range_label: ""
+flags: {}

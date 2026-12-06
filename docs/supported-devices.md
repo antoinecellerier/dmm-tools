@@ -257,7 +257,7 @@ Voltcraft meters, until the Bluetooth symbol shows.
 | B33 | 3999 | 🧪 Experimental ([#41](https://github.com/antoinecellerier/dmm-tools/issues/41)) | no ℉ or Max/Min |
 | B35T+ | 6000 | 🧪 Experimental ([#42](https://github.com/antoinecellerier/dmm-tools/issues/42)) | hFE and a mV position |
 | B41T+ | 22000 | 🧪 Experimental ([#43](https://github.com/antoinecellerier/dmm-tools/issues/43)) | a mV position; no hFE |
-| CM2100B | 19999 | 🧪 Experimental ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)) | clamp: 2 A, 20 A and 100 A positions; NCV, ZERO; no temperature |
+| CM2100B | 19999 | ✅ Verified ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)) | clamp: 2 A, 20 A and 100 A positions; NCV, ZERO; no temperature |
 | CMS101 / UNI-T UT217B | 20000 | 🧪 Experimental ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)) | clamp, 1000 A; oscilloscope mode; NCV, inrush; second display as a sub-value |
 | CMS061 / UNI-T UT217A | 20000 | ✅ Verified ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)) | clamp, 600 A; oscilloscope mode; NCV, inrush; second display as a sub-value |
 | OW65B | 6000 | 🧪 Experimental ([#46](https://github.com/antoinecellerier/dmm-tools/issues/46)) | LoZ, 4-20 mA; second display as a sub-value |
@@ -270,9 +270,12 @@ Voltcraft meters, until the Bluetooth symbol shows.
 
 A UT217A has run the CMS061's modes, NCV, negative DC V, every remote key and
 auto-detection ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45));
-oscilloscope mode shows no reading, as the meter sends none. No other
-model has run yet. The meter reports its
-model when it connects, which picks its entry; the OW16B opens as the
+oscilloscope mode shows no reading, as the meter sends none. A CM2100B has
+run every function but DC A on 20A≃ and VFC, NCV, SELECT, HOLD, ZERO and
+auto-detection
+([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)); while
+HOLD shows, it sends no readings. No other model has run yet. The meter
+reports its model when it connects, which picks its entry; the OW16B opens as the
 OW18B's, `ow18b`, the UT217A as `cms061`, and the UT217B is expected to
 open as `cms101` ([open checks](research/owon/verification.md)).
 

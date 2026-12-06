@@ -167,9 +167,12 @@ pub(crate) struct OwonProtocol {
 /// How far real meters have confirmed `model`. A UT217A, the CMS061, has
 /// run its modes, NCV, negative DC V, the scope and every remote key, and
 /// been detected after a restart (#45); MaxMin's sub-value against the LCD
-/// is open. No other OWON or Voltcraft meter has run the tool.
+/// is open. A CM2100B has run its functions, NCV and three of its four
+/// keys, and been detected after a restart (#44); DC A on 20A≃, VFC and the
+/// backlight key are open. No other OWON or Voltcraft meter has run the
+/// tool.
 const fn stability(model: &Model) -> Stability {
-    if model.code == model::CMS061.code {
+    if model.code == model::CMS061.code || model.code == model::CM2100B.code {
         Stability::Verified
     } else {
         Stability::Experimental
@@ -1217,7 +1220,7 @@ mod tests {
             let proto = (entry.new_protocol)();
             let profile = proto.profile();
             assert_eq!(profile.id, entry.id);
-            let stability = if m.code == model::CMS061.code {
+            let stability = if [model::CMS061.code, model::CM2100B.code].contains(&m.code) {
                 Stability::Verified
             } else {
                 Stability::Experimental

@@ -24,8 +24,9 @@ const LINKS: &[&str] = &[crate::BLUETOOTH];
 ///
 /// An entry whose model name is long enough to be no one else's lists it
 /// after these, since OWON's app filters on no name and a Voltcraft meter
-/// was seen under its own (spec §2, §14.4): none is confirmed on a meter
-/// (verification.md, Advertising and GATT). "B33", "B35" and "B41" are
+/// was seen under its own (spec §2, §14.4): a CM2100B advertised
+/// "CM2100B" (#44); the others are unconfirmed (verification.md,
+/// Advertising and GATT). "B33", "B35" and "B41" are
 /// short enough for an earbud or a tag to carry, and stay out.
 const NAMES: &[&str] = &["BDM", "LILLIPUT"];
 
@@ -235,7 +236,7 @@ pub(crate) static CM2100B: SelectableDevice = SelectableDevice {
     fingerprint: Some(&FINGERPRINT),
     manual_url: Some(CM2100_PAGE),
     links: LINKS,
-    detection_verified: &[],
+    detection_verified: &[crate::BLUETOOTH],
     bluetooth_names: &["BDM", "LILLIPUT", "CM2100"],
 };
 

@@ -1,0 +1,10 @@
+# AC V under HOLD: the one frame the meter sends before it goes quiet
+# Captured 2026-12-06 from an OWON CM2100B over Bluetooth (issue #44, @Nuqvxz, 0.12.0-dev ff68a90 report, step hold, a frame between samples).
+raw_hex: "64 F0 05 00 2B 00"
+mode: "AC V"
+value: "0.0043"
+unit: "V"
+range_label: ""
+flags:
+  hold: true
+  auto_range: true

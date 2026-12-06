@@ -57,10 +57,13 @@ pub(super) fn steps(code: u8) -> Vec<CaptureStep> {
         _ => return Vec::new(),
     };
     steps.extend(keys);
-    if code == super::model::CMS061.code {
-        for step in &mut steps {
-            step.verified = CMS061_VERIFIED.contains(&step.id);
-        }
+    let verified: &[&str] = match code {
+        c if c == super::model::CMS061.code => CMS061_VERIFIED,
+        c if c == super::model::CM2100B.code => CM2100B_VERIFIED,
+        _ => &[],
+    };
+    for step in &mut steps {
+        step.verified = verified.contains(&step.id);
     }
     steps
 }
@@ -1143,6 +1146,46 @@ fn cm2100b_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC A").value(ValueExpect::Zero)),
     ]
 }
+
+/// The steps a CM2100B confirmed, #44: the readings decoded as its LCD
+/// showed them. Some steps filed the function the step before asked for,
+/// the operator a step behind; each such state is confirmed by the step
+/// that did show it: DC A on 2A≃ before and after ZERO by `aca_2a`, AC A on
+/// 2A≃ by `zero`, and a negative reading by `dcv_short`. The body step read
+/// 2.2 Ω, as the LCD did; `ohm_short`'s readings carry the spread digits it
+/// is there for. HOLD came on in AC
+/// V, where the meter sent one frame and then nothing until HOLD went off,
+/// so `hold` sampled after it; the HOLD key did the same from AC V. ZERO, by
+/// key and on the meter, sets REL. Left open: DC A on 20A≃ (never shown),
+/// VFC (its frames match AC V's, and nothing shows it came on), and the
+/// backlight, which no frame carries.
+const CM2100B_VERIFIED: &[&str] = &[
+    "dcv",
+    "dcv_short",
+    "dcv_negative",
+    "ohm_ol",
+    "ohm_body",
+    "ohm_short",
+    "acv",
+    "hold",
+    "zero_v",
+    "dca_2a",
+    "zero",
+    "aca_2a",
+    "aca_20a",
+    "dca_100a",
+    "aca_100a",
+    "ncv_ef",
+    "ncv",
+    "diode",
+    "cont",
+    "cap",
+    "hz",
+    "duty",
+    "key_select",
+    "key_hold",
+    "key_zero",
+];
 
 const REL_OFF: &[(Flag, bool)] = &[(Flag::Rel, false)];
 const LEAD_ERROR: &[(Flag, bool)] = &[(Flag::LeadError, true)];
@@ -2865,7 +2908,7 @@ fn vc925pv_keys() -> Vec<CaptureStep> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::owon::model::{CMS061, MODELS};
+    use crate::protocol::owon::model::{CM2100B, CMS061, MODELS};
 
     /// The CMS key steps' starting states, against frames a UT217A sent (#45):
     /// each state can be reached, and the state the step before leaves, or the
@@ -3017,14 +3060,14 @@ mod tests {
     }
 
     #[test]
-    fn only_the_cms061_is_verified() {
+    fn only_the_cms061_and_cm2100b_are_verified() {
         for (code, _) in entries() {
             let steps = steps(code);
             let verified: Vec<&str> = steps.iter().filter(|s| s.verified).map(|s| s.id).collect();
-            let want: &[&str] = if code == CMS061.code {
-                CMS061_VERIFIED
-            } else {
-                &[]
+            let want: &[&str] = match code {
+                c if c == CMS061.code => CMS061_VERIFIED,
+                c if c == CM2100B.code => CM2100B_VERIFIED,
+                _ => &[],
             };
             assert_eq!(verified, want, "{code}");
         }

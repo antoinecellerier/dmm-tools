@@ -169,7 +169,9 @@ Both [VENDOR] for their columns. The app's other codes are 15-byte meters
   meter that sends it [VENDOR, desktop].
 - **21** (CM2100) is in the app and the desktop program, not in the PC,
   which keeps an unknown code as read (BC:214-216) and decodes it like a
-  B-series meter, its series tests all false (BSI:56-69) [VENDOR, PC].
+  B-series meter, its series tests all false (BSI:56-69) [VENDOR, PC]. A
+  CM2100B sends 21 (§12.2), and its frames follow the 6-byte layout in
+  every function [HARDWARE].
 - **223** (0xDF) has counts (20000) and shares the CM2100's full-scale table
   in the app, but no model entry, so the app rejects a meter that sends it
   (MD:6739-6793; `multimeter_fs.dart` 1095-1101) [VENDOR, app]; the desktop
@@ -199,7 +201,7 @@ same for every code but 55 [VENDOR, both]. The manuals' counts are in §9.1.
 
 | Item | Value | Source | Tag |
 |---|---|---|---|
-| Advertised name | "BDM" by default: the app's device list shows it ("select BDM", "Click 'BDM' in the device list to pair") | B35-UM p.26/21; OW18-UM p.24/19; OW16-UM p.25/20; B33-UM p.24/19; CM2100-UM p.17/14-18/15 | [KNOWN] (cross-reference §14) |
+| Advertised name | "BDM" by default: the app's device list shows it ("select BDM", "Click 'BDM' in the device list to pair") | B35-UM p.26/21; OW18-UM p.24/19; OW16-UM p.25/20; B33-UM p.24/19; CM2100-UM p.17/14-18/15 | [KNOWN] (cross-reference §14); a CM2100B advertised "CM2100B" [HARDWARE]; whether that is its name out of the box is [UNVERIFIED] |
 | Name, 15-byte meters | "BDM" in the app's list in the CMS and OW6x manuals, and on every device card and controls screen of VAPP, whose controls screen shows the VC925's key list (§10.8). Voltcraft's meter manuals say to select "VC871", "VC891" or "VCxxx"; VC-APP's screenshots show "VC8xx_1" and "VC8xx_2", and a V4 printing of Voltcraft's app manual dated 2023-10, bundled in UNI-T's app (`2576866_67_V4_1023_02_jh_m_app_en.pdf` p.5-7), "VC8xx_1", on p.5 with "Filter device" on | CMS101-UM p.34/29; OW65-UM p.28/23-29/24; OW67-UM p.33/28-34/29; OW69-UM p.30/25-31/26; VAPP p.6-8, p.11, p.14-15, p.20, p.22-23; VC871-UM p.92; VC891-UM p.82; VC915-UM p.88; VC925-UM p.94; VC-APP p.12, p.15 | [KNOWN]; a UT217A advertised "BDM" [HARDWARE]; which name a Voltcraft meter advertises out of the box is [UNVERIFIED] (cross-reference §14) |
 | Rename | the app can rename the meter; the name "will be memorized in the device"; "Only digits, letters and underscore can be entered". Voltcraft: "The new name is permanently stored on the multimeter" | B35-UM p.28/23; VAPP p.7 | [KNOWN]; the command is §7.2 |
 | Renamed name advertised | the manual says the name is stored in the meter, and the app lists the scanned name, or one the phone holds (next row) | — | [INFERRED]; [UNVERIFIED] on a meter (cross-reference §14) |
@@ -207,9 +209,9 @@ same for every code but 55 [VENDOR, both]. The manuals' counts are in §9.1.
 | Name filter | none in either program. The app shows any peer whose name, stripped to `[0-9a-zA-Z_]`, is not empty, de-duplicated by id, a listed id that comes with another name taking the new one (`device_add_view_model.dart:202-563`; `built_in_ble_device.dart:36-78`); the PC lists every advertiser by address, its name field left `""` with the comment `// "BDM"` (`kernal/Event.java:178-191`, `:188`). The app holds no name it expects and writes none but the owner's: no "BDM" among its strings, and "Lilliput" only in its copyright line, 2026-11-27 | app, PC | [VENDOR, both] |
 | Name filter, desktop program | none: every device is listed, one without a name as "(unknown)". Over the dongle the name is the Complete Local Name (AD type 0x09) alone, without the characters outside `[\w\s]`; over Windows' Bluetooth, the name Windows gives, stripped to `[0-9a-zA-Z_]`. No "Filter device" switch and no scan filter (`UniversalBle.startScan()` without arguments); "VC" is loaded only by the CSV code, 2026-11-27 | desktop `formDeviceInfoEvent` (0x430588), `updateByDeviceInfoEvent` (0x430b64), `formDiscoveredDevice` (0x431214), `renderItem` (0x672c24), `startScan` (0x42e3ec, closure 0x42ef38), `toUniversalScanFilter` (0x751794), `isVoltcraftModelByName` (0x646400), `fromCSVFileStr` (0x6665d4) | [VENDOR, desktop]; that the switch is absent [INFERRED: its text is in the translations, no code reads it] |
 | Other advertising data | read by neither: the app uses only the device id and name; the PC ignores the event type, address type and advertising data (`kernal/Event.java:159-203`). The desktop program fetches the manufacturer data (AD type 0xFF) on both paths, and the functions that fetch it do nothing with it; a use elsewhere was not searched for | app, PC; desktop, as above | [VENDOR, both]; [VENDOR, desktop] |
-| Service filter | the app's optional "Filter device" switch scans with service `0000fff0-0000-1000-8000-00805f9b34fb` (`ble_device_scanner.dart:30`, `:130-145`); it is off by default in OWON's build (`device_add_view_model.dart:63-83`, `:181-185`; `main.dart:13-21`) and on in Voltcraft's (V:`device_add_view_model.dart:63-80`, `:181-185`). The manuals: "Filter device" hides incompatible meters (B35-UM p.25/20-26/21); VAPP tells the user to switch it on and shows "BDM" found with it on (p.6-7) | app, manual | [VENDOR, app], [KNOWN]; that the meter advertises the FFF0 UUID [INFERRED from the filter and VAPP's screenshot]; [UNVERIFIED] (cross-reference §14, D1) |
+| Service filter | the app's optional "Filter device" switch scans with service `0000fff0-0000-1000-8000-00805f9b34fb` (`ble_device_scanner.dart:30`, `:130-145`); it is off by default in OWON's build (`device_add_view_model.dart:63-83`, `:181-185`; `main.dart:13-21`) and on in Voltcraft's (V:`device_add_view_model.dart:63-80`, `:181-185`). The manuals: "Filter device" hides incompatible meters (B35-UM p.25/20-26/21); VAPP tells the user to switch it on and shows "BDM" found with it on (p.6-7) | app, manual | [VENDOR, app], [KNOWN]; that the meter advertises the FFF0 UUID [INFERRED from the filter and VAPP's screenshot]; a CM2100B advertised it [HARDWARE]; other models [UNVERIFIED] (cross-reference §14, D1) |
 | Address type | the PC connects with the peer address type hard-coded to public (`kernal/Command.java:160-176`), and so does the desktop program over the dongle (desktop `connectCmd` (0x73aa00)) | PC, desktop | [VENDOR, PC]; [VENDOR, desktop]; that the meters use a public address [INFERRED] (cross-reference §14) |
-| Service | FFF0, required by the app in its short or 128-bit form (`owon_imeter/device_manager/utils.dart:92-146`). No service UUID appears in the PC source; it discovers nothing (`kernal/BleAgent.java:161-163`). The desktop program discovers FFF0 and requires it and the four characteristics, as the app does (§3.2; the desktop program's steps, §3.3) | app, desktop | [VENDOR, app]; [VENDOR, desktop] |
+| Service | FFF0, required by the app in its short or 128-bit form (`owon_imeter/device_manager/utils.dart:92-146`). No service UUID appears in the PC source; it discovers nothing (`kernal/BleAgent.java:161-163`). The desktop program discovers FFF0 and requires it and the four characteristics, as the app does (§3.2; the desktop program's steps, §3.3) | app, desktop | [VENDOR, app]; [VENDOR, desktop]; a CM2100B offers 1800, 1801, 180A, FFF0 and `00010203-0405-0607-0809-0a0b0c0d1911` [HARDWARE] |
 | FFF1 | commands (§7.2); read back for the challenge reply and the `*READlen?` reply. PC name "RW" | app, PC | [VENDOR, both] |
 | FFF2 | device information, read once (§4). PC name "R" | app, PC | [VENDOR, both] |
 | FFF3 | key presses (§7.1). PC name "W" | app, PC | [VENDOR, both] |
@@ -337,8 +339,9 @@ So the meter is expected to answer with the 16 raw bytes of that MD5
 app, not the app to the meter. pcMultimeter never sends it and still
 parses readings (§3.3) [VENDOR, PC], so the meters it was written for stream
 without it [INFERRED]; the desktop program that followed it does send it
-(§3.3) [VENDOR, desktop]. Whether a later firmware withholds readings until
-it is answered is [UNVERIFIED] (cross-reference §14).
+(§3.3) [VENDOR, desktop]. A CM2100B on firmware 3.3.3 and a UT217A stream
+with none written [HARDWARE]. Whether a later firmware withholds readings
+until it is answered is [UNVERIFIED] (cross-reference §14).
 
 ## 4. Device information, FFF2
 
@@ -372,6 +375,9 @@ models run a version below 12 is [UNVERIFIED] (cross-reference §14).
 A frame that close behind the one before, on a link that already runs at
 45 ms, was sent that way: the meter groups some readings itself, and a
 shorter connection interval would not spread them [INFERRED].
+
+Under HOLD a CM2100B sends one frame with the HOLD bit set (§6.6), then
+nothing until HOLD goes off: 12 s and 20 s in its capture [HARDWARE].
 
 Every frame is a reading: the PC decimates nothing (MC:1663-1668, :1709)
 [VENDOR, PC]. The app drops frames whose magnitude is the 0x6FFF sentinel
@@ -571,10 +577,13 @@ agrees with the enum's codes, for words below 0x4000].
   [INFERRED] as above. The manuals' app screens list the
   status codes HOLD, REL, AUTO, Bat, MAX, MIN and RMR, "Current value (only
   B41 model)" (B35-UM p.27/22-28/23) [KNOWN]; "Bat" as low battery is
-  [INFERRED from the LCD's battery-low icon, B35-UM p.15/10].
+  [INFERRED from the LCD's battery-low icon, B35-UM p.15/10]. A CM2100B
+  sets bit 0 under HOLD, bit 1 under ZERO, with bit 2 clear, and bit 2 in
+  the functions it auto-ranges [HARDWARE].
 - **Bits 6-15**: only bit 7, RMR, agrees. The app's table also serves the
-  15-byte meters (§10), whose words run to bit 18. The meanings of bits 6-15
-  in a 6-byte meter's frames are [UNVERIFIED] (cross-reference §14, D2).
+  15-byte meters (§10), whose words run to bit 18. A CM2100B set none of
+  them in any function, OL included [HARDWARE]. Their meanings in a 6-byte
+  meter's frames are [UNVERIFIED] (cross-reference §14, D2).
 - With bit 14 or 15 set, the PC's string matching shifts or flags every
   status [INFERRED from MC:1531-1548], so the PC assumes them clear.
 
@@ -599,7 +608,9 @@ display word (OW18-UM p.19/14-20/15) [KNOWN] (cross-reference §14).
 A UT217A (15-byte frame, §10) sends NCV as function 13, prefix 4, decimal
 code 1, with counts 0 to 4, and its LCD shows "EF" at 0 and four dashes at
 4: the count is the table's value whatever the decimal code [HARDWARE]. Read
-as the PC reads it, scaled and truncated, every level would be EF.
+as the PC reads it, scaled and truncated, every level would be EF. A
+CM2100B sends NCV as function word 0xF360, prefix 4 and decimal code 0,
+with count 0 at EF and 2 near a live wire [HARDWARE].
 
 ## 7. Commands
 
@@ -631,6 +642,10 @@ key, key 5 the OW16/OW18 Hz/Duty△/ᛒ key (§9.1), and a long press of those k
 switches Bluetooth on (and on the B33 and CM2100 off) [INFERRED by name from
 §9.1]. What a remote long press of them does is [UNVERIFIED] (cross-reference
 §14).
+
+On a CM2100B, `01 01` stepped DC V to AC V, `03 01` set HOLD and `04 01`
+set REL in DC A; after `03 00`, the long HOLD
+that switches its backlight, the frames carried nothing new [HARDWARE].
 
 ### 7.2 FFF1 commands
 
@@ -1313,6 +1328,15 @@ A UT217A's FFF2 value, 16 bytes [HARDWARE]:
 Decode [INFERRED, from §4]: code 0x3D = 61 (CMS061, so the UT217A is
 OWON's CMS061 on the wire), byte 1 `00`, firmware 1.4.0 by the app's reading,
 byte 5 `00`.
+
+A CM2100B's FFF2 value, 16 bytes [HARDWARE]:
+
+```
+15 63 03 03 03 00 00 00 00 00 00 00 00 00 00 00
+```
+
+Decode [INFERRED, from §4]: code 0x15 = 21 (CM2100), battery 0x63 = 99 %
+(PC), firmware 3.3.3, byte 5 `00`: offline record supported, not recording.
 
 ### 12.3 OWON's key press
 

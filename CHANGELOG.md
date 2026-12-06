@@ -6,6 +6,7 @@
 
 - **The UNI-T UT71D is verified** — thanks to [@wanthalf](https://github.com/wanthalf) for the retake and the recall trace ([#22](https://github.com/antoinecellerier/dmm-tools/issues/22)).
 - **The UNI-T UT161D is verified** — thanks to [@Brachyurus](https://github.com/Brachyurus) for the capture ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)).
+- **The OWON CM2100B is verified** — thanks to [@Nuqvxz](https://github.com/Nuqvxz) for the capture ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)).
 
 ### GUI
 

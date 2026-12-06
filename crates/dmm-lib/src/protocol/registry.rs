@@ -892,7 +892,9 @@ mod tests {
     /// PartlyVerified (see their profiles). The OWON CMS061 is Verified from
     /// one reporter's UT217A, keys included (issue #45, 2026-11-06), and the
     /// UT71C/D/E from one reporter's UT71D, every function and button
-    /// (issue #22, 2026-11-18 and 2026-11-22). Everything else
+    /// (issue #22, 2026-11-18 and 2026-11-22), and the OWON CM2100B from
+    /// one reporter's capture, all but DC A on 20A≃, VFC and the backlight
+    /// key (issue #44, 2026-12-06). Everything else
     /// must stay flagged so the GUI shows the stability badge and links to the
     /// verification issue.
     #[test]
@@ -906,6 +908,7 @@ mod tests {
             "zt5b",
             "cms061",
             "ut71cde",
+            "cm2100b",
         ];
         const PARTLY_VERIFIED: &[&str] = &["ut181a", "bm82x", "bm52x"];
         for device in DEVICES {

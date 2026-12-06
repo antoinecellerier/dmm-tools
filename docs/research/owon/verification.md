@@ -24,19 +24,15 @@ and each still wants a capture of our own.
 
 - The advertised name, a GATT discovery, the FFF2 value and a few seconds of
   raw FFF4 notifications in DC V with the LCD noted — settles most items
-  below at once. Needs any 6-byte model (a UT217A's covers the 15-byte
-  frame, #45).
-- A first confirmed report per model but the CMS061 and CMS101 — gates its
-  spec tables (range, resolution, accuracy); the manuals and product pages
-  disagree in places (approach doc, "Source disagreements"). Needs each
-  model.
+  below at once. Needs each 6-byte model but the CM2100B (#44; a UT217A's
+  covers the 15-byte frame, #45).
+- A first confirmed report per model but the CMS061, CMS101 and CM2100B —
+  gates its spec tables (range, resolution, accuracy); the manuals and
+  product pages disagree in places (approach doc, "Source disagreements").
+  Needs each model.
 
 ## Bring-up
 
-- Whether the meter streams on FFF4 with no challenge written, as OWON's
-  Windows 7/8 software expects ([§3.4](reverse-engineered-protocol.md#34-the-challenge);
-  every community client does, on all six models, §14.4) — decides whether a
-  decoder needs the MD5 step. Needs any model, subscribe only.
 - The challenge reply: 16 raw MD5 bytes on FFF1 10 ms after the write (§3.4;
   OWON's 2018 app read 16 bytes back, lengths only, §14.4) — settles §3.4.
   Needs a trace of OWON's app, or a dev build that sends it.
@@ -48,12 +44,12 @@ and each still wants a capture of our own.
 ## Advertising and GATT
 
 - The default name "BDM", the FFF0 UUID in the advertisement (the app's
-  optional filter; absent on a B35T+ and a B41T+, §14.3 D1) and a public
-  address (the PC's assumption; public on a B35T+) (§2) — decides what a
-  search can match. Needs a passive scan, the CM2100B first.
-- Which models advertise their model name, as a CM2100B seems to
-  ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)) — decides
-  the names the entries list (`owon/devices.rs`). Needs a scan log per model.
+  optional filter; absent on a B35T+ and a B41T+, §14.3 D1; a CM2100B's is
+  in §2) and a public address (the PC's assumption; public on a B35T+) (§2)
+  — decides what a search can match. Needs a passive scan per model.
+- Which models advertise their model name, as a CM2100B does, and whether
+  the CM2100B's "CM2100B" is its name out of the box (§2) — decides the
+  names the entries list (`owon/devices.rs`). Needs a scan log per model.
 - Whether a rename (`40` + name) changes the advertised name, and keeps it
   across a power cycle (§2, §7.2; changed on a B41T+, §14.4) — settles §2's
   row. Needs a meter renamed by OWON's app.
@@ -81,17 +77,15 @@ and each still wants a capture of our own.
 - FFF2 byte 0 per model: 33, 35, 41, 18, 20 and 21 by the app's names; what
   the T and "+" variants and the OW16B send; which product sends 55
   ([§1](reverse-engineered-protocol.md#1-models-and-identification); 41 on a
-  B41T+, §14.5) — decides the model table. Needs each model.
+  B41T+, §14.5; 21 on a CM2100B, §12.2) — decides the model table. Needs
+  each model.
 - FFF2 byte 1 as battery percent (PC) and byte 5's `FF` on a meter without
   offline record ([§4](reverse-engineered-protocol.md#4-device-information-fff2);
   byte 1 `FF` on a B41T+, §14.4) — settles §4. Needs a B35 without "+", or a
   low battery.
 - Firmware versions per model, and whether any is below 12 (§4; 0.1.2 on a
-  B41T+) — decides which offline header a meter sends. Needs the FFF2 value
-  per model.
-- Whether a CM2100B's frames follow the 6-byte layout byte for byte (§1;
-  sercona's Ω run does, §14.5) — settles the CM2100B's place in the 6-byte
-  group. Needs a CM2100B.
+  B41T+, 3.3.3 on a CM2100B) — decides which offline header a meter sends.
+  Needs the FFF2 value per model.
 - Which B35 units send the 14-byte ASCII frames
   ([§11](reverse-engineered-protocol.md#11-an-earlier-format-14-byte-ascii-pc-source-commented-out);
   FS9922 B35T over BLE and the Bluetooth 2.0 B35T over SPP, §14.4) — decides
@@ -141,10 +135,10 @@ and each still wants a capture of our own.
   functions 14-15 (Power W/VA or nothing) ([§6.2](reverse-engineered-protocol.md#62-function-codes);
   the app's full-scale tables prove neither; W and VA on a VC871, §14.5) —
   decides those codes' names. Needs a B35 or B41T in every position.
-- NCV levels 0-4 and the decimal code sent with them
-  ([§6.7](reverse-engineered-protocol.md#67-ncv); OW18B word 0xF360, values
-  0-4, §14.2) — settles §6.7. Needs NCV near a live conductor on an OW16B,
-  OW18B/E or CM2100B.
+- NCV levels 1, 3 and 4 on a 6-byte meter, and the decimal code on the
+  OW16B and OW18B/E ([§6.7](reverse-engineered-protocol.md#67-ncv); OW18B
+  word 0xF360, values 0-4, §14.2; 0 and 2 on a CM2100B) — settles §6.7.
+  Needs NCV at several distances from a live conductor.
 - Function 9 on an OW18E: whether the count is in ℉, as every vendor source
   takes it, or, as one project says, in ℃ (§6.2, §14.3 D10) — decides the ℉
   decode. Needs an OW18E at ℉ against its LCD.
@@ -198,6 +192,14 @@ and each still wants a capture of our own.
   whether a long session ends by itself. Needs a connected meter left idle.
 - Whether Bluetooth suspends auto power-off on the CM2100B, which its manual
   does not state (§9.1) — same. Needs a CM2100B.
+- DC A on the CM2100B's 20A≃ position, the one current range its capture
+  never showed (§9.2) — settles the range word there. Needs `dca_20a` (#44).
+- What a CM2100B's frames show in VFC, whose AC V frames carried no change
+  (§9.2) — decides whether VFC can be told apart. Needs `vfc` and `vfc_a`
+  with VFC on the LCD noted (#44).
+- Whether the CM2100B's long HOLD, `03 00`, switches its backlight (§7.1;
+  no frame shows it) — decides whether the backlight key stays offered.
+  Needs `key_light` with the backlight noted (#44).
 - Whether a long press of the Bluetooth key turns Bluetooth off on the B35,
   B41T, OW16B and OW18B/E, which their manuals do not describe (§9.1) —
   settles §9.1. Needs each.
