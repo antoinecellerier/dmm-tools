@@ -7,6 +7,8 @@
 //! window takes. How a system is asked is a [`Backend`]; where there is
 //! none, or it refuses a key, that key stays a key of the window's own.
 
+#[cfg(any(test, target_os = "windows", target_os = "macos"))]
+mod hotkey;
 #[cfg(target_os = "linux")]
 mod portal;
 #[cfg(any(test, target_os = "linux"))]
@@ -40,7 +42,7 @@ pub(super) type KeyId = u32;
     not(any(test, target_os = "linux")),
     expect(
         dead_code,
-        reason = "made by a backend, which this system has none of yet"
+        reason = "made by a backend, and not by this system's, if it has one"
     )
 )]
 pub(super) enum Refusal {
@@ -75,7 +77,7 @@ pub(super) enum KeyState {
     not(any(test, target_os = "linux")),
     expect(
         dead_code,
-        reason = "made by a backend, which this system has none of yet"
+        reason = "made by a backend, and not by this system's, if it has one"
     )
 )]
 pub(super) enum Event {
@@ -98,12 +100,23 @@ pub(super) enum Event {
     not(any(test, target_os = "linux")),
     expect(
         dead_code,
-        reason = "read by a backend, which this system has none of yet"
+        reason = "read by a backend, and not by this system's, if it has one"
     )
 )]
 pub(super) struct Ask<'a> {
     /// The key's chord in its one form ([`Chord::normalised`]).
     pub(super) chord: Chord,
+    /// Where on the keyboard the key was pressed when it was given, if the
+    /// settings say (`BoundKey::position`): for a system that holds a key
+    /// by its place.
+    #[cfg_attr(
+        all(target_os = "linux", not(test)),
+        expect(
+            dead_code,
+            reason = "neither X11 nor the portal holds a key by its place"
+        )
+    )]
+    pub(super) position: Option<egui::Key>,
     /// The id of the action the key triggers ([`Shortcut::id`]), and what
     /// the editor calls that action: a desktop that asks the user shows
     /// them, and remembers its answer by the id.
@@ -117,7 +130,7 @@ pub(super) struct Ask<'a> {
     not(any(test, target_os = "linux")),
     expect(
         dead_code,
-        reason = "said by a backend, which this system has none of yet"
+        reason = "said by a backend, and not by this system's, if it has one"
     )
 )]
 pub(super) enum Answer {
@@ -164,6 +177,8 @@ struct Wanted {
     id: KeyId,
     shortcut: Shortcut,
     chord: Chord,
+    /// Where the key was pressed when it was given ([`Ask::position`]).
+    position: Option<egui::Key>,
     /// `None` until the system has been asked.
     state: Option<KeyState>,
     /// Whether the backend has it to give back: asked for, not refused on
@@ -198,11 +213,8 @@ pub(super) struct GlobalKeys {
 impl GlobalKeys {
     /// The keys as `backend` holds them.
     #[cfg_attr(
-        not(any(test, target_os = "linux")),
-        expect(
-            dead_code,
-            reason = "made by a backend, which this system has none of yet"
-        )
+        not(any(test, target_os = "linux", target_os = "windows", target_os = "macos")),
+        expect(dead_code, reason = "made by a backend, which this system has none of")
     )]
     pub(super) fn with(backend: Box<dyn Backend>) -> Self {
         Self {
@@ -227,7 +239,8 @@ impl GlobalKeys {
     /// to the other builds the app twice, and two of them would refuse
     /// each other's keys.
     ///
-    /// An X11 session's is its X server. A Wayland session's is the
+    /// Windows' and macOS's is the system's hot keys. An X11 session's is
+    /// its X server. A Wayland session's is the
     /// desktop portal, which is looked for on a thread of its own and says
     /// later if it is not there ([`Event::Gone`]); the X server that may be
     /// there too is not asked: it sees the keys of X11 windows alone.
@@ -252,8 +265,15 @@ impl GlobalKeys {
                 Err(error) => log::info!("global keys: no X server to ask: {error}"),
             }
         }
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        match hotkey::HotKeys::start(ctx.clone()) {
+            Ok(backend) => *self = Self::with(Box::new(backend)),
+            Err(error) => log::warn!("global keys: the system gives no hot keys: {error}"),
+        }
         #[cfg(not(target_os = "linux"))]
-        let _ = (ctx, on_wayland);
+        let _ = on_wayland;
+        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+        let _ = ctx;
     }
 
     /// Whether this session can hold a global key at all: where it cannot,
@@ -285,9 +305,12 @@ impl GlobalKeys {
         } = self;
         let wanted: Vec<_> = keymap.global_keys().collect();
         // A key moved to another action is another key to the system: a
-        // desktop that asks the user names it by its action.
+        // desktop that asks the user names it by its action. So is one
+        // given again by a press elsewhere on the keyboard, where the
+        // system holds a key by its place.
         keys.retain(|key| {
-            let keep = wanted.contains(&(key.shortcut, key.chord));
+            let keep = wanted.contains(&(key.shortcut, key.chord))
+                && keymap.position(key.chord) == key.position;
             if !keep
                 && key.asked
                 && let Some(backend) = backend
@@ -302,6 +325,7 @@ impl GlobalKeys {
                     id: *next_id,
                     shortcut,
                     chord,
+                    position: keymap.position(chord),
                     state: None,
                     asked: false,
                     granted_as: None,
@@ -326,6 +350,7 @@ impl GlobalKeys {
             } else if !key.asked && (key.state.is_none() || (resumed && lends)) {
                 let ask = Ask {
                     chord: key.chord,
+                    position: key.position,
                     action: key.shortcut.id(),
                     description: &describe(key.shortcut),
                 };
@@ -457,6 +482,8 @@ pub(super) mod fake {
         events: Vec<Event>,
         /// Every `register` call, refused ones included.
         asked: usize,
+        /// The place the key of the last `register` call was pressed at.
+        last_position: Option<eframe::egui::Key>,
         /// Whether it answers later, as a desktop that asks the user.
         desktop: bool,
         /// The keys asked for and not answered yet, with what each was
@@ -491,6 +518,11 @@ pub(super) mod fake {
 
         pub(in crate::app) fn asked(&self) -> usize {
             self.0.borrow().asked
+        }
+
+        /// Where the key asked for last was pressed when it was given.
+        pub(in crate::app) fn last_position(&self) -> Option<eframe::egui::Key> {
+            self.0.borrow().last_position
         }
 
         /// The system reports a press of `chord`, if it holds it.
@@ -570,6 +602,7 @@ pub(super) mod fake {
         fn register(&mut self, id: KeyId, key: &Ask<'_>) -> Result<Answer, Refusal> {
             let mut state = self.0.borrow_mut();
             state.asked += 1;
+            state.last_position = key.position;
             let chord = key.chord;
             match state.refuse.iter().find(|(c, _)| *c == chord) {
                 Some((_, why)) => Err(*why),
@@ -694,6 +727,30 @@ mod tests {
         assert!(system.press(bare(Key::F13)));
         assert_eq!(keys.pressed(), [Shortcut::AddMarker]);
         assert_eq!(keys.pressed(), []);
+    }
+
+    /// The system is told where a key was pressed when it was given, and
+    /// asked again when the same key is given by a press elsewhere.
+    #[test]
+    fn a_key_is_asked_for_at_the_place_it_was_pressed() {
+        let system = Handle::default();
+        let mut keys = GlobalKeys::with(system.backend());
+        let at = |text: &'static str| keymap(&[("toggle_recording", &[text])]);
+        let a = bare(Key::A);
+        for _ in 0..2 {
+            keys.reconcile(&at("Global+A@Q"), false, &by_id);
+        }
+        assert_eq!(system.asked(), 1);
+        assert_eq!(system.last_position(), Some(Key::Q));
+        keys.reconcile(&at("Global+A@W"), false, &by_id);
+        assert_eq!(system.asked(), 2);
+        assert_eq!(system.last_position(), Some(Key::W));
+        assert_eq!(system.held(), [a], "the first asking is given back");
+        keys.reconcile(&at("Global+A"), false, &by_id);
+        assert_eq!(system.asked(), 3);
+        assert_eq!(system.last_position(), None);
+        assert_eq!(system.held(), [a]);
+        assert_eq!(keys.state(a), Some(KeyState::Held));
     }
 
     #[test]

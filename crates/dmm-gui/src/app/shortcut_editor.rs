@@ -209,7 +209,13 @@ impl Editor {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Captured {
     Cancel,
-    Chord(Chord),
+    /// The chord, and where on the keyboard its key was pressed, as the
+    /// key that has that place on a US keyboard
+    /// ([`egui::Event::Key::physical_key`]): on AZERTY `A` is pressed at
+    /// `Q`. `None` where the system did not say, or said a place egui has
+    /// no key for, and for what was no key's press: a side button, and the
+    /// clipboard events that stand for Ctrl+C, X and V.
+    Chord(Chord, Option<Key>),
 }
 
 /// The first key freshly pressed in this frame's input, as [`take_press`]
@@ -292,6 +298,14 @@ fn take_press(ctx: &egui::Context) -> Option<Captured> {
     ctx.input_mut(|i| {
         let mut first = None;
         i.events.retain(|event| {
+            let position = match event {
+                egui::Event::Key {
+                    physical_key,
+                    pressed: true,
+                    ..
+                } => *physical_key,
+                _ => None,
+            };
             let pressed = match event {
                 egui::Event::Key {
                     key: Key::V,
@@ -325,14 +339,14 @@ fn take_press(ctx: &egui::Context) -> Option<Captured> {
                 },
                 _ => return true,
             };
-            first = first.or(pressed);
+            first = first.or(pressed.map(|chord| (chord, position)));
             false
         });
-        first.map(|chord| {
+        first.map(|(chord, position)| {
             if chord == Chord::new(Modifiers::NONE, Key::Escape) {
                 Captured::Cancel
             } else {
-                Captured::Chord(chord)
+                Captured::Chord(chord, position)
             }
         })
     })
@@ -1011,8 +1025,13 @@ impl App {
                         editor.state = Editing::Resting;
                         editor.focus = Some(Target::Slot(slot));
                     }
-                    Some(Captured::Chord(chord)) => {
-                        self.capture(ctx, slot, BoundKey { chord, global });
+                    Some(Captured::Chord(chord, position)) => {
+                        let key = if global {
+                            BoundKey::global_at(chord, position)
+                        } else {
+                            chord.into()
+                        };
+                        self.capture(ctx, slot, key);
                     }
                 }
             }
@@ -3285,6 +3304,99 @@ mod tests {
         );
         settle(&ctx, &mut app);
         assert_eq!(system.held(), [f(Key::F14)]);
+    }
+
+    /// `key` pressed and released where a US keyboard has `position`: on
+    /// AZERTY, `A` at `Q`.
+    fn tap_at(ctx: &egui::Context, app: &mut App, key: Key, position: Key) -> TestFrame {
+        let events = [true, false].map(|pressed| egui::Event::Key {
+            key,
+            physical_key: Some(position),
+            pressed,
+            repeat: false,
+            modifiers: CTRL | Modifiers::ALT,
+        });
+        frame(ctx, app, events.to_vec());
+        settle(ctx, app)
+    }
+
+    /// A global key remembers where on the keyboard it was pressed, for a
+    /// system that holds a key by its place; the chip and the file name
+    /// the key by what it types. A key of the window's own remembers
+    /// nothing.
+    #[test]
+    fn a_global_key_remembers_where_it_was_pressed() {
+        let (ctx, mut app, system) = global_editor();
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a global key…");
+        let done = tap_at(&ctx, &mut app, Key::A, Key::Q);
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global+Ctrl+Alt+A@Q"])]
+        );
+        let chip = "Toggle recording: Ctrl+Alt+A, works while another app has the focus. Press Enter to change, Delete or Backspace to remove";
+        assert!(done.has(chip), "{:?}", done.labels());
+        let ctrl_alt_a = Chord::new(CTRL | Modifiers::ALT, Key::A);
+        assert_eq!(system.held(), [ctrl_alt_a]);
+        assert_eq!(system.last_position(), Some(Key::Q));
+
+        // Given again by a press elsewhere, it is held there.
+        click(&ctx, &mut app, chip);
+        tap_at(&ctx, &mut app, Key::A, Key::W);
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Ctrl+R", "Global+Ctrl+Alt+A@W"])]
+        );
+        assert_eq!(system.held(), [ctrl_alt_a]);
+        assert_eq!(system.last_position(), Some(Key::W));
+
+        // Pressed where a US keyboard has it, there is nothing to keep;
+        // nor where the system does not say where.
+        click(&ctx, &mut app, chip);
+        tap_at(&ctx, &mut app, Key::A, Key::A);
+        let plain = [("toggle_recording", vec!["Ctrl+R", "Global+Ctrl+Alt+A"])];
+        assert_eq!(saved(&app), plain);
+        assert_eq!(system.last_position(), None);
+        click(&ctx, &mut app, chip);
+        tap_at(&ctx, &mut app, Key::A, Key::Q);
+        click(&ctx, &mut app, chip);
+        tap(&ctx, &mut app, Key::A, CTRL | Modifiers::ALT);
+        assert_eq!(saved(&app), plain);
+
+        // A key of the window's own.
+        click(&ctx, &mut app, MARKER_ADD);
+        click(&ctx, &mut app, "Add a key");
+        tap_at(&ctx, &mut app, Key::B, Key::N);
+        assert_eq!(saved(&app)[0], ("add_marker", vec!["N", "Ctrl+Alt+B"]));
+    }
+
+    /// The place goes with the key through the question a key in use
+    /// asks, and a reset leaves nothing of it.
+    #[test]
+    fn a_position_survives_replace_and_not_a_reset() {
+        let (ctx, mut app, system) = global_editor();
+        save(&mut app, "add_marker", &["Ctrl+Alt+A"]);
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a global key…");
+        tap_at(&ctx, &mut app, Key::A, Key::Q);
+        assert!(matches!(state(&app), Editing::Conflict { .. }));
+        click(&ctx, &mut app, "Replace");
+        assert_eq!(
+            saved(&app),
+            [
+                ("add_marker", vec![]),
+                ("toggle_recording", vec!["Ctrl+R", "Global+Ctrl+Alt+A@Q"])
+            ]
+        );
+        assert_eq!(system.last_position(), Some(Key::Q));
+        shortcuts::reset(
+            &mut app.settings.keybindings,
+            &app.keymap,
+            Shortcut::ToggleRecording,
+        );
+        assert_eq!(saved(&app), [("add_marker", vec![])]);
+        settle(&ctx, &mut app);
+        assert_eq!(system.held(), []);
     }
 
     fn values(frame: &TestFrame) -> Vec<&str> {

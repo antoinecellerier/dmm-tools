@@ -21,6 +21,7 @@ fn ctrl_alt(key: Key) -> Chord {
 fn ask(chord: Chord, action: &'static str) -> Ask<'static> {
     Ask {
         chord,
+        position: None,
         action,
         description: "What it does",
     }

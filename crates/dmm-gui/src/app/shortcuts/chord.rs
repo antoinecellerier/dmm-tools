@@ -82,10 +82,33 @@ pub(in crate::app) enum Unbindable {
 pub(in crate::app) struct BoundKey {
     pub(in crate::app) chord: Chord,
     pub(in crate::app) global: bool,
+    /// Where on the keyboard a global key was pressed when it was given,
+    /// as the key that has that place on a US keyboard: on AZERTY the key
+    /// that types `A` is at `Q`. For a system that holds a key by its place
+    /// (macOS); `None` is the place the chord's own key has on a US
+    /// keyboard. No part of which key this is: two keys are the same by
+    /// their chords.
+    pub(in crate::app) position: Option<Key>,
 }
 
 /// What a global key's chord string starts with, before a `+`.
 const GLOBAL: &str = "Global";
+
+/// What a global key's chord string has between the chord and the place it
+/// was pressed at: no key has it in a name or for a symbol
+/// (`no_key_is_named_with_the_position_mark`).
+const AT: char = '@';
+
+/// The key egui knows as `name`, in any case: `[` and `OpenBracket`, `Left`
+/// and `ArrowLeft`, and a hand-typed `space`.
+fn key_named(name: &str) -> Option<Key> {
+    Key::from_name(name).or_else(|| {
+        Key::ALL
+            .iter()
+            .copied()
+            .find(|k| k.name().eq_ignore_ascii_case(name))
+    })
+}
 
 impl From<Chord> for BoundKey {
     /// `chord` as a key of the window's own.
@@ -93,14 +116,36 @@ impl From<Chord> for BoundKey {
         Self {
             chord,
             global: false,
+            position: None,
         }
     }
 }
 
 impl BoundKey {
+    /// `chord` as a global key given by a press at `position`, which is
+    /// kept where it says more than the chord does: a side button has no
+    /// place on a keyboard, and a key pressed at its own place on a US
+    /// keyboard is held there anyway.
+    pub(in crate::app) fn global_at(chord: Chord, position: Option<Key>) -> Self {
+        Self {
+            chord,
+            global: true,
+            position: position.filter(|at| chord.key().is_some_and(|key| key != *at)),
+        }
+    }
+
     /// The key `text` names: a chord as [`Chord::parse`] reads it, after
-    /// `Global+` for a global key.
+    /// `Global+` for a global key, which may end in `@` and the key whose
+    /// place on a US keyboard it was pressed at (`Global+Ctrl+A@Q`).
+    ///
+    /// What follows an `@` is cut off and no part of the chord. It is kept
+    /// only where it has a meaning: a key's name, after a global key
+    /// ([`BoundKey::misplaced`] is whether `text` has one that is not).
     pub(in crate::app) fn parse(text: &str) -> Option<Self> {
+        let (text, position) = match text.rsplit_once(AT) {
+            Some((text, position)) => (text, key_named(position.trim())),
+            None => (text, None),
+        };
         let global = text
             .split_once('+')
             .filter(|(first, _)| first.trim().eq_ignore_ascii_case(GLOBAL))
@@ -108,17 +153,25 @@ impl BoundKey {
         Some(Self {
             chord: Chord::parse(global.unwrap_or(text))?,
             global: global.is_some(),
+            position: position.filter(|_| global.is_some()),
         })
+    }
+
+    /// Whether `text`, which [`BoundKey::parse`] read as this key, has an
+    /// `@` with nothing behind it that was kept: no key's name, or the key
+    /// is not global.
+    pub(super) fn misplaced(self, text: &str) -> bool {
+        text.contains(AT) && self.position.is_none()
     }
 
     /// This key as the settings file writes it on this machine, which
     /// [`BoundKey::parse`] reads back.
     pub(in crate::app) fn written(self, is_mac: bool) -> String {
         let chord = self.chord.written(is_mac);
-        if self.global {
-            format!("{GLOBAL}+{chord}")
-        } else {
-            chord
+        match (self.global, self.position) {
+            (true, Some(position)) => format!("{GLOBAL}+{chord}{AT}{}", position.name()),
+            (true, None) => format!("{GLOBAL}+{chord}"),
+            (false, _) => chord,
         }
     }
 
@@ -200,14 +253,7 @@ impl Chord {
             .find(|button| button.written().eq_ignore_ascii_case(key));
         let trigger = match side {
             Some(button) => Trigger::Side(button),
-            None => Trigger::Key(Key::from_name(key).or_else(|| {
-                // egui's names as written; a hand-typed `space` is no less
-                // clear.
-                Key::ALL
-                    .iter()
-                    .copied()
-                    .find(|k| k.name().eq_ignore_ascii_case(key))
-            })?),
+            None => Trigger::Key(key_named(key)?),
         };
         Some(Self { modifiers, trigger })
     }
@@ -484,10 +530,7 @@ mod tests {
     #[test]
     fn a_global_key_reads_back_as_written() {
         let f13 = Chord::new(Modifiers::NONE, Key::F13);
-        let global = BoundKey {
-            chord: f13,
-            global: true,
-        };
+        let global = BoundKey::global_at(f13, None);
         assert_eq!(global.written(false), "Global+F13");
         assert_eq!(BoundKey::from(f13).written(false), "F13");
         assert_eq!(BoundKey::parse("F13"), Some(BoundKey::from(f13)));
@@ -497,10 +540,8 @@ mod tests {
         for is_mac in [false, true] {
             for &key in Key::ALL {
                 for modifiers in [Modifiers::NONE, Modifiers::COMMAND | Modifiers::SHIFT] {
-                    let key = BoundKey {
-                        chord: Chord::new(modifiers, key).normalised(is_mac),
-                        global: true,
-                    };
+                    let chord = Chord::new(modifiers, key).normalised(is_mac);
+                    let key = BoundKey::global_at(chord, None);
                     let text = key.written(is_mac);
                     let read = BoundKey::parse(&text).map(|read| BoundKey {
                         chord: read.chord.normalised(is_mac),
@@ -517,18 +558,106 @@ mod tests {
         assert_eq!(Chord::parse("Global+F13"), None);
     }
 
+    /// `@` and a key's name after a global key, pinned: it is a file
+    /// format. The name is egui's own for the key, never its symbol.
+    #[test]
+    fn a_global_keys_position_reads_back_as_written() {
+        let ctrl_a = Chord::new(Modifiers::COMMAND, Key::A);
+        let at_q = BoundKey::global_at(ctrl_a, Some(Key::Q));
+        assert_eq!(at_q.position, Some(Key::Q));
+        assert_eq!(at_q.written(false), "Global+Ctrl+A@Q");
+        assert_eq!(at_q.written(true), "Global+Cmd+A@Q");
+        let bracket = BoundKey::global_at(ctrl_a, Some(Key::OpenBracket));
+        assert_eq!(bracket.written(false), "Global+Ctrl+A@OpenBracket");
+        for text in [
+            "Global+Ctrl+A@Q",
+            "global+ctrl+a@q",
+            " Global + Ctrl + A @ KeyQ ",
+        ] {
+            assert_eq!(BoundKey::parse(text), Some(at_q), "{text:?}");
+            assert!(!at_q.misplaced(text));
+        }
+        // Every key at every place, on both kinds of machine.
+        for is_mac in [false, true] {
+            for &key in Key::ALL {
+                for &position in Key::ALL {
+                    let chord = Chord::new(Modifiers::ALT, key).normalised(is_mac);
+                    let key = BoundKey {
+                        chord,
+                        global: true,
+                        position: Some(position),
+                    };
+                    let text = key.written(is_mac);
+                    let read = BoundKey::parse(&text).map(|read| BoundKey {
+                        chord: read.chord.normalised(is_mac),
+                        ..read
+                    });
+                    assert_eq!(read, Some(key), "{text:?} does not read back");
+                }
+            }
+        }
+    }
+
+    /// A key pressed where a US keyboard has it has nothing to remember,
+    /// and neither has a side button.
+    #[test]
+    fn a_position_is_kept_only_where_it_says_something() {
+        let a = Chord::new(Modifiers::NONE, Key::A);
+        let same = BoundKey::global_at(a, Some(Key::A));
+        assert_eq!(same.position, None);
+        assert_eq!(same.written(false), "Global+A");
+        assert_eq!(BoundKey::global_at(a, None).position, None);
+        let side = Chord::side(Modifiers::NONE, SideButton::Back);
+        assert_eq!(BoundKey::global_at(side, Some(Key::Q)).position, None);
+    }
+
+    /// What follows an `@` and means nothing is dropped, and the key
+    /// before it is read as it would be without: a hand-edited file loses
+    /// no key to it.
+    #[test]
+    fn a_position_that_means_nothing_is_dropped() {
+        let f13 = Chord::new(Modifiers::NONE, Key::F13);
+        let global = BoundKey::global_at(f13, None);
+        for text in [
+            "Global+F13@",
+            "Global+F13@NoSuchKey",
+            "Global+F13@Ctrl+Q",
+            "Global+F13@Mouse4",
+        ] {
+            assert_eq!(BoundKey::parse(text), Some(global), "{text:?}");
+            assert!(global.misplaced(text), "{text:?}");
+        }
+        // Only the last `@` starts the position.
+        for text in ["Global+F13@Q@W", "Global+F13@@"] {
+            assert_eq!(BoundKey::parse(text), None, "{text:?}");
+        }
+        // A key of the window's own is held nowhere.
+        assert_eq!(BoundKey::parse("F13@Q"), Some(BoundKey::from(f13)));
+        assert!(BoundKey::from(f13).misplaced("F13@Q"));
+        assert!(!BoundKey::from(f13).misplaced("F13"));
+        for text in ["@", "@Q", "Global+@Q", "Global@Q"] {
+            assert_eq!(BoundKey::parse(text), None, "{text:?}");
+        }
+        assert_eq!(Chord::parse("F13@Q"), None);
+    }
+
+    /// The mark is free: no key's name or symbol has it, so cutting a
+    /// chord string at it never cuts a key in two.
+    #[test]
+    fn no_key_is_named_with_the_position_mark() {
+        for key in Key::ALL {
+            assert!(!key.name().contains(AT), "{key:?}");
+            assert!(!key.symbol_or_name().contains(AT), "{key:?}");
+        }
+        assert_eq!(key_named("@"), None);
+    }
+
     /// A system holds keys, not a mouse's buttons.
     #[test]
     fn a_side_button_is_no_global_key() {
         let side = Chord::side(Modifiers::NONE, SideButton::Back);
         let global = BoundKey::parse("Global+Mouse4").unwrap();
-        assert_eq!(
-            global,
-            BoundKey {
-                chord: side,
-                global: true
-            }
-        );
+        assert_eq!(global, BoundKey::global_at(side, None));
         assert_eq!(global.reserved(false), Some(Unbindable::SideButtonGlobal));
         assert_eq!(BoundKey::from(side).reserved(false), None);
         // What no key may be, no global key may be.

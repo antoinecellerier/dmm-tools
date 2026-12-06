@@ -69,9 +69,15 @@ ashpd = { version = "0.13.13", default-features = false, features = ["async-io",
 async-channel = "2"
 futures-lite = "2"
 
-# Detaches from the console Windows opens for an Explorer launch (lib.rs).
+# Global keys on Windows and macOS (app/global_keys/hotkey.rs).
+[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+global-hotkey = "0.11"
+
+# Detaches from the console Windows opens for an Explorer launch (lib.rs),
+# and asks which key types a global key's punctuation
+# (app/global_keys/hotkey.rs).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_UI_Input_KeyboardAndMouse"] }
 
 # Embeds the icon Explorer shows for dmm-gui.exe (build.rs). Without the
 # default toml feature it pulls in nothing but version_check.
@@ -85,6 +91,9 @@ default = ["update-check"]
 update-check = ["dep:ureq", "dep:rustls"]
 
 [dev-dependencies]
+# global-hotkey's key names, for the test of the table that maps our keys to
+# them (app/global_keys/hotkey.rs) where global-hotkey itself is not built.
+keyboard-types = { version = "0.8", default-features = false }
 dmm-lib = { path = "../dmm-lib", features = ["test-support"] }
 dmm-shared = { path = "../dmm-shared", features = ["test-support"] }
 
