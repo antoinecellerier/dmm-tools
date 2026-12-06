@@ -14,9 +14,13 @@
 //! the user choose one: how a global key is added here, since a key first
 //! pressed in the editor would only be chosen again in the desktop's dialog
 //! (`Trigger::Desktop`). The desktop keeps its record of an app's shortcuts
-//! past the session, and the app cannot clear it: from version 2 of the
-//! portal the desktop can be asked to show its settings for them
-//! (`ConfigureShortcuts`), before that only to ask again.
+//! past the session, by the app's id and each shortcut's, and the app
+//! cannot clear it: from version 2 of the portal the desktop can be asked
+//! to show its settings for them (`ConfigureShortcuts`), before that only
+//! to ask again. A shortcut it has a record of is bound from it with no
+//! dialog, which is what a restart wants and a key removed and added again
+//! does not: such a key is named by a token of its own
+//! ([`PortalKeys::set`]).
 //!
 //! [`PortalKeys`] is the window's half: it collects the keys asked for,
 //! sends the set when a round of calls is made, and turns the answers into
@@ -72,7 +76,8 @@ const GRANT_CHARS: usize = 40;
 struct Named {
     /// What the desktop knows it by, and reports its presses as: the
     /// action's id, numbered from an action's second key on
-    /// (`toggle_recording`, `toggle_recording#2`).
+    /// (`toggle_recording`, `toggle_recording#2`), or the id and the token
+    /// of a key the desktop picked (`toggle_recording~1a2b3c4d`).
     name: String,
     description: String,
     /// The key to prefer, or none where the desktop is to choose.
@@ -515,6 +520,13 @@ impl PortalKeys {
 
     /// The keys wanted as the set to send: each under its action's id, an
     /// action's further keys numbered.
+    ///
+    /// A key the desktop picked that has a token is named by it instead
+    /// (`Token` in `shortcuts/chord.rs`): the desktop answers a name it
+    /// remembers from memory, so a key added anew needs a name it has
+    /// never seen to be asked about at all, and the same one from then
+    /// on. It still counts among its action's keys, so that the numbers of
+    /// the others are what they were before there were tokens.
     fn set(&self) -> Vec<Sent> {
         let mut seen: HashMap<&str, usize> = HashMap::new();
         self.wanted
@@ -522,9 +534,10 @@ impl PortalKeys {
             .map(|want| {
                 let nth = seen.entry(want.action).or_default();
                 *nth += 1;
-                let name = match *nth {
-                    1 => want.action.to_owned(),
-                    nth => format!("{}#{nth}", want.action),
+                let name = match (want.chord.desktops_token(), *nth) {
+                    (Some(token), _) => format!("{}~{}", want.action, token.written()),
+                    (None, 1) => want.action.to_owned(),
+                    (None, nth) => format!("{}#{nth}", want.action),
                 };
                 Sent {
                     id: want.id,

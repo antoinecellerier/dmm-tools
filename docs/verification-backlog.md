@@ -209,6 +209,10 @@ screen reader has walked the rest.
 - GNOME on Wayland: whether the dialog shows again for a set it has
   answered, how it words a key (`trigger.rs`), and whether a held key
   repeats its press. Decides `portal.rs`; no meter (#7).
+- GNOME on Wayland: remove a key the desktop picked, then **Add a global
+  key…** on the same action shows the dialog; after a restart it does not.
+  What GNOME does with its record of the removed name is unknown: only its
+  own settings can drop it. Decides `Token` in `shortcuts/chord.rs` (#7).
 - KDE Plasma and Hyprland global keys are untested: the same three runs.
   Decides `portal.rs` and the reference's "experimental"; no meter (#7).
 - macOS global keys are untested on a real machine: add one, press it from

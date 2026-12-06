@@ -670,6 +670,55 @@ fn a_key_of_the_desktops_choosing_is_bound_without_a_trigger() {
     );
 }
 
+/// A key the desktop picked that the editor added is asked for under its
+/// action's id and its own token: a name the desktop has never seen, so
+/// that it asks the user and does not answer from what it remembers of the
+/// key the action had before. One saved without a token keeps the action's
+/// id, which the desktop knows it by, and the keys numbered beside either
+/// keep their numbers.
+#[test]
+fn a_key_of_the_desktops_choosing_is_named_by_its_token() {
+    let tokened = |text| {
+        let key = crate::app::shortcuts::BoundKey::parse_for(Shortcut::ToggleRecording, text);
+        key.unwrap().chord
+    };
+    let names = |chords: &[Chord]| {
+        let mut window = Window::new();
+        for (id, chord) in chords.iter().enumerate() {
+            let key = ask(*chord, "toggle_recording");
+            let id = KeyId::try_from(id).unwrap();
+            assert_eq!(window.keys.register(id, &key), Ok(Answer::Wait));
+        }
+        window.keys.settle();
+        let sent = window.sent().pop().unwrap();
+        sent.into_iter().map(|named| named.name).collect::<Vec<_>>()
+    };
+    let old = desktops(Shortcut::ToggleRecording);
+    let f13 = bare(Key::F13);
+    assert_eq!(
+        names(&[old, f13]),
+        ["toggle_recording", "toggle_recording#2"]
+    );
+    assert_eq!(
+        names(&[tokened("Global~2a"), f13]),
+        ["toggle_recording~0000002a", "toggle_recording#2"]
+    );
+    // Removed and added again: another token, another name. The same
+    // settings read at another start: the same name.
+    assert_eq!(
+        names(&[tokened("Global~2b")]),
+        ["toggle_recording~0000002b"]
+    );
+    assert_eq!(
+        names(&[tokened("Global~2b")]),
+        ["toggle_recording~0000002b"]
+    );
+    assert_eq!(
+        names(&[f13, tokened("Global~2a")]),
+        ["toggle_recording", "toggle_recording~0000002a"]
+    );
+}
+
 /// How a key is changed follows the portal's version, once the thread has
 /// found it: its settings from version 2 on, its dialog again before.
 #[test]

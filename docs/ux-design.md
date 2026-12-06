@@ -206,7 +206,17 @@ a note too: its mark would promise what it can't do.
 has the user confirm or choose every key in the desktop's own dialog, so a
 key pressed in the editor first was pressed twice (#7). **Add a global
 key…** asks the desktop at once, with no key to prefer; the settings hold
-`Global` alone, and the chip shows the desktop's words for what it picked.
+`Global` and no chord, and the chip shows the desktop's words for what it
+picked.
+
+**A desktop's key added again is asked for under a new name.** The desktop
+remembers the key it gave a shortcut by the shortcut's name, past its
+removal here, and answers from memory without a dialog: an action's key
+removed and added came back as the old one, unasked (#7). So each added
+key has a token of its own, saved with it (`Global~1a2b3c4d`) and part of
+the name the desktop is told, which stays the same from start to start.
+`Global` alone, from before, keeps the action's bare name (`Token` in
+`app/shortcuts/chord.rs`).
 
 **A click on the desktop's key goes to the desktop.** The app cannot change
 that key, so the click opens the desktop's shortcut settings where the

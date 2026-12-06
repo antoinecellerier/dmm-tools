@@ -5,6 +5,8 @@
 //! is no key — a mouse's side button — is a [`Trigger`] of its own and
 //! nothing else has to know.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use eframe::egui::{Key, Modifiers, PointerButton};
 
 use super::Shortcut;
@@ -57,7 +59,47 @@ pub(in crate::app) enum Trigger {
     /// never told which, so nothing pressed in the window is it. It names
     /// its action because that is all there is to tell two of them apart:
     /// each action has at most one, and no two are the same key.
-    Desktop(Shortcut),
+    ///
+    /// One added in the editor has a [`Token`] too, which makes it another
+    /// key than the one the action had before: the desktop is asked for it
+    /// under a name it has never seen. One the settings write without is
+    /// from before there were tokens.
+    Desktop(Shortcut, Option<Token>),
+}
+
+/// What tells a global key of the desktop's choosing from the one its
+/// action had before: fixed when the key is added and saved with it
+/// (`Global~1a2b3c4d`).
+///
+/// A desktop remembers the key it gave a shortcut by the shortcut's name,
+/// past the app's run and past the key's removal, and answers from that
+/// memory without asking the user. A key added anew has to be asked for
+/// under a new name for the user to be asked at all, and under the same one
+/// at every start after, to be answered from memory then.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::app) struct Token(u32);
+
+impl Token {
+    /// A token no key of this machine's settings has had: the time, to
+    /// the millisecond, as much of it as fits. Keys are added by hand.
+    pub(in crate::app) fn now() -> Self {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        let millis = since.map_or(0, |since| since.as_millis());
+        // The low half: it comes around after seven weeks.
+        Self((millis & u128::from(u32::MAX)) as u32)
+    }
+
+    /// As the settings write it, and the desktop is told it.
+    pub(in crate::app) fn written(self) -> String {
+        format!("{:08x}", self.0)
+    }
+
+    /// The token `text` writes: hexadecimal digits, eight at most.
+    fn parse(text: &str) -> Option<Self> {
+        let digits = !text.is_empty() && text.len() <= 8;
+        let hex = digits && text.bytes().all(|b| b.is_ascii_hexdigit());
+        hex.then(|| u32::from_str_radix(text, 16).ok().map(Self))?
+    }
 }
 
 /// One key or side button with the modifiers held for it.
@@ -112,6 +154,10 @@ const GLOBAL: &str = "Global";
 /// was pressed at: no key has it in a name or for a symbol
 /// (`no_key_is_named_with_the_position_mark`).
 const AT: char = '@';
+
+/// What a key of the desktop's choosing has between `Global` and its
+/// [`Token`]: no key has it in a name or for a symbol either.
+const TOKEN_MARK: char = '~';
 
 /// The key egui knows as `name`, in any case: `[` and `OpenBracket`, `Left`
 /// and `ArrowLeft`, and a hand-typed `space`.
@@ -173,12 +219,24 @@ impl BoundKey {
         chord.key().is_some_and(block) && is_place(at)
     }
 
-    /// `shortcut`'s global key of the desktop's choosing.
+    /// `shortcut`'s global key of the desktop's choosing as settings from
+    /// before there were tokens have it, `Global` alone.
+    #[cfg(test)]
     pub(in crate::app) const fn desktops(shortcut: Shortcut) -> Self {
+        Self::desktops_with(shortcut, None)
+    }
+
+    /// A global key of the desktop's choosing added to `shortcut` now:
+    /// another key than any it had before ([`Token`]).
+    pub(in crate::app) fn desktops_added(shortcut: Shortcut) -> Self {
+        Self::desktops_with(shortcut, Some(Token::now()))
+    }
+
+    const fn desktops_with(shortcut: Shortcut, token: Option<Token>) -> Self {
         Self {
             chord: Chord {
                 modifiers: Modifiers::NONE,
-                trigger: Trigger::Desktop(shortcut),
+                trigger: Trigger::Desktop(shortcut, token),
             },
             global: true,
             position: None,
@@ -191,20 +249,29 @@ impl BoundKey {
     }
 
     /// One of `shortcut`'s keys as a settings entry names it: `Global`
-    /// alone for the key the desktop picks, anything else as
-    /// [`BoundKey::parse`] reads it.
+    /// for the key the desktop picks, alone or with the key's token
+    /// (`Global~1a2b3c4d`), anything else as [`BoundKey::parse`] reads it.
     pub(in crate::app) fn parse_for(shortcut: Shortcut, text: &str) -> Option<Self> {
-        if Self::names_the_desktops(text) {
-            Some(Self::desktops(shortcut))
-        } else {
-            Self::parse(text)
+        match Self::desktops_token(text) {
+            Some(token) => Some(Self::desktops_with(shortcut, token)),
+            None => Self::parse(text),
         }
     }
 
     /// Whether `text` is how the settings write a global key of the
     /// desktop's choosing.
     pub(in crate::app) fn names_the_desktops(text: &str) -> bool {
-        text.trim().eq_ignore_ascii_case(GLOBAL)
+        Self::desktops_token(text).is_some()
+    }
+
+    /// The token of the key of the desktop's choosing `text` writes, if it
+    /// writes one: `Some(None)` for `Global` alone.
+    fn desktops_token(text: &str) -> Option<Option<Token>> {
+        let (global, token) = match text.split_once(TOKEN_MARK) {
+            Some((global, token)) => (global, Some(Token::parse(token.trim())?)),
+            None => (text, None),
+        };
+        global.trim().eq_ignore_ascii_case(GLOBAL).then_some(token)
     }
 
     /// The key `text` names: a chord as [`Chord::parse`] reads it, after
@@ -321,14 +388,27 @@ impl Chord {
     pub(in crate::app) const fn key(self) -> Option<Key> {
         match self.trigger {
             Trigger::Key(key) => Some(key),
-            Trigger::Side(_) | Trigger::Desktop(_) => None,
+            Trigger::Side(_) | Trigger::Desktop(..) => None,
         }
     }
 
     /// Whether this stands for the key the desktop picks
     /// ([`Trigger::Desktop`]).
     pub(in crate::app) const fn is_desktops(self) -> bool {
-        matches!(self.trigger, Trigger::Desktop(_))
+        matches!(self.trigger, Trigger::Desktop(..))
+    }
+
+    /// The token of the key the desktop picks this stands for, if it has
+    /// one ([`Token`]).
+    #[cfg_attr(
+        not(any(test, target_os = "linux")),
+        expect(dead_code, reason = "read by the portal's backend, which is Linux's")
+    )]
+    pub(in crate::app) const fn desktops_token(self) -> Option<Token> {
+        match self.trigger {
+            Trigger::Desktop(_, token) => token,
+            Trigger::Key(_) | Trigger::Side(_) => None,
+        }
     }
 
     /// The chord `text` names — `Ctrl+Shift+N`, `F13`, `[`, `Mouse4` — or
@@ -393,9 +473,12 @@ impl Chord {
             text.push_str(name);
             text.push('+');
         }
+        if let Trigger::Desktop(_, Some(token)) = trigger {
+            return format!("{text}{GLOBAL}{TOKEN_MARK}{}", token.written());
+        }
         text.push_str(match trigger {
             Trigger::Side(button) => button.written(),
-            Trigger::Desktop(_) => GLOBAL,
+            Trigger::Desktop(..) => GLOBAL,
             // By name where the symbol would be misread: egui's arrows are
             // glyphs few fonts have, its minus is U+2212, a `+` after the
             // joining `+` reads as a typo, and JSON doubles a backslash.
@@ -778,6 +861,50 @@ mod tests {
             assert_eq!(read, key, "{text:?}");
             assert!(!BoundKey::names_the_desktops(text), "{text:?}");
         }
+    }
+
+    /// `Global~` and a token, pinned: it is a file format. The key of the
+    /// desktop's choosing as the editor adds it, another key than `Global`
+    /// alone and than one with another token; it reads back as the same.
+    #[test]
+    fn a_key_of_the_desktops_choosing_keeps_its_token() {
+        let shortcut = Shortcut::ToggleRecording;
+        let old = BoundKey::desktops(shortcut);
+        let token = Token(0x01a2_b3c4);
+        let added = BoundKey::desktops_with(shortcut, Some(token));
+        assert!(added.global && added.is_desktops());
+        assert_eq!(added.chord.desktops_token(), Some(token));
+        assert_eq!(old.chord.desktops_token(), None);
+        assert_ne!(added, old);
+        assert_ne!(added, BoundKey::desktops_with(shortcut, Some(Token(1))));
+        for is_mac in [false, true] {
+            assert_eq!(added.written(is_mac), "Global~01a2b3c4");
+            assert_eq!(added.chord.normalised(is_mac), added.chord);
+            assert_eq!(added.reserved(is_mac), None);
+        }
+        for text in ["Global~01a2b3c4", "global~01A2B3C4", " GLOBAL ~ 1a2b3c4 "] {
+            assert_eq!(BoundKey::parse_for(shortcut, text), Some(added), "{text:?}");
+            assert!(BoundKey::names_the_desktops(text));
+        }
+        // No token, or none that is one: no key.
+        for text in [
+            "Global~",
+            "Global~xyz",
+            "Global~123456789",
+            "Global~1~2",
+            "F13~1",
+        ] {
+            assert_eq!(BoundKey::parse_for(shortcut, text), None, "{text:?}");
+            assert!(!BoundKey::names_the_desktops(text), "{text:?}");
+        }
+        // One made now reads back, and is not the one made a moment later.
+        let now = BoundKey::desktops_added(shortcut);
+        assert_eq!(
+            BoundKey::parse_for(shortcut, &now.written(false)),
+            Some(now)
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        assert_ne!(BoundKey::desktops_added(shortcut), now);
         // No key is named so: the word is free.
         assert!(Key::ALL.iter().all(|key| {
             !key.name().eq_ignore_ascii_case(GLOBAL)
@@ -945,10 +1072,13 @@ mod tests {
     #[test]
     fn no_key_is_named_with_the_position_mark() {
         for key in Key::ALL {
-            assert!(!key.name().contains(AT), "{key:?}");
-            assert!(!key.symbol_or_name().contains(AT), "{key:?}");
+            for mark in [AT, TOKEN_MARK] {
+                assert!(!key.name().contains(mark), "{key:?}");
+                assert!(!key.symbol_or_name().contains(mark), "{key:?}");
+            }
         }
         assert_eq!(key_named("@"), None);
+        assert_eq!(key_named("~"), None);
     }
 
     /// A system holds keys, not a mouse's buttons.
