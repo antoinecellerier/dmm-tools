@@ -86,6 +86,7 @@ shipped in egui 0.35, so nothing is gated on it any more.
 | 17 | `Popup::modal(true)` | — | Not started | Issue-first (D) |
 | 18 | Color-slider keyboard support | — | Not started | Issue-first (D) |
 | 19 | `Panel` resize handle a11y | — | Partly shipped in egui 0.37 (AccessKit splitter, egui #8557) | Issue-first (D) |
+| 21 | Super / Windows key as a modifier off macOS | — | Not started | Issue-first (D) |
 
 _Last updated: 2026-10-20._
 
@@ -106,6 +107,7 @@ _Last updated: 2026-10-20._
   - [10. `Focus::begin_pass` clears focus on bare Escape unconditionally](#10-focusbegin_pass-clears-focus-on-bare-escape-unconditionally)
   - [11. `Memory::set_focus_lock_filter` has a one-frame hole](#11-memoryset_focus_lock_filter-has-a-one-frame-hole)
   - [12. `Memory::get_temp` forces a clone on read](#12-memoryget_temp-forces-a-clone-on-read)
+  - [21. The Super / Windows key is no modifier off macOS](#21-the-super--windows-key-is-no-modifier-off-macos)
 - [Modals and popups](#modals-and-popups)
   - [13. `create_widget` surrenders focus on widgets covered by a modal](#13-create_widget-surrenders-focus-on-widgets-covered-by-a-modal)
   - [14. `top_modal_layer` is one frame stale](#14-top_modal_layer-is-one-frame-stale)
@@ -525,6 +527,32 @@ pub fn with_temp<T: 'static + Send + Sync, R>(
 ```
 
 so consumers can borrow without cloning.
+
+---
+
+### 21. The Super / Windows key is no modifier off macOS
+
+**Status:** Not started — Issue-first (D). A field on `Modifiers` reaches
+every consumer that builds or matches one.
+
+**Where:** egui-winit 0.37.0 `lib.rs:549-563` (the
+`WindowEvent::ModifiersChanged` arm: `super_key()` is read and feeds
+`mac_cmd` and `command` on macOS only); `Modifiers` in `data/input.rs` has
+`alt`, `ctrl`, `shift`, `mac_cmd` and `command`.
+
+On Linux and Windows the Super key is in no field of `Modifiers`, so
+`Event::Key` for Super+N carries `Modifiers::NONE` and is the event of a
+plain N. Super's own press and release do arrive, as `Key::SuperLeft` and
+`Key::SuperRight` (`key_from_key_code`, `lib.rs:1803-1804`).
+
+**Symptom.** A shortcut can't ask for Super, the shortcut editor can't
+record a Super combination, and Super+N pressed in the window places the
+marker that N places. Found 2026-12-06 on GNOME with a global key the
+desktop bound as Super+N (#7).
+
+**Suggested fix.** A `Modifiers::super_key` (or `meta`) field set from
+winit's `ModifiersState::super_key()` on every platform, left out of
+`matches_logically` unless the pattern asks for it.
 
 ---
 

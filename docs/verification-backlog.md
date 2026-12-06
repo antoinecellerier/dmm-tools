@@ -200,12 +200,17 @@ screen reader has walked the rest.
 
 ## GUI global keys
 
-- Wayland global keys are untested on a real desktop (GNOME 48 or later, KDE
-  Plasma): add one in the editor, and start with some saved. Decides
-  `app/global_keys/portal.rs` and the reference's "experimental"; no meter (#7).
-- The same run shows what that code assumes: whether a desktop shows its
-  dialog again for a set it has answered, how it words a key
-  (`trigger.rs`), and whether a held key repeats its press (#7).
+- GNOME on Wayland, a global key added with **Add a global key…**: the
+  dialog lets a key be chosen for a shortcut asked for without one, and the
+  chip shows it. Decides the no-key bind in `portal.rs`; no meter (#7).
+- GNOME on Wayland, a click on that key: which portal version the log names,
+  whether its settings open (`ConfigureShortcuts`), and whether a key
+  removed there or in `dmm-gui` leaves its list. Decides `Change` (#7).
+- GNOME on Wayland: whether the dialog shows again for a set it has
+  answered, how it words a key (`trigger.rs`), and whether a held key
+  repeats its press. Decides `portal.rs`; no meter (#7).
+- KDE Plasma and Hyprland global keys are untested: the same three runs.
+  Decides `portal.rs` and the reference's "experimental"; no meter (#7).
 - Windows and macOS global keys are untested on a real machine: add one, press
   it from another app and with the window minimized, hold it, restart. Decides
   `app/global_keys/hotkey.rs` and the reference's "experimental"; no meter (#7).

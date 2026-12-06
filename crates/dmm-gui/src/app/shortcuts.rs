@@ -628,6 +628,7 @@ pub(super) fn render(ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> Str
             });
             text
         }
+        Trigger::Desktop(_) => tr!(l10n, "shortcuts-key-desktop").into_owned(),
     }
 }
 
@@ -1015,6 +1016,8 @@ impl App {
                     Shortcut::AddMarker | Shortcut::AddMarkerAndNote | Shortcut::Meter(_),
                 ) => consume_fresh_key(ctx, binding.modifiers, key),
                 (Trigger::Key(key), _) => ctx.input_mut(|i| i.consume_key(binding.modifiers, key)),
+                // Nothing pressed in the window is the desktop's key.
+                (Trigger::Desktop(_), _) => false,
             };
             if pressed {
                 self.run_shortcut(ctx, binding.shortcut);

@@ -51,6 +51,12 @@ impl SideButton {
 pub(in crate::app) enum Trigger {
     Key(Key),
     Side(SideButton),
+    /// The key the desktop picks for that action's global key, where the
+    /// desktop is the one to pick (a Wayland session's portal): the app is
+    /// never told which, so nothing pressed in the window is it. It names
+    /// its action because that is all there is to tell two of them apart:
+    /// each action has at most one, and no two are the same key.
+    Desktop(Shortcut),
 }
 
 /// One key or side button with the modifiers held for it.
@@ -91,7 +97,8 @@ pub(in crate::app) struct BoundKey {
     pub(in crate::app) position: Option<Key>,
 }
 
-/// What a global key's chord string starts with, before a `+`.
+/// What a global key's chord string starts with, before a `+`; alone, the
+/// global key the desktop picks ([`Trigger::Desktop`]).
 const GLOBAL: &str = "Global";
 
 /// What a global key's chord string has between the chord and the place it
@@ -134,6 +141,40 @@ impl BoundKey {
         }
     }
 
+    /// `shortcut`'s global key of the desktop's choosing.
+    pub(in crate::app) const fn desktops(shortcut: Shortcut) -> Self {
+        Self {
+            chord: Chord {
+                modifiers: Modifiers::NONE,
+                trigger: Trigger::Desktop(shortcut),
+            },
+            global: true,
+            position: None,
+        }
+    }
+
+    /// Whether this is a global key of the desktop's choosing.
+    pub(in crate::app) const fn is_desktops(self) -> bool {
+        self.chord.is_desktops()
+    }
+
+    /// One of `shortcut`'s keys as a settings entry names it: `Global`
+    /// alone for the key the desktop picks, anything else as
+    /// [`BoundKey::parse`] reads it.
+    pub(in crate::app) fn parse_for(shortcut: Shortcut, text: &str) -> Option<Self> {
+        if Self::names_the_desktops(text) {
+            Some(Self::desktops(shortcut))
+        } else {
+            Self::parse(text)
+        }
+    }
+
+    /// Whether `text` is how the settings write a global key of the
+    /// desktop's choosing.
+    pub(in crate::app) fn names_the_desktops(text: &str) -> bool {
+        text.trim().eq_ignore_ascii_case(GLOBAL)
+    }
+
     /// The key `text` names: a chord as [`Chord::parse`] reads it, after
     /// `Global+` for a global key, which may end in `@` and the key whose
     /// place on a US keyboard it was pressed at (`Global+Ctrl+A@Q`).
@@ -168,6 +209,9 @@ impl BoundKey {
     /// [`BoundKey::parse`] reads back.
     pub(in crate::app) fn written(self, is_mac: bool) -> String {
         let chord = self.chord.written(is_mac);
+        if self.is_desktops() {
+            return chord;
+        }
         match (self.global, self.position) {
             (true, Some(position)) => format!("{GLOBAL}+{chord}{AT}{}", position.name()),
             (true, None) => format!("{GLOBAL}+{chord}"),
@@ -177,7 +221,7 @@ impl BoundKey {
 
     /// Why this may not be bound whatever the table holds, if so.
     pub(super) fn reserved(self, is_mac: bool) -> Option<Unbindable> {
-        if self.global && self.chord.key().is_none() {
+        if self.global && matches!(self.chord.trigger, Trigger::Side(_)) {
             return Some(Unbindable::SideButtonGlobal);
         }
         self.chord.reserved(is_mac)
@@ -212,8 +256,14 @@ impl Chord {
     pub(in crate::app) const fn key(self) -> Option<Key> {
         match self.trigger {
             Trigger::Key(key) => Some(key),
-            Trigger::Side(_) => None,
+            Trigger::Side(_) | Trigger::Desktop(_) => None,
         }
+    }
+
+    /// Whether this stands for the key the desktop picks
+    /// ([`Trigger::Desktop`]).
+    pub(in crate::app) const fn is_desktops(self) -> bool {
+        matches!(self.trigger, Trigger::Desktop(_))
     }
 
     /// The chord `text` names — `Ctrl+Shift+N`, `F13`, `[`, `Mouse4` — or
@@ -275,6 +325,7 @@ impl Chord {
         }
         text.push_str(match trigger {
             Trigger::Side(button) => button.written(),
+            Trigger::Desktop(_) => GLOBAL,
             // By name where the symbol would be misread: egui's arrows are
             // glyphs few fonts have, its minus is U+2212, a `+` after the
             // joining `+` reads as a typo, and JSON doubles a backslash.
@@ -556,6 +607,54 @@ mod tests {
             assert_eq!(BoundKey::parse(text), None, "{text:?}");
         }
         assert_eq!(Chord::parse("Global+F13"), None);
+    }
+
+    /// `Global` alone, pinned: it is a file format. The global key the
+    /// desktop picks for the action it is listed under, which has no chord
+    /// to write; `Global+` and a chord reads as it did.
+    #[test]
+    fn a_key_of_the_desktops_choosing_reads_back_as_written() {
+        let record = BoundKey::desktops(Shortcut::ToggleRecording);
+        assert!(record.global && record.is_desktops());
+        for is_mac in [false, true] {
+            assert_eq!(record.written(is_mac), "Global");
+            assert_eq!(record.chord.written(is_mac), "Global");
+            assert_eq!(record.chord.normalised(is_mac), record.chord);
+            assert!(!record.chord.types(is_mac));
+            assert_eq!(record.reserved(is_mac), None);
+        }
+        for text in ["Global", "global", " GLOBAL "] {
+            assert_eq!(
+                BoundKey::parse_for(Shortcut::ToggleRecording, text),
+                Some(record),
+                "{text:?}"
+            );
+            assert!(BoundKey::names_the_desktops(text));
+        }
+        assert_eq!(record.chord.key(), None);
+        // Each action's is a key of its own.
+        let mark = BoundKey::desktops(Shortcut::AddMarker);
+        assert_ne!(record, mark);
+        assert_eq!(mark.written(false), "Global");
+        // Every other entry is read as it was, whose-ever it is.
+        let f13 = Chord::new(Modifiers::NONE, Key::F13);
+        for (text, key) in [
+            ("Global+F13", Some(BoundKey::global_at(f13, None))),
+            ("Global+F13@Q", Some(BoundKey::global_at(f13, Some(Key::Q)))),
+            ("F13", Some(BoundKey::from(f13))),
+            ("Global+", None),
+            ("Global@Q", None),
+            ("Globals", None),
+        ] {
+            let read = BoundKey::parse_for(Shortcut::ToggleRecording, text);
+            assert_eq!(read, key, "{text:?}");
+            assert!(!BoundKey::names_the_desktops(text), "{text:?}");
+        }
+        // No key is named so: the word is free.
+        assert!(Key::ALL.iter().all(|key| {
+            !key.name().eq_ignore_ascii_case(GLOBAL)
+                && !key.symbol_or_name().eq_ignore_ascii_case(GLOBAL)
+        }));
     }
 
     /// `@` and a key's name after a global key, pinned: it is a file

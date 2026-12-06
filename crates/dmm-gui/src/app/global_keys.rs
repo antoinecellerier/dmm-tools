@@ -16,10 +16,12 @@ mod trigger;
 #[cfg(target_os = "linux")]
 mod x11;
 
+use dmm_shared::tr;
 use eframe::egui;
 
 use super::App;
 use super::shortcuts::{Chord, Keymap, Shortcut};
+use super::toast::Toast;
 
 /// Drawn before a global key's name, in the editor and in the help. A
 /// glyph of the bundled emoji font (`the_mark_has_a_font`).
@@ -139,6 +141,16 @@ pub(super) enum Answer {
     Wait,
 }
 
+/// What a click does on the key of a desktop that picks its global keys
+/// itself, which is the only way the app has to change one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Change {
+    /// The desktop opens its own settings for the app's shortcuts.
+    Settings,
+    /// The desktop is asked for the keys again, and shows its dialog.
+    AskAgain,
+}
+
 /// One way of asking a system for global keys.
 ///
 /// A backend that listens on a thread of its own wakes the window when a
@@ -170,6 +182,15 @@ pub(super) trait Backend {
     /// key: a backend that asks for its keys as one set sends it now, if
     /// it changed.
     fn settle(&mut self) {}
+    /// Whether the desktop picks the key, in a dialog of its own, and how
+    /// one it holds is changed then. `None` where the key to hold is the
+    /// app's to name: the editor waits for it to be pressed.
+    fn picks(&self) -> Option<Change> {
+        None
+    }
+    /// Carry out a [`Change`]: have the desktop show its settings for the
+    /// app's shortcuts, or ask it for the whole set again.
+    fn change(&mut self, _how: Change) {}
 }
 
 /// One global key of the keymap.
@@ -208,6 +229,10 @@ pub(super) struct GlobalKeys {
     /// Whether the session's backend is still to be looked for
     /// ([`GlobalKeys::start`]).
     unstarted: bool,
+    /// Whether a key was given back to a desktop that picks its keys
+    /// since [`GlobalKeys::take_left_with_desktop`] last asked: the desktop
+    /// may go on listing it.
+    left_with_desktop: bool,
 }
 
 impl GlobalKeys {
@@ -302,6 +327,7 @@ impl GlobalKeys {
             next_id,
             suspended: was_suspended,
             unstarted: _,
+            left_with_desktop,
         } = self;
         let wanted: Vec<_> = keymap.global_keys().collect();
         // A key moved to another action is another key to the system: a
@@ -316,6 +342,7 @@ impl GlobalKeys {
                 && let Some(backend) = backend
             {
                 backend.unregister(key.id);
+                *left_with_desktop |= backend.picks().is_some();
             }
             keep
         });
@@ -342,7 +369,14 @@ impl GlobalKeys {
             return;
         };
         let lends = backend.lends();
+        let picks = backend.picks().is_some();
         for key in keys {
+            // The desktop's key where no desktop picks one: there is no
+            // key to ask this system for.
+            if key.chord.is_desktops() && !picks {
+                key.state = Some(KeyState::Refused(Refusal::NoSuchKey));
+                continue;
+            }
             if suspended {
                 if lends && std::mem::take(&mut key.asked) {
                     backend.unregister(key.id);
@@ -382,6 +416,47 @@ impl GlobalKeys {
     pub(super) fn granted_as(&self, chord: Chord) -> Option<&str> {
         let key = self.keys.iter().find(|key| key.chord == chord)?;
         key.granted_as.as_deref().filter(|_| key.held())
+    }
+
+    /// Whether the desktop picks this session's global keys itself: one is
+    /// then added without a key being pressed for it.
+    pub(super) fn desktop_picks(&self) -> bool {
+        self.backend
+            .as_ref()
+            .is_some_and(|backend| backend.picks().is_some())
+    }
+
+    /// What a click on the desktop's key `chord` does, where the desktop
+    /// picks the keys: its settings for one it holds, where it has such
+    /// settings to open, and its dialog again otherwise.
+    pub(super) fn change_of(&self, chord: Chord) -> Option<Change> {
+        let how = self.backend.as_ref()?.picks()?;
+        let held = self.keys.iter().any(|key| key.chord == chord && key.held());
+        Some(if held { how } else { Change::AskAgain })
+    }
+
+    /// Do what [`GlobalKeys::change_of`] says a click on `chord` does. Asked
+    /// again, every key waits for the desktop's answer once more.
+    pub(super) fn change(&mut self, chord: Chord) {
+        let Some(how) = self.change_of(chord) else {
+            return;
+        };
+        if let Some(backend) = &mut self.backend {
+            backend.change(how);
+        }
+        if how == Change::AskAgain {
+            for key in self.keys.iter_mut().filter(|key| key.asked) {
+                key.state = Some(KeyState::Pending);
+                key.granted_as = None;
+            }
+        }
+    }
+
+    /// Whether a key was given back to a desktop that picks its keys since
+    /// this was last asked. Such a desktop keeps a record of its own, which
+    /// the app has no way to clear.
+    pub(super) fn take_left_with_desktop(&mut self) -> bool {
+        std::mem::take(&mut self.left_with_desktop)
     }
 
     /// Whether the system holds `chord`'s key for us right now, under that
@@ -455,6 +530,12 @@ impl App {
     /// as the window's do, for the graph this frame draws.
     pub(super) fn handle_global_keys(&mut self, ctx: &egui::Context) {
         self.sync_keymap(ctx);
+        // A removed key the desktop may go on listing: said once, here, for
+        // whichever edit removed it. A reset says it in its own message.
+        if self.global_keys.take_left_with_desktop() {
+            let left = tr!(self.l10n, "shortcuts-edit-global-left");
+            self.toasts.push(Toast::info(left));
+        }
         self.graph.forget_presses();
         for shortcut in self.global_keys.pressed() {
             if self.acts_now(ctx, shortcut) {
@@ -473,7 +554,7 @@ pub(super) mod fake {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use super::{Answer, Ask, Backend, Chord, Event, KeyId, Refusal};
+    use super::{Answer, Ask, Backend, Change, Chord, Event, KeyId, Refusal};
 
     #[derive(Default)]
     struct State {
@@ -489,10 +570,17 @@ pub(super) mod fake {
         /// The keys asked for and not answered yet, with what each was
         /// called.
         waiting: Vec<(KeyId, Chord, String)>,
+        /// The keys the desktop was asked for and did not grant.
+        denied: Vec<(KeyId, Chord, String)>,
         /// The `settle` calls that found a key asked for since the one
         /// before.
         sets_sent: usize,
         unsent: bool,
+        /// How a desktop that picks its keys has one changed, if this is
+        /// such a desktop.
+        picks: Option<Change>,
+        /// The changes it was asked to carry out.
+        changes: Vec<Change>,
     }
 
     /// The test's end of a [`FakeBackend`].
@@ -548,6 +636,18 @@ pub(super) mod fake {
             self.0.borrow_mut().desktop = true;
         }
 
+        /// A desktop that asks the user and picks the keys itself, whose
+        /// key a click changes as `how` says.
+        pub(in crate::app) fn pick_the_keys(&self, how: Change) {
+            self.ask_the_desktop();
+            self.0.borrow_mut().picks = Some(how);
+        }
+
+        /// The changes the desktop was asked to carry out, oldest first.
+        pub(in crate::app) fn changes(&self) -> Vec<Change> {
+            self.0.borrow().changes.clone()
+        }
+
         /// The chords the desktop has not answered about, each with the
         /// action it was asked for: `id: description`.
         pub(in crate::app) fn waiting(&self) -> Vec<(Chord, String)> {
@@ -587,8 +687,9 @@ pub(super) mod fake {
         pub(in crate::app) fn deny(&self, chord: Chord) {
             let mut state = self.0.borrow_mut();
             if let Some(at) = state.waiting.iter().position(|(_, c, _)| *c == chord) {
-                let (id, ..) = state.waiting.remove(at);
-                state.events.push(Event::Lost(id, Refusal::Denied));
+                let denied = state.waiting.remove(at);
+                state.events.push(Event::Lost(denied.0, Refusal::Denied));
+                state.denied.push(denied);
             }
         }
 
@@ -623,6 +724,7 @@ pub(super) mod fake {
             let mut state = self.0.borrow_mut();
             state.held.retain(|(held, _)| *held != id);
             state.waiting.retain(|(waiting, ..)| *waiting != id);
+            state.denied.retain(|(denied, ..)| *denied != id);
         }
 
         fn poll(&mut self) -> Vec<Event> {
@@ -637,6 +739,26 @@ pub(super) mod fake {
             let mut state = self.0.borrow_mut();
             if std::mem::take(&mut state.unsent) {
                 state.sets_sent += 1;
+            }
+        }
+
+        fn picks(&self) -> Option<Change> {
+            self.0.borrow().picks
+        }
+
+        /// Asked again, the keys it holds or denied wait for its answer
+        /// once more.
+        fn change(&mut self, how: Change) {
+            let mut state = self.0.borrow_mut();
+            state.changes.push(how);
+            if how == Change::AskAgain {
+                let held = std::mem::take(&mut state.held);
+                let denied = std::mem::take(&mut state.denied);
+                let again = held
+                    .into_iter()
+                    .map(|(id, chord)| (id, chord, String::new()));
+                state.waiting.extend(again.chain(denied));
+                state.unsent = true;
             }
         }
     }
@@ -1137,6 +1259,169 @@ mod tests {
         frame(&ctx, &mut app, vec![]);
         frame(&ctx, &mut app, key_tap(Key::F13));
         assert!(app.capture.recording.is_active());
+    }
+
+    // --- A desktop that picks the key itself ---
+
+    const RECORD_DESKTOPS: &[(&str, &[&str])] = &[("toggle_recording", &["Ctrl+R", "Global"])];
+
+    fn desktops(shortcut: Shortcut) -> Chord {
+        crate::app::shortcuts::BoundKey::desktops(shortcut).chord
+    }
+
+    /// A key of the desktop's choosing is asked for like any other, waits
+    /// for the answer and is held under the desktop's words for it; each
+    /// action's is a key of its own.
+    #[test]
+    fn a_key_of_the_desktops_choosing_is_asked_for_and_held() {
+        let system = Handle::default();
+        system.pick_the_keys(Change::Settings);
+        let mut keys = GlobalKeys::with(system.backend());
+        assert!(keys.desktop_picks());
+        let both = keymap(&[
+            ("toggle_recording", &["Ctrl+R", "Global"]),
+            ("add_marker", &["Global"]),
+        ]);
+        keys.reconcile(&both, false, &by_id);
+        let record = desktops(Shortcut::ToggleRecording);
+        let mark = desktops(Shortcut::AddMarker);
+        assert_eq!(system.waiting().len(), 2);
+        assert_eq!(system.sets_sent(), 1);
+        assert_eq!(keys.state(record), Some(KeyState::Pending));
+
+        system.grant(record, Some("Super+R"));
+        system.grant(mark, Some("Super+M"));
+        assert_eq!(keys.pressed(), []);
+        assert_eq!(keys.granted_as(record), Some("Super+R"));
+        assert_eq!(keys.granted_as(mark), Some("Super+M"));
+        assert!(system.press(mark));
+        assert_eq!(keys.pressed(), [Shortcut::AddMarker]);
+    }
+
+    /// A click on a key the desktop holds opens the desktop's settings
+    /// where it has such; on one it does not hold, or on an older desktop,
+    /// the desktop is asked again and every key waits once more.
+    #[test]
+    fn the_desktops_key_is_changed_by_the_desktop() {
+        let record = desktops(Shortcut::ToggleRecording);
+        let system = Handle::default();
+        system.pick_the_keys(Change::Settings);
+        let mut keys = GlobalKeys::with(system.backend());
+        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        // Not held yet: its dialog again.
+        assert_eq!(keys.change_of(record), Some(Change::AskAgain));
+        system.grant(record, Some("Super+R"));
+        keys.pressed();
+        assert_eq!(keys.change_of(record), Some(Change::Settings));
+        keys.change(record);
+        assert_eq!(system.changes(), [Change::Settings]);
+        assert_eq!(keys.state(record), Some(KeyState::Held));
+        assert_eq!(system.sets_sent(), 1);
+
+        // Left out of the desktop's dialog: asked again.
+        let system = Handle::default();
+        system.pick_the_keys(Change::Settings);
+        let mut keys = GlobalKeys::with(system.backend());
+        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        system.deny(record);
+        keys.pressed();
+        assert_eq!(keys.change_of(record), Some(Change::AskAgain));
+        keys.change(record);
+        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        assert_eq!(system.changes(), [Change::AskAgain]);
+        assert_eq!(keys.state(record), Some(KeyState::Pending));
+        assert_eq!(system.sets_sent(), 2);
+        system.grant(record, Some("F13"));
+        keys.pressed();
+        assert_eq!(keys.granted_as(record), Some("F13"));
+
+        // A desktop without settings to open: asked again, held or not.
+        let system = Handle::default();
+        system.pick_the_keys(Change::AskAgain);
+        let mut keys = GlobalKeys::with(system.backend());
+        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        system.grant(record, Some("Super+R"));
+        keys.pressed();
+        assert_eq!(keys.change_of(record), Some(Change::AskAgain));
+        keys.change(record);
+        assert_eq!(keys.state(record), Some(KeyState::Pending));
+        assert!(!keys.holds(record));
+    }
+
+    /// Where the app names the key to hold, or nothing holds one, a key of
+    /// the desktop's choosing is no key: never asked for, and nothing a
+    /// click could have a desktop change.
+    #[test]
+    fn a_key_of_the_desktops_choosing_is_none_where_no_desktop_picks() {
+        let record = desktops(Shortcut::ToggleRecording);
+        let system = Handle::default();
+        let mut keys = GlobalKeys::with(system.backend());
+        assert!(!keys.desktop_picks());
+        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        keys.reconcile(&keymap(RECORD_DESKTOPS), true, &by_id);
+        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        assert_eq!(system.asked(), 0);
+        assert_eq!(
+            keys.state(record),
+            Some(KeyState::Refused(Refusal::NoSuchKey))
+        );
+        assert_eq!(keys.change_of(record), None);
+        keys.change(record);
+        assert_eq!(system.changes(), []);
+
+        let mut keys = GlobalKeys::default();
+        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        assert_eq!(keys.state(record), Some(KeyState::Unsupported));
+    }
+
+    /// A key given back to a desktop that picks its keys is said to be
+    /// left with it, once; one given back to a system that holds a key
+    /// only while asked is not.
+    #[test]
+    fn a_key_given_back_may_stay_on_the_desktops_list() {
+        let system = Handle::default();
+        system.pick_the_keys(Change::Settings);
+        let mut keys = GlobalKeys::with(system.backend());
+        // A key the app named counts too: the desktop was asked for it.
+        let both = keymap(&[("toggle_recording", &["Global", "Global+F13"])]);
+        keys.reconcile(&both, false, &by_id);
+        assert!(!keys.take_left_with_desktop());
+        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        assert!(keys.take_left_with_desktop());
+        assert!(!keys.take_left_with_desktop());
+        keys.reconcile(&keymap(&[]), false, &by_id);
+        assert!(keys.take_left_with_desktop());
+
+        let system = Handle::default();
+        let mut keys = GlobalKeys::with(system.backend());
+        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap(&[]), false, &by_id);
+        assert!(!keys.take_left_with_desktop());
+    }
+
+    /// Nothing pressed in the window is the desktop's key, held or not,
+    /// and the action's other key works as ever.
+    #[test]
+    fn the_desktops_key_is_no_key_of_the_windows() {
+        let ctx = crate::app::styled_context();
+        let system = Handle::default();
+        system.pick_the_keys(Change::Settings);
+        let mut app = app_with(&system, RECORD_DESKTOPS);
+        frame(&ctx, &mut app, vec![]);
+        let record = desktops(Shortcut::ToggleRecording);
+        system.grant(record, Some("Super+N"));
+        frame(&ctx, &mut app, vec![]);
+        frame(&ctx, &mut app, key_tap(Key::N));
+        assert!(!app.capture.recording.is_active());
+        assert!(system.press(record));
+        frame(&ctx, &mut app, vec![]);
+        assert!(app.capture.recording.is_active(), "the press was lost");
+        frame(
+            &ctx,
+            &mut app,
+            crate::app::test_support::key_tap_with(Key::R, Modifiers::COMMAND),
+        );
+        assert!(!app.capture.recording.is_active());
     }
 
     /// The mark is drawn, not a box: `Fonts::has_glyph` cannot say
