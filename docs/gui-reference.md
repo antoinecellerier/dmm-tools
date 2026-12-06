@@ -571,7 +571,7 @@ to their defaults.
 
 ## Settings
 
-Opened via the gear icon. Persisted to `~/.config/dmm-tools/settings.json` on Linux (XDG config dir under the `dmm-tools` project name; macOS and Windows use the equivalent platform-specific location).
+Opened via the gear icon or `Ctrl+,`. Persisted to `~/.config/dmm-tools/settings.json` on Linux (XDG config dir under the `dmm-tools` project name; macOS and Windows use the equivalent platform-specific location).
 
 ![The settings panel open above the reading and graph, with the device, connection, interval, buffer, panel, zoom, window, theme, colour and graph-line rows](../assets/gui-settings.webp)
 
@@ -689,6 +689,7 @@ shows the macOS spelling.
 | `Ctrl+L` | Clear graph & statistics | `clear` |
 | `Ctrl+R` | Toggle recording | `toggle_recording` |
 | `Ctrl+B` | Cycle big meter mode (off / full / minimal) | `big_meter` |
+| `Ctrl+,` | Show or hide Settings | `settings` |
 | `Ctrl+T` | Toggle always on top (not available on Wayland — right-click the title bar instead) | `always_on_top` |
 | `Ctrl+D` | Toggle window decorations | `decorations` |
 | `Ctrl+E` | Export CSV… | `export` |

@@ -38,7 +38,7 @@ use eframe::egui::{self, Key, Modifiers};
 
 use super::controls::meter_buttons::{Buttons, MeterAction, is_shared};
 use super::toast::Toast;
-use super::{App, ConnectionState};
+use super::{App, BigMeterMode, ConnectionState};
 
 /// What a key press does, independent of the keys bound to it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -48,6 +48,7 @@ pub(super) enum Shortcut {
     ClearSession,
     ToggleRecording,
     CycleBigMeter,
+    ToggleSettings,
     ToggleAlwaysOnTop,
     ToggleDecorations,
     ExportRecording,
@@ -217,6 +218,13 @@ const BINDINGS: &[Binding] = &[
         shortcut: Shortcut::CycleBigMeter,
         os: Os::Any,
     },
+    // Cmd+, is the Mac's settings key, and Ctrl+, many apps' elsewhere.
+    Binding {
+        modifiers: Modifiers::COMMAND,
+        key: Trigger::Key(Key::Comma),
+        shortcut: Shortcut::ToggleSettings,
+        os: Os::Any,
+    },
     Binding {
         modifiers: Modifiers::COMMAND,
         key: Trigger::Key(Key::T),
@@ -368,6 +376,7 @@ impl Shortcut {
         Self::AddMarker,
         Self::AddMarkerAndNote,
         Self::CycleBigMeter,
+        Self::ToggleSettings,
         Self::ToggleAlwaysOnTop,
         Self::ToggleDecorations,
         Self::ToggleFullscreen,
@@ -413,6 +422,7 @@ impl Shortcut {
             Self::ClearSession => tr!(l10n, "shortcuts-clear"),
             Self::ToggleRecording => tr!(l10n, "shortcuts-record"),
             Self::CycleBigMeter => tr!(l10n, "shortcuts-big-meter"),
+            Self::ToggleSettings => tr!(l10n, "shortcuts-settings"),
             Self::ToggleAlwaysOnTop => tr!(l10n, "shortcuts-always-on-top"),
             Self::ToggleDecorations => tr!(l10n, "shortcuts-decorations"),
             Self::ExportRecording => tr!(l10n, "shortcuts-export"),
@@ -498,6 +508,7 @@ impl Shortcut {
             Self::ClearSession => tr!(l10n, "shortcuts-clear"),
             Self::ToggleRecording => tr!(l10n, "shortcuts-record"),
             Self::CycleBigMeter => tr!(l10n, "shortcuts-big-meter"),
+            Self::ToggleSettings => tr!(l10n, "shortcuts-settings"),
             // Same explanation as the settings caption and the toast, so
             // the three surfaces read alike — a test pins the English tail
             // to the toast's.
@@ -1269,6 +1280,11 @@ impl App {
             // Nor does a press of the meter's buttons: it would change
             // the reading a prompt asks about, behind it.
             Shortcut::Meter(_) => self.no_modal(ctx),
+            // Settings opens in the top bar, under a modal and absent from
+            // the minimal big meter: there it would change nothing to see.
+            Shortcut::ToggleSettings => {
+                self.no_modal(ctx) && self.big_meter_mode != BigMeterMode::Minimal
+            }
             // Nor do the keys that act on the session reach past the
             // discard prompt: they would swap its question for their
             // own, or stop, clear or disconnect behind it. Export stays,
@@ -1337,6 +1353,7 @@ impl App {
             Shortcut::ImportFile => self.begin_import(ctx),
             Shortcut::AddMarker => self.add_marker(false),
             Shortcut::AddMarkerAndNote => self.add_marker(true),
+            Shortcut::ToggleSettings => self.toggle_settings(ctx, None),
             // Transient window state, deliberately not saved in settings:
             // a session that ended fullscreen should not reopen that way.
             // On Android the window is the screen already: the key is
@@ -1503,6 +1520,7 @@ mod tests {
             ClearSession,
             ToggleRecording,
             CycleBigMeter,
+            ToggleSettings,
             ToggleAlwaysOnTop,
             ToggleDecorations,
             ExportRecording,
@@ -1572,6 +1590,7 @@ mod tests {
                 ("N", "Add a marker at the reading on screen"),
                 ("Ctrl+N", "Add a marker and write its note"),
                 ("Ctrl+B", "Cycle big meter (off / full / minimal)"),
+                ("Ctrl+,", "Show or hide settings"),
                 ("Ctrl+T", "Toggle always on top"),
                 ("Ctrl+D", "Toggle window decorations"),
                 ("F11", "Toggle fullscreen"),
@@ -2575,6 +2594,28 @@ mod tests {
 
     fn tap(key: Key) -> Vec<egui::Event> {
         crate::app::test_support::key_tap(key)
+    }
+
+    /// Ctrl+, shows and hides Settings, but not from behind the help, nor
+    /// in the minimal big meter, which draws no top bar to show it in.
+    #[test]
+    fn ctrl_comma_toggles_settings_where_they_can_show() {
+        let ctx = crate::app::styled_context();
+        let ctrl_comma = || crate::app::test_support::key_tap_with(Key::Comma, Modifiers::COMMAND);
+        let mut app = crate::app::test_support::test_app();
+        window_frame(&ctx, &mut app, ctrl_comma());
+        assert!(app.settings_open, "Ctrl+, did not open Settings");
+        window_frame(&ctx, &mut app, ctrl_comma());
+        assert!(!app.settings_open, "Ctrl+, did not close Settings");
+
+        app.shortcut_help.open = true;
+        window_frame(&ctx, &mut app, ctrl_comma());
+        assert!(!app.settings_open, "Ctrl+, reached past the help");
+        app.shortcut_help.open = false;
+
+        app.big_meter_mode = BigMeterMode::Minimal;
+        window_frame(&ctx, &mut app, ctrl_comma());
+        assert!(!app.settings_open, "Ctrl+, opened Settings out of sight");
     }
 
     /// The graph's keys are the graph's while it is on screen: hidden, a

@@ -318,6 +318,10 @@ in the same dialog, the help stays the read-only reference, and Settings'
 **Shortcuts** row opens that dialog on the editor for whoever looks for keys
 among the settings (#7).
 
+**Settings opens with the platform's key.** `Cmd+,` is the Mac's settings
+key and `Ctrl+,` many desktop apps', so the panel's key is the one users try
+first; as an action, it is listed in the help and can move.
+
 **A key is set by pressing it, and applies at once.** A key can come with
 no printed name, so nothing is typed; with no Save step, the press that was
 just bound can be tried behind the dialog.
@@ -474,6 +478,12 @@ news the user acts on and is spoken at once (`Announcer` in `a11y.rs`).
 **Focus mode turns the live region off.** A screen reader reads the item its
 cursor is on again whenever its text changes, so the paced text alone speaks
 the reading there; a live region on top would have each change read twice.
+
+**Focus comes back from a view that closes.** The help and Settings closed by
+its key give the focus back to what had it when they opened, or to their
+button: egui drops the focus with a widget no longer drawn, and the next Tab
+would start over at the top bar (`App::return_settings_focus` in
+`app/top_bar.rs`).
 
 **11 pt floor.** egui's small text style ships at 9 pt, so it is raised to
 11 pt once at startup rather than avoided per call site (`SMALL_TEXT_SIZE` in

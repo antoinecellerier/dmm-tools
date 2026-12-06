@@ -16,7 +16,7 @@ use super::{BINDINGS, Binding, BoundKey, Chord, Labels, MeterAction, Shortcut, U
 
 impl Shortcut {
     /// Every shortcut that is not one of the graph's.
-    const APP: [Self; 19] = [
+    const APP: [Self; 20] = [
         Self::ConnectToggle,
         Self::TogglePause,
         Self::ClearSession,
@@ -26,6 +26,7 @@ impl Shortcut {
         Self::AddMarker,
         Self::AddMarkerAndNote,
         Self::CycleBigMeter,
+        Self::ToggleSettings,
         Self::ToggleAlwaysOnTop,
         Self::ToggleDecorations,
         Self::ToggleFullscreen,
@@ -70,6 +71,7 @@ impl Shortcut {
             Self::AddMarker => "add_marker",
             Self::AddMarkerAndNote => "add_marker_note",
             Self::CycleBigMeter => "big_meter",
+            Self::ToggleSettings => "settings",
             Self::ToggleAlwaysOnTop => "always_on_top",
             Self::ToggleDecorations => "decorations",
             Self::ToggleFullscreen => "fullscreen",
@@ -530,6 +532,7 @@ mod tests {
                 "add_marker",
                 "add_marker_note",
                 "big_meter",
+                "settings",
                 "always_on_top",
                 "decorations",
                 "fullscreen",
@@ -886,6 +889,21 @@ mod tests {
             keymap.unbindable(Chord::new(Modifiers::NONE, Key::F13).into()),
             None,
             "a key an action already has may still be bound: it moves"
+        );
+    }
+
+    /// Settings' key is Ctrl+, until the file gives it others, a comma
+    /// included: the last `+` is the one between modifiers and key.
+    #[test]
+    fn the_settings_key_is_ctrl_comma_and_can_move() {
+        assert_eq!(
+            keys_of(&Keymap::defaults(false), Shortcut::ToggleSettings),
+            ["Ctrl+,"]
+        );
+        let moved = keymap(&[("settings", &["F7", "Ctrl+Shift+,"])]);
+        assert_eq!(
+            keys_of(&moved, Shortcut::ToggleSettings),
+            ["F7", "Ctrl+Shift+,"]
         );
     }
 

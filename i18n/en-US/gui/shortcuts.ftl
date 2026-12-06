@@ -241,6 +241,9 @@ shortcuts-add-marker-note = Add a marker and write its note
 # Ctrl+B: steps the big meter (the reading drawn large) through off, full
 # window and a minimal strip.
 shortcuts-big-meter = Cycle big meter (off / full / minimal)
+# Ctrl+, (⌘, on macOS): opens the settings panel under the top bar, or
+# closes it.
+shortcuts-settings = Show or hide settings
 # Ctrl+T: keeps the window above other windows, or stops doing so.
 shortcuts-always-on-top = Toggle always on top
 # The same row on Wayland, where the window can't do it and the row is

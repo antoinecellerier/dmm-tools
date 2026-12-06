@@ -506,6 +506,18 @@ impl Connection {
     }
 }
 
+/// Settings' memory of the focus, for [`App::toggle_settings`].
+#[derive(Default)]
+struct SettingsFocus {
+    /// What had the focus when Settings opened, the gear when clicked.
+    opener: Option<egui::Id>,
+    /// The gear's id, as last drawn: where the focus goes when the opener
+    /// is gone.
+    gear: Option<egui::Id>,
+    /// Frames left to look for the focus a closed panel dropped.
+    frames_to_check: u8,
+}
+
 pub struct App {
     pub(super) settings: Settings,
     /// The language the window speaks. An `Arc` so a deferred viewport
@@ -514,6 +526,8 @@ pub struct App {
     /// The languages on offer and what follows the one spoken.
     speech: language::Speech,
     pub(super) settings_open: bool,
+    /// Where the focus goes back to when Settings closes by its key.
+    settings_focus: SettingsFocus,
     /// Reads of the user's themes folder, started when Settings opens.
     theme_scan: appearance::ThemeScan,
     /// A settings write waiting for a control to stop moving (colour edits).
@@ -770,6 +784,7 @@ impl App {
             l10n: crate::l10n::english(),
             speech: language::Speech::default(),
             settings_open: false,
+            settings_focus: SettingsFocus::default(),
             theme_scan: appearance::ThemeScan::default(),
             settings_save,
             connection: Connection::default(),
@@ -1612,6 +1627,7 @@ impl eframe::App for App {
             ctx.memory_mut(|m| m.request_focus(target));
             self.shortcut_help.restore_focus = None;
         }
+        self.return_settings_focus(&ctx);
         self.tell_screen_reader_language(&ctx);
         self.poll_font_check();
         self.poll_theme_scan();
@@ -3839,5 +3855,59 @@ mod tests {
         let out = settle(&mut app, &mut run);
         assert!(!app.shortcut_help.open, "Esc closed the help");
         assert_eq!(focused(&out).as_deref(), Some(BUTTON));
+    }
+
+    /// Settings closed by its key from one of its rows gives the focus
+    /// back to what had it when Settings opened, or to the gear when
+    /// nothing had; a click on a row is not needed to lose it.
+    #[test]
+    fn settings_closed_by_its_key_gives_the_focus_back() {
+        use crate::app::test_support::{key_tap, key_tap_with};
+        let ctx = crate::app::styled_context();
+        ctx.enable_accesskit();
+        let mut frame = eframe::Frame::_new_kittest();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0));
+        let focused = |out: &egui::FullOutput| {
+            let (nodes, focus) = a11y(out);
+            let focus = focus?;
+            nodes
+                .into_iter()
+                .find(|(id, _)| *id == focus)
+                .and_then(|(_, n)| n.label().map(str::to_string))
+        };
+        let ctrl_comma = || key_tap_with(egui::Key::Comma, egui::Modifiers::COMMAND);
+        for tab_first in [true, false] {
+            let mut app = crate::app::test_support::test_app();
+            let mut run = |app: &mut App, events: Vec<egui::Event>| {
+                let mut out = headless_frame(&ctx, Some(screen), None, events, |ui| {
+                    eframe::App::ui(app, ui, &mut frame)
+                });
+                for _ in 0..3 {
+                    out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                        eframe::App::ui(app, ui, &mut frame)
+                    });
+                }
+                out
+            };
+            ctx.memory_mut(|m| m.stop_text_input());
+            let mut out = run(&mut app, vec![]);
+            if tab_first {
+                out = run(&mut app, key_tap(egui::Key::Tab));
+            }
+            let before = focused(&out);
+            assert_eq!(before.is_some(), tab_first);
+            run(&mut app, ctrl_comma());
+            assert!(app.settings_open);
+            let mut tabs = 0;
+            while focused(&out).as_deref() != Some("Compact") {
+                tabs += 1;
+                assert!(tabs < 80, "Tab never reached the Density row");
+                out = run(&mut app, key_tap(egui::Key::Tab));
+            }
+            let out = run(&mut app, ctrl_comma());
+            assert!(!app.settings_open);
+            let expected = before.unwrap_or_else(|| "Settings".to_string());
+            assert_eq!(focused(&out), Some(expected), "tab first: {tab_first}");
+        }
     }
 }

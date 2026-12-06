@@ -18,6 +18,50 @@ use super::{App, ConnectionState};
 use crate::a11y::{ResponseA11yExt, UiA11yExt};
 
 impl App {
+    /// Show or hide the settings panel: the ⚙ button (`gear`, its id) or
+    /// its key (`None`). As the help does, the panel remembers what had
+    /// the focus when it opened — the gear when clicked — and closed by
+    /// the key, gives the focus back to it if a row of the panel held it:
+    /// the row is gone, and egui drops the focus with it
+    /// ([`Self::return_settings_focus`]). A click on the gear keeps the
+    /// focus where the click left it.
+    pub(super) fn toggle_settings(&mut self, ctx: &egui::Context, gear: Option<egui::Id>) {
+        self.settings_open = !self.settings_open;
+        if self.settings_open {
+            // A theme file dropped or edited since shows on the Theme row.
+            self.theme_scan.start(ctx);
+            self.settings_focus.opener = gear.or_else(|| ctx.memory(|m| m.focused()));
+            self.settings_focus.frames_to_check = 0;
+        } else if gear.is_none() {
+            self.settings_focus.frames_to_check = 2;
+            ctx.request_repaint();
+        }
+    }
+
+    /// The focus back on what had it when Settings opened, or on the
+    /// gear if that is gone, once the panel closed by its key has taken
+    /// the focus with it. A frame or two: egui clears the focus at the end
+    /// of the first frame its widget is not drawn in. Focus that is still
+    /// somewhere, outside the panel, stays there.
+    pub(super) fn return_settings_focus(&mut self, ctx: &egui::Context) {
+        let focus = &mut self.settings_focus;
+        if focus.frames_to_check == 0 {
+            return;
+        }
+        focus.frames_to_check -= 1;
+        if ctx.memory(|m| m.focused()).is_some() {
+            if focus.frames_to_check > 0 {
+                ctx.request_repaint();
+            }
+            return;
+        }
+        focus.frames_to_check = 0;
+        let drawn = |id: egui::Id| ctx.read_response(id).is_some();
+        if let Some(target) = focus.opener.take().filter(|&id| drawn(id)).or(focus.gear) {
+            ctx.memory_mut(|m| m.request_focus(target));
+        }
+    }
+
     /// Render the top bar: controls on the left, info/links on the right.
     ///
     /// Adaptive layout: when the window is wide enough, everything fits on
@@ -550,16 +594,18 @@ impl App {
             }
         }
 
+        let settings_keys = self.keymap.keys(Shortcut::ToggleSettings, ui.ctx(), l10n);
         let settings_btn = ui
             .add(egui::Button::new("\u{2699}").min_size(Sizing::of(ui.ctx()).glyph()))
-            .on_hover_text(tr!(l10n, "top-bar-settings.hover"))
+            .on_hover_text(tr_keys!(
+                l10n,
+                "top-bar-settings.hover",
+                keys = settings_keys
+            ))
             .a11y_label(&tr!(l10n, "top-bar-settings.a11y"));
+        self.settings_focus.gear = Some(settings_btn.id);
         if settings_btn.clicked() {
-            self.settings_open = !self.settings_open;
-            if self.settings_open {
-                // A theme file dropped or edited since shows on the Theme row.
-                self.theme_scan.start(ui.ctx());
-            }
+            self.toggle_settings(ui.ctx(), Some(settings_btn.id));
         }
 
         ui.min_rect().right() - before - notice_w
