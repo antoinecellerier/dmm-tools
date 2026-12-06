@@ -279,15 +279,30 @@ place. Only the writing changes: the settings keep the chord. The layout
 is asked through `KeyLayout` (`app/key_layout.rs`), polled every frame:
 after a switch the labels are read again and the global keys asked for
 again, since a Windows hot key is a virtual key the layout gives the
-place. Windows and an X server are asked, the server for the XKB group in
-use (`app/key_layout/x11.rs`); elsewhere the layout is unknown and a key
-keeps egui's name.
+place. Windows, an X server and a Wayland compositor are asked
+(`app/key_layout/`); on macOS the layout is unknown and a key keeps egui's
+name.
 
-**What an X keysym types is asked of libxkbcommon.** The server names a
-key's levels by keysyms, and the table from the ones older than Unicode
-(Cyrillic, Greek) to characters is the library's. It is loaded at run time
-through `xkbcommon-dl`, as winit loads it, so the build gains no crate; a
-dead key's accent is a table of our own (`app/key_layout/xkb.rs`).
+**A Wayland layout is read on the window's own connection.** A compositor
+tells the layout in use only to the client whose window has the focus, and
+winit shows neither it nor the keymap, so the seat is asked for a second
+keyboard on a queue of our own beside winit's, as egui's clipboard does:
+one `unsafe`, to adopt the display pointer. Nothing is known before the
+window first has the focus, and the last answer stays while it has not
+(`app/key_layout/wayland.rs`).
+
+**What XKB says is read with libxkbcommon.** An X server names a key's
+levels by keysyms and a compositor hands out a keymap as text; the table
+from keysyms to characters and the keymap compiler are the library's,
+loaded at run time through `xkbcommon-dl` as winit loads it, so the build
+gains no crate. A dead key's accent is a table of our own
+(`app/key_layout/xkb.rs`).
+
+**A global key the desktop picked keeps its name.** On Wayland the desktop
+holds a key of its own choosing and says which in its own words; a label
+read off the layout would name a key nobody asked it for. One it does not
+hold works in the window and is written like any key there
+(`Keymap::show_held_by_desktop`).
 
 **A key without a place is written as the key that answers.** A default
 or a hand-written key answers to whichever key types its name, so its label

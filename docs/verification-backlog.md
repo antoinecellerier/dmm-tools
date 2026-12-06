@@ -245,6 +245,15 @@ screen reader has walked the rest.
 - X11 global keys beside a window manager with grabs of its own, and under
   XWayland; decides `app/global_keys/x11.rs`. Needs an X11 desktop, no
   meter (#7).
+- GNOME on Wayland, a real AZERTY keyboard: the help reads `^ / $` and
+  `Ctrl+à` and those keys act; `&`, `Shift+&` (`1`), `Ctrl+Alt+:` added by a
+  press read so. Decides `app/key_layout/wayland.rs`; no meter (#7).
+- GNOME on Wayland with two layouts (French, US): labels follow a switch
+  made while the window has the focus, and one made in another app once the
+  window has it again; KDE Plasma the same. Decides `wayland.rs` (#7).
+- GNOME on Wayland on AZERTY: a global key the desktop holds reads as the
+  desktop names it, never as the layout's key. Decides
+  `Keymap::show_held_by_desktop`; no meter (#7).
 - An X11 session on a real AZERTY keyboard: the help reads `^ / $` and
   `Ctrl+à` and those keys act; `&`, `Shift+&` (`1`), `Ctrl+Alt+:` added by a
   press read so. Decides `app/key_layout/x11.rs`; no meter (#7).

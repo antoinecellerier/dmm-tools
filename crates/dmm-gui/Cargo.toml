@@ -65,9 +65,14 @@ ureq = { version = "3", default-features = false, features = ["rustls-webpki-roo
 # (app/key_layout/x11.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = { version = "0.13", default-features = false, features = ["xkb"] }
-# What a keysym types (app/key_layout/xkb.rs): the system's libxkbcommon,
+# What a keysym types and a keymap holds (app/key_layout/xkb.rs): the
+# system's libxkbcommon,
 # loaded as winit loads it and on the version it builds.
 xkbcommon-dl = "0.4.2"
+# The keymap of a Wayland session (app/key_layout/wayland.rs), on the
+# window's own connection: the versions and the feature winit builds.
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system"] }
 # Global keys on a Wayland session (app/global_keys/portal.rs): the desktop
 # portal, on the zbus and the async-io runtime the build has already.
 ashpd = { version = "0.13.13", default-features = false, features = ["async-io", "global_shortcuts"] }

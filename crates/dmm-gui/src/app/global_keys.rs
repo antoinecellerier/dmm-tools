@@ -451,6 +451,14 @@ impl GlobalKeys {
         held.map(|key| key.chord).collect()
     }
 
+    /// The global keys a desktop that picks its keys itself holds: each
+    /// is the key the desktop chose, which may be another than the chord.
+    pub(super) fn held_by_desktop(&self) -> Vec<Chord> {
+        let held = self.keys.iter().filter(|key| key.held());
+        let held = held.filter(|_| self.desktop_picks());
+        held.map(|key| key.chord).collect()
+    }
+
     /// Whether the desktop picks this session's global keys itself: one is
     /// then added without a key being pressed for it.
     pub(super) fn desktop_picks(&self) -> bool {

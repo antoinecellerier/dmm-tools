@@ -3804,6 +3804,31 @@ mod tests {
         assert_eq!(system.asked(), asked + 1);
     }
 
+    /// The keymap is brought in line once a frame: the frame's later calls
+    /// leave a layout switch to the next frame, unless the settings changed,
+    /// which is taken at once.
+    #[test]
+    fn the_keymap_is_brought_in_line_once_a_frame() {
+        let (ctx, mut app, system) = global_editor();
+        system.hold_by_place();
+        let layout = key_layout::fake::Layout::typing(key_layout::fake::AZERTY);
+        app.key_layout = layout.backend();
+        save(&mut app, "toggle_recording", &["Global+Ctrl+Alt+."]);
+        settle(&ctx, &mut app);
+        app.sync_keymap(&ctx);
+        let asked = system.asked();
+
+        layout.switch_to(key_layout::fake::US);
+        app.sync_keymap(&ctx);
+        assert_eq!(system.asked(), asked, "the same frame");
+        save(&mut app, "add_marker", &["Global+B"]);
+        app.sync_keymap(&ctx);
+        // The new key, and the key at the place the switch moved.
+        assert_eq!(system.asked(), asked + 2, "at once");
+        settle(&ctx, &mut app);
+        assert_eq!(system.asked(), asked + 2);
+    }
+
     // --- A desktop that picks the key itself ---
 
     const RECORD_DESKTOPS_SETTINGS: &str = "Toggle recording: Super+R, works while another app has the focus. Press Enter to change it in the desktop's shortcut settings, Delete or Backspace to remove";

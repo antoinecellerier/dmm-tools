@@ -619,6 +619,10 @@ pub struct App {
     /// The keyboard layout in use, for the keymap's labels: `sync_keymap`
     /// reads it again when the system says another is in use.
     key_layout: Box<dyn key_layout::KeyLayout>,
+    /// The frame `sync_keymap` last ran in, and whether the editor waited
+    /// for a key then: the frame's later calls have nothing new to do
+    /// unless the settings or that wait changed.
+    keymap_synced: Option<(u64, bool)>,
     whats_new: WhatsNew,
     /// Whether a newer release is out; off unless [`App::new`] turns it on.
     update_check: update_check::UpdateCheck,
@@ -810,6 +814,7 @@ impl App {
             keymap,
             global_keys: global_keys::GlobalKeys::default(),
             key_layout: Box::new(key_layout::Unknown),
+            keymap_synced: None,
             whats_new: WhatsNew::default(),
             update_check: update_check::UpdateCheck::default(),
             bluetooth: bluetooth_device::BluetoothPicker::default(),
