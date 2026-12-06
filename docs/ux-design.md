@@ -169,211 +169,6 @@ writes every figure only while Statistics is hidden.
 nothing else, so it stands by them in every shape, as a small ↺ that fits
 the line at any width the table takes.
 
-**The shortcut editor is the help's other body.** Keys are looked up and
-changed in one place, so **Customize…** swaps the help's tables for the
-editor in the same dialog, and the help stays the read-only reference (#7).
-
-**A key is set by pressing it, and applies at once.** A key can come from a
-device whose owner does not know its name, so nothing is typed; with no Save
-step, the press that was just bound can be tried behind the dialog.
-
-**A row's question is asked in place, a view's in a prompt.** A key that is
-another action's is asked about under its row, beside the key it would take,
-in a warning-coloured frame with a ⚠; the reset, which undoes the whole view,
-gets the discard's prompt. The answer that changes nothing comes first.
-
-**A key's × is for the pointer.** A click on a key starts the wait for its
-replacement, so Delete then is a key to use; the × removes it, outside the
-Tab order, and Delete on a focused key stays the keyboard's way.
-
-**"No key" is written out.** A dash in a key column reads as the dash key,
-so the words stand there, in the weak colour and not in the key face.
-
-**Global is a property of a key, not of an action.** An action keeps its
-key for work in the window and gains one that reaches it from another app;
-the system holds or refuses a key, so the mark and the notes are a key's (#7).
-
-**A key's kind is chosen when it is added.** **+** offers both kinds where
-the system has global keys. A click on a key already replaces it, and a
-toggle would be one more target on every key; changing kind is remove and add.
-
-**A global key that types is warned of, not refused.** No other app can type
-it, which a note under its row says; a programmable key that sends a letter
-and nothing else is the user's to judge. A key the system does not hold gets
-a note too: its mark would promise what it can't do.
-
-**On Wayland the desktop captures a global key, not the editor.** The portal
-has the user confirm or choose every key in the desktop's own dialog, so a
-key pressed in the editor first was pressed twice (#7). **Add a global
-key…** asks the desktop at once, with no key to prefer; the settings hold
-`Global` and no chord, and the chip shows the desktop's words for what it
-picked.
-
-**A desktop's key added again is asked for under a new name.** The desktop
-remembers the key it gave a shortcut by the shortcut's name, past its
-removal here, and answers from memory without a dialog: an action's key
-removed and added came back as the old one, unasked (#7). So each added
-key has a token of its own, saved with it (`Global~1a2b3c4d`) and part of
-the name the desktop is told, which stays the same from start to start.
-`Global` alone, from before, keeps the action's bare name (`Token` in
-`app/shortcuts/chord.rs`).
-
-**A click on the desktop's key goes to the desktop.** The app cannot change
-that key, so the click opens the desktop's shortcut settings where the
-portal has them, and its dialog again otherwise or for a key it left
-unassigned; hover and accessible name say which.
-
-**A `Global+` key is a wish on Wayland.** One written in the settings, as an
-X11 session saves it, is sent as the key to prefer: the chip shows what the
-desktop granted, in its words, and a note says so. The settings keep the
-wish, which the next session asks for again and an X11 session can hold.
-
-**A removed global key is said to stay with the desktop.** Closing the
-portal's session stops the key, and the desktop may go on listing it with
-no call to clear it: the message after a removal or a reset says to remove
-it there too. The untested part is in the
-[backlog](verification-backlog.md#gui-global-keys).
-
-**`Global` alone is no key where no desktop picks one.** On X11, Windows and
-macOS the entry stays in the settings, and its chip asks for a key under a
-note: a click waits for it, as on any key.
-
-**A granted global key acts through the desktop alone.** The key the desktop
-holds may be another than the one saved, and the app cannot tell which, so
-the saved key does nothing in the window once granted; waiting for the
-answer, refused or left out, it works in the window like any key.
-
-**The desktop is asked once per change, never while a key is waited for.**
-Every set of global keys is one dialog of the desktop's: the keys of the
-settings are one set at startup, an edit is sent when its key is in, and a
-key the desktop left out is not asked for again until it is removed and
-added.
-
-**A desktop's key the user turns down is removed.** It has no key of its
-own, so kept it does nothing and the desktop asks for it again at every
-start (#7). Dismissing the dialog, or leaving the key out of it, takes it
-from the settings with a toast, in the editor or at startup. Not a key the
-desktop held before, which a dismissed dialog for another key refuses with
-the rest of the set, nor one lost to a desktop that fails: the settings may
-serve a session where it works. Nothing is asked again for the keys that
-remain; they wait for a click or the next start
-(`GlobalKeys::take_turned_down`).
-
-**A key remembers the place it was pressed at.** The settings keep it
-beside the key (`A@Q`, `Global+Ctrl+A@Q`). What egui calls a key can't say
-which one it was: it names a key after its character where it has a name
-for it and after its US place where it has none, so AZERTY's `)` key and the
-`-` on its `6` are both `-`. Windows, macOS and X11 hold a global key at
-its place, on any layout: an X11 grab is of a keycode, which is the place.
-Untested on a Mac ([backlog](verification-backlog.md#gui-global-keys)).
-
-**A key of the window's given by a press answers at its place.** It is the
-key the user pressed and sees named, on the layout it was given on and
-after a switch to another; a default, or a key written by hand, has no
-place and answers to whichever key types it. Only the typing block has
-places: the keypad's keys are reported at the main block's digits, an
-accepted limit, and a key named for a shifted character (`?`) keeps none,
-since its place alone would also be the key without Shift
-(`BoundKey::window_at`, `is_press_of` in `app/shortcuts.rs`).
-
-**The place is no part of which key it is.** Two keys are the same by their
-chords: one press can't be given to two actions by its place alone, and two
-keys egui names alike replace each other in the editor.
-
-**A global key without a place is asked for as a US keyboard has it.** A
-hand-written one, or one pressed where a US keyboard has it too; a key
-named for a character typed with Shift there (`?`, `:`, `+`) is refused, not
-guessed at, on any layout: the chord no longer says whether Shift was held.
-
-**Windows is asked which key its layout has at the place.** Its hot keys
-are virtual keys, which the layout gives each place, and the hot-key crate
-can name most of them; one it can't (AZERTY's `!` key) is refused as a key
-the keyboard lacks. Asking which key types the chord's character held the
-wrong key, the `6` for AZERTY's `)` (#7).
-
-**A key is written as the keyboard in use prints it.** A punctuation key
-egui named after its US place would read as another key (`Ctrl+Alt+.` for
-AZERTY's `:` key), so a key known by its place, one given by a press or a
-global key the system holds there, shows what the layout in use has at the
-place. Only the writing changes: the settings keep the chord. The layout
-is asked through `KeyLayout` (`app/key_layout.rs`), polled every frame:
-after a switch the labels are read again and the global keys asked for
-again, since a Windows hot key is a virtual key the layout gives the
-place. Windows, a Mac, an X server and a Wayland compositor are asked
-(`app/key_layout/`); where the layout is unknown, on Android or with an
-input source that has no table of keys, a key keeps egui's name.
-
-**A Mac's layout is read without touching its dead keys.** The input
-source in use is asked what each key shows (`UCKeyTranslate`) with dead
-keys off and a state of our own, so an accent the user has begun in a text
-field is still theirs. Carbon has no binding in the tree, so the four
-functions are declared as winit declares them for itself, the only
-`unsafe` there. Never run on a Mac
-([backlog](verification-backlog.md#gui-global-keys);
-`app/key_layout/macos.rs`).
-
-**A Wayland layout is read on the window's own connection.** A compositor
-tells the layout in use only to the client whose window has the focus, and
-winit shows neither it nor the keymap, so the seat is asked for a second
-keyboard on a queue of our own beside winit's, as egui's clipboard does:
-one `unsafe`, to adopt the display pointer. Nothing is known before the
-window first has the focus, and the last answer stays while it has not
-(`app/key_layout/wayland.rs`).
-
-**What XKB says is read with libxkbcommon.** An X server names a key's
-levels by keysyms and a compositor hands out a keymap as text; the table
-from keysyms to characters and the keymap compiler are the library's,
-loaded at run time through `xkbcommon-dl` as winit loads it, so the build
-gains no crate. A dead key's accent is a table of our own
-(`app/key_layout/xkb.rs`).
-
-**A global key the desktop picked keeps its name.** On Wayland the desktop
-holds a key of its own choosing and says which in its own words; a label
-read off the layout would name a key nobody asked it for. One it does not
-hold works in the window and is written like any key there
-(`Keymap::show_held_by_desktop`).
-
-**A key without a place is written as the key that answers.** A default
-or a hand-written key answers to whichever key types its name, so its label
-is what the layout prints on that key: AZERTY's `[` is the `^` key, its
-`Ctrl+0` is `Ctrl+à`. Where no key of the layout types it the name stays,
-and the third level is not searched (`Labels::answering` in
-`app/shortcuts/layout.rs`).
-
-**Shift is written as the character it types.** Where Shift makes a key
-type another character that has no letter case, the label shows it and
-leaves Shift out: AZERTY's `Shift+&` is `1`, a US `Ctrl+Shift+1` is
-`Ctrl+!`, as `?` and `+` were named already. A letter keeps `Shift+A`, and
-the third level is spelled out (`Ctrl+Alt+à`): Ctrl+Alt is a chord of its
-own, and its character is not on every keycap. The rule is one function,
-`Printed::label` in `app/shortcuts/layout.rs`.
-
-**A layout that is not Latin keeps the Latin names.** A Russian or Greek
-keyboard has the Latin letters printed on its keys too, and shortcuts are
-written with them there, so a key is labelled with the name of its place
-and never in the layout's script (`Labels::read` in
-`app/shortcuts/layout.rs`).
-
-**One function writes a key.** The editor's chips and messages, the help's
-rows and every hover take a key's label from `Keymap::render`, so a key
-reads the same wherever it is named; two keys are told apart by their
-chords, never by their labels, which two keys may share.
-
-**The Windows key is a modifier the app follows itself.** egui names no
-Super among the modifiers on Linux and Windows, so the app reads the key's
-own press and release and marks the presses made between them: `Win+N` is
-never `N`. The cost is a press made as the window gets the focus with the
-key already down, read without it. Untested on real machines
-([backlog](verification-backlog.md#gui-global-keys)).
-
-**Reset shortcuts… shows only while a key is changed.** In the title row of
-the help and of the editor, seen without scrolling; with every key a default
-it would do nothing.
-
-**The editor's groups take columns as the help's tables do.** The fewest
-whole-group columns that fit, chosen from the list at rest: a line opening
-under a row being edited scrolls its column and moves nothing sideways.
-
 ## Reading display
 
 **The meter's own digits.** The reading is the meter's display string in
@@ -514,6 +309,150 @@ in `recording.rs`), and the samples on screen can be saved without Record.
 **The format is picked before the dialog.** The dialog returns a path but not
 the file type picked, and GTK keeps the name's extension when the filter
 changes (`ExportFormat` in `app/export.rs`).
+
+## Key bindings
+
+**The shortcut editor is the help's other body.** Keys are looked up and
+changed in one place, so **Customize…** swaps the help's tables for the
+editor in the same dialog, and the help stays the read-only reference (#7).
+
+**A key is set by pressing it, and applies at once.** A key can come with
+no printed name, so nothing is typed; with no Save step, the press that was
+just bound can be tried behind the dialog.
+
+**A row's question is asked in place, a view's in a prompt.** A key that is
+another action's is asked about under its row, in a warning-coloured frame;
+the reset, which undoes the whole view, gets the discard's prompt. The
+answer that changes nothing comes first.
+
+**A key's × is for the pointer.** A click on a key starts the wait for its
+replacement, so Delete then is a key to use; the × removes it, outside the
+Tab order, and Delete on a focused key stays the keyboard's way.
+
+**"No key" is written out.** A dash in a key column reads as the dash key,
+so the words stand there, in the weak colour and not in the key face.
+
+**Global is a property of a key, not of an action.** An action keeps its
+key for work in the window and gains one that reaches it from another app;
+the system holds or refuses a key, so the mark and the notes are a key's (#7).
+
+**A key's kind is chosen when it is added.** **+** offers both kinds where
+the system has global keys. A click on a key already replaces it, and a
+toggle would be one more target on every key; changing kind is remove and add.
+
+**A global key that types is warned of, not refused.** No other app can type
+it, which a note under its row says; a programmable key that sends a letter
+is the user's to judge. A key the system does not hold gets a note too:
+its mark would promise what it can't do.
+
+**On Wayland the desktop captures a global key, not the editor.** The portal
+has the user confirm or choose every key in its own dialog, so a key pressed
+in the editor first was pressed twice (#7); the chip shows the desktop's
+words for what it picked.
+
+**A desktop's key added again is asked for under a new name.** The desktop
+answers a known shortcut name from memory, without a dialog, past the key's
+removal (#7); so each added key saves a token (`Global~1a2b3c4d`) that is part
+of its name. `Global` alone, written by hand, keeps the action's bare name.
+
+**A click on the desktop's key goes to the desktop.** The app cannot change
+that key, so the click opens the desktop's shortcut settings where the
+portal has them, and its dialog otherwise or for a key it left unassigned;
+hover and accessible name say which.
+
+**A `Global+` key is a wish on Wayland.** It is sent as the key to prefer,
+and the chip shows what the desktop granted. The settings keep the wish,
+which the next session asks for again and an X11 session can hold.
+
+**A removed global key is said to stay with the desktop.** The desktop may
+go on listing it with no call to clear it, so the message after a removal or
+a reset says to remove it there too
+([backlog](verification-backlog.md#gui-key-bindings)).
+
+**`Global` alone is no key where no desktop picks one.** On X11, Windows and
+macOS the entry stays in the settings, and its chip asks for a key under a
+note: a click waits for it, as on any key.
+
+**A granted global key acts through the desktop alone.** The desktop may
+hold another key than the one saved, and the app cannot tell which, so the
+saved key does nothing in the window once granted; waiting, refused or left
+out, it works there like any key.
+
+**The desktop is asked once per change, never while a key is waited for.**
+Every set of global keys is one dialog: the settings' keys at startup, an
+edit once its key is in; a key left out is not asked for again until re-added.
+
+**A desktop's key the user turns down is removed.** Kept, it does nothing
+and is asked for at every start (#7), so it leaves the settings with a toast;
+the keys that remain wait for a click or the next start
+(`app/global_keys.rs`).
+
+**A key remembers the place it was pressed at.** egui names a key after its
+character where it has a name for it and after its US place otherwise, so
+AZERTY's `)` key and the `-` on its `6` are both `-`; the settings keep the
+place beside the key (`A@Q`, `Global+Ctrl+A@Q`). Windows, macOS and X11 hold
+a global key at its place, on any layout
+([backlog](verification-backlog.md#gui-key-bindings)).
+
+**A key of the window's given by a press answers at its place.** It is the
+key the user pressed and sees named, on any layout; a default, or a key
+written by hand, answers to whichever key types it. The keypad's keys, which
+are reported at the main block's digits, have no place: an accepted limit
+(`app/shortcuts/chord.rs`, `app/shortcuts.rs`).
+
+**The place is no part of which key it is.** Two keys are the same by their
+chords: one press can't be given to two actions by its place alone, and two
+keys egui names alike replace each other in the editor.
+
+**A global key without a place is asked for as a US keyboard has it.** A
+hand-written one, or one pressed where a US keyboard has it too. On Windows
+and macOS a key named for a character typed with Shift there (`?`, `:`, `+`)
+is refused, not guessed at, on any layout: the chord no longer says whether
+Shift was held.
+
+**A key is written as the keyboard in use prints it.** A punctuation key
+egui named after its US place would read as another key (`Ctrl+Alt+.` for
+AZERTY's `:` key), so a key known by its place shows what the layout in use
+has there. Only the writing changes, the settings keep the chord; where the
+layout is unknown a key keeps egui's name (`app/key_layout.rs`).
+
+**A global key the desktop picked keeps its name.** On Wayland the desktop
+says which key it holds in its own words; a label read off the layout would
+name a key nobody asked it for (`app/shortcuts/keymap.rs`).
+
+**A key without a place is written as the key that answers.** A default
+or a hand-written key is labelled as what the layout prints on the key that
+types its name: AZERTY's `[` is the `^` key, its `Ctrl+0` is `Ctrl+à`
+(`app/shortcuts/layout.rs`).
+
+**Shift is written as the character it types.** AZERTY's `Shift+&` is `1`,
+a US `Ctrl+Shift+1` is `Ctrl+!`. A letter keeps `Shift+A`, and the third
+level is spelled out (`Ctrl+Alt+à`): Ctrl+Alt is a chord of its own, and its
+character is not on every keycap (`app/shortcuts/layout.rs`).
+
+**A layout that is not Latin keeps the Latin names.** A Russian or Greek
+keyboard has the Latin letters printed on its keys too, and shortcuts are
+written with them there, so a key is labelled with the name of its place,
+never in the layout's script (`app/shortcuts/layout.rs`).
+
+**One function writes a key.** The editor's chips and messages, the help's
+rows and every hover take a key's label from one place in
+`app/shortcuts.rs`; two keys are told apart by their chords, never by their
+labels, which two keys may share.
+
+**The Windows key is a modifier the app follows itself.** egui names no
+Super among the modifiers on Linux and Windows, so the app marks the presses
+made while the key is down: `Win+N` is never `N`. A press made as the window
+gets the focus with the key down is read without it
+([backlog](verification-backlog.md#gui-key-bindings)).
+
+**Reset shortcuts… shows only while a key is changed.** In the title row of
+the help and of the editor, seen without scrolling; with every key a default
+it would do nothing.
+
+**The editor's groups take columns as the help's tables do.** The fewest
+whole-group columns that fit, chosen from the list at rest: a line opening
+under a row being edited scrolls its column and moves nothing sideways.
 
 ## Accessibility
 

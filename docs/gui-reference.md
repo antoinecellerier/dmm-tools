@@ -730,7 +730,7 @@ Android.
 
 | Control | What it does |
 |---|---|
-| A key | Click it, or press `Enter` on it, then press the key or mouse side button to use instead, with any of `Ctrl`, `Shift` and `Alt` held; `Esc` cancels. `Delete` or `Backspace` removes it while it has the keyboard focus, reached with `Tab` |
+| A key | Click it, or press `Enter` on it, then press the key or mouse side button to use instead, with any of `Ctrl`, `Shift`, `Alt` and the Windows key held; `Esc` cancels. `Delete` or `Backspace` removes it while it has the keyboard focus, reached with `Tab` |
 | **×** | Removes the key it is joined to |
 | **+** | Adds a key the same way; an action can have several, or none. Where global keys are available it first offers **Add a key** and **Add a global key…** |
 | A global key on Wayland | Click it, or press `Enter` on it, to change it in the desktop's shortcut settings, or in the desktop's dialog where it has no such settings |
@@ -741,41 +741,24 @@ Android.
 | **Done** | Returns to the help |
 
 **Meter buttons** lists the buttons of the connected meter, or of the model
-picked in **Device**; those given a key are listed in the help too, under
-the same heading. The keys marked fixed are not listed and can't be given
-to another action, nor can `Tab`, `Enter` or the text-editing keys
-([Shortcut fields](#shortcut-fields)). A mouse's two side buttons
-act wherever the pointer is over the window; its other buttons can't be
-given to an action.
+picked in **Device**. Some keys can't be given to an action ([Shortcut
+fields](#shortcut-fields)). A mouse's Back and Forward buttons act wherever
+the pointer is over the window. Its other buttons can't be given to an
+action, unless the mouse's own software makes them send a key.
 
 A **global key** also works while another app has the focus, and no other
 app receives it while `dmm-gui` runs. To turn a key into a global key or
-back, remove it and add it again. Global keys are available on Linux in an
-X11 session and, **experimental**, on Windows, on macOS and in a Wayland
-session on a desktop with the global shortcuts portal (GNOME 48 and later,
-KDE Plasma, Hyprland).
+back, remove it and add it again. Global keys are available on Windows, on
+macOS, and on Linux in a Wayland session on a desktop with the global
+shortcuts portal, such as GNOME 48 and later, or in an X11 session.
 
 A key added by pressing it is the key at that place of the keyboard: after
 a change of keyboard layout that key answers, whatever it types. Windows,
-macOS and an X11 session hold a global key the same way.
+macOS and an X11 session hold a global key the same way. Keys are written
+as the keyboard layout in use prints them.
 
-A key is written as the keyboard layout in use prints it: AZERTY's `&` key
-reads `&`, and its `:` key pressed with `Ctrl+Alt` reads
-`Ctrl+Alt+:`. A default, or a key written in the settings by hand, is
-written as the key that answers to it: on AZERTY the graph's `[` and `]`
-read `^` and `$`. Where `Shift` makes a key type another character that is no
-letter, that character is written and `Shift` is not: AZERTY's `Shift+&`
-reads `1`, and a US keyboard's `Ctrl+Shift+1` reads `Ctrl+!`. On a layout
-that is not Latin, such as Russian, a key is written under the Latin name
-of its place.
-
-On Wayland the desktop picks the key. **Add a global key…** waits for no
-key: the desktop shows its own dialog, where the key is chosen, and the
-editor shows the key it assigned; cancelling the dialog removes the key
-again. The desktop keeps its own list of the
-global keys of `dmm-gui`: a key removed in the editor, or by **Reset
-shortcuts…**, stops working at once and may stay on that list until it is
-removed in the desktop's settings.
+On Wayland the desktop picks a global key: **Add a global key…** opens the
+desktop's own dialog, where the key is chosen.
 
 ## Command-Line Options
 
@@ -907,38 +890,35 @@ A key is written as its modifiers, then the key, joined with `+`:
 - **Modifiers:** `Ctrl` and `Cmd` both mean Ctrl on Linux and Windows and
   Cmd on macOS; `Shift`; `Alt`; `MacCtrl` is the Control key of a Mac. `Win`
   and `Super` both mean the Windows key, written first (`Win+Shift+I`), and
-  Cmd on macOS. The system keeps some of its combinations for itself
-  (`Win+L`), and a key pressed when the window gets the focus with the
-  Windows key already down is read without it.
+  Cmd on macOS.
 - **Keys:** a letter, a digit, `F1`–`F35`, a punctuation key as typed (`[`,
   `,`, `?`) or by name (`Plus`, `Minus`, `Backslash`), and `Space`, `Left`,
   `Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `Insert`,
   `Delete`, `Backspace`.
 - **Global keys:** `Global+` before all of it, as in `Global+F16` or
   `Global+Ctrl+Alt+R`. Where the system holds no such key for `dmm-gui`, it
-  works as a key without `Global+`. `Global` alone, or `Global~` and the
-  number the editor gave the key (`Global~1a2b3c4d`), is a global key the
-  desktop picks, which the editor writes on Wayland; a Wayland desktop is
-  asked for a `Global+` key as the key to prefer. On other systems such an
-  entry does nothing until the editor is given a key for it.
+  works as a key without `Global+`. The editor writes `Global~` and a
+  number (`Global~1a2b3c4d`) for a key a Wayland desktop picks, and `Global`
+  alone asks for one too; keep it as written. On Wayland a `Global+` key is
+  the key the desktop is asked to prefer.
 - **Place:** the editor adds `@` and the name of the key a US keyboard has
   where the key was pressed: `A@Q` is `A` pressed where a US keyboard has
-  `Q`, as on AZERTY. A key with a place answers to the key there, a key
-  without one to whichever key types it. A global key's place is written
-  where it is not the key's own (`Global+Ctrl+A@Q`): Windows and macOS hold
-  the key there, or at the key's US place where none is written, and Linux
-  doesn't use it.
+  `Q`, as on AZERTY. A global key's place is written where it is not the
+  key's own (`Global+Ctrl+A@Q`). A key without a place answers to whichever
+  key types it, except a global key on Windows and macOS, held at the key's
+  US place. Wayland doesn't use the place.
 - **Mouse side buttons:** `Mouse4` is the Back button, shown as **Mouse
   back**, and `Mouse5` the Forward button, in a key's place. No other mouse
   button can be listed.
-- **Not available:** `Esc`, `Enter`, `Tab` with any modifier, `Ctrl` with `C`,
-  `X`, `V`, `Z`, `Y` or `A`, and the keys marked fixed.
+- **Not available:** `Esc` and `Enter` alone, `Tab` with any modifiers or
+  none, `Ctrl` with `C`, `X`, `V`, `Z`, `Y` or `A`, and the keys marked fixed.
 - A key listed for an action is taken from the action that has it by
   default. Listed for two actions, it works for one of them.
-- A key without `Ctrl`, `Cmd` or `Alt` that is not a function key or a mouse
-  button types into a focused text field instead. `Space`, the arrows,
-  `Home`, `End`, `Page Up` and `Page Down`, and the keys of `pause`, `help`
-  and the graph actions, are left to any focused button or field.
+- A key without `Ctrl`, `Cmd`, the Windows key or, except on macOS, `Alt`
+  that is not a function key or a mouse button types into a focused text
+  field instead. `Space`, the arrows, `Home`, `End`, `Page Up` and
+  `Page Down`, and the keys of `pause`, `help` and the graph actions, are
+  left to any focused button or field.
 
 A key that can't be used is skipped; `RUST_LOG=warn dmm-gui`, started from a
 terminal, says which.

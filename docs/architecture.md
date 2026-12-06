@@ -264,7 +264,8 @@ design is in [capture-design.md](capture-design.md). User-facing behaviour is in
 Device I/O runs on a background `std::thread`. Three `mpsc` channels connect it to the UI: messages
 out (readings, connection events), `ThreadControl` in (pause, sample interval), and remote commands
 in. The UI stops the thread by dropping its sender. Pause halts acquisition in the thread; it is
-not a display freeze.
+not a display freeze. Global keys on Wayland talk to the desktop portal over D-Bus from a thread of
+their own (`serve` in `app/global_keys/portal.rs`), so the window never waits for the bus.
 
 `App` is declared once in `app/mod.rs`. Every module under `app/` adds `impl App` methods to it, so
 no panel owns state of its own. Each reading goes through `Capture::ingest()`, then the reading
@@ -464,8 +465,8 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/transform_ui.rs` | The **Scale** row |
 | `app/alarm.rs` | The **Alarm** chip and row, the alarm behind them and the markers it places |
 | `app/shortcuts.rs` | The default key bindings, the keymap built from them and the saved keys, and the handler that walks it |
-| `app/global_keys.rs` | The keymap's global keys as the system holds them, behind a backend per way of asking a system: X11 key grabs (`x11.rs`), the desktop portal on Wayland (`portal.rs`), the system's hot keys on Windows and macOS (`hotkey.rs`) |
-| `app/key_layout.rs` | The keyboard layout in use, behind a backend per system that is asked (Windows' in `hotkey.rs`; a Mac's, an X server's and a Wayland compositor's in `key_layout/`): what a key's label is read from |
+| `app/global_keys.rs` | Global keys as the system holds them; one backend per system in `global_keys/` |
+| `app/key_layout.rs` | The keyboard layout keys are labelled from; one backend per system in `key_layout/`, Windows' in `global_keys/hotkey.rs` |
 | `app/shortcut_help.rs` | The keyboard and mouse help modal |
 | `app/shortcut_editor.rs` | The editor the help modal swaps to: the keys as chips, and the press that sets one |
 | `app/whats_new.rs` | The release-notes viewport |

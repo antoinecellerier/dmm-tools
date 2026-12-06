@@ -88,8 +88,9 @@ shipped in egui 0.35, so nothing is gated on it any more.
 | 19 | `Panel` resize handle a11y | — | Partly shipped in egui 0.37 (AccessKit splitter, egui #8557) | Issue-first (D) |
 | 21 | Super / Windows key as a modifier off macOS | — | Not started | Issue-first (D) |
 | 22 | `Event::Key` tells a logical name from the physical fallback | — | Not started | Issue-first (D) |
+| 23 | Mouse buttons past Back and Forward reach the app | — | Not started | Issue-first (D) |
 
-_Last updated: 2026-10-20._
+_Last updated: 2026-12-06._
 
 ## Table of contents
 
@@ -110,6 +111,7 @@ _Last updated: 2026-10-20._
   - [12. `Memory::get_temp` forces a clone on read](#12-memoryget_temp-forces-a-clone-on-read)
   - [21. The Super / Windows key is no modifier off macOS](#21-the-super--windows-key-is-no-modifier-off-macos)
   - [22. `Event::Key` does not say whether its key is a name or a place](#22-eventkey-does-not-say-whether-its-key-is-a-name-or-a-place)
+  - [23. Mouse buttons past Back and Forward are dropped](#23-mouse-buttons-past-back-and-forward-are-dropped)
 - [Modals and popups](#modals-and-popups)
   - [13. `create_widget` surrenders focus on widgets covered by a modal](#13-create_widget-surrenders-focus-on-widgets-covered-by-a-modal)
   - [14. `top_modal_layer` is one frame stale](#14-top_modal_layer-is-one-frame-stale)
@@ -381,9 +383,11 @@ check `text_edit_focused()` or its own widget-id equality.
 **Symptom.** The graph's key handler originally guarded with
 `if ctx.egui_wants_keyboard_input() { return; }`. This silently
 prevented arrow-key panning while the minimap was focused — because
-the minimap *itself* counts as "any focused widget". We had to put
-the minimap-focused branch *before* the guard. See
-`crates/dmm-gui/src/graph/action.rs` `act_on_presses`.
+the minimap *itself* counts as "any focused widget". The minimap now
+reads its own arrow keys while it has the focus. See
+`crates/dmm-gui/src/app/shortcuts.rs` `handle_keyboard_shortcuts` for the
+guard, and `crates/dmm-gui/src/graph/minimap.rs` `handle_minimap_keys`,
+called from `show_minimap`, for the minimap's keys.
 
 **Suggested fix.**
 - Rename `egui_wants_keyboard_input` to `wants_focus` /
@@ -589,14 +593,47 @@ cannot trust the name: a Windows global key asked for by the character of
 `Key::Minus` held the `6` key in place of the `)` key. Found 2026-12-06 on
 a French keyboard on Windows (#7).
 
-**Workaround we used.** A global key is held at `Event::Key::physical_key`,
-which the settings keep (`BoundKey::position`), and on Windows it is
-labelled from the layout (`printed` in `app/global_keys/hotkey.rs`). A key
-of the window's own keeps the misleading label.
+**Workaround we used.** A key given by a press, global or not, keeps its
+place, `Event::Key::physical_key`, which the settings keep
+(`BoundKey::position`), and is labelled from the layout on every system
+through `KeyLayout` (`app/key_layout.rs`). The misleading label stays only
+where the layout is unknown.
 
 **Suggested fix.** Say which it is: a `logical_key: Option<Key>` beside
 `physical_key`, or the text the key would type without modifiers (winit's
 `key_without_modifiers`), so a consumer can label the key the user pressed.
+
+---
+
+### 23. Mouse buttons past Back and Forward are dropped
+
+**Status:** Not started — Issue-first (D). A new `PointerButton` variant
+reaches every consumer that matches one, and egui keeps the state of a
+fixed number of buttons (`NUM_POINTER_BUTTONS = 5`,
+`data/input/pointer_button.rs:23`).
+
+**Where:** egui-winit 0.37.0 `lib.rs:1556-1565` (`translate_mouse_button`:
+`MouseButton::Back` and `Forward` become `Extra1` and `Extra2`,
+`MouseButton::Other(_)` becomes `None` and the event is dropped).
+
+winit reports a mouse's further buttons as `MouseButton::Other(n)` on
+Linux and macOS; Windows has only the two side buttons itself. egui-winit
+passes none of them on, and eframe gives the app no hook on winit's window
+events, so an eframe app never sees them.
+
+**Symptom.** The shortcut editor can give an action the Back and Forward
+buttons (`Mouse4`, `Mouse5`) and no other: a mouse's further buttons do
+nothing in the app unless the mouse's own software makes them send a key
+(#7).
+
+**Workaround we used.** None in code; the GUI reference points to the
+mouse's software. Catching `Other(n)` ourselves would mean running our own
+event loop in front of eframe's (`eframe::create_native`) and numbering the
+buttons alike across X11, Wayland and macOS, which number them differently.
+
+**Suggested fix.** A `PointerButton::Other(u16)` (or `Extra(n)`) carried
+in `Event::PointerButton`, with `n` numbered the same on every backend,
+and press state kept for those buttons outside the fixed array.
 
 ---
 

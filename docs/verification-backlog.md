@@ -198,7 +198,7 @@ screen reader has walked the rest.
 - The same checks under Narrator, NVDA or JAWS (UI Automation) and VoiceOver
   (NSAccessibility), AccessKit's other two backends.
 
-## GUI global keys
+## GUI key bindings
 
 - GNOME on Wayland, a global key added with **Add a global key…**: the
   dialog lets a key be chosen for a shortcut asked for without one, and the
@@ -210,21 +210,22 @@ screen reader has walked the rest.
   answered, how it words a key (`trigger.rs`), and whether a held key
   repeats its press. Decides `portal.rs`; no meter (#7).
 - KDE Plasma and Hyprland global keys are untested: the same three runs.
-  Decides `portal.rs` and the reference's "experimental"; no meter (#7).
+  Decides `portal.rs`; no meter (#7).
 - macOS global keys are untested on a real machine: add one, press it from
   another app and with the window minimized, hold it, restart. Decides
-  `app/global_keys/hotkey.rs` and the reference's "experimental"; no meter (#7).
+  `app/global_keys/hotkey.rs`; no meter (#7).
 - A Mac, where the layout backend has never run: on AZERTY the help reads
   `^ / $` and `Ctrl+à` and those keys act; keys added by a press read as
   the keycap; a switch of input source shows. Decides `key_layout/macos.rs` (#7).
 - A Mac, a dead key (`^` then `e`) in a text field with the editor open
-  still types `ê`; an input method (Pinyin, Kotoeri) and a Russian layout
-  give Latin names. An ISO keyboard: the key left of `1` and the one beside
-  the left Shift read right. Decides `macos.rs` (#7).
-- A Mac on a layout that is not US (AZERTY, QWERTZ): add a letter and a
-  punctuation key as global keys; the key pressed is the key held, and the
-  settings have its `@` place. Decides whether winit's physical key is the
-  place the hot-key API takes (`hotkey.rs`, `hotkey_of`); no meter (#7).
+  still types `ê`. Decides the dead-key state in `macos.rs`; no meter (#7).
+- A Mac, an input method (Pinyin, Kotoeri) and a Russian layout: keys read
+  under Latin names. Decides `macos.rs`; no meter (#7).
+- A Mac with an ISO keyboard: the key left of `1` and the one beside the
+  left Shift read right. Decides `macos.rs`' place table; no meter (#7).
+- A Mac on AZERTY or QWERTZ: a letter and a punctuation key added as global
+  keys hold the key pressed, saved with its `@` place. Decides whether
+  winit's physical key is the hot key's place (`hotkey_of`); no meter (#7).
 - Windows, after a layout switch (French to US and back) with the window
   open: the same physical keys answer, a global key too. Decides
   `GlobalKeys::layout_changed`; no meter (#7).
@@ -243,9 +244,11 @@ screen reader has walked the rest.
   XWayland; decides `app/global_keys/x11.rs`. Needs an X11 desktop, no
   meter (#7).
 - KDE Plasma on Wayland, an AZERTY keyboard and a second layout: labels
-  read as the keyboard prints them and follow a switch, as on GNOME. On
-  either, a switch made in another app shows once the window has the focus
-  again. Decides `app/key_layout/wayland.rs`; no meter (#7).
+  read as the keyboard prints them and follow a switch, as on GNOME.
+  Decides `app/key_layout/wayland.rs`; no meter (#7).
+- GNOME or KDE Plasma on Wayland: a layout switch made in another app shows
+  once the window has the focus again. Decides `app/key_layout/wayland.rs`;
+  no meter (#7).
 - GNOME on Wayland on AZERTY: a global key the desktop holds reads as the
   desktop names it, never as the layout's key. Decides
   `Keymap::show_held_by_desktop`; no meter (#7).
@@ -367,10 +370,6 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
   as one line that shrinks. Read from the code, not seen. Fix, untried: the
   one above's. A meter that stops answering in the big-meter view, at the
   smallest window.
-- **A numeric keypad key is the main block's key of its name.** A window
-  key added by pressing keypad `1` is stored at the place of the top row's
-  `1` and answers to both; on AZERTY it then reads `&`. Cause: egui gives the
-  two one physical key. An accepted limit (`docs/ux-design.md`); no fix planned.
 - **A narrow plot drops its extra lines while their Show: chips stay lit.**
   At 396 wide with `--mock-mode acv-hz` the Frequency and Period traces are
   not drawn, yet their chips look selected and carry their samples. Cause not
