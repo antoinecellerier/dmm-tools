@@ -74,7 +74,7 @@ futures-lite = "2"
 global-hotkey = "0.11"
 
 # Detaches from the console Windows opens for an Explorer launch (lib.rs),
-# and asks which key types a global key's punctuation
+# and asks which key the keyboard layout has where a global key was pressed
 # (app/global_keys/hotkey.rs).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_UI_Input_KeyboardAndMouse"] }

@@ -1223,7 +1223,7 @@ impl App {
             keys: keys
                 .iter()
                 .map(|key| KeyChip {
-                    text: shortcuts::render(ctx, &self.l10n, key.chord),
+                    text: self.keymap.render(ctx, &self.l10n, key.chord),
                     changed: !defaults.contains(key),
                     global: key.global,
                     granted_as: self
@@ -1257,7 +1257,7 @@ impl App {
         if chord.is_desktops() {
             return self.desktop_key_note(chord);
         }
-        let key = shortcuts::render(ctx, l10n, chord);
+        let key = self.keymap.render(ctx, l10n, chord);
         let key = key.as_str();
         let granted = self.global_keys.granted_as(chord);
         let note = match self.global_keys.state(chord)? {
@@ -3646,6 +3646,54 @@ mod tests {
         let shown = settle(&ctx, &mut app);
         assert!(shown.says(DENIED), "{:?}", values(&shown));
         assert!(shown.has(RECORD_F13_GLOBAL));
+    }
+
+    /// A key the system holds under another key's name is written as the
+    /// keyboard prints it, in the editor and in the help, with no note:
+    /// AZERTY's `:` key pressed with Ctrl and Alt, which egui calls `.`.
+    /// The settings keep the chord.
+    #[test]
+    fn a_global_key_is_written_as_the_keyboard_prints_it() {
+        const AS_PRINTED: &str = "Toggle recording: Ctrl+Alt+:, works while another app has the focus. Press Enter to change, Delete or Backspace to remove";
+        const AS_NAMED: &str = "Toggle recording: Ctrl+Alt+., works while another app has the focus. Press Enter to change, Delete or Backspace to remove";
+        let colon = Chord::new(Modifiers::COMMAND | Modifiers::ALT, Key::Period).normalised(false);
+        let help_row = |ctx: &egui::Context, app: &App| {
+            shortcuts::help_rows(&app.keymap, ctx, &app.l10n, false, false)
+                .map(|(key, ..)| key)
+                .find(|key| key.contains("Ctrl+Alt"))
+        };
+
+        let (ctx, mut app, system) = global_editor();
+        system.print(colon, ':');
+        save(&mut app, "toggle_recording", &["Global+Ctrl+Alt+."]);
+        let shown = settle(&ctx, &mut app);
+        assert!(shown.has(AS_PRINTED), "{:?}", shown.labels());
+        assert!(!shown.says("instead"), "{:?}", values(&shown));
+        assert_eq!(
+            help_row(&ctx, &app),
+            Some(global_keys::marked("Ctrl+Alt+:"))
+        );
+        assert_eq!(
+            saved(&app),
+            [("toggle_recording", vec!["Global+Ctrl+Alt+."])]
+        );
+
+        // The same key on a keyboard that prints what egui calls it, and
+        // one the system does not hold: the chord's own name.
+        let (ctx, mut app, _system) = global_editor();
+        save(&mut app, "toggle_recording", &["Global+Ctrl+Alt+."]);
+        let shown = settle(&ctx, &mut app);
+        assert!(shown.has(AS_NAMED), "{:?}", shown.labels());
+        assert_eq!(
+            help_row(&ctx, &app),
+            Some(global_keys::marked("Ctrl+Alt+."))
+        );
+        let (ctx, mut app, system) = global_editor();
+        system.print(colon, ':');
+        system.refuse(colon, Refusal::Taken);
+        save(&mut app, "toggle_recording", &["Global+Ctrl+Alt+."]);
+        let shown = settle(&ctx, &mut app);
+        assert!(shown.has(AS_NAMED), "{:?}", shown.labels());
     }
 
     // --- A desktop that picks the key itself ---

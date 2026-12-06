@@ -239,10 +239,12 @@ settings are one set at startup, an edit is sent when its key is in, and a
 key the desktop left out is not asked for again until it is removed and
 added.
 
-**A global key remembers the place it was pressed at.** macOS knows a hot
-key by its place alone, so the settings keep it beside the key
-(`Global+Ctrl+A@Q`) and a Mac holds the key that was pressed, on any layout;
-chip and help name what it types. Untested on a Mac
+**A global key remembers the place it was pressed at.** The settings keep
+it beside the key (`Global+Ctrl+A@Q`), and Windows and macOS hold the key
+that was pressed, on any layout. What egui calls a key can't say which one
+it was: it names a key after its character where it has a name for it and
+after its US place where it has none, so AZERTY's `)` key and the `-` on its
+`6` are both `-`. Untested on a Mac and on a Windows layout that is not US
 ([backlog](verification-backlog.md#gui-global-keys)).
 
 **The place is no part of which key it is.** Two keys are the same by what
@@ -250,15 +252,22 @@ they type, as in the window. After a change of layout the same key answers
 under a label that may be wrong: accepted, pressing it again corrects it.
 
 **A global key without a place is asked for as a US keyboard has it.** A
-hand-written one on a Mac; a key typed with Shift there (`?`, `+`) is
-refused, not guessed at.
+hand-written one, or one pressed where a US keyboard has it too; a key
+named for a character typed with Shift there (`?`, `:`, `+`) is refused, not
+guessed at, on any layout: the chord no longer says whether Shift was held.
 
-**Windows is asked which key types a global key's punctuation.** It finds a
-letter or a digit on the layout in use by itself, and the hot-key crate
-names punctuation by its US place, which is another key elsewhere. A
-character the layout has behind Shift or AltGr is refused as a key the
-keyboard lacks: held with the modifier it would be another chord than the
-one shown.
+**Windows is asked which key its layout has at the place.** Its hot keys
+are virtual keys, which the layout gives each place, and the hot-key crate
+can name most of them; one it can't (AZERTY's `!` key) is refused as a key
+the keyboard lacks. Asking which key types the chord's character held the
+wrong key, the `6` for AZERTY's `)` (#7).
+
+**A global key Windows holds is written as its keyboard prints it.** A
+punctuation key egui named after its US place would read as another key
+(`Ctrl+Alt+.` for AZERTY's `:` key), so the editor and the help show the
+character the layout has on the key held. Only the writing changes: the
+settings keep the chord, and a window's own key keeps egui's name, since
+only a key the system holds says which key it is.
 
 **Reset shortcuts… shows only while a key is changed.** In the title row of
 the help and of the editor, seen without scrolling; with every key a default

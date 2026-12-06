@@ -137,6 +137,16 @@ pub(super) struct Ask<'a> {
 )]
 pub(super) enum Answer {
     Held,
+    /// Held, and the keyboard prints this character on the key where the
+    /// chord names it after another: the editor and the help show it.
+    #[cfg_attr(
+        all(target_os = "linux", not(test)),
+        expect(
+            dead_code,
+            reason = "neither X11 nor the portal says what a key prints"
+        )
+    )]
+    HeldPrinting(char),
     /// The answer comes later, as [`Event::Granted`] or [`Event::Lost`].
     Wait,
 }
@@ -208,6 +218,9 @@ struct Wanted {
     asked: bool,
     /// The desktop's own words for the key it holds instead of `chord`.
     granted_as: Option<String>,
+    /// What the keyboard prints on the key held, where the chord's name is
+    /// another key's ([`Answer::HeldPrinting`]).
+    prints: Option<char>,
 }
 
 impl Wanted {
@@ -356,6 +369,7 @@ impl GlobalKeys {
                     state: None,
                     asked: false,
                     granted_as: None,
+                    prints: None,
                 });
                 *next_id = next_id.wrapping_add(1);
             }
@@ -391,8 +405,12 @@ impl GlobalKeys {
                 let answer = backend.register(key.id, &ask);
                 key.asked = answer.is_ok();
                 key.granted_as = None;
+                key.prints = match answer {
+                    Ok(Answer::HeldPrinting(printed)) => Some(printed),
+                    _ => None,
+                };
                 key.state = Some(match answer {
-                    Ok(Answer::Held) => KeyState::Held,
+                    Ok(Answer::Held | Answer::HeldPrinting(_)) => KeyState::Held,
                     Ok(Answer::Wait) => KeyState::Pending,
                     Err(refusal) => KeyState::Refused(refusal),
                 });
@@ -416,6 +434,14 @@ impl GlobalKeys {
     pub(super) fn granted_as(&self, chord: Chord) -> Option<&str> {
         let key = self.keys.iter().find(|key| key.chord == chord)?;
         key.granted_as.as_deref().filter(|_| key.held())
+    }
+
+    /// The global keys held whose chord names another key than the one
+    /// held, each with what the keyboard prints on that one.
+    pub(super) fn printed(&self) -> Vec<(Chord, char)> {
+        let held = self.keys.iter().filter(|key| key.held());
+        held.filter_map(|key| Some((key.chord, key.prints?)))
+            .collect()
     }
 
     /// Whether the desktop picks this session's global keys itself: one is
@@ -560,6 +586,8 @@ pub(super) mod fake {
     struct State {
         held: Vec<(KeyId, Chord)>,
         refuse: Vec<(Chord, Refusal)>,
+        /// What the keyboard prints on the key held for a chord.
+        prints: Vec<(Chord, char)>,
         events: Vec<Event>,
         /// Every `register` call, refused ones included.
         asked: usize,
@@ -597,6 +625,12 @@ pub(super) mod fake {
         /// Refuse `chord` from now on.
         pub(in crate::app) fn refuse(&self, chord: Chord, why: Refusal) {
             self.0.borrow_mut().refuse.push((chord, why));
+        }
+
+        /// The keyboard prints `printed` on the key held for `chord`, from
+        /// the next time it is asked for.
+        pub(in crate::app) fn print(&self, chord: Chord, printed: char) {
+            self.0.borrow_mut().prints.push((chord, printed));
         }
 
         /// The chords held, in the order they were asked for.
@@ -715,7 +749,8 @@ pub(super) mod fake {
                 }
                 None => {
                     state.held.push((id, chord));
-                    Ok(Answer::Held)
+                    let printed = state.prints.iter().find(|(c, _)| *c == chord);
+                    Ok(printed.map_or(Answer::Held, |(_, c)| Answer::HeldPrinting(*c)))
                 }
             }
         }

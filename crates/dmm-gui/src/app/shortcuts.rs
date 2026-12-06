@@ -583,7 +583,7 @@ impl Keymap {
         let keys: Vec<_> = self
             .of(shortcut)
             .map(|b| {
-                let key = render(ctx, l10n, b.chord());
+                let key = self.render(ctx, l10n, b.chord());
                 if self.is_global(b.chord()) {
                     global_keys::marked(&key)
                 } else {
@@ -595,6 +595,22 @@ impl Keymap {
             tr!(l10n, "shortcuts-no-key").into_owned()
         } else {
             keys.join(" / ")
+        }
+    }
+
+    /// `chord` as the editor and the help's rows write it: by [`render`],
+    /// but a global key the system holds under another key's name
+    /// ([`Keymap::printed`]) with what the keyboard prints on the key
+    /// held. AZERTY's `:` key pressed with Ctrl and Alt is `Ctrl+Alt+.` to
+    /// egui, and `Ctrl+Alt+:` here.
+    pub(super) fn render(&self, ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> String {
+        match self.printed(chord) {
+            Some(printed) => {
+                let (mut text, _) = held_text(ctx, l10n, chord.modifiers);
+                text.push(printed);
+                text
+            }
+            None => render(ctx, l10n, chord),
         }
     }
 
@@ -969,6 +985,7 @@ impl App {
         global_keys.reconcile(&self.keymap, waiting, &|shortcut| {
             self.shortcut_label(shortcut)
         });
+        self.keymap.show_as_printed(global_keys.printed());
         self.global_keys = global_keys;
     }
 

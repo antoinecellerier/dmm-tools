@@ -87,6 +87,7 @@ shipped in egui 0.35, so nothing is gated on it any more.
 | 18 | Color-slider keyboard support | — | Not started | Issue-first (D) |
 | 19 | `Panel` resize handle a11y | — | Partly shipped in egui 0.37 (AccessKit splitter, egui #8557) | Issue-first (D) |
 | 21 | Super / Windows key as a modifier off macOS | — | Not started | Issue-first (D) |
+| 22 | `Event::Key` tells a logical name from the physical fallback | — | Not started | Issue-first (D) |
 
 _Last updated: 2026-10-20._
 
@@ -108,6 +109,7 @@ _Last updated: 2026-10-20._
   - [11. `Memory::set_focus_lock_filter` has a one-frame hole](#11-memoryset_focus_lock_filter-has-a-one-frame-hole)
   - [12. `Memory::get_temp` forces a clone on read](#12-memoryget_temp-forces-a-clone-on-read)
   - [21. The Super / Windows key is no modifier off macOS](#21-the-super--windows-key-is-no-modifier-off-macos)
+  - [22. `Event::Key` does not say whether its key is a name or a place](#22-eventkey-does-not-say-whether-its-key-is-a-name-or-a-place)
 - [Modals and popups](#modals-and-popups)
   - [13. `create_widget` surrenders focus on widgets covered by a modal](#13-create_widget-surrenders-focus-on-widgets-covered-by-a-modal)
   - [14. `top_modal_layer` is one frame stale](#14-top_modal_layer-is-one-frame-stale)
@@ -558,6 +560,38 @@ focus is not seen.
 **Suggested fix.** A `Modifiers::super_key` (or `meta`) field set from
 winit's `ModifiersState::super_key()` on every platform, left out of
 `matches_logically` unless the pattern asks for it.
+
+---
+
+### 22. `Event::Key` does not say whether its key is a name or a place
+
+**Status:** Not started — Issue-first (D). A field on `Event::Key` reaches
+every consumer that builds or matches one.
+
+**Where:** egui-winit 0.37.0 `lib.rs:1105-1127` (`on_keyboard_input`:
+`logical_key.or(physical_key)` becomes `Event::Key::key`); `key_from_winit_key`
+(`lib.rs:1567-1571`) names a character only if `Key::from_name` knows it.
+
+`Event::Key::key` is the logical key where egui has a `Key` for the
+character and the physical key otherwise, and nothing in the event says
+which. On AZERTY the `)` key arrives as `Key::Minus` (its US place) and so
+does the `-` on the `6` key (its character); the `:` key pressed with
+Ctrl+Alt on Windows, which types nothing, arrives as `Key::Period`.
+
+**Symptom.** A shortcut recorded from such a press is labelled with a
+character the key does not carry, and code that needs the key itself
+cannot trust the name: a Windows global key asked for by the character of
+`Key::Minus` held the `6` key in place of the `)` key. Found 2026-12-06 on
+a French keyboard on Windows (#7).
+
+**Workaround we used.** A global key is held at `Event::Key::physical_key`,
+which the settings keep (`BoundKey::position`), and on Windows it is
+labelled from the layout (`printed` in `app/global_keys/hotkey.rs`). A key
+of the window's own keeps the misleading label.
+
+**Suggested fix.** Say which it is: a `logical_key: Option<Key>` beside
+`physical_key`, or the text the key would type without modifiers (winit's
+`key_without_modifiers`), so a consumer can label the key the user pressed.
 
 ---
 

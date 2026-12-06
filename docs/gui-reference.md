@@ -755,11 +755,15 @@ X11 session and, **experimental**, on Windows, on macOS and in a Wayland
 session on a desktop with the global shortcuts portal (GNOME 48 and later,
 KDE Plasma, Hyprland).
 
-macOS holds the key that was pressed when the global key was added: after a
-change of keyboard layout that key answers, whatever it types. Windows holds
-the key that types the character on the layout in use when `dmm-gui` starts
-or the key is added; a punctuation character that layout types with `Shift`
-or `AltGr` can't be a global key.
+Windows and macOS hold the key that was pressed when the global key was
+added: after a change of keyboard layout that key answers, whatever it
+types.
+
+A key that types a character the app has no name for is written under the
+name of the key a US keyboard has at that place: on AZERTY the `)` key reads
+`-`, and on Windows the `:` key pressed with `Ctrl+Alt` reads `Ctrl+Alt+.`.
+A global key that Windows holds is written with the character its keyboard
+layout has on that key, `Ctrl+Alt+:`.
 
 On Wayland the desktop picks the key. **Add a global key…** waits for no
 key: the desktop shows its own dialog, where the key is chosen, and the
@@ -906,8 +910,8 @@ A key is written as its modifiers, then the key, joined with `+`:
   works as a key without `Global+`. The editor adds `@` and a key's name
   where the key was pressed at another place than a US keyboard has it:
   `Global+Ctrl+A@Q` is `Ctrl+A` pressed where a US keyboard has `Q`, as on
-  AZERTY. macOS holds the key at that place, or at the key's US place where
-  none is written; other systems don't use it. `Global` alone is a global
+  AZERTY. Windows and macOS hold the key at that place, or at the key's US
+  place where none is written; Linux doesn't use it. `Global` alone is a global
   key the desktop picks, which the editor writes on Wayland; a Wayland
   desktop is asked for a `Global+` key as the key to prefer. On other
   systems `Global` alone does nothing until the editor is given a key for

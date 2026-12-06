@@ -146,6 +146,11 @@ pub(in crate::app) struct Keymap {
     /// the place it was pressed at ([`BoundKey::position`]) and in its
     /// one form ([`Chord::normalised`]).
     global: Vec<(Chord, Option<Key>)>,
+    /// The global keys the system holds under another key's name, each
+    /// with what the keyboard prints on the key held
+    /// ([`Keymap::show_as_printed`]). Only how a key is written: no part
+    /// of which key it is.
+    printed: Vec<(Chord, char)>,
 }
 
 impl Keymap {
@@ -164,6 +169,7 @@ impl Keymap {
             bindings: Vec::new(),
             match_order: Vec::new(),
             global: Vec::new(),
+            printed: Vec::new(),
         };
         let mut overrides = Vec::new();
         for (id, chords) in saved {
@@ -365,6 +371,23 @@ impl Keymap {
     pub(in crate::app) fn is_global(&self, chord: Chord) -> bool {
         let chord = chord.normalised(self.is_mac);
         self.global.iter().any(|(global, _)| *global == chord)
+    }
+
+    /// Write each global key of `printed` with the character the keyboard
+    /// prints on the key the system holds for it, and every other key by
+    /// its own name: what [`GlobalKeys::printed`] says after each round.
+    ///
+    /// [`GlobalKeys::printed`]: crate::app::global_keys::GlobalKeys::printed
+    pub(in crate::app) fn show_as_printed(&mut self, printed: Vec<(Chord, char)>) {
+        self.printed = printed;
+    }
+
+    /// What the keyboard prints on the key held for the global key `chord`,
+    /// where its own name is another key's.
+    pub(in crate::app) fn printed(&self, chord: Chord) -> Option<char> {
+        let chord = chord.normalised(self.is_mac);
+        let printed = self.printed.iter().find(|(held, _)| *held == chord);
+        printed.map(|(_, printed)| *printed)
     }
 
     /// Where the global key `chord` was pressed when it was given
