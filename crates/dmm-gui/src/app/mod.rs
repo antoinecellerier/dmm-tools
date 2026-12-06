@@ -615,6 +615,11 @@ pub struct App {
     /// The keymap's global keys as the system holds them, kept in step by
     /// `sync_keymap` too.
     global_keys: global_keys::GlobalKeys,
+    /// What the keyboard layout in use prints on its keys, for the keymap's
+    /// labels, and the layout it was read from: `sync_keymap` reads it
+    /// again when the system says another is in use.
+    key_labels: shortcuts::Labels,
+    layout_seen: Option<usize>,
     whats_new: WhatsNew,
     /// Whether a newer release is out; off unless [`App::new`] turns it on.
     update_check: update_check::UpdateCheck,
@@ -805,6 +810,8 @@ impl App {
             shortcut_help: ShortcutHelp::default(),
             keymap,
             global_keys: global_keys::GlobalKeys::default(),
+            key_labels: shortcuts::Labels::default(),
+            layout_seen: None,
             whats_new: WhatsNew::default(),
             update_check: update_check::UpdateCheck::default(),
             bluetooth: bluetooth_device::BluetoothPicker::default(),

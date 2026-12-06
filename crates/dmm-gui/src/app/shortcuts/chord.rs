@@ -8,6 +8,7 @@
 use eframe::egui::{Key, Modifiers, PointerButton};
 
 use super::Shortcut;
+use super::layout::is_place;
 
 /// One of the two thumb buttons on a mouse's side. The only buttons that
 /// can be bound: the other three are how everything on screen is used.
@@ -88,12 +89,18 @@ pub(in crate::app) enum Unbindable {
 pub(in crate::app) struct BoundKey {
     pub(in crate::app) chord: Chord,
     pub(in crate::app) global: bool,
-    /// Where on the keyboard a global key was pressed when it was given,
-    /// as the key that has that place on a US keyboard: on AZERTY the key
-    /// that types `A` is at `Q`. For a system that holds a key by its place
-    /// (macOS); `None` is the place the chord's own key has on a US
-    /// keyboard. No part of which key this is: two keys are the same by
-    /// their chords.
+    /// Where on the keyboard the key was pressed when it was given, as the
+    /// key that has that place on a US keyboard: on AZERTY the key that
+    /// types `A` is at `Q`. No part of which key this is: two keys are the
+    /// same by their chords.
+    ///
+    /// A global key's is for a system that holds a key by its place, and
+    /// `None` is the place the chord's own key has on a US keyboard
+    /// ([`BoundKey::global_at`]). A key of the window's with one answers to
+    /// the key at that place, whatever it types, and is labelled as the
+    /// keyboard prints that key; `None` is a key nobody pressed, a default
+    /// or one written by hand, which answers to what a key types
+    /// ([`BoundKey::window_at`]).
     pub(in crate::app) position: Option<Key>,
 }
 
@@ -141,6 +148,31 @@ impl BoundKey {
         }
     }
 
+    /// `chord` as a key of the window's own given by a press at `position`,
+    /// which is kept, even where it is the chord's own key, for a key of the
+    /// typing block pressed at a place of it ([`BoundKey::places`]).
+    pub(in crate::app) fn window_at(chord: Chord, position: Option<Key>) -> Self {
+        Self {
+            chord,
+            global: false,
+            position: position.filter(|at| Self::places(chord, *at)),
+        }
+    }
+
+    /// Whether a key of the window's with `chord` can be known by the
+    /// place `at`.
+    ///
+    /// Not a key outside the typing block, which is the same key on every
+    /// layout: the keypad's keys are reported at the places of the main
+    /// block's digits, whatever they do. And not a key that says Shift
+    /// already ([`folds_shift`]): its chord no longer tells whether Shift
+    /// was held, so the place alone would also be the key without Shift,
+    /// `/` for `?`.
+    fn places(chord: Chord, at: Key) -> bool {
+        let block = |key| is_place(key) && !folds_shift(key);
+        chord.key().is_some_and(block) && is_place(at)
+    }
+
     /// `shortcut`'s global key of the desktop's choosing.
     pub(in crate::app) const fn desktops(shortcut: Shortcut) -> Self {
         Self {
@@ -176,12 +208,15 @@ impl BoundKey {
     }
 
     /// The key `text` names: a chord as [`Chord::parse`] reads it, after
-    /// `Global+` for a global key, which may end in `@` and the key whose
-    /// place on a US keyboard it was pressed at (`Global+Ctrl+A@Q`).
+    /// `Global+` for a global key, and it may end in `@` and the key whose
+    /// place on a US keyboard it was pressed at (`Global+Ctrl+A@Q`,
+    /// `Ctrl+Alt+0@0`).
     ///
     /// What follows an `@` is cut off and no part of the chord. It is kept
-    /// only where it has a meaning: a key's name, after a global key
-    /// ([`BoundKey::misplaced`] is whether `text` has one that is not).
+    /// only where it has a meaning: a key's name after a global key, a
+    /// place a key of the window's can be known by ([`BoundKey::places`])
+    /// after one of those ([`BoundKey::misplaced`] is whether `text` has
+    /// one that is not).
     pub(in crate::app) fn parse(text: &str) -> Option<Self> {
         let (text, position) = match text.rsplit_once(AT) {
             Some((text, position)) => (text, key_named(position.trim())),
@@ -191,16 +226,17 @@ impl BoundKey {
             .split_once('+')
             .filter(|(first, _)| first.trim().eq_ignore_ascii_case(GLOBAL))
             .map(|(_, rest)| rest);
+        let chord = Chord::parse(global.unwrap_or(text))?;
         Some(Self {
-            chord: Chord::parse(global.unwrap_or(text))?,
+            chord,
             global: global.is_some(),
-            position: position.filter(|_| global.is_some()),
+            position: position.filter(|at| global.is_some() || Self::places(chord, *at)),
         })
     }
 
     /// Whether `text`, which [`BoundKey::parse`] read as this key, has an
-    /// `@` with nothing behind it that was kept: no key's name, or the key
-    /// is not global.
+    /// `@` with nothing behind it that was kept: no key's name, or no place
+    /// a key of the window's can be known by.
     pub(super) fn misplaced(self, text: &str) -> bool {
         text.contains(AT) && self.position.is_none()
     }
@@ -215,7 +251,8 @@ impl BoundKey {
         match (self.global, self.position) {
             (true, Some(position)) => format!("{GLOBAL}+{chord}{AT}{}", position.name()),
             (true, None) => format!("{GLOBAL}+{chord}"),
-            (false, _) => chord,
+            (false, Some(position)) => format!("{chord}{AT}{}", position.name()),
+            (false, None) => chord,
         }
     }
 
@@ -246,6 +283,22 @@ const fn super_name(windows: bool) -> &'static str {
     SUPER_NAMES[windows as usize]
 }
 const ALT: &str = "Alt";
+
+/// Whether `key` is named for a character typed with Shift on a US
+/// keyboard, so that its chord says Shift already and drops the modifier
+/// ([`Chord::normalised`]).
+pub(in crate::app) const fn folds_shift(key: Key) -> bool {
+    matches!(
+        key,
+        Key::Questionmark
+            | Key::Exclamationmark
+            | Key::Plus
+            | Key::Colon
+            | Key::Pipe
+            | Key::OpenCurlyBracket
+            | Key::CloseCurlyBracket
+    )
+}
 const SHIFT: &str = "Shift";
 
 impl Chord {
@@ -381,18 +434,7 @@ impl Chord {
             modifiers.command = true;
             modifiers.ctrl = false;
         }
-        if matches!(
-            trigger,
-            Trigger::Key(
-                Key::Questionmark
-                    | Key::Exclamationmark
-                    | Key::Plus
-                    | Key::Colon
-                    | Key::Pipe
-                    | Key::OpenCurlyBracket
-                    | Key::CloseCurlyBracket
-            )
-        ) {
+        if matches!(trigger, Trigger::Key(key) if folds_shift(key)) {
             modifiers.shift = false;
         }
         Self { modifiers, trigger }
@@ -796,6 +838,78 @@ mod tests {
         assert_eq!(BoundKey::global_at(side, Some(Key::Q)).position, None);
     }
 
+    /// `@` and a place after a key of the window's own, pinned: it is a
+    /// file format. Kept even where it is the key's own place, which says
+    /// that the key was pressed there: AZERTY's `à` pressed with Ctrl and
+    /// Alt is `Ctrl+Alt+0` at `0`.
+    #[test]
+    fn a_window_keys_position_reads_back_as_written() {
+        let ctrl_alt_0 = Chord::new(Modifiers::COMMAND | Modifiers::ALT, Key::Num0);
+        let pressed = BoundKey::window_at(ctrl_alt_0, Some(Key::Num0));
+        assert_eq!(pressed.position, Some(Key::Num0));
+        assert!(!pressed.global);
+        assert_eq!(pressed.written(false), "Ctrl+Alt+0@0");
+        assert_eq!(pressed.written(true), "Cmd+Alt+0@0");
+        for text in ["Ctrl+Alt+0@0", "ctrl+alt+0@0", " Ctrl + Alt + 0 @ 0 "] {
+            assert_eq!(BoundKey::parse(text), Some(pressed), "{text:?}");
+            assert!(!pressed.misplaced(text));
+        }
+        let a = Chord::new(Modifiers::NONE, Key::A);
+        let at_q = BoundKey::window_at(a, Some(Key::Q));
+        assert_eq!(at_q.written(false), "A@Q");
+        assert_eq!(BoundKey::parse("A@Q"), Some(at_q));
+        let at_semicolon = BoundKey::window_at(a, Some(Key::Semicolon));
+        assert_eq!(at_semicolon.written(false), "A@Semicolon");
+        assert_eq!(BoundKey::parse("A@;"), Some(at_semicolon));
+        // Nobody pressed a key that has no place: it reads as before.
+        assert_eq!(BoundKey::parse("A"), Some(BoundKey::from(a)));
+        assert_eq!(BoundKey::window_at(a, None), BoundKey::from(a));
+        // Every key of the typing block at every place of it.
+        for &key in &super::super::layout::PLACES {
+            for &position in &super::super::layout::PLACES {
+                let chord = Chord::new(Modifiers::SHIFT, key);
+                let key = BoundKey::window_at(chord, Some(position));
+                assert_eq!(key.position, Some(position));
+                let text = key.written(false);
+                assert_eq!(BoundKey::parse(&text), Some(key), "{text:?}");
+            }
+        }
+    }
+
+    /// A key of the window's own has a place only where the place says
+    /// which key it is.
+    #[test]
+    fn a_window_key_outside_the_typing_block_has_no_position() {
+        let none = Modifiers::NONE;
+        // The keypad's 7 without NumLock is Home, reported where the main
+        // block has its 7; and a function key is no key of the block.
+        for (key, at) in [
+            (Key::Home, Key::Num7),
+            (Key::F13, Key::F13),
+            (Key::Space, Key::Q),
+        ] {
+            let chord = Chord::new(none, key);
+            assert_eq!(
+                BoundKey::window_at(chord, Some(at)),
+                chord.into(),
+                "{key:?}"
+            );
+        }
+        // A place outside the block is none.
+        let a = Chord::new(none, Key::A);
+        assert_eq!(BoundKey::window_at(a, Some(Key::F13)), a.into());
+        // `?` says Shift already: at its place alone it would be `/` too.
+        let question = Chord::new(none, Key::Questionmark);
+        assert_eq!(
+            BoundKey::window_at(question, Some(Key::Slash)),
+            question.into()
+        );
+        assert_eq!(BoundKey::parse("?@/"), Some(question.into()));
+        assert!(BoundKey::from(question).misplaced("?@/"));
+        let side = Chord::side(none, SideButton::Back);
+        assert_eq!(BoundKey::window_at(side, Some(Key::Q)), side.into());
+    }
+
     /// What follows an `@` and means nothing is dropped, and the key
     /// before it is read as it would be without: a hand-edited file loses
     /// no key to it.
@@ -816,7 +930,7 @@ mod tests {
         for text in ["Global+F13@Q@W", "Global+F13@@"] {
             assert_eq!(BoundKey::parse(text), None, "{text:?}");
         }
-        // A key of the window's own is held nowhere.
+        // A key outside the typing block is the same key at every place.
         assert_eq!(BoundKey::parse("F13@Q"), Some(BoundKey::from(f13)));
         assert!(BoundKey::from(f13).misplaced("F13@Q"));
         assert!(!BoundKey::from(f13).misplaced("F13"));

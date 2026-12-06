@@ -1070,7 +1070,7 @@ impl App {
                         let key = if global {
                             BoundKey::global_at(chord, position)
                         } else {
-                            chord.into()
+                            BoundKey::window_at(chord, position)
                         };
                         self.capture(ctx, slot, key);
                     }
@@ -3499,8 +3499,8 @@ mod tests {
 
     /// A global key remembers where on the keyboard it was pressed, for a
     /// system that holds a key by its place; the chip and the file name
-    /// the key by what it types. A key of the window's own remembers
-    /// nothing.
+    /// the key by what it types. A key of the window's own remembers it
+    /// too, even where a US keyboard has the key there: it answers there.
     #[test]
     fn a_global_key_remembers_where_it_was_pressed() {
         let (ctx, mut app, system) = global_editor();
@@ -3544,7 +3544,45 @@ mod tests {
         click(&ctx, &mut app, MARKER_ADD);
         click(&ctx, &mut app, "Add a key");
         tap_at(&ctx, &mut app, Key::B, Key::N);
-        assert_eq!(saved(&app)[0], ("add_marker", vec!["N", "Ctrl+Alt+B"]));
+        assert_eq!(saved(&app)[0], ("add_marker", vec!["N", "Ctrl+Alt+B@N"]));
+        click(&ctx, &mut app, MARKER_ADD);
+        click(&ctx, &mut app, "Add a key");
+        tap_at(&ctx, &mut app, Key::Num0, Key::Num0);
+        assert_eq!(
+            saved(&app)[0],
+            ("add_marker", vec!["N", "Ctrl+Alt+B@N", "Ctrl+Alt+0@0"])
+        );
+    }
+
+    /// A key of the window's given by a press reads as the keyboard prints
+    /// the key at that place, on its chip and in what the editor says of
+    /// it: AZERTY's `:` key pressed with Ctrl and Alt is `Period` to egui.
+    #[test]
+    fn a_window_key_reads_as_the_keyboard_prints_it() {
+        let (ctx, mut app, _system) = global_editor();
+        app.key_labels = shortcuts::Labels::read(|place| match place {
+            Key::Period => Some(':'),
+            Key::Q => Some('A'),
+            _ => None,
+        });
+        app.keymap.show_layout(app.key_labels.clone());
+        click(&ctx, &mut app, MARKER_ADD);
+        click(&ctx, &mut app, "Add a key");
+        let done = tap_at(&ctx, &mut app, Key::Period, Key::Period);
+        assert_eq!(
+            saved(&app)[0],
+            ("add_marker", vec!["N", "Ctrl+Alt+.@Period"])
+        );
+        let chip = "Add a marker at the reading on screen: Ctrl+Alt+:. Press Enter to change, Delete or Backspace to remove";
+        assert!(done.has(chip), "{:?}", done.labels());
+        // The same key pressed for another action: asked about under the
+        // same name.
+        click(&ctx, &mut app, RECORD_ADD);
+        click(&ctx, &mut app, "Add a key");
+        let asked = tap_at(&ctx, &mut app, Key::Period, Key::Period);
+        assert!(matches!(state(&app), Editing::Conflict { .. }));
+        let question = "Ctrl+Alt+: is the key for “Add a marker at the reading on screen”. Replace takes it from there.";
+        assert!(asked.says(question), "{:?}", values(&asked));
     }
 
     /// The place goes with the key through the question a key in use

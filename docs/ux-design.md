@@ -239,17 +239,26 @@ settings are one set at startup, an edit is sent when its key is in, and a
 key the desktop left out is not asked for again until it is removed and
 added.
 
-**A global key remembers the place it was pressed at.** The settings keep
-it beside the key (`Global+Ctrl+A@Q`), and Windows and macOS hold the key
-that was pressed, on any layout. What egui calls a key can't say which one
-it was: it names a key after its character where it has a name for it and
-after its US place where it has none, so AZERTY's `)` key and the `-` on its
-`6` are both `-`. Untested on a Mac and on a Windows layout that is not US
+**A key remembers the place it was pressed at.** The settings keep it
+beside the key (`A@Q`, `Global+Ctrl+A@Q`). What egui calls a key can't say
+which one it was: it names a key after its character where it has a name
+for it and after its US place where it has none, so AZERTY's `)` key and the
+`-` on its `6` are both `-`. Windows and macOS hold a global key at its
+place, on any layout; untested on a Mac
 ([backlog](verification-backlog.md#gui-global-keys)).
 
-**The place is no part of which key it is.** Two keys are the same by what
-they type, as in the window. After a change of layout the same key answers
-under a label that may be wrong: accepted, pressing it again corrects it.
+**A key of the window's given by a press answers at its place.** It is the
+key the user pressed and sees named, on the layout it was given on and
+after a switch to another; a default, or a key written by hand, has no
+place and answers to whichever key types it. Only the typing block has
+places: the keypad's keys are reported at the main block's digits, an
+accepted limit, and a key named for a shifted character (`?`) keeps none,
+since its place alone would also be the key without Shift
+(`BoundKey::window_at`, `is_press_of` in `app/shortcuts.rs`).
+
+**The place is no part of which key it is.** Two keys are the same by their
+chords: one press can't be given to two actions by its place alone, and two
+keys egui names alike replace each other in the editor.
 
 **A global key without a place is asked for as a US keyboard has it.** A
 hand-written one, or one pressed where a US keyboard has it too; a key
@@ -262,12 +271,21 @@ can name most of them; one it can't (AZERTY's `!` key) is refused as a key
 the keyboard lacks. Asking which key types the chord's character held the
 wrong key, the `6` for AZERTY's `)` (#7).
 
-**A global key Windows holds is written as its keyboard prints it.** A
-punctuation key egui named after its US place would read as another key
-(`Ctrl+Alt+.` for AZERTY's `:` key), so the label shows the character the
-layout has on the key held. Only the writing changes: the settings keep the
-chord, and a window's own key keeps egui's name, since only a key the
-system holds says which key it is.
+**Windows writes a key as its keyboard prints it.** A punctuation key egui
+named after its US place would read as another key (`Ctrl+Alt+.` for
+AZERTY's `:` key), so a key whose place is known, a global key or one
+given by a press, shows the character the layout in use has there, read
+again when the layout is switched; the global keys are asked for again
+then, since a hot key is a virtual key the layout gives the place. Only
+the writing changes: the settings keep the chord. A key without a place
+and every key off Windows keep egui's name: the other systems' layouts
+are not read yet.
+
+**A layout that is not Latin keeps the Latin names.** A Russian or Greek
+keyboard has the Latin letters printed on its keys too, and shortcuts are
+written with them there, so a key is labelled with the name of its place
+and never in the layout's script (`Labels::read` in
+`app/shortcuts/layout.rs`).
 
 **One function writes a key.** The editor's chips and messages, the help's
 rows and every hover take a key's label from `Keymap::render`, so a key

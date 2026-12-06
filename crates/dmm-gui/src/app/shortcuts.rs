@@ -16,12 +16,14 @@
 mod chord;
 mod edit;
 mod keymap;
+mod layout;
 
 use std::borrow::Cow;
 
 pub(super) use chord::{BoundKey, Chord, SideButton, Trigger, Unbindable};
 pub(super) use edit::{assign, remove, reset, reset_all};
 pub(super) use keymap::Keymap;
+pub(super) use layout::Labels;
 
 use crate::graph::{GraphAction, KeyText};
 use crate::l10n::key_name;
@@ -596,19 +598,38 @@ impl Keymap {
     /// help's rows and every hover that names a shortcut. Two keys are told
     /// apart by their chords, never by what this returns.
     ///
-    /// By [`named`], but a global key the system holds under another key's
-    /// name ([`Keymap::printed`]) with what the keyboard prints on the key
-    /// held. AZERTY's `:` key pressed with Ctrl and Alt is `Ctrl+Alt+.` to
-    /// egui, and `Ctrl+Alt+:` here.
+    /// By [`named`], but a key whose place on the keyboard is known with
+    /// what the keyboard prints on the key there, where the chord names it
+    /// after another: a global key the system holds ([`Keymap::printed`]),
+    /// and a key of the window's given by a press ([`BoundKey::position`]),
+    /// read off the layout in use ([`Keymap::show_layout`]). AZERTY's `:`
+    /// key pressed with Ctrl and Alt is `Ctrl+Alt+.` to egui, and
+    /// `Ctrl+Alt+:` here. On a layout of another script the key at that
+    /// place keeps the Latin name of the place.
     pub(super) fn render(&self, ctx: &egui::Context, l10n: &Localizer, key: BoundKey) -> String {
-        match self.printed(key.chord) {
-            Some(printed) => {
-                let (mut text, _) = held_text(ctx, l10n, key.chord.modifiers);
-                text.push(printed);
-                text
-            }
-            None => named(ctx, l10n, key.chord),
+        let chord = key.chord;
+        let printed = |printed: char| {
+            let (mut text, _) = held_text(ctx, l10n, chord.modifiers);
+            text.push(printed);
+            text
+        };
+        if let Some(held) = self.printed(chord) {
+            return printed(held);
         }
+        if let (false, Some(name), Some(position)) = (key.global, chord.key(), key.position) {
+            let layout = self.layout();
+            if layout.is_foreign() {
+                return named(ctx, l10n, Chord::new(chord.modifiers, position));
+            }
+            // Under its own name where that is what the key prints: a
+            // named key is written in the window's language.
+            let own =
+                |printed: &char| Key::from_name(printed.encode_utf8(&mut [0; 4])) == Some(name);
+            if let Some(there) = layout.at(position).filter(|there| !own(there)) {
+                return printed(there);
+            }
+        }
+        named(ctx, l10n, chord)
     }
 
     /// The help's first two keys, `?` and F1 until the user changes them,
@@ -786,23 +807,46 @@ fn command_prefix(ctx: &egui::Context, l10n: &Localizer) -> String {
     formatted
 }
 
-/// What `event` presses, with the modifiers held for it; `None` for an
-/// event that presses nothing a binding can have.
-fn press_of(event: &egui::Event) -> Option<Chord> {
+/// What `event` presses, with the modifiers held for it, and where on the
+/// keyboard, if it says; `None` for an event that presses nothing a binding
+/// can have.
+fn press_of(event: &egui::Event) -> Option<(Chord, Option<Key>)> {
     match event {
         egui::Event::Key {
             key,
+            physical_key,
             pressed: true,
             modifiers,
             ..
-        } => Some(Chord::new(*modifiers, *key)),
+        } => Some((Chord::new(*modifiers, *key), *physical_key)),
         egui::Event::PointerButton {
             button,
             pressed: true,
             modifiers,
             ..
-        } => SideButton::of(*button).map(|side| Chord::side(*modifiers, side)),
+        } => SideButton::of(*button).map(|side| (Chord::side(*modifiers, side), None)),
         _ => None,
+    }
+}
+
+/// Whether a press of `pressed`, made at the place `at` of the keyboard if
+/// the event says, is a press of a binding's `key`, which was given by a
+/// press at `position` if the settings say.
+///
+/// A key given by a press is the key at that place, whatever it types: the
+/// one the user pressed and sees named, on the layout it was given on and
+/// on any other. Every other key, a default or one written by hand, is
+/// whichever key types it.
+///
+/// The place decides only for a press that is a key of the typing block's
+/// itself. The keypad's keys are reported at the places of the main block's
+/// digits (Home, with NumLock off, where the `7` is), and a key named for
+/// a character typed with Shift (`!`, at the place of `1`) is another key
+/// than the one without.
+fn is_press_of(pressed: Key, at: Option<Key>, key: Key, position: Option<Key>) -> bool {
+    match (at, position) {
+        (Some(at), Some(position)) if layout::is_place(pressed) => at == position,
+        _ => pressed == key,
     }
 }
 
@@ -820,8 +864,14 @@ fn left_by_an_earlier_binding(keymap: &Keymap, ctx: &egui::Context, place: usize
     let is_mac = ctx.os().is_mac();
     // As a press is consumed: the same key, with at least the modifiers
     // the binding asks for.
-    let answers = |binding: Binding, press: Chord| {
-        press.trigger == binding.key && held_for(press.modifiers, binding.modifiers, is_mac)
+    let answers = |binding: Binding, (press, at): (Chord, Option<Key>)| {
+        let same = match (press.trigger, binding.key) {
+            (Trigger::Key(pressed), Trigger::Key(key)) => {
+                is_press_of(pressed, at, key, keymap.position(binding.chord()))
+            }
+            (pressed, key) => pressed == key,
+        };
+        same && held_for(press.modifiers, binding.modifiers, is_mac)
     };
     let Some(binding) = keymap.tried(place) else {
         return false;
@@ -931,20 +981,26 @@ fn held_for(held: Modifiers, asked: Modifiers, is_mac: bool) -> bool {
 }
 
 /// Consume the presses of `modifiers`+`key`, as `consume_key` does but for
-/// Super ([`held_for`]), and say whether there was one, and whether one of
+/// Super ([`held_for`]) and for a key given by a press at `position`
+/// ([`is_press_of`]), and say whether there was one, and whether one of
 /// them was a fresh press rather than the key repeating while held.
-fn consume_presses(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> (bool, bool) {
+fn consume_presses(
+    ctx: &egui::Context,
+    modifiers: Modifiers,
+    key: Key,
+    position: Option<Key>,
+) -> (bool, bool) {
     let is_mac = ctx.os().is_mac();
     ctx.input_mut(|i| {
         let (mut any, mut fresh) = (false, false);
         i.events.retain(|event| match event {
             egui::Event::Key {
                 key: k,
+                physical_key: at,
                 pressed: true,
                 repeat,
                 modifiers: held,
-                ..
-            } if *k == key && held_for(*held, modifiers, is_mac) => {
+            } if is_press_of(*k, *at, key, position) && held_for(*held, modifiers, is_mac) => {
                 any = true;
                 fresh |= !repeat;
                 false
@@ -1060,11 +1116,22 @@ impl App {
     /// key on, and has only the settings to change.
     pub(super) fn sync_keymap(&mut self, ctx: &egui::Context) {
         let is_mac = ctx.os().is_mac();
-        if !self
+        let rebuilt = !self
             .keymap
-            .is_built_from(&self.settings.keybindings, is_mac)
-        {
+            .is_built_from(&self.settings.keybindings, is_mac);
+        if rebuilt {
             self.keymap = Keymap::new(&self.settings.keybindings, is_mac);
+        }
+        // The labels follow the keyboard layout in use, and the system's
+        // hold on a global key may: a layout switch is seen here, at the
+        // next frame.
+        let switched = global_keys::layout_labels(&mut self.layout_seen);
+        if let Some(labels) = switched.clone() {
+            self.key_labels = labels;
+            self.global_keys.layout_changed();
+        }
+        if rebuilt || switched.is_some() {
+            self.keymap.show_layout(self.key_labels.clone());
         }
         // And the system's hold on the global keys in line with the
         // keymap. It holds none while the editor waits for a key: the one
@@ -1138,6 +1205,7 @@ impl App {
             if self.global_keys.holds(chord) {
                 continue;
             }
+            let position = self.keymap.position(chord);
             let pressed = match (binding.key, binding.shortcut) {
                 // Wherever the pointer is: the button is a key that happens
                 // to sit on the mouse.
@@ -1147,8 +1215,8 @@ impl App {
                 (
                     Trigger::Key(key),
                     Shortcut::AddMarker | Shortcut::AddMarkerAndNote | Shortcut::Meter(_),
-                ) => consume_presses(ctx, binding.modifiers, key).1,
-                (Trigger::Key(key), _) => consume_presses(ctx, binding.modifiers, key).0,
+                ) => consume_presses(ctx, binding.modifiers, key, position).1,
+                (Trigger::Key(key), _) => consume_presses(ctx, binding.modifiers, key, position).0,
                 // Nothing pressed in the window is the desktop's key.
                 (Trigger::Desktop(_), _) => false,
             };
@@ -1730,6 +1798,129 @@ mod tests {
         assert_eq!(bare(Key::M), GRAPH);
         assert_eq!(bare(Key::ArrowLeft), GRAPH);
         assert_eq!(bare(Key::N), MARKER);
+    }
+
+    /// Whether a press of `key` at the place `at`, with `modifiers` held,
+    /// places a marker while the marker's keys are `saved`.
+    fn marks(saved: &[&str], key: Key, at: Option<Key>, modifiers: Modifiers) -> bool {
+        let ctx = crate::app::styled_context();
+        let mut app = crate::app::test_support::test_app();
+        let saved = saved.iter().map(|key| (*key).to_owned()).collect();
+        app.settings
+            .keybindings
+            .insert("add_marker".to_owned(), saved);
+        let press = egui::Event::Key {
+            key,
+            physical_key: at,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        headless_frame(&ctx, None, None, vec![press], |ui| {
+            app.handle_keyboard_shortcuts(ui.ctx());
+        });
+        // With no reading to mark, the marker keys answer with a toast.
+        app.toasts.latest().is_some()
+    }
+
+    /// A key given by a press is the key at that place, whatever it types:
+    /// AZERTY's `A`, pressed where a US keyboard has `Q`, stays that key
+    /// when the layout changes, and the key that types `A` then is not it.
+    #[test]
+    fn a_key_given_by_a_press_answers_at_its_place() {
+        let none = Modifiers::NONE;
+        let azerty_a = ["A@Q"];
+        assert!(marks(&azerty_a, Key::A, Some(Key::Q), none));
+        assert!(
+            marks(&azerty_a, Key::Q, Some(Key::Q), none),
+            "on a US layout"
+        );
+        assert!(!marks(&azerty_a, Key::A, Some(Key::A), none));
+        // A press that does not say where is known by what it types.
+        assert!(marks(&azerty_a, Key::A, None, none));
+        assert!(!marks(&azerty_a, Key::Q, None, none));
+        // AZERTY's `à` and `ç` with Ctrl and Alt are egui's `0` and `9`.
+        let held = Modifiers::COMMAND | Modifiers::ALT;
+        assert!(marks(&["Ctrl+Alt+0@0"], Key::Num0, Some(Key::Num0), held));
+        assert!(!marks(&["Ctrl+Alt+0@0"], Key::Num9, Some(Key::Num9), held));
+        // A key nobody pressed, a default or one written by hand, is
+        // whichever key types it.
+        assert!(marks(&["A"], Key::A, Some(Key::Q), none));
+        assert!(!marks(&["A"], Key::Q, Some(Key::A), none));
+    }
+
+    /// The place decides for the keys of the typing block alone: the
+    /// keypad's keys are reported at the main block's digits, and a key
+    /// named for a character typed with Shift is another key.
+    #[test]
+    fn a_place_is_not_the_key_for_a_press_outside_the_typing_block() {
+        let none = Modifiers::NONE;
+        // The keypad's 7 with NumLock off is Home, where the `7` is.
+        assert!(!marks(&["7@7"], Key::Home, Some(Key::Num7), none));
+        assert!(marks(&["7@7"], Key::Num7, Some(Key::Num7), none));
+        // A US keyboard's `!` is typed at the place of `1`.
+        let shift = Modifiers::SHIFT;
+        assert!(!marks(
+            &["1@1"],
+            Key::Exclamationmark,
+            Some(Key::Num1),
+            shift
+        ));
+        assert!(marks(&["!"], Key::Exclamationmark, Some(Key::Num1), shift));
+        assert!(!marks(&["!"], Key::Num1, Some(Key::Num1), none));
+        assert!(is_press_of(Key::A, Some(Key::Q), Key::A, Some(Key::Q)));
+        assert!(is_press_of(Key::F13, Some(Key::F13), Key::F13, None));
+    }
+
+    /// A key of the window's given by a press is written as the keyboard
+    /// layout in use prints the key at its place, where the chord names it
+    /// after another; a key nobody pressed keeps its name.
+    #[test]
+    fn a_window_key_is_written_as_the_layout_prints_its_place() {
+        let ctx = crate::app::styled_context();
+        ctx.set_os(egui::os::OperatingSystem::Windows);
+        let l10n = crate::l10n::english();
+        let mut keymap = Keymap::defaults(false);
+        let shown = |keymap: &Keymap, text: &str| {
+            let key = BoundKey::parse(text).unwrap();
+            let chord = key.chord.normalised(false);
+            keymap.render(&ctx, &l10n, BoundKey { chord, ..key })
+        };
+        // Nothing known of the layout: egui's names, as before.
+        assert_eq!(shown(&keymap, "Ctrl+Alt+.@."), "Ctrl+Alt+.");
+        let azerty = Labels::read(|place| match place {
+            Key::Q => Some('A'),
+            Key::A => Some('Q'),
+            Key::Period => Some(':'),
+            Key::Minus => Some(')'),
+            Key::OpenBracket => Some('^'),
+            Key::Space => Some('x'),
+            _ => None,
+        });
+        keymap.show_layout(azerty);
+        assert_eq!(shown(&keymap, "Ctrl+Alt+.@."), "Ctrl+Alt+:");
+        assert_eq!(shown(&keymap, "-@-"), ")");
+        assert_eq!(shown(&keymap, "Shift+[@["), "Shift+^");
+        // Named after what it types: its own name stays.
+        assert_eq!(shown(&keymap, "A@Q"), "A");
+        // Given on another layout: the key at that place, as it reads now.
+        assert_eq!(shown(&keymap, "Q@Q"), "A");
+        // A place the layout says nothing of, and a key without a place.
+        assert_eq!(shown(&keymap, "Ctrl+0@0"), "Ctrl+0");
+        assert_eq!(shown(&keymap, "Ctrl+Alt+."), "Ctrl+Alt+.");
+        assert_eq!(shown(&keymap, "-"), "Minus");
+        assert_eq!(shown(&keymap, "Space"), "Space");
+        assert_eq!(shown(&keymap, "Mouse4"), "Mouse back");
+
+        // A layout of another script: the Latin name of the place.
+        keymap.show_layout(Labels::read(|place| match place {
+            Key::Slash => Some('.'),
+            _ => Some('Й'),
+        }));
+        assert_eq!(shown(&keymap, "Ctrl+.@/"), "Ctrl+/");
+        assert_eq!(shown(&keymap, "Ctrl+.@."), "Ctrl+.");
+        assert_eq!(shown(&keymap, "Q@Q"), "Q");
+        assert_eq!(shown(&keymap, "Ctrl+."), "Ctrl+.");
     }
 
     /// A key pressed with Super held is not the plain key: egui names no

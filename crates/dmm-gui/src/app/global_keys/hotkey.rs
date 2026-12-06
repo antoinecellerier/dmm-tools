@@ -31,7 +31,11 @@
 //!   there ([`Layout`]), and the crate is given the name its table turns
 //!   into that virtual key ([`code_of_vk`]). The chord's name for a
 //!   punctuation key may be that of another key, so Windows is asked what
-//!   the key held types as well, for the editor to show ([`printed`]).
+//!   the key held types as well, for the editor to show ([`printed`]); and
+//!   what every key of the layout types, for the labels of the window's own
+//!   keys ([`layout_labels`]). The layout asked about is the window's
+//!   thread's, asked for again every time: a layout switch changes which
+//!   key a place has.
 //!   Hot keys register and act on a real machine (#7, a French keyboard);
 //!   that the key held is the one pressed on a layout that is not US is
 //!   untested there (`docs/verification-backlog.md`, "GUI global keys").
@@ -56,6 +60,8 @@ use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use keyboard_types::{Code, Modifiers};
 
 use super::Chord;
+#[cfg(any(test, target_os = "windows"))]
+use super::Labels;
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use super::{Answer, Ask, Backend, Event, KeyId, Refusal};
 
@@ -302,7 +308,7 @@ mod vk {
 }
 
 /// What Windows is asked about the keyboard layout in use, each as its
-/// `MapVirtualKeyW` answers.
+/// `MapVirtualKeyExW` answers.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lookup {
     /// Which virtual key the layout has at this scancode: 0 where it has
@@ -331,33 +337,48 @@ fn vk_at(key: Key, position: Option<Key>, layout: &dyn Fn(Lookup) -> u32) -> Opt
     Some(layout(Lookup::KeyAt(at)))
 }
 
-/// What the key Windows holds for `chord` types with nothing held, where
-/// that is not what the chord's key is called: the editor shows it in the
-/// name's place, since egui called the key after its place on a US
-/// keyboard (AZERTY's `)` key is `Minus`, and its `:` key pressed with Ctrl
-/// and Alt is `Period`). A letter in capitals, as keys are written.
+/// What the keyboard prints on the key Windows knows by the virtual key
+/// `vk`: what it types with nothing held, a letter in capitals, as keys are
+/// written, and a dead key's accent.
 ///
 /// `None` for a digit's key, which has the digit printed on it whatever it
-/// types with nothing held, and wherever Windows has nothing to show: the
-/// chord's own name stays. On a US keyboard that is every key. A letter's
-/// key is called after what it types, so it shows another letter only where
-/// the settings name a place the layout has since moved it from.
-fn printed(chord: Chord, position: Option<Key>, layout: Layout<'_>) -> Option<char> {
-    let layout = layout?;
-    let key = chord.key()?;
-    let vk = vk_at(key, position, layout)?;
+/// types with nothing held, and wherever Windows names no character.
+fn shown_on(vk: u32, layout: &dyn Fn(Lookup) -> u32) -> Option<char> {
     if (u32::from(b'0')..=u32::from(b'9')).contains(&vk) {
         return None;
     }
     let typed = char::from_u32(layout(Lookup::Typed(vk)) & !DEAD)
         .filter(|typed| !typed.is_control() && !typed.is_whitespace())?;
     let mut capital = typed.to_uppercase();
-    let shown = match (capital.next(), capital.next()) {
+    Some(match (capital.next(), capital.next()) {
         (Some(capital), None) => capital,
         _ => typed,
-    };
+    })
+}
+
+/// What the key Windows holds for `chord` prints ([`shown_on`]), where that
+/// is not what the chord's key is called: the editor shows it in the name's
+/// place, since egui called the key after its place on a US keyboard
+/// (AZERTY's `)` key is `Minus`, and its `:` key pressed with Ctrl and Alt
+/// is `Period`).
+///
+/// `None` wherever Windows has nothing to show: the chord's own name stays.
+/// On a US keyboard that is every key. A letter's key is called after what
+/// it types, so it shows another letter only where the settings name a
+/// place the layout has since moved it from.
+fn printed(chord: Chord, position: Option<Key>, layout: Layout<'_>) -> Option<char> {
+    let layout = layout?;
+    let key = chord.key()?;
+    let shown = shown_on(vk_at(key, position, layout)?, layout)?;
     let named = Key::from_name(shown.encode_utf8(&mut [0; 4]));
     (named != Some(key)).then_some(shown)
+}
+
+/// What `layout` prints on every key of the typing block ([`shown_on`]),
+/// for the labels of the keys the window reads itself.
+#[cfg(any(test, target_os = "windows"))]
+fn labels(layout: &dyn Fn(Lookup) -> u32) -> Labels {
+    Labels::read(|place| shown_on(layout(Lookup::KeyAt(scancode(place)?)), layout))
 }
 
 /// `chord`, in its one form ([`Chord::normalised`]), as the crate is asked
@@ -447,27 +468,56 @@ fn forward(event: GlobalHotKeyEvent) {
     }
 }
 
-/// Windows' answer about the keyboard layout of the thread that asks, the
-/// window's.
+/// The keyboard layout of the thread that asks, the window's, as Windows
+/// knows it: its `HKL`, which is only compared and handed back.
+#[cfg(target_os = "windows")]
+#[expect(
+    unsafe_code,
+    reason = "one Win32 call: nothing safe says which layout the window types with"
+)]
+fn layout_in_use() -> usize {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
+    // SAFETY: `GetKeyboardLayout` takes a thread id by value, 0 for the
+    // calling thread, and returns a handle; it reads no memory of ours and
+    // has no precondition. The handle is never dereferenced here.
+    unsafe { GetKeyboardLayout(0) as usize }
+}
+
+/// Windows' answer about the keyboard layout `layout`
+/// ([`layout_in_use`]).
 #[cfg(target_os = "windows")]
 #[expect(
     unsafe_code,
     reason = "one Win32 call: nothing safe says which key a layout has at a place"
 )]
-fn ask_layout(what: Lookup) -> u32 {
+fn ask_layout(what: Lookup, layout: usize) -> u32 {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK, MapVirtualKeyW,
+        HKL, MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK, MapVirtualKeyExW,
     };
     let (code, how) = match what {
         Lookup::KeyAt(scancode) => (scancode, MAPVK_VSC_TO_VK),
         Lookup::Typed(vk) => (vk, MAPVK_VK_TO_CHAR),
     };
-    // SAFETY: `MapVirtualKeyW` takes two integers by value and returns one;
-    // it reads no memory of ours and has no precondition. It is the only
-    // way to learn which virtual key the layout in use has at a place: the
-    // `global-hotkey` crate asks for a key by the virtual key a US keyboard
-    // has there, which is another key on most other layouts.
-    unsafe { MapVirtualKeyW(code, how) }
+    // SAFETY: `MapVirtualKeyExW` takes two integers and a layout handle by
+    // value and returns an integer; it reads no memory of ours, and a
+    // handle that is no layout's makes it answer for the layout in use. It
+    // is the only way to learn which virtual key a layout has at a place:
+    // the `global-hotkey` crate asks for a key by the virtual key a US
+    // keyboard has there, which is another key on most other layouts.
+    unsafe { MapVirtualKeyExW(code, how, layout as HKL) }
+}
+
+/// What the keyboard layout in use prints on its keys, if it is another
+/// layout than `seen`, which then becomes it: asked every frame, answered
+/// when the user switches layouts, and the first time.
+#[cfg(target_os = "windows")]
+pub(super) fn layout_labels(seen: &mut Option<usize>) -> Option<Labels> {
+    let now = layout_in_use();
+    if *seen == Some(now) {
+        return None;
+    }
+    *seen = Some(now);
+    Some(labels(&|what| ask_layout(what, now)))
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -505,7 +555,11 @@ impl HotKeys {
 impl Backend for HotKeys {
     fn register(&mut self, id: KeyId, key: &Ask<'_>) -> Result<Answer, Refusal> {
         #[cfg(target_os = "windows")]
-        let layout: Layout<'_> = Some(&ask_layout);
+        let in_use = layout_in_use();
+        #[cfg(target_os = "windows")]
+        let ask = move |what| ask_layout(what, in_use);
+        #[cfg(target_os = "windows")]
+        let layout: Layout<'_> = Some(&ask);
         #[cfg(not(target_os = "windows"))]
         let layout: Layout<'_> = None;
         let mac = cfg!(target_os = "macos");
@@ -1041,6 +1095,51 @@ mod tests {
             let minus = Chord::new(Held::NONE, Key::Minus);
             assert_eq!(printed(minus, None, Some(&layout)), None, "{typed:#x}");
         }
+    }
+
+    /// The labels of the window's own keys: what each key of the layout
+    /// prints, by its place.
+    #[test]
+    fn a_layout_is_read_for_the_labels_of_every_place() {
+        let french = labels(&azerty);
+        assert!(!french.is_foreign());
+        for (place, printed) in [
+            (Key::Q, 'A'),
+            (Key::A, 'Q'),
+            (Key::Semicolon, 'M'),
+            (Key::M, ','),
+            (Key::Period, ':'),
+            (Key::Slash, '!'),
+            (Key::Minus, ')'),
+            (Key::OpenBracket, '^'),
+            (Key::Quote, 'Ù'),
+            (Key::Equals, '='),
+        ] {
+            assert_eq!(french.at(place), Some(printed), "{place:?}");
+        }
+        // A digit's key keeps the digit, which is printed on it.
+        assert_eq!(french.at(Key::Num0), None);
+        let american = labels(&us);
+        for (key, ..) in US {
+            let own = |c: char| Key::from_name(c.encode_utf8(&mut [0; 4])) == Some(key);
+            assert!(american.at(key).is_none_or(own), "{key:?}");
+        }
+        assert_eq!(american.at(Key::OpenBracket), Some('['));
+    }
+
+    /// A Russian keyboard has the virtual keys of a US one, and types
+    /// Cyrillic with them: none of it reaches a label.
+    #[test]
+    fn a_layout_of_another_script_gives_no_labels() {
+        let russian = |what: Lookup| match what {
+            Lookup::Typed(vk) if vk == u32::from(b'Q') => u32::from('Й'),
+            Lookup::Typed(vk) if vk == u32::from(vk::OEM_2) => u32::from('.'),
+            _ => us(what),
+        };
+        let labels = labels(&russian);
+        assert!(labels.is_foreign());
+        assert_eq!(labels.at(Key::Q), None);
+        assert_eq!(labels.at(Key::Slash), None);
     }
 
     /// A German keyboard has `VK_OEM_102` beside its left Shift, a place
