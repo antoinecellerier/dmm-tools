@@ -227,6 +227,11 @@ screen reader has walked the rest.
 - Windows, a layout switch (French to US and back) with the window open:
   labels follow, the same physical keys answer, a global key too. Decides
   the poll in `sync_keymap` and `GlobalKeys::layout_changed`; no meter (#7).
+- Windows on AZERTY, the defaults: the help reads `^ / $` for the time
+  window and `Ctrl+à` for the zoom reset, and those keys act. Decides
+  `Labels::answering` in `app/shortcuts/layout.rs`; no meter (#7).
+- Windows on QWERTZ: which key, if any, fires the default `]` (AltGr+9
+  types it). Decides whether `Labels::answering` reads the third level (#7).
 - Windows on a Russian layout: a key added by pressing it reads under its
   Latin name. Decides `Labels::read` in `app/shortcuts/layout.rs`; no meter (#7).
 - Windows, a dead key pressed after opening the editor (`^` then `e`) still
@@ -346,6 +351,10 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
   as one line that shrinks. Read from the code, not seen. Fix, untried: the
   one above's. A meter that stops answering in the big-meter view, at the
   smallest window.
+- **A numeric keypad key is the main block's key of its name.** A window
+  key added by pressing keypad `1` is stored at the place of the top row's
+  `1` and answers to both; on AZERTY it then reads `&`. Cause: egui gives the
+  two one physical key. An accepted limit (`docs/ux-design.md`); no fix planned.
 - **A narrow plot drops its extra lines while their Show: chips stay lit.**
   At 396 wide with `--mock-mode acv-hz` the Frequency and Period traces are
   not drawn, yet their chips look selected and carry their samples. Cause not

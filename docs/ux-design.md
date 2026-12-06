@@ -282,6 +282,13 @@ again, since a Windows hot key is a virtual key the layout gives the
 place. Windows is the one system asked so far; elsewhere the layout is
 unknown and a key keeps egui's name.
 
+**A key without a place is written as the key that answers.** A default
+or a hand-written key answers to whichever key types its name, so its label
+is what the layout prints on that key: AZERTY's `[` is the `^` key, its
+`Ctrl+0` is `Ctrl+à`. Where no key of the layout types it the name stays,
+and the third level is not searched (`Labels::answering` in
+`app/shortcuts/layout.rs`).
+
 **Shift is written as the character it types.** Where Shift makes a key
 type another character that has no letter case, the label shows it and
 leaves Shift out: AZERTY's `Shift+&` is `1`, a US `Ctrl+Shift+1` is

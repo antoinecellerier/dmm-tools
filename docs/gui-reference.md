@@ -759,9 +759,11 @@ A key added by pressing it is the key at that place of the keyboard: after
 a change of keyboard layout that key answers, whatever it types. Windows
 and macOS hold a global key the same way.
 
-On Windows such a key is written as the keyboard layout in use prints it:
+On Windows a key is written as the keyboard layout in use prints it:
 AZERTY's `&` key reads `&`, and its `:` key pressed with `Ctrl+Alt` reads
-`Ctrl+Alt+:`. Where `Shift` makes a key type another character that is no
+`Ctrl+Alt+:`. A default, or a key written in the settings by hand, is
+written as the key that answers to it: on AZERTY the graph's `[` and `]`
+read `^` and `$`. Where `Shift` makes a key type another character that is no
 letter, that character is written and `Shift` is not: AZERTY's `Shift+&`
 reads `1`, and a US keyboard's `Ctrl+Shift+1` reads `Ctrl+!`. On a layout
 that is not Latin, such as Russian, a key is written under the Latin name
