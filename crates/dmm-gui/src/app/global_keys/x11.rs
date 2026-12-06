@@ -40,12 +40,15 @@ const SHIFT: u16 = 0x01;
 const LOCK: u16 = 0x02;
 const CONTROL: u16 = 0x04;
 const MOD1: u16 = 0x08;
-/// The modifiers a chord can ask for; the rest of a state are locks, the
+/// The modifiers every chord can ask for, beside the one the Super keys are
+/// mapped to ([`Mapping::supers`]); the rest of a state are locks, the
 /// pointer's buttons and the keyboard's group.
 const CHORD_MODS: u16 = SHIFT | CONTROL | MOD1;
 
 const XK_NUM_LOCK: u32 = 0xff7f;
 const XK_SCROLL_LOCK: u32 = 0xff14;
+const XK_SUPER_L: u32 = 0xffeb;
+const XK_SUPER_R: u32 = 0xffec;
 
 /// What is waiting for the window at most: a press and a release each a
 /// few dozen times over. More than that is a stuck key, and is dropped.
@@ -113,6 +116,10 @@ struct Mapping {
     /// The lock modifiers a grab has to hold under: every subset of Caps
     /// Lock and of the modifiers Num Lock and Scroll Lock are mapped to.
     locks: Vec<u16>,
+    /// The modifier the Super keys are mapped to, Mod4 on a stock
+    /// keyboard; 0 where they are mapped to none, and no chord with Super
+    /// can be grabbed.
+    supers: u16,
 }
 
 impl Mapping {
@@ -134,8 +141,14 @@ impl Mapping {
             (m.shift, SHIFT),
             (m.ctrl || m.command, CONTROL),
             (m.alt, MOD1),
+            // The Super key, off a Mac.
+            (m.mac_cmd, self.supers),
         ] {
             if held {
+                // No modifier to ask for it by.
+                if mask == 0 {
+                    return None;
+                }
                 mods |= mask;
             }
         }
@@ -221,11 +234,22 @@ fn read_mapping(conn: &RustConnection) -> Result<Mapping, ReplyError> {
     let (num_lock, scroll_lock) = (keycodes_with(XK_NUM_LOCK), keycodes_with(XK_SCROLL_LOCK));
     let modifiers = conn.get_modifier_mapping()?.reply()?;
     let per_modifier = usize::from(modifiers.keycodes_per_modifier()).max(1);
+    let supers: Vec<u8> = [XK_SUPER_L, XK_SUPER_R]
+        .into_iter()
+        .flat_map(keycodes_with)
+        .collect();
     let mut lock_bits = vec![LOCK];
+    let mut super_bit = 0;
     for (index, keycodes) in modifiers.keycodes.chunks_exact(per_modifier).enumerate() {
         let is_lock = |keycode: &u8| num_lock.contains(keycode) || scroll_lock.contains(keycode);
         let bit = 1u16 << index;
-        if keycodes.iter().any(is_lock) && !lock_bits.contains(&bit) && bit & CHORD_MODS == 0 {
+        if bit & (CHORD_MODS | LOCK) != 0 {
+            continue;
+        }
+        // The first modifier with a Super key is Super's, and no lock.
+        if super_bit == 0 && keycodes.iter().any(|keycode| supers.contains(keycode)) {
+            super_bit = bit;
+        } else if keycodes.iter().any(is_lock) && !lock_bits.contains(&bit) {
             lock_bits.push(bit);
         }
     }
@@ -241,6 +265,7 @@ fn read_mapping(conn: &RustConnection) -> Result<Mapping, ReplyError> {
         per_keycode,
         keysyms: keyboard.keysyms,
         locks,
+        supers: super_bit,
     })
 }
 
@@ -500,7 +525,7 @@ impl Backend for X11Keys {
                     if self.released.take() == Some((keycode, time)) {
                         continue;
                     }
-                    let held = state & CHORD_MODS;
+                    let held = state & (CHORD_MODS | self.mapping.supers);
                     let grab = self
                         .grabs
                         .iter()
@@ -588,11 +613,36 @@ mod tests {
             per_keycode,
             keysyms,
             locks: vec![0, LOCK, 0x10, LOCK | 0x10],
+            supers: MOD4,
         }
     }
 
+    /// Where a stock keyboard has its Super keys.
+    const MOD4: u16 = 0x40;
+
     fn resolve(modifiers: Modifiers, key: Key) -> Option<(u8, u16)> {
         us().resolve(Chord::new(modifiers, key))
+    }
+
+    /// Super is asked for by the modifier the server maps its keys to, and
+    /// a chord with it is no key where it maps them to none.
+    #[test]
+    fn super_is_the_modifier_its_keys_are_mapped_to() {
+        let win_shift_r = Modifiers::MAC_CMD | Modifiers::SHIFT;
+        assert_eq!(resolve(win_shift_r, Key::R), Some((27, MOD4 | SHIFT)));
+        assert_eq!(resolve(Modifiers::MAC_CMD, Key::F13), Some((191, MOD4)));
+        let elsewhere = Mapping {
+            supers: 0x20,
+            ..us()
+        };
+        let chord = Chord::new(win_shift_r, Key::R);
+        assert_eq!(elsewhere.resolve(chord), Some((27, 0x20 | SHIFT)));
+        let none = Mapping { supers: 0, ..us() };
+        assert_eq!(none.resolve(chord), None);
+        assert_eq!(
+            none.resolve(Chord::new(Modifiers::SHIFT, Key::R)),
+            Some((27, SHIFT))
+        );
     }
 
     #[test]
@@ -678,6 +728,7 @@ mod tests {
             per_keycode,
             keysyms,
             locks: vec![0],
+            supers: MOD4,
         };
         let resolve = |key| german.resolve(Chord::new(Modifiers::NONE, key));
         assert_eq!(resolve(Key::Num8), Some((17, 0)));

@@ -70,6 +70,8 @@ pub(super) fn preferred(chord: Chord) -> Option<String> {
     let m = chord.modifiers;
     let mut trigger = String::new();
     for (held, name) in [
+        // The Super key, off a Mac, which is where a portal is.
+        (m.mac_cmd, "LOGO+"),
         (m.ctrl || m.command, "CTRL+"),
         (m.alt, "ALT+"),
         (m.shift, "SHIFT+"),
@@ -94,7 +96,7 @@ fn plain(name: &str) -> String {
 /// Whether `description`, a desktop's words for the key it granted, names
 /// `chord`. The portal promises text for the user to read and no format,
 /// so this knows the common ones (`Ctrl+Shift+A`, `<Control><Shift>a`,
-/// `CTRL+SHIFT+a`) and takes anything else for another key: the editor
+/// `CTRL+SHIFT+a`, `Super+R`) and takes anything else for another key: the editor
 /// then shows the desktop's words, which is never wrong.
 pub(super) fn names(description: &str, chord: Chord) -> bool {
     let Some(key) = chord.key() else {
@@ -125,19 +127,20 @@ pub(super) fn names(description: &str, chord: Chord) -> bool {
         return false;
     }
     let m = chord.modifiers;
-    let mut wanted = [m.ctrl || m.command, m.alt, m.shift];
+    let mut wanted = [m.ctrl || m.command, m.alt, m.shift, m.mac_cmd];
     for part in parts {
         let at = match part.as_str() {
             "ctrl" | "control" | "primary" => 0,
             "alt" => 1,
             "shift" => 2,
+            "super" | "logo" | "meta" | "win" => 3,
             _ => return false,
         };
         if !std::mem::take(&mut wanted[at]) {
             return false;
         }
     }
-    wanted == [false; 3]
+    wanted == [false; 4]
 }
 
 #[cfg(test)]
@@ -165,6 +168,12 @@ mod tests {
         );
         assert_eq!(trigger("Alt+F4").as_deref(), Some("ALT+F4"));
         assert_eq!(trigger("R").as_deref(), Some("r"));
+        // The Super key by the syntax's name for it.
+        assert_eq!(trigger("Win+Shift+I").as_deref(), Some("LOGO+SHIFT+i"));
+        assert_eq!(
+            trigger("Super+Ctrl+Alt+F13").as_deref(),
+            Some("LOGO+CTRL+ALT+F13")
+        );
     }
 
     #[test]
@@ -284,6 +293,17 @@ mod tests {
         assert!(names("Alt+comma", chord("Alt+Comma")));
         assert!(names("Ctrl++", Chord::new(Modifiers::CTRL, Key::Plus)));
         assert!(names("Ctrl+Left", chord("Ctrl+ArrowLeft")));
+        for description in [
+            "Super+Shift+I",
+            "Shift+Super+I",
+            "<Super><Shift>i",
+            "<Shift><Super>i",
+            "LOGO+SHIFT+i",
+            "Meta+Shift+I",
+            "Win+Shift+I",
+        ] {
+            assert!(names(description, chord("Super+Shift+I")), "{description}");
+        }
     }
 
     #[test]
@@ -305,5 +325,8 @@ mod tests {
         assert!(!names("F14", chord("F13")));
         assert!(!names("Ctrl+F13", chord("F13")));
         assert!(!names("Ctrl+A", chord("Mouse4")));
+        for description in ["Shift+I", "Ctrl+Shift+I", "Super+I", "Super+Super+Shift+I"] {
+            assert!(!names(description, chord("Super+Shift+I")), "{description}");
+        }
     }
 }

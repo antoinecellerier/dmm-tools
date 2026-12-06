@@ -552,10 +552,15 @@ record a Super combination, and Super+N pressed in the window is the N
 that places a marker. Found 2026-12-06 on GNOME with a global key the
 desktop bound as Super+N (#7).
 
-**Workaround we used.** `super_held` in `app/shortcuts.rs` reads Super's
-own key events: while one is down the window's shortcuts do nothing and
-the editor records nothing. A Super pressed before the window had the
-focus is not seen.
+**Workaround we used.** `mark_presses_with_super` in `app/shortcuts.rs`
+follows Super's own key events through each frame's input and sets
+`mac_cmd`, which nothing else sets off macOS, on the presses made while
+one is down; a chord carries Super in that same field, and the app matches
+its bindings itself (`held_for`) in place of `consume_key`. The mark comes
+off again before anything is drawn (`unmark_presses_with_super`): egui's
+text field reads `mac_cmd` as Cmd on every system, so Super+Backspace would
+delete a paragraph. A Super pressed before the window had the focus is not
+seen.
 
 **Suggested fix.** A `Modifiers::super_key` (or `meta`) field set from
 winit's `ModifiersState::super_key()` on every platform, left out of

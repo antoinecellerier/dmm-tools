@@ -326,7 +326,8 @@ fn printed(chord: Chord, position: Option<Key>, layout: Layout<'_>) -> Option<ch
 
 /// `chord`, in its one form ([`Chord::normalised`]), as the crate is asked
 /// for it, or `None` if it cannot be. The command key is ⌘ on a Mac
-/// (`mac`), whose Control key is a modifier of its own, and Ctrl elsewhere.
+/// (`mac`), whose Control key is a modifier of its own, and Ctrl elsewhere,
+/// where `mac_cmd` is the Windows key.
 ///
 /// The key asked for is the one at `position`, where the chord's was
 /// pressed when it was given, if that is known, and else where a US
@@ -355,13 +356,15 @@ fn hotkey_of(
         _ => named,
     };
     let m = chord.modifiers;
-    let command = m.command || m.mac_cmd;
+    let command = m.command || (m.mac_cmd && mac);
     let mut modifiers = Modifiers::empty();
     for (held, modifier) in [
         (m.shift, Modifiers::SHIFT),
         (m.alt, Modifiers::ALT),
         (m.ctrl || (command && !mac), Modifiers::CONTROL),
-        (command && mac, Modifiers::META),
+        // ⌘ on a Mac and the Windows key elsewhere: the crate holds its
+        // Meta as `MOD_WIN` on Windows.
+        (m.mac_cmd || (command && mac), Modifiers::META),
     ] {
         if held {
             modifiers |= modifier;
@@ -668,6 +671,25 @@ mod tests {
         assert_eq!(
             asked(Held::CTRL | Held::COMMAND, Key::N, true),
             Some((Modifiers::CONTROL | Modifiers::META, n))
+        );
+    }
+
+    /// The Windows key is asked for as the crate's Meta, which it holds as
+    /// `MOD_WIN` on Windows; on a Mac the same entry is the command key's.
+    #[test]
+    fn the_windows_key_is_the_crates_meta() {
+        let win_shift = Held::MAC_CMD | Held::SHIFT;
+        assert_eq!(
+            asked(win_shift, Key::I, false),
+            Some((Modifiers::META | Modifiers::SHIFT, Code::KeyI))
+        );
+        assert_eq!(
+            asked(Held::MAC_CMD | Held::COMMAND, Key::F13, false),
+            Some((Modifiers::META | Modifiers::CONTROL, Code::F13))
+        );
+        assert_eq!(
+            asked(win_shift, Key::I, true),
+            Some((Modifiers::META | Modifiers::SHIFT, Code::KeyI))
         );
     }
 

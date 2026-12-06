@@ -900,7 +900,11 @@ A key is written as its modifiers, then the key, joined with `+`:
 `Ctrl+Shift+N`, `Alt+Left`, `F13`, `[`, `Space`, `Ctrl+Mouse4`.
 
 - **Modifiers:** `Ctrl` and `Cmd` both mean Ctrl on Linux and Windows and
-  Cmd on macOS; `Shift`; `Alt`; `MacCtrl` is the Control key of a Mac.
+  Cmd on macOS; `Shift`; `Alt`; `MacCtrl` is the Control key of a Mac. `Win`
+  and `Super` both mean the Windows key, written first (`Win+Shift+I`), and
+  Cmd on macOS. The system keeps some of its combinations for itself
+  (`Win+L`), and a key pressed when the window gets the focus with the
+  Windows key already down is read without it.
 - **Keys:** a letter, a digit, `F1`–`F35`, a punctuation key as typed (`[`,
   `,`, `?`) or by name (`Plus`, `Minus`, `Backslash`), and `Space`, `Left`,
   `Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `Insert`,
@@ -920,10 +924,7 @@ A key is written as its modifiers, then the key, joined with `+`:
   back**, and `Mouse5` the Forward button, in a key's place. No other mouse
   button can be listed.
 - **Not available:** `Esc`, `Enter`, `Tab` with any modifier, `Ctrl` with `C`,
-  `X`, `V`, `Z`, `Y` or `A`, and the keys marked fixed. On Linux and Windows
-  the Super (Windows) key can't be part of a key, and a key pressed while
-  it is held does nothing in the window; a global key picked in a Wayland
-  desktop's dialog can use it.
+  `X`, `V`, `Z`, `Y` or `A`, and the keys marked fixed.
 - A key listed for an action is taken from the action that has it by
   default. Listed for two actions, it works for one of them.
 - A key without `Ctrl`, `Cmd` or `Alt` that is not a function key or a mouse

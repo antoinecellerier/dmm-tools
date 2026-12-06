@@ -233,6 +233,18 @@ impl BoundKey {
 /// to another keeps working; the Control key of a Mac is `MacCtrl`.
 const COMMAND_NAMES: [&str; 2] = ["Ctrl", "Cmd"];
 const MAC_CTRL: &str = "MacCtrl";
+/// The Super key off a Mac, carried in a chord as `mac_cmd`, which nothing
+/// else sets there: `Win` as Windows calls it, `Super` as a Linux desktop
+/// does. Read under either name, and as `Meta`, on every machine; on a Mac
+/// the key is the command key, and the chord its `Cmd` one
+/// ([`Chord::normalised`]).
+const SUPER_NAMES: [&str; 3] = ["Super", "Win", "Meta"];
+
+/// The Super key's name in the settings a Windows machine writes, or
+/// another's.
+const fn super_name(windows: bool) -> &'static str {
+    SUPER_NAMES[windows as usize]
+}
 const ALT: &str = "Alt";
 const SHIFT: &str = "Shift";
 
@@ -289,6 +301,8 @@ impl Chord {
                 Modifiers::COMMAND
             } else if named(MAC_CTRL) {
                 Modifiers::CTRL
+            } else if SUPER_NAMES.iter().any(|s| named(s)) {
+                Modifiers::MAC_CMD
             } else if named(ALT) {
                 Modifiers::ALT
             } else if named(SHIFT) {
@@ -314,6 +328,9 @@ impl Chord {
         let Self { modifiers, trigger } = self.normalised(is_mac);
         let mut text = String::new();
         let held = [
+            // Only off a Mac, where it is the Super key: a Mac's is folded
+            // into `command`.
+            (modifiers.mac_cmd, super_name(cfg!(target_os = "windows"))),
             (modifiers.ctrl, MAC_CTRL),
             (modifiers.command, COMMAND_NAMES[usize::from(is_mac)]),
             (modifiers.alt, ALT),
@@ -348,7 +365,7 @@ impl Chord {
     ///
     /// - The command key is `command` alone: ⌘ on a Mac, where a binding may
     ///   also ask for it as `mac_cmd`, and Ctrl elsewhere, where `ctrl` is
-    ///   that same key.
+    ///   that same key and `mac_cmd` stays, as the Super key.
     /// - Shift goes where the key says it already: `?` and `+` are typed
     ///   with it on most layouts and without on some, and a pattern without
     ///   Shift matches both, so `Shift+?` and `?` are one chord.
@@ -357,10 +374,12 @@ impl Chord {
             mut modifiers,
             trigger,
         } = self;
-        if modifiers.mac_cmd || (!is_mac && modifiers.ctrl) {
+        if is_mac && modifiers.mac_cmd {
             modifiers.command = true;
             modifiers.mac_cmd = false;
-            modifiers.ctrl &= is_mac;
+        } else if !is_mac && modifiers.ctrl {
+            modifiers.command = true;
+            modifiers.ctrl = false;
         }
         if matches!(
             trigger,
@@ -381,7 +400,8 @@ impl Chord {
 
     /// Whether pressing this could type into a focused widget or move
     /// within it: a key, with no Ctrl or Cmd held, and not a function key —
-    /// a mouse's side button types nothing. Such a chord
+    /// a mouse's side button types nothing, and nothing held with Super
+    /// does. Such a chord
     /// is the widget's first ([`super::Yield`]); any other is ours whatever
     /// has focus, as F1 and Ctrl+N are. Alt is a way out everywhere but on
     /// a Mac, where Option types the keyboard's third level.
@@ -397,6 +417,8 @@ impl Chord {
     /// more is tried first. `mac_cmd` counts twice, as a pattern with it
     /// also pins Ctrl (see `MAC_FULLSCREEN`) — which puts it ahead of a
     /// `COMMAND` binding on its key, whose pattern a ⌘ press satisfies too.
+    /// Off a Mac it is Super, where the order against a chord without it
+    /// decides nothing: no press answers to both.
     pub(in crate::app) fn specificity(self) -> u8 {
         let m = self.modifiers;
         u8::from(m.alt)
@@ -472,6 +494,8 @@ mod tests {
             Modifiers::SHIFT,
             Modifiers::ALT,
             Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT,
+            Modifiers::MAC_CMD | Modifiers::SHIFT,
+            Modifiers::MAC_CMD | Modifiers::COMMAND | Modifiers::ALT,
         ];
         for is_mac in [false, true] {
             for &key in Key::ALL {
@@ -519,6 +543,68 @@ mod tests {
             parse(" ctrl + mouse4 "),
             Chord::side(Modifiers::COMMAND, SideButton::Back)
         );
+    }
+
+    /// The Super key, pinned: it is a file format. `Win` in the settings a
+    /// Windows machine writes and `Super` elsewhere, ahead of the other
+    /// modifiers; either name, and `Meta`, is read on every machine.
+    #[test]
+    fn the_super_key_reads_back_as_written() {
+        assert_eq!((super_name(true), super_name(false)), ("Win", "Super"));
+        let name = super_name(cfg!(target_os = "windows"));
+        let win_shift_i = Chord::new(Modifiers::MAC_CMD | Modifiers::SHIFT, Key::I);
+        assert_eq!(win_shift_i.written(false), format!("{name}+Shift+I"));
+        let all = Modifiers::MAC_CMD | Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT;
+        assert_eq!(
+            Chord::new(all, Key::I).written(false),
+            format!("{name}+Ctrl+Alt+Shift+I")
+        );
+        for text in [
+            "Win+Shift+I",
+            "Super+Shift+I",
+            "Meta+Shift+I",
+            " shift + WIN + i ",
+            "super+shift+KeyI",
+        ] {
+            assert_eq!(parse(text).normalised(false), win_shift_i, "{text:?}");
+        }
+        // A key of its own: not the bare key's chord, nor Ctrl's.
+        let win_i = parse("Win+I").normalised(false);
+        assert_ne!(win_i, parse("I").normalised(false));
+        assert_ne!(win_i, parse("Ctrl+I").normalised(false));
+        assert_ne!(win_i, parse("Ctrl+Win+I").normalised(false));
+        // It types nothing, with Shift or without, is tried ahead of the
+        // key without it, and takes no key from a text field: Win+C is no
+        // copy.
+        assert!(!win_i.types(false) && !win_shift_i.types(false));
+        assert!(win_i.specificity() > parse("I").specificity());
+        assert!(win_shift_i.specificity() > parse("Shift+I").specificity());
+        assert_eq!(parse("Win+C").reserved(false), None);
+        assert_eq!(parse("Win+Enter").reserved(false), None);
+        assert_eq!(
+            parse("Win+Tab").reserved(false),
+            Some(Unbindable::Navigation)
+        );
+        // A global key keeps it, and the place it was pressed at.
+        let global = BoundKey::global_at(win_shift_i, Some(Key::O));
+        assert_eq!(global.written(false), format!("Global+{name}+Shift+I@O"));
+        for text in ["Global+Win+Shift+I@O", "global+super+shift+i@o"] {
+            let read = BoundKey::parse(text).unwrap();
+            assert_eq!(read.chord.normalised(false), win_shift_i, "{text:?}");
+            assert!(read.global && read.position == Some(Key::O), "{text:?}");
+        }
+        // On a Mac the key is the command key: the chord is Cmd's, and
+        // written so.
+        let cmd_shift_i = Chord::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::I);
+        for text in ["Win+Shift+I", "Super+Shift+I", "Cmd+Shift+I"] {
+            assert_eq!(parse(text).normalised(true), cmd_shift_i, "{text:?}");
+        }
+        assert_eq!(parse("Win+Shift+I").written(true), "Cmd+Shift+I");
+        assert_eq!(parse("Win+C").reserved(true), Some(Unbindable::TextEditing));
+        // No key is named as the modifier is.
+        for word in SUPER_NAMES {
+            assert_eq!(key_named(word), None, "{word}");
+        }
     }
 
     /// The side buttons by the names the reference gives them, with the
