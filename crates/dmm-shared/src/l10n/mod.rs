@@ -230,21 +230,7 @@ macro_rules! tr_keys {
             $id,
             &[$((stringify!($name), $crate::l10n::Arg::from($value))),*],
         );
-        if keys.is_empty() {
-            text
-        } else {
-            ::std::borrow::Cow::Owned(
-                $l10n
-                    .message(
-                        $crate::l10n::KEY_HINT,
-                        &[
-                            ("text", $crate::l10n::Arg::from(&*text)),
-                            ("keys", $crate::l10n::Arg::from(keys)),
-                        ],
-                    )
-                    .into_owned(),
-            )
-        }
+        $l10n.with_keys(text, keys)
     }};
 }
 
@@ -314,6 +300,17 @@ impl Localizer {
         for (level, line) in &self.load_report {
             log::log!(*level, "{line}");
         }
+    }
+
+    /// `text`, a message that says what an action does, with the action's
+    /// `keys` after it ([`KEY_HINT`]); `text` alone where it has none. For
+    /// a text [`tr_keys!`](crate::tr_keys) cannot look up by one id.
+    pub fn with_keys<'a>(&'a self, text: Cow<'a, str>, keys: &str) -> Cow<'a, str> {
+        if keys.is_empty() {
+            return text;
+        }
+        let args = [("text", Arg::from(&*text)), ("keys", Arg::from(keys))];
+        Cow::Owned(self.message(KEY_HINT, &args).into_owned())
     }
 
     /// The text of message `id` (or `id.attribute`) with `args`. Use

@@ -225,6 +225,16 @@ impl MeterAction {
 }
 
 impl App {
+    /// The keys bound to the meter button that sends `command`, as a hover
+    /// writes them after what the button does; empty for one without.
+    pub(in crate::app) fn meter_button_keys(&self, ctx: &egui::Context, command: &str) -> String {
+        let action = MeterAction::all().iter().find(|a| a.command() == command);
+        action.map_or_else(String::new, |action| {
+            let shortcut = crate::app::shortcuts::Shortcut::Meter(*action);
+            self.keymap.keys(shortcut, ctx, &self.l10n)
+        })
+    }
+
     /// The buttons the reading column offers, with the reading they are
     /// offered for, or why it offers none: only when connected with
     /// measurement data and supported commands, in a session that draws
@@ -587,6 +597,22 @@ mod tests {
         app.shortcut_help.open = true;
         tap(&mut app, keys[0]);
         assert_eq!((sent(), toast(&app)), (vec![], None));
+    }
+
+    /// A button's hover names the keys bound to it after what it does, as
+    /// the app's own buttons do; one without keys says what it does alone.
+    #[test]
+    fn a_buttons_hover_names_its_keys() {
+        let ctx = nix_context();
+        let mut app = connected_to("ut61eplus");
+        bind(&mut app, &[command::HOLD]);
+        app.sync_keymap(&ctx);
+        assert_eq!(app.meter_button_keys(&ctx, command::HOLD), "F13");
+        assert_eq!(app.meter_button_keys(&ctx, "rel"), "");
+        let l10n = crate::l10n::english();
+        let hover = |keys: &str| l10n.with_keys("Hold the reading".into(), keys).into_owned();
+        assert_eq!(hover("F13"), "Hold the reading (F13)");
+        assert_eq!(hover(""), "Hold the reading");
     }
 
     /// The help lists the keys given to the buttons of the meter the

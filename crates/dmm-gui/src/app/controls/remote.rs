@@ -477,9 +477,9 @@ impl App {
                     // follows, and the "x", last, takes the row's own gap.
                     ui.spacing_mut().item_spacing.x = split_gap(ui);
                 }
-                let resp = ui
-                    .add(button)
-                    .on_hover_text(shared_hover(l10n, &keys, cmd, tooltip));
+                let hover = shared_hover(l10n, &keys, cmd, tooltip);
+                let bound = self.meter_button_keys(ui.ctx(), shared.command);
+                let resp = ui.add(button).on_hover_text(l10n.with_keys(hover, &bound));
                 placed = true;
                 if resp.clicked() {
                     self.send_command(cmd);
@@ -493,7 +493,12 @@ impl App {
                                 .selected(true)
                                 .corner_radius(exit_radius),
                         )
-                        .on_hover_text(tr!(l10n, "remote-exit.hover", mode = label))
+                        .on_hover_text(l10n.with_keys(
+                            tr!(l10n, "remote-exit.hover", mode = label),
+                            &shared.exit.map_or_else(String::new, |exit| {
+                                self.meter_button_keys(ui.ctx(), exit)
+                            }),
+                        ))
                         .a11y_label(&tr!(l10n, "remote-exit.a11y", mode = label));
                     // `selected` is for the shared fill: this is an action, not
                     // a toggle that a screen reader should call pressed.
@@ -512,9 +517,11 @@ impl App {
                 };
                 let text = RichText::new(buttons.shown(shared))
                     .font(egui::FontId::proportional(font_size));
+                let hover = shared_hover(l10n, &keys, cmd, (shared.hover)(l10n, false));
+                let bound = self.meter_button_keys(ui.ctx(), shared.command);
                 if ui
                     .add(egui::Button::new(text))
-                    .on_hover_text(shared_hover(l10n, &keys, cmd, (shared.hover)(l10n, false)))
+                    .on_hover_text(l10n.with_keys(hover, &bound))
                     .clicked()
                 {
                     self.send_command(cmd);
@@ -535,9 +542,10 @@ impl App {
                 }
                 let text = RichText::new(l10n.label(TextKind::Key, key.label))
                     .font(egui::FontId::proportional(font_size));
+                let bound = self.meter_button_keys(ui.ctx(), key.command);
                 if ui
                     .add(egui::Button::new(text))
-                    .on_hover_text(context_key_hover(l10n, key))
+                    .on_hover_text(l10n.with_keys(context_key_hover(l10n, key).into(), &bound))
                     .clicked()
                 {
                     self.send_command(button.command());
