@@ -596,8 +596,8 @@ a French keyboard on Windows (#7).
 **Workaround we used.** A key given by a press, global or not, keeps its
 place, `Event::Key::physical_key`, which the settings keep
 (`BoundKey::position`), and is labelled from the layout on every system
-through `KeyLayout` (`app/key_layout.rs`). The misleading label stays only
-where the layout is unknown.
+through `KeyLayout` (`app/shortcuts/key_layout.rs`). The misleading label
+stays only where the layout is unknown.
 
 **Suggested fix.** Say which it is: a `logical_key: Option<Key>` beside
 `physical_key`, or the text the key would type without modifiers (winit's
@@ -674,8 +674,8 @@ close requires a deferred one-shot that waits until
 **Workaround.** See `crates/dmm-gui/src/app/mod.rs` —
 `ShortcutHelp::restore_focus: Option<Id>` field plus a check at the
 start of `ui()` that fires once the modal layer is gone. The close
-paths set it: `crates/dmm-gui/src/app/shortcut_help.rs:404` for the
-modal's own close, `crates/dmm-gui/src/app/shortcuts.rs:552` for the
+paths set it: `crates/dmm-gui/src/app/shortcuts/help.rs` for the
+modal's own close, `crates/dmm-gui/src/app/shortcuts.rs` for the
 Close shortcut.
 
 **Suggested fix.** Either:

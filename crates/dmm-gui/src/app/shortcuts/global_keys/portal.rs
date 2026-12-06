@@ -48,7 +48,7 @@ use ashpd::zbus;
 use eframe::egui;
 use futures_lite::{Stream, StreamExt, future};
 
-use super::{Answer, Ask, Backend, Change, Chord, Event, KeyId, Refusal, trigger};
+use super::{Answer, Ask, Backend, Change, Chord, Event, KeyId, Refusal};
 
 /// The name the portal knows the app by: the one its desktop entry is
 /// installed under (`desktop_entry.rs`) and the window's app id, which is
@@ -742,6 +742,8 @@ impl Drop for PortalKeys {
         }
     }
 }
+
+mod trigger;
 
 #[cfg(test)]
 mod tests;

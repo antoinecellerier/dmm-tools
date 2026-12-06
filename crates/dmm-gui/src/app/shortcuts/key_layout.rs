@@ -7,13 +7,13 @@
 //! ([`Keymap::render`]). Where no system is asked the layout is
 //! [`Unknown`], and a key keeps the name egui gives it.
 //!
-//! [`Labels`]: super::shortcuts::Labels
-//! [`Keymap::render`]: super::shortcuts::Keymap::render
+//! [`Labels`]: crate::app::shortcuts::places::Labels
+//! [`Keymap::render`]: crate::app::shortcuts::Keymap::render
 
 use eframe::egui::Key;
 use raw_window_handle::RawDisplayHandle;
 
-use super::shortcuts::Printed;
+use crate::app::shortcuts::places::Printed;
 
 #[cfg(any(test, target_os = "macos"))]
 mod macos;
@@ -22,10 +22,10 @@ mod wayland;
 #[cfg(target_os = "linux")]
 mod x11;
 #[cfg(target_os = "linux")]
-pub(super) mod xkb;
+pub(in crate::app) mod xkb;
 
 /// One way of asking a system which keyboard layout is in use.
-pub(super) trait KeyLayout {
+pub(in crate::app) trait KeyLayout {
     /// Look at the layout in use, and say whether it is another than at
     /// the last call: the user switched layouts, or this is the first call
     /// and there is a layout to read. Cheap enough for every frame.
@@ -38,7 +38,7 @@ pub(super) trait KeyLayout {
 }
 
 /// The layout of a system that is not asked: nothing is known of it.
-pub(super) struct Unknown;
+pub(in crate::app) struct Unknown;
 
 impl KeyLayout for Unknown {
     fn poll(&mut self) -> bool {
@@ -54,12 +54,12 @@ impl KeyLayout for Unknown {
 /// Windows' and a Mac's own, an X11 session's server, a Wayland session's
 /// compositor.
 #[cfg(target_os = "windows")]
-pub(super) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
-    Box::new(super::global_keys::WindowsLayout::default())
+pub(in crate::app) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
+    Box::new(crate::app::shortcuts::global_keys::WindowsLayout::default())
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn of_this_system(display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
+pub(in crate::app) fn of_this_system(display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
     match display {
         Some(RawDisplayHandle::Wayland(handle)) => {
             Box::new(wayland::WaylandLayout::of_window(handle.display))
@@ -78,26 +78,26 @@ pub(super) fn of_this_system(display: Option<RawDisplayHandle>) -> Box<dyn KeyLa
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
+pub(in crate::app) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
     Box::new(macos::MacLayout::default())
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-pub(super) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
+pub(in crate::app) fn of_this_system(_display: Option<RawDisplayHandle>) -> Box<dyn KeyLayout> {
     Box::new(Unknown)
 }
 
 /// A layout for tests: the keys a test gives it, and a switch to others
 /// when the test says.
 #[cfg(test)]
-pub(super) mod fake {
+pub(in crate::app) mod fake {
     use std::cell::RefCell;
     use std::rc::Rc;
 
     use eframe::egui::Key;
 
     use super::{KeyLayout, Printed};
-    use crate::app::shortcuts::PLACES;
+    use crate::app::shortcuts::places::PLACES;
 
     #[derive(Default)]
     struct State {

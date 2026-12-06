@@ -475,7 +475,7 @@ instant the preseed names.
 environment of `dmm-gui` makes it ask the desktop portal on that bus for its
 global keys, on an X11 session too. Point it at a private `dbus-daemon` that
 serves `org.freedesktop.portal.GlobalShortcuts` to exercise
-`app/global_keys/portal.rs` without a desktop that has the real one.
+`app/shortcuts/global_keys/portal.rs` without a desktop that has the real one.
 
 **Buttons during a replay.** A `dmm-gui --replay` session draws no remote row,
 and its mode and range stay plain labels, as a click would only be refused. `--replay-draws-keys`

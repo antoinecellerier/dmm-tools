@@ -8,10 +8,10 @@
 //! [`held_reading`], [`plot_input`], [`top_bar`], [`toast`], [`controls`],
 //! [`layout`] (the reading column), [`meter_fit`] (the big meter's sizing
 //! arithmetic), [`stats_panel`], [`recording_panel`], [`marker_list`],
-//! [`export`], [`import`], [`transform_ui`], [`shortcuts`],
-//! [`shortcut_help`], [`update_check`] and [`whats_new`] — all of which add
-//! methods to the one [`App`] declared here, so no panel owns state of its
-//! own.
+//! [`export`], [`import`], [`transform_ui`], [`shortcuts`] (the help and
+//! its editor among them), [`update_check`] and [`whats_new`] — all of
+//! which add methods to the one [`App`] declared here, so no panel owns
+//! state of its own.
 
 mod alarm;
 mod appearance;
@@ -21,10 +21,8 @@ mod connection;
 mod connection_issue;
 mod controls;
 mod export;
-mod global_keys;
 mod held_reading;
 mod import;
-mod key_layout;
 mod language;
 mod layout;
 mod marker_list;
@@ -32,8 +30,6 @@ mod messages;
 mod meter_fit;
 mod plot_input;
 mod recording_panel;
-mod shortcut_editor;
-mod shortcut_help;
 mod shortcuts;
 mod stats_panel;
 mod system_fonts;
@@ -139,21 +135,21 @@ struct ShortcutHelp {
     scroll: HelpScroll,
     /// What last frame measured of the help, for this one to pick its
     /// columns from.
-    layout: shortcut_help::HelpLayout,
+    layout: shortcuts::help::HelpLayout,
     /// The shortcut editor, while the modal shows it in place of the help.
-    editor: Option<shortcut_editor::Editor>,
+    editor: Option<shortcuts::editor::Editor>,
     /// The key last pressed for a waiting chip of the editor, until it is
     /// let go: held on, it presses nothing.
     captured_key: Option<egui::Key>,
     /// The prompt that asks before every shortcut is reset, over the help
     /// or the editor.
-    reset_prompt: shortcut_help::ResetPrompt,
+    reset_prompt: shortcuts::help::ResetPrompt,
     /// Set when that prompt hands the keyboard back to the help's reset
     /// button (one-shot trigger).
     focus_reset: bool,
     /// What the editor last measured of itself at rest, for its columns.
     /// Kept between its shows, so that it opens in the layout it left.
-    editor_layout: shortcut_editor::EditorLayout,
+    editor_layout: shortcuts::editor::EditorLayout,
     /// Set when the editor hands the modal back to the help, so the button
     /// that opened it gets the keyboard back (one-shot trigger).
     focus_customize: bool,
@@ -615,10 +611,10 @@ pub struct App {
     keymap: shortcuts::Keymap,
     /// The keymap's global keys as the system holds them, kept in step by
     /// `sync_keymap` too.
-    global_keys: global_keys::GlobalKeys,
+    global_keys: shortcuts::global_keys::GlobalKeys,
     /// The keyboard layout in use, for the keymap's labels: `sync_keymap`
     /// reads it again when the system says another is in use.
-    key_layout: Box<dyn key_layout::KeyLayout>,
+    key_layout: Box<dyn shortcuts::key_layout::KeyLayout>,
     /// The frame `sync_keymap` last ran in, and whether the editor waited
     /// for a key then: the frame's later calls have nothing new to do
     /// unless the settings or that wait changed.
@@ -650,8 +646,8 @@ impl App {
         let update_notice = cli.update_notice.clone();
         let mut app = Self::from_cli(settings, cli);
         app.on_wayland = on_wayland;
-        app.global_keys = global_keys::GlobalKeys::for_window();
-        app.key_layout = key_layout::of_this_system(display);
+        app.global_keys = shortcuts::global_keys::GlobalKeys::for_window();
+        app.key_layout = shortcuts::key_layout::of_this_system(display);
         // Here and not in `from_settings`, so tests speak English whatever
         // the desktop does, and install no system fonts.
         app.start_speaking(&cc.egui_ctx, l10n);
@@ -812,8 +808,8 @@ impl App {
             last_ime: None,
             shortcut_help: ShortcutHelp::default(),
             keymap,
-            global_keys: global_keys::GlobalKeys::default(),
-            key_layout: Box::new(key_layout::Unknown),
+            global_keys: shortcuts::global_keys::GlobalKeys::default(),
+            key_layout: Box::new(shortcuts::key_layout::Unknown),
             keymap_synced: None,
             whats_new: WhatsNew::default(),
             update_check: update_check::UpdateCheck::default(),

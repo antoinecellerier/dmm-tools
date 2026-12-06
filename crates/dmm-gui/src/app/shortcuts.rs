@@ -15,19 +15,20 @@
 
 mod chord;
 mod edit;
+pub(super) mod editor;
+pub(super) mod global_keys;
+pub(super) mod help;
+pub(super) mod key_layout;
 mod keymap;
-mod layout;
+mod places;
 
 use std::borrow::Cow;
 
 pub(super) use chord::{BoundKey, Chord, SideButton, Trigger, Unbindable};
 pub(super) use edit::{assign, remove, reset, reset_all};
 pub(super) use keymap::Keymap;
-#[cfg(any(test, target_os = "linux", target_os = "macos"))]
-pub(super) use layout::PLACES;
-#[cfg(any(test, target_os = "linux", target_os = "windows", target_os = "macos"))]
-pub(super) use layout::scancode;
-pub(super) use layout::{Labels, Printed};
+
+use places::Labels;
 
 use crate::graph::{GraphAction, KeyText};
 use crate::l10n::key_name;
@@ -36,7 +37,6 @@ use dmm_shared::tr;
 use eframe::egui::{self, Key, Modifiers};
 
 use super::controls::meter_buttons::{Buttons, MeterAction, is_shared};
-use super::global_keys;
 use super::toast::Toast;
 use super::{App, ConnectionState};
 
@@ -616,9 +616,10 @@ impl Keymap {
     /// ([`Keymap::place`]) as the layout in use prints the key there
     /// ([`Keymap::show_layout`]). AZERTY's `:` key pressed with Ctrl and
     /// Alt is `Ctrl+Alt+.` to egui, and `Ctrl+Alt+:` here; its `&` key is
-    /// egui's `1`, `&` here, and `1` with Shift ([`Printed::label`]); and
-    /// the default `[`, which nobody pressed, is the `^` key that answers
-    /// to it. On a layout of another script a key keeps its Latin name.
+    /// egui's `1`, `&` here, and `1` with Shift
+    /// ([`places::Printed::label`]); and the default `[`, which nobody
+    /// pressed, is the `^` key that answers to it. On a layout of another
+    /// script a key keeps its Latin name.
     pub(super) fn render(&self, ctx: &egui::Context, l10n: &Localizer, key: BoundKey) -> String {
         let chord = key.chord;
         let Some(place) = self.place(key) else {
@@ -860,7 +861,7 @@ pub(super) fn press_of(event: &egui::Event) -> Option<(Chord, Option<Key>)> {
 /// than the one without.
 fn is_press_of(pressed: Key, at: Option<Key>, key: Key, position: Option<Key>) -> bool {
     match (at, position) {
-        (Some(at), Some(position)) if layout::is_place(pressed) => at == position,
+        (Some(at), Some(position)) if places::is_place(pressed) => at == position,
         _ => pressed == key,
     }
 }
@@ -1400,6 +1401,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use super::places::Printed;
     use super::*;
     use crate::app::test_support::headless_frame;
 
@@ -1582,7 +1584,7 @@ mod tests {
     }
 
     /// The Graph grid, pinned as the General one is: these rows were
-    /// literals in `shortcut_help.rs`.
+    /// literals in `shortcuts/help.rs`.
     #[test]
     fn graph_help_rows_are_the_documented_graph_rows() {
         let ctx = nix_context();
@@ -2079,7 +2081,9 @@ mod tests {
     /// another script.
     #[test]
     fn a_key_without_a_place_is_written_as_the_key_that_answers() {
-        use crate::app::key_layout::fake::{AZERTY, Layout, NORDIC, QWERTZ, RUSSIAN, US};
+        use crate::app::shortcuts::key_layout::fake::{
+            AZERTY, Layout, NORDIC, QWERTZ, RUSSIAN, US,
+        };
         let layouts = [US, AZERTY, QWERTZ, NORDIC, RUSSIAN];
         // Each key as US, AZERTY, QWERTZ, Nordic and Russian write it.
         let table: [(&str, [&str; 5]); 22] = [

@@ -385,7 +385,7 @@ edit once its key is in; a key left out is not asked for again until re-added.
 **A desktop's key the user turns down is removed.** Kept, it does nothing
 and is asked for at every start (#7), so it leaves the settings with a toast;
 the keys that remain wait for a click or the next start
-(`app/global_keys.rs`).
+(`app/shortcuts/global_keys.rs`).
 
 **A key remembers the place it was pressed at.** egui names a key after its
 character where it has a name for it and after its US place otherwise, so
@@ -414,7 +414,7 @@ Shift was held.
 egui named after its US place would read as another key (`Ctrl+Alt+.` for
 AZERTY's `:` key), so a key known by its place shows what the layout in use
 has there. Only the writing changes, the settings keep the chord; where the
-layout is unknown a key keeps egui's name (`app/key_layout.rs`).
+layout is unknown a key keeps egui's name (`app/shortcuts/key_layout.rs`).
 
 **A global key the desktop picked keeps its name.** On Wayland the desktop
 says which key it holds in its own words; a label read off the layout would
@@ -423,17 +423,17 @@ name a key nobody asked it for (`app/shortcuts/keymap.rs`).
 **A key without a place is written as the key that answers.** A default
 or a hand-written key is labelled as what the layout prints on the key that
 types its name: AZERTY's `[` is the `^` key, its `Ctrl+0` is `Ctrl+à`
-(`app/shortcuts/layout.rs`).
+(`app/shortcuts/places.rs`).
 
 **Shift is written as the character it types.** AZERTY's `Shift+&` is `1`,
 a US `Ctrl+Shift+1` is `Ctrl+!`. A letter keeps `Shift+A`, and the third
 level is spelled out (`Ctrl+Alt+à`): Ctrl+Alt is a chord of its own, and its
-character is not on every keycap (`app/shortcuts/layout.rs`).
+character is not on every keycap (`app/shortcuts/places.rs`).
 
 **A layout that is not Latin keeps the Latin names.** A Russian or Greek
 keyboard has the Latin letters printed on its keys too, and shortcuts are
 written with them there, so a key is labelled with the name of its place,
-never in the layout's script (`app/shortcuts/layout.rs`).
+never in the layout's script (`app/shortcuts/places.rs`).
 
 **One function writes a key.** The editor's chips and messages, the help's
 rows and every hover take a key's label from one place in

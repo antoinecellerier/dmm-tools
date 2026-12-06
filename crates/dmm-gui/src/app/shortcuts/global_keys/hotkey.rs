@@ -22,7 +22,7 @@
 //!   which (`docs/egui-upstream-opportunities.md`, #22). On AZERTY both the
 //!   `)` key and the `-` on the `6` arrive as `Minus`.
 //! - macOS knows a hot key by its place on the keyboard alone. Untested on
-//!   a Mac (`docs/verification-backlog.md`, "GUI global keys").
+//!   a Mac (`docs/verification-backlog.md`, "GUI key bindings").
 //! - Windows knows a hot key by its virtual key, which the layout in use
 //!   gives each place, and the crate names a key by the virtual key a US
 //!   keyboard gives it (`key_to_vk` in its `platform_impl/windows`, one
@@ -33,12 +33,12 @@
 //!   the window's thread's, asked for again every time: a layout switch
 //!   changes which key a place has. What each key of that layout types is
 //!   asked here too, for the labels of the keys (`WindowsLayout`, the
-//!   [`KeyLayout`](crate::app::key_layout::KeyLayout) of Windows).
+//!   [`KeyLayout`](crate::app::shortcuts::key_layout::KeyLayout) of Windows).
 //!   On a real Windows machine with a French keyboard (#7) hot
 //!   keys register and act, the key held is the one pressed, keys and the
 //!   defaults read as AZERTY prints them, the labels follow a layout
 //!   switch, and the Windows key is taken as a modifier. What is left is
-//!   in `docs/verification-backlog.md`, "GUI global keys".
+//!   in `docs/verification-backlog.md`, "GUI key bindings".
 //! - Windows keeps F12 alone for a debugger, and some of the Windows key's
 //!   combinations (Win+L) for itself.
 
@@ -65,10 +65,10 @@ use super::Chord;
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use super::{Answer, Ask, Backend, Event, KeyId, Refusal};
 #[cfg(target_os = "windows")]
-use crate::app::key_layout::KeyLayout;
-use crate::app::shortcuts as places;
+use crate::app::shortcuts::key_layout::KeyLayout;
+use crate::app::shortcuts::places;
 #[cfg(any(test, target_os = "windows"))]
-use crate::app::shortcuts::Printed;
+use crate::app::shortcuts::places::Printed;
 
 /// The crate's name for `key`: the key that has it unshifted on a US
 /// keyboard, which is how egui names a place on the keyboard too. `None`

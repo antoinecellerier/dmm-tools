@@ -14,7 +14,7 @@
 use eframe::egui::Key;
 
 use super::Printed;
-use crate::app::shortcuts::PLACES;
+use crate::app::shortcuts::places::PLACES;
 
 /// The virtual key codes of the typing block's keys (`kVK_ANSI_Grave` and
 /// the rest), in the order of [`PLACES`].
@@ -68,7 +68,7 @@ mod system {
     use eframe::egui::Key;
 
     use super::{read, typed};
-    use crate::app::key_layout::{KeyLayout, Printed};
+    use crate::app::shortcuts::key_layout::{KeyLayout, Printed};
 
     /// `kUCKeyActionDisplay`: what the key shows, with no key going down.
     const DISPLAY: u16 = 3;
@@ -137,7 +137,7 @@ mod system {
     /// The keyboard layout of the input source in use, read on the main
     /// thread, which the window's is.
     #[derive(Default)]
-    pub(in crate::app::key_layout) struct MacLayout {
+    pub(in crate::app::shortcuts::key_layout) struct MacLayout {
         /// Which layout the last poll saw, by where the system keeps its
         /// data and how long that is: `None` before the first, and for an
         /// input source without one.

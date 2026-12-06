@@ -11,35 +11,33 @@
 mod hotkey;
 #[cfg(target_os = "linux")]
 mod portal;
-#[cfg(any(test, target_os = "linux"))]
-mod trigger;
 #[cfg(target_os = "linux")]
 mod x11;
 
 use dmm_shared::tr;
 use eframe::egui;
 
-use super::App;
-use super::shortcuts::{Chord, Keymap, Shortcut};
-use super::toast::Toast;
+use crate::app::App;
+use crate::app::shortcuts::{Chord, Keymap, Shortcut};
+use crate::app::toast::Toast;
 
 /// Drawn before a global key's name, in the editor and in the help. A
 /// glyph of the bundled emoji font (`the_mark_has_a_font`).
-pub(super) const MARK: &str = "\u{1F310}";
+pub(in crate::app) const MARK: &str = "\u{1F310}";
 
 /// `key`, a key's name as the window writes it, marked as a global key.
-pub(super) fn marked(key: &str) -> String {
+pub(in crate::app) fn marked(key: &str) -> String {
     format!("{MARK} {key}")
 }
 
 #[cfg(target_os = "windows")]
-pub(super) use hotkey::WindowsLayout;
+pub(in crate::app) use hotkey::WindowsLayout;
 
 #[cfg(target_os = "linux")]
 const PORTAL_BUS_VAR: &str = "DMM_TOOLS_PORTAL_BUS";
 
 /// What a backend and [`GlobalKeys`] call one key between them.
-pub(super) type KeyId = u32;
+pub(in crate::app) type KeyId = u32;
 
 /// Why the system does not hold a key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -50,7 +48,7 @@ pub(super) type KeyId = u32;
         reason = "made by a backend, and not by this system's, if it has one"
     )
 )]
-pub(super) enum Refusal {
+pub(in crate::app) enum Refusal {
     /// Another app holds it.
     Taken,
     /// The keyboard, as the system maps it, has no such key.
@@ -63,7 +61,7 @@ pub(super) enum Refusal {
 
 /// What became of a global key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum KeyState {
+pub(in crate::app) enum KeyState {
     /// The system sends it to the app wherever the focus is, and to no
     /// other app.
     Held,
@@ -85,7 +83,7 @@ pub(super) enum KeyState {
         reason = "made by a backend, and not by this system's, if it has one"
     )
 )]
-pub(super) enum Event {
+pub(in crate::app) enum Event {
     /// The key was pressed: once for a press, however long it is held.
     Pressed(KeyId),
     /// A key that was held is not any more, or the late answer to a
@@ -108,18 +106,18 @@ pub(super) enum Event {
         reason = "read by a backend, and not by this system's, if it has one"
     )
 )]
-pub(super) struct Ask<'a> {
+pub(in crate::app) struct Ask<'a> {
     /// The key's chord in its one form ([`Chord::normalised`]).
-    pub(super) chord: Chord,
+    pub(in crate::app) chord: Chord,
     /// Where on the keyboard the key was pressed when it was given, if the
     /// settings say (`BoundKey::position`): for a system that holds a key
     /// by its place.
-    pub(super) position: Option<egui::Key>,
+    pub(in crate::app) position: Option<egui::Key>,
     /// The id of the action the key triggers ([`Shortcut::id`]), and what
     /// the editor calls that action: a desktop that asks the user shows
     /// them, and remembers its answer by the id.
-    pub(super) action: &'static str,
-    pub(super) description: &'a str,
+    pub(in crate::app) action: &'static str,
+    pub(in crate::app) description: &'a str,
 }
 
 /// What a backend says to a key it does not refuse.
@@ -131,7 +129,7 @@ pub(super) struct Ask<'a> {
         reason = "said by a backend, and not by this system's, if it has one"
     )
 )]
-pub(super) enum Answer {
+pub(in crate::app) enum Answer {
     Held,
     /// Held, at a place of the keyboard: the key where the chord's was
     /// pressed, if the settings say ([`Ask::position`]), and else where a
@@ -145,7 +143,7 @@ pub(super) enum Answer {
 /// What a click does on the key of a desktop that picks its global keys
 /// itself, which is the only way the app has to change one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Change {
+pub(in crate::app) enum Change {
     /// The desktop opens its own settings for the app's shortcuts.
     Settings,
     /// The desktop is asked for the keys again, and shows its dialog.
@@ -164,7 +162,7 @@ pub(super) enum Change {
 /// answers later and may grant another key than the one asked for:
 /// `register` answers [`Answer::Wait`], [`Backend::settle`] sends the set,
 /// and the answer arrives as an [`Event`].
-pub(super) trait Backend {
+pub(in crate::app) trait Backend {
     /// Ask the system to hold `key` and to report its presses as `id`.
     fn register(&mut self, id: KeyId, key: &Ask<'_>) -> Result<Answer, Refusal>;
     /// Give `id`'s key back: every key `register` did not refuse, held
@@ -226,7 +224,7 @@ impl Wanted {
 /// The global keys of the keymap in force, and what the system made of
 /// each.
 #[derive(Default)]
-pub(super) struct GlobalKeys {
+pub(in crate::app) struct GlobalKeys {
     backend: Option<Box<dyn Backend>>,
     keys: Vec<Wanted>,
     next_id: KeyId,
@@ -250,7 +248,7 @@ impl GlobalKeys {
         not(any(test, target_os = "linux", target_os = "windows", target_os = "macos")),
         expect(dead_code, reason = "made by a backend, which this system has none of")
     )]
-    pub(super) fn with(backend: Box<dyn Backend>) -> Self {
+    pub(in crate::app) fn with(backend: Box<dyn Backend>) -> Self {
         Self {
             backend: Some(backend),
             ..Self::default()
@@ -261,7 +259,7 @@ impl GlobalKeys {
     /// backend at its first frame. Every other [`GlobalKeys`] has the
     /// backend it was made with, or none: a test never reaches the desktop
     /// it runs on.
-    pub(super) fn for_window() -> Self {
+    pub(in crate::app) fn for_window() -> Self {
         Self {
             unstarted: true,
             ..Self::default()
@@ -278,7 +276,7 @@ impl GlobalKeys {
     /// desktop portal, which is looked for on a thread of its own and says
     /// later if it is not there ([`Event::Gone`]); the X server that may be
     /// there too is not asked: it sees the keys of X11 windows alone.
-    pub(super) fn start(&mut self, ctx: &egui::Context, on_wayland: bool) {
+    pub(in crate::app) fn start(&mut self, ctx: &egui::Context, on_wayland: bool) {
         if !std::mem::take(&mut self.unstarted) {
             return;
         }
@@ -312,7 +310,7 @@ impl GlobalKeys {
 
     /// Whether this session can hold a global key at all: where it cannot,
     /// none is offered.
-    pub(super) fn supported(&self) -> bool {
+    pub(in crate::app) fn supported(&self) -> bool {
         self.backend.is_some()
     }
 
@@ -324,7 +322,7 @@ impl GlobalKeys {
     ///
     /// A key the system refused is asked for again only when the keys come
     /// back from a suspension, not on every call.
-    pub(super) fn reconcile(
+    pub(in crate::app) fn reconcile(
         &mut self,
         keymap: &Keymap,
         suspended: bool,
@@ -421,7 +419,7 @@ impl GlobalKeys {
     /// back, for the next [`GlobalKeys::reconcile`] to ask for again, the
     /// refused ones too, which the new layout may have a key for. Not where
     /// asking again is a dialog shown to the user ([`Backend::lends`]).
-    pub(super) fn layout_changed(&mut self) {
+    pub(in crate::app) fn layout_changed(&mut self) {
         let Some(backend) = &mut self.backend else {
             return;
         };
@@ -438,7 +436,7 @@ impl GlobalKeys {
     }
 
     /// What became of the global key `chord`, once the system was asked.
-    pub(super) fn state(&self, chord: Chord) -> Option<KeyState> {
+    pub(in crate::app) fn state(&self, chord: Chord) -> Option<KeyState> {
         self.keys
             .iter()
             .find(|key| key.chord == chord)
@@ -447,21 +445,21 @@ impl GlobalKeys {
 
     /// The desktop's own words for the key it holds where `chord` was
     /// asked for, if it holds another.
-    pub(super) fn granted_as(&self, chord: Chord) -> Option<&str> {
+    pub(in crate::app) fn granted_as(&self, chord: Chord) -> Option<&str> {
         let key = self.keys.iter().find(|key| key.chord == chord)?;
         key.granted_as.as_deref().filter(|_| key.held())
     }
 
     /// The global keys the system holds at a place of the keyboard
     /// ([`Answer::HeldAtPlace`]).
-    pub(super) fn held_at_place(&self) -> Vec<Chord> {
+    pub(in crate::app) fn held_at_place(&self) -> Vec<Chord> {
         let held = self.keys.iter().filter(|key| key.held() && key.at_place);
         held.map(|key| key.chord).collect()
     }
 
     /// The global keys a desktop that picks its keys itself holds: each
     /// is the key the desktop chose, which may be another than the chord.
-    pub(super) fn held_by_desktop(&self) -> Vec<Chord> {
+    pub(in crate::app) fn held_by_desktop(&self) -> Vec<Chord> {
         let held = self.keys.iter().filter(|key| key.held());
         let held = held.filter(|_| self.desktop_picks());
         held.map(|key| key.chord).collect()
@@ -469,7 +467,7 @@ impl GlobalKeys {
 
     /// Whether the desktop picks this session's global keys itself: one is
     /// then added without a key being pressed for it.
-    pub(super) fn desktop_picks(&self) -> bool {
+    pub(in crate::app) fn desktop_picks(&self) -> bool {
         self.backend
             .as_ref()
             .is_some_and(|backend| backend.picks().is_some())
@@ -478,7 +476,7 @@ impl GlobalKeys {
     /// What a click on the desktop's key `chord` does, where the desktop
     /// picks the keys: its settings for one it holds, where it has such
     /// settings to open, and its dialog again otherwise.
-    pub(super) fn change_of(&self, chord: Chord) -> Option<Change> {
+    pub(in crate::app) fn change_of(&self, chord: Chord) -> Option<Change> {
         let how = self.backend.as_ref()?.picks()?;
         let held = self.keys.iter().any(|key| key.chord == chord && key.held());
         Some(if held { how } else { Change::AskAgain })
@@ -486,7 +484,7 @@ impl GlobalKeys {
 
     /// Do what [`GlobalKeys::change_of`] says a click on `chord` does. Asked
     /// again, every key waits for the desktop's answer once more.
-    pub(super) fn change(&mut self, chord: Chord) {
+    pub(in crate::app) fn change(&mut self, chord: Chord) {
         let Some(how) = self.change_of(chord) else {
             return;
         };
@@ -504,7 +502,7 @@ impl GlobalKeys {
     /// Whether a key was given back to a desktop that picks its keys since
     /// this was last asked. Such a desktop keeps a record of its own, which
     /// the app has no way to clear.
-    pub(super) fn take_left_with_desktop(&mut self) -> bool {
+    pub(in crate::app) fn take_left_with_desktop(&mut self) -> bool {
         std::mem::take(&mut self.left_with_desktop)
     }
 
@@ -519,20 +517,20 @@ impl GlobalKeys {
     /// another key was asked in refuses the whole set, and that key is
     /// still the one the desktop remembers. And not a key lost any other
     /// way: the settings may serve a session where it works.
-    pub(super) fn take_turned_down(&mut self) -> Vec<(Shortcut, Chord)> {
+    pub(in crate::app) fn take_turned_down(&mut self) -> Vec<(Shortcut, Chord)> {
         std::mem::take(&mut self.turned_down)
     }
 
     /// Whether the system holds `chord`'s key for us right now, under that
     /// chord or one of the desktop's choosing: its presses then come from
     /// [`GlobalKeys::pressed`] and from nowhere else.
-    pub(super) fn holds(&self, chord: Chord) -> bool {
+    pub(in crate::app) fn holds(&self, chord: Chord) -> bool {
         self.keys.iter().any(|key| key.held() && key.chord == chord)
     }
 
     /// The shortcuts whose global keys were pressed since the last call,
     /// oldest first, and the system's late answers taken in.
-    pub(super) fn pressed(&mut self) -> Vec<Shortcut> {
+    pub(in crate::app) fn pressed(&mut self) -> Vec<Shortcut> {
         let Some(backend) = &mut self.backend else {
             return Vec::new();
         };
@@ -597,7 +595,7 @@ impl App {
     /// The first reader of a frame's keys, so the graph's presses that no
     /// frame drew the graph for are dropped here: the ones taken here wait,
     /// as the window's do, for the graph this frame draws.
-    pub(super) fn handle_global_keys(&mut self, ctx: &egui::Context) {
+    pub(in crate::app) fn handle_global_keys(&mut self, ctx: &egui::Context) {
         self.sync_keymap(ctx);
         // A removed key the desktop may go on listing: said once, here, for
         // whichever edit removed it. A reset says it in its own message.
@@ -622,7 +620,7 @@ impl App {
 /// ([`fake::Handle::ask_the_desktop`]), it answers as a desktop that asks
 /// the user does: later, when the test says what the user chose.
 #[cfg(test)]
-pub(super) mod fake {
+pub(in crate::app) mod fake {
     use std::cell::RefCell;
     use std::rc::Rc;
 

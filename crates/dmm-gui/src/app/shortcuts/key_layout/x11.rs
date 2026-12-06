@@ -17,7 +17,7 @@ use x11rb::rust_connection::RustConnection;
 
 use super::xkb::{keycode, keysym_char};
 use super::{KeyLayout, Printed};
-use crate::app::shortcuts::PLACES;
+use crate::app::shortcuts::places::PLACES;
 
 /// How a key with fewer groups than the keyboard takes a group it has not
 /// (`XkbClampIntoRange`, `XkbRedirectIntoRange`); it wraps around otherwise.

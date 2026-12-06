@@ -11,7 +11,7 @@ use eframe::egui::Key;
 
 use crate::graph::GraphAction;
 
-use super::layout::is_place;
+use super::places::is_place;
 use super::{BINDINGS, Binding, BoundKey, Chord, Labels, MeterAction, Shortcut, Unbindable};
 
 impl Shortcut {
@@ -395,7 +395,7 @@ impl Keymap {
     /// the place the system holds it at: what
     /// [`GlobalKeys::held_at_place`] says after each round.
     ///
-    /// [`GlobalKeys::held_at_place`]: crate::app::global_keys::GlobalKeys::held_at_place
+    /// [`GlobalKeys::held_at_place`]: crate::app::shortcuts::global_keys::GlobalKeys::held_at_place
     pub(in crate::app) fn show_held_at_place(&mut self, held: Vec<Chord>) {
         self.at_place = held;
     }
@@ -406,7 +406,7 @@ impl Keymap {
     /// name, and a key the layout has where the saved one was is none it
     /// was asked for.
     ///
-    /// [`GlobalKeys::held_by_desktop`]: crate::app::global_keys::GlobalKeys::held_by_desktop
+    /// [`GlobalKeys::held_by_desktop`]: crate::app::shortcuts::global_keys::GlobalKeys::held_by_desktop
     pub(in crate::app) fn show_held_by_desktop(&mut self, held: Vec<Chord>) {
         self.by_desktop = held;
     }

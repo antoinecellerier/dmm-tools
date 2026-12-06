@@ -1,5 +1,5 @@
 //! The keyboard and mouse help modal: the grids it renders from
-//! [`super::shortcuts::help_rows`] and the graph's own tables, the scrolling
+//! [`crate::app::shortcuts::help_rows`] and the graph's own tables, the scrolling
 //! that keeps it usable in a short window, and the focus bookkeeping that
 //! returns the caret to the button that opened it.
 
@@ -8,25 +8,25 @@ use dmm_shared::tr;
 use eframe::egui::{self, Key, RichText};
 use std::borrow::Cow;
 
-use super::global_keys;
-use super::shortcut_editor::Editor;
-use super::shortcut_editor::Target;
-use super::shortcuts;
-use super::toast::Toast;
-use super::{App, HelpScroll};
 use crate::a11y::ResponseA11yExt;
+use crate::app::shortcuts;
+use crate::app::shortcuts::editor::Editor;
+use crate::app::shortcuts::editor::Target;
+use crate::app::shortcuts::global_keys;
+use crate::app::toast::Toast;
+use crate::app::{App, HelpScroll};
 
 /// How many lines an arrow key moves the help.
 const SCROLL_LINES: f32 = 3.0;
 
 /// Gap left between the modal and the window edge, on each axis.
-pub(super) const SCREEN_MARGIN: f32 = 16.0;
+pub(in crate::app) const SCREEN_MARGIN: f32 = 16.0;
 
 /// Width of one column of tables; a narrow window gets less.
 const COLUMN_WIDTH: f32 = 520.0;
 
 /// Space between two columns, on top of the item spacing.
-pub(super) const COLUMN_GAP: f32 = 24.0;
+pub(in crate::app) const COLUMN_GAP: f32 = 24.0;
 
 /// Space between two tables in a column, on top of the item spacing.
 const SECTION_GAP: f32 = 8.0;
@@ -45,7 +45,7 @@ const SCROLL_KEYS: [Key; 6] = [
 /// The prompt that asks before every shortcut goes back to its default,
 /// shown over the help or the editor.
 #[derive(Default)]
-pub(super) struct ResetPrompt {
+pub(in crate::app) struct ResetPrompt {
     open: bool,
     /// Set as it opens, so that its first frame gives the keyboard to the
     /// answer that changes nothing (one-shot trigger).
@@ -56,12 +56,12 @@ pub(super) struct ResetPrompt {
 /// note — split into one, two or three columns. General is the tallest, so
 /// it stands alone as soon as there are two. Each column is the `start..end`
 /// of its sections.
-pub(super) const COLUMN_SECTIONS: [&[(usize, usize)]; 3] =
+pub(in crate::app) const COLUMN_SECTIONS: [&[(usize, usize)]; 3] =
     [&[(0, 3)], &[(0, 1), (1, 3)], &[(0, 1), (1, 2), (2, 3)]];
 
 /// What last frame measured of the help. The modal's width has to be set
 /// before anything is placed in it, so the column count is chosen from these.
-pub(super) struct HelpLayout {
+pub(in crate::app) struct HelpLayout {
     /// Each section as tall as it was drawn. Zero until measured.
     section_heights: [f32; 3],
     /// The title row and its separator, the spacing below included.
@@ -97,7 +97,7 @@ fn help_columns(heights: [f32; 3], room: egui::Vec2, gap: egui::Vec2) -> usize {
 /// [`help_columns`] for three sections of any kind in columns
 /// `column_width` wide, split as [`COLUMN_SECTIONS`] says: the shortcut
 /// editor's groups are laid out by it too.
-pub(super) fn columns_for(
+pub(in crate::app) fn columns_for(
     heights: [f32; 3],
     column_width: f32,
     room: egui::Vec2,
@@ -115,7 +115,7 @@ pub(super) fn columns_for(
 
 /// The height of the tallest column when the sections are split into
 /// `columns`, `gap_y` apart within a column.
-pub(super) fn tallest_column(heights: [f32; 3], columns: usize, gap_y: f32) -> f32 {
+pub(in crate::app) fn tallest_column(heights: [f32; 3], columns: usize, gap_y: f32) -> f32 {
     COLUMN_SECTIONS[columns - 1]
         .iter()
         .map(|&(start, end)| {
@@ -224,24 +224,24 @@ fn help_sections<K: Into<String>, A: Into<String>>(
 }
 
 /// The modal's title row.
-pub(super) struct TitleRow {
-    pub(super) close: egui::Response,
+pub(in crate::app) struct TitleRow {
+    pub(in crate::app) close: egui::Response,
     /// The buttons beside the close button, one for each the row was given.
-    pub(super) actions: Vec<egui::Response>,
+    pub(in crate::app) actions: Vec<egui::Response>,
 }
 
 /// A button of the title row.
-pub(super) struct TitleAction<'a> {
-    pub(super) caption: &'a str,
+pub(in crate::app) struct TitleAction<'a> {
+    pub(in crate::app) caption: &'a str,
     /// The caption where the row has no room for the title beside the
     /// whole one.
-    pub(super) short: Option<&'a str>,
-    pub(super) hover: &'a str,
+    pub(in crate::app) short: Option<&'a str>,
+    pub(in crate::app) hover: &'a str,
 }
 
 /// The button that asks whether every action gets its default keys back:
 /// the same in the help's title row and in the editor's.
-pub(super) fn reset_action<'a>(
+pub(in crate::app) fn reset_action<'a>(
     caption: &'a str,
     short: &'a str,
     hover: &'a str,
@@ -256,7 +256,7 @@ pub(super) fn reset_action<'a>(
 /// The title with the close button at the far end and, before it, the
 /// `actions`: the first is next to the close button. Tab walks them as
 /// they read, left to right, and reaches the close button last.
-pub(super) fn title_row(
+pub(in crate::app) fn title_row(
     ui: &mut egui::Ui,
     l10n: &Localizer,
     title: &str,
@@ -344,7 +344,7 @@ pub(super) fn title_row(
 /// Spend a pending keyboard scroll on the scroller `ui` is the content of.
 /// `ScrollArea` handles the wheel but no keys, so the keys arrive as a
 /// pending delta. A negative y moves the content up, i.e. scrolls down.
-pub(super) fn scroll_by(ui: &egui::Ui, scroll: HelpScroll) {
+pub(in crate::app) fn scroll_by(ui: &egui::Ui, scroll: HelpScroll) {
     let line = ui.text_style_height(&egui::TextStyle::Body);
     let delta = match scroll {
         HelpScroll::None => None,
@@ -476,7 +476,7 @@ impl App {
     /// binding on it may take the press. The help reads its keys with
     /// Shift or Alt held too (`consume_key` matches logically), so a chord
     /// with either is as much the help's as the bare key.
-    pub(super) fn help_scrolls_with(&self, chord: shortcuts::Chord) -> bool {
+    pub(in crate::app) fn help_scrolls_with(&self, chord: shortcuts::Chord) -> bool {
         let m = chord.modifiers;
         self.shortcut_help.open
             && chord.key().is_some_and(|key| SCROLL_KEYS.contains(&key))
@@ -494,7 +494,7 @@ impl App {
     /// the arrows have to cancel that too: the focus cache still holds the
     /// top-bar widgets under the modal, and the close button would lose the
     /// keyboard to one of them. The minimap cancels the same way.
-    pub(super) fn handle_shortcut_help_keys(&mut self, ctx: &egui::Context) {
+    pub(in crate::app) fn handle_shortcut_help_keys(&mut self, ctx: &egui::Context) {
         // Under the reset prompt the help is out of reach, its scrolling
         // too: the arrows are the prompt's, to move between its answers.
         if !self.shortcut_help.open || self.reset_prompt_open() {
@@ -531,7 +531,7 @@ impl App {
         }
     }
 
-    pub(super) fn show_shortcut_help(&mut self, ctx: &egui::Context) {
+    pub(in crate::app) fn show_shortcut_help(&mut self, ctx: &egui::Context) {
         if !self.shortcut_help.open {
             // However it was closed, it opens on the help again, and takes
             // its prompt with it.
@@ -551,13 +551,13 @@ impl App {
     }
 
     /// Whether the reset prompt is up, over the help or the editor.
-    pub(super) fn reset_prompt_open(&self) -> bool {
+    pub(in crate::app) fn reset_prompt_open(&self) -> bool {
         self.shortcut_help.open && self.shortcut_help.reset_prompt.open
     }
 
     /// Ask before every shortcut goes back to its default: the reset
     /// button's click, in the help or in the editor.
-    pub(super) fn ask_to_reset_shortcuts(&mut self) {
+    pub(in crate::app) fn ask_to_reset_shortcuts(&mut self) {
         self.shortcut_help.reset_prompt = ResetPrompt {
             open: true,
             focus_pending: true,
@@ -567,7 +567,7 @@ impl App {
     /// Take the prompt down and give the keyboard back to the button that
     /// asked, in whichever body the modal shows; where the reset left that
     /// button nothing to offer, to the one beside it.
-    pub(super) fn close_reset_prompt(&mut self) {
+    pub(in crate::app) fn close_reset_prompt(&mut self) {
         self.shortcut_help.reset_prompt = ResetPrompt::default();
         match self.shortcut_help.editor.as_mut() {
             Some(editor) => editor.focus = Some(Target::ResetAll),
@@ -877,7 +877,7 @@ impl App {
     }
 
     /// Close the modal, whichever body it shows.
-    pub(super) fn close_shortcut_help(&mut self) {
+    pub(in crate::app) fn close_shortcut_help(&mut self) {
         self.shortcut_help.open = false;
         self.shortcut_help.editor = None;
         // Defer focus restoration. On this frame `top_modal_layer` is

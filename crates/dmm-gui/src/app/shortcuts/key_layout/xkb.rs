@@ -5,7 +5,7 @@ use std::ffi::CStr;
 
 use eframe::egui::Key;
 
-use crate::app::shortcuts::{PLACES, Printed, scancode};
+use crate::app::shortcuts::places::{PLACES, Printed, scancode};
 
 /// The XKB keycode of the key at `position`, a place of the typing block:
 /// its kernel number, the scancode, 8 above.

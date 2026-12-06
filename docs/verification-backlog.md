@@ -213,7 +213,7 @@ screen reader has walked the rest.
   Decides `portal.rs`; no meter (#7).
 - macOS global keys are untested on a real machine: add one, press it from
   another app and with the window minimized, hold it, restart. Decides
-  `app/global_keys/hotkey.rs`; no meter (#7).
+  `app/shortcuts/global_keys/hotkey.rs`; no meter (#7).
 - A Mac, where the layout backend has never run: on AZERTY the help reads
   `^ / $` and `Ctrl+à` and those keys act; keys added by a press read as
   the keycap; a switch of input source shows. Decides `key_layout/macos.rs` (#7).
@@ -232,7 +232,7 @@ screen reader has walked the rest.
 - Windows on QWERTZ: which key, if any, fires the default `]` (AltGr+9
   types it). Decides whether `Labels::answering` reads the third level (#7).
 - Windows on a Russian layout: a key added by pressing it reads under its
-  Latin name. Decides `Labels::read` in `app/shortcuts/layout.rs`; no meter (#7).
+  Latin name. Decides `Labels::read` in `app/shortcuts/places.rs`; no meter (#7).
 - Windows, a dead key pressed after opening the editor (`^` then `e`) still
   types `ê` in a text field. Decides `KEEP_STATE` in `ask_layout`; no meter (#7).
 - Windows with F12 alone, which it reserves for a debugger: refused, held, or
@@ -241,14 +241,14 @@ screen reader has walked the rest.
   `Super+Shift+I`, press it in the window and as a global key, restart.
   Decides `mark_presses_with_super` in `app/shortcuts.rs`; no meter (#7).
 - X11 global keys beside a window manager with grabs of its own, and under
-  XWayland; decides `app/global_keys/x11.rs`. Needs an X11 desktop, no
-  meter (#7).
+  XWayland; decides `app/shortcuts/global_keys/x11.rs`. Needs an X11
+  desktop, no meter (#7).
 - KDE Plasma on Wayland, an AZERTY keyboard and a second layout: labels
   read as the keyboard prints them and follow a switch, as on GNOME.
-  Decides `app/key_layout/wayland.rs`; no meter (#7).
+  Decides `app/shortcuts/key_layout/wayland.rs`; no meter (#7).
 - GNOME or KDE Plasma on Wayland: a layout switch made in another app shows
-  once the window has the focus again. Decides `app/key_layout/wayland.rs`;
-  no meter (#7).
+  once the window has the focus again. Decides
+  `app/shortcuts/key_layout/wayland.rs`; no meter (#7).
 - GNOME on Wayland on AZERTY: a global key the desktop holds reads as the
   desktop names it, never as the layout's key. Decides
   `Keymap::show_held_by_desktop`; no meter (#7).

@@ -39,7 +39,7 @@ use x11rb::protocol::xproto::{
 use x11rb::rust_connection::RustConnection;
 
 use super::{Answer, Ask, Backend, Chord, Event, KeyId, Refusal};
-use crate::app::key_layout::xkb::keycode as place_keycode;
+use crate::app::shortcuts::key_layout::xkb::keycode as place_keycode;
 
 /// The core modifier bits of a key event's state.
 const SHIFT: u16 = 0x01;

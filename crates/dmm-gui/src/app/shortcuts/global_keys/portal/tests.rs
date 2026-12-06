@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, VecDeque};
 use eframe::egui::{Key, Modifiers};
 
 use super::*;
-use crate::app::global_keys::{GlobalKeys, KeyState};
+use crate::app::shortcuts::global_keys::{GlobalKeys, KeyState};
 use crate::app::shortcuts::{Keymap, Shortcut};
 
 fn bare(key: Key) -> Chord {

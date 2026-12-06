@@ -263,9 +263,9 @@ design is in [capture-design.md](capture-design.md). User-facing behaviour is in
 
 Device I/O runs on a background `std::thread`. Three `mpsc` channels connect it to the UI: messages
 out (readings, connection events), `ThreadControl` in (pause, sample interval), and remote commands
-in. The UI stops the thread by dropping its sender. Pause halts acquisition in the thread; it is
-not a display freeze. Global keys on Wayland talk to the desktop portal over D-Bus from a thread of
-their own (`serve` in `app/global_keys/portal.rs`), so the window never waits for the bus.
+in. The UI stops the thread by dropping its sender. Pause halts acquisition in the thread; it is not
+a display freeze. Global keys on Wayland talk to the desktop portal over D-Bus from a thread of
+their own (`serve` in `app/shortcuts/global_keys/portal.rs`), so the window never waits for the bus.
 
 `App` is declared once in `app/mod.rs`. Every module under `app/` adds `impl App` methods to it, so
 no panel owns state of its own. Each reading goes through `Capture::ingest()`, then the reading
@@ -465,10 +465,10 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/transform_ui.rs` | The **Scale** row |
 | `app/alarm.rs` | The **Alarm** chip and row, the alarm behind them and the markers it places |
 | `app/shortcuts.rs` | The default key bindings, the keymap built from them and the saved keys, and the handler that walks it |
-| `app/global_keys.rs` | Global keys as the system holds them; one backend per system in `global_keys/` |
-| `app/key_layout.rs` | The keyboard layout keys are labelled from; one backend per system in `key_layout/`, Windows' in `global_keys/hotkey.rs` |
-| `app/shortcut_help.rs` | The keyboard and mouse help modal |
-| `app/shortcut_editor.rs` | The editor the help modal swaps to: the keys as chips, and the press that sets one |
+| `app/shortcuts/help.rs` | The keyboard and mouse help modal |
+| `app/shortcuts/editor.rs` | The editor the help modal swaps to: the keys as chips, and the press that sets one |
+| `app/shortcuts/global_keys.rs` | Global keys as the system holds them; one backend per system in `global_keys/` |
+| `app/shortcuts/key_layout.rs` | The keyboard layout keys are labelled from; one backend per system in `key_layout/`, Windows' in `global_keys/hotkey.rs` |
 | `app/whats_new.rs` | The release-notes viewport |
 | `app/update_check.rs` | The daily update check |
 | `app/appearance.rs` | Fonts, theme, zoom, window commands; reading the themes folder |

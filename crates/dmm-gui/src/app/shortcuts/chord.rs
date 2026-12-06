@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use eframe::egui::{Key, Modifiers, PointerButton};
 
 use super::Shortcut;
-use super::layout::is_place;
+use super::places::is_place;
 
 /// One of the two thumb buttons on a mouse's side. The only buttons that
 /// can be bound: the other three are how everything on screen is used.
@@ -992,8 +992,8 @@ mod tests {
         assert_eq!(BoundKey::parse("A"), Some(BoundKey::from(a)));
         assert_eq!(BoundKey::window_at(a, None), BoundKey::from(a));
         // Every key of the typing block at every place of it.
-        for &key in &super::super::layout::PLACES {
-            for &position in &super::super::layout::PLACES {
+        for &key in &super::super::places::PLACES {
+            for &position in &super::super::places::PLACES {
                 let chord = Chord::new(Modifiers::SHIFT, key);
                 let key = BoundKey::window_at(chord, Some(position));
                 assert_eq!(key.position, Some(position));
