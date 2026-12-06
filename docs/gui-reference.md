@@ -741,10 +741,12 @@ Android.
 | **Done** | Returns to the help |
 
 **Meter buttons** lists the buttons of the connected meter, or of the model
-picked in **Device**. Some keys can't be given to an action ([Shortcut
-fields](#shortcut-fields)). A mouse's Back and Forward buttons act wherever
-the pointer is over the window. Its other buttons can't be given to an
-action, unless the mouse's own software makes them send a key.
+picked in **Device**.
+
+Some keys can't be given to an action ([Shortcut fields](#shortcut-fields)).
+A mouse's Back and Forward buttons act wherever the pointer is over the
+window. Its other buttons can't be given to an action, unless the mouse's
+own software makes them send a key.
 
 A **global key** also works while another app has the focus, and no other
 app receives it while `dmm-gui` runs. To turn a key into a global key or
