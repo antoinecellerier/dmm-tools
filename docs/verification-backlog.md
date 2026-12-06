@@ -209,14 +209,6 @@ screen reader has walked the rest.
 - GNOME on Wayland: whether the dialog shows again for a set it has
   answered, how it words a key (`trigger.rs`), and whether a held key
   repeats its press. Decides `portal.rs`; no meter (#7).
-- GNOME on Wayland, unconfirmed: a key the desktop picked, removed and
-  added again, should show the dialog, and not after a restart. The owner's
-  run still rebound it unasked, on a build not known to have the token:
-  compare the name in the debug log and the settings. Decides `Token` (#7).
-- GNOME on Wayland: **Add a global key…**, cancel the dialog: the chip
-  goes, a toast says so, the settings lose the entry and the next start
-  shows no dialog. Decides `take_turned_down` in `global_keys.rs` and the
-  answer code read as a cancel in `portal.rs` (#7).
 - KDE Plasma and Hyprland global keys are untested: the same three runs.
   Decides `portal.rs` and the reference's "experimental"; no meter (#7).
 - macOS global keys are untested on a real machine: add one, press it from
@@ -233,18 +225,9 @@ screen reader has walked the rest.
   punctuation key as global keys; the key pressed is the key held, and the
   settings have its `@` place. Decides whether winit's physical key is the
   place the hot-key API takes (`hotkey.rs`, `hotkey_of`); no meter (#7).
-- Windows on a layout that is not US, fix untested on a real machine: the key
-  pressed is the key held and reads as its keyboard prints it (AZERTY `)`,
-  `Ctrl+Alt+:`). Decides `vk_at` and `printed` in `hotkey.rs`; no meter (#7).
-- Windows on AZERTY, keys added by pressing them, global and not: `&`,
-  `Shift+&` (`1`), `Ctrl+Alt+à`, `Ctrl+Alt+:`, `)`, `^` read as written here
-  and answer. Decides `ask_layout` in `hotkey.rs`, `is_press_of`; no meter (#7).
-- Windows, a layout switch (French to US and back) with the window open:
-  labels follow, the same physical keys answer, a global key too. Decides
-  the poll in `sync_keymap` and `GlobalKeys::layout_changed`; no meter (#7).
-- Windows on AZERTY, the defaults: the help reads `^ / $` for the time
-  window and `Ctrl+à` for the zoom reset, and those keys act. Decides
-  `Labels::answering` in `app/shortcuts/layout.rs`; no meter (#7).
+- Windows, after a layout switch (French to US and back) with the window
+  open: the same physical keys answer, a global key too. Decides
+  `GlobalKeys::layout_changed`; no meter (#7).
 - Windows on QWERTZ: which key, if any, fires the default `]` (AltGr+9
   types it). Decides whether `Labels::answering` reads the third level (#7).
 - Windows on a Russian layout: a key added by pressing it reads under its
@@ -253,10 +236,9 @@ screen reader has walked the rest.
   types `ê` in a text field. Decides `KEEP_STATE` in `ask_layout`; no meter (#7).
 - Windows with F12 alone, which it reserves for a debugger: refused, held, or
   held and silent. Decides whether `hotkey.rs` refuses it itself (#7).
-- The Win/Super modifier is untested on real Windows and on a real Linux
-  desktop: capture `Win+Shift+I`, press it in the window and as a global
-  key, try a combination the system keeps, restart. Decides
-  `mark_presses_with_super` in `app/shortcuts.rs`; no meter (#7).
+- The Super modifier is untested on a real Linux desktop: capture
+  `Super+Shift+I`, press it in the window and as a global key, restart.
+  Decides `mark_presses_with_super` in `app/shortcuts.rs`; no meter (#7).
 - X11 global keys beside a window manager with grabs of its own, and under
   XWayland; decides `app/global_keys/x11.rs`. Needs an X11 desktop, no
   meter (#7).

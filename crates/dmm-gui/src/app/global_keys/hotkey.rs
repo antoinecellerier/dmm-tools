@@ -34,9 +34,11 @@
 //!   changes which key a place has. What each key of that layout types is
 //!   asked here too, for the labels of the keys (`WindowsLayout`, the
 //!   [`KeyLayout`](crate::app::key_layout::KeyLayout) of Windows).
-//!   Hot keys register and act on a real machine (#7, a French keyboard);
-//!   that the key held is the one pressed on a layout that is not US is
-//!   untested there (`docs/verification-backlog.md`, "GUI global keys").
+//!   On a real machine with a French keyboard (the owner's runs, #7) hot
+//!   keys register and act, the key held is the one pressed, keys and the
+//!   defaults read as AZERTY prints them, the labels follow a layout
+//!   switch, and the Windows key is taken as a modifier. What is left is
+//!   in `docs/verification-backlog.md`, "GUI global keys".
 //! - Windows keeps F12 alone for a debugger and the Windows key's
 //!   combinations for itself; a chord has no Windows key to ask with.
 
