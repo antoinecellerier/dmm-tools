@@ -299,9 +299,18 @@ place. Only the writing changes: the settings keep the chord. The layout
 is asked through `KeyLayout` (`app/key_layout.rs`), polled every frame:
 after a switch the labels are read again and the global keys asked for
 again, since a Windows hot key is a virtual key the layout gives the
-place. Windows, an X server and a Wayland compositor are asked
-(`app/key_layout/`); on macOS the layout is unknown and a key keeps egui's
-name.
+place. Windows, a Mac, an X server and a Wayland compositor are asked
+(`app/key_layout/`); where the layout is unknown, on Android or with an
+input source that has no table of keys, a key keeps egui's name.
+
+**A Mac's layout is read without touching its dead keys.** The input
+source in use is asked what each key shows (`UCKeyTranslate`) with dead
+keys off and a state of our own, so an accent the user has begun in a text
+field is still theirs. Carbon has no binding in the tree, so the four
+functions are declared as winit declares them for itself, the only
+`unsafe` there. Never run on a Mac
+([backlog](verification-backlog.md#gui-global-keys);
+`app/key_layout/macos.rs`).
 
 **A Wayland layout is read on the window's own connection.** A compositor
 tells the layout in use only to the client whose window has the focus, and

@@ -1154,6 +1154,7 @@ dependencies = [
  "async-channel",
  "clap",
  "clap_complete",
+ "core-foundation-sys",
  "csv",
  "directories",
  "dmm-lib",

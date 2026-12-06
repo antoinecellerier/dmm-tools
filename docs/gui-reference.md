@@ -759,17 +759,15 @@ A key added by pressing it is the key at that place of the keyboard: after
 a change of keyboard layout that key answers, whatever it types. Windows,
 macOS and an X11 session hold a global key the same way.
 
-On Windows and Linux a key is written as the keyboard layout in use prints it:
-AZERTY's `&` key reads `&`, and its `:` key pressed with `Ctrl+Alt` reads
+A key is written as the keyboard layout in use prints it: AZERTY's `&` key
+reads `&`, and its `:` key pressed with `Ctrl+Alt` reads
 `Ctrl+Alt+:`. A default, or a key written in the settings by hand, is
 written as the key that answers to it: on AZERTY the graph's `[` and `]`
 read `^` and `$`. Where `Shift` makes a key type another character that is no
 letter, that character is written and `Shift` is not: AZERTY's `Shift+&`
 reads `1`, and a US keyboard's `Ctrl+Shift+1` reads `Ctrl+!`. On a layout
 that is not Latin, such as Russian, a key is written under the Latin name
-of its place. On macOS a key that types a character the app has no name
-for is written under the name of the key a US keyboard has at that place:
-on AZERTY the `)` key reads `-`.
+of its place.
 
 On Wayland the desktop picks the key. **Add a global key…** waits for no
 key: the desktop shows its own dialog, where the key is chosen, and the
