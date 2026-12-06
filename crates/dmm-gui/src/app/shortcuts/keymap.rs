@@ -6,6 +6,8 @@
 
 use std::collections::BTreeMap;
 
+use eframe::egui::Key;
+
 use crate::graph::GraphAction;
 
 use super::{BINDINGS, Binding, BoundKey, Chord, MeterAction, Os, Shortcut, Unbindable};
@@ -139,9 +141,10 @@ pub(in crate::app) struct Keymap {
     bindings: Vec<Binding>,
     /// [`Keymap::bindings`] in the order the handler tries them.
     match_order: Vec<Binding>,
-    /// The chords of [`Keymap::bindings`] that are global keys, each in its
+    /// The chords of [`Keymap::bindings`] that are global keys, each with
+    /// the place it was pressed at ([`BoundKey::position`]) and in its
     /// one form ([`Chord::normalised`]).
-    global: Vec<Chord>,
+    global: Vec<(Chord, Option<Key>)>,
 }
 
 impl Keymap {
@@ -248,6 +251,11 @@ impl Keymap {
             log::warn!("keybindings: `{id}`: {text:?} names no key; skipped");
             return;
         };
+        if key.misplaced(text) {
+            log::warn!(
+                "keybindings: `{id}`: what follows the `@` in {text:?} is no place of a global key; ignored"
+            );
+        }
         // As the file means it on this machine: the pattern a press is
         // matched against, and what a later entry is compared with.
         let key = BoundKey {
@@ -275,7 +283,7 @@ impl Keymap {
                     os: Os::Any,
                 });
                 if key.global {
-                    self.global.push(chord);
+                    self.global.push((chord, key.position));
                 }
             }
         }
@@ -340,7 +348,8 @@ impl Keymap {
                 let chord = b.chord().normalised(self.is_mac);
                 BoundKey {
                     chord,
-                    global: self.global.contains(&chord),
+                    global: self.is_global(chord),
+                    position: self.position(chord),
                 }
             })
             .collect()
@@ -359,7 +368,16 @@ impl Keymap {
     /// Whether `chord` is a global key: one the system is asked to send
     /// while another app has the focus.
     pub(in crate::app) fn is_global(&self, chord: Chord) -> bool {
-        self.global.contains(&chord.normalised(self.is_mac))
+        let chord = chord.normalised(self.is_mac);
+        self.global.iter().any(|(global, _)| *global == chord)
+    }
+
+    /// Where the global key `chord` was pressed when it was given
+    /// ([`BoundKey::position`]), if the settings say.
+    pub(in crate::app) fn position(&self, chord: Chord) -> Option<Key> {
+        let chord = chord.normalised(self.is_mac);
+        let global = self.global.iter().find(|(global, _)| *global == chord);
+        global.and_then(|(_, position)| *position)
     }
 
     /// Every global key and the action it triggers, in the table's order.
@@ -367,7 +385,7 @@ impl Keymap {
         self.bindings
             .iter()
             .map(|b| (b.shortcut, b.chord().normalised(self.is_mac)))
-            .filter(|(_, chord)| self.global.contains(chord))
+            .filter(|(_, chord)| self.is_global(*chord))
     }
 
     /// `shortcut`'s bindings, the one its label names first.
@@ -575,6 +593,49 @@ mod tests {
         // without the side button, which is no key to hold.
         assert_eq!(keys_of(&keymap, Shortcut::AddMarker), ["N"]);
         assert!(Keymap::defaults(false).global_keys().next().is_none());
+    }
+
+    /// The place after `@` is kept with its global key and is no part of
+    /// which key that is: the chord alone says whose it is.
+    #[test]
+    fn a_global_keys_position_is_kept_beside_its_chord() {
+        let keymap = keymap(&[
+            ("toggle_recording", &["Global+Ctrl+Alt+A@Q", "Global+F13"]),
+            (
+                "add_marker",
+                &["Global+Ctrl+Alt+A@W", "N@Q", "Global+F14@Nowhere"],
+            ),
+        ]);
+        let a = Chord::new(Modifiers::COMMAND | Modifiers::ALT, Key::A);
+        let f13 = Chord::new(Modifiers::NONE, Key::F13);
+        let f14 = Chord::new(Modifiers::NONE, Key::F14);
+        let n = Chord::new(Modifiers::NONE, Key::N);
+        assert_eq!(keymap.holder(a), Some(Shortcut::ToggleRecording));
+        assert_eq!(keymap.position(a), Some(Key::Q));
+        assert_eq!(keymap.position(f13), None);
+        let written = |shortcut| -> Vec<_> {
+            let keys = keymap.bound_keys(shortcut);
+            keys.iter().map(|key| key.written(false)).collect()
+        };
+        assert_eq!(
+            written(Shortcut::ToggleRecording),
+            ["Global+Ctrl+Alt+A@Q", "Global+F13"]
+        );
+        // The same chord at another place is the same key, and stays the
+        // first action's. What follows an `@` and means nothing costs no
+        // key: it is dropped and the key is read without it.
+        assert_eq!(written(Shortcut::AddMarker), ["N", "Global+F14"]);
+        assert!(!keymap.is_global(n) && keymap.is_global(f14));
+        assert_eq!(keymap.position(n), None);
+        assert_eq!(keymap.position(f14), None);
+        assert_eq!(
+            keymap.global_keys().collect::<Vec<_>>(),
+            [
+                (Shortcut::ToggleRecording, a),
+                (Shortcut::ToggleRecording, f13),
+                (Shortcut::AddMarker, f14)
+            ]
+        );
     }
 
     #[test]

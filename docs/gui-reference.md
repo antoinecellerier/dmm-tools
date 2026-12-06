@@ -749,9 +749,16 @@ given to an action.
 
 A **global key** also works while another app has the focus, and no other
 app receives it while `dmm-gui` runs. To turn a key into a global key or
-back, remove it and add it again. Global keys are available on Linux: in an
-X11 session, and, **experimental**, in a Wayland session on a desktop with
-the global shortcuts portal (GNOME 48 and later, KDE Plasma, Hyprland).
+back, remove it and add it again. Global keys are available on Linux in an
+X11 session and, **experimental**, on Windows, on macOS and in a Wayland
+session on a desktop with the global shortcuts portal (GNOME 48 and later,
+KDE Plasma, Hyprland).
+
+macOS holds the key that was pressed when the global key was added: after a
+change of keyboard layout that key answers, whatever it types. Windows holds
+the key that types the character on the layout in use when `dmm-gui` starts
+or the key is added; a punctuation character that layout types with `Shift`
+or `AltGr` can't be a global key.
 
 On Wayland the desktop decides. It shows its own dialog listing the keys
 `dmm-gui` asks for, where each can be accepted, given another key or left
@@ -893,7 +900,11 @@ A key is written as its modifiers, then the key, joined with `+`:
   `Delete`, `Backspace`.
 - **Global keys:** `Global+` before all of it, as in `Global+F16` or
   `Global+Ctrl+Alt+R`. Where the system holds no such key for `dmm-gui`, it
-  works as a key without `Global+`.
+  works as a key without `Global+`. The editor adds `@` and a key's name
+  where the key was pressed at another place than a US keyboard has it:
+  `Global+Ctrl+A@Q` is `Ctrl+A` pressed where a US keyboard has `Q`, as on
+  AZERTY. macOS holds the key at that place, or at the key's US place where
+  none is written; other systems don't use it.
 - **Mouse side buttons:** `Mouse4` is the Back button, shown as **Mouse
   back**, and `Mouse5` the Forward button, in a key's place. No other mouse
   button can be listed.

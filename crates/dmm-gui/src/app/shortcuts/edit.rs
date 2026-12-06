@@ -54,10 +54,11 @@ pub(in crate::app) fn assign(
     };
     let mut own = keymap.bound_keys(shortcut);
     // Already one of its keys: listing it twice would say nothing more.
-    // Asked for as the other kind, it is that kind now, where it is.
+    // Asked for as the other kind, or pressed at another place of the
+    // keyboard, it is that now, where it is.
     if let Some(same) = own.iter_mut().find(|own| own.chord == key.chord) {
-        if same.global != key.global {
-            same.global = key.global;
+        if *same != key {
+            *same = key;
             write(saved, keymap, shortcut, &own);
         }
         return;
@@ -120,10 +121,12 @@ mod tests {
     }
 
     fn global(key: Key) -> BoundKey {
-        BoundKey {
-            global: true,
-            ..bare(key)
-        }
+        BoundKey::global_at(Chord::new(Modifiers::NONE, key), None)
+    }
+
+    /// `key` as a global key pressed where a US keyboard has `position`.
+    fn global_at(key: Key, position: Key) -> BoundKey {
+        BoundKey::global_at(Chord::new(Modifiers::NONE, key), Some(position))
     }
 
     /// One change on top of `before`, as the editor makes it.
@@ -159,6 +162,69 @@ mod tests {
 
     /// A global key is saved as one, moves as any key does, and one asked
     /// for as the other kind changes kind where it is.
+    #[test]
+    fn a_global_keys_position_follows_the_last_press() {
+        let record = Shortcut::ToggleRecording;
+        let added = after(&[], |map, keymap| {
+            assign(map, keymap, record, None, global_at(Key::A, Key::Q));
+        });
+        let at_q: &[(&str, &[&str])] = &[("toggle_recording", &["Ctrl+R", "Global+A@Q"])];
+        assert_eq!(added, saved(at_q));
+        // The same key pressed again elsewhere on the keyboard, on its own
+        // chip or as one more key: the one entry, at the new place.
+        for index in [Some(1), None] {
+            let moved = after(at_q, |map, keymap| {
+                assign(map, keymap, record, index, global_at(Key::A, Key::W));
+            });
+            let at_w: &[(&str, &[&str])] = &[("toggle_recording", &["Ctrl+R", "Global+A@W"])];
+            assert_eq!(moved, saved(at_w));
+        }
+        // Pressed again where nothing says where, or as a key of the
+        // window's own: no place is kept.
+        let unplaced = after(at_q, |map, keymap| {
+            assign(map, keymap, record, Some(1), global(Key::A));
+        });
+        assert_eq!(
+            unplaced,
+            saved(&[("toggle_recording", &["Ctrl+R", "Global+A"])])
+        );
+        let own = after(at_q, |map, keymap| {
+            assign(map, keymap, record, Some(1), bare(Key::A));
+        });
+        assert_eq!(own, saved(&[("toggle_recording", &["Ctrl+R", "A"])]));
+        // Pressed the same way again, nothing is written.
+        let same = after(at_q, |map, keymap| {
+            assign(map, keymap, record, Some(1), global_at(Key::A, Key::Q));
+        });
+        assert_eq!(same, saved(at_q));
+        // Another key in its place leaves nothing of it, and neither does
+        // a reset. Another action takes the key with the place of its own
+        // press.
+        let replaced = after(at_q, |map, keymap| {
+            assign(map, keymap, record, Some(1), global(Key::F13));
+        });
+        assert_eq!(
+            replaced,
+            saved(&[("toggle_recording", &["Ctrl+R", "Global+F13"])])
+        );
+        let reset_to = after(at_q, |map, keymap| reset(map, keymap, record));
+        assert_eq!(reset_to, saved(&[]));
+        let taken = after(at_q, |map, keymap| {
+            assign(
+                map,
+                keymap,
+                Shortcut::AddMarker,
+                None,
+                global_at(Key::A, Key::Z),
+            );
+        });
+        assert_eq!(
+            taken,
+            saved(&[("add_marker", &["N", "Global+A@Z"])]),
+            "the first action is back on its default alone"
+        );
+    }
+
     #[test]
     fn a_global_key_is_saved_with_its_kind() {
         let added = after(&[], |map, keymap| {

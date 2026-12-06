@@ -206,6 +206,19 @@ screen reader has walked the rest.
 - The same run shows what that code assumes: whether a desktop shows its
   dialog again for a set it has answered, how it words a key
   (`trigger.rs`), and whether a held key repeats its press (#7).
+- Windows and macOS global keys are untested on a real machine: add one, press
+  it from another app and with the window minimized, hold it, restart. Decides
+  `app/global_keys/hotkey.rs` and the reference's "experimental"; no meter (#7).
+- A Mac on a layout that is not US (AZERTY, QWERTZ): add a letter and a
+  punctuation key as global keys; the key pressed is the key held, and the
+  settings have its `@` place. Decides whether winit's physical key is the
+  place the hot-key API takes (`hotkey.rs`, `hotkey_of`); no meter (#7).
+- Windows on such a layout, untested: a letter and a punctuation key that
+  the layout types without Shift (AZERTY `;`, QWERTZ `-`) answer as labelled,
+  one behind Shift or AltGr gets the "no such key" note. Decides `key_typing`
+  and `code_of_scan` in `hotkey.rs`; no meter (#7).
+- Windows with F12 alone, which it reserves for a debugger: refused, held, or
+  held and silent. Decides whether `hotkey.rs` refuses it itself (#7).
 - X11 global keys beside a window manager with grabs of its own, across a
   layout switch, and under XWayland; decides `app/global_keys/x11.rs`. Needs
   an X11 desktop, no meter (#7).

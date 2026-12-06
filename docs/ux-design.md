@@ -220,6 +220,27 @@ settings are one set at startup, an edit is sent when its key is in, and a
 key the desktop left out is not asked for again until it is removed and
 added.
 
+**A global key remembers the place it was pressed at.** macOS knows a hot
+key by its place alone, so the settings keep it beside the key
+(`Global+Ctrl+A@Q`) and a Mac holds the key that was pressed, on any layout;
+chip and help name what it types. Untested on a Mac
+([backlog](verification-backlog.md#gui-global-keys)).
+
+**The place is no part of which key it is.** Two keys are the same by what
+they type, as in the window. After a change of layout the same key answers
+under a label that may be wrong: accepted, pressing it again corrects it.
+
+**A global key without a place is asked for as a US keyboard has it.** A
+hand-written one on a Mac; a key typed with Shift there (`?`, `+`) is
+refused, not guessed at.
+
+**Windows is asked which key types a global key's punctuation.** It finds a
+letter or a digit on the layout in use by itself, and the hot-key crate
+names punctuation by its US place, which is another key elsewhere. A
+character the layout has behind Shift or AltGr is refused as a key the
+keyboard lacks: held with the modifier it would be another chord than the
+one shown.
+
 **Reset shortcuts… shows only while a key is changed.** In the title row of
 the help and of the editor, seen without scrolling; with every key a default
 it would do nothing.
