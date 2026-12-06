@@ -349,6 +349,12 @@ shortcuts-mouse-minimap = Jump to time / resize viewport
 shortcuts-key-ctrl = Ctrl
 shortcuts-key-shift = Shift
 shortcuts-key-alt = Alt
+# The key with the Windows logo, as Windows names it in a shortcut
+# (Win+Shift+S). Shown on Windows only.
+shortcuts-key-win = Win
+# The same key as Linux desktops name it (Super+Shift+S). Shown on Linux
+# only.
+shortcuts-key-super = Super
 shortcuts-key-space = Space
 shortcuts-key-escape = Esc
 # The left and right arrow keys.

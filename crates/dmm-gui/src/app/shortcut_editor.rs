@@ -1056,11 +1056,9 @@ impl App {
                     editor.state = Editing::Resting;
                     return;
                 }
-                // With Super held the press is no key of its own: saved, it
-                // would be the plain key (`shortcuts::super_held`).
-                let with_super = shortcuts::super_held(ctx);
-                let pressed = take_press(ctx)
-                    .filter(|pressed| !with_super || matches!(pressed, Captured::Cancel));
+                // A key pressed with Super held is given with it.
+                shortcuts::mark_presses_with_super(ctx);
+                let pressed = take_press(ctx);
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
                 match pressed {
                     None => {}
@@ -1998,10 +1996,15 @@ mod tests {
         assert_eq!(done.focused(), Some(MARKER_ADD));
     }
 
-    /// A key pressed with Super held is not captured: egui would name it
-    /// the plain key, and Super+F14 is not F14.
+    /// A key pressed with Super held is given with it, as with any
+    /// modifier; Super's own press is no key, and the wait goes on.
     #[test]
-    fn a_key_pressed_with_super_is_not_captured() {
+    fn a_key_pressed_with_super_is_captured_with_it() {
+        let name = if cfg!(target_os = "windows") {
+            "Win"
+        } else {
+            "Super"
+        };
         let (ctx, mut app) = editor_app(test_app());
         settle(&ctx, &mut app);
         let add = Slot {
@@ -2012,16 +2015,53 @@ mod tests {
         settle(&ctx, &mut app);
         tap(&ctx, &mut app, Key::Enter, Modifiers::NONE);
         let mut with_super = key_tap(Key::SuperLeft);
-        with_super.truncate(1);
+        let released = with_super.split_off(1);
         frame(&ctx, &mut app, with_super);
-        tap(&ctx, &mut app, Key::F14, Modifiers::NONE);
         assert!(matches!(state(&app), Editing::Capturing { .. }));
         assert_eq!(saved(&app), []);
-        let mut released = key_tap(Key::SuperLeft);
-        released.remove(0);
+        let done = tap(&ctx, &mut app, Key::I, Modifiers::SHIFT);
+        let super_shift_i = format!("{name}+Shift+I");
+        assert_eq!(saved(&app), [("add_marker", vec!["N", &super_shift_i])]);
+        // The chip names the key as this desktop does, and it is no key
+        // that types: a global one would need no warning.
+        assert!(
+            done.has("Add a marker at the reading on screen: Super+Shift+I. Press Enter to change, Delete or Backspace to remove"),
+            "{:?}",
+            done.labels()
+        );
+        let chord = Chord::parse(&super_shift_i).unwrap().normalised(false);
+        assert!(!chord.types(false));
+        assert_eq!(app.keymap.holder(chord), Some(Shortcut::AddMarker));
         frame(&ctx, &mut app, released);
-        tap(&ctx, &mut app, Key::F14, Modifiers::NONE);
-        assert_eq!(saved(&app), [("add_marker", vec!["N", "F14"])]);
+
+        // Without Super the same key is another one, and free; with it,
+        // the key is the marker's, and asked about before it moves.
+        app.shortcut_help.editor.as_mut().unwrap().focus = Some(Target::Slot(Slot {
+            shortcut: Shortcut::TogglePause,
+            place: Place::Add,
+        }));
+        settle(&ctx, &mut app);
+        tap(&ctx, &mut app, Key::Enter, Modifiers::NONE);
+        // The whole press within one frame, as a macro pad sends it.
+        let mut burst = key_tap(Key::SuperRight);
+        burst.splice(1..1, key_tap_with(Key::I, Modifiers::SHIFT));
+        frame(&ctx, &mut app, burst);
+        let asked = settle(&ctx, &mut app);
+        assert!(
+            matches!(
+                state(&app),
+                Editing::Conflict {
+                    holder: Shortcut::AddMarker,
+                    ..
+                }
+            ),
+            "{:?}",
+            state(&app)
+        );
+        assert!(asked.has("Replace"));
+        click(&ctx, &mut app, "Replace");
+        // The marker is back on its default key alone.
+        assert_eq!(saved(&app), [("pause", vec!["Space", &super_shift_i])]);
     }
 
     #[test]

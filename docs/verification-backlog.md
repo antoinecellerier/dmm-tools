@@ -223,6 +223,10 @@ screen reader has walked the rest.
   `Ctrl+Alt+:`). Decides `vk_at` and `printed` in `hotkey.rs`; no meter (#7).
 - Windows with F12 alone, which it reserves for a debugger: refused, held, or
   held and silent. Decides whether `hotkey.rs` refuses it itself (#7).
+- The Win/Super modifier is untested on real Windows and on a real Linux
+  desktop: capture `Win+Shift+I`, press it in the window and as a global
+  key, try a combination the system keeps, restart. Decides
+  `mark_presses_with_super` in `app/shortcuts.rs`; no meter (#7).
 - X11 global keys beside a window manager with grabs of its own, across a
   layout switch, and under XWayland; decides `app/global_keys/x11.rs`. Needs
   an X11 desktop, no meter (#7).

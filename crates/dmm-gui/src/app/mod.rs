@@ -1614,11 +1614,7 @@ impl eframe::App for App {
         self.apply_color_overrides(&ctx);
         self.apply_zoom(&ctx);
         self.apply_density(&ctx);
-        // The editor first: while it waits for a key, that press is no
-        // shortcut's and scrolls nothing.
-        self.handle_shortcut_editor_keys(&ctx);
-        self.handle_keyboard_shortcuts(&ctx);
-        self.handle_shortcut_help_keys(&ctx);
+        self.handle_keys(&ctx);
         // Shortcuts first: `N` marks the reading the user saw, not one that
         // arrives with this frame.
         self.drain_messages();

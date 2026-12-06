@@ -269,6 +269,13 @@ character the layout has on the key held. Only the writing changes: the
 settings keep the chord, and a window's own key keeps egui's name, since
 only a key the system holds says which key it is.
 
+**The Windows key is a modifier the app follows itself.** egui names no
+Super among the modifiers on Linux and Windows, so the app reads the key's
+own press and release and marks the presses made between them: `Win+N` is
+never `N`. The cost is a press made as the window gets the focus with the
+key already down, read without it. Untested on real machines
+([backlog](verification-backlog.md#gui-global-keys)).
+
 **Reset shortcuts… shows only while a key is changed.** In the title row of
 the help and of the editor, seen without scrolling; with every key a default
 it would do nothing.

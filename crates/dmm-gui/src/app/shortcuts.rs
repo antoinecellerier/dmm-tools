@@ -136,8 +136,9 @@ const fn graph_key(key: Key, action: GraphAction) -> Binding {
 /// `MAC_CMD` rather than `COMMAND` on purpose. `consume_key` matches with
 /// `Modifiers::matches_logically`, whose `mac_cmd` branch demands the real ⌘
 /// key and an exact `ctrl` match — so this fires on `Ctrl+Cmd+F` and on
-/// nothing else, and `mac_cmd` is a flag egui-winit only ever sets on macOS,
-/// which keeps the chord inert elsewhere even if the `Os` filter is lost.
+/// nothing else. `mac_cmd` is a flag egui-winit only ever sets on macOS;
+/// elsewhere it is ours for the Super key ([`mark_presses_with_super`]), so
+/// the `Os` filter is what keeps the chord a Mac's.
 /// `CTRL | COMMAND` would take a bare `Ctrl+F` on Linux and Windows.
 const MAC_FULLSCREEN: Modifiers = Modifiers::CTRL.plus(Modifiers::MAC_CMD);
 
@@ -735,6 +736,17 @@ fn held_text(ctx: &egui::Context, l10n: &Localizer, modifiers: Modifiers) -> (St
     if !text.is_empty() {
         text.push_str(names.concat);
     }
+    // The Super key, which egui has no name for off a Mac: ahead of the
+    // rest, as Windows writes its own `Win+Shift+S`.
+    if !is_mac && modifiers.mac_cmd {
+        let name = if ctx.os() == egui::os::OperatingSystem::Windows {
+            tr!(l10n, "shortcuts-key-win")
+        } else {
+            tr!(l10n, "shortcuts-key-super")
+        };
+        text.insert_str(0, names.concat);
+        text.insert_str(0, &name);
+    }
     (text, symbols)
 }
 
@@ -798,14 +810,11 @@ fn press_of(event: &egui::Event) -> Option<Chord> {
 /// fewer modifiers, which `consume_key` would give it to, leaves it too,
 /// where it was, for whoever it was left to.
 fn left_by_an_earlier_binding(keymap: &Keymap, ctx: &egui::Context, place: usize) -> bool {
-    // As `consume_key` matches: the same key, with at least the modifiers
+    let is_mac = ctx.os().is_mac();
+    // As a press is consumed: the same key, with at least the modifiers
     // the binding asks for.
     let answers = |binding: Binding, press: Chord| {
-        let pressed = Chord {
-            modifiers: binding.modifiers,
-            ..press
-        };
-        pressed == binding.chord() && press.modifiers.matches_logically(binding.modifiers)
+        press.trigger == binding.key && held_for(press.modifiers, binding.modifiers, is_mac)
     };
     let Some(binding) = keymap.tried(place) else {
         return false;
@@ -820,24 +829,107 @@ fn left_by_an_earlier_binding(keymap: &Keymap, ctx: &egui::Context, place: usize
     })
 }
 
-/// Whether the Super key (the Windows key) is held, off a Mac, where it is
-/// the command key and a modifier like any other.
+/// Mark the presses made with the Super key (the Windows key) held, off a
+/// Mac, with `mac_cmd`, which nothing else sets there: on a Mac the key is
+/// the command key, which egui-winit names among the modifiers itself.
 ///
-/// egui-winit names only Ctrl, Shift and Alt among the modifiers there, so
-/// Super+N arrives as N. Super's own press does arrive, as a key, which is
-/// all there is to tell by: a Super pressed while another window had the
-/// focus is not seen, and egui forgets the keys held when the window loses
-/// the focus, so one let go elsewhere does not stay held here.
-pub(super) fn super_held(ctx: &egui::Context) -> bool {
-    !ctx.os().is_mac() && ctx.input(|i| i.key_down(Key::SuperLeft) || i.key_down(Key::SuperRight))
+/// Elsewhere it names only Ctrl, Shift and Alt, so Super+N arrives as N.
+/// Super's own press and release do arrive, as a key's, which is all there
+/// is to tell by, and they are followed here event by event: a macro pad
+/// sends the whole of Super+Shift+I within one frame. A Super pressed
+/// while another window had the focus is not seen, and egui forgets the
+/// keys held when the window loses the focus, so one let go elsewhere does
+/// not stay held here.
+///
+/// It reads nothing but the frame's input, so marking twice changes
+/// nothing: every reader of key presses calls it first. The mark is the
+/// key passes' alone: egui's text field reads `mac_cmd` as the Mac's Cmd
+/// whatever the system, so Super+Backspace would delete a paragraph, and
+/// [`App::handle_keys`] takes it off again before anything is drawn.
+pub(super) fn mark_presses_with_super(ctx: &egui::Context) {
+    const SUPER: [Key; 2] = [Key::SuperLeft, Key::SuperRight];
+    if ctx.os().is_mac() {
+        return;
+    }
+    ctx.input_mut(|i| {
+        // Whether each was down before the frame's first event: as its
+        // first event of the frame says, a fresh press being of a key that
+        // was up, else as it is now.
+        let mut down = SUPER.map(|side| {
+            let first = i.events.iter().find_map(|event| match event {
+                egui::Event::Key {
+                    key,
+                    pressed,
+                    repeat,
+                    ..
+                } if *key == side => Some(!*pressed || *repeat),
+                egui::Event::WindowFocused(false) => Some(false),
+                _ => None,
+            });
+            first.unwrap_or_else(|| i.keys_down.contains(&side))
+        });
+        for event in &mut i.events {
+            match event {
+                egui::Event::Key {
+                    key,
+                    pressed,
+                    modifiers,
+                    ..
+                } => {
+                    if let Some(side) = SUPER.iter().position(|side| side == key) {
+                        down[side] = *pressed;
+                    }
+                    modifiers.mac_cmd = down != [false; 2];
+                }
+                egui::Event::PointerButton { modifiers, .. } => {
+                    modifiers.mac_cmd = down != [false; 2];
+                }
+                egui::Event::WindowFocused(false) => down = [false; 2],
+                _ => {}
+            }
+        }
+    });
 }
 
-/// Consume the presses of `modifiers`+`key`, as `consume_key` does, and say
-/// whether one of them was a fresh press rather than the key repeating while
-/// held.
-fn consume_fresh_key(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> bool {
+/// Take [`mark_presses_with_super`]'s mark off the frame's events again,
+/// off a Mac, where egui-winit never sets `mac_cmd` itself.
+fn unmark_presses_with_super(ctx: &egui::Context) {
+    if ctx.os().is_mac() {
+        return;
+    }
     ctx.input_mut(|i| {
-        let mut fresh = false;
+        for event in &mut i.events {
+            if let egui::Event::Key { modifiers, .. }
+            | egui::Event::PointerButton { modifiers, .. } = event
+            {
+                modifiers.mac_cmd = false;
+            }
+        }
+    });
+}
+
+/// Whether a press with `held` answers to a binding that asks for `asked`:
+/// as `consume_key` matches, by `Modifiers::matches_logically`, and off a
+/// Mac with Super ([`mark_presses_with_super`]) held for the binding that
+/// asks for it and for no other. Super+N is not N.
+fn held_for(held: Modifiers, asked: Modifiers, is_mac: bool) -> bool {
+    if is_mac {
+        return held.matches_logically(asked);
+    }
+    let rest = Modifiers {
+        mac_cmd: false,
+        ..asked
+    };
+    held.mac_cmd == asked.mac_cmd && held.matches_logically(rest)
+}
+
+/// Consume the presses of `modifiers`+`key`, as `consume_key` does but for
+/// Super ([`held_for`]), and say whether there was one, and whether one of
+/// them was a fresh press rather than the key repeating while held.
+fn consume_presses(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> (bool, bool) {
+    let is_mac = ctx.os().is_mac();
+    ctx.input_mut(|i| {
+        let (mut any, mut fresh) = (false, false);
         i.events.retain(|event| match event {
             egui::Event::Key {
                 key: k,
@@ -845,13 +937,14 @@ fn consume_fresh_key(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> boo
                 repeat,
                 modifiers: held,
                 ..
-            } if *k == key && held.matches_logically(modifiers) => {
+            } if *k == key && held_for(*held, modifiers, is_mac) => {
+                any = true;
                 fresh |= !repeat;
                 false
             }
             _ => true,
         });
-        fresh
+        (any, fresh)
     })
 }
 
@@ -859,6 +952,7 @@ fn consume_fresh_key(ctx: &egui::Context, modifiers: Modifiers, key: Key) -> boo
 /// key's are, and say whether there was one. A button does not repeat:
 /// every press is a fresh one.
 fn consume_side_button(ctx: &egui::Context, modifiers: Modifiers, button: SideButton) -> bool {
+    let is_mac = ctx.os().is_mac();
     ctx.input_mut(|i| {
         let before = i.events.len();
         i.events.retain(|event| {
@@ -869,7 +963,7 @@ fn consume_side_button(ctx: &egui::Context, modifiers: Modifiers, button: SideBu
                     pressed: true,
                     modifiers: held,
                     ..
-                } if *b == button.button() && held.matches_logically(modifiers)
+                } if *b == button.button() && held_for(*held, modifiers, is_mac)
             )
         });
         i.events.len() != before
@@ -979,6 +1073,18 @@ impl App {
         self.global_keys = global_keys;
     }
 
+    /// The frame's key passes, before anything is drawn. The editor first:
+    /// while it waits for a key, that press is no shortcut's and scrolls
+    /// nothing. Then the Super mark comes off the events
+    /// ([`unmark_presses_with_super`]), so the widgets drawn after see them
+    /// as egui-winit gave them.
+    pub(super) fn handle_keys(&mut self, ctx: &egui::Context) {
+        self.handle_shortcut_editor_keys(ctx);
+        self.handle_keyboard_shortcuts(ctx);
+        self.handle_shortcut_help_keys(ctx);
+        unmark_presses_with_super(ctx);
+    }
+
     pub(super) fn handle_keyboard_shortcuts(&mut self, ctx: &egui::Context) {
         self.sync_keymap(ctx);
         // `egui_wants_keyboard_input()` is any focused widget, not just a
@@ -986,11 +1092,7 @@ impl App {
         // two a typing chord is held back by is its shortcut's `yields_to`.
         let wants_keyboard_input = ctx.egui_wants_keyboard_input();
         let is_mac = ctx.os().is_mac();
-        // A key pressed with Super is the desktop's, or nobody's: never the
-        // plain key's action.
-        if super_held(ctx) {
-            return;
-        }
+        mark_presses_with_super(ctx);
 
         // By place, not by borrowing the table: what a key does needs the
         // whole app.
@@ -1038,8 +1140,8 @@ impl App {
                 (
                     Trigger::Key(key),
                     Shortcut::AddMarker | Shortcut::AddMarkerAndNote | Shortcut::Meter(_),
-                ) => consume_fresh_key(ctx, binding.modifiers, key),
-                (Trigger::Key(key), _) => ctx.input_mut(|i| i.consume_key(binding.modifiers, key)),
+                ) => consume_presses(ctx, binding.modifiers, key).1,
+                (Trigger::Key(key), _) => consume_presses(ctx, binding.modifiers, key).0,
                 // Nothing pressed in the window is the desktop's key.
                 (Trigger::Desktop(_), _) => false,
             };
@@ -1666,6 +1768,167 @@ mod tests {
                 assert!(!run(vec![egui::Event::WindowFocused(true)]));
                 assert!(run(tap(Key::N)), "{os:?} {held:?}");
             }
+        }
+    }
+
+    /// The Super key by the name its system gives it, ahead of the other
+    /// modifiers.
+    #[test]
+    fn the_super_key_is_written_as_its_system_names_it() {
+        let l10n = crate::l10n::english();
+        let ctx = crate::app::styled_context();
+        let shown = |text: &str| {
+            let chord = Chord::parse(text).unwrap().normalised(ctx.os().is_mac());
+            render(&ctx, &l10n, chord)
+        };
+        ctx.set_os(egui::os::OperatingSystem::Windows);
+        assert_eq!(shown("Super+Shift+I"), "Win+Shift+I");
+        assert_eq!(shown("Ctrl+Alt+Win+F13"), "Win+Ctrl+Alt+F13");
+        assert_eq!(shown("Win+Mouse4"), "Win+Mouse back");
+        ctx.set_os(egui::os::OperatingSystem::Nix);
+        assert_eq!(shown("Win+Shift+I"), "Super+Shift+I");
+        assert_eq!(shown("Super+Left"), "Super+Left");
+    }
+
+    /// A key saved with Super answers to its press with Super held and to
+    /// no other, followed event by event: a macro pad sends the whole of
+    /// Super+Shift+N within one frame. On a Mac the same entry is Cmd's.
+    #[test]
+    fn a_key_saved_with_super_answers_only_with_super_held() {
+        let key = |key, pressed, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        };
+        let tap = |k, held| vec![key(k, true, held), key(k, false, held)];
+        let (shift, none) = (Modifiers::SHIFT, Modifiers::NONE);
+        let app_with = |keys: &[&str]| {
+            let mut app = crate::app::test_support::test_app();
+            let keys = keys.iter().map(|key| (*key).to_owned()).collect();
+            app.settings
+                .keybindings
+                .insert("add_marker".to_owned(), keys);
+            app
+        };
+        for os in [
+            egui::os::OperatingSystem::Nix,
+            egui::os::OperatingSystem::Windows,
+        ] {
+            for held in [Key::SuperLeft, Key::SuperRight] {
+                let ctx = crate::app::styled_context();
+                ctx.set_os(os);
+                let mut app = app_with(&["Win+Shift+N"]);
+                let mut run = |events: Vec<egui::Event>| {
+                    headless_frame(&ctx, None, None, events, |ui| {
+                        app.handle_keyboard_shortcuts(ui.ctx());
+                    });
+                    app.toasts.take_latest().is_some()
+                };
+                let what = format!("{os:?} {held:?}");
+                // Without Super the key is nobody's, Shift held or not.
+                assert!(!run(tap(Key::N, shift)), "{what}");
+                assert!(!run(tap(Key::N, none)), "{what}");
+                // Super down in one frame, the key in the next; and not
+                // without the Shift the key asks for.
+                assert!(!run(vec![key(held, true, none)]), "{what}");
+                assert!(run(tap(Key::N, shift)), "{what}");
+                assert!(!run(tap(Key::N, none)), "{what}");
+                assert!(!run(vec![key(held, false, none)]), "{what}");
+                assert!(!run(tap(Key::N, shift)), "{what}");
+                // The whole press in one frame, and the same key after
+                // Super was let go in it.
+                let mut burst = vec![key(held, true, none)];
+                burst.extend(tap(Key::N, shift));
+                burst.push(key(held, false, none));
+                assert!(run(burst), "{what}");
+                let mut after = vec![key(held, true, none), key(held, false, none)];
+                after.extend(tap(Key::N, shift));
+                assert!(!run(after), "{what}");
+                // Let go while another window had the focus: not held on.
+                assert!(!run(vec![key(held, true, none)]), "{what}");
+                assert!(!run(vec![egui::Event::WindowFocused(false)]), "{what}");
+                assert!(!run(vec![egui::Event::WindowFocused(true)]), "{what}");
+                assert!(!run(tap(Key::N, shift)), "{what}");
+                // And pressed in the frame the focus goes.
+                let mut leaving = vec![key(held, true, none)];
+                leaving.push(egui::Event::WindowFocused(false));
+                leaving.extend(tap(Key::N, shift));
+                assert!(!run(leaving), "{what}");
+            }
+            // Beside the key without it, each press is its own key's:
+            // Super+N is not N's, and N is not Super+N's.
+            let ctx = crate::app::styled_context();
+            ctx.set_os(os);
+            let mut app = app_with(&["Super+N"]);
+            app.settings
+                .keybindings
+                .insert("big_meter".to_owned(), vec!["N".to_owned()]);
+            let mut run = |events: Vec<egui::Event>| {
+                headless_frame(&ctx, None, None, events, |ui| {
+                    app.handle_keyboard_shortcuts(ui.ctx());
+                });
+                (app.toasts.take_latest().is_some(), app.big_meter_mode)
+            };
+            let (_, small) = run(vec![]);
+            let (marked, big) = run(tap(Key::N, none));
+            assert!(!marked && big != small, "{os:?}");
+            let mut with_super = vec![key(Key::SuperLeft, true, none)];
+            with_super.extend(tap(Key::N, none));
+            assert_eq!(run(with_super), (true, big), "{os:?}");
+        }
+        // A Mac names its command key among the modifiers, and the entry
+        // is that key's.
+        let ctx = crate::app::styled_context();
+        ctx.set_os(egui::os::OperatingSystem::Mac);
+        let mut app = app_with(&["Win+Shift+N"]);
+        let mut run = |events: Vec<egui::Event>| {
+            headless_frame(&ctx, None, None, events, |ui| {
+                app.handle_keyboard_shortcuts(ui.ctx());
+            });
+            app.toasts.take_latest().is_some()
+        };
+        assert!(!run(tap(Key::N, shift)));
+        let cmd_shift = Modifiers::COMMAND | Modifiers::MAC_CMD | Modifiers::SHIFT;
+        assert!(run(tap(Key::N, cmd_shift)));
+    }
+
+    /// Super held with Backspace in a focused text field deletes one
+    /// character off a Mac: the mark the shortcuts read is gone by the time
+    /// the field reads the press, which egui would take for Cmd's and so
+    /// delete the whole paragraph before the cursor.
+    #[test]
+    fn super_held_leaves_a_text_fields_keys_as_they_were() {
+        let key = |key, pressed| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        for os in [
+            egui::os::OperatingSystem::Nix,
+            egui::os::OperatingSystem::Windows,
+        ] {
+            let ctx = crate::app::styled_context();
+            ctx.set_os(os);
+            let mut app = crate::app::test_support::test_app();
+            let mut text = String::from("one two");
+            let press = vec![
+                key(Key::SuperLeft, true),
+                key(Key::Backspace, true),
+                key(Key::Backspace, false),
+            ];
+            for events in [vec![], vec![], press] {
+                headless_frame(&ctx, None, None, events, |ui| {
+                    app.handle_keys(ui.ctx());
+                    let id = egui::Id::unique("super_test_field");
+                    ui.add(egui::TextEdit::singleline(&mut text).id(id))
+                        .request_focus();
+                });
+            }
+            assert_eq!(text, "one tw", "{os:?}");
         }
     }
 
