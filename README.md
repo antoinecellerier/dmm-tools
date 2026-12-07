@@ -34,6 +34,7 @@ The desktop app also:
 - Graphs readings live, with cursors, reference lines, a min/max envelope and a histogram
 - Records long sessions, with markers and notes on any reading
 - Fills the window with the reading in big meter mode
+- Restyles with a theme or high-contrast and colorblind colors, rebinds keyboard shortcuts, and lays out the panels you choose
 
 [GUI help](docs/gui-reference.md): the full guide to the desktop app.
 

@@ -1,4 +1,4 @@
-<!-- translated from README.md f46f070544595ec0a08556767bc5c047bfe82d29 -->
+<!-- translated from README.md 9d29dd2dd0d2bd16eb73ac239ed084febf21aea1 -->
 # dmm-tools
 
 [![CI](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml)
@@ -37,6 +37,7 @@ O aplicativo de desktop também:
 - Plota as leituras ao vivo, com cursores, linhas de referência, um envelope de mínimo/máximo e um histograma
 - Grava sessões longas, com marcadores e notas em qualquer leitura
 - No modo de leitura ampliada, mostra a leitura ocupando a janela inteira
+- Muda a aparência com um tema ou com cores de alto contraste ou adaptadas ao daltonismo, redefine os atalhos de teclado e organiza os painéis que você escolher
 
 [Ajuda da GUI](docs/gui-reference.md) (em inglês): o guia completo do aplicativo de desktop.
 

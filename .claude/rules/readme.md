@@ -35,7 +35,7 @@ point, not a fourth reference. The general rules are in
   tool (`dmm-cli`)", each led by "The desktop app also:" or "The command-line
   tool also:". A capability both programs have is in the shared list only.
 - Every bullet is a verb phrase completing its lead.
-- Each program's list holds what only that program does: at most four bullets,
+- Each program's list holds what only that program does: at most five bullets,
   one line each, the most-used first. No mechanism, no option names except
   the one flag that names the feature.
 - A new feature gets a bullet only by outranking one already there; otherwise

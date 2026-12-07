@@ -1,4 +1,4 @@
-<!-- translated from README.md f46f070544595ec0a08556767bc5c047bfe82d29 -->
+<!-- translated from README.md 9d29dd2dd0d2bd16eb73ac239ed084febf21aea1 -->
 # dmm-tools
 
 [![CI](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml)
@@ -37,6 +37,7 @@
 - 实时绘制读数图表，提供光标、参考线、最小/最大包络线和直方图
 - 长时间记录测量数据，可在任意读数处添加标记和备注
 - 在大字显示模式下让读数占满窗口
+- 用主题、高对比度配色或色盲友好配色更换外观，重新设置快捷键，按需显示面板并随之调整布局
 
 [GUI 帮助](docs/gui-reference.md)（英文）：桌面应用的完整指南。
 

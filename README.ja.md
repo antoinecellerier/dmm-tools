@@ -1,4 +1,4 @@
-<!-- translated from README.md f46f070544595ec0a08556767bc5c047bfe82d29 -->
+<!-- translated from README.md 9d29dd2dd0d2bd16eb73ac239ed084febf21aea1 -->
 # dmm-tools
 
 [![CI](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml)
@@ -37,6 +37,7 @@ UNI-T UT61E+、UT181A、UT161、UT71、UT60BT、UT804、ANENG AN9002 (ZOTEK ZT-3
 - カーソル、基準線、最小/最大エンベロープ、ヒストグラムを備えた、測定値のライブ グラフ
 - 長時間のセッションの記録と、任意の測定値へのマーカーとメモの追加
 - 測定値をウィンドウいっぱいに表示する大型表示モード
+- テーマやハイ コントラスト/色覚サポートの配色による外観の変更、キーボード ショートカットの割り当て変更、表示するパネルの選択と、それに合わせたレイアウト
 
 [GUI ヘルプ](docs/gui-reference.md) (英語) では、デスクトップ アプリの使い方を詳しく説明しています。
 

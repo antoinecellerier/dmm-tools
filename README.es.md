@@ -1,4 +1,4 @@
-<!-- translated from README.md f46f070544595ec0a08556767bc5c047bfe82d29 -->
+<!-- translated from README.md 9d29dd2dd0d2bd16eb73ac239ed084febf21aea1 -->
 # dmm-tools
 
 [![CI](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml)
@@ -37,6 +37,7 @@ La aplicación de escritorio además:
 - Traza las lecturas en un gráfico en vivo, con cursores, líneas de referencia, una envolvente de mínimos y máximos y un histograma
 - Graba sesiones largas, con marcadores y notas en cualquier lectura
 - Muestra la lectura ocupando toda la ventana en el modo de lectura grande
+- Cambia su aspecto con un tema o con colores de contraste alto o adaptados al daltonismo, reasigna los métodos abreviados de teclado y organiza los paneles que elijas
 
 [Ayuda de dmm-gui](docs/gui-reference.md) (en inglés): la guía completa de la aplicación de escritorio.
 

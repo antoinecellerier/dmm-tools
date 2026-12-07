@@ -1,4 +1,4 @@
-<!-- translated from README.md f46f070544595ec0a08556767bc5c047bfe82d29 -->
+<!-- translated from README.md 9d29dd2dd0d2bd16eb73ac239ed084febf21aea1 -->
 # dmm-tools
 
 [![CI](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml)
@@ -37,6 +37,7 @@ De plus, l’application de bureau :
 - Trace les mesures en direct, avec des curseurs, des lignes de référence, une enveloppe min/max et un histogramme
 - Enregistre de longues sessions, avec des marqueurs et des notes sur n’importe quelle mesure
 - Affiche la mesure sur toute la fenêtre en mode grand affichage
+- Change d’apparence avec un thème ou des couleurs à contraste élevé ou adaptées aux daltoniens, redéfinit les raccourcis clavier et dispose les panneaux de votre choix
 
 [Aide de l’interface graphique](docs/gui-reference.md) (en anglais) : le guide complet de l’application de bureau.
 
