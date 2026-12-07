@@ -233,6 +233,13 @@ settings-always-on-top = Siempre visible
     .wayland = No disponible en Wayland. Haz clic con el botón derecho en la barra de título para mantener la ventana encima de las demás
 # The note after the greyed checkbox on Wayland, in small grey text.
 settings-always-on-top-wayland = (No disponible en Wayland. Haz clic con el botón derecho en la barra de título para mantener la ventana encima de las demás)
+# The row that opens the keyboard shortcut editor, the shortcut help's
+# Customize… view. Not shown on Android. .a11y names its button for a
+# screen reader, which hears it without the caption.
+settings-shortcuts = Métodos abreviados:
+settings-shortcuts-customize = Personalizar…
+    .hover = Cambiar la tecla de cada acción
+    .a11y = Personalizar los métodos abreviados de teclado
 
 ## The update check, in builds downloaded from GitHub.
 

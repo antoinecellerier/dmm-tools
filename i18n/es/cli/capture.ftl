@@ -161,6 +161,10 @@ capture-did-nothing-silent = El comando { $command } no tuvo efecto; el multíme
 # step starts over. $mode is the function the step is for, $other the one
 # the meter went to, e.g. Ω and Continuity.
 capture-left-mode = el multímetro pasó del modo { $mode } al modo { $other } durante el muestreo: repitiendo…
+# Yellow: the first sample showed what the step asks for and a later one
+# did not, e.g. the probes came apart. The line under it says how, and the
+# step then asks whether the meter showed the reading.
+capture-strayed = Una muestra posterior ya no coincidía con lo que espera el paso:
 # The reading the step took, in green. $reading is it, e.g. 5.5687 V [AUTO].
 capture-we-read = Se leyó: { $reading }
 # Something the meter sent couldn't be read; the step goes on. $error is
@@ -291,6 +295,17 @@ capture-drive-unreliable = control remoto poco fiable en este multímetro: no ha
 capture-review-heading = Revisión de las lecturas
 # The user types the numbers of the wrong readings, or just presses Enter.
 capture-review-prompt = Números de las lecturas que NO coincidieron con la pantalla del multímetro (Intro = todas correctas):
+# The second question of the review, over the same numbered list: each step
+# named runs again, with its instruction.
+capture-review-retake-prompt = Números de los pasos que hay que repetir porque el multímetro no estaba configurado como se pedía (Intro = ninguno):
+# Yellow: the retake question named steps where the tool presses a key on
+# the meter itself, and is asked again. $numbers is those steps' numbers,
+# e.g. 4, 7; $count how many there are.
+capture-review-no-retake =
+    { $count ->
+        [one] En el paso { $numbers }, la propia herramienta presiona el botón: no hay que volver a configurar nada.
+       *[other] En los pasos { $numbers }, la propia herramienta presiona el botón: no hay que volver a configurar nada.
+    }
 
 ## The freeform pass: the user sets the meter to anything the steps didn't
 ## cover and describes it.

@@ -39,9 +39,15 @@ band-not-specified-2 = No especificado
 # Used by: UT181A
 # In: (1) AC Voltage; (3) AC Voltage + DC Voltage
 band-only-for-reference = Solo como referencia
+# Used by: CM2100B
+# In: Duty Cycle(%)
+band-typical-value-vrms-1v-f-1khz = Valor típico: Vrms=1V, f=1kHz
 # Used by: CMS061, CMS101
 # In: Duty Cycle (%)
 band-typical-vrms-1-v-f-100hz = Típico: Vrms=1 V, f=100Hz
+# Used by: CM2100B
+# In: AC Current(A); AC Voltage(V)
+band-vfc-mode = Modo VFC
 
 ## Inputs: a table's input impedance or overload protection.
 
@@ -73,6 +79,9 @@ note-10hz-200khz-pulse-width-2us-depends = 10Hz–200kHz: ancho de pulso >2µs, 
 # Used by: UT181A
 # In: (4) AC Current; (5) DC Current; (6) AC Current + DC Current
 note-20a-30s-on-then-10min-off = 20A: 30s de medición, luego 10min de pausa; no especificado por encima de 10A
+# Used by: CM2100B
+# In: AC Current(A); DC Current(A)
+note-2a-function-read-once-the-display = Función de 2A: tomar la lectura cuando la pantalla se estabilice
 # Used by: UT804
 # In: E. Resistance
 note-400ohm-accuracy-plus-test-lead-open = 400Ω: exactitud + valor de los cables de prueba en circuito abierto
@@ -121,6 +130,9 @@ note-accuracy-valid-1-pct-100-pct-2 = Exactitud válida del 1% al 100% del rango
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: Capacitance
 note-accuracy-with-film-capacitor-or-better = Exactitud con un condensador de película o de mejor calidad
+# Used by: CM2100B
+# In: Capacitance(F); Resistance (Ω)
+note-allow-for-the-test-leads-own-2 = Tener en cuenta la resistencia propia de los cables de prueba
 # Used by: CMS061, CMS101
 # In: Capacitance(F); Resistance(Ω)
 note-allow-for-the-test-leads-own = Tener en cuenta la resistencia y la reactancia propias de los cables de prueba
@@ -376,6 +388,12 @@ note-true-rms-accuracy-valid-10-pct = Exactitud True RMS válida del 10% al 100%
 # Used by: Mock UT61E+, UT161E, UT61E+
 # In: AC+DC Voltage
 note-true-rms-accuracy-valid-10-pct-2 = True RMS; exactitud válida en el 10%–100% del rango
+# Used by: CM2100B
+# In: Duty Cycle(%)
+note-typical-waveform-rectangular = Forma de onda típica: rectangular
+# Used by: CM2100B
+# In: Frequency (Hz)
+note-typical-waveform-rectangular-or-sine = Forma de onda típica: rectangular o sinusoidal
 # Used by: Mock UT61E+, UT161E, UT61E+
 # In: AC Current
 note-ua-ranges-min-30ua = Rangos de µA: mín. 30µA
