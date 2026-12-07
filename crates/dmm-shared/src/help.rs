@@ -289,7 +289,7 @@ impl<'a> Help<'a> {
         if flag_given {
             tr!(self.0, "bluetooth-off-cli-instead")
         } else {
-            tr!(self.0, "bluetooth-off-cli-saved")
+            tr!(self.0, "bluetooth-off-cli-config")
         }
     }
 
@@ -1569,8 +1569,7 @@ mod tests {
         );
         assert_eq!(
             english().cli_bluetooth_off_hint(false),
-            "Pass --bluetooth, or tick \"Look for Bluetooth devices\" in dmm-gui's settings, which \
-             dmm-cli reads too."
+            "Pass --bluetooth, or run 'dmm-cli config set bluetooth on' to search on every run."
         );
         assert_eq!(
             english().gui_bluetooth_off_hint(),

@@ -24,13 +24,13 @@ connect-unlisted-name-report = If the meter came with that name, please report i
 # The late-readings notice's last line (lib-errors.ftl), on a link the tool
 # has no fix for yet. $url is the issue tracker.
 connect-late-readings-report = Please report it at { $url }, naming the meter and the operating system.
-# After saved-device-unknown: how to name the meter from now on. Settings
-# is dmm-gui's panel; --device a command-line option, kept as it is.
-connect-saved-device-unknown-action = To name the meter, pass --device or pick it in dmm-gui's Settings.
-# After saved-mock-mode-unknown. Mock mode is dmm-gui's setting; --mock-mode
-# a command-line option, and 'dmm-cli read --help' a command line, kept as
-# they are.
-connect-saved-mock-mode-unknown-action = Pick a Mock mode in dmm-gui's Settings, or pass --mock-mode; 'dmm-cli read --help' lists the modes.
+# After saved-device-unknown: how to name the meter from now on. --device
+# is a command-line option and the quoted commands are typed, <id>
+# included: all kept as they are.
+connect-saved-device-unknown-fix = To name the meter, pass --device or run 'dmm-cli config set device_family <id>' ('dmm-cli --help' lists the ids).
+# After saved-mock-mode-unknown. --mock-mode is a command-line option and
+# the quoted commands are typed, <mode> included: all kept as they are.
+connect-saved-mock-mode-unknown-fix = Pass --mock-mode, or run 'dmm-cli config set mock_mode <mode>' ('dmm-cli read --help' lists the modes).
 # info and debug talk to a real meter. $device is the simulated meter's id,
 # e.g. mock.
 connect-needs-hardware = This command requires real hardware (not supported with --device { $device }).

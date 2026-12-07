@@ -24,13 +24,13 @@ connect-unlisted-name-report = Si es el nombre de fábrica, abre una incidencia 
 # The late-readings notice's last line (lib-errors.ftl), on a link the tool
 # has no fix for yet. $url is the issue tracker.
 connect-late-readings-report = Abre una incidencia en { $url } e indica el multímetro y el sistema operativo.
-# After saved-device-unknown: how to name the meter from now on. Settings
-# is dmm-gui's panel; --device a command-line option, kept as it is.
-connect-saved-device-unknown-action = Para elegir el multímetro, indica --device o selecciónalo en Configuración de dmm-gui.
-# After saved-mock-mode-unknown. Mock mode is dmm-gui's setting; --mock-mode
-# a command-line option, and 'dmm-cli read --help' a command line, kept as
-# they are.
-connect-saved-mock-mode-unknown-action = Elige un modo simulado en Configuración de dmm-gui o indica --mock-mode; 'dmm-cli read --help' muestra la lista de modos.
+# After saved-device-unknown: how to name the meter from now on. --device
+# is a command-line option and the quoted commands are typed, <id>
+# included: all kept as they are.
+connect-saved-device-unknown-fix = Para elegir el multímetro, indica --device o ejecuta 'dmm-cli config set device_family <id>' ('dmm-cli --help' muestra los identificadores).
+# After saved-mock-mode-unknown. --mock-mode is a command-line option and
+# the quoted commands are typed, <mode> included: all kept as they are.
+connect-saved-mock-mode-unknown-fix = Indica --mock-mode o ejecuta 'dmm-cli config set mock_mode <mode>' ('dmm-cli read --help' muestra la lista de modos).
 # info and debug talk to a real meter. $device is the simulated meter's id,
 # e.g. mock.
 connect-needs-hardware = Este comando necesita un dispositivo real (no se admite con --device { $device }).

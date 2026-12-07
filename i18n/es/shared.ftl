@@ -229,9 +229,9 @@ screen-only-reading = Consulta la pantalla del multímetro para ver las lecturas
 # reads the same setting, so its help names the checkbox too.
 bluetooth-setting = Buscar dispositivos Bluetooth
 # How dmm-cli switches the search on: after --no-bluetooth, and when the
-# saved setting is off.
+# saved setting is off. The quoted command is typed, kept as it is.
 bluetooth-off-cli-instead = Usa --bluetooth en lugar de --no-bluetooth.
-bluetooth-off-cli-saved = Usa --bluetooth o activa “{ bluetooth-setting }” en la configuración de dmm-gui, que dmm-cli también lee.
+bluetooth-off-cli-config = Usa --bluetooth o ejecuta 'dmm-cli config set bluetooth on' para buscar en cada ejecución.
 bluetooth-off-gui = Activa “{ bluetooth-setting }” en Configuración (⚙).
 # What to check after the meter refused a mode or range switch, or did not
 # take it. $setting is range (the input must be within the range too) or

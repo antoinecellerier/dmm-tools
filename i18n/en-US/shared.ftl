@@ -225,9 +225,9 @@ screen-only-reading = See the meter's screen for oscilloscope readings
 # reads the same setting, so its help names the checkbox too.
 bluetooth-setting = Look for Bluetooth devices
 # How dmm-cli switches the search on: after --no-bluetooth, and when the
-# saved setting is off.
+# saved setting is off. The quoted command is typed, kept as it is.
 bluetooth-off-cli-instead = Pass --bluetooth in place of --no-bluetooth.
-bluetooth-off-cli-saved = Pass --bluetooth, or tick "{ bluetooth-setting }" in dmm-gui's settings, which dmm-cli reads too.
+bluetooth-off-cli-config = Pass --bluetooth, or run 'dmm-cli config set bluetooth on' to search on every run.
 bluetooth-off-gui = Tick "{ bluetooth-setting }" in Settings (⚙).
 # What to check after the meter refused a mode or range switch, or did not
 # take it. $setting is range (the input must be within the range too) or

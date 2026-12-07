@@ -24,13 +24,13 @@ connect-unlisted-name-report = 如果万用表出厂时就是这个名称，请�
 # The late-readings notice's last line (lib-errors.ftl), on a link the tool
 # has no fix for yet. $url is the issue tracker.
 connect-late-readings-report = 请在 { $url } 报告此问题，并注明万用表型号和操作系统。
-# After saved-device-unknown: how to name the meter from now on. Settings
-# is dmm-gui's panel; --device a command-line option, kept as it is.
-connect-saved-device-unknown-action = 要指定万用表，请传入 --device，或在 dmm-gui 的“设置”中选择。
-# After saved-mock-mode-unknown. Mock mode is dmm-gui's setting; --mock-mode
-# a command-line option, and 'dmm-cli read --help' a command line, kept as
-# they are.
-connect-saved-mock-mode-unknown-action = 在 dmm-gui 的“设置”中为“仿真模式”选择一项，或传入 --mock-mode；'dmm-cli read --help' 会列出所有模式。
+# After saved-device-unknown: how to name the meter from now on. --device
+# is a command-line option and the quoted commands are typed, <id>
+# included: all kept as they are.
+connect-saved-device-unknown-fix = 要指定万用表，请传入 --device，或运行 'dmm-cli config set device_family <id>' ('dmm-cli --help' 会列出所有 id)。
+# After saved-mock-mode-unknown. --mock-mode is a command-line option and
+# the quoted commands are typed, <mode> included: all kept as they are.
+connect-saved-mock-mode-unknown-fix = 传入 --mock-mode，或运行 'dmm-cli config set mock_mode <mode>'；'dmm-cli read --help' 会列出所有模式。
 # info and debug talk to a real meter. $device is the simulated meter's id,
 # e.g. mock.
 connect-needs-hardware = 此命令需要真实硬件 (--device { $device } 不支持)。

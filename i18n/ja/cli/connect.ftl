@@ -24,13 +24,13 @@ connect-unlisted-name-report = この名前が工場出荷時のものであれ�
 # The late-readings notice's last line (lib-errors.ftl), on a link the tool
 # has no fix for yet. $url is the issue tracker.
 connect-late-readings-report = マルチメーターの機種とオペレーティング システムを明記して、{ $url } で報告してください。
-# After saved-device-unknown: how to name the meter from now on. Settings
-# is dmm-gui's panel; --device a command-line option, kept as it is.
-connect-saved-device-unknown-action = マルチメーターを指定するには、--device を指定するか、dmm-gui の [設定] で選択してください。
-# After saved-mock-mode-unknown. Mock mode is dmm-gui's setting; --mock-mode
-# a command-line option, and 'dmm-cli read --help' a command line, kept as
-# they are.
-connect-saved-mock-mode-unknown-action = dmm-gui の [設定] でシミュレーション モードを選択するか、--mock-mode を指定してください。モードの一覧は 'dmm-cli read --help' で確認できます。
+# After saved-device-unknown: how to name the meter from now on. --device
+# is a command-line option and the quoted commands are typed, <id>
+# included: all kept as they are.
+connect-saved-device-unknown-fix = マルチメーターを指定するには、--device を指定するか、'dmm-cli config set device_family <id>' を実行してください (ID の一覧は 'dmm-cli --help' で確認できます)。
+# After saved-mock-mode-unknown. --mock-mode is a command-line option and
+# the quoted commands are typed, <mode> included: all kept as they are.
+connect-saved-mock-mode-unknown-fix = --mock-mode を指定するか、'dmm-cli config set mock_mode <mode>' を実行してください。モードの一覧は 'dmm-cli read --help' で確認できます。
 # info and debug talk to a real meter. $device is the simulated meter's id,
 # e.g. mock.
 connect-needs-hardware = このコマンドには実際のハードウェアが必要です (--device { $device } では使用できません)。

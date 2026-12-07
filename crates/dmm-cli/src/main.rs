@@ -119,7 +119,7 @@ fn main() {
             warning_label(),
             l.help().sentences(
                 &l.help().saved_device_unknown(saved),
-                &tr!(l, "connect-saved-device-unknown-action")
+                &tr!(l, "connect-saved-device-unknown-fix")
             )
         );
     }

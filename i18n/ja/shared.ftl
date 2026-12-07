@@ -213,9 +213,9 @@ screen-only-reading = オシロスコープの測定値はマルチメーター�
 # reads the same setting, so its help names the checkbox too.
 bluetooth-setting = Bluetooth デバイスを探す
 # How dmm-cli switches the search on: after --no-bluetooth, and when the
-# saved setting is off.
+# saved setting is off. The quoted command is typed, kept as it is.
 bluetooth-off-cli-instead = --no-bluetooth の代わりに --bluetooth を指定してください。
-bluetooth-off-cli-saved = --bluetooth を指定するか、dmm-gui の設定で [{ bluetooth-setting }] チェック ボックスをオンにしてください (この設定は dmm-cli にも適用されます)。
+bluetooth-off-cli-config = --bluetooth を指定するか、毎回検索するには 'dmm-cli config set bluetooth on' を実行してください。
 bluetooth-off-gui = [設定] (⚙) で [{ bluetooth-setting }] チェック ボックスをオンにしてください。
 # What to check after the meter refused a mode or range switch, or did not
 # take it. $setting is range (the input must be within the range too) or

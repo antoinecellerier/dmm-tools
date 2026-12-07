@@ -222,9 +222,9 @@ screen-only-reading = 请在万用表显示屏上查看示波器读数
 # reads the same setting, so its help names the checkbox too.
 bluetooth-setting = 查找蓝牙设备
 # How dmm-cli switches the search on: after --no-bluetooth, and when the
-# saved setting is off.
+# saved setting is off. The quoted command is typed, kept as it is.
 bluetooth-off-cli-instead = 传入 --bluetooth 代替 --no-bluetooth。
-bluetooth-off-cli-saved = 传入 --bluetooth，或在 dmm-gui 的“设置”中勾选“{ bluetooth-setting }”(dmm-cli 也会读取此设置)。
+bluetooth-off-cli-config = 传入 --bluetooth，或运行 'dmm-cli config set bluetooth on'，让每次运行都搜索。
 bluetooth-off-gui = 在“设置”(⚙) 中勾选“{ bluetooth-setting }”。
 # What to check after the meter refused a mode or range switch, or did not
 # take it. $setting is range (the input must be within the range too) or

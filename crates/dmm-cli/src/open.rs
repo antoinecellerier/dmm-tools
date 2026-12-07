@@ -936,7 +936,7 @@ pub(crate) fn pinned_mock_mode(
                 warning_label(),
                 l.help().sentences(
                     &l.help().saved_mock_mode_unknown(&unknown),
-                    &tr!(l, "connect-saved-mock-mode-unknown-action")
+                    &tr!(l, "connect-saved-mock-mode-unknown-fix")
                 )
             );
             None

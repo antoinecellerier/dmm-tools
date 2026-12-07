@@ -207,7 +207,8 @@ fn an_unknown_saved_device_is_detected_instead() {
         stderr.starts_with(&format!(
             "Warning: The settings file {} names the device \"ut62\", which this version \
              doesn't know, so the meter is detected instead. To name the meter, pass \
-             --device or pick it in dmm-gui's Settings.\n",
+             --device or run 'dmm-cli config set device_family <id>' ('dmm-cli --help' lists \
+             the ids).\n",
             file.display()
         )),
         "{stderr}"
