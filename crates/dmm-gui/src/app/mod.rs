@@ -3808,7 +3808,13 @@ mod tests {
     #[test]
     fn the_settings_row_opens_the_shortcut_editor_and_gets_focus_back() {
         const BUTTON: &str = "Customize keyboard shortcuts";
-        let mut app = crate::app::test_support::test_app();
+        // No connect attempt: its outcome would change the screen between
+        // the frame the click is aimed on and the click.
+        let settings = Settings {
+            auto_connect: false,
+            ..Settings::default()
+        };
+        let mut app = App::from_settings(settings, dmm_lib::Clock::real());
         app.settings_open = true;
         let ctx = crate::app::styled_context();
         ctx.enable_accesskit();
@@ -3877,7 +3883,13 @@ mod tests {
         };
         let ctrl_comma = || key_tap_with(egui::Key::Comma, egui::Modifiers::COMMAND);
         for tab_first in [true, false] {
-            let mut app = crate::app::test_support::test_app();
+            // No connect attempt: one still running when Tab lands shows
+            // Cancel, and the same button reads Connect once it fails.
+            let settings = Settings {
+                auto_connect: false,
+                ..Settings::default()
+            };
+            let mut app = App::from_settings(settings, dmm_lib::Clock::real());
             let mut run = |app: &mut App, events: Vec<egui::Event>| {
                 let mut out = headless_frame(&ctx, Some(screen), None, events, |ui| {
                     eframe::App::ui(app, ui, &mut frame)
