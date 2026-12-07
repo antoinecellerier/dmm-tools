@@ -75,9 +75,12 @@ struct Shape {
     plurals: Vec<(String, BTreeSet<String>)>,
     /// Every selector on a variable, with its named keys.
     selectors: Vec<(String, BTreeSet<String>)>,
-    /// The text outside placeables, every variant's, for the verbatim
-    /// checks.
+    /// The text outside placeables, every variant's.
     text: String,
+    /// What must stay as it is ([`verbatim`]), a select counting as its
+    /// fullest variant: a language with fewer plural forms carries each
+    /// token once.
+    tokens: BTreeMap<String, usize>,
 }
 
 /// Messages and terms of one file: `id` or `id.attribute` → its shape,
@@ -121,6 +124,7 @@ fn shapes(source: &str) -> (BTreeMap<String, Shape>, Vec<String>) {
             let has_value = pattern.is_some();
             if let Some(p) = pattern {
                 walk_pattern(p, &mut shape);
+                shape.tokens = pattern_tokens(p);
             }
             if has_value || key != id {
                 out.insert(key, shape);
@@ -143,6 +147,49 @@ fn walk_pattern(p: &ast::Pattern<&str>, shape: &mut Shape) {
                 shape.text.push('\u{1}');
             }
         }
+    }
+}
+
+/// [`verbatim`]'s tokens of a pattern, each select counting as the most
+/// of each token one of its variants has.
+fn pattern_tokens(p: &ast::Pattern<&str>) -> BTreeMap<String, usize> {
+    let mut text = String::new();
+    let mut out = BTreeMap::new();
+    for element in &p.elements {
+        match element {
+            ast::PatternElement::TextElement { value } => text.push_str(value),
+            ast::PatternElement::Placeable { expression } => {
+                text.push('\u{1}');
+                add_tokens(&mut out, expression_tokens(expression));
+            }
+        }
+    }
+    add_tokens(&mut out, verbatim(&text));
+    out
+}
+
+fn expression_tokens(e: &ast::Expression<&str>) -> BTreeMap<String, usize> {
+    match e {
+        ast::Expression::Select { variants, .. } => {
+            let mut most = BTreeMap::new();
+            for v in variants {
+                for (token, n) in pattern_tokens(&v.value) {
+                    let m: &mut usize = most.entry(token).or_default();
+                    *m = (*m).max(n);
+                }
+            }
+            most
+        }
+        ast::Expression::Inline(ast::InlineExpression::Placeable { expression }) => {
+            expression_tokens(expression)
+        }
+        ast::Expression::Inline(_) => BTreeMap::new(),
+    }
+}
+
+fn add_tokens(to: &mut BTreeMap<String, usize>, from: BTreeMap<String, usize>) {
+    for (token, n) in from {
+        *to.entry(token).or_default() += n;
     }
 }
 
@@ -450,8 +497,8 @@ fn key_problems(
             }
         }
     }
-    let (want, have) = (verbatim(&e.text), verbatim(&t.text));
-    for (token, n) in &want {
+    let (want, have) = (&e.tokens, &t.tokens);
+    for (token, n) in want {
         if have.get(token).copied().unwrap_or(0) < *n {
             problems.push(format!("`{key}` lost {token}, which stays as it is"));
         }
@@ -645,6 +692,11 @@ d = Extra
     assert!(key_problems("a2", &en["a"], &dropped["a2"], "zh-CN", &zh).is_empty());
     let (selector_only, _) = shapes("b = { $n ->\n    [one] One\n   *[other] Many\n}\n");
     assert!(selector_only["b"].variables.contains("n") && selector_only["b"].shown.is_empty());
+    // A plural's option counts once, so one form may carry it alone.
+    let (plural, _) = shapes("p = { $n ->\n    [one] One (--all)\n   *[other] Many (--all)\n}\n");
+    let (single, _) = shapes("p = { $n } (--all)\n");
+    assert_eq!(plural["p"].tokens, single["p"].tokens);
+    assert!(key_problems("p", &plural["p"], &single["p"], "zh-CN", &zh).is_empty());
     // An option right after a Han character is still one.
     assert!(verbatim("请使用--adapter指定").contains_key("--adapter"));
 }
