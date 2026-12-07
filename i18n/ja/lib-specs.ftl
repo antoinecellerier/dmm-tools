@@ -30,18 +30,24 @@ band-40hz-100hz-lpf = 40Hz~100Hz (LPF)
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: DC AC & AC+DC AC Voltage
 band-dc-50hz-60hz = DC, 50Hz ~ 60Hz
-# Used by: UT181A
-# In: (7) Resistance
-band-in-rel-state = REL モード時
 # Used by: UT181A, UT804
-# In: (9) Capacitance; H. Capacitance
+# In: (7) Resistance; A. DC Voltage
+band-in-rel-state = REL モード時
+# Used by: 8 meters
+# In: 8 tables
 band-not-specified-2 = 規定なし
 # Used by: UT181A
 # In: (1) AC Voltage; (3) AC Voltage + DC Voltage
 band-only-for-reference = 参考値
+# Used by: CM2100B
+# In: Duty Cycle(%)
+band-typical-value-vrms-1v-f-1khz = 標準値: Vrms=1V,f=1kHz
 # Used by: CMS061, CMS101
 # In: Duty Cycle (%)
 band-typical-vrms-1-v-f-100hz = 標準: Vrms=1 V, f=100Hz
+# Used by: CM2100B
+# In: AC Current(A); AC Voltage(V)
+band-vfc-mode = VFC モード
 
 ## Inputs: a table's input impedance or overload protection.
 
@@ -73,11 +79,14 @@ note-10hz-200khz-pulse-width-2us-depends = 10Hz–200kHz: パルス幅 >2µs、�
 # Used by: UT181A
 # In: (4) AC Current; (5) DC Current; (6) AC Current + DC Current
 note-20a-30s-on-then-10min-off = 20A: 30s 通電後 10min 休止、10A 超は規定なし
+# Used by: CM2100B
+# In: AC Current(A); DC Current(A)
+note-2a-function-read-once-the-display = 2A 測定機能: 表示が安定してから読み取ること
 # Used by: UT804
 # In: E. Resistance
 note-400ohm-accuracy-plus-test-lead-open = 400Ω: 確度 + テストリード開放時の値
-# Used by: UT71B, UT71C/D/E
-# In: K. 4~20 mA loop current (UT71B/C/D/E)
+# Used by: UT71B, UT71C/D/E, UT804
+# In: K. 4~20 mA loop current (UT71B/C/D/E); L. 4~20 mA loop current
 note-4ma-shows-0-pct-20ma-shows-2 = 4mA で 0%、20mA で 100% を表示
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: AutoCheck™ (Ohms)
@@ -109,8 +118,8 @@ note-5a-max-10s-rest-15-min = >5A: 最大 10s、休止 ≥15 min
 # Used by: UT803
 # In: B. AC Voltage; D. AC Current
 note-ac-plus-dc-range-accuracy-plus = AC+DC: レンジの確度 + 1%
-# Used by: UT803
-# In: J. Temperature
+# Used by: UT71B, UT71C/D/E, UT803, UT804
+# In: 4 tables
 note-above-230degc-use-the-rod-type = 230°C 超: 棒状プローブを使用
 # Used by: UT181A
 # In: (10) Temperature
@@ -121,6 +130,9 @@ note-accuracy-valid-1-pct-100-pct-2 = 確度はレンジの 1%–100% で有効 
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: Capacitance
 note-accuracy-with-film-capacitor-or-better = 確度はフィルムコンデンサーと同等以上のコンデンサーで規定
+# Used by: CM2100B
+# In: Capacitance(F); Resistance (Ω)
+note-allow-for-the-test-leads-own-2 = テストリード自体の抵抗を考慮すること
 # Used by: CMS061, CMS101
 # In: Capacitance(F); Resistance(Ω)
 note-allow-for-the-test-leads-own = テストリード自体の抵抗とリアクタンスを考慮すること
@@ -133,8 +145,8 @@ note-bm821s-specified-from-10-pct-to = BM821s: レンジの 10% から 100% で�
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: Non-Contact EF-Detection
 note-bar-segments-beep-tones-proportional-to = バーグラフのセグメントとビープ音は電界強度に比例
-# Used by: Mock ZT-5B, ZT-5B
-# In: Continuity
+# Used by: CMS061, CMS101, Mock ZT-5B, ZT-5B
+# In: Continuity; On-Off
 note-beeps-50ohm = <50Ω でビープ音
 # Used by: UT71A, UT71B, UT71C/D/E
 # In: F. Continuity Test
@@ -193,8 +205,8 @@ note-for-ac-voltage-shorted-leads-residual = 交流電圧、テストリード�
 # Used by: Mock ZT-5B, ZT-5B
 # In: AC Voltage (V); AC current (A); AC current (mA)
 note-frequency-response-40hz-1khz = 周波数特性 40Hz–1kHz
-# Used by: UT804
-# In: G. Diode Test
+# Used by: UT181A, UT71A, UT71B, UT71C/D/E, UT804
+# In: (15) Diode Test; G. Diode Test
 note-good-silicon-junction-0-5v-0 = 正常なシリコン接合: 0.5V–0.8V
 # Used by: Mock ZT-5B, ZT-5B
 # In: Auto
@@ -214,8 +226,8 @@ note-ib0-1-8ua-vce-2-5v = Ib0 ≈1.8µA, Vce ≈2.5V
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: AutoCheck™ (ACV); AutoCheck™ (DCV)
 note-impedance-rises-within-a-fraction-of = 50V を超えると数分の一秒以内にインピーダンスが上昇 (標準)
-# Used by: UT804
-# In: K. Temperature 1-1. Degrees Celsius; K. Temperature 1-2. Fahrenheit
+# Used by: UT71B, UT71C/D/E, UT804
+# In: J. Temperature (UT71B/C/D/E); K. Temperature 1-1. Degrees Celsius; K. Temperature 1-2. Fahrenheit
 note-included-k-type-point-contact-probe = 付属の K 型接触型プローブ: 230°C 未満のみ
 # Used by: UT803
 # In: J. Temperature
@@ -301,13 +313,13 @@ note-short-alarm-beeps-10ohm-silent-50ohm = 短絡アラーム: <10Ω でビー�
 # Used by: UT803
 # In: B. AC Voltage; D. AC Current
 note-shorted-input-residual-under-30-digits = 入力短絡時: 残留 ~30 カウント未満、確度に影響なし
-# Used by: UT804
+# Used by: UT71A, UT71B, UT71C/D/E, UT804
 # In: B. AC Voltage (AC+DC measurement is available); D. AC Current (AC+DC measurement is available)
 note-shorted-leads-80-digit-residual-accuracy = テストリード短絡時: 残留 80 カウント、確度に影響なし
 # Used by: CMS061, CMS101
 # In: On-Off
 note-shows-ol-above-200-0ohm = 200.0Ω を超えると OL を表示
-# Used by: CMS061, CMS101
+# Used by: CM2100B, CMS061, CMS101
 # In: Frequency (Hz)
 note-signal-1hz-20mhz-1v-rms = 信号: 1Hz–20MHz、≥ 1V rms
 # Used by: VC920/VC940/VC960
@@ -329,7 +341,7 @@ note-then-typically-18kohm-100v-125kohm-300v-2 = その後は標準 18kΩ@100V, 
 # In: Non-Contact EF-Detection
 note-tolerance-10v-36v-23v-83v-59v = 許容差: 10V~36V, 23V~83V, 59V~165V, 124V~330V, > 250V
 # Used by: UT804
-# In: B. AC Voltage (AC+DC measurement is available)
+# In: B. AC Voltage (AC+DC measurement is available); D. AC Current (AC+DC measurement is available)
 note-true-rms-and-accuracy-valid-10 = 真の実効値と確度はレンジの 10%–100% で有効
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: AC & AC+DC Current; AC Voltage
@@ -376,6 +388,12 @@ note-true-rms-accuracy-valid-10-pct = 真の実効値の確度はレンジの 10
 # Used by: Mock UT61E+, UT161E, UT61E+
 # In: AC+DC Voltage
 note-true-rms-accuracy-valid-10-pct-2 = 真の実効値、確度はレンジの 10%–100% で有効
+# Used by: CM2100B
+# In: Duty Cycle(%)
+note-typical-waveform-rectangular = 標準波形: 矩形波
+# Used by: CM2100B
+# In: Frequency (Hz)
+note-typical-waveform-rectangular-or-sine = 標準波形: 矩形波または正弦波
 # Used by: Mock UT61E+, UT161E, UT61E+
 # In: AC Current
 note-ua-ranges-min-30ua = µA レンジ: 最小 30µA

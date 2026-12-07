@@ -166,6 +166,10 @@ capture-did-nothing-silent = { $command } を押しましたが、マルチメ�
 # step starts over. $mode is the function the step is for, $other the one
 # the meter went to, e.g. Ω and Continuity.
 capture-left-mode = サンプリング中にマルチメーターのモードが { $mode } から { $other } に変わったため、取り直しています…
+# Yellow: the first sample showed what the step asks for and a later one
+# did not, e.g. the probes came apart. The line under it says how, and the
+# step then asks whether the meter showed the reading.
+capture-strayed = 後続のサンプルが、このステップで必要な状態と一致しなくなりました:
 # The reading the step took, in green. $reading is it, e.g. 5.5687 V [AUTO].
 capture-we-read = 測定値: { $reading }
 # Something the meter sent couldn't be read; the step goes on. $error is
@@ -296,6 +300,16 @@ capture-drive-unreliable = このマルチメーターではリモート操作�
 capture-review-heading = 測定値の確認
 # The user types the numbers of the wrong readings, or just presses Enter.
 capture-review-prompt = マルチメーターのディスプレイと一致しなかった測定値の番号を入力してください (すべて正しい場合は Enter キー):
+# The second question of the review, over the same numbered list: each step
+# named runs again, with its instruction.
+capture-review-retake-prompt = マルチメーターの設定が指示と違っていたステップは取り直します。その番号を入力してください (ない場合は Enter キー):
+# Yellow: the retake question named steps where the tool presses a key on
+# the meter itself, and is asked again. $numbers is those steps' numbers,
+# e.g. 4, 7; $count how many there are.
+capture-review-no-retake =
+    { $count ->
+       *[other] ステップ { $numbers } ではツールが自動でキーを押すため、やり直す設定はありません。
+    }
 
 ## The freeform pass: the user sets the meter to anything the steps didn't
 ## cover and describes it.
