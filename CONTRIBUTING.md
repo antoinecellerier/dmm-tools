@@ -121,6 +121,14 @@ To start a whole new language, open [Claude Code](https://claude.com/claude-code
    DMM_TOOLS_L10N_DIR=~/dmm-tools/i18n dmm-cli --lang fr --help
    ```
 
+   In PowerShell on Windows:
+
+   ```powershell
+   $env:DMM_TOOLS_L10N_DIR = "$HOME\dmm-tools\i18n"
+   dmm-gui
+   dmm-cli --lang fr --help
+   ```
+
    A folder for a language the apps don't ship yet makes it selectable.
 4. Open a pull request with the files.
 

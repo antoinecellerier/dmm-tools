@@ -331,4 +331,4 @@ cargo install --git https://github.com/antoinecellerier/dmm-tools.git dmm-cli
 cargo install --git https://github.com/antoinecellerier/dmm-tools.git dmm-gui
 ```
 
-This builds the binaries and copies them to `~/.cargo/bin`. If that directory is not on your `PATH`, run them from there, e.g. `~/.cargo/bin/dmm-cli read`.
+This builds the binaries and copies them to `~/.cargo/bin` (`%USERPROFILE%\.cargo\bin` on Windows). If that directory is not on your `PATH`, run them from there, e.g. `~/.cargo/bin/dmm-cli read`.

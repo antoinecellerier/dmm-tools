@@ -45,7 +45,7 @@ nothing answers, the CLI lists what each meter needs switched on.
 **Device resolution precedence** (highest to lowest):
 
 1. `--device <DEVICE>` on the command line
-2. `device_family` in the settings file, which `dmm-gui` writes when you pick a device or Auto-detect finds one; the CLI reads it but never writes to it. It is `~/.config/dmm-tools/settings.json` on Linux, and `dmm-cli -h` names it on any platform.
+2. `device_family` in the settings file, which `dmm-gui` writes when you pick a device or Auto-detect finds one; the CLI reads it but never writes to it. Where it lives on each platform is under [Settings](gui-reference.md#settings) in the GUI reference; `dmm-cli -h` prints its path.
 3. `auto` as a final fallback
 
 A detected run prints one dim stderr line naming the meter and the `--device <id>` that pins it.
@@ -173,10 +173,10 @@ dmm-cli list
 Prints each device with an index number and transport type. The Bluetooth
 scan takes a few seconds; `--no-bluetooth` skips it and lists cables only. If
 nothing is found, prints troubleshooting steps for each link that was
-searched (udev rule install on Linux, driver install on Windows). When the
-scan hears no adapter or meter it knows by name, it lists the other named
-Bluetooth devices it heard: a meter among them opens with `--device <id>` and
-`--adapter` followed by its address.
+searched (udev rule install on Linux, driver install on Windows, Input
+Monitoring permission on macOS). When the scan hears no adapter or meter it
+knows by name, it lists the other named Bluetooth devices it heard: a meter
+among them opens with `--device <id>` and `--adapter` followed by its address.
 
 When more than one device is reachable, use `--adapter` with a serial number,
 HID path or Bluetooth address from the `list` output to select one:
@@ -819,6 +819,9 @@ dmm-cli completions zsh > ~/.zfunc/_dmm-cli
 
 # Fish
 dmm-cli completions fish > ~/.config/fish/completions/dmm-cli.fish
+
+# Elvish (a line for ~/.config/elvish/rc.elv)
+eval (dmm-cli completions elvish | slurp)
 
 # PowerShell
 dmm-cli completions powershell >> $PROFILE

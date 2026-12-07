@@ -709,9 +709,10 @@ fn build_completions_after_help(l: &Localizer) -> String {
             "fish",
             "dmm-cli completions fish > ~/.config/fish/completions/dmm-cli.fish",
         ),
+        ("elvish", "eval (dmm-cli completions elvish | slurp)"),
         ("pwsh", "dmm-cli completions powershell >> $PROFILE"),
     ] {
-        out.push_str(&format!("\n  {:<6} {line}", format!("{shell}:")));
+        out.push_str(&format!("\n  {:<7} {line}", format!("{shell}:")));
     }
     out
 }

@@ -571,7 +571,12 @@ to their defaults.
 
 ## Settings
 
-Opened via the gear icon or `Ctrl+,`. Persisted to `~/.config/dmm-tools/settings.json` on Linux (XDG config dir under the `dmm-tools` project name; macOS and Windows use the equivalent platform-specific location).
+Opened via the gear icon or `Ctrl+,`. Saved to `settings.json` in:
+
+- Linux: `~/.config/dmm-tools/` (`$XDG_CONFIG_HOME/dmm-tools/` when that is set)
+- macOS: `~/Library/Application Support/dmm-tools/`
+- Windows: `%APPDATA%\dmm-tools\config\`
+- Android: the app's private storage
 
 ![The settings panel open above the reading and graph, with the device, Bluetooth device, connection, interval, buffer, panel, language, zoom, density, window, shortcuts, screen reader, theme, colour and graph-line rows](../assets/gui-settings.webp)
 
@@ -652,8 +657,8 @@ your themes folder joins the **Theme** row.
 
 ### Theme files
 
-A theme is a JSON file in the `themes` folder next to `settings.json`
-(`~/.config/dmm-tools/themes/` on Linux), read each time Settings opens;
+A theme is a JSON file in the `themes` folder next to
+[`settings.json`](#settings), read each time Settings opens;
 delete the file to remove it. One named like a built-in theme replaces it.
 
 ```json
