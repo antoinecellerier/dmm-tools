@@ -261,3 +261,7 @@ square wave	signal carré	n. m.	mode-square-wave	no approved source found	Altern
 peak hold	maintien de crête	n. m.	key-hover-peak-hold-in-ac-v-and	no approved source found	Alternative considered: «mémorisation de crête».
 swipe (touchpad)	balayage	n. m.	shortcuts-mouse-swipe .gesture	no approved source found	Two-finger swipe → «Balayage à deux doigts».
 graphics renderer	moteur de rendu graphique	n. m.	dmm-gui--renderer	no approved source found	Only in --help.
+global key (works while another app has the focus)	raccourci global	n. m.	shortcuts-edit-add-global, shortcuts-edit-global-*, shortcuts-edit-desktop-*, shortcuts-note-global	no approved source found (MS Terminology has only shortcut key => touche de raccourci)	Ruled by the user (STYLE §0).
+desktop (the environment that grants global keys, Wayland)	environnement de bureau	n. m.	shortcuts-edit-add-desktop, shortcuts-edit-desktop-*, shortcuts-edit-global-pending/-granted-as/-denied	no approved source found (MS Terminology desktop => bureau is the screen work area)	Ruled by the user (STYLE §0). The light/dark theme hover keeps «bureau».
+the desktop's shortcut/keyboard settings	paramètres de raccourcis clavier du système	n. m. pl.	shortcuts-edit-desktop-key, shortcuts-edit-global-granted-as, shortcuts-edit-global-left, shortcuts-reset-done-desktop	MS Terminology keyboard shortcut => raccourci clavier; settings => paramètres	Ruled by the user (STYLE §0).
+chosen by the desktop (key caption)	Choix du système	—	shortcuts-key-desktop	no approved source found	Ruled by the user (STYLE §0).

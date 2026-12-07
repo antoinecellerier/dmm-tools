@@ -166,6 +166,10 @@ capture-did-nothing-silent = la commande { $command } n’a eu aucun effet : le
 # step starts over. $mode is the function the step is for, $other the one
 # the meter went to, e.g. Ω and Continuity.
 capture-left-mode = le multimètre est passé du mode { $mode } au mode { $other } pendant l’échantillonnage : nouvel essai…
+# Yellow: the first sample showed what the step asks for and a later one
+# did not, e.g. the probes came apart. The line under it says how, and the
+# step then asks whether the meter showed the reading.
+capture-strayed = Un échantillon ultérieur ne correspond plus à ce qu’attend l’étape :
 # The reading the step took, in green. $reading is it, e.g. 5.5687 V [AUTO].
 capture-we-read = Mesure lue : { $reading }
 # Something the meter sent couldn't be read; the step goes on. $error is
@@ -296,6 +300,17 @@ capture-drive-unreliable = commande à distance peu fiable sur ce multimètre :
 capture-review-heading = Vérification des mesures
 # The user types the numbers of the wrong readings, or just presses Enter.
 capture-review-prompt = Numéros des mesures qui ne correspondaient PAS à l’écran du multimètre (Entrée = toutes correctes) :
+# The second question of the review, over the same numbered list: each step
+# named runs again, with its instruction.
+capture-review-retake-prompt = Numéros des étapes à refaire, celles où le multimètre n’était pas réglé comme demandé (Entrée = aucune) :
+# Yellow: the retake question named steps where the tool presses a key on
+# the meter itself, and is asked again. $numbers is those steps' numbers,
+# e.g. 4, 7; $count how many there are.
+capture-review-no-retake =
+    { $count ->
+        [one] À l’étape { $numbers }, l’outil appuie lui-même sur la touche : aucun réglage n’est à refaire.
+       *[other] Aux étapes { $numbers }, l’outil appuie lui-même sur la touche : aucun réglage n’est à refaire.
+    }
 
 ## The freeform pass: the user sets the meter to anything the steps didn't
 ## cover and describes it.

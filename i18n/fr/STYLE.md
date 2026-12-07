@@ -20,6 +20,8 @@ The short list. Where a section below gives the background, this list is what ap
 12. macOS names (Apple's French support pages): «Réglages Système > Confidentialité et sécurité > Surveillance de l’entrée», and «… > Bluetooth». Windows: «Gestionnaire de périphériques» (MS Terminology), «Périphériques d’interface utilisateur» and «Autres périphériques» (Microsoft's French support pages). The French name of 'USB Input Device' is unverified: its message carries a `# UNVERIFIED Windows name` comment until someone checks a French Windows.
 13. Spoken unit names (`reading-unit-*`, read aloud only): «volt», «ampère», «ohm», «hertz», «farad», «siemens», «watt», «voltampère», «henry» (pluriel «henrys»), «seconde», «pour cent»; prefixes «pico», «nano», «micro», «milli», «kilo», «méga», «giga», joined whole with no contraction («kiloohm», «mégaohm»). Ruled by the user; ohm, watt and voltampère follow VC920 PDF p.71–72.
 14. «bug», never «bogue»: everyday French says «bug» («signaler un bug», «rapport de bug»). Ruled by the user.
+15. A key that works while another app has the focus is a «raccourci global» (masculine: «le raccourci global retiré : supprimez-le»). Ruled by the user; MS Terminology has no entry for it.
+16. The desktop that grants global keys (Wayland) is «l’environnement de bureau», as MS Terminology's «bureau» is the screen work area; the settings where its keys are changed are «les paramètres de raccourcis clavier du système», and a key it picks is captioned «Choix du système». The light/dark theme hover keeps «bureau». Ruled by the user.
 
 ## 1. Sources
 
