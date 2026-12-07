@@ -108,6 +108,60 @@ debug--count =
 # dmm-cli debug --interval-ms
 debug--interval-ms =
     .help = Conservar como máximo una lectura por intervalo, en milisegundos (0 = cada lectura)
+# dmm-cli config
+config =
+    .about = Mostrar o cambiar la configuración guardada, compartida con dmm-gui
+# dmm-cli config show
+config-show =
+    .about = Mostrar la configuración guardada y la ubicación de su archivo
+# dmm-cli config show --all
+config-show--all =
+    .help = Mostrar también los ajustes propios de dmm-gui, tal como figuran en el archivo
+# dmm-cli config get
+config-get =
+    .about = Mostrar solo el valor guardado de un ajuste, para usarlo en un script. Si el ajuste no está guardado, no muestra nada y termina con el código de salida 1; si no se puede leer el archivo de configuración, termina con el código 2
+# dmm-cli config get <KEY>
+config-get--key =
+    .help = Ajuste que mostrar
+# dmm-cli config set
+config-set =
+    .about = Guardar un ajuste. Cierra primero dmm-gui, ya que dmm-gui sobrescribe el archivo con su propia copia
+# dmm-cli config set device_family
+config-set-device_family =
+    .about = Multímetro que abrir cuando no se indica --device
+# dmm-cli config set device_family <DEVICE>
+config-set-device_family--device =
+    .help = Un identificador de dispositivo como los que acepta --device, o `auto` para detectar el multímetro conectado
+# dmm-cli config set bluetooth
+config-set-bluetooth =
+    .about = Búsqueda de adaptadores y multímetros Bluetooth
+# dmm-cli config set bluetooth <SEARCH>
+config-set-bluetooth--search =
+    .help = `on` para buscarlos, `off` para usar solo cables
+# dmm-cli config set mock_mode
+config-set-mock_mode =
+    .about = Modo de medición en el que se fija el dispositivo simulado
+# dmm-cli config set mock_mode <MOCK_MODE>
+config-set-mock_mode--mock-mode =
+    .help = Un modo simulado como los que acepta --mock-mode
+# dmm-cli config set language
+config-set-language =
+    .about = Idioma de los mensajes y de la ayuda
+# dmm-cli config set language <LANG>
+config-set-language--language =
+    .help = Un idioma como los que acepta --lang, o `system` para el del sistema
+# dmm-cli config set bluetooth_device
+config-set-bluetooth_device =
+    .about = Dispositivo Bluetooth que abrir en lugar del primero que se reconozca por su nombre
+# dmm-cli config set bluetooth_device <ADDRESS>
+config-set-bluetooth_device--address =
+    .help = La dirección del dispositivo, tal como la muestra `dmm-cli list`
+# dmm-cli config unset
+config-unset =
+    .about = Quitar un ajuste guardado y restablecer su valor predeterminado
+# dmm-cli config unset <KEY>
+config-unset--key =
+    .help = Ajuste que quitar
 # dmm-cli completions
 completions =
     .about = Generar el autocompletado para el shell
