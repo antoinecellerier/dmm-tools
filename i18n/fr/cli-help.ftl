@@ -18,7 +18,7 @@ dmm-cli =
     .about = Outil en ligne de commande pour multimètres numériques USB et Bluetooth
 # dmm-cli --lang
 dmm-cli--lang =
-    .help = Langue des messages et de l’aide, ou `system` pour celle du système. Sans cette option, `language` dans le fichier de paramètres (défini par 'dmm-cli config' ou la ligne Langue de dmm-gui) s’applique, ou à défaut la langue du système
+    .help = Langue des messages et de l’aide, ou `system` pour celle du système. Sans cette option, `language` dans le fichier de paramètres (défini avec 'dmm-cli config' ou dans la ligne Langue de dmm-gui) s’applique, ou à défaut la langue du système
 # dmm-cli list
 list =
     .about = Lister les câbles USB connectés, ainsi que les adaptateurs et multimètres Bluetooth à portée
@@ -77,13 +77,13 @@ read--import =
     .help = Lire un fichier exporté (CSV, JSON ou relecture) au lieu d’ouvrir un multimètre, sans attendre, afin de le convertir ou d’afficher son résumé
 # dmm-cli command
 command =
-    .about = Envoyer au multimètre une commande qui équivaut à appuyer sur une touche. Lancez la commande sans argument pour lister les commandes disponibles pour l’appareil sélectionné
+    .about = Envoyer au multimètre une commande qui équivaut à appuyer sur une touche. Exécutez la commande sans argument pour lister les commandes disponibles pour l’appareil sélectionné
 # dmm-cli command <ACTION>
 command--action =
-    .help = Nom de la commande (lancez sans argument pour voir les commandes disponibles)
+    .help = Nom de la commande (exécutez la commande sans argument pour voir les commandes disponibles)
 # dmm-cli get
 get =
-    .about = Lister les choix que proposent les réglages du multimètre depuis sa position actuelle. Lancez la commande sans argument pour voir tous les réglages qui offrent un choix
+    .about = Lister les choix que proposent les réglages du multimètre depuis sa position actuelle. Exécutez la commande sans argument pour voir tous les réglages qui offrent un choix
 # dmm-cli get <SETTING>
 get--setting =
     .help = Réglage à lister (omettez-le pour les lister tous)
@@ -92,13 +92,13 @@ get--format =
     .help = Format de sortie
 # dmm-cli set
 set =
-    .about = Changer un réglage du multimètre sans toucher à l’appareil. Lancez la commande sans choix pour lister ce que ce réglage permet d’atteindre depuis la position actuelle
+    .about = Changer un réglage du multimètre sans toucher à l’appareil. Exécutez la commande sans choix pour lister ce que ce réglage permet d’atteindre depuis la position actuelle
 # dmm-cli set <SETTING>
 set--setting =
     .help = Réglage à changer
 # dmm-cli set <CHOICE>
 set--choice =
-    .help = Libellé d’une valeur de la liste, ou fragment de libellé qui n’en désigne qu’une seule (lancez la commande sans choix pour les voir)
+    .help = Libellé d’une valeur de la liste, ou fragment de libellé qui n’en désigne qu’une seule (exécutez la commande sans choix pour les voir)
 # dmm-cli debug
 debug =
     .about = Mode de vidage hexadécimal brut pour le débogage du protocole
@@ -108,6 +108,60 @@ debug--count =
 # dmm-cli debug --interval-ms
 debug--interval-ms =
     .help = Garder au plus une mesure par intervalle, en millisecondes (0 = chaque mesure)
+# dmm-cli config
+config =
+    .about = Afficher ou modifier les paramètres enregistrés, partagés avec dmm-gui
+# dmm-cli config show
+config-show =
+    .about = Afficher les paramètres enregistrés et l’emplacement du fichier
+# dmm-cli config show --all
+config-show--all =
+    .help = Afficher aussi les paramètres propres à dmm-gui, tels qu’ils figurent dans le fichier
+# dmm-cli config get
+config-get =
+    .about = Afficher uniquement la valeur enregistrée d’un paramètre, pour les scripts. Si le paramètre n’est pas enregistré, la commande n’affiche rien et se termine avec le code de sortie 1. Si le fichier de paramètres est illisible, elle se termine avec le code 2
+# dmm-cli config get <KEY>
+config-get--key =
+    .help = Paramètre à afficher
+# dmm-cli config set
+config-set =
+    .about = Enregistrer un paramètre. Fermez d’abord dmm-gui, sinon il écrasera le fichier avec sa propre copie des paramètres
+# dmm-cli config set device_family
+config-set-device_family =
+    .about = Multimètre à ouvrir quand --device n’est pas indiqué
+# dmm-cli config set device_family <DEVICE>
+config-set-device_family--device =
+    .help = Identifiant d’appareil sous la forme qu’accepte --device, ou `auto` pour détecter le multimètre connecté
+# dmm-cli config set bluetooth
+config-set-bluetooth =
+    .about = Rechercher ou non les adaptateurs et les multimètres Bluetooth
+# dmm-cli config set bluetooth <SEARCH>
+config-set-bluetooth--search =
+    .help = `on` pour les rechercher, `off` pour n’utiliser que les câbles
+# dmm-cli config set mock_mode
+config-set-mock_mode =
+    .about = Mode de mesure sur lequel fixer l’appareil simulé
+# dmm-cli config set mock_mode <MOCK_MODE>
+config-set-mock_mode--mock-mode =
+    .help = Mode simulé sous la forme qu’accepte --mock-mode
+# dmm-cli config set language
+config-set-language =
+    .about = Langue des messages et de l’aide
+# dmm-cli config set language <LANG>
+config-set-language--language =
+    .help = Langue sous la forme qu’accepte --lang, ou `system` pour celle du système
+# dmm-cli config set bluetooth_device
+config-set-bluetooth_device =
+    .about = Appareil Bluetooth à ouvrir au lieu du premier reconnu à son nom
+# dmm-cli config set bluetooth_device <ADDRESS>
+config-set-bluetooth_device--address =
+    .help = Adresse de l’appareil, telle que l’affiche `dmm-cli list`
+# dmm-cli config unset
+config-unset =
+    .about = Supprimer un paramètre enregistré pour lui rendre sa valeur par défaut
+# dmm-cli config unset <KEY>
+config-unset--key =
+    .help = Paramètre à supprimer
 # dmm-cli completions
 completions =
     .about = Générer l’autocomplétion du shell

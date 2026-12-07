@@ -129,7 +129,7 @@ setup-bluetooth-adapter =
 setup-bluetooth-macos-privacy = Autorisez le Bluetooth dans Réglages Système > Confidentialité et sécurité > Bluetooth.
 # The device catalog's address follows.
 setup-bluetooth-catalog = Les adaptateurs et multimètres pris en charge figurent dans le catalogue des appareils :
-setup-bluetooth-scan = Lancez 'dmm-cli list' pour rechercher les adaptateurs et multimètres à portée.
+setup-bluetooth-scan = Exécutez 'dmm-cli list' pour rechercher les adaptateurs et multimètres à portée.
 
 ## Notices both binaries show.
 
@@ -231,7 +231,7 @@ bluetooth-setting = Rechercher les appareils Bluetooth
 # How dmm-cli switches the search on: after --no-bluetooth, and when the
 # saved setting is off. The quoted command is typed, kept as it is.
 bluetooth-off-cli-instead = Indiquez --bluetooth à la place de --no-bluetooth.
-bluetooth-off-cli-config = Indiquez --bluetooth, ou exécutez 'dmm-cli config set bluetooth on' pour lancer la recherche à chaque exécution.
+bluetooth-off-cli-config = Indiquez --bluetooth, ou exécutez 'dmm-cli config set bluetooth on' pour rechercher les appareils Bluetooth à chaque lancement.
 bluetooth-off-gui = Cochez « { bluetooth-setting } » dans Paramètres (⚙).
 # What to check after the meter refused a mode or range switch, or did not
 # take it. $setting is range (the input must be within the range too) or
@@ -267,7 +267,7 @@ choose-meter-cli =
 
 adapters-none = Aucun appareil connecté pour le moment.
 adapters-heading = Appareils connectés :
-adapters-unavailable = Lancez 'dmm-cli list' pour voir les appareils connectés.
+adapters-unavailable = Exécutez 'dmm-cli list' pour voir les appareils connectés.
 # $address is the value the user typed, written with colons, e.g. 12:34:56:78:9A:BC.
 colonless-address-hint = S’il s’agit d’une adresse Bluetooth, écrivez-la sous la forme { $address }.
 

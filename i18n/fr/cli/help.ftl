@@ -14,9 +14,17 @@
 help-device = Appareil auquel se connecter [auto, ut61eplus, ut8803, ut171, ut181a, mock, ...]. Sans cette option, `device_family` dans { $path } (défini par 'dmm-cli config' ou dmm-gui) s’applique, ou à défaut `auto`, qui détecte le multimètre connecté
 help-device-intro = Appareil auquel se connecter.
 
+## 'dmm-cli config set device_family --help' and 'config set mock_mode
+## --help': the line before the list of devices, and before the list of mock
+## modes. --device and --mock-mode are command-line options, kept as they
+## are.
+
+help-config-device-intro = Identifiant d’appareil sous la forme qu’accepte --device, ou `auto` pour détecter le multimètre connecté.
+help-config-mock-mode-intro = Mode simulé sous la forme qu’accepte --mock-mode.
+
 ## After the options of dmm-cli -h.
 
-help-see-long-help = Lancez la commande avec --help pour obtenir la liste complète des appareils pris en charge et le chemin du fichier de paramètres partagé.
+help-see-long-help = Exécutez la commande avec --help pour obtenir la liste complète des appareils pris en charge et le chemin du fichier de paramètres partagé.
 # $setting is NO_COLOR=1.
 help-no-color = Définissez { $setting } pour désactiver les couleurs.
 

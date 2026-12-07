@@ -442,7 +442,7 @@ capture-error-input-gone = la saisie au clavier ne fonctionne plus : terminez l
 # "dcmv, tmep"; $command is the command line that lists the meter's steps.
 capture-error-unknown-steps =
     étape(s) de capture inconnue(s) : { $steps }
-    Lancez { $command } pour voir les étapes que cet appareil prend en charge.
+    Exécutez { $command } pour voir les étapes que cet appareil prend en charge.
 # The --instructions file can't be read. $path is the file; $problems the
 # problems, one per line (capture-instructions-problem-*).
 capture-error-instructions-unreadable =

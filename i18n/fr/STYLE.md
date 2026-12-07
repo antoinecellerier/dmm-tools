@@ -22,6 +22,7 @@ The short list. Where a section below gives the background, this list is what ap
 14. «bug», never «bogue»: everyday French says «bug» («signaler un bug», «rapport de bug»). Ruled by the user.
 15. A key that works while another app has the focus is a «raccourci global» (masculine: «le raccourci global retiré : supprimez-le»). Ruled by the user; MS Terminology has no entry for it.
 16. The desktop that grants global keys (Wayland) is «l’environnement de bureau», as MS Terminology's «bureau» is the screen work area; the settings where its keys are changed are «les paramètres de raccourcis clavier du système», and a key it picks is captioned «Choix du système». The light/dark theme hover keeps «bureau». Ruled by the user.
+17. A command that does its job and returns is «exécuter» («exécutez 'dmm-cli list'», «exécutez la commande avec --help», the `config` hints); a program or session that keeps running is «lancer» (`read`, `capture`, dmm-gui), and running again with other options is «relancer» («relancez avec --device mock»). «exécution» is one run of the program («pour cette exécution»); avoid it beside «exécutez» («à chaque lancement»). Ruled by the user.
 
 ## 1. Sources
 
