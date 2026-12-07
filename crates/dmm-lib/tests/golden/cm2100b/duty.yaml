@@ -5,5 +5,6 @@ mode: "Duty %"
 value: "0"
 unit: "%"
 range_label: ""
+resolution: "0.1%"
 flags:
   auto_range: true

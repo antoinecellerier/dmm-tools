@@ -5,6 +5,7 @@ mode: "DC V"
 value: "2.03"
 unit: "mV"
 range_label: ""
+resolution: "0.01mV"
 flags:
   rel: true
   dc: true

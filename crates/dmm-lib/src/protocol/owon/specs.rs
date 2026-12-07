@@ -1,25 +1,41 @@
 //! Specification data for the CMS061 and CMS101 clamp meters (UNI-T UT217A
-//! and UT217B).
+//! and UT217B), and for the CM2100B clamp meter.
 //!
-//! Transcribed from each meter's user manual (V1.0.4, Sep. 2025), the
-//! multimeter specification table on PDF pages 35-36 (printed 30-31), with
-//! values as printed but for the typesetting slip noted where it is. The two
-//! tables differ only in the top current range, 600A against 1000A, so the
-//! meters share every other table. The CMS101's figures are from its own
-//! manual: no CMS101 has been run against them. The table gives no input
-//! impedance or overload protection. Cross-checked against UNI-T's UT217
-//! manual: where it prints another range or resolution, a comment says so
-//! and the row keeps OWON's; one accuracy cell the OWON manuals leave blank
-//! takes the UT217 manual's figure. The notes are short app notes condensed
-//! from the table's remarks, the same for both. The Diode and On-Off rows
-//! give no accuracy: the manual's cell is a remark, carried as a note.
+//! The CMS tables are transcribed from each meter's user manual (V1.0.4, Sep.
+//! 2025), the multimeter specification table on PDF pages 35-36 (printed
+//! 30-31), with values as printed but for the typesetting slip noted where it
+//! is. The two tables differ only in the top current range, 600A against
+//! 1000A, so the meters share every other table. The CMS101's figures are
+//! from its own manual: no CMS101 has been run against them. The table gives
+//! no input impedance or overload protection. Cross-checked against UNI-T's
+//! UT217 manual: where it prints another range or resolution, a comment says
+//! so and the row keeps OWON's; one accuracy cell the OWON manuals leave
+//! blank takes the UT217 manual's figure. The notes are short app notes
+//! condensed from the table's remarks, the same for both. The Diode and
+//! On-Off rows give no accuracy: the manual's cell is a remark, carried as a
+//! note.
+//!
+//! The CM2100B's tables are transcribed from its user manual (V1.0.3, Jan.
+//! 2026), the specification table on PDF pages 32-33 (printed 29-30), with
+//! the typesetting slips noted where they are. Three things come from
+//! elsewhere, each with a comment at its place: the current ranges are
+//! labelled as the meter shows them, one digit shorter than printed, as the
+//! manual's own resolution column and OWON's product page have them; the
+//! capacitance accuracy the manual leaves blank past its page break is the
+//! product page's; and the voltage tables' input impedance is the manual's
+//! Characteristics list's, which names no function. The notes are short app
+//! notes condensed from the table's remarks. The manual has no Diode or
+//! On-Off table. Rows for ranges no capture has shown rest on the printed
+//! prefix and point, and the 20.00A DC row on the point the AC one shows: a
+//! reading that shows another takes its table's mode data only.
 //!
 //! A row's `range` is the reading's range byte, `range_raw`: the function
 //! word's prefix code shifted left three and its decimal-point code (spec
-//! §10.3, §6.3, §6.4). A printed range gives both as its unit's prefix and
-//! the digits after its point: 200.00mV is prefix m, code 3, and 2 digits,
-//! 0x1A. So OL keeps its range's row where the reading word says OL (spec
-//! §10.4), and has none where the decimal-point code does.
+//! §10.3, §6.1, §6.3, §6.4), the same byte in both frames. A printed range
+//! gives both as its unit's prefix and the digits after its point: 200.00mV
+//! is prefix m, code 3, and 2 digits, 0x1A. So OL keeps its range's row where
+//! the reading word says OL (spec §10.4), and has none where the
+//! decimal-point code does, as it always does in a 6-byte frame (spec §6.4).
 
 use super::decode::function;
 use super::model::{self, Model};
@@ -91,6 +107,19 @@ static CMS101_TABLES: Tables = &[
     (Kind::OnOff, &ON_OFF),
 ];
 
+/// The CM2100B's tables, in manual order. Its manual has no Diode or On-Off
+/// table.
+static CM2100B_TABLES: Tables = &[
+    (Kind::DcVoltage, &CM2100B_DC_VOLTAGE),
+    (Kind::AcVoltage, &CM2100B_AC_VOLTAGE),
+    (Kind::DcCurrent, &CM2100B_DC_CURRENT),
+    (Kind::AcCurrent, &CM2100B_AC_CURRENT),
+    (Kind::Resistance, &CM2100B_RESISTANCE),
+    (Kind::Capacitance, &CM2100B_CAPACITANCE),
+    (Kind::Frequency, &CM2100B_FREQUENCY),
+    (Kind::DutyCycle, &CM2100B_DUTY_CYCLE),
+];
+
 /// `model`'s tables, in manual order; none for a model whose manual's
 /// tables are not here.
 pub(crate) fn for_model(model: &Model) -> Tables {
@@ -98,6 +127,8 @@ pub(crate) fn for_model(model: &Model) -> Tables {
         CMS061_TABLES
     } else if model.code == model::CMS101.code {
         CMS101_TABLES
+    } else if model.code == model::CM2100B.code {
+        CM2100B_TABLES
     } else {
         &[]
     }
@@ -130,7 +161,8 @@ fn kind(m: &Measurement) -> Option<Kind> {
     })
 }
 
-/// The table in `tables`, a model's list, that reading `m` takes.
+/// The table in `tables`, a model's list, that reading `m` takes: none for
+/// a kind the list lacks, such as the CM2100B's diode.
 pub(super) fn table(tables: Tables, m: &Measurement) -> Option<&'static ModeSpecs> {
     let kind = kind(m)?;
     tables.iter().find(|(k, _)| *k == kind).map(|(_, t)| *t)
@@ -904,12 +936,594 @@ static ON_OFF: ModeSpecs = ModeSpecs {
     },
 };
 
+static CM2100B_DC_VOLTAGE: ModeSpecs = ModeSpecs {
+    name: "DC Voltage(V)",
+    page: 32,
+    ranges: &[
+        RangeSpec {
+            range: Some(0x1A),
+            label: "200.00mV",
+            spec: SpecInfo {
+                resolution: "0.01mV",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.7%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x24),
+            label: "2.0000V",
+            spec: SpecInfo {
+                resolution: "0.0001V",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.5%+5",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x23),
+            label: "20.000V",
+            spec: SpecInfo {
+                resolution: "0.001V",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.5%+5",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x22),
+            label: "200.00V",
+            spec: SpecInfo {
+                resolution: "0.01V",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.5%+5",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x21),
+            label: "600.0V",
+            spec: SpecInfo {
+                resolution: "0.1V",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.5%+5",
+                }],
+            },
+        },
+    ],
+    mode: ModeSpecInfo {
+        // From the manual's Characteristics list (PDF p.34), which names no
+        // function.
+        input_impedance: Some("≥10MΩ"),
+        overload_protection: None,
+        notes: &[],
+    },
+};
+
+static CM2100B_AC_VOLTAGE: ModeSpecs = ModeSpecs {
+    name: "AC Voltage(V)",
+    page: 32,
+    ranges: &[
+        RangeSpec {
+            range: Some(0x24),
+            label: "2.0000V",
+            spec: SpecInfo {
+                resolution: "0.0001V",
+                accuracy: &[
+                    AccuracyBand {
+                        freq_range: Some("40Hz–1000Hz"),
+                        accuracy: "0.8%+10",
+                    },
+                    AccuracyBand {
+                        freq_range: Some("VFC mode"),
+                        accuracy: "4%+3",
+                    },
+                ],
+            },
+        },
+        RangeSpec {
+            range: Some(0x23),
+            label: "20.000V",
+            spec: SpecInfo {
+                resolution: "0.001V",
+                accuracy: &[
+                    AccuracyBand {
+                        freq_range: Some("40Hz–1000Hz"),
+                        accuracy: "0.8%+10",
+                    },
+                    AccuracyBand {
+                        freq_range: Some("VFC mode"),
+                        accuracy: "4%+3",
+                    },
+                ],
+            },
+        },
+        RangeSpec {
+            range: Some(0x22),
+            label: "200.00V",
+            spec: SpecInfo {
+                resolution: "0.01V",
+                accuracy: &[
+                    AccuracyBand {
+                        freq_range: Some("40Hz–1000Hz"),
+                        accuracy: "0.8%+10",
+                    },
+                    AccuracyBand {
+                        freq_range: Some("VFC mode"),
+                        accuracy: "4%+3",
+                    },
+                ],
+            },
+        },
+        RangeSpec {
+            range: Some(0x21),
+            label: "600.0V",
+            spec: SpecInfo {
+                resolution: "0.1V",
+                accuracy: &[
+                    AccuracyBand {
+                        freq_range: Some("40Hz–1000Hz"),
+                        accuracy: "0.8%+10",
+                    },
+                    AccuracyBand {
+                        freq_range: Some("VFC mode"),
+                        accuracy: "4%+3",
+                    },
+                ],
+            },
+        },
+    ],
+    mode: ModeSpecInfo {
+        // From the manual's Characteristics list (PDF p.34), which names no
+        // function.
+        input_impedance: Some("≥10MΩ"),
+        overload_protection: None,
+        notes: &["Accuracy valid 5%–100% of range"],
+    },
+};
+
+static CM2100B_DC_CURRENT: ModeSpecs = ModeSpecs {
+    name: "DC Current(A)",
+    page: 32,
+    ranges: &[
+        // The manual prints the current ranges with one digit more than its
+        // resolution column: 2.0000A, 20.000A, 100.00A. The meter sends and
+        // shows 2.000A, 20.00A and 100.0A, as OWON's product page prints them,
+        // so the labels are the meter's and the rows key on its byte. No
+        // capture has DC A on 20A: its row follows AC A's.
+        // Printed "2.0000A".
+        RangeSpec {
+            range: Some(0x23),
+            label: "2.000A",
+            spec: SpecInfo {
+                resolution: "0.001A",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "2%+8",
+                }],
+            },
+        },
+        // Printed "20.000A".
+        RangeSpec {
+            range: Some(0x22),
+            label: "20.00A",
+            spec: SpecInfo {
+                resolution: "0.01A",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "2%+3",
+                }],
+            },
+        },
+        // Printed "100.00A".
+        RangeSpec {
+            range: Some(0x21),
+            label: "100.0A",
+            spec: SpecInfo {
+                resolution: "0.1A",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "2%+3",
+                }],
+            },
+        },
+    ],
+    mode: ModeSpecInfo {
+        input_impedance: None,
+        overload_protection: None,
+        notes: &["2A function: read once the display is stable"],
+    },
+};
+
+static CM2100B_AC_CURRENT: ModeSpecs = ModeSpecs {
+    name: "AC Current(A)",
+    page: 32,
+    ranges: &[
+        // The labels are the meter's, as in the DC current table.
+        // Printed "2.0000A".
+        RangeSpec {
+            range: Some(0x23),
+            label: "2.000A",
+            spec: SpecInfo {
+                resolution: "0.001A",
+                accuracy: &[
+                    AccuracyBand {
+                        freq_range: Some("40Hz–1000Hz"),
+                        accuracy: "3%+10",
+                    },
+                    AccuracyBand {
+                        freq_range: Some("VFC mode"),
+                        accuracy: "4%+10",
+                    },
+                ],
+            },
+        },
+        // Printed "20.000A".
+        RangeSpec {
+            range: Some(0x22),
+            label: "20.00A",
+            spec: SpecInfo {
+                resolution: "0.01A",
+                accuracy: &[
+                    AccuracyBand {
+                        freq_range: Some("40Hz–1000Hz"),
+                        accuracy: "2.5%+5",
+                    },
+                    AccuracyBand {
+                        freq_range: Some("VFC mode"),
+                        accuracy: "4%+10",
+                    },
+                ],
+            },
+        },
+        // Printed "100.00A".
+        RangeSpec {
+            range: Some(0x21),
+            label: "100.0A",
+            spec: SpecInfo {
+                resolution: "0.1A",
+                accuracy: &[
+                    AccuracyBand {
+                        freq_range: Some("40Hz–1000Hz"),
+                        accuracy: "2.5%+5",
+                    },
+                    AccuracyBand {
+                        freq_range: Some("VFC mode"),
+                        accuracy: "4%+10",
+                    },
+                ],
+            },
+        },
+    ],
+    mode: ModeSpecInfo {
+        input_impedance: None,
+        overload_protection: None,
+        notes: &[
+            "Accuracy valid 5%–100% of range",
+            "2A function: read once the display is stable",
+        ],
+    },
+};
+
+static CM2100B_RESISTANCE: ModeSpecs = ModeSpecs {
+    name: "Resistance (Ω)",
+    page: 32,
+    ranges: &[
+        RangeSpec {
+            range: Some(0x22),
+            label: "200.00Ω",
+            spec: SpecInfo {
+                resolution: "0.01Ω",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.8%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x2C),
+            label: "2.0000kΩ",
+            spec: SpecInfo {
+                resolution: "0.0001kΩ",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.5%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x2B),
+            label: "20.000kΩ",
+            spec: SpecInfo {
+                resolution: "0.001kΩ",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.5%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x2A),
+            label: "200.00kΩ",
+            spec: SpecInfo {
+                // Printed "0.01KΩ".
+                resolution: "0.01kΩ",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.5%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x34),
+            label: "2.0000MΩ",
+            spec: SpecInfo {
+                resolution: "0.0001MΩ",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.5%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x33),
+            label: "20.000MΩ",
+            spec: SpecInfo {
+                resolution: "0.001MΩ",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "1%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x32),
+            label: "200.00MΩ",
+            spec: SpecInfo {
+                resolution: "0.01MΩ",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "5.0%+10",
+                }],
+            },
+        },
+    ],
+    mode: ModeSpecInfo {
+        input_impedance: None,
+        overload_protection: None,
+        notes: &["Allow for the test leads' own resistance"],
+    },
+};
+
+static CM2100B_CAPACITANCE: ModeSpecs = ModeSpecs {
+    name: "Capacitance(F)",
+    page: 32,
+    ranges: &[
+        RangeSpec {
+            range: Some(0x0B),
+            label: "2.000nF",
+            spec: SpecInfo {
+                resolution: "0.001nF",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "4.0%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x0A),
+            label: "20.00nF",
+            spec: SpecInfo {
+                resolution: "0.01nF",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "3.0%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x09),
+            label: "200.0nF",
+            spec: SpecInfo {
+                resolution: "0.1nF",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "3.0%+10",
+                }],
+            },
+        },
+        // The manual's accuracy cell is blank from here to 20.00mF: its
+        // merged cell ends with the page at 200.0nF. The figure is OWON's
+        // product page's, which gives it for 20.00nF–20.00mF.
+        RangeSpec {
+            range: Some(0x13),
+            label: "2.000µF",
+            spec: SpecInfo {
+                // Printed "0.001uF".
+                resolution: "0.001µF",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "3.0%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x12),
+            label: "20.00µF",
+            spec: SpecInfo {
+                // Printed "0.01uF".
+                resolution: "0.01µF",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "3.0%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x11),
+            label: "200.0µF",
+            spec: SpecInfo {
+                // Printed "0.1uF".
+                resolution: "0.1µF",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "3.0%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x1B),
+            label: "2.000mF",
+            spec: SpecInfo {
+                resolution: "0.001mF",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "3.0%+10",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x1A),
+            label: "20.00mF",
+            spec: SpecInfo {
+                resolution: "0.01mF",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "3.0%+10",
+                }],
+            },
+        },
+    ],
+    mode: ModeSpecInfo {
+        input_impedance: None,
+        overload_protection: None,
+        notes: &[
+            "Accuracy valid 5%–100% of range",
+            "Allow for the test leads' own resistance",
+            "20.00mF range: measurement takes >30s",
+        ],
+    },
+};
+
+static CM2100B_FREQUENCY: ModeSpecs = ModeSpecs {
+    name: "Frequency (Hz)",
+    page: 33,
+    ranges: &[
+        RangeSpec {
+            range: Some(0x22),
+            label: "200.00Hz",
+            spec: SpecInfo {
+                resolution: "0.01Hz",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.1%+5",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x2C),
+            label: "2.0000kHz",
+            spec: SpecInfo {
+                resolution: "0.0001kHz",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.1%+5",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x2B),
+            label: "20.000kHz",
+            spec: SpecInfo {
+                resolution: "0.001kHz",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.1%+5",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x2A),
+            label: "200.00kHz",
+            spec: SpecInfo {
+                resolution: "0.01kHz",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.1%+5",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x34),
+            label: "2.0000MHz",
+            spec: SpecInfo {
+                resolution: "0.0001MHz",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.1%+5",
+                }],
+            },
+        },
+        RangeSpec {
+            range: Some(0x33),
+            label: "20.000MHz",
+            spec: SpecInfo {
+                resolution: "0.001MHz",
+                accuracy: &[AccuracyBand {
+                    freq_range: None,
+                    accuracy: "0.1%+5",
+                }],
+            },
+        },
+    ],
+    mode: ModeSpecInfo {
+        input_impedance: None,
+        overload_protection: None,
+        notes: &[
+            "Typical waveform: rectangular or sine",
+            "Input 1Hz–20MHz: ≥1V rms",
+        ],
+    },
+};
+
+static CM2100B_DUTY_CYCLE: ModeSpecs = ModeSpecs {
+    name: "Duty Cycle(%)",
+    page: 33,
+    ranges: &[RangeSpec {
+        range: Some(0x21),
+        label: "0.1%-99.9%",
+        spec: SpecInfo {
+            resolution: "0.1%",
+            accuracy: &[
+                AccuracyBand {
+                    freq_range: Some("Typical Value:Vrms=1V,f=1kHz"),
+                    accuracy: "1.2%+3",
+                },
+                AccuracyBand {
+                    freq_range: Some("≥1kHz"),
+                    accuracy: "2.5%+3",
+                },
+            ],
+        },
+    }],
+    mode: ModeSpecInfo {
+        input_impedance: None,
+        overload_protection: None,
+        notes: &["Typical waveform: rectangular"],
+    },
+};
+
 #[cfg(test)]
 mod tests {
-    use super::super::decode::{AUTO, HOLD, MAX, MIN, REL};
+    use super::super::decode::{self, AUTO, HOLD, LOW_BATTERY, MAX, MIN, REL};
     use super::super::decode15::tests::{frame, g24};
     use super::super::decode15::{self, AC, DC, INRUSH, LPF, OSC, PEAK, USB, code};
-    use super::super::model::{CMS061, CMS101, MODELS, OW69B};
+    use super::super::model::{CM2100B, CMS061, CMS101, FrameKind, MODELS, OW69B};
     use super::*;
     use crate::protocol::test_support::hex;
     use crate::protocol::{capture_reports, golden_readings, registry};
@@ -917,14 +1531,14 @@ mod tests {
     use crate::transport::mock::MockTransport;
     use std::collections::HashSet;
 
-    /// The models with tables. A 15-byte frame names no model (spec §10.2):
-    /// each is decoded as its own.
-    const SHEETED: [&Model; 2] = [&CMS061, &CMS101];
+    /// The models with tables. A frame names no model (spec §6.1, §10.2):
+    /// each model's are decoded as its own.
+    const SHEETED: [&Model; 3] = [&CMS061, &CMS101, &CM2100B];
 
     /// Why a reading has no row or no spec, and which readings that is.
     type Listed = (&'static str, fn(&Measurement) -> bool);
 
-    /// The function codes the manual has a table for.
+    /// The function codes the CMS manuals have a table for.
     const TABLED: [u8; 10] = [
         function::DC_V,
         function::AC_V,
@@ -936,6 +1550,18 @@ mod tests {
         function::DUTY,
         function::DIODE,
         function::CONTINUITY,
+    ];
+
+    /// The function codes the CM2100B manual has a table for.
+    const CM2100B_TABLED: [u8; 8] = [
+        function::DC_V,
+        function::AC_V,
+        function::DC_A,
+        function::AC_A,
+        function::OHMS,
+        function::CAPACITANCE,
+        function::HZ,
+        function::DUTY,
     ];
 
     /// The prefixes by prefix code (spec §6.3).
@@ -959,7 +1585,7 @@ mod tests {
         m.mode.starts_with("LPF ") || m.mode.starts_with("Peak ")
     }
 
-    /// A reading of a function with a table, plain or inrush on AC A.
+    /// A CMS reading of a function with a table, plain or inrush on AC A.
     fn tabled(m: &Measurement) -> bool {
         !scope(m)
             && TABLED.contains(&code_of(m))
@@ -1063,12 +1689,87 @@ mod tests {
     /// current tables; the rest is the CMS061's.
     const CMS101_TOP_CURRENT: Printed = ("1000A", "", 0);
 
+    /// The CM2100B manual's tables (PDF pp.32-33), as [`CMS061_MANUAL`]
+    /// writes them, but for the current ranges: those are as the meter
+    /// shows them, one digit shorter than printed.
+    const CM2100B_MANUAL: &[(&str, &[Printed])] = &[
+        (
+            "DC Voltage(V)",
+            &[
+                ("200.00mV", "m", 2),
+                ("2.0000V", "", 4),
+                ("20.000V", "", 3),
+                ("200.00V", "", 2),
+                ("600.0V", "", 1),
+            ],
+        ),
+        (
+            "AC Voltage(V)",
+            &[
+                ("2.0000V", "", 4),
+                ("20.000V", "", 3),
+                ("200.00V", "", 2),
+                ("600.0V", "", 1),
+            ],
+        ),
+        (
+            "DC Current(A)",
+            &[("2.000A", "", 3), ("20.00A", "", 2), ("100.0A", "", 1)],
+        ),
+        (
+            "AC Current(A)",
+            &[("2.000A", "", 3), ("20.00A", "", 2), ("100.0A", "", 1)],
+        ),
+        (
+            "Resistance (Ω)",
+            &[
+                ("200.00Ω", "", 2),
+                ("2.0000kΩ", "k", 4),
+                ("20.000kΩ", "k", 3),
+                ("200.00kΩ", "k", 2),
+                ("2.0000MΩ", "M", 4),
+                ("20.000MΩ", "M", 3),
+                ("200.00MΩ", "M", 2),
+            ],
+        ),
+        (
+            "Capacitance(F)",
+            &[
+                ("2.000nF", "n", 3),
+                ("20.00nF", "n", 2),
+                ("200.0nF", "n", 1),
+                ("2.000µF", "µ", 3),
+                ("20.00µF", "µ", 2),
+                ("200.0µF", "µ", 1),
+                ("2.000mF", "m", 3),
+                ("20.00mF", "m", 2),
+            ],
+        ),
+        (
+            "Frequency (Hz)",
+            &[
+                ("200.00Hz", "", 2),
+                ("2.0000kHz", "k", 4),
+                ("20.000kHz", "k", 3),
+                ("200.00kHz", "k", 2),
+                ("2.0000MHz", "M", 4),
+                ("20.000MHz", "M", 3),
+            ],
+        ),
+        ("Duty Cycle(%)", &[("0.1%-99.9%", "", 1)]),
+    ];
+
     /// `model`'s manual tables, as [`CMS061_MANUAL`] writes them.
     fn manual(model: &Model) -> Vec<(&'static str, Vec<Printed>)> {
         let cms061 = CMS061_MANUAL
             .iter()
             .map(|(name, rows)| (*name, rows.to_vec()));
-        if model.code == CMS061.code {
+        if model.code == CM2100B.code {
+            CM2100B_MANUAL
+                .iter()
+                .map(|(name, rows)| (*name, rows.to_vec()))
+                .collect()
+        } else if model.code == CMS061.code {
             cms061.collect()
         } else if model.code == CMS101.code {
             cms061
@@ -1097,12 +1798,11 @@ mod tests {
         u8::try_from(code).unwrap() << 3 | point
     }
 
-    /// Whether the manual prints a range of the reading's table with the
-    /// prefix and point its range byte gives. The CMS101's manual prints the
-    /// same prefixes and points.
-    fn printed_range(m: &Measurement) -> bool {
-        table(CMS061_TABLES, m).is_some_and(|t| {
-            CMS061_MANUAL.iter().any(|(table, rows)| {
+    /// Whether `manual` prints a range of the reading's table in `tables`
+    /// with the prefix and point its range byte gives.
+    fn printed_in(tables: Tables, manual: &[(&str, &[Printed])], m: &Measurement) -> bool {
+        table(tables, m).is_some_and(|t| {
+            manual.iter().any(|(table, rows)| {
                 *table == t.name
                     && rows
                         .iter()
@@ -1111,8 +1811,24 @@ mod tests {
         })
     }
 
-    /// Readings that take their table's mode data but no row.
-    const MODE_SPEC_ONLY: &[Listed] = &[
+    /// Whether the CMS manual prints the reading's range. The CMS101's
+    /// manual prints the same prefixes and points.
+    fn printed_range(m: &Measurement) -> bool {
+        printed_in(CMS061_TABLES, CMS061_MANUAL, m)
+    }
+
+    /// `model`'s lists: the readings that take their table's mode data but
+    /// no row, and the readings that have no spec.
+    fn lists(model: &Model) -> [&'static [Listed]; 2] {
+        if model.code == CM2100B.code {
+            [CM2100B_MODE_SPEC_ONLY, CM2100B_NO_SPEC]
+        } else {
+            [MODE_SPEC_ONLY, NO_SPEC]
+        }
+    }
+
+    /// CMS readings that take their table's mode data but no row.
+    static MODE_SPEC_ONLY: &[Listed] = &[
         (
             "OL or UL by the decimal-point code, which leaves the range untold",
             |m| tabled(m) && point(m) >= 6,
@@ -1123,8 +1839,8 @@ mod tests {
         ),
     ];
 
-    /// Readings the decoder accepts that the manual gives no spec.
-    const NO_SPEC: &[Listed] = &[
+    /// CMS readings the decoder accepts that the manual gives no spec.
+    static NO_SPEC: &[Listed] = &[
         (
             "the scope: the manual gives its readings no accuracy",
             scope,
@@ -1150,12 +1866,85 @@ mod tests {
         ),
     ];
 
-    /// Every reading `model` decodes without a report, over every function
-    /// code, prefix and decimal-point code: with no status bit, AUTO and
-    /// HOLD, REL, MIN, MAX, inrush, the scope, LPF, Peak and the power
-    /// contexts, under a count, an NCV level, OL by the reading word and
-    /// dashes; and with a Hz, AC V, AC A or duty sub-display.
-    fn each_reading(model: &Model, mut f: impl FnMut(Measurement)) {
+    /// CM2100B readings that take their table's mode data but no row.
+    static CM2100B_MODE_SPEC_ONLY: &[Listed] = &[
+        (
+            "OL by the decimal-point code, the 6-byte frame's only OL, which leaves the range untold",
+            |m| CM2100B_TABLED.contains(&code_of(m)) && point(m) == decode::DP_OL,
+        ),
+        (
+            "a prefix and point the CM2100B manual prints no range with, such as 2.0000A",
+            |m| {
+                CM2100B_TABLED.contains(&code_of(m))
+                    && point(m) != decode::DP_OL
+                    && !printed_in(CM2100B_TABLES, CM2100B_MANUAL, m)
+            },
+        ),
+    ];
+
+    /// CM2100B readings the decoder accepts that its manual gives no spec.
+    static CM2100B_NO_SPEC: &[Listed] = &[
+        ("NCV: a level, which the manual gives no accuracy", |m| {
+            code_of(m) == function::NCV
+        }),
+        (
+            "diode and continuity: the manual has no table for them",
+            |m| matches!(code_of(m), function::DIODE | function::CONTINUITY),
+        ),
+        (
+            "a function the CM2100B has no position for: °C, °F and hFE",
+            |m| {
+                matches!(
+                    code_of(m),
+                    function::CELSIUS | function::FAHRENHEIT | function::HFE
+                )
+            },
+        ),
+    ];
+
+    /// Every reading `model` decodes without a report, in its kind of frame.
+    fn each_reading(model: &Model, f: impl FnMut(Measurement)) {
+        match model.frame {
+            FrameKind::Six => each_reading6(model, f),
+            FrameKind::Fifteen => each_reading15(model, f),
+        }
+    }
+
+    /// Every reading 6-byte `model` decodes without a report, over every
+    /// function code, prefix and decimal-point code: with no status bit,
+    /// AUTO, AUTO and HOLD, REL, MIN, MAX and low battery, under a count, a
+    /// negative count, NCV levels 0 and 3 and OL's magnitude (spec §6).
+    fn each_reading6(model: &Model, mut f: impl FnMut(Measurement)) {
+        let statuses = [0, AUTO, AUTO | HOLD, REL, MIN, MAX, LOW_BATTERY];
+        let values: [u16; 5] = [1234, 0, 3, 0x8000 | 56, 0x7FFF];
+        for code in 0..16u16 {
+            for prefix in 0..8u16 {
+                for dp in 0..8u16 {
+                    let gear = 0xF000 | code << 6 | prefix << 3 | dp;
+                    for status in statuses {
+                        for v in values {
+                            let [g0, g1] = gear.to_le_bytes();
+                            let [s0, s1] = status.to_le_bytes();
+                            let [v0, v1] = v.to_le_bytes();
+                            let p = [g0, g1, s0, s1, v0, v1];
+                            if let (Ok(m), reports) = capture_reports(|| decode::decode(&p, model))
+                                && reports.is_empty()
+                            {
+                                f(m);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every reading 15-byte `model` decodes without a report, over every
+    /// function code, prefix and decimal-point code: with no status bit,
+    /// AUTO and HOLD, REL, MIN, MAX, inrush, the scope, LPF, Peak and the
+    /// power contexts, under a count, an NCV level, OL by the reading word
+    /// and dashes; and with a Hz, AC V, AC A or duty sub-display.
+    fn each_reading15(model: &Model, mut f: impl FnMut(Measurement)) {
         let flags = |bits: u16| u32::from(bits);
         let statuses = [
             0,
@@ -1213,7 +2002,6 @@ mod tests {
     /// every list entry is some reading's.
     #[test]
     fn every_reading_has_a_spec_or_is_listed() {
-        let lists = [MODE_SPEC_ONLY, NO_SPEC];
         let mut listed_reached = HashSet::new();
         for model in SHEETED {
             let tables = for_model(model);
@@ -1221,12 +2009,15 @@ mod tests {
             let mut rows_reached = HashSet::new();
             let mut tables_reached = HashSet::new();
             each_reading(model, |m| {
-                let listed: Vec<(usize, &str)> = lists
+                let listed: Vec<(usize, &str)> = lists(model)
                     .iter()
                     .enumerate()
                     .flat_map(|(l, list)| list.iter().map(move |entry| (l, entry)))
                     .filter(|(_, (_, hit))| hit(&m))
-                    .map(|(l, (why, _))| (l, *why))
+                    .map(|(l, entry)| {
+                        listed_reached.insert(std::ptr::from_ref(entry));
+                        (l, entry.0)
+                    })
                     .collect();
                 let mode_spec = proto.mode_spec_info(&m);
                 if let Some(t) = table(tables, &m) {
@@ -1243,7 +2034,6 @@ mod tests {
                         assert!(proto.spec_info(&m).is_none(), "{}", what(&m));
                         // The first list keeps the mode data, the second has none.
                         assert_eq!(mode_spec.is_some(), *l == 0, "{}: {why}", what(&m));
-                        listed_reached.insert(*why);
                     }
                     (Some(_), _) => panic!("{}: has a row, yet is listed", what(&m)),
                     (None, _) => panic!("{}: no row, and not listed once", what(&m)),
@@ -1267,8 +2057,16 @@ mod tests {
                 }
             }
         }
-        for (why, _) in lists.iter().flat_map(|list| list.iter()) {
-            assert!(listed_reached.contains(why), "no reading is {why}");
+        // The CMS models share their lists: either's readings reach them.
+        for model in SHEETED {
+            for entry in lists(model).iter().flat_map(|list| list.iter()) {
+                assert!(
+                    listed_reached.contains(&std::ptr::from_ref(entry)),
+                    "{}: no reading is {}",
+                    model.entry.id,
+                    entry.0
+                );
+            }
         }
     }
 
@@ -1419,13 +2217,34 @@ mod tests {
         }
     }
 
+    /// A golden reading's table title and row label, if any.
+    type Want = Option<(&'static str, Option<&'static str>)>;
+
+    /// Each of `id`'s golden readings, by file, takes the table and row
+    /// `want` names, and carries that row's resolution.
+    fn assert_golden_rows(id: &str, model: &Model, want: &[(&str, Want)]) {
+        let tables = for_model(model);
+        let (proto, readings) = golden_readings(id);
+        assert_eq!(readings.len(), want.len());
+        for (file, m) in &readings {
+            let (_, want) = want
+                .iter()
+                .find(|(name, _)| name == file)
+                .unwrap_or_else(|| panic!("{file} has no expected row"));
+            let got = table(tables, m).map(|t| (t.name, row(tables, m).map(|r| r.label)));
+            assert_eq!(got, *want, "{file}: {}", what(m));
+            assert_eq!(
+                proto.spec_info(m).map(|s| s.resolution),
+                row(tables, m).map(|r| r.spec.resolution)
+            );
+        }
+    }
+
     /// The table and printed range each CMS061 golden reading takes.
     #[test]
     fn real_frames_take_their_rows() {
         const DCV: &str = "DC Voltage (V)";
         const HZ: &str = "Frequency (Hz)";
-        // By file: the table's title and the printed range, if any.
-        type Want = Option<(&'static str, Option<&'static str>)>;
         let want: [(&str, Want); 35] = [
             ("aca_clamped.yaml", Some(("AC Current (A)", Some("20.00A")))),
             ("aca_hz_clamped.yaml", Some((HZ, Some("200.00Hz")))),
@@ -1473,20 +2292,94 @@ mod tests {
             ("scope_after_cap.yaml", None),
             ("scope.yaml", None),
         ];
-        let (proto, readings) = golden_readings("cms061");
-        assert_eq!(readings.len(), want.len());
-        for (file, m) in &readings {
-            let (_, want) = want
-                .iter()
-                .find(|(name, _)| name == file)
-                .unwrap_or_else(|| panic!("{file} has no expected row"));
-            let got =
-                table(CMS061_TABLES, m).map(|t| (t.name, row(CMS061_TABLES, m).map(|r| r.label)));
-            assert_eq!(got, *want, "{file}: {}", what(m));
+        assert_golden_rows("cms061", &CMS061, &want);
+    }
+
+    /// The table and range each CM2100B golden reading takes: the current
+    /// rows by the meter's own labels.
+    #[test]
+    fn real_cm2100b_frames_take_their_rows() {
+        const DCV: &str = "DC Voltage(V)";
+        const ACV: &str = "AC Voltage(V)";
+        const DCA: &str = "DC Current(A)";
+        const ACA: &str = "AC Current(A)";
+        const OHM: &str = "Resistance (Ω)";
+        let want: [(&str, Want); 22] = [
+            ("aca_100a.yaml", Some((ACA, Some("100.0A")))),
+            ("aca_20a.yaml", Some((ACA, Some("20.00A")))),
+            ("aca_2a.yaml", Some((ACA, Some("2.000A")))),
+            ("acv.yaml", Some((ACV, Some("2.0000V")))),
+            ("cap.yaml", Some(("Capacitance(F)", Some("2.000nF")))),
+            // No table for continuity or diode.
+            ("cont.yaml", None),
+            ("dca_100a.yaml", Some((DCA, Some("100.0A")))),
+            ("dca_2a.yaml", Some((DCA, Some("2.000A")))),
+            ("dcv_negative.yaml", Some((DCV, Some("200.00mV")))),
+            ("dcv_short.yaml", Some((DCV, Some("200.00mV")))),
+            ("dcv.yaml", Some((DCV, Some("200.00mV")))),
+            ("diode.yaml", None),
+            ("duty.yaml", Some(("Duty Cycle(%)", Some("0.1%-99.9%")))),
+            ("hold.yaml", Some((ACV, Some("2.0000V")))),
+            ("hz.yaml", Some(("Frequency (Hz)", Some("200.00Hz")))),
+            ("key_zero.yaml", Some((DCA, Some("2.000A")))),
+            ("ncv_ef.yaml", None),
+            ("ncv.yaml", None),
+            ("ohm_body.yaml", Some((OHM, Some("200.00Ω")))),
+            // OL by the decimal-point code: the range is untold.
+            ("ohm_ol.yaml", Some((OHM, None))),
+            ("ohm_short.yaml", Some((OHM, Some("200.00Ω")))),
+            ("zero_v.yaml", Some((DCV, Some("200.00mV")))),
+        ];
+        assert_golden_rows("cm2100b", &CM2100B, &want);
+    }
+
+    /// The table and row label a CM2100B frame takes: function/range word,
+    /// status word and reading (spec §6.1).
+    fn lookup6(gear: u16, status: u16) -> (Option<&'static str>, Option<&'static str>) {
+        let [g0, g1] = gear.to_le_bytes();
+        let [s0, s1] = status.to_le_bytes();
+        let p = [g0, g1, s0, s1, 0x02, 0x00];
+        let (m, reports) = capture_reports(|| decode::decode(&p, &CM2100B));
+        assert!(reports.is_empty(), "{p:02X?}: {reports:?}");
+        let m = m.unwrap();
+        (
+            table(CM2100B_TABLES, &m).map(|t| t.name),
+            row(CM2100B_TABLES, &m).map(|r| r.label),
+        )
+    }
+
+    /// On the CM2100B each function takes its own table, AC against DC,
+    /// HOLD and REL the function's; the current ranges at the meter's point
+    /// and not the printed one; diode, continuity and NCV none.
+    #[test]
+    fn each_cm2100b_function_takes_its_table() {
+        use function::*;
+        let gear = |f: u8, range: u16| 0xF000 | u16::from(f) << 6 | range;
+        for (g, status, table_name, label) in [
+            (gear(DC_V, 0x24), AUTO, "DC Voltage(V)", "2.0000V"),
+            (gear(AC_V, 0x24), AUTO, "AC Voltage(V)", "2.0000V"),
+            (gear(AC_V, 0x21), AUTO | HOLD, "AC Voltage(V)", "600.0V"),
+            (gear(DC_V, 0x1A), REL, "DC Voltage(V)", "200.00mV"),
+            (gear(DC_A, 0x23), 0, "DC Current(A)", "2.000A"),
+            (gear(AC_A, 0x23), 0, "AC Current(A)", "2.000A"),
+            (gear(AC_A, 0x22), 0, "AC Current(A)", "20.00A"),
+            (gear(DC_A, 0x21), REL, "DC Current(A)", "100.0A"),
+            (gear(OHMS, 0x2A), AUTO, "Resistance (Ω)", "200.00kΩ"),
+            (gear(CAPACITANCE, 0x12), AUTO, "Capacitance(F)", "20.00µF"),
+            (gear(CAPACITANCE, 0x1B), AUTO, "Capacitance(F)", "2.000mF"),
+            (gear(HZ, 0x2C), AUTO, "Frequency (Hz)", "2.0000kHz"),
+            (gear(DUTY, 0x21), AUTO, "Duty Cycle(%)", "0.1%-99.9%"),
+        ] {
             assert_eq!(
-                proto.spec_info(m).map(|s| s.resolution),
-                row(CMS061_TABLES, m).map(|r| r.spec.resolution)
+                lookup6(g, status),
+                (Some(table_name), Some(label)),
+                "{g:#06X}"
             );
+        }
+        // 2.0000A, the printed point: the meter never sends it.
+        assert_eq!(lookup6(gear(DC_A, 0x24), 0), (Some("DC Current(A)"), None));
+        for g in [gear(DIODE, 0x24), gear(CONTINUITY, 0x21), gear(NCV, 0x20)] {
+            assert_eq!(lookup6(g, 0), (None, None), "{g:#06X}");
         }
     }
 
@@ -1505,6 +2398,44 @@ mod tests {
         assert_eq!(spec.accuracy[0].accuracy, "0.6%+10");
         let mode = m.mode_spec.expect("mode data");
         assert!(std::ptr::eq(mode, &AC_VOLTAGE.mode));
+    }
+
+    /// A CM2100B reading through `Dmm` carries its row and its table's mode
+    /// data: cm2100b/acv.yaml, 0.0648 V AC. With no model code read, the
+    /// stream shows its frame kind by three whole frames in a row.
+    #[test]
+    fn a_cm2100b_reading_through_dmm_carries_its_spec() {
+        let acv = hex("64 F0 04 00 88 02");
+        let cable = MockTransport::new(vec![acv.repeat(3)]);
+        let entry = registry::find_device("cm2100b").unwrap();
+        let mut dmm = crate::Dmm::new(cable, (entry.new_protocol)()).unwrap();
+        let m = dmm.request_measurement().unwrap();
+        assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("AC V", "V"));
+        let spec = m.spec.expect("a row");
+        assert!(std::ptr::eq(spec, &CM2100B_AC_VOLTAGE.ranges[0].spec));
+        assert_eq!(spec.accuracy[0].accuracy, "0.8%+10");
+        let mode = m.mode_spec.expect("mode data");
+        assert!(std::ptr::eq(mode, &CM2100B_AC_VOLTAGE.mode));
+        assert_eq!(mode.input_impedance, Some("≥10MΩ"));
+    }
+
+    /// One figure per CM2100B table, from the verified transcription.
+    #[test]
+    fn each_cm2100b_table_keeps_its_first_figure() {
+        let tables: Vec<&ModeSpecs> = CM2100B_TABLES.iter().map(|(_, t)| *t).collect();
+        crate::specs::assert_first_figures(
+            &tables,
+            &[
+                ("DC Voltage(V)", "200.00mV", Some("0.7%+10")),
+                ("AC Voltage(V)", "2.0000V", Some("0.8%+10")),
+                ("DC Current(A)", "2.000A", Some("2%+8")),
+                ("AC Current(A)", "2.000A", Some("3%+10")),
+                ("Resistance (Ω)", "200.00Ω", Some("0.8%+10")),
+                ("Capacitance(F)", "2.000nF", Some("4.0%+10")),
+                ("Frequency (Hz)", "200.00Hz", Some("0.1%+5")),
+                ("Duty Cycle(%)", "0.1%-99.9%", Some("1.2%+3")),
+            ],
+        );
     }
 
     /// The CMS101 reads the same frames against its own manual: every

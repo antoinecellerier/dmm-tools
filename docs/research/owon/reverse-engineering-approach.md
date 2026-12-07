@@ -68,7 +68,10 @@ and each file checked by its magic bytes.
    `https://files.owon.com.cn/probook/<name>`, linked from OWON's product pages
    on owon.com.hk. Read from renders (150 dpi; 400-450 dpi crops of dials and
    icons); `pdftotext -layout` only to find pages. Tagged [KNOWN], cited
-   `<manual> p.PDF/printed`.
+   `<manual> p.PDF/printed`. On 2026-12-07 the CM2100 user manual's (V1.0.3,
+   Jan. 2026) specification table, PDF pp.32-33, was transcribed from 200 dpi
+   renders for the CM2100B's spec tables, and cross-checked against the
+   CM2100 product page and datasheet (source 4).
 4. **Seven product pages** from https://www.owon.com.hk/ and the **five
    datasheets** they link (`https://files.owon.com.cn/specifications/<name>`),
    fetched by the assistant: for the model lists, the Bluetooth and rate
@@ -512,8 +515,8 @@ Recorded, not adjudicated; the ones a meter can settle are in
 ### Source disagreements: manual against product page or datasheet
 
 Ranges, resolutions and accuracies; recorded for the `/spec-data` pass,
-which waits for a first hardware capture on every model but the CMS061 and
-CMS101. The
+which waits for a first hardware capture on every model but the CMS061,
+CMS101 and CM2100B. The
 CMS rows set the CMS manuals against the UT217 manual, the UT217A and
 UT217B's; the spec tables keep OWON's figures.
 
@@ -535,16 +538,24 @@ UT217B's; the spec tables keep OWON's figures.
 | B41T capacitance | ">220mF [3]" → Undefined | page ">220mF / /" |
 | B41T frequency top | ≤220MHz | page ≤220.00MHz |
 | B41T rates | "Sample rate for digital data" 2/s (p.54/49) | page "shift rate(BLE link) 2 times/s", "Update rate 3 times/s" |
-| CM2100 A | 2.0000A → 0.001 A; 20.000A; 100.00A (CM2100-UM p.32/29) | page 2.000A, 20.00A, 100.0A; datasheet as the manual |
+| CM2100 A | range labels 2.0000A, 20.000A, 100.00A beside resolutions 0.001 A, 0.01 A, 0.1 A (CM2100-UM p.32/29) | page 2.000A, 20.00A, 100.0A; datasheet as the manual |
 | CM2100 Ω | 200.00Ω | page 200.0Ω; datasheet as the manual |
 | CM2100 frequency | includes 2.0000kHz (p.33/30) | page omits it; datasheet as the manual |
 | CM2100 counts | 19999 (p.33/30) | page "20000 conuts"; datasheet 19999 |
+| CM2100 capacitance 2.000µF-20.00mF accuracy | cell blank; the merged ±(3.0%+10) cell ends with p.32/29 at 200.0nF | page ±(3.0%+10) for 20.00nF-20.00mF, which the spec table takes |
 | B35 (35 series) | — | page and datasheet p.1 match the manual |
 | CMS061 current, top range | 600A → 1 A (CMS061-UM p.35/30) | UT217 manual p.83/72, UT217A: 600.0A → 0.1 A |
 | CMS101 current, top range | 1000A → 1 A (CMS101-UM p.35/30) | UT217 manual p.83/72, UT217B: 1000.0A → 0.1 A |
 | CMS capacitance | 2000µF → 1 µF (p.36/31) | UT217 manual p.84/73: 2.000mF → 0.001 mF |
 | CMS AC V 200.00V | resolution 0.01 V (p.35/30) | UT217 manual p.83/72: 0.01 mV |
 | CMS 2.0000MΩ accuracy | cell blank; the merged ±(0.3%+10) cell ends at 200.00kΩ (p.35/30-36/31) | UT217 manual p.84/73 merges ±(0.3%+10) across 2.0000kΩ-2.0000MΩ, which the spec table takes |
+
+On the CM2100's current ranges the manual's resolution column, the product
+page and the meter, which sends and shows 2.000A, 20.00A and 100.0A (#44's
+captures), agree: only the manual's range labels, and the datasheet's,
+carry a digit more, and the spec table takes the meter's. The spec table
+gives no input impedance; the CM2100B's voltage tables take the
+Characteristics list's ≥10MΩ (CM2100-UM p.34/31), which names no function.
 
 The pages also say what the manuals do not: the B35 page lists a "Bluetooth
 2.0 version" beside the 4.0 one (spec §11); the B35, B41T and B33 pages give

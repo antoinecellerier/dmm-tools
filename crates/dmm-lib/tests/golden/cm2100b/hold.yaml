@@ -5,6 +5,7 @@ mode: "AC V"
 value: "0.0043"
 unit: "V"
 range_label: ""
+resolution: "0.0001V"
 flags:
   hold: true
   auto_range: true

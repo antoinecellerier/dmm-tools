@@ -5,4 +5,5 @@ mode: "AC A"
 value: "0.001"
 unit: "A"
 range_label: ""
+resolution: "0.001A"
 flags: {}

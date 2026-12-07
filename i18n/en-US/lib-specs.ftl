@@ -39,9 +39,15 @@ band-not-specified-2 = Not specified
 # Used by: UT181A
 # In: (1) AC Voltage; (3) AC Voltage + DC Voltage
 band-only-for-reference = Only for reference
+# Used by: CM2100B
+# In: Duty Cycle(%)
+band-typical-value-vrms-1v-f-1khz = Typical Value:Vrms=1V,f=1kHz
 # Used by: CMS061, CMS101
 # In: Duty Cycle (%)
 band-typical-vrms-1-v-f-100hz = Typical: Vrms=1 V, f=100Hz
+# Used by: CM2100B
+# In: AC Current(A); AC Voltage(V)
+band-vfc-mode = VFC mode
 
 ## Inputs: a table's input impedance or overload protection.
 
@@ -73,6 +79,9 @@ note-10hz-200khz-pulse-width-2us-depends = 10Hz–200kHz: pulse width >2µs, dep
 # Used by: UT181A
 # In: (4) AC Current; (5) DC Current; (6) AC Current + DC Current
 note-20a-30s-on-then-10min-off = 20A: max. 30s, then rest 10min; not specified above 10A
+# Used by: CM2100B
+# In: AC Current(A); DC Current(A)
+note-2a-function-read-once-the-display = 2A function: read once the display is stable
 # Used by: UT804
 # In: E. Resistance
 note-400ohm-accuracy-plus-test-lead-open = 400Ω: accuracy + test-lead open-circuit value
@@ -121,6 +130,9 @@ note-accuracy-valid-1-pct-100-pct-2 = Accuracy valid 1%–100% of range (1kHz–
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: Capacitance
 note-accuracy-with-film-capacitor-or-better = Accuracy with film capacitor or better
+# Used by: CM2100B
+# In: Capacitance(F); Resistance (Ω)
+note-allow-for-the-test-leads-own-2 = Allow for the test leads' own resistance
 # Used by: CMS061, CMS101
 # In: Capacitance(F); Resistance(Ω)
 note-allow-for-the-test-leads-own = Allow for the test leads' own resistance and reactance
@@ -307,7 +319,7 @@ note-shorted-leads-80-digit-residual-accuracy = Shorted leads: residual 80 digit
 # Used by: CMS061, CMS101
 # In: On-Off
 note-shows-ol-above-200-0ohm = Shows OL above 200.0Ω
-# Used by: CMS061, CMS101
+# Used by: CM2100B, CMS061, CMS101
 # In: Frequency (Hz)
 note-signal-1hz-20mhz-1v-rms = Input 1Hz–20MHz: ≥1V rms
 # Used by: VC920/VC940/VC960
@@ -376,6 +388,12 @@ note-true-rms-accuracy-valid-10-pct = True RMS accuracy valid 10%–100% of rang
 # Used by: Mock UT61E+, UT161E, UT61E+
 # In: AC+DC Voltage
 note-true-rms-accuracy-valid-10-pct-2 = True RMS; accuracy valid 10%–100% of range
+# Used by: CM2100B
+# In: Duty Cycle(%)
+note-typical-waveform-rectangular = Typical waveform: rectangular
+# Used by: CM2100B
+# In: Frequency (Hz)
+note-typical-waveform-rectangular-or-sine = Typical waveform: rectangular or sine
 # Used by: Mock UT61E+, UT161E, UT61E+
 # In: AC Current
 note-ua-ranges-min-30ua = µA ranges: min 30µA
