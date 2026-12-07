@@ -54,10 +54,10 @@ flag-mock-mode-cli = 让仿真设备固定使用一种测量模式，不再循�
 # dmm-gui's: the mock picked in Settings counts too.
 flag-mock-mode-gui = 让仿真设备固定使用一种测量模式，不再循环切换所有模式。适用于 --device mock 或在“设置”中选择的仿真设备。在本次会话中覆盖已保存的“仿真模式”设置
 # dmm-cli's: its 'list' command shows what is plugged in.
-flag-no-bluetooth-cli = 在本次运行中关闭蓝牙扫描: 'list' 只显示连接线。覆盖 dmm-gui 的“{ bluetooth-setting }”设置。仍会连接 --adapter 指定的地址
+flag-no-bluetooth-cli = 在本次运行中关闭蓝牙扫描: 'list' 只显示连接线。覆盖已保存的 bluetooth 设置 (即 dmm-gui 的“{ bluetooth-setting }”)。仍会连接 --adapter 指定的地址
 flag-no-bluetooth-gui = 在本次会话中关闭蓝牙扫描。覆盖“{ bluetooth-setting }”设置。仍会连接 --adapter 指定的地址
 # dmm-cli's, beside --no-bluetooth.
-flag-bluetooth-cli = 在本次运行中扫描蓝牙适配器和万用表，不论 dmm-gui 的“{ bluetooth-setting }”设置如何
+flag-bluetooth-cli = 不论已保存的 bluetooth 设置 (即 dmm-gui 的“{ bluetooth-setting }”) 如何，本次运行都扫描蓝牙适配器和万用表
 
 ## The rest of --mock-mode's long help, after flag-mock-mode-cli or
 ## flag-mock-mode-gui.

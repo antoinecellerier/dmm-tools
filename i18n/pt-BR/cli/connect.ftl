@@ -4,9 +4,9 @@
 ### stream, and stay readable when the readings are piped to a file.
 ###
 ### Words in --flag form, setting names (mock_mode), 'capture' and dmm-gui
-### are typed or known by those names and stay as they are. Command lines
-### and web addresses are never part of a message: they arrive as variables,
-### on lines of their own.
+### are typed or known by those names and stay as they are, and so do the
+### quoted commands of the hints ('dmm-cli config set …'). Other command
+### lines and web addresses arrive as variables, on lines of their own.
 
 ## Refusals before anything is opened. Each follows "Error:" or "Warning:"
 ## (common.ftl) on the same line.
@@ -34,7 +34,7 @@ connect-saved-mock-mode-unknown-fix = Use --mock-mode ou execute 'dmm-cli config
 # info and debug talk to a real meter. $device is the simulated meter's id,
 # e.g. mock.
 connect-needs-hardware = Este comando requer um multímetro real (não disponível com --device { $device }).
-# The settings file dmm-gui saves is there but broken, so the run goes on
+# The settings file is there but broken, so the run goes on
 # without it. $error is the reason, in English, naming the file, e.g.
 # "cannot parse /home/me/.config/dmm-tools/settings.json: EOF while parsing
 # a string at line 1 column 22".

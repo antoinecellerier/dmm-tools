@@ -54,10 +54,10 @@ flag-mock-mode-cli = すべての測定モードを巡回する代わりに、�
 # dmm-gui's: the mock picked in Settings counts too.
 flag-mock-mode-gui = すべての測定モードを巡回する代わりに、シミュレーションのマルチメーターを 1 つのモードに固定する。--device mock、または [設定] で選択したシミュレーションのマルチメーターに適用される。今回の実行に限り、保存された [シミュレーション モード] 設定より優先される
 # dmm-cli's: its 'list' command shows what is plugged in.
-flag-no-bluetooth-cli = 今回の実行に限り Bluetooth スキャンをオフにする ('list' はケーブルのみを表示する)。dmm-gui の [{ bluetooth-setting }] 設定より優先される。--adapter に指定したアドレスには通常どおり接続する
+flag-no-bluetooth-cli = 今回の実行に限り Bluetooth スキャンをオフにする ('list' はケーブルのみを表示する)。保存済みの bluetooth 設定 (dmm-gui の [{ bluetooth-setting }]) より優先される。--adapter に指定したアドレスには通常どおり接続する
 flag-no-bluetooth-gui = 今回の実行に限り Bluetooth スキャンをオフにする。[{ bluetooth-setting }] 設定より優先される。--adapter に指定したアドレスには通常どおり接続する
 # dmm-cli's, beside --no-bluetooth.
-flag-bluetooth-cli = dmm-gui の [{ bluetooth-setting }] 設定にかかわらず、今回の実行では Bluetooth アダプターとマルチメーターをスキャンする
+flag-bluetooth-cli = 保存済みの bluetooth 設定 (dmm-gui の [{ bluetooth-setting }]) にかかわらず、今回の実行では Bluetooth アダプターとマルチメーターをスキャンする
 
 ## The rest of --mock-mode's long help, after flag-mock-mode-cli or
 ## flag-mock-mode-gui.

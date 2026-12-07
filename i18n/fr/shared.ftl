@@ -54,10 +54,10 @@ flag-mock-mode-cli = Fixer l’appareil simulé (--device mock, ou celui enregis
 # dmm-gui's: the mock picked in Settings counts too.
 flag-mock-mode-gui = Fixer l’appareil simulé (--device mock, ou celui choisi dans Paramètres) sur un mode de mesure précis au lieu de parcourir tous les modes. Remplace pour cette session le paramètre enregistré « Mode simulé »
 # dmm-cli's: its 'list' command shows what is plugged in.
-flag-no-bluetooth-cli = Désactiver la recherche Bluetooth pour cette exécution : 'list' n’affiche alors que les câbles. Remplace le paramètre « { bluetooth-setting } » de dmm-gui. Une adresse passée à --adapter est tout de même utilisée
+flag-no-bluetooth-cli = Désactiver la recherche Bluetooth pour cette exécution : 'list' n’affiche alors que les câbles. Remplace le paramètre bluetooth enregistré (« { bluetooth-setting } » dans dmm-gui). Une adresse passée à --adapter est tout de même utilisée
 flag-no-bluetooth-gui = Désactiver la recherche Bluetooth pour cette session. Remplace le paramètre « { bluetooth-setting } ». Une adresse passée à --adapter est tout de même utilisée
 # dmm-cli's, beside --no-bluetooth.
-flag-bluetooth-cli = Rechercher les adaptateurs et multimètres Bluetooth pendant cette exécution, quelle que soit la valeur du paramètre « { bluetooth-setting } » de dmm-gui
+flag-bluetooth-cli = Rechercher les adaptateurs et multimètres Bluetooth pendant cette exécution, quelle que soit la valeur du paramètre bluetooth enregistré (« { bluetooth-setting } » dans dmm-gui)
 
 ## The rest of --mock-mode's long help, after flag-mock-mode-cli or
 ## flag-mock-mode-gui.
