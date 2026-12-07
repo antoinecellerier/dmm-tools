@@ -30,7 +30,7 @@ connect-late-readings-report = 请在 { $url } 报告此问题，并注明万用
 connect-saved-device-unknown-fix = 要指定万用表，请传入 --device，或运行 'dmm-cli config set device_family <id>' ('dmm-cli --help' 会列出所有 id)。
 # After saved-mock-mode-unknown. --mock-mode is a command-line option and
 # the quoted commands are typed, <mode> included: all kept as they are.
-connect-saved-mock-mode-unknown-fix = 传入 --mock-mode，或运行 'dmm-cli config set mock_mode <mode>'；'dmm-cli read --help' 会列出所有模式。
+connect-saved-mock-mode-unknown-fix = 传入 --mock-mode，或运行 'dmm-cli config set mock_mode <mode>' ('dmm-cli read --help' 会列出所有模式)。
 # info and debug talk to a real meter. $device is the simulated meter's id,
 # e.g. mock.
 connect-needs-hardware = 此命令需要真实硬件 (--device { $device } 不支持)。

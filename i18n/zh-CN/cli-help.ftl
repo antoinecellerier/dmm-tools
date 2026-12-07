@@ -108,6 +108,60 @@ debug--count =
 # dmm-cli debug --interval-ms
 debug--interval-ms =
     .help = 每隔指定的毫秒数最多保留一个读数 (0 = 保留每个读数)
+# dmm-cli config
+config =
+    .about = 查看或更改已保存的设置 (与 dmm-gui 共用)
+# dmm-cli config show
+config-show =
+    .about = 打印已保存的设置和设置文件的位置
+# dmm-cli config show --all
+config-show--all =
+    .help = 同时原样打印文件中的 dmm-gui 专用设置
+# dmm-cli config get
+config-get =
+    .about = 只打印一项设置的已保存值，供脚本使用。该设置未保存时不打印任何内容，退出代码为 1；无法读取设置文件时退出代码为 2
+# dmm-cli config get <KEY>
+config-get--key =
+    .help = 要打印的设置
+# dmm-cli config set
+config-set =
+    .about = 保存一项设置。请先关闭 dmm-gui，否则 dmm-gui 会用内存中的设置覆盖该文件
+# dmm-cli config set device_family
+config-set-device_family =
+    .about = 未指定 --device 时要打开的万用表
+# dmm-cli config set device_family <DEVICE>
+config-set-device_family--device =
+    .help = --device 所接受的设备 id，或用 `auto` 检测已连接的万用表
+# dmm-cli config set bluetooth
+config-set-bluetooth =
+    .about = 是否查找蓝牙适配器和万用表
+# dmm-cli config set bluetooth <SEARCH>
+config-set-bluetooth--search =
+    .help = `on` 表示查找，`off` 表示只使用连接线
+# dmm-cli config set mock_mode
+config-set-mock_mode =
+    .about = 仿真设备固定使用的测量模式
+# dmm-cli config set mock_mode <MOCK_MODE>
+config-set-mock_mode--mock-mode =
+    .help = --mock-mode 所接受的仿真模式
+# dmm-cli config set language
+config-set-language =
+    .about = 消息和帮助的语言
+# dmm-cli config set language <LANG>
+config-set-language--language =
+    .help = --lang 所接受的语言，或用 `system` 采用系统语言
+# dmm-cli config set bluetooth_device
+config-set-bluetooth_device =
+    .about = 要打开的蓝牙设备 (代替按名称找到的第一个设备)
+# dmm-cli config set bluetooth_device <ADDRESS>
+config-set-bluetooth_device--address =
+    .help = 设备地址，写法同 `dmm-cli list` 的输出
+# dmm-cli config unset
+config-unset =
+    .about = 删除一项已保存的设置，恢复为默认值
+# dmm-cli config unset <KEY>
+config-unset--key =
+    .help = 要删除的设置
 # dmm-cli completions
 completions =
     .about = 生成 shell 补全脚本
