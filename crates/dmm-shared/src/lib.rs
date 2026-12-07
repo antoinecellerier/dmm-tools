@@ -8,8 +8,9 @@
 //! that happen to spell `"device_family"` the same way.
 //!
 //! What belongs here: the on-disk settings contract ([`SharedSettings`],
-//! [`config_path`], and [`load_json`], which tells a broken file from a
-//! missing one); [`session`], the meter `--device` and the settings file
+//! [`config_path`], [`load_json`], which tells a broken file from a
+//! missing one, and [`load_raw`] and [`save_raw`], which change a shared key
+//! and keep the rest of the file); [`session`], the meter `--device` and the settings file
 //! pick; durable writes ([`write_atomic`], since settings, capture reports
 //! and exports are all user data that must survive a crash mid-write); [`export`], the shape and file name of what the two write
 //! out, so a reading saved from the GUI and one written by the CLI read the
@@ -153,15 +154,15 @@ pub struct SharedSettings {
     /// ([`l10n::resolve`]).
     #[serde(default)]
     pub language: String,
-    /// The Bluetooth device dmm-gui's **Bluetooth device** row names, which
-    /// both apps open on the radio's turn; `None` for Auto, which finds one
+    /// The Bluetooth device dmm-gui's **Bluetooth device** row or `dmm-cli
+    /// config` names, which both apps open on the radio's turn; `None` for Auto, which finds one
     /// by name ([`SharedSettings::bluetooth_peer`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bluetooth_device: Option<BluetoothDevice>,
 }
 
-/// A Bluetooth device chosen in dmm-gui's Settings, opened by address in
-/// place of the first one found by name.
+/// A Bluetooth device chosen in dmm-gui's Settings or with `dmm-cli
+/// config`, opened by address in place of the first one found by name.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BluetoothDevice {
@@ -432,6 +433,51 @@ pub fn load_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T
             path: path.to_path_buf(),
             source,
         })
+}
+
+/// The settings file's keys both binaries read, as the file spells them:
+/// [`SharedSettings`]' fields.
+pub const SHARED_KEYS: [&str; 5] = [
+    "device_family",
+    "bluetooth",
+    "mock_mode",
+    "language",
+    "bluetooth_device",
+];
+
+/// The settings file as it is on disk, every key of it: what `dmm-cli
+/// config` edits, so the keys dmm-gui alone reads, and the ones it keeps
+/// for a newer build, come through a change to a shared one untouched.
+pub type RawSettings = serde_json::Map<String, serde_json::Value>;
+
+/// Read the settings file at `path` whole. Empty when there is no file; an
+/// error when one is there but can't be read, or isn't a JSON object.
+pub fn load_raw(path: &Path) -> Result<RawSettings, LoadError> {
+    Ok(load_json(path)?.unwrap_or_default())
+}
+
+/// Whether `settings`' shared keys load as [`SharedSettings`], which is
+/// whether the binaries follow the file or run as if there were none. The
+/// error names the first key that does not.
+pub fn check_raw(settings: &RawSettings) -> Result<(), serde_json::Error> {
+    for key in SHARED_KEYS {
+        let Some(value) = settings.get(key) else {
+            continue;
+        };
+        let alone = serde_json::json!({ key: value });
+        SharedSettings::deserialize(&alone)
+            .map_err(|e| <serde_json::Error as serde::de::Error>::custom(format!("{key}: {e}")))?;
+    }
+    Ok(())
+}
+
+/// Write `settings` to `path` as dmm-gui writes the file, atomically.
+/// Refused, with nothing written, unless [`check_raw`] passes it: a file
+/// neither binary could read is never saved.
+pub fn save_raw(path: &Path, settings: &RawSettings) -> io::Result<()> {
+    check_raw(settings)?;
+    let json = serde_json::to_string_pretty(settings)?;
+    write_atomic(path, json.as_bytes())
 }
 
 impl SharedSettings {
@@ -784,6 +830,108 @@ mod tests {
         // A directory where the file should be: there, but not readable as one.
         let loaded = load_json::<SharedSettings>(dir.path());
         assert!(matches!(loaded, Err(LoadError::Read { .. })), "{loaded:?}");
+    }
+
+    /// The keys `dmm-cli config` names are the ones the struct writes.
+    #[test]
+    fn shared_keys_are_the_struct_fields() {
+        let all = SharedSettings {
+            bluetooth_device: Some(BluetoothDevice::default()),
+            ..Default::default()
+        };
+        let serde_json::Value::Object(written) = serde_json::to_value(all).unwrap() else {
+            panic!("the settings serialize as an object");
+        };
+        let mut written: Vec<&str> = written.keys().map(String::as_str).collect();
+        let mut named = SHARED_KEYS.to_vec();
+        written.sort_unstable();
+        named.sort_unstable();
+        assert_eq!(written, named);
+    }
+
+    /// A change to a shared key leaves every other key as it was: dmm-gui's
+    /// own, and one neither binary knows.
+    #[test]
+    fn a_raw_save_keeps_the_keys_it_did_not_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{"device_family":"ut8803","theme":"Dark","from_a_newer_build":[1,2]}"#,
+        )
+        .unwrap();
+
+        let mut raw = load_raw(&path).unwrap();
+        raw.insert("device_family".into(), "ut181a".into());
+        raw.remove("language");
+        save_raw(&path, &raw).unwrap();
+
+        let reread = load_raw(&path).unwrap();
+        assert_eq!(reread["device_family"], "ut181a");
+        assert_eq!(reread["theme"], "Dark");
+        assert_eq!(reread["from_a_newer_build"], serde_json::json!([1, 2]));
+        assert_eq!(
+            load_json::<SharedSettings>(&path).unwrap(),
+            Some(saved("ut181a"))
+        );
+    }
+
+    /// No file reads as no keys, and the first save creates it; a key taken
+    /// out reads as its default.
+    #[test]
+    fn a_raw_save_creates_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dmm-tools/settings.json");
+        let mut raw = load_raw(&path).unwrap();
+        assert!(raw.is_empty());
+        raw.insert("bluetooth".into(), false.into());
+        save_raw(&path, &raw).unwrap();
+        let loaded = load_json::<SharedSettings>(&path).unwrap().unwrap();
+        assert!(!loaded.bluetooth);
+
+        raw.remove("bluetooth");
+        save_raw(&path, &raw).unwrap();
+        let loaded = load_json::<SharedSettings>(&path).unwrap().unwrap();
+        assert!(loaded.bluetooth);
+    }
+
+    /// A file that is cut short, or is JSON but no object, is reported and
+    /// left as it was.
+    #[test]
+    fn load_raw_refuses_what_is_not_an_object() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        for contents in [r#"{"device_family":"ut88"#, r#"["ut8803"]"#, "null"] {
+            fs::write(&path, contents).unwrap();
+            let loaded = load_raw(&path);
+            assert!(
+                matches!(loaded, Err(LoadError::Parse { .. })),
+                "{contents}: {loaded:?}"
+            );
+            assert_eq!(fs::read_to_string(&path).unwrap(), contents);
+        }
+    }
+
+    /// A shared key of the wrong type is not saved, and the file stays; once
+    /// the key is replaced, the save goes through.
+    #[test]
+    fn save_raw_refuses_settings_neither_binary_could_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let on_disk = r#"{"bluetooth":"yes","theme":"Dark"}"#;
+        fs::write(&path, on_disk).unwrap();
+
+        let mut raw = load_raw(&path).unwrap();
+        raw.insert("language".into(), "fr".into());
+        let refused = save_raw(&path, &raw).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData, "{refused}");
+        assert!(refused.to_string().starts_with("bluetooth: "), "{refused}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), on_disk);
+
+        raw.insert("bluetooth".into(), true.into());
+        save_raw(&path, &raw).unwrap();
+        let loaded = load_json::<SharedSettings>(&path).unwrap().unwrap();
+        assert_eq!(loaded.language, "fr");
     }
 
     fn saved(family: &str) -> SharedSettings {
