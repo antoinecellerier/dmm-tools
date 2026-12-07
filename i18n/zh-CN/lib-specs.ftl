@@ -39,9 +39,15 @@ band-not-specified-2 = 未指定
 # Used by: UT181A
 # In: (1) AC Voltage; (3) AC Voltage + DC Voltage
 band-only-for-reference = 仅供参考
+# Used by: CM2100B
+# In: Duty Cycle(%)
+band-typical-value-vrms-1v-f-1khz = 典型值: Vrms=1V，f=1kHz
 # Used by: CMS061, CMS101
 # In: Duty Cycle (%)
 band-typical-vrms-1-v-f-100hz = 典型值: Vrms=1 V，f=100Hz
+# Used by: CM2100B
+# In: AC Current(A); AC Voltage(V)
+band-vfc-mode = VFC 模式
 
 ## Inputs: a table's input impedance or overload protection.
 
@@ -73,6 +79,9 @@ note-10hz-200khz-pulse-width-2us-depends = 10Hz–200kHz: 脉冲宽度 >2µs，�
 # Used by: UT181A
 # In: (4) AC Current; (5) DC Current; (6) AC Current + DC Current
 note-20a-30s-on-then-10min-off = 20A: 连续测量 30s，之后间隔 10min；10A 以上未指定
+# Used by: CM2100B
+# In: AC Current(A); DC Current(A)
+note-2a-function-read-once-the-display = 2A 档: 待显示稳定后再读数
 # Used by: UT804
 # In: E. Resistance
 note-400ohm-accuracy-plus-test-lead-open = 400Ω: 准确度 + 表笔开路值
@@ -121,6 +130,9 @@ note-accuracy-valid-1-pct-100-pct-2 = 准确度有效范围: 量程的 1%–100%
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: Capacitance
 note-accuracy-with-film-capacitor-or-better = 准确度适用于薄膜电容或性能更优的电容
+# Used by: CM2100B
+# In: Capacitance(F); Resistance (Ω)
+note-allow-for-the-test-leads-own-2 = 需计入表笔自身的电阻
 # Used by: CMS061, CMS101
 # In: Capacitance(F); Resistance(Ω)
 note-allow-for-the-test-leads-own = 需计入表笔自身的电阻和电抗
@@ -376,6 +388,12 @@ note-true-rms-accuracy-valid-10-pct = 真有效值准确度有效范围: 量程�
 # Used by: Mock UT61E+, UT161E, UT61E+
 # In: AC+DC Voltage
 note-true-rms-accuracy-valid-10-pct-2 = 真有效值；准确度有效范围: 量程的 10%–100%
+# Used by: CM2100B
+# In: Duty Cycle(%)
+note-typical-waveform-rectangular = 典型波形: 矩形波
+# Used by: CM2100B
+# In: Frequency (Hz)
+note-typical-waveform-rectangular-or-sine = 典型波形: 矩形波或正弦波
 # Used by: Mock UT61E+, UT161E, UT61E+
 # In: AC Current
 note-ua-ranges-min-30ua = µA 量程: 最小 30µA

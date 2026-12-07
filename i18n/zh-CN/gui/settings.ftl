@@ -231,6 +231,13 @@ settings-always-on-top = 窗口置顶
     .wayland = 无法在 Wayland 上使用: 右键单击标题栏可让窗口保持在其他窗口之上
 # The note after the greyed checkbox on Wayland, in small grey text.
 settings-always-on-top-wayland = (无法在 Wayland 上使用: 右键单击标题栏可让窗口保持在其他窗口之上)
+# The row that opens the keyboard shortcut editor, the shortcut help's
+# Customize… view. Not shown on Android. .a11y names its button for a
+# screen reader, which hears it without the caption.
+settings-shortcuts = 快捷键:
+settings-shortcuts-customize = 自定义…
+    .hover = 更改各项操作的快捷键
+    .a11y = 自定义快捷键
 
 ## The update check, in builds downloaded from GitHub.
 

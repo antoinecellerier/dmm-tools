@@ -160,6 +160,10 @@ capture-did-nothing-silent = { $command } 没有效果，万用表也没有发�
 # step starts over. $mode is the function the step is for, $other the one
 # the meter went to, e.g. Ω and Continuity.
 capture-left-mode = 采样时万用表从“{ $mode }”切换到了“{ $other }”，正在重新采集…
+# Yellow: the first sample showed what the step asks for and a later one
+# did not, e.g. the probes came apart. The line under it says how, and the
+# step then asks whether the meter showed the reading.
+capture-strayed = 后续样本不再符合此步骤的要求:
 # The reading the step took, in green. $reading is it, e.g. 5.5687 V [AUTO].
 capture-we-read = 读取结果: { $reading }
 # Something the meter sent couldn't be read; the step goes on. $error is
@@ -290,6 +294,16 @@ capture-drive-unreliable = 此万用表的遥控不可靠，不再自动扫描
 capture-review-heading = 复核读数
 # The user types the numbers of the wrong readings, or just presses Enter.
 capture-review-prompt = 与万用表显示屏不符的读数编号 (Enter = 全部正确):
+# The second question of the review, over the same numbered list: each step
+# named runs again, with its instruction.
+capture-review-retake-prompt = 哪些步骤中万用表未按要求设置? 输入要重新采集的步骤编号 (Enter = 无):
+# Yellow: the retake question named steps where the tool presses a key on
+# the meter itself, and is asked again. $numbers is those steps' numbers,
+# e.g. 4, 7; $count how many there are.
+capture-review-no-retake =
+    { $count ->
+       *[other] 步骤 { $numbers } 由工具自动按键，无需重新设置。
+    }
 
 ## The freeform pass: the user sets the meter to anything the steps didn't
 ## cover and describes it.
