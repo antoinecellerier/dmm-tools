@@ -26,7 +26,27 @@ use super::model::{self, Model};
 use crate::measurement::Measurement;
 use crate::specs::{AccuracyBand, ModeSpecInfo, ModeSpecs, RangeSpec, SpecInfo};
 
-/// The manual's table titles, which a model's tables are found by.
+/// What a table specifies. A model's tables are found by it: the titles
+/// are each manual's own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Kind {
+    DcVoltage,
+    AcVoltage,
+    DcCurrent,
+    AcCurrent,
+    InrushCurrent,
+    Resistance,
+    Capacitance,
+    Frequency,
+    DutyCycle,
+    Diode,
+    OnOff,
+}
+
+/// A model's tables, in manual order, each with what it specifies.
+pub(crate) type Tables = &'static [(Kind, &'static ModeSpecs)];
+
+/// The CMS manuals' table titles.
 mod name {
     pub(super) const DC_VOLTAGE: &str = "DC Voltage (V)";
     pub(super) const AC_VOLTAGE: &str = "AC Voltage (V)";
@@ -42,38 +62,38 @@ mod name {
 }
 
 /// The CMS061's tables, in manual order.
-static CMS061_TABLES: &[&ModeSpecs] = &[
-    &DC_VOLTAGE,
-    &AC_VOLTAGE,
-    &DC_CURRENT_600A,
-    &AC_CURRENT_600A,
-    &INRUSH_CURRENT_600A,
-    &RESISTANCE,
-    &CAPACITANCE,
-    &FREQUENCY,
-    &DUTY_CYCLE,
-    &DIODE,
-    &ON_OFF,
+static CMS061_TABLES: Tables = &[
+    (Kind::DcVoltage, &DC_VOLTAGE),
+    (Kind::AcVoltage, &AC_VOLTAGE),
+    (Kind::DcCurrent, &DC_CURRENT_600A),
+    (Kind::AcCurrent, &AC_CURRENT_600A),
+    (Kind::InrushCurrent, &INRUSH_CURRENT_600A),
+    (Kind::Resistance, &RESISTANCE),
+    (Kind::Capacitance, &CAPACITANCE),
+    (Kind::Frequency, &FREQUENCY),
+    (Kind::DutyCycle, &DUTY_CYCLE),
+    (Kind::Diode, &DIODE),
+    (Kind::OnOff, &ON_OFF),
 ];
 
 /// The CMS101's tables, in manual order.
-static CMS101_TABLES: &[&ModeSpecs] = &[
-    &DC_VOLTAGE,
-    &AC_VOLTAGE,
-    &DC_CURRENT_1000A,
-    &AC_CURRENT_1000A,
-    &INRUSH_CURRENT_1000A,
-    &RESISTANCE,
-    &CAPACITANCE,
-    &FREQUENCY,
-    &DUTY_CYCLE,
-    &DIODE,
-    &ON_OFF,
+static CMS101_TABLES: Tables = &[
+    (Kind::DcVoltage, &DC_VOLTAGE),
+    (Kind::AcVoltage, &AC_VOLTAGE),
+    (Kind::DcCurrent, &DC_CURRENT_1000A),
+    (Kind::AcCurrent, &AC_CURRENT_1000A),
+    (Kind::InrushCurrent, &INRUSH_CURRENT_1000A),
+    (Kind::Resistance, &RESISTANCE),
+    (Kind::Capacitance, &CAPACITANCE),
+    (Kind::Frequency, &FREQUENCY),
+    (Kind::DutyCycle, &DUTY_CYCLE),
+    (Kind::Diode, &DIODE),
+    (Kind::OnOff, &ON_OFF),
 ];
 
 /// `model`'s tables, in manual order; none for a model whose manual's
 /// tables are not here.
-pub(crate) fn for_model(model: &Model) -> &'static [&'static ModeSpecs] {
+pub(crate) fn for_model(model: &Model) -> Tables {
     if model.code == model::CMS061.code {
         CMS061_TABLES
     } else if model.code == model::CMS101.code {
@@ -83,48 +103,42 @@ pub(crate) fn for_model(model: &Model) -> &'static [&'static ModeSpecs] {
     }
 }
 
-/// The title of the table reading `m` takes, by its function code and the
-/// mode the status word makes of it (spec §6.2, §6.6, §10.6). `None` for the
-/// readings the manual gives no table: the scope, NCV, the functions the
-/// meter has no position for, LPF and Peak, and inrush on another function
+/// The kind of table reading `m` takes, by its function code and the mode
+/// the status word makes of it (spec §6.2, §6.6, §10.6). `None` for the
+/// readings no manual gives a table: the scope, NCV, the functions the
+/// meters have no position for, LPF and Peak, and inrush on another function
 /// than AC A. REL, MAX, MIN and HOLD keep the function's table.
-fn table_name(m: &Measurement) -> Option<&'static str> {
+fn kind(m: &Measurement) -> Option<Kind> {
     let code = u8::try_from(m.mode_raw).ok()?;
     Some(match (code, m.mode.as_ref()) {
-        (function::DC_V, "DC V") => name::DC_VOLTAGE,
-        (function::AC_V, "AC V") => name::AC_VOLTAGE,
-        (function::DC_A, "DC A") => name::DC_CURRENT,
-        (function::AC_A, "AC A") => name::AC_CURRENT,
+        (function::DC_V, "DC V") => Kind::DcVoltage,
+        (function::AC_V, "AC V") => Kind::AcVoltage,
+        (function::DC_A, "DC A") => Kind::DcCurrent,
+        (function::AC_A, "AC A") => Kind::AcCurrent,
         // The inrush key on the A position: AC A with the status word's
         // inrush bit.
-        (function::AC_A, "Inrush") => name::INRUSH_CURRENT,
-        (function::OHMS, "Ω") => name::RESISTANCE,
-        (function::CAPACITANCE, "Capacitance") => name::CAPACITANCE,
+        (function::AC_A, "Inrush") => Kind::InrushCurrent,
+        (function::OHMS, "Ω") => Kind::Resistance,
+        (function::CAPACITANCE, "Capacitance") => Kind::Capacitance,
         // Hz at the Hz position, and in the large digits beside the AC
         // reading at the V and A positions: one table for both.
-        (function::HZ, "Hz") => name::FREQUENCY,
-        (function::DUTY, "Duty %") => name::DUTY_CYCLE,
-        (function::DIODE, "Diode") => name::DIODE,
-        (function::CONTINUITY, "Continuity") => name::ON_OFF,
+        (function::HZ, "Hz") => Kind::Frequency,
+        (function::DUTY, "Duty %") => Kind::DutyCycle,
+        (function::DIODE, "Diode") => Kind::Diode,
+        (function::CONTINUITY, "Continuity") => Kind::OnOff,
         _ => return None,
     })
 }
 
 /// The table in `tables`, a model's list, that reading `m` takes.
-pub(super) fn table(
-    tables: &'static [&'static ModeSpecs],
-    m: &Measurement,
-) -> Option<&'static ModeSpecs> {
-    let name = table_name(m)?;
-    tables.iter().copied().find(|t| t.name == name)
+pub(super) fn table(tables: Tables, m: &Measurement) -> Option<&'static ModeSpecs> {
+    let kind = kind(m)?;
+    tables.iter().find(|(k, _)| *k == kind).map(|(_, t)| *t)
 }
 
 /// The row of reading `m` in its table: the one for its range byte. `None`
 /// for a prefix and point no printed range has, such as 0.000 Hz.
-pub(super) fn row(
-    tables: &'static [&'static ModeSpecs],
-    m: &Measurement,
-) -> Option<&'static RangeSpec> {
+pub(super) fn row(tables: Tables, m: &Measurement) -> Option<&'static RangeSpec> {
     table(tables, m)?.row(m.range_raw)
 }
 
@@ -1087,9 +1101,9 @@ mod tests {
     /// prefix and point its range byte gives. The CMS101's manual prints the
     /// same prefixes and points.
     fn printed_range(m: &Measurement) -> bool {
-        table_name(m).is_some_and(|name| {
+        table(CMS061_TABLES, m).is_some_and(|t| {
             CMS061_MANUAL.iter().any(|(table, rows)| {
-                *table == name
+                *table == t.name
                     && rows
                         .iter()
                         .any(|(_, prefix, point)| key(prefix, *point) == m.range_raw)
@@ -1235,7 +1249,7 @@ mod tests {
                     (None, _) => panic!("{}: no row, and not listed once", what(&m)),
                 }
             });
-            for t in tables {
+            for (_, t) in tables {
                 assert!(
                     tables_reached.contains(&std::ptr::from_ref(*t)),
                     "{}: {} is no reading's",
@@ -1518,7 +1532,7 @@ mod tests {
         let differ: Vec<(&str, &str, &str)> = for_model(&CMS061)
             .iter()
             .zip(for_model(&CMS101))
-            .flat_map(|(a, b)| {
+            .flat_map(|((_, a), (_, b))| {
                 a.ranges
                     .iter()
                     .zip(b.ranges)
@@ -1556,10 +1570,10 @@ mod tests {
             if SHEETED.iter().any(|s| std::ptr::eq(*s, model)) {
                 let tables = for_model(model);
                 assert_eq!(sheet.len(), tables.len(), "{}", model.entry.id);
-                for (t, want) in sheet.iter().zip(tables) {
+                for (t, (_, want)) in sheet.iter().zip(tables) {
                     assert!(std::ptr::eq(t.mode, &want.mode));
                 }
-                assert_eq!(sheet[0].name, "DC Voltage (V)");
+                assert_eq!(tables[0].0, Kind::DcVoltage);
             } else {
                 assert!(sheet.is_empty(), "{}", model.entry.id);
                 assert!(for_model(model).is_empty(), "{}", model.entry.id);

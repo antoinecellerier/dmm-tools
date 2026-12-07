@@ -464,7 +464,7 @@ impl Protocol for OwonProtocol {
     fn spec_sheet(&self) -> Vec<SpecSheetTable> {
         specs::for_model(self.reads_as())
             .iter()
-            .map(|t| t.sheet_table())
+            .map(|(_, t)| t.sheet_table())
             .collect()
     }
 }
