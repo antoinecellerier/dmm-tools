@@ -27,10 +27,10 @@ connect-late-readings-report = マルチメーターの機種とオペレーテ�
 # After saved-device-unknown: how to name the meter from now on. --device
 # is a command-line option and the quoted commands are typed, <id>
 # included: all kept as they are.
-connect-saved-device-unknown-fix = マルチメーターを指定するには、--device を指定するか、'dmm-cli config set device_family <id>' を実行してください (ID の一覧は 'dmm-cli --help' で確認できます)。
+connect-saved-device-unknown-fix = --device を指定するか、'dmm-cli config set device_family <id>' を実行して、マルチメーターを選択してください (ID の一覧は 'dmm-cli --help' で確認できます)。
 # After saved-mock-mode-unknown. --mock-mode is a command-line option and
 # the quoted commands are typed, <mode> included: all kept as they are.
-connect-saved-mock-mode-unknown-fix = --mock-mode を指定するか、'dmm-cli config set mock_mode <mode>' を実行してください。モードの一覧は 'dmm-cli read --help' で確認できます。
+connect-saved-mock-mode-unknown-fix = --mock-mode を指定するか、'dmm-cli config set mock_mode <mode>' を実行してください (モードの一覧は 'dmm-cli read --help' で確認できます)。
 # info and debug talk to a real meter. $device is the simulated meter's id,
 # e.g. mock.
 connect-needs-hardware = このコマンドには実際のハードウェアが必要です (--device { $device } では使用できません)。
@@ -72,7 +72,7 @@ connect-reported-name-none = (なし)
 
 # The meter gave no name, or the model's own. The quoted command is typed,
 # kept as it is.
-connect-detected-meter = { $meter } を検出しました (次回から検出を省くには、--device { $device } を指定するか 'dmm-cli config set device_family { $device }' を実行してください)
+connect-detected-meter = { $meter } を検出しました (次回から検出を省くには、--device { $device } を指定するか、'dmm-cli config set device_family { $device }' を実行してください)
 # The meter gave a name of its own that isn't the model's: $reported is
 # that name, e.g. UT216XD. "Tables" are how the readings are decoded.
 connect-detected-reports = { $meter } を検出しました (マルチメーターが返した名前は「{ $reported }」です。{ $meter } のテーブルを使用します。このテーブルを使い続けるには --device { $device } を、別のテーブルを使うにはほかの ID を指定してください)

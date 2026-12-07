@@ -108,6 +108,60 @@ debug--count =
 # dmm-cli debug --interval-ms
 debug--interval-ms =
     .help = 指定した間隔 (ミリ秒) ごとに最大 1 件の測定値を保持する (0 = すべての測定値)
+# dmm-cli config
+config =
+    .about = dmm-gui と共有する保存済みの設定を表示または変更する
+# dmm-cli config show
+config-show =
+    .about = 保存済みの設定と設定ファイルの場所を表示する
+# dmm-cli config show --all
+config-show--all =
+    .help = dmm-gui 独自の設定も、ファイルに書かれているとおりに表示する
+# dmm-cli config get
+config-get =
+    .about = スクリプト向けに、指定した設定に保存されている値だけを表示する。設定が保存されていない場合は、何も表示せずに終了ステータス 1 を返す。設定ファイルを読み取れない場合は終了ステータス 2 を返す
+# dmm-cli config get <KEY>
+config-get--key =
+    .help = 表示する設定
+# dmm-cli config set
+config-set =
+    .about = 設定を保存する。dmm-gui は保持している設定でファイルを上書きするため、先に dmm-gui を終了しておくこと
+# dmm-cli config set device_family
+config-set-device_family =
+    .about = --device を指定しない場合に接続するマルチメーター
+# dmm-cli config set device_family <DEVICE>
+config-set-device_family--device =
+    .help = --device に指定できるデバイス ID、または接続されたマルチメーターを検出する `auto`
+# dmm-cli config set bluetooth
+config-set-bluetooth =
+    .about = Bluetooth アダプターとマルチメーターを探すかどうか
+# dmm-cli config set bluetooth <SEARCH>
+config-set-bluetooth--search =
+    .help = 探す場合は `on`、ケーブルのみを使う場合は `off`
+# dmm-cli config set mock_mode
+config-set-mock_mode =
+    .about = シミュレーションのマルチメーターが固定される測定モード
+# dmm-cli config set mock_mode <MOCK_MODE>
+config-set-mock_mode--mock-mode =
+    .help = --mock-mode に指定できるシミュレーション モード
+# dmm-cli config set language
+config-set-language =
+    .about = メッセージとヘルプの言語
+# dmm-cli config set language <LANG>
+config-set-language--language =
+    .help = --lang に指定できる言語、またはシステムの言語を使う `system`
+# dmm-cli config set bluetooth_device
+config-set-bluetooth_device =
+    .about = 名前で最初に見つかったデバイスの代わりに接続する Bluetooth デバイス
+# dmm-cli config set bluetooth_device <ADDRESS>
+config-set-bluetooth_device--address =
+    .help = `dmm-cli list` が表示する、そのデバイスのアドレス
+# dmm-cli config unset
+config-unset =
+    .about = 保存済みの設定を削除して、既定値に戻す
+# dmm-cli config unset <KEY>
+config-unset--key =
+    .help = 削除する設定
 # dmm-cli completions
 completions =
     .about = シェル補完を生成する

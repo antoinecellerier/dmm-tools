@@ -10,9 +10,20 @@
 ## --device's help: what -h shows, and the first line of what --help
 ## shows, before the list of devices.
 
+# $path is where the settings file is on this computer, e.g.
+# /home/me/.config/dmm-tools/settings.json; completion scripts get the
+# words "the settings file" instead.
+help-device = 接続するデバイス [auto, ut61eplus, ut8803, ut171, ut181a, mock, ...]。省略すると { $path } の `device_family` ('dmm-cli config' または dmm-gui で設定)、次に接続されたマルチメーターを検出する `auto` を使用する
 # Before the list of devices.
-help-device = 接続するデバイス [auto, ut61eplus, ut8803, ut171, ut181a, mock, ...]。省略すると { $path } ('dmm-cli config' または dmm-gui で設定) の `device_family`、次に接続されたマルチメーターを検出する `auto` を使用する
 help-device-intro = 接続するデバイス。
+
+## 'dmm-cli config set device_family --help' and 'config set mock_mode
+## --help': the line before the list of devices, and before the list of mock
+## modes. --device and --mock-mode are command-line options, kept as they
+## are.
+
+help-config-device-intro = --device に指定できるデバイス ID、または接続されたマルチメーターを検出する `auto`。
+help-config-mock-mode-intro = --mock-mode に指定できるシミュレーション モード。
 
 ## After the options of dmm-cli -h.
 
