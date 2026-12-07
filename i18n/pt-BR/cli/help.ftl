@@ -10,9 +10,20 @@
 ## --device's help: what -h shows, and the first line of what --help
 ## shows, before the list of devices.
 
-# Before the list of devices.
+# $path is where the settings file is on this computer, e.g.
+# /home/me/.config/dmm-tools/settings.json; completion scripts get the
+# words "the settings file" instead.
 help-device = Dispositivo a conectar [auto, ut61eplus, ut8803, ut171, ut181a, mock, ...]. Se omitido, usa `device_family` de { $path } (definido com 'dmm-cli config' ou pelo dmm-gui) e, em seguida, `auto`, que detecta o multímetro conectado
+# Before the list of devices.
 help-device-intro = Dispositivo a conectar.
+
+## 'dmm-cli config set device_family --help' and 'config set mock_mode
+## --help': the line before the list of devices, and before the list of mock
+## modes. --device and --mock-mode are command-line options, kept as they
+## are.
+
+help-config-device-intro = Identificador de dispositivo no formato aceito por --device, ou `auto` para detectar o multímetro conectado.
+help-config-mock-mode-intro = Modo simulado no formato aceito por --mock-mode.
 
 ## After the options of dmm-cli -h.
 

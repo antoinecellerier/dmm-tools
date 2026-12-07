@@ -231,7 +231,7 @@ bluetooth-setting = Procurar dispositivos Bluetooth
 # How dmm-cli switches the search on: after --no-bluetooth, and when the
 # saved setting is off. The quoted command is typed, kept as it is.
 bluetooth-off-cli-instead = Use --bluetooth em vez de --no-bluetooth.
-bluetooth-off-cli-config = Use --bluetooth ou execute 'dmm-cli config set bluetooth on' para buscar em todas as execuções.
+bluetooth-off-cli-config = Use --bluetooth ou execute 'dmm-cli config set bluetooth on' para deixar a procura sempre ativada.
 bluetooth-off-gui = Marque “{ bluetooth-setting }” em Configurações (⚙).
 # What to check after the meter refused a mode or range switch, or did not
 # take it. $setting is range (the input must be within the range too) or
