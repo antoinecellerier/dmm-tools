@@ -18,7 +18,7 @@ dmm-cli =
     .about = Outil en ligne de commande pour multimètres numériques USB et Bluetooth
 # dmm-cli --lang
 dmm-cli--lang =
-    .help = Langue des messages et de l’aide, ou `system` pour celle du système. Sans cette option, `language` dans le fichier de paramètres (défini par la ligne Langue de dmm-gui) s’applique, ou à défaut la langue du système
+    .help = Langue des messages et de l’aide, ou `system` pour celle du système. Sans cette option, `language` dans le fichier de paramètres (défini par 'dmm-cli config' ou la ligne Langue de dmm-gui) s’applique, ou à défaut la langue du système
 # dmm-cli list
 list =
     .about = Lister les câbles USB connectés, ainsi que les adaptateurs et multimètres Bluetooth à portée

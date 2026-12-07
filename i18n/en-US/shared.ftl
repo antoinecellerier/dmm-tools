@@ -50,7 +50,7 @@ stability-warning =
 
 flag-adapter = Select a specific adapter when more than one is reachable. Use the serial number or HID path of a USB cable, or the address of a Bluetooth adapter or meter, as 'dmm-cli list' prints them
 # dmm-cli's, on read, get and set: the mock dmm-gui saved counts too.
-flag-mock-mode-cli = Pin the mock device to one measurement mode instead of cycling through them all, with --device mock or the mock saved by dmm-gui. Without it, the settings file's mock_mode (dmm-gui's Mock mode) pins it
+flag-mock-mode-cli = Pin the mock device to one measurement mode instead of cycling through them all, with --device mock or the mock saved in the settings. Without it, the settings file's mock_mode (dmm-gui's Mock mode) pins it
 # dmm-gui's: the mock picked in Settings counts too.
 flag-mock-mode-gui = Pin the mock device to one measurement mode instead of cycling through them all, with --device mock or the mock picked in Settings. Overrides the saved Mock mode setting for this session
 # dmm-cli's: its 'list' command shows what is plugged in.

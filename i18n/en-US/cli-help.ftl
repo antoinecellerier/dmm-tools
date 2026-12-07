@@ -18,7 +18,7 @@ dmm-cli =
     .about = CLI tool for USB and Bluetooth digital multimeters
 # dmm-cli --lang
 dmm-cli--lang =
-    .help = Language of messages and help, or `system` for the system's. If omitted, falls back to `language` in the settings file (written by dmm-gui's Language row), then to the system's
+    .help = Language of messages and help, or `system` for the system's. If omitted, falls back to `language` in the settings file (set by 'dmm-cli config' or dmm-gui's Language row), then to the system's
 # dmm-cli list
 list =
     .about = List connected USB cables, and Bluetooth adapters and meters in range
@@ -108,6 +108,60 @@ debug--count =
 # dmm-cli debug --interval-ms
 debug--interval-ms =
     .help = Keep at most one reading per interval, in milliseconds (0 = every reading the meter produces)
+# dmm-cli config
+config =
+    .about = Show or change the saved settings, which dmm-gui shares
+# dmm-cli config show
+config-show =
+    .about = Print the saved settings and where the file is
+# dmm-cli config show --all
+config-show--all =
+    .help = Also print dmm-gui's own settings, as the file holds them
+# dmm-cli config get
+config-get =
+    .about = Print one setting's saved value alone, for a script. Prints nothing and exits with status 1 when the setting is not saved, and with status 2 when the settings file can't be read
+# dmm-cli config get <KEY>
+config-get--key =
+    .help = Setting to print
+# dmm-cli config set
+config-set =
+    .about = Save a setting. Close dmm-gui first: it saves its own copy over the file
+# dmm-cli config set device_family
+config-set-device_family =
+    .about = The meter to open when --device is not given
+# dmm-cli config set device_family <DEVICE>
+config-set-device_family--device =
+    .help = A device id as --device takes it, or `auto` to detect the connected meter
+# dmm-cli config set bluetooth
+config-set-bluetooth =
+    .about = Whether to look for Bluetooth adapters and meters
+# dmm-cli config set bluetooth <SEARCH>
+config-set-bluetooth--search =
+    .help = `on` to look for them, `off` to use cables only
+# dmm-cli config set mock_mode
+config-set-mock_mode =
+    .about = The measurement mode the mock device is pinned to
+# dmm-cli config set mock_mode <MOCK_MODE>
+config-set-mock_mode--mock-mode =
+    .help = A mock mode as --mock-mode takes it
+# dmm-cli config set language
+config-set-language =
+    .about = The language of messages and help
+# dmm-cli config set language <LANG>
+config-set-language--language =
+    .help = A language as --lang takes it, or `system` for the system's
+# dmm-cli config set bluetooth_device
+config-set-bluetooth_device =
+    .about = The Bluetooth device to open in place of the first one found by name
+# dmm-cli config set bluetooth_device <ADDRESS>
+config-set-bluetooth_device--address =
+    .help = Its address, as `dmm-cli list` prints it
+# dmm-cli config unset
+config-unset =
+    .about = Remove a saved setting, going back to its default
+# dmm-cli config unset <KEY>
+config-unset--key =
+    .help = Setting to remove
 # dmm-cli completions
 completions =
     .about = Generate shell completions

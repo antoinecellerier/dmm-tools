@@ -50,7 +50,7 @@ stability-warning =
 
 flag-adapter = 有多个可用适配器时，选择指定的一个。使用 USB 连接线的序列号或 HID 路径，或蓝牙适配器或万用表的地址，写法同 'dmm-cli list' 的输出
 # dmm-cli's, on read, get and set: the mock dmm-gui saved counts too.
-flag-mock-mode-cli = 让仿真设备固定使用一种测量模式，不再循环切换所有模式。适用于 --device mock 或 dmm-gui 保存的仿真设备。未指定此选项时，由设置文件中的 mock_mode (即 dmm-gui 的“仿真模式”) 固定模式
+flag-mock-mode-cli = 让仿真设备固定使用一种测量模式，不再循环切换所有模式。适用于 --device mock 或设置中保存的仿真设备。未指定此选项时，由设置文件中的 mock_mode (即 dmm-gui 的“仿真模式”) 固定模式
 # dmm-gui's: the mock picked in Settings counts too.
 flag-mock-mode-gui = 让仿真设备固定使用一种测量模式，不再循环切换所有模式。适用于 --device mock 或在“设置”中选择的仿真设备。在本次会话中覆盖已保存的“仿真模式”设置
 # dmm-cli's: its 'list' command shows what is plugged in.

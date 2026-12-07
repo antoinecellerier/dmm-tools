@@ -50,7 +50,7 @@ stability-warning =
 
 flag-adapter = 複数のアダプターに接続できるとき、特定のアダプターを選択する。'dmm-cli list' が表示する USB ケーブルのシリアル番号か HID パス、または Bluetooth アダプターかマルチメーターのアドレスを指定する
 # dmm-cli's, on read, get and set: the mock dmm-gui saved counts too.
-flag-mock-mode-cli = すべての測定モードを巡回する代わりに、シミュレーションのマルチメーターを 1 つのモードに固定する。--device mock、または dmm-gui で保存したシミュレーションのマルチメーターに適用される。指定しない場合は、設定ファイルの mock_mode (dmm-gui の [シミュレーション モード]) で固定される
+flag-mock-mode-cli = すべての測定モードを巡回する代わりに、シミュレーションのマルチメーターを 1 つのモードに固定する。--device mock、または設定に保存したシミュレーションのマルチメーターに適用される。指定しない場合は、設定ファイルの mock_mode (dmm-gui の [シミュレーション モード]) で固定される
 # dmm-gui's: the mock picked in Settings counts too.
 flag-mock-mode-gui = すべての測定モードを巡回する代わりに、シミュレーションのマルチメーターを 1 つのモードに固定する。--device mock、または [設定] で選択したシミュレーションのマルチメーターに適用される。今回の実行に限り、保存された [シミュレーション モード] 設定より優先される
 # dmm-cli's: its 'list' command shows what is plugged in.

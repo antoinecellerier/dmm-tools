@@ -1247,6 +1247,27 @@ mod tests {
         assert_eq!(shared.device_family, "vc880");
     }
 
+    /// The other way round: a file `dmm-cli config` made, holding only the
+    /// shared keys that were set, loads with its values and the defaults.
+    #[test]
+    fn a_file_dmm_cli_wrote_loads() {
+        let json = r#"{
+            "device_family": "ut61eplus",
+            "bluetooth": false,
+            "bluetooth_device": {
+                "selector": "12:34:56:78:9A:BC",
+                "name": "12:34:56:78:9A:BC",
+                "report_asked": false
+            }
+        }"#;
+        let s: Settings = serde_json::from_str(json).unwrap();
+        assert_eq!(s.shared.device_family, "ut61eplus");
+        assert!(!s.shared.bluetooth);
+        let device = s.shared.bluetooth_device.expect("the device chosen");
+        assert_eq!(device.selector, "12:34:56:78:9A:BC");
+        assert_eq!(s.theme, Settings::default().theme);
+    }
+
     /// A file written before shortcuts could be changed has no
     /// `keybindings`, and one that never changed a key gets none written.
     #[test]

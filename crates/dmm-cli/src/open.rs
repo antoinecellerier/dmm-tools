@@ -150,7 +150,7 @@ fn selected_line(l: &Localizer, listing: registry::Listing, by: PickedBy) -> Str
     };
     tr!(
         l,
-        "connect-selected",
+        "connect-selected-meter",
         by = by,
         meter = l.label(TextKind::Model, listing.display_name()),
         device = listing.id(),
@@ -228,7 +228,7 @@ fn bluetooth_device_line(l: &Localizer) -> Option<String> {
 
 /// [`bluetooth_device_line`] for the device going by `name`.
 fn chosen_line(l: &Localizer, name: &str) -> String {
-    tr!(l, "connect-bluetooth-device", name = name).into_owned()
+    tr!(l, "connect-saved-bluetooth-device", name = name).into_owned()
 }
 
 /// Print [`picked_line`] and [`bluetooth_device_line`], when there are any,
@@ -331,7 +331,7 @@ fn note_detected(detected: &dmm_lib::detect::Detected) {
         ),
         _ => tr!(
             l,
-            "connect-detected",
+            "connect-detected-meter",
             meter = meter.as_ref(),
             device = device.id
         ),
@@ -1091,7 +1091,7 @@ mod tests {
         };
         let saved = registry::resolve_listing("bm86x").map(|l| (l, PickedBy::Settings));
         let hint = pick_hint(l, &mismatch, saved).expect("the pick is named");
-        assert!(hint.contains("saved by dmm-gui"), "{hint}");
+        assert!(hint.contains("saved in the settings"), "{hint}");
         assert_eq!(pick_hint(l, &mismatch, None), None);
         assert_eq!(
             pick_hint(l, &other, saved).as_deref(),
@@ -1115,7 +1115,7 @@ mod tests {
         );
         assert_eq!(
             selected_line(crate::l10n::english(), et2517a, PickedBy::Settings),
-            "Selected: Minipa ET-2517A (saved by dmm-gui; pass --device auto to detect the meter)"
+            "Selected: Minipa ET-2517A (saved in the settings; pass --device auto to detect the meter)"
         );
         assert_eq!(
             selected_line(crate::l10n::english(), et2517a, PickedBy::Recording),
@@ -1123,14 +1123,14 @@ mod tests {
         );
     }
 
-    /// The Bluetooth device chosen in dmm-gui is named under a failed open,
+    /// The saved Bluetooth device is named under a failed open,
     /// with the two ways to open another.
     #[test]
     fn the_chosen_bluetooth_device_line_says_how_to_open_another() {
         assert_eq!(
             chosen_line(crate::l10n::english(), "CM2100B"),
-            "Bluetooth device: CM2100B (chosen in dmm-gui; pass --adapter to open another, \
-             or set it to Auto there)"
+            "Bluetooth device: CM2100B (saved in the settings; pass --adapter to open another, \
+             or run 'dmm-cli config unset bluetooth_device')"
         );
     }
 

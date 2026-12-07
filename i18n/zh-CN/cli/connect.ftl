@@ -45,20 +45,21 @@ connect-settings-unreadable = 在修复或删除设置文件之前，将忽略�
 
 # $meter is the meter's brand and model, e.g. UNI-T UT61E+. $by says where
 # it was named: flag (--device on the command line; $device is the id
-# typed, e.g. ut61eplus), settings (saved by dmm-gui) or recording (the file
+# typed, e.g. ut61eplus), settings (saved by dmm-gui or 'dmm-cli
+# config') or recording (the file
 # being played back).
-connect-selected =
+connect-selected-meter =
     { $by ->
        *[flag] 已选择: { $meter } (--device { $device })
-        [settings] 已选择: { $meter } (由 dmm-gui 保存；传入 --device auto 可检测万用表)
+        [settings] 已选择: { $meter } (已保存在设置中；传入 --device auto 可检测万用表)
         [recording] 已选择: { $meter } (由回放文件指定)
     }
 # Under a failed open's headline, after connect-selected: the Bluetooth
-# device this run looked for,
-# chosen in dmm-gui's Settings on its Bluetooth device row, whose first
-# entry is Auto. $name is the device's name, e.g. CM2100B; --adapter is a
-# command-line option, kept as it is.
-connect-bluetooth-device = 蓝牙设备: { $name } (在 dmm-gui 中选定；传入 --adapter 可打开其他设备，也可在 dmm-gui 中改选“自动”)
+# device this run looked for, saved by dmm-gui's Bluetooth device row or by
+# 'dmm-cli config'. $name is the device's name, e.g. CM2100B; --adapter is
+# a command-line option and the quoted command is typed, both kept as they
+# are.
+connect-saved-bluetooth-device = 蓝牙设备: { $name } (已保存在设置中；传入 --adapter 可打开其他设备，也可运行 'dmm-cli config unset bluetooth_device')
 # The name the meter gave for itself. $name is that name as the meter sent
 # it, or connect-reported-name-none.
 connect-reported-name = 万用表上报的名称: { $name }
@@ -69,8 +70,9 @@ connect-reported-name-none = (无)
 ## its brand and model, e.g. UNI-T UT61E+; $device the id that names it on
 ## the command line, e.g. ut61eplus.
 
-# The meter gave no name, or the model's own.
-connect-detected = 已检测到 { $meter } (传入 --device { $device } 或在 dmm-gui 中选择，下次即可跳过检测)
+# The meter gave no name, or the model's own. The quoted command is typed,
+# kept as it is.
+connect-detected-meter = 已检测到 { $meter } (传入 --device { $device }，或运行 'dmm-cli config set device_family { $device }'，下次即可跳过检测)
 # The meter gave a name of its own that isn't the model's: $reported is
 # that name, e.g. UT216XD. "Tables" are how the readings are decoded.
 connect-detected-reports = 已检测到 { $meter } (万用表上报的名称为“{ $reported }”，现使用 { $meter } 的解码表；传入 --device { $device } 可保持不变，传入其他 id 可改用别的型号)

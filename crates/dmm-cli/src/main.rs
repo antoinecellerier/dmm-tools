@@ -13,6 +13,7 @@ use clap::FromArgMatches;
 use clap_complete::Shell;
 use cli::{CaptureArgs, Cli, ClockScale, Cmd};
 use cmd::command::cmd_command;
+use cmd::config::cmd_config;
 use cmd::debug::cmd_debug;
 use cmd::info::cmd_info;
 use cmd::list::cmd_list;
@@ -43,19 +44,22 @@ fn main() {
     let lang = cli::lang_from_argv(std::env::args_os().skip(1));
     l10n::init(lang, settings.as_ref().map_or("", |s| s.language.as_str()));
     let l = l10n::get();
-    // A broken file runs as if there were none, but says so: the CLI never
-    // rewrites it, so the user is the one to fix it.
-    if let Some(e) = unreadable {
-        eprintln!(
-            "{} {}",
-            l10n::warning_label(),
-            tr!(l, "connect-settings-unreadable", error = e.to_string()),
-        );
-    }
+    // A broken file runs as if there were none, but says so: no command
+    // rewrites one it can't read, so the user is the one to fix it.
+    let warn_unreadable = || {
+        if let Some(e) = &unreadable {
+            eprintln!(
+                "{} {}",
+                l10n::warning_label(),
+                tr!(l, "connect-settings-unreadable", error = e.to_string()),
+            );
+        }
+    };
     let cli = cli::command(l)
         .try_get_matches()
         .and_then(|mut m| Cli::from_arg_matches_mut(&mut m))
         .unwrap_or_else(|e| {
+            warn_unreadable();
             // `--help`, `--version` and a refused command line end here,
             // before the logger below: a translator trying a broken file
             // with `--help` would otherwise never hear what loading it found.
@@ -64,6 +68,10 @@ fn main() {
             arg_errors::exit(e, l10n::get(), &cli::hidden_subcommands())
         });
     debug_assert_eq!(cli.lang, lang, "the pre-scan read --lang as clap does");
+    // `config` reads the file again and says what it found itself.
+    if !matches!(cli.command, Cmd::Config { .. }) {
+        warn_unreadable();
+    }
     // Before the settings file's meter applies: a report names its own meter,
     // and `--device` as typed overrides it, never the settings file's
     // choice, which a newer build may have written. Its logger keeps what
@@ -127,7 +135,7 @@ fn main() {
 
     let bluetooth = bluetooth_probing(cli.bluetooth, cli.no_bluetooth, settings.as_ref());
     open::note_no_bluetooth_flag(cli.no_bluetooth);
-    // The Bluetooth device chosen in dmm-gui, as dmm-gui opens it.
+    // The saved Bluetooth device, as dmm-gui opens it.
     let chosen = settings.as_ref().filter(|_| opens_the_pick).and_then(|s| {
         let device = match selection {
             Selection::Device(device) => Some(device),
@@ -160,6 +168,7 @@ fn main() {
             print_completions(l, shell);
             Ok(())
         }
+        Cmd::Config { action } => cmd_config(l, action, bluetooth),
 
         // The mock is a registry device with nothing to open, so only the
         // commands that have no meaning without hardware branch on it here —
@@ -254,7 +263,7 @@ fn refuse_mock_only_flags(l: &Localizer, command: &Cmd, selection: Selection) {
 /// their own.
 fn opens_the_pick(command: &Cmd) -> bool {
     match command {
-        Cmd::List | Cmd::Completions { .. } | Cmd::Triage(_) => false,
+        Cmd::List | Cmd::Completions { .. } | Cmd::Config { .. } | Cmd::Triage(_) => false,
         Cmd::Read(a) => a.replay.is_none() && a.import.is_none(),
         Cmd::Info
         | Cmd::Command { .. }
@@ -423,8 +432,7 @@ fn extra_help(error: &l10n::Failure, selection: Selection, adapter: Option<&str>
 /// Whether this run may look for a Bluetooth adapter.
 ///
 /// The saved setting decides, and `--bluetooth` or `--no-bluetooth`
-/// overrides it for one run — the file is never written back: the GUI owns
-/// it.
+/// overrides it for one run: a flag never changes the file.
 fn bluetooth_probing(
     bluetooth: bool,
     no_bluetooth: bool,

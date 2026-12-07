@@ -19,7 +19,7 @@ Communicates with digital multimeters over USB or Bluetooth. Supports
 [listing](#dmm-cli-list) and [inspecting](#dmm-cli-info) connected meters, live
 [measurement reading](#dmm-cli-read), [reading](#dmm-cli-get) and
 [switching](#dmm-cli-set) settings, [button commands](#dmm-cli-command),
-[protocol debugging](#dmm-cli-debug), guided [data capture](#dmm-cli-capture)
+[saved settings](#dmm-cli-config), [protocol debugging](#dmm-cli-debug), guided [data capture](#dmm-cli-capture)
 for verification, and [shell completions](#dmm-cli-completions). See
 [supported devices](supported-devices.md) for the full compatibility list.
 
@@ -45,12 +45,12 @@ nothing answers, the CLI lists what each meter needs switched on.
 **Device resolution precedence** (highest to lowest):
 
 1. `--device <DEVICE>` on the command line
-2. `device_family` in the settings file, which `dmm-gui` writes when you pick a device or Auto-detect finds one; the CLI reads it but never writes to it. Where it lives on each platform is under [Settings](gui-reference.md#settings) in the GUI reference; `dmm-cli -h` prints its path.
+2. `device_family` in the settings file, which [`dmm-cli config`](#dmm-cli-config) sets and `dmm-gui` writes when you pick a device or Auto-detect finds one.
 3. `auto` as a final fallback
 
 A detected run prints one dim stderr line naming the meter and the `--device <id>` that pins it.
 
-The CLI also opens the Bluetooth device chosen in `dmm-gui`'s Settings (`bluetooth_device` in the settings file) in place of the first one found by name, after any USB cable. `--adapter` opens another for one run.
+The CLI also opens the saved Bluetooth device (`bluetooth_device` in the settings file) in place of the first one found by name, after any USB cable. `--adapter` opens another for one run.
 
 <!-- devices:start -->
 | Value | Aliases | Description |
@@ -226,7 +226,7 @@ dmm-cli read [OPTIONS]
 | `--no-reconnect` | off | End the run, with its summary and an error, when the link to the meter drops. |
 | `--replay <FILE>` | | Play back a `--format replay` file at its recorded pace instead of opening a meter. |
 | `--import <FILE>` | | Read an exported CSV, JSON or replay file instead of opening a meter, without waiting: to convert it (`--format`, `-o`) or print its summary. Its markers come through; a CSV or JSON file refuses `--format replay` and `--interval-ms`. |
-| `--mock-mode <MODE>` | `mock_mode` in `settings.json` | Pin mock device to a specific mode (only with `--device mock`, or the mock saved by `dmm-gui`). See [Mock modes](#mock-modes). |
+| `--mock-mode <MODE>` | `mock_mode` in `settings.json` | Pin mock device to a specific mode (only with `--device mock`, or the mock saved in the settings file). See [Mock modes](#mock-modes). |
 | `--integrate` | off | Show the cumulative time-integral: charge (Ah, mAh, …) in current modes, V·s (mV·s, …) in voltage modes. Adds `integral` and `integral_unit` columns to CSV/JSON output. |
 | `--scale <FACTOR>` | `1` | Multiply the reading, taken in base units, by FACTOR. See [Scaling readings in software](#scaling-readings-in-software). |
 | `--offset <VALUE>` | `0` | Add VALUE after scaling. |
@@ -405,7 +405,7 @@ dmm-cli get <SETTING>        # that setting alone, with what to type for each va
 | Option | Default | Description |
 |---|---|---|
 | `--format <FORMAT>` | `text` | Output format: `text` or `json`. |
-| `--mock-mode <MODE>` | `mock_mode` in `settings.json` | Pin mock device to a specific mode (only with `--device mock`, or the mock saved by `dmm-gui`). See [Mock modes](#mock-modes). |
+| `--mock-mode <MODE>` | `mock_mode` in `settings.json` | Pin mock device to a specific mode (only with `--device mock`, or the mock saved in the settings file). See [Mock modes](#mock-modes). |
 
 A setting with no choice from the current position (Peak on a meter without
 it, a dial position with one function) is left out of the whole-meter listing;
@@ -482,7 +482,7 @@ dmm-cli set <SETTING> <CHOICE>   # switch, by label
 
 | Option | Default | Description |
 |---|---|---|
-| `--mock-mode <MODE>` | `mock_mode` in `settings.json` | Pin mock device to a specific mode (only with `--device mock`, or the mock saved by `dmm-gui`). See [Mock modes](#mock-modes). |
+| `--mock-mode <MODE>` | `mock_mode` in `settings.json` | Pin mock device to a specific mode (only with `--device mock`, or the mock saved in the settings file). See [Mock modes](#mock-modes). |
 
 After switching, `dmm-cli` waits for the meter to report the new value and
 prints it (`Meter now in AC+DC V`). A refused or unconfirmed switch exits
@@ -660,6 +660,47 @@ No remote commands: these meters only send readings
 ```bash
 dmm-cli command hold
 dmm-cli --device ut181a command hold
+```
+
+### dmm-cli config
+
+Show or change the settings file that `dmm-cli` and `dmm-gui` share: what a
+run falls back to when the matching option is not given.
+
+```
+dmm-cli config show [--all]          # the file's path and the settings below
+dmm-cli config get <KEY>             # one saved value alone, for a script
+dmm-cli config set <KEY> <VALUE>
+dmm-cli config unset <KEY>           # back to the default
+```
+
+| Key | Value | Default | Overridden for one run by |
+|---|---|---|---|
+| `device_family` | A [device](#devices) id or alias, or `auto`. | `auto` | `--device` |
+| `bluetooth` | `on` or `off`: whether Bluetooth adapters and meters are looked for. | `on` | `--bluetooth`, `--no-bluetooth` |
+| `mock_mode` | A [mock mode](#mock-modes). | cycle through them all | `--mock-mode` |
+| `language` | A language id, or `system`. | `system` | `--lang` |
+| `bluetooth_device` | The address of a Bluetooth adapter or meter, from `list` output. | the first one found by name | `--adapter` |
+
+`config set <KEY> --help` lists the values a key takes, and the bash and zsh
+[completions](#dmm-cli-completions) offer them.
+
+`get` exits with status 1 and prints nothing when the key is not saved, and
+with status 2 when the file can't be read.
+`show --all` also prints `dmm-gui`'s own settings, which only `dmm-gui` changes.
+Close `dmm-gui` before `set` or `unset`: it saves its own copy over the file.
+Where the file lives on each platform is under
+[Settings](gui-reference.md#settings) in the GUI reference.
+
+```bash
+# A logger with no display: pin the meter and its Bluetooth adapter once
+dmm-cli list
+dmm-cli config set device_family ut61eplus
+dmm-cli config set bluetooth_device 12:34:56:78:9A:BC
+dmm-cli read --format csv -o
+
+# Use the saved meter's id in a script
+dmm-cli --device "$(dmm-cli config get device_family || echo auto)" info
 ```
 
 ### dmm-cli debug
@@ -840,8 +881,8 @@ dmm-cli completions powershell >> $PROFILE
 ### Mock modes
 
 `--device mock` cycles through these scenarios; `--mock-mode <MODE>` on
-`read`, `get` or `set` pins one, and without it `dmm-gui`'s Mock mode setting
-does (`mock_mode` in `settings.json`). `--mock-mode` is refused unless the
+`read`, `get` or `set` pins one, and without it the saved `mock_mode`
+does, which is `dmm-gui`'s Mock mode setting. `--mock-mode` is refused unless the
 mock is the run's device, typed or saved:
 
 | Mode | Description |

@@ -50,7 +50,7 @@ stability-warning =
 
 flag-adapter = Choisir un adaptateur précis quand plusieurs sont accessibles. Indiquez le numéro de série ou le chemin HID d’un câble USB, ou l’adresse d’un adaptateur ou d’un multimètre Bluetooth, tels que 'dmm-cli list' les affiche
 # dmm-cli's, on read, get and set: the mock dmm-gui saved counts too.
-flag-mock-mode-cli = Fixer l’appareil simulé (--device mock, ou celui enregistré par dmm-gui) sur un mode de mesure précis au lieu de parcourir tous les modes. Sans cette option, c’est la clé mock_mode du fichier de paramètres (le paramètre « Mode simulé » de dmm-gui) qui fixe ce mode
+flag-mock-mode-cli = Fixer l’appareil simulé (--device mock, ou celui enregistré dans les paramètres) sur un mode de mesure précis au lieu de parcourir tous les modes. Sans cette option, c’est la clé mock_mode du fichier de paramètres (le paramètre « Mode simulé » de dmm-gui) qui fixe ce mode
 # dmm-gui's: the mock picked in Settings counts too.
 flag-mock-mode-gui = Fixer l’appareil simulé (--device mock, ou celui choisi dans Paramètres) sur un mode de mesure précis au lieu de parcourir tous les modes. Remplace pour cette session le paramètre enregistré « Mode simulé »
 # dmm-cli's: its 'list' command shows what is plugged in.

@@ -18,7 +18,7 @@ dmm-cli =
     .about = 适用于 USB 和蓝牙数字万用表的命令行工具
 # dmm-cli --lang
 dmm-cli--lang =
-    .help = 消息和帮助的语言，或用 `system` 采用系统语言。省略时，依次采用设置文件中的 `language` (由 dmm-gui 的“语言”一行写入)，再采用系统语言
+    .help = 消息和帮助的语言，或用 `system` 采用系统语言。省略时，依次采用设置文件中的 `language` (由 'dmm-cli config' 或 dmm-gui 的“语言”一行设置)，再采用系统语言
 # dmm-cli list
 list =
     .about = 列出已连接的 USB 连接线，以及蓝牙范围内的适配器和万用表

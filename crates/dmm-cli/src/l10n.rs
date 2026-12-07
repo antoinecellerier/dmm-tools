@@ -25,6 +25,7 @@ const CLI: &[Resource] = &[
     dmm_shared::ftl!("en-US", "cli/debug.ftl"),
     dmm_shared::ftl!("en-US", "cli/command.ftl"),
     dmm_shared::ftl!("en-US", "cli/settings.ftl"),
+    dmm_shared::ftl!("en-US", "cli/config.ftl"),
     dmm_shared::ftl!("en-US", "cli/capture.ftl"),
     dmm_shared::ftl!("en-US", "cli/help.ftl"),
     dmm_shared::ftl!("fr", "cli/common.ftl"),

@@ -45,20 +45,21 @@ connect-settings-unreadable = as configurações salvas serão ignoradas até qu
 
 # $meter is the meter's brand and model, e.g. UNI-T UT61E+. $by says where
 # it was named: flag (--device on the command line; $device is the id
-# typed, e.g. ut61eplus), settings (saved by dmm-gui) or recording (the file
+# typed, e.g. ut61eplus), settings (saved by dmm-gui or 'dmm-cli
+# config') or recording (the file
 # being played back).
-connect-selected =
+connect-selected-meter =
     { $by ->
        *[flag] Multímetro selecionado: { $meter } (--device { $device })
-        [settings] Multímetro selecionado: { $meter } (salvo pelo dmm-gui; use --device auto para detectar o multímetro)
+        [settings] Multímetro selecionado: { $meter } (salvo nas configurações; use --device auto para detectar o multímetro)
         [recording] Multímetro selecionado: { $meter } (indicado pela gravação)
     }
 # Under a failed open's headline, after connect-selected: the Bluetooth
-# device this run looked for,
-# chosen in dmm-gui's Settings on its Bluetooth device row, whose first
-# entry is Auto. $name is the device's name, e.g. CM2100B; --adapter is a
-# command-line option, kept as it is.
-connect-bluetooth-device = Dispositivo Bluetooth: { $name } (escolhido no dmm-gui, onde é possível voltar para Auto; use --adapter para abrir outro)
+# device this run looked for, saved by dmm-gui's Bluetooth device row or by
+# 'dmm-cli config'. $name is the device's name, e.g. CM2100B; --adapter is
+# a command-line option and the quoted command is typed, both kept as they
+# are.
+connect-saved-bluetooth-device = Dispositivo Bluetooth: { $name } (salvo nas configurações; use --adapter para abrir outro ou execute 'dmm-cli config unset bluetooth_device')
 # The name the meter gave for itself. $name is that name as the meter sent
 # it, or connect-reported-name-none.
 connect-reported-name = Nome informado: { $name }
@@ -69,8 +70,9 @@ connect-reported-name-none = (nenhum)
 ## its brand and model, e.g. UNI-T UT61E+; $device the id that names it on
 ## the command line, e.g. ut61eplus.
 
-# The meter gave no name, or the model's own.
-connect-detected = Multímetro { $meter } detectado (use --device { $device } ou selecione-o no dmm-gui para pular a detecção na próxima vez)
+# The meter gave no name, or the model's own. The quoted command is typed,
+# kept as it is.
+connect-detected-meter = Multímetro { $meter } detectado (use --device { $device } ou execute 'dmm-cli config set device_family { $device }' para pular a detecção na próxima vez)
 # The meter gave a name of its own that isn't the model's: $reported is
 # that name, e.g. UT216XD. "Tables" are how the readings are decoded.
 connect-detected-reports = Multímetro { $meter } detectado (o multímetro se identifica como “{ $reported }”; as leituras são decodificadas com as tabelas do multímetro { $meter }: use --device { $device } para mantê-las ou outro identificador para substituí-las)

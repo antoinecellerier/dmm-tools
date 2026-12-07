@@ -18,7 +18,7 @@ dmm-cli =
     .about = USB または Bluetooth で接続するデジタル マルチメーター用の CLI ツール
 # dmm-cli --lang
 dmm-cli--lang =
-    .help = メッセージとヘルプの言語。システムの言語を使うには `system` を指定する。省略すると設定ファイルの `language` (dmm-gui の [言語] 行で書き込まれる)、次にシステムの言語を使用する
+    .help = メッセージとヘルプの言語。システムの言語を使うには `system` を指定する。省略すると設定ファイルの `language` ('dmm-cli config' または dmm-gui の [言語] 行で設定)、次にシステムの言語を使用する
 # dmm-cli list
 list =
     .about = 接続されている USB ケーブルと、通信範囲内の Bluetooth アダプターおよびマルチメーターを一覧表示する

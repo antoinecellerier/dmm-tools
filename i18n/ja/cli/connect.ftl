@@ -45,20 +45,21 @@ connect-settings-unreadable = 設定ファイルを修正または削除する�
 
 # $meter is the meter's brand and model, e.g. UNI-T UT61E+. $by says where
 # it was named: flag (--device on the command line; $device is the id
-# typed, e.g. ut61eplus), settings (saved by dmm-gui) or recording (the file
+# typed, e.g. ut61eplus), settings (saved by dmm-gui or 'dmm-cli
+# config') or recording (the file
 # being played back).
-connect-selected =
+connect-selected-meter =
     { $by ->
        *[flag] 選択: { $meter } (--device { $device })
-        [settings] 選択: { $meter } (dmm-gui で保存済み。マルチメーターを検出するには --device auto を指定してください)
+        [settings] 選択: { $meter } (設定に保存済み。マルチメーターを検出するには --device auto を指定してください)
         [recording] 選択: { $meter } (リプレイ ファイルで指定)
     }
 # Under a failed open's headline, after connect-selected: the Bluetooth
-# device this run looked for,
-# chosen in dmm-gui's Settings on its Bluetooth device row, whose first
-# entry is Auto. $name is the device's name, e.g. CM2100B; --adapter is a
-# command-line option, kept as it is.
-connect-bluetooth-device = Bluetooth デバイス: { $name } (dmm-gui で選択済み。別のデバイスに接続するには、--adapter を指定するか、dmm-gui で [Bluetooth デバイス] を [自動] に設定してください)
+# device this run looked for, saved by dmm-gui's Bluetooth device row or by
+# 'dmm-cli config'. $name is the device's name, e.g. CM2100B; --adapter is
+# a command-line option and the quoted command is typed, both kept as they
+# are.
+connect-saved-bluetooth-device = Bluetooth デバイス: { $name } (設定に保存済み。別のデバイスに接続するには、--adapter を指定するか、'dmm-cli config unset bluetooth_device' を実行してください)
 # The name the meter gave for itself. $name is that name as the meter sent
 # it, or connect-reported-name-none.
 connect-reported-name = 返された名前: { $name }
@@ -69,8 +70,9 @@ connect-reported-name-none = (なし)
 ## its brand and model, e.g. UNI-T UT61E+; $device the id that names it on
 ## the command line, e.g. ut61eplus.
 
-# The meter gave no name, or the model's own.
-connect-detected = { $meter } を検出しました (次回から検出を省くには、--device { $device } を指定するか dmm-gui で選択してください)
+# The meter gave no name, or the model's own. The quoted command is typed,
+# kept as it is.
+connect-detected-meter = { $meter } を検出しました (次回から検出を省くには、--device { $device } を指定するか 'dmm-cli config set device_family { $device }' を実行してください)
 # The meter gave a name of its own that isn't the model's: $reported is
 # that name, e.g. UT216XD. "Tables" are how the readings are decoded.
 connect-detected-reports = { $meter } を検出しました (マルチメーターが返した名前は「{ $reported }」です。{ $meter } のテーブルを使用します。このテーブルを使い続けるには --device { $device } を、別のテーブルを使うにはほかの ID を指定してください)

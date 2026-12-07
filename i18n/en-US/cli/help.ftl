@@ -13,9 +13,17 @@
 # $path is where the settings file is on this computer, e.g.
 # /home/me/.config/dmm-tools/settings.json; completion scripts get the
 # words "the settings file" instead.
-help-device = Device to connect to [auto, ut61eplus, ut8803, ut171, ut181a, mock, ...]. If omitted, falls back to `device_family` in { $path } (written by dmm-gui), then to `auto`, which detects the connected meter
+help-device = Device to connect to [auto, ut61eplus, ut8803, ut171, ut181a, mock, ...]. If omitted, falls back to `device_family` in { $path } (set by 'dmm-cli config' or dmm-gui), then to `auto`, which detects the connected meter
 # Before the list of devices.
 help-device-intro = Device to connect to.
+
+## 'dmm-cli config set device_family --help' and 'config set mock_mode
+## --help': the line before the list of devices, and before the list of mock
+## modes. --device and --mock-mode are command-line options, kept as they
+## are.
+
+help-config-device-intro = A device id as --device takes it, or `auto` to detect the connected meter.
+help-config-mock-mode-intro = A mock mode as --mock-mode takes it.
 
 ## After the options of dmm-cli -h.
 

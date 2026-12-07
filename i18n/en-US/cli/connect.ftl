@@ -45,20 +45,21 @@ connect-settings-unreadable = saved settings ignored until the settings file is 
 
 # $meter is the meter's brand and model, e.g. UNI-T UT61E+. $by says where
 # it was named: flag (--device on the command line; $device is the id
-# typed, e.g. ut61eplus), settings (saved by dmm-gui) or recording (the file
+# typed, e.g. ut61eplus), settings (saved by dmm-gui or 'dmm-cli
+# config') or recording (the file
 # being played back).
-connect-selected =
+connect-selected-meter =
     { $by ->
        *[flag] Selected: { $meter } (--device { $device })
-        [settings] Selected: { $meter } (saved by dmm-gui; pass --device auto to detect the meter)
+        [settings] Selected: { $meter } (saved in the settings; pass --device auto to detect the meter)
         [recording] Selected: { $meter } (named by the recording)
     }
 # Under a failed open's headline, after connect-selected: the Bluetooth
-# device this run looked for,
-# chosen in dmm-gui's Settings on its Bluetooth device row, whose first
-# entry is Auto. $name is the device's name, e.g. CM2100B; --adapter is a
-# command-line option, kept as it is.
-connect-bluetooth-device = Bluetooth device: { $name } (chosen in dmm-gui; pass --adapter to open another, or set it to Auto there)
+# device this run looked for, saved by dmm-gui's Bluetooth device row or by
+# 'dmm-cli config'. $name is the device's name, e.g. CM2100B; --adapter is
+# a command-line option and the quoted command is typed, both kept as they
+# are.
+connect-saved-bluetooth-device = Bluetooth device: { $name } (saved in the settings; pass --adapter to open another, or run 'dmm-cli config unset bluetooth_device')
 # The name the meter gave for itself. $name is that name as the meter sent
 # it, or connect-reported-name-none.
 connect-reported-name = Reported name: { $name }
@@ -69,8 +70,9 @@ connect-reported-name-none = (none)
 ## its brand and model, e.g. UNI-T UT61E+; $device the id that names it on
 ## the command line, e.g. ut61eplus.
 
-# The meter gave no name, or the model's own.
-connect-detected = Detected { $meter } (pass --device { $device } or pick it in dmm-gui to skip detection next time)
+# The meter gave no name, or the model's own. The quoted command is typed,
+# kept as it is.
+connect-detected-meter = Detected { $meter } (pass --device { $device }, or run 'dmm-cli config set device_family { $device }', to skip detection next time)
 # The meter gave a name of its own that isn't the model's: $reported is
 # that name, e.g. UT216XD. "Tables" are how the readings are decoded.
 connect-detected-reports = Detected { $meter } (the meter reports "{ $reported }"; using { $meter } tables — pass --device { $device } to keep them, or another id to override)

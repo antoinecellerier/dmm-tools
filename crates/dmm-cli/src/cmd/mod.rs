@@ -2,6 +2,7 @@
 //! answered in `main`.
 
 pub(crate) mod command;
+pub(crate) mod config;
 pub(crate) mod debug;
 pub(crate) mod info;
 pub(crate) mod list;

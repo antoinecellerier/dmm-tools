@@ -154,8 +154,8 @@ pub(crate) struct Cli {
     pub(crate) bluetooth: bool,
 
     /// Language of messages and help, or `system` for the system's. If
-    /// omitted, falls back to `language` in the settings file (written by
-    /// dmm-gui's Language row), then to the system's.
+    /// omitted, falls back to `language` in the settings file (set by
+    /// 'dmm-cli config' or dmm-gui's Language row), then to the system's.
     // Global, as it is read wherever it stands; listed last.
     #[arg(
         long,
@@ -217,6 +217,12 @@ pub(crate) enum Cmd {
         /// Keep at most one reading per interval, in milliseconds (0 = every reading the meter produces)
         #[arg(long, default_value = "500")]
         interval_ms: u64,
+    },
+    /// Show or change the saved settings, which dmm-gui shares
+    #[command(arg_required_else_help = true)]
+    Config {
+        #[command(subcommand)]
+        action: ConfigAction,
     },
     /// Generate shell completions
     Completions {
@@ -496,6 +502,112 @@ fn parse_limit(s: &str) -> Result<(f64, Option<&'static str>), String> {
         .ok_or_else(|| refused(alarm::LimitParseError::NotAQuantity))
 }
 
+/// What `config` does with the settings file.
+#[derive(Subcommand)]
+pub(crate) enum ConfigAction {
+    /// Print the saved settings and where the file is
+    Show {
+        /// Also print dmm-gui's own settings, as the file holds them
+        #[arg(long)]
+        all: bool,
+    },
+    /// Print one setting's saved value alone, for a script.
+    /// Prints nothing and exits with status 1 when the setting is not saved,
+    /// and with status 2 when the settings file can't be read.
+    Get {
+        /// Setting to print
+        #[arg(value_enum)]
+        key: ConfigKey,
+    },
+    /// Save a setting. Close dmm-gui first: it saves its own copy over the file
+    #[command(arg_required_else_help = true)]
+    Set {
+        #[command(subcommand)]
+        setting: ConfigSet,
+    },
+    /// Remove a saved setting, going back to its default
+    Unset {
+        /// Setting to remove
+        #[arg(value_enum)]
+        key: ConfigKey,
+    },
+}
+
+/// The settings `config` reads and writes, spelled as the settings file
+/// spells them ([`dmm_shared::SHARED_KEYS`]).
+// No doc comments on the variants: described values would need a line in
+// `values_parser`, and `config set --help` describes each.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
+#[value(rename_all = "snake_case")]
+pub(crate) enum ConfigKey {
+    DeviceFamily,
+    Bluetooth,
+    MockMode,
+    Language,
+    BluetoothDevice,
+}
+
+impl ConfigKey {
+    /// The key as the settings file and the command line spell it.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::DeviceFamily => "device_family",
+            Self::Bluetooth => "bluetooth",
+            Self::MockMode => "mock_mode",
+            Self::Language => "language",
+            Self::BluetoothDevice => "bluetooth_device",
+        }
+    }
+}
+
+/// `config set`: a command per setting, so each value has its own parser,
+/// help and completions.
+// The argument ids `device` and `mock_mode` are the ones a completion
+// script fills with the device ids and the mock modes
+// (`dmm_shared::help::with_completion_values`).
+#[derive(Subcommand)]
+#[command(rename_all = "snake_case")]
+pub(crate) enum ConfigSet {
+    /// The meter to open when --device is not given
+    DeviceFamily {
+        // Long help, with the list of devices, set at run time
+        // (`with_run_time_help`).
+        /// A device id as --device takes it, or `auto` to detect the connected meter
+        device: String,
+    },
+    /// Whether to look for Bluetooth adapters and meters
+    Bluetooth {
+        /// `on` to look for them, `off` to use cables only
+        #[arg(value_enum)]
+        search: OnOff,
+    },
+    /// The measurement mode the mock device is pinned to
+    MockMode {
+        // Long help, with the list of modes, set at run time.
+        /// A mock mode as --mock-mode takes it
+        #[arg(value_parser = MockModeParser)]
+        mock_mode: MockMode,
+    },
+    /// The language of messages and help
+    Language {
+        /// A language as --lang takes it, or `system` for the system's
+        #[arg(value_name = "LANG", value_parser = LangParser)]
+        language: Lang,
+    },
+    /// The Bluetooth device to open in place of the first one found by name
+    BluetoothDevice {
+        /// Its address, as `dmm-cli list` prints it
+        address: String,
+    },
+}
+
+/// A setting that is on or off.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
+pub(crate) enum OnOff {
+    On,
+    Off,
+}
+
 /// What `get` and `set` name on the command line, one word per
 /// [`dmm_lib::protocol::Setting`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum)]
@@ -583,6 +695,26 @@ fn with_run_time_help(cmd: clap::Command, l: &Localizer) -> clap::Command {
         .mut_subcommand("completions", |c| {
             c.after_help(build_completions_after_help(l))
         })
+        .mut_subcommand("config", |c| {
+            c.mut_subcommand("set", |c| with_config_set_help(c, l))
+        })
+}
+
+/// `config set`'s values that come from the registry and the mock, listed
+/// in each one's `--help` as `--device` and `--mock-mode` list them.
+fn with_config_set_help(cmd: clap::Command, l: &Localizer) -> clap::Command {
+    let help = l.help();
+    let devices = help.device_help(&tr!(l, "help-config-device-intro"));
+    let modes = help.mock_mode_help(
+        &tr!(l, "help-config-mock-mode-intro"),
+        "config set mock_mode ohm",
+    );
+    cmd.mut_subcommand("device_family", |c| {
+        c.mut_arg("device", |a| a.long_help(devices))
+    })
+    .mut_subcommand("mock_mode", |c| {
+        c.mut_arg("mock_mode", |a| a.long_help(modes))
+    })
 }
 
 /// Build long help text for --device from the registry.
