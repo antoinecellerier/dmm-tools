@@ -452,6 +452,16 @@ args-conflict-with-others =
 
 # Before a hint, indented on its own line.
 args-tip = sugerencia:
+# clap's hints that are whole sentences, after args-tip. A value that
+# looks like an option, on a command that takes values: $value is what was
+# typed, e.g. --x; $command is how to pass it, e.g. -- --x.
+args-tip-pass-as-value = para indicar '{ $value }' como valor, usa '{ $command }'
+# An option of a subcommand, typed before it: $command is the subcommand
+# and the option, e.g. read --count.
+args-tip-exists = '{ $command }' existe
+# A subcommand typed after --, which makes it a value: $command is the
+# subcommand; $dashes is --.
+args-tip-remove-dashes = el subcomando '{ $command }' existe; para usarlo, quita el '{ $dashes }' que lo precede
 # A name close to what was typed. $what is subcommand, argument or value;
 # $names is one or more quoted names, separated by commas; $count is how
 # many.

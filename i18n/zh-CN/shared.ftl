@@ -441,6 +441,16 @@ args-conflict-with-others =
 
 # Before a hint, indented on its own line.
 args-tip = 提示:
+# clap's hints that are whole sentences, after args-tip. A value that
+# looks like an option, on a command that takes values: $value is what was
+# typed, e.g. --x; $command is how to pass it, e.g. -- --x.
+args-tip-pass-as-value = 要将 '{ $value }' 作为值传入，请使用 '{ $command }'
+# An option of a subcommand, typed before it: $command is the subcommand
+# and the option, e.g. read --count.
+args-tip-exists = 可以使用 '{ $command }'
+# A subcommand typed after --, which makes it a value: $command is the
+# subcommand; $dashes is --.
+args-tip-remove-dashes = '{ $command }' 是子命令，如要使用，请删除前面的 '{ $dashes }'
 # A name close to what was typed. $what is subcommand, argument or value;
 # $names is one or more quoted names, separated by commas; $count is how
 # many.

@@ -6,11 +6,11 @@
 //! follows line for line, with each sentence taken from the messages. In
 //! English the result is byte for byte clap's own, which a test holds it
 //! to, but for the hidden subcommands clap would list among the expected
-//! ones. What clap builds as text of its own stays English: the usage
-//! line's syntax after its worded heading, and the rare `tip:` hints that
-//! are whole sentences (`to pass '--x' as a value, use '-- --x'`). Kinds
-//! that are not errors (help, version) and the ones this doesn't word go to
-//! clap as they are.
+//! ones. clap's `tip:` hints that are whole sentences (`to pass '--x' as a
+//! value, use '-- --x'`) are matched on the English clap writes, so one
+//! a newer clap words otherwise stays English, as does the usage line's
+//! syntax after its worded heading. Kinds that are not errors (help,
+//! version) and the ones this doesn't word go to clap as they are.
 
 use std::fmt::Write as _;
 use std::sync::OnceLock;
@@ -117,7 +117,7 @@ pub fn render<F: ErrorFormatter>(
                 out,
                 "\n{TAB}{} {}",
                 paint.valid(&tr!(l, "args-tip")),
-                tip.ansi()
+                sentence_tip(l, &paint, tip)
             );
         }
     }
@@ -397,6 +397,44 @@ fn conflict<F: ErrorFormatter>(
     })
 }
 
+/// One of clap's whole-sentence hints in `l`'s language, read back from the
+/// English clap writes; one it words otherwise is left as clap wrote it.
+fn sentence_tip(l: &Localizer, paint: &Paint, tip: &StyledStr) -> String {
+    let text = tip.to_string();
+    let pass_as_value = text
+        .strip_prefix("to pass '")
+        .and_then(|r| r.strip_suffix('\''))
+        .and_then(|r| r.split_once("' as a value, use '"));
+    if let Some((value, command)) = pass_as_value {
+        return tr!(
+            l,
+            "args-tip-pass-as-value",
+            value = paint.invalid(value),
+            command = paint.valid(command)
+        )
+        .into_owned();
+    }
+    let after_dashes = text
+        .strip_prefix("subcommand '")
+        .and_then(|r| r.strip_suffix("' exists; to use it, remove the '--' before it"));
+    if let Some(command) = after_dashes {
+        return tr!(
+            l,
+            "args-tip-remove-dashes",
+            command = paint.valid(command),
+            dashes = paint.invalid("--")
+        )
+        .into_owned();
+    }
+    if let Some(command) = text
+        .strip_prefix('\'')
+        .and_then(|r| r.strip_suffix("' exists"))
+    {
+        return tr!(l, "args-tip-exists", command = paint.valid(command)).into_owned();
+    }
+    tip.ansi().to_string()
+}
+
 /// `tip: a similar argument exists: '--lang'` and its plural.
 fn similar(l: &Localizer, paint: &Paint, what: &str, names: &ContextValue) -> String {
     let names: Vec<&str> = match names {
@@ -463,6 +501,29 @@ mod tests {
             &["t", "--need", "x", "--nede", "y"],
         ] {
             let (clap, ours) = both(cmd(), args);
+            assert_eq!(ours, clap, "{args:?}");
+        }
+        // clap's whole-sentence tips, which are read back from its English.
+        let tips = |values: bool| {
+            Command::new("t")
+                .args(values.then(|| Arg::new("pos")))
+                .subcommand(Command::new("s").arg(Arg::new("only").long("only")))
+        };
+        for (values, args, tip) in [
+            (
+                true,
+                &["t", "--zzz"][..],
+                "to pass '--zzz' as a value, use '-- --zzz'",
+            ),
+            (true, &["t", "--only", "s"], "'s --only' exists"),
+            (
+                false,
+                &["t", "--", "s"],
+                "subcommand 's' exists; to use it, remove the '--' before it",
+            ),
+        ] {
+            let (clap, ours) = both(tips(values), args);
+            assert!(clap.contains(tip), "{args:?}: {clap}");
             assert_eq!(ours, clap, "{args:?}");
         }
     }

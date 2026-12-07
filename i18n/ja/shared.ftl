@@ -426,6 +426,16 @@ args-conflict-with-others =
 
 # Before a hint, indented on its own line.
 args-tip = ヒント:
+# clap's hints that are whole sentences, after args-tip. A value that
+# looks like an option, on a command that takes values: $value is what was
+# typed, e.g. --x; $command is how to pass it, e.g. -- --x.
+args-tip-pass-as-value = '{ $value }' を値として渡すには '{ $command }' と指定してください
+# An option of a subcommand, typed before it: $command is the subcommand
+# and the option, e.g. read --count.
+args-tip-exists = '{ $command }' があります
+# A subcommand typed after --, which makes it a value: $command is the
+# subcommand; $dashes is --.
+args-tip-remove-dashes = サブコマンド '{ $command }' があります。使用するには、前にある '{ $dashes }' を削除してください
 # A name close to what was typed. $what is subcommand, argument or value;
 # $names is one or more quoted names, separated by commas; $count is how
 # many.
