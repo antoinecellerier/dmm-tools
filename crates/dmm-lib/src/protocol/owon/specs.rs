@@ -26,8 +26,8 @@
 //! Characteristics list's, which names no function. The notes are short app
 //! notes condensed from the table's remarks. The manual has no Diode or
 //! On-Off table. Rows for ranges no capture has shown rest on the printed
-//! prefix and point, and the 20.00A DC row on the point the AC one shows: a
-//! reading that shows another takes its table's mode data only.
+//! prefix and point: a reading that shows another takes its table's mode
+//! data only.
 //!
 //! A row's `range` is the reading's range byte, `range_raw`: the function
 //! word's prefix code shifted left three and its decimal-point code (spec
@@ -1094,8 +1094,7 @@ static CM2100B_DC_CURRENT: ModeSpecs = ModeSpecs {
         // The manual prints the current ranges with one digit more than its
         // resolution column: 2.0000A, 20.000A, 100.00A. The meter sends and
         // shows 2.000A, 20.00A and 100.0A, as OWON's product page prints them,
-        // so the labels are the meter's and the rows key on its byte. No
-        // capture has DC A on 20A: its row follows AC A's.
+        // so the labels are the meter's and the rows key on its byte.
         // Printed "2.0000A".
         RangeSpec {
             range: Some(0x23),
@@ -2304,7 +2303,7 @@ mod tests {
         const DCA: &str = "DC Current(A)";
         const ACA: &str = "AC Current(A)";
         const OHM: &str = "Resistance (Ω)";
-        let want: [(&str, Want); 22] = [
+        let want: [(&str, Want); 23] = [
             ("aca_100a.yaml", Some((ACA, Some("100.0A")))),
             ("aca_20a.yaml", Some((ACA, Some("20.00A")))),
             ("aca_2a.yaml", Some((ACA, Some("2.000A")))),
@@ -2313,6 +2312,7 @@ mod tests {
             // No table for continuity or diode.
             ("cont.yaml", None),
             ("dca_100a.yaml", Some((DCA, Some("100.0A")))),
+            ("dca_20a.yaml", Some((DCA, Some("20.00A")))),
             ("dca_2a.yaml", Some((DCA, Some("2.000A")))),
             ("dcv_negative.yaml", Some((DCV, Some("200.00mV")))),
             ("dcv_short.yaml", Some((DCV, Some("200.00mV")))),

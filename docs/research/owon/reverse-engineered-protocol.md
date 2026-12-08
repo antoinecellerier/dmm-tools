@@ -110,7 +110,7 @@ Confidence levels:
 - **[HARDWARE]** — seen on a real meter, the issue named: so far one UNI-T
   UT217A (the CMS061) over Bluetooth on Linux, @jkay-png's capture in
   [#45](https://github.com/antoinecellerier/dmm-tools/issues/45), and one
-  CM2100B over Bluetooth on Windows, @Nuqvxz's capture in
+  CM2100B over Bluetooth on Windows, @Nuqvxz's captures in
   [#44](https://github.com/antoinecellerier/dmm-tools/issues/44)
 - **[COMMUNITY]** — from a community source, §14 only
 
@@ -201,7 +201,7 @@ same for every code but 55 [VENDOR, both]. The manuals' counts are in §9.1.
 
 | Item | Value | Source | Tag |
 |---|---|---|---|
-| Advertised name | "BDM" by default: the app's device list shows it ("select BDM", "Click 'BDM' in the device list to pair") | B35-UM p.26/21; OW18-UM p.24/19; OW16-UM p.25/20; B33-UM p.24/19; CM2100-UM p.17/14-18/15 | [KNOWN] (cross-reference §14); a CM2100B advertised "CM2100B" [HARDWARE]; whether that is its name out of the box is [UNVERIFIED] |
+| Advertised name | "BDM" by default: the app's device list shows it ("select BDM", "Click 'BDM' in the device list to pair") | B35-UM p.26/21; OW18-UM p.24/19; OW16-UM p.25/20; B33-UM p.24/19; CM2100-UM p.17/14-18/15 | [KNOWN] (cross-reference §14); a CM2100B advertised "CM2100B", its name out of the box, never renamed [HARDWARE] |
 | Name, 15-byte meters | "BDM" in the app's list in the CMS and OW6x manuals, and on every device card and controls screen of VAPP, whose controls screen shows the VC925's key list (§10.8). Voltcraft's meter manuals say to select "VC871", "VC891" or "VCxxx"; VC-APP's screenshots show "VC8xx_1" and "VC8xx_2", and a V4 printing of Voltcraft's app manual dated 2023-10, bundled in UNI-T's app (`2576866_67_V4_1023_02_jh_m_app_en.pdf` p.5-7), "VC8xx_1", on p.5 with "Filter device" on | CMS101-UM p.34/29; OW65-UM p.28/23-29/24; OW67-UM p.33/28-34/29; OW69-UM p.30/25-31/26; VAPP p.6-8, p.11, p.14-15, p.20, p.22-23; VC871-UM p.92; VC891-UM p.82; VC915-UM p.88; VC925-UM p.94; VC-APP p.12, p.15 | [KNOWN]; a UT217A advertised "BDM" [HARDWARE]; which name a Voltcraft meter advertises out of the box is [UNVERIFIED] (cross-reference §14) |
 | Rename | the app can rename the meter; the name "will be memorized in the device"; "Only digits, letters and underscore can be entered". Voltcraft: "The new name is permanently stored on the multimeter" | B35-UM p.28/23; VAPP p.7 | [KNOWN]; the command is §7.2 |
 | Renamed name advertised | the manual says the name is stored in the meter, and the app lists the scanned name, or one the phone holds (next row) | — | [INFERRED]; [UNVERIFIED] on a meter (cross-reference §14) |
@@ -835,8 +835,15 @@ p.12/7-14/9; CM2100-UM p.9/6. Also [KNOWN]: on AC V and AC A the Hz/Duty key
 cycles frequency, duty and back (B35-UM p.21/16; OW18-UM p.22/17); the
 CM2100 has a VFC mode on AC (CM2100-UM p.9/6-10/7) and ZERO on DC A
 (p.9/6); a ℃/℉ annunciator but no temperature function (CM2100-UM p.10/7).
-Which OW16 and OW18 units carry hFE is not stated per model letter (OW16-UM
-p.13/8; OW18-UM p.14/9).
+On 20A≃ a CM2100B sent DC A as it sent AC A, decimal-point code 2, AUTO
+clear (`A2 F0`, `E2 F0`) (#44, @Nuqvxz) [HARDWARE]. Its second `vfc` step
+sent AC V on the 200.00 V range with AUTO clear, where its `acv` step
+auto-ranged to 2.0000 V with AUTO set, and its `vfc_a` step on 20A≃ sent
+the frame its `aca_20a` step did (#44, @Nuqvxz) [HARDWARE]; its first `vfc`
+step sent `acv`'s frames. With no Range key on the CM2100 (§7.3), VFC
+fixing the range is [INFERRED]; that VFC showed in either step is
+[UNVERIFIED]. Which OW16 and OW18 units carry hFE is not stated per model
+letter (OW16-UM p.13/8; OW18-UM p.14/9).
 
 ### 9.3 Display words
 

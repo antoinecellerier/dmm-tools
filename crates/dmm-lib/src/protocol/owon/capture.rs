@@ -1156,9 +1156,10 @@ fn cm2100b_keys() -> Vec<CaptureStep> {
 /// is there for. HOLD came on in AC
 /// V, where the meter sent one frame and then nothing until HOLD went off,
 /// so `hold` sampled after it; the HOLD key did the same from AC V. ZERO, by
-/// key and on the meter, sets REL. Left open: DC A on 20A≃ (never shown),
-/// VFC (its frames match AC V's, and nothing shows it came on), and the
-/// backlight, which no frame carries.
+/// key and on the meter, sets REL. DC A on 20A≃ came in a second run.
+/// Left open: VFC (in that run the AC V frames moved to the 200.00 V
+/// range with AUTO clear, the AC A ones on 20A≃ did not change, and nothing
+/// says VFC showed), and the backlight, which no frame carries.
 const CM2100B_VERIFIED: &[&str] = &[
     "dcv",
     "dcv_short",
@@ -1172,6 +1173,7 @@ const CM2100B_VERIFIED: &[&str] = &[
     "dca_2a",
     "zero",
     "aca_2a",
+    "dca_20a",
     "aca_20a",
     "dca_100a",
     "aca_100a",

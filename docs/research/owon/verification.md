@@ -47,9 +47,9 @@ and each still wants a capture of our own.
   optional filter; absent on a B35T+ and a B41T+, §14.3 D1; a CM2100B's is
   in §2) and a public address (the PC's assumption; public on a B35T+) (§2)
   — decides what a search can match. Needs a passive scan per model.
-- Which models advertise their model name, as a CM2100B does, and whether
-  the CM2100B's "CM2100B" is its name out of the box (§2) — decides the
-  names the entries list (`owon/devices.rs`). Needs a scan log per model.
+- Which models advertise their model name out of the box, as a CM2100B
+  does (§2) — decides the names the entries list (`owon/devices.rs`).
+  Needs a scan log per model.
 - Whether a rename (`40` + name) changes the advertised name, and keeps it
   across a power cycle (§2, §7.2; changed on a B41T+, §14.4) — settles §2's
   row. Needs a meter renamed by OWON's app.
@@ -192,11 +192,10 @@ and each still wants a capture of our own.
   whether a long session ends by itself. Needs a connected meter left idle.
 - Whether Bluetooth suspends auto power-off on the CM2100B, which its manual
   does not state (§9.1) — same. Needs a CM2100B.
-- DC A on the CM2100B's 20A≃ position, the one current range its capture
-  never showed (§9.2) — settles the range word there. Needs `dca_20a` (#44).
-- What a CM2100B's frames show in VFC, whose AC V frames carried no change
-  (§9.2) — decides whether VFC can be told apart. Needs `vfc` and `vfc_a`
-  with VFC on the LCD noted (#44).
+- Whether VFC showed on a CM2100B's LCD in its second `vfc` and `vfc_a`
+  steps, the AC V frames on a fixed 200.00 V range, the AC A ones on 20A≃
+  unchanged (§9.2) — decides whether VFC can be told apart. Needs the
+  reporter's answer, or `vfc` and `vfc_a` with VFC on the LCD noted (#44).
 - Whether the CM2100B's long HOLD, `03 00`, switches its backlight (§7.1;
   no frame shows it) — decides whether the backlight key stays offered.
   Needs `key_light` with the backlight noted (#44).
