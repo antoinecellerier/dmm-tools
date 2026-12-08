@@ -64,7 +64,7 @@ ureq = { version = "3", default-features = false, features = ["rustls-webpki-roo
 # winit its xkb feature, which the keyboard layout is asked through
 # (app/shortcuts/key_layout/x11.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
-x11rb = { version = "0.13", default-features = false, features = ["xkb"] }
+x11rb = { version = "0.14", default-features = false, features = ["xkb"] }
 # What a keysym types and a keymap holds (app/shortcuts/key_layout/xkb.rs): the
 # system's libxkbcommon,
 # loaded as winit loads it and on the version it builds.
