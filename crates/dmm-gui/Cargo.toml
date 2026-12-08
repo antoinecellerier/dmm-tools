@@ -16,8 +16,8 @@ dmm-lib = { path = "../dmm-lib" }
 dmm-shared = { path = "../dmm-shared" }
 # egui 0.37 stopped bundling the emoji fonts that draw our symbols (⚠ ✔ ↗ ▶ ⊞);
 # without them each OS draws its own, colour emoji included.
-egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
-egui_commonmark = "0.26"
+egui = { version = "0.38", default-features = false, features = ["monochrome_emoji_fonts"] }
+egui_commonmark = "0.27"
 # The system font lookup in app/system_fonts.rs, adapted from
 # egui_system_font_provider 0.37 (already in the tree through eframe).
 # fontique and skrifa stay on the versions eframe uses, so they are built
@@ -28,7 +28,7 @@ fontique = "0.11"
 skrifa = "0.44"
 sys-locale = "0.3"
 unicode-script = "0.5"
-egui_plot = "0.38"
+egui_plot = "0.39"
 raw-window-handle = "0.6"
 jiff = { workspace = true, features = ["serde"] } # the update check's cache file
 csv.workspace = true
@@ -48,7 +48,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # Android that store is reached through a Kotlin component fetched at build
 # time, so the Android build carries Mozilla's CA list instead.
 [target.'cfg(not(target_os = "android"))'.dependencies]
-eframe = { version = "0.37", features = ["glow", "wgpu"] }
+eframe = { version = "0.38", features = ["glow", "wgpu"] }
 rfd = "0.18"
 ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls-no-provider"], optional = true }
 
