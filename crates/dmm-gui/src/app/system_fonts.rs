@@ -25,7 +25,7 @@
 //! System fonts for the characters the bundled fonts lack, the language's
 //! own font first.
 //!
-//! Follows `egui_system_font_provider` 0.37, with one
+//! Follows `egui_system_font_provider` 0.38, with one
 //! change: a character of a script is looked up in the script's fallback
 //! for the language alone, before the generic sans-serif list. The upstream
 //! provider asks both in one query, and fontique tries the generic list
@@ -35,7 +35,9 @@
 //! and Chinese got the Korean font's Han characters. Characters shared by
 //! scripts, like «、» and «ー», take the fallback of the scripts they are
 //! used with: epaint keeps the first font it discovers ahead of any later
-//! one, so a «、» drawn first decides the font of the kana after it.
+//! one, so a «、» drawn first decides the font of the kana after it. The
+//! fullwidth forms no script claims (`，`, `：`) take Han the same way, where
+//! upstream asks the generic list first and Han only when it has none.
 
 use eframe::egui;
 use egui::epaint::text::{
@@ -222,8 +224,14 @@ fn other_locales(script: Script) -> &'static [Language] {
 }
 
 /// The script of `c`, or for a character several scripts share (`、`, `ー`)
-/// the scripts it is used with; none for punctuation and symbols of every
-/// script.
+/// the scripts it is used with; Han for the rest of the CJK punctuation and
+/// fullwidth forms (`，`, `：`), which no script claims but only CJK fonts
+/// carry; none for punctuation and symbols of every script.
+///
+/// The fullwidth forms take Han so that the language's CJK font draws them:
+/// the generic sans-serif list, sorted with no language, offers whichever CJK
+/// font comes first, and with fonts-nanum installed Chinese drew its `，` and
+/// `；` from NanumGothic, a Korean font.
 fn scripts_of(c: char) -> Vec<Script> {
     let named = |s: unicode_script::Script| match s {
         unicode_script::Script::Common
@@ -231,9 +239,15 @@ fn scripts_of(c: char) -> Vec<Script> {
         | unicode_script::Script::Unknown => None,
         s => Script::parse(s.short_name()).ok(),
     };
-    match named(c.script()) {
-        Some(script) => vec![script],
-        None => c.script_extension().iter().filter_map(named).collect(),
+    if let Some(script) = named(c.script()) {
+        return vec![script];
+    }
+    let shared: Vec<Script> = c.script_extension().iter().filter_map(named).collect();
+    let cjk_form = matches!(c, '\u{3000}'..='\u{303F}' | '\u{FF00}'..='\u{FFEF}');
+    if shared.is_empty() && cjk_form {
+        vec![HAN]
+    } else {
+        shared
     }
 }
 
@@ -264,13 +278,18 @@ mod tests {
     use super::*;
 
     /// A shared character takes the scripts it is used with, so «、» and
-    /// «ー» find the language's font as the kana around them do.
+    /// «ー» find the language's font as the kana around them do, and a
+    /// fullwidth form no script claims takes Han.
     #[test]
     fn shared_characters_take_their_scripts() {
         let kana = Script::from_bytes(*b"Kana");
         assert_eq!(scripts_of('ト'), vec![kana]);
         assert!(scripts_of('ー').contains(&kana));
         assert!(scripts_of('、').contains(&HAN));
+        for c in ['，', '；', '：', '＂', '｜', '￥'] {
+            assert_eq!(scripts_of(c), vec![HAN], "{c:?}");
+        }
+        assert_eq!(scripts_of('Ａ'), vec![Script::from_bytes(*b"Latn")]);
         assert!(scripts_of('1').is_empty());
         assert!(scripts_of('⌥').is_empty());
     }
@@ -282,13 +301,15 @@ mod tests {
     fn which_fonts() {
         for locale in ["ja", "zh-CN", "zh-Hans", "ko", "en-US"] {
             let fonts = SystemFonts::new(Some(locale));
-            let names: Vec<String> = ['、', 'ー', 'ト', 'ド', 'の', '取', '説', '帮', '助', '这']
-                .iter()
-                .map(|&c| {
-                    let name = fonts.find(c, &FontFamily::Proportional).map(|(n, _)| n);
-                    format!("{c} {}", name.unwrap_or_default())
-                })
-                .collect();
+            let names: Vec<String> = [
+                '、', 'ー', 'ト', 'ド', 'の', '取', '説', '帮', '助', '这', '，', '；', '：',
+            ]
+            .iter()
+            .map(|&c| {
+                let name = fonts.find(c, &FontFamily::Proportional).map(|(n, _)| n);
+                format!("{c} {}", name.unwrap_or_default())
+            })
+            .collect();
             println!("{locale}: {}", names.join(" | "));
         }
     }
