@@ -75,7 +75,7 @@ wayland-client = "0.31"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 # Global keys on a Wayland session (app/shortcuts/global_keys/portal.rs): the desktop
 # portal, on the zbus and the async-io runtime the build has already.
-ashpd = { version = "0.13.13", default-features = false, features = ["async-io", "global_shortcuts"] }
+ashpd = { version = "0.14.3", default-features = false, features = ["async-io", "global_shortcuts"] }
 async-channel = "2"
 futures-lite = "2"
 
