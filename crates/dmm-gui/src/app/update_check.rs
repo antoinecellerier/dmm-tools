@@ -379,11 +379,14 @@ fn get(url: &str) -> Result<Vec<u8>, String> {
         .timeout_global(Some(TIMEOUT))
         .user_agent(format!("dmm-tools/{}", env!("CARGO_PKG_VERSION")))
         // ring as the crypto provider, handed over explicitly because ureq
-        // picks none by itself in this configuration.
+        // picks none by itself in this configuration. rustls deprecates it
+        // for lacking post-quantum key exchange, which nothing a release
+        // check fetches needs: it is public.
         .tls_config(
             ureq::tls::TlsConfig::builder()
                 .root_certs(ROOTS)
                 .unversioned_rustls_crypto_provider(std::sync::Arc::new(
+                    #[allow(deprecated, reason = "ring is enough for a public release tag")]
                     rustls::crypto::ring::default_provider(),
                 ))
                 .build(),
