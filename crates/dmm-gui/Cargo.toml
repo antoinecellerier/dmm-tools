@@ -16,19 +16,19 @@ dmm-lib = { path = "../dmm-lib" }
 dmm-shared = { path = "../dmm-shared" }
 # egui 0.37 stopped bundling the emoji fonts that draw our symbols (⚠ ✔ ↗ ▶ ⊞);
 # without them each OS draws its own, colour emoji included.
-egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
-egui_commonmark = "0.26"
+egui = { version = "0.38", default-features = false, features = ["monochrome_emoji_fonts"] }
+egui_commonmark = "0.27"
 # The system font lookup in app/system_fonts.rs, adapted from
 # egui_system_font_provider 0.37 (already in the tree through eframe).
 # fontique and skrifa stay on the versions eframe uses, so they are built
 # once (dependabot ignores their minor bumps): move them with egui.
 # On an egui update, check whether upstream now asks the language's own
 # font first (docs/future-improvements.md, "Localization follow-ups").
-fontique = "0.11"
-skrifa = "0.44"
+fontique = "0.13"
+skrifa = "0.49"
 sys-locale = "0.3"
 unicode-script = "0.5"
-egui_plot = "0.38"
+egui_plot = "0.39"
 raw-window-handle = "0.6"
 jiff = { workspace = true, features = ["serde"] } # the update check's cache file
 csv.workspace = true
@@ -48,14 +48,14 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # Android that store is reached through a Kotlin component fetched at build
 # time, so the Android build carries Mozilla's CA list instead.
 [target.'cfg(not(target_os = "android"))'.dependencies]
-eframe = { version = "0.37", features = ["glow", "wgpu"] }
+eframe = { version = "0.38", features = ["glow", "wgpu"] }
 rfd = "0.18"
 ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls-no-provider"], optional = true }
 
 # winit for the type of the application handle android_main receives, on
 # the version and activity eframe uses.
 [target.'cfg(target_os = "android")'.dependencies]
-eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "links", "android-native-activity"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "links", "android-native-activity"] }
 winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
 ureq = { version = "3", default-features = false, features = ["rustls-webpki-roots", "rustls-no-provider"], optional = true }
 

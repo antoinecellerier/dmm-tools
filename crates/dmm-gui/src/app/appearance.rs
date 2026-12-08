@@ -58,6 +58,10 @@ pub(super) const SMALL_TEXT_SIZE: f32 = 11.0;
 const BUTTON_PADDING: egui::Vec2 = egui::vec2(4.0, 1.0);
 const ROW_HEIGHT: f32 = 18.0;
 
+/// The gap between rows, as egui had it before 0.38 raised it to 4: a point
+/// on every line of the reading column adds up to a few lines.
+const ROW_GAP: f32 = 3.0;
+
 /// The height egui first measures a popup in, past any window: each popup
 /// caps itself, the **Device** list at the room below its button.
 const POPUP_MEASURE_HEIGHT: f32 = 4000.0;
@@ -255,8 +259,8 @@ fn sizing_id() -> egui::Id {
 /// setting would stop following the OS.
 pub(super) fn install_styles(ctx: &egui::Context, density: Density, zoom: f32) {
     let sizing = Sizing::new(density, zoom);
-    // Compact keeps egui's own checkbox, row gap and click distance; Touch
-    // only ever raises them.
+    // Compact keeps egui's own checkbox and click distance; Touch only ever
+    // raises them.
     let egui_spacing = egui::style::Spacing::default();
     let egui_click_dist = egui::InputOptions::default().max_click_dist;
     let (padding, checkbox, click_dist) = if sizing.touch {
@@ -284,6 +288,7 @@ pub(super) fn install_styles(ctx: &egui::Context, density: Density, zoom: f32) {
         );
         style.spacing.button_padding = padding;
         style.spacing.interact_size.y = ROW_HEIGHT;
+        style.spacing.item_spacing.y = ROW_GAP;
         style.spacing.icon_width = checkbox;
         // egui measures a popup's first frame in this size and keeps it, so
         // at its 400 pt the **Device** list's scroll area never grew past
@@ -1306,6 +1311,7 @@ mod tests {
             );
             assert_eq!(style.spacing.button_padding, BUTTON_PADDING, "{theme:?}");
             assert_eq!(style.spacing.interact_size.y, ROW_HEIGHT, "{theme:?}");
+            assert_eq!(style.spacing.item_spacing.y, ROW_GAP, "{theme:?}");
         }
     }
 }
