@@ -958,6 +958,82 @@ mod tests {
         assert_eq!(outcome, ReadBackOutcome::Skipped);
     }
 
+    /// An Enter left over from the ready prompt, before any reading, is not
+    /// taken as the operator taking a reading that is not there.
+    #[test]
+    fn an_early_enter_does_not_end_the_wait() {
+        let mut dmm = simulated(dmm_lib::mock::MockMode::OhmOl);
+        let (outcome, reading, _) = wait_for(
+            &mut dmm,
+            &ohm_expect(),
+            &typed(&[Key::Enter]),
+            Duration::from_secs(10),
+        );
+        assert_eq!(outcome, ReadBackOutcome::Matched);
+        assert!(reading.is_some());
+    }
+
+    /// A link that fails every read ends the wait with no reading and its
+    /// error.
+    #[test]
+    fn a_failing_link_reads_nothing_and_says_why() {
+        let ut804 = registry::find_device("ut804").unwrap();
+        let link = MockTransport::new(vec![]).fail_after(0, dmm_lib::error::Error::interrupted);
+        let mut dmm = dmm_lib::Dmm::new(link, (ut804.new_protocol)()).unwrap();
+        let (outcome, reading, error) = wait_for(
+            &mut dmm,
+            &ohm_expect(),
+            &typed(&[]),
+            Duration::from_millis(300),
+        );
+        assert_eq!(outcome, ReadBackOutcome::NoReading);
+        assert!(reading.is_none());
+        assert_eq!(
+            error,
+            Some(dmm_lib::error::Error::interrupted().to_string())
+        );
+    }
+
+    /// A keyboard gone away ends the wait at once, with its error.
+    #[test]
+    fn a_lost_keyboard_ends_the_wait() {
+        let mut dmm = simulated(dmm_lib::mock::MockMode::DcV);
+        let (_, input) = Input::typed();
+        let started = Instant::now();
+        let (outcome, _, error) =
+            wait_for(&mut dmm, &ohm_expect(), &input, Duration::from_secs(10));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(outcome, ReadBackOutcome::NoReading);
+        assert!(error.is_some());
+    }
+
+    /// A meter the pick cannot be opened on — a UT181A whose start-stream
+    /// command fails — is filed with the error, and nothing is waited for.
+    #[test]
+    fn a_pick_that_will_not_open_is_filed_with_its_error() {
+        let ut181a = registry::find_device("ut181a").unwrap();
+        let link = MockTransport::new(vec![]).fail_after(0, dmm_lib::error::Error::cable_pulled);
+        let (transport, recorder) = RecordingTransport::new(Box::new(link));
+        let opened = Opened {
+            transport,
+            recorder,
+            detected: Detected {
+                device: ut181a,
+                reported_name: None,
+            },
+        };
+        let step = read_back_step(ut181a).unwrap();
+        let started = Instant::now();
+        let back = read_back(opened, &step, &typed(&[]), Duration::from_secs(10));
+        assert!(started.elapsed() < Duration::from_secs(5));
+        assert_eq!(back.outcome, ReadBackOutcome::NoReading);
+        assert_eq!(
+            back.error,
+            Some(dmm_lib::error::Error::cable_pulled().to_string())
+        );
+        assert!(back.reading.is_none());
+    }
+
     /// Every meter detection can find has a step to read it back at.
     #[test]
     fn every_meter_has_a_read_back_step() {
