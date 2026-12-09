@@ -173,26 +173,59 @@ pub(crate) fn read(source: &str) -> Result<Instructions, Vec<Problem>> {
     }
 }
 
-/// The lines outside comments holding a `\u` or `\U` escape without its 4
-/// or 6 hex digits.
+/// The lines holding a `\u` or `\U` escape without its 4 or 6 hex digits
+/// in a quoted literal. Only a placeable's literals are looked in: Fluent
+/// reads escapes nowhere else, and a backslash in text (`C:\Users`) is text.
 fn bad_escapes(source: &str) -> Vec<Problem> {
-    source
-        .lines()
-        .enumerate()
-        .filter(|(_, line)| !line.trim_start().starts_with('#'))
-        .filter(|(_, line)| {
-            line.match_indices('\\').any(|(at, _)| {
-                let mut rest = line[at + 1..].chars();
-                let digits = match rest.next() {
-                    Some('u') => 4,
-                    Some('U') => 6,
-                    _ => return false,
-                };
-                !(0..digits).all(|_| rest.next().is_some_and(|c| c.is_ascii_hexdigit()))
-            })
-        })
-        .map(|(i, _)| Problem::Syntax { line: i + 1 })
-        .collect()
+    let mut problems = Vec::new();
+    // Placeables open across lines; a literal ends with its line.
+    let mut depth = 0usize;
+    // The last character outside a literal that was not blank: a `"` opens
+    // a literal only where an expression starts, not in a variant's text.
+    let mut last = None;
+    for (i, line) in source.lines().enumerate() {
+        // A line starting at column 0 starts an entry or a comment, which
+        // ends whatever placeable a broken entry left open.
+        if line.starts_with(|c: char| c.is_ascii_alphabetic() || c == '-' || c == '#') {
+            depth = 0;
+        }
+        // Only at column 0: indented, a `#` is the message's text.
+        if line.starts_with('#') {
+            continue;
+        }
+        let mut in_literal = false;
+        let mut bad = false;
+        let mut chars = line.chars();
+        while let Some(c) = chars.next() {
+            match (in_literal, c) {
+                (true, '"') => in_literal = false,
+                (true, '\\') => {
+                    let digits = match chars.next() {
+                        Some('u') => 4,
+                        Some('U') => 6,
+                        // `\\`, `\"` and the like: the pair is passed over.
+                        _ => continue,
+                    };
+                    bad |=
+                        !(0..digits).all(|_| chars.next().is_some_and(|c| c.is_ascii_hexdigit()));
+                }
+                (true, _) => {}
+                (false, '{') => depth += 1,
+                (false, '}') => depth = depth.saturating_sub(1),
+                (false, '"') if depth > 0 && matches!(last, Some('{' | '(' | ',' | ':')) => {
+                    in_literal = true;
+                }
+                (false, _) => {}
+            }
+            if !c.is_whitespace() && !in_literal {
+                last = Some(c);
+            }
+        }
+        if bad {
+            problems.push(Problem::Syntax { line: i + 1 });
+        }
+    }
+    problems
 }
 
 /// `pattern` as plain text: its text and quoted literals, `None` if it holds
@@ -322,6 +355,55 @@ mod tests {
         // A whole escape reads as its character.
         let read = read("acv = { \"\\u00e9\" }\n").unwrap();
         assert_eq!(read.steps[0].text, "é");
+    }
+
+    /// Fluent reads escapes only in a placeable's quoted literal: elsewhere
+    /// a backslash is text, as a path in an instruction might hold.
+    #[test]
+    fn a_backslash_outside_a_literal_is_text() {
+        for (line, text) in [
+            ("dcv = C:\\Users\\x", "C:\\Users\\x"),
+            ("dcv = Press \\up", "Press \\up"),
+            ("dcv = Press \\u√", "Press \\u√"),
+            ("dcv = Press \"\\up\"", "Press \"\\up\""),
+            ("dcv = { \"\\U01F600\" }", "\u{1F600}"),
+            ("dcv = { \"\\\\\" }", "\\"),
+            ("dcv = { \"\\\"\" }", "\""),
+            ("dcv = { \"\\\\u\" }", "\\u"),
+            ("dcv = { \"C:\\\\Users\" }", "C:\\Users"),
+            ("dcv = { \"}\" } \\u", "} \\u"),
+        ] {
+            let read = read(&format!("{line}\n")).unwrap_or_else(|e| panic!("{line}: {e:?}"));
+            assert_eq!(read.steps[0].text, text, "{line}");
+        }
+    }
+
+    /// A short escape in a literal is named by its own line, a placeable
+    /// spread over several lines included.
+    #[test]
+    fn a_short_escape_in_any_literal_is_named() {
+        for (file, line) in [
+            ("dcv = { \"\\u12\" }\n", 1),
+            ("dcv = A\nacv = { \"\\U12345\" }\n", 2),
+            ("dcv = A\nacv =\n    {\n        \"\\u√\"\n    }\n", 4),
+            // Indented, a `#` line is text, its placeable looked in.
+            ("dcv =\n    Step one\n    # then { \"\\u√\" }\n", 3),
+            // A call's arguments are literals too.
+            ("dcv = { NUMBER(\"1\", style: \"\\u12\") }\n", 1),
+        ] {
+            assert_eq!(read(file), Err(vec![Problem::Syntax { line }]), "{file:?}");
+        }
+    }
+
+    /// A variant's text is text, quotes and all; an entry left with its
+    /// placeable open ends at the next entry, so nothing after it is read
+    /// as a literal.
+    #[test]
+    fn a_quote_outside_an_expression_opens_no_literal() {
+        assert!(bad_escapes("dcv = { $x ->\n   *[a] Type \"\\up\" now\n}\n").is_empty());
+        assert!(
+            bad_escapes("dcv = Press {\n# Say \"\\uX\" here\nacv = Turn, \"\\up\"\n").is_empty()
+        );
     }
 
     #[test]
