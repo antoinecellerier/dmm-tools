@@ -518,6 +518,40 @@ pub(crate) mod test_support {
         y
     }
 
+    /// The UT-D07B adapter's heartbeat (`transport/ble/issc.rs`), which
+    /// shares a Bluetooth link with every family read over one.
+    pub(crate) const UT_D07B_HEARTBEAT: [u8; 9] =
+        [0xAB, 0xCD, 0x06, 0xAA, 0xAA, 0x6E, 0x67, 0x03, 0xA7];
+
+    /// ZOTEK spec §9's four worked examples, as they arrive on air.
+    pub(crate) const ZOTEK_ON_AIR: [&[u8]; 4] = [
+        &[
+            0x1B, 0x84, 0x70, 0x41, 0x08, 0x5C, 0x7D, 0x7F, 0x66, 0xFA, 0x3A,
+        ],
+        &[0x1B, 0x84, 0x72, 0xF3, 0x2F, 0x2E, 0xE9, 0xD6, 0x66, 0xAA],
+        &[0x1B, 0x84, 0x71, 0x15, 0x3C, 0x2B, 0xD9, 0xFA, 0x66, 0xA9],
+        &[
+            0x1B, 0x84, 0x77, 0x51, 0xF2, 0x2A, 0xC9, 0x9A, 0xA1, 0x6D, 0x75, 0x5F, 0x5F, 0xA6,
+            0x33, 0x14, 0x20, 0x1A, 0xAA,
+        ],
+    ];
+
+    /// 121GW spec §13's worked example 1; bytes 1-4 are the spec's invented
+    /// identity.
+    pub(crate) const GW121_EXAMPLE_1: [u8; 19] = [
+        0xF2, 0x12, 0x61, 0x23, 0x45, 0x01, 0x00, 0x30, 0x39, 0x64, 0x01, 0x00, 0xF3, 0x00, 0x00,
+        0x0C, 0x40, 0x00, 0x35,
+    ];
+
+    /// A UT61+ ack, then its name reply, framed as the detection tests frame
+    /// them.
+    pub(crate) fn ut61_ack_and_name() -> Vec<u8> {
+        use crate::protocol::framing::test_frame_be16;
+        let mut bytes = test_frame_be16(&[0xFF, 0x00]);
+        bytes.extend(test_frame_be16(b"UT61E+"));
+        bytes
+    }
+
     /// Hex as the specs and capture reports write it (spaces optional).
     #[track_caller]
     pub(crate) fn hex(s: &str) -> Vec<u8> {

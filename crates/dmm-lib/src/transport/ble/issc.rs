@@ -83,6 +83,16 @@ pub(super) fn strip_heartbeats(pending: &mut VecDeque<u8>) -> u32 {
 mod tests {
     use super::*;
 
+    /// The other families' tests decline the heartbeat from a copy of
+    /// their own, which this module's is behind the `bluetooth` feature.
+    #[test]
+    fn the_tests_decline_the_heartbeat_the_adapter_sends() {
+        assert_eq!(
+            ADAPTER_HEARTBEAT,
+            crate::protocol::test_support::UT_D07B_HEARTBEAT
+        );
+    }
+
     /// The UUIDs are the ones read off our own adapter; a typo here would
     /// make every open fail to find the UART.
     #[test]

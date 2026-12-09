@@ -359,28 +359,15 @@ mod tests {
     /// §13), several times over.
     #[test]
     fn recognise_declines_other_meters() {
-        use crate::protocol::framing::test_frame_be16;
-        let mut ut61 = test_frame_be16(&[0xFF, 0x00]);
-        ut61.extend(test_frame_be16(b"UT61E+"));
+        use crate::protocol::test_support::{
+            GW121_EXAMPLE_1, UT_D07B_HEARTBEAT, ZOTEK_ON_AIR, ut61_ack_and_name,
+        };
+        let ut61 = ut61_ack_and_name();
         assert!(!found(&ut61));
-        let heartbeat = [0xAB, 0xCD, 0x06, 0xAA, 0xAA, 0x6E, 0x67, 0x03, 0xA7];
-        assert!(!found(&[heartbeat; 20].concat()));
-        let zotek: [&[u8]; 4] = [
-            &[
-                0x1B, 0x84, 0x70, 0x41, 0x08, 0x5C, 0x7D, 0x7F, 0x66, 0xFA, 0x3A,
-            ],
-            &[0x1B, 0x84, 0x72, 0xF3, 0x2F, 0x2E, 0xE9, 0xD6, 0x66, 0xAA],
-            &[0x1B, 0x84, 0x71, 0x15, 0x3C, 0x2B, 0xD9, 0xFA, 0x66, 0xA9],
-            &[
-                0x1B, 0x84, 0x77, 0x51, 0xF2, 0x2A, 0xC9, 0x9A, 0xA1, 0x6D, 0x75, 0x5F, 0x5F, 0xA6,
-                0x33, 0x14, 0x20, 0x1A, 0xAA,
-            ],
-        ];
-        assert!(!found(&[zotek.concat(), zotek.concat()].concat()));
-        let gw121: [u8; 19] = [
-            0xF2, 0x12, 0x61, 0x23, 0x45, 0x01, 0x00, 0x30, 0x39, 0x64, 0x01, 0x00, 0xF3, 0x00,
-            0x00, 0x0C, 0x40, 0x00, 0x35,
-        ];
-        assert!(!found(&[gw121; 8].concat()));
+        assert!(!found(&[UT_D07B_HEARTBEAT; 20].concat()));
+        assert!(!found(
+            &[ZOTEK_ON_AIR.concat(), ZOTEK_ON_AIR.concat()].concat()
+        ));
+        assert!(!found(&[GW121_EXAMPLE_1; 8].concat()));
     }
 }
