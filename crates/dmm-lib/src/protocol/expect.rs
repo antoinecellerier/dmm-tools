@@ -445,6 +445,16 @@ mod tests {
         );
         let zero = make_test_measurement(0x02, 0x01, b" 0.0000", (0, 0), (0, 0, 0));
         assert_eq!(Expect::new().value(ValueExpect::Zero).check(&zero), Ok(()));
+        // Zero is the edge between the two: open leads are not reversed
+        // leads, and a negative reading is not zero.
+        assert_eq!(
+            reason(Expect::new().value(ValueExpect::Negative).check(&zero)),
+            Err("value is 0.0000, want a negative reading".to_string())
+        );
+        assert_eq!(
+            reason(Expect::new().value(ValueExpect::Zero).check(&negative)),
+            Err("value is -12.345, want a reading of zero".to_string())
+        );
         assert_eq!(
             reason(Expect::new().value(ValueExpect::Zero).check(&finite)),
             Err("value is 12.345, want a reading of zero".to_string())
@@ -525,6 +535,9 @@ mod tests {
         let overload = make_test_measurement(0x06, 0x01, b"     OL", (0, 0), (0, 0, 0));
         let want = Expect::new().value(ValueExpect::Negative).at_least(1.0);
         assert_eq!(want.check(&battery), Ok(()));
+        // The bound itself is enough.
+        let one_volt = make_test_measurement(0x02, 0x01, b"-1.0000", (0, 0), (0, 0, 0));
+        assert_eq!(want.check(&one_volt), Ok(()));
         // Noise on the millivolt rung is still millivolts, however big its
         // digits.
         let millivolts = Measurement {

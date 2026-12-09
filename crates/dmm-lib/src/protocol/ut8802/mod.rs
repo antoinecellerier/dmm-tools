@@ -894,10 +894,21 @@ raw_payload=7"#
         }
     }
 
+    /// Every length short of the 7-byte payload is refused, not indexed.
     #[test]
     fn parse_payload_too_short() {
-        let payload = vec![0x01, 0x12, 0x34];
-        assert!(parse_measurement(&payload).is_err());
+        let payload = make_payload(0x01, [1, 2, 3, 4, 5], 0, 0x00, 0x00, 0x00);
+        assert_eq!(payload.len(), 7);
+        assert!(parse_measurement(&payload).is_ok());
+        for len in 0..payload.len() {
+            assert!(
+                matches!(
+                    parse_measurement(&payload[..len]),
+                    Err(crate::error::Error::InvalidResponse { .. })
+                ),
+                "{len} bytes"
+            );
+        }
     }
 
     #[test]

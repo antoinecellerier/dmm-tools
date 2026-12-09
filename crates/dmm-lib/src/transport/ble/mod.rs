@@ -1584,6 +1584,9 @@ mod tests {
         let deadline = tokio::time::Instant::now() + DISCOVERY_TIMEOUT;
         let early = deadline - Duration::from_secs(10);
         assert_eq!(bring_up_deadline(deadline, early, bound), deadline);
+        // A step starting just before the deadline still gets its bound.
+        let near = deadline - Duration::from_secs(1);
+        assert_eq!(bring_up_deadline(deadline, near, bound), near + bound);
         assert_eq!(
             bring_up_deadline(deadline, deadline, bound),
             deadline + bound

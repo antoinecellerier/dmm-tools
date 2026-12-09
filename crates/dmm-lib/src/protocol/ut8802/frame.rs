@@ -181,11 +181,16 @@ mod tests {
         assert_eq!(payload[0], 0x01);
     }
 
+    /// Every length short of the 8-byte frame waits for more.
     #[test]
     fn ut8802_incomplete() {
-        // Only 5 bytes after header — need 8 total
-        let buf = vec![0xAC, 0x01, 0x12, 0x34, 0x05];
-        assert!(extract_frame_ut8802(&buf).unwrap().is_none());
+        let frame = test_frame_ut8802(0x05, [1, 2, 3, 4, 5], 1, 0x02, 0x00, 0x00);
+        for len in 0..frame.len() {
+            assert!(
+                extract_frame_ut8802(&frame[..len]).unwrap().is_none(),
+                "{len} bytes"
+            );
+        }
     }
 
     #[test]
@@ -201,18 +206,56 @@ mod tests {
         assert!(extract_frame_ut8802(&frame).is_err());
     }
 
+    /// 0x0B, 0x0D-0x0F are no digit the meter sends, at any of the five
+    /// places, and the error names the place.
     #[test]
     fn ut8802_invalid_bcd_nibble() {
-        // 0x0F is not a valid BCD nibble
-        let frame = test_frame_ut8802(0x01, [0x0F, 2, 3, 4, 5], 1, 0x00, 0x00, 0x00);
-        assert!(extract_frame_ut8802(&frame).is_err());
+        for place in 0..5 {
+            for nibble in [0x0B, 0x0D, 0x0E, 0x0F] {
+                let mut digits = [1, 2, 3, 4, 5];
+                digits[place] = nibble;
+                let frame = test_frame_ut8802(0x01, digits, 1, 0x00, 0x00, 0x00);
+                let err = extract_frame_ut8802(&frame).expect_err("bad nibble accepted");
+                let want = format!(
+                    "ut8802 invalid BCD nibble {nibble:#04x} at digit {}",
+                    place + 1
+                );
+                assert!(err.to_string().contains(&want), "{err}");
+            }
+        }
     }
 
+    /// Byte 4's high nibble carries no digit: whatever it holds, the frame
+    /// passes on (the parser reports it).
+    #[test]
+    fn ut8802_byte_4_high_nibble_is_not_checked() {
+        let mut frame = test_frame_ut8802(0x01, [1, 2, 3, 4, 5], 1, 0x00, 0x00, 0x00);
+        frame[4] |= 0xF0;
+        assert!(extract_frame_ut8802(&frame).unwrap().is_some());
+    }
+
+    /// An unlisted position counts as one only in a frame whose decimal
+    /// point the vendor accepts, 0-4.
+    #[test]
+    fn an_unlisted_position_needs_a_decimal_point_the_vendor_accepts() {
+        for (dp, want) in [(4, Some(0x02)), (5, None)] {
+            let frame = test_frame_ut8802(0x02, [1, 2, 3, 4, 5], dp, 0x00, 0x00, 0x00);
+            assert_eq!(unlisted_position(&frame), want, "dp {dp}");
+        }
+    }
+
+    /// Decimal positions 0-4 are frames, 5 and up are not.
     #[test]
     fn ut8802_invalid_decimal_position() {
-        // Decimal position 5 is out of range (max 4)
-        let frame = test_frame_ut8802(0x01, [1, 2, 3, 4, 5], 5, 0x00, 0x00, 0x00);
-        assert!(extract_frame_ut8802(&frame).is_err());
+        for dp in 0..=15 {
+            let frame = test_frame_ut8802(0x01, [1, 2, 3, 4, 5], dp, 0x00, 0x00, 0x00);
+            let extracted = extract_frame_ut8802(&frame);
+            if dp <= 4 {
+                assert!(extracted.unwrap().is_some(), "dp {dp}");
+            } else {
+                assert!(extracted.is_err(), "dp {dp}");
+            }
+        }
     }
 
     #[test]

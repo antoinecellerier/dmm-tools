@@ -1194,6 +1194,23 @@ mod tests {
         }
     }
 
+    /// 31 payload bytes is the shortest frame claimed with no context (a
+    /// normal-format frame with an aux value or a bargraph, spec §5.3); 30
+    /// is still the trigger's to decide.
+    #[test]
+    fn thirty_one_bytes_is_where_the_frame_needs_no_context() {
+        for (len, claimed) in [(30, None), (31, ut181a())] {
+            let mut payload = vec![0u8; len];
+            payload[0] = parse::RESPONSE_MEASUREMENT;
+            let frame = build_abcd_le16(&payload);
+            assert_eq!(
+                recognised(&frame, &Probing::default()),
+                claimed,
+                "{len} bytes"
+            );
+        }
+    }
+
     /// A UT181A in its shortest normal format is 19 payload bytes — inside
     /// the UT171's range, so only its own trigger tells the two apart.
     #[test]

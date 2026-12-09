@@ -1163,13 +1163,26 @@ mod tests {
         assert_eq!(notices(&mut dmm, Duration::ZERO, 400), 0);
     }
 
-    /// A backlog handed over at once after the host stalled is one burst,
-    /// not a link that bunches.
+    /// A reading a third of a period behind the one before is a jittery
+    /// link, not two readings handed over together: only a gap under a
+    /// quarter of the period pairs them.
+    #[test]
+    fn a_reading_a_third_of_a_period_behind_is_no_pair() {
+        let mut frames = jittered(310, 200);
+        for k in [40, 80, 120, 160] {
+            frames[k] = frames[k - 1] + Duration::from_millis(100);
+        }
+        let (mut dmm, _clock) = timed_dmm_on(SlowLink, frames, vec![]);
+        assert_eq!(notices(&mut dmm, Duration::ZERO, 200), 0);
+    }
+
+    /// A backlog handed over after the host stalled is one burst, not a
+    /// link that bunches, even spread over a few milliseconds.
     #[test]
     fn one_backlog_burst_gives_no_notice() {
         let mut frames = jittered(310, 100);
-        for k in 51..54 {
-            frames[k] = frames[50];
+        for (k, ms) in (51..54).zip(1..) {
+            frames[k] = frames[50] + Duration::from_millis(ms);
         }
         let (mut dmm, _clock) = timed_dmm_on(SlowLink, frames, vec![]);
         assert_eq!(notices(&mut dmm, Duration::ZERO, 100), 0);
@@ -1182,5 +1195,15 @@ mod tests {
         frames[140] = frames[139] + Duration::from_millis(1);
         let (mut dmm, _clock) = timed_dmm_on(SlowLink, frames, vec![]);
         assert_eq!(notices(&mut dmm, Duration::ZERO, 200), 0);
+    }
+
+    #[test]
+    fn three_pairs_give_the_notice() {
+        let mut frames = jittered(310, 200);
+        for k in [60, 100, 140] {
+            frames[k] = frames[k - 1] + Duration::from_millis(1);
+        }
+        let (mut dmm, _clock) = timed_dmm_on(SlowLink, frames, vec![]);
+        assert_eq!(notices(&mut dmm, Duration::ZERO, 200), 1);
     }
 }

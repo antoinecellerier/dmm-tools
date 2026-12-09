@@ -2299,7 +2299,10 @@ mod tests {
     fn a_ladder_that_offers_no_choice_is_dropped() {
         assert!(usable_ladder(vec![Cow::Borrowed("20A")]).is_empty());
         assert!(usable_ladder(vec![Cow::Borrowed("20A"), Cow::Borrowed("20A")]).is_empty());
-        assert_eq!(usable_ladder(dc_v_ladder()).len(), 4);
+        assert_eq!(usable_ladder(dc_v_ladder()), dc_v_ladder());
+        // One rung that differs is a choice, wherever it sits.
+        let mixed: Vec<Cow<'static, str>> = vec!["2A".into(), "2A".into(), "20A".into()];
+        assert_eq!(usable_ladder(mixed.clone()), mixed);
     }
 
     // ---- HOLD ----
@@ -2676,6 +2679,33 @@ mod tests {
         let err = check_table(NO_RINGS, &[], &[CycleButton::Select], &label)
             .expect_err("ringless position accepted");
         assert!(err.contains("want 1 or 2"), "{err}");
+
+        // Two rings is the most a position takes; a third is refused even
+        // where every ring shares a mode with the others.
+        const THREE_RINGS: &[DialPosition] = &[DialPosition {
+            rings: &[
+                Ring {
+                    button: CycleButton::Select,
+                    modes: &[DC_V, HZ],
+                },
+                Ring {
+                    button: CycleButton::Hz,
+                    modes: &[HZ, DUTY],
+                },
+                Ring {
+                    button: CycleButton::Select,
+                    modes: &[DC_V, ACDC_V],
+                },
+            ],
+        }];
+        let err = check_table(
+            THREE_RINGS,
+            &[],
+            &[CycleButton::Select, CycleButton::Hz],
+            &label,
+        )
+        .expect_err("three-ring position accepted");
+        assert!(err.contains("has 3 rings, want 1 or 2"), "{err}");
     }
 
     #[test]

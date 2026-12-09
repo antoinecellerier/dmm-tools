@@ -202,6 +202,19 @@ pub(super) mod tests {
         assert!(!framed(&info[..7], [0xFF, 0x01, 0x18, 0x04]));
     }
 
+    /// A packet is at least its head, its CRC and its end: shorter ones
+    /// sealed with a good CRC and end are still refused, the shortest whole
+    /// one is framed.
+    #[test]
+    fn framed_wants_eight_bytes_at_least() {
+        for len in 6..=8 {
+            let mut p = vec![0xFF; len];
+            seal(&mut p);
+            let head = [p[0], p[1], p[2], p[3]];
+            assert_eq!(framed(&p, head), len == 8, "{len} bytes: {p:02X?}");
+        }
+    }
+
     /// The catalogued check value of CRC-16/MODBUS (spec §4).
     #[test]
     fn crc_check_value() {

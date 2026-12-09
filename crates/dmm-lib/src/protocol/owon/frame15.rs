@@ -359,6 +359,8 @@ pub(crate) mod tests {
         ]
         .repeat(2);
         assert!(lacks_marker(&ascii));
+        // A frame's worth, fifteen bytes, is enough to tell; fourteen is not.
+        assert!(lacks_marker(&ascii[..15]));
         assert!(!lacks_marker(&ascii[..14]));
         assert!(!lacks_marker(&stream()));
     }

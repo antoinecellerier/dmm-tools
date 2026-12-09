@@ -286,7 +286,14 @@ pub(crate) mod tests {
             0x2B, 0x33, 0x36, 0x32, 0x33, 0x20, 0x34, 0x31, 0x00, 0x40, 0x80, 0x24, 0x0D, 0x0A,
         ];
         assert!(lacks_marker(&ascii));
+        // A frame's worth, six bytes, is enough to tell; five is not.
+        assert!(lacks_marker(&ascii[..6]));
         assert!(!lacks_marker(&ascii[..5]));
+        // Every marker byte counts, F0 to F3.
+        for marker in 0xF0..=0xF3 {
+            assert!(!lacks_marker(&[0x00, marker, 0, 0, 0, 0]), "{marker:#04x}");
+        }
+        assert!(lacks_marker(&[0x00, 0xF4, 0, 0, 0, 0]));
         assert!(!lacks_marker(&stream()));
         // A marker at index 0 counts too: frame byte 1 onwards.
         assert!(!lacks_marker(&[0xF0, 0x04, 0x00, 0xBD, 0x09, 0x19]));

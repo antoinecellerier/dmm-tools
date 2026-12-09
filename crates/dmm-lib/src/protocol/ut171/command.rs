@@ -429,8 +429,18 @@ mod tests {
             sent(command::RANGE, payload(0x0A, 3, 1.0, 0x20, 0x10)),
             build_abcd_le16(&[0x02, 3])
         );
-        // A range byte off the rows starts at the first.
+        // Auto range on the last row stays on it.
+        assert_eq!(
+            sent(command::RANGE, payload(0x0A, 6, 1.0, 0x20, 0x10)),
+            build_abcd_le16(&[0x02, 6])
+        );
+        // A range byte off the rows starts at the first, in manual or auto.
         assert_eq!(sent(command::RANGE, manual(0)), build_abcd_le16(&[0x02, 1]));
+        assert_eq!(sent(command::RANGE, manual(7)), build_abcd_le16(&[0x02, 1]));
+        assert_eq!(
+            sent(command::RANGE, payload(0x0A, 7, 1.0, 0x20, 0x10)),
+            build_abcd_le16(&[0x02, 1])
+        );
     }
 
     #[test]

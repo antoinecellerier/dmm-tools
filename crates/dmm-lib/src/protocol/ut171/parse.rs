@@ -1031,16 +1031,23 @@ raw_payload=17"#
 
     #[test]
     fn a_range_off_the_mode_s_rows_is_reported() {
-        for (mode, rows) in [
-            (0x01u8, 4u8),
-            (0x05, 1),
-            (0x08, 1),
-            (0x0A, 6),
-            (0x0B, 8),
-            (0x0F, 7),
-            (0x17, 2),
-            (0x1E, 2),
+        // One mode of each row group (§5.4) and its last row. nS (0x0E) is
+        // left out: it takes no range byte.
+        for (mode, rows, last) in [
+            (0x01u8, 4u8, "1000V"),
+            (0x05, 1, "600mV"),
+            (0x08, 1, ""),
+            (0x0A, 6, "60MΩ"),
+            (0x0B, 8, "60mF"),
+            (0x0F, 7, "60MHz"),
+            (0x11, 2, "6000µA"),
+            (0x14, 2, "600mA"),
+            (0x17, 2, "20A"),
+            (0x1B, 2, "600A"),
+            (0x1E, 2, "1000V"),
         ] {
+            let on_the_rows = quiet(&payload(mode, rows, 1.0, 0x10, 0x00));
+            assert_eq!(on_the_rows.range_label, last, "mode {mode:#04x}");
             for range in [0, rows + 1] {
                 let (m, reports) = parse_reporting(&payload(mode, range, 1.0, 0x10, 0x00));
                 let m = m.unwrap();
@@ -1113,15 +1120,22 @@ raw_payload=18"#
 
     #[test]
     fn square_wave_width_decimals_past_four_are_reported_and_capped() {
-        let (m, reports) = parse_reporting(&square(1000.0, 50.0, 0.123456, 9));
-        assert_eq!(
-            m.unwrap().aux_values[1].display_raw.as_deref(),
-            Some("0.1235")
-        );
-        assert_eq!(
-            reports,
-            ["ut171: unrecognised square wave: width decimals 9"]
-        );
+        for places in [5, 9] {
+            let (m, reports) = parse_reporting(&square(1000.0, 50.0, 0.123456, places));
+            assert_eq!(
+                m.unwrap().aux_values[1].display_raw.as_deref(),
+                Some("0.1235")
+            );
+            assert_eq!(
+                reports,
+                [format!(
+                    "ut171: unrecognised square wave: width decimals {places}"
+                )]
+            );
+        }
+        // Four is the edge, and passes quietly.
+        let m = quiet(&square(1000.0, 50.0, 0.123456, 4));
+        assert_eq!(m.aux_values[1].display_raw.as_deref(), Some("0.1235"));
     }
 
     #[test]

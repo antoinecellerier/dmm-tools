@@ -732,6 +732,11 @@ mod tests {
             Limits::check(Some(5.0), Some(5.0)),
             Err(LimitError::LowNotBelowHigh)
         );
+        assert_eq!(
+            Limits::check(Some(6.0), Some(5.0)),
+            Err(LimitError::LowNotBelowHigh)
+        );
+        assert!(Limits::check(Some(4.999), Some(5.0)).is_ok());
         assert!(Limits::check(Some(-1.0), Some(5.0)).is_ok());
         assert!(Limits::check(None, None).unwrap().is_empty());
     }
@@ -841,6 +846,8 @@ mod tests {
         assert_eq!(Hysteresis::parse(" "), Ok(Hysteresis::Auto));
         assert_eq!(Hysteresis::parse("Auto"), Ok(Hysteresis::Auto));
         assert_eq!(Hysteresis::parse("0.05"), Ok(Hysteresis::Absolute(0.05)));
+        // No band at all is a band: the alarm then switches on the limit.
+        assert_eq!(Hysteresis::parse("0"), Ok(Hysteresis::Absolute(0.0)));
         assert_eq!(Hysteresis::parse("1 %"), Ok(Hysteresis::Percent(1.0)));
         assert_eq!(Hysteresis::parse("-1"), Err(HysteresisError::NotABand));
         assert_eq!(Hysteresis::parse("inf"), Err(HysteresisError::NotABand));
@@ -850,6 +857,11 @@ mod tests {
             "see parse_in"
         );
         assert_eq!(Hysteresis::Percent(1.0).describe().as_deref(), Some("1%"));
+        assert_eq!(
+            Hysteresis::Absolute(0.05).describe().as_deref(),
+            Some("0.05")
+        );
+        assert_eq!(Hysteresis::Auto.describe(), None);
     }
 
     #[test]

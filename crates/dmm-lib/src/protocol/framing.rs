@@ -689,6 +689,21 @@ mod tests {
         assert!(extract_frame_abcd_2byte_le16(&buf).is_err());
     }
 
+    /// Both ends of the length field's range are frames: an empty payload,
+    /// and the longest, a UT181A's fullest recording reply.
+    #[test]
+    fn abcd_2byte_le16_takes_the_shortest_and_longest_frame() {
+        for payload_len in [0, MAX_LE16_LEN - 2] {
+            let payload: Vec<u8> = (0..payload_len).map(|i| i as u8).collect();
+            let frame = build_abcd_le16(&payload);
+            let (got, consumed) = extract_frame_abcd_2byte_le16(&frame)
+                .unwrap_or_else(|e| panic!("{payload_len} bytes: {e}"))
+                .unwrap_or_else(|| panic!("{payload_len} bytes: no frame"));
+            assert_eq!(got, payload, "{payload_len} bytes");
+            assert_eq!(consumed, frame.len(), "{payload_len} bytes");
+        }
+    }
+
     #[test]
     fn abcd_2byte_le16_checksum_overflow_does_not_panic() {
         // 300 bytes of 0xFF after the length field: a plain u16 Sum over

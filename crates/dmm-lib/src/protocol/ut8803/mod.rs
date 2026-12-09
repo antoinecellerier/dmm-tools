@@ -754,10 +754,21 @@ raw_payload=17"#
         assert_eq!(m.display_raw.as_deref(), Some("   OL"));
     }
 
+    /// Every length short of the 17-byte payload is refused, not indexed.
     #[test]
     fn parse_payload_too_short() {
-        let payload = vec![0x00; 10];
-        assert!(parse_measurement(&payload).is_err());
+        let payload = make_payload(0x01, 0x00, b" 1.23", 0x00, 0x00, 0x00);
+        assert_eq!(payload.len(), 17);
+        assert!(parse_measurement(&payload).is_ok());
+        for len in 0..payload.len() {
+            assert!(
+                matches!(
+                    parse_measurement(&payload[..len]),
+                    Err(crate::error::Error::InvalidResponse { .. })
+                ),
+                "{len} bytes"
+            );
+        }
     }
 
     #[test]

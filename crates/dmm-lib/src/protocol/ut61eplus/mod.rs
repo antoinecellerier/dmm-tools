@@ -2751,11 +2751,21 @@ raw_payload=14"#
         assert!(matches!(m.value, MeasuredValue::Normal(v) if (v - (-55.79)).abs() < 1e-6));
     }
 
+    /// Every length short of the 14-byte payload is refused, not indexed.
     #[test]
     fn parse_payload_too_short() {
-        let table = &UT61E_PLUS;
-        let payload = vec![0x30; 10];
-        assert!(parse_measurement(&payload, table).is_err());
+        let payload = make_payload(0x02, 0x01, b" 12.345", (0, 0), (0, 0, 0));
+        assert_eq!(payload.len(), 14);
+        assert!(parse_measurement(&payload, &UT61E_PLUS).is_ok());
+        for len in 0..payload.len() {
+            assert!(
+                matches!(
+                    parse_measurement(&payload[..len], &UT61E_PLUS),
+                    Err(crate::error::Error::InvalidResponse { .. })
+                ),
+                "{len} bytes"
+            );
+        }
     }
 
     #[test]

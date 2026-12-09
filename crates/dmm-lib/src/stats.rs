@@ -1003,6 +1003,11 @@ mod tests {
         // (10 + 10) / 2 * 0.5 = 5.0
         assert!((i.value() - 5.0).abs() < 1e-9);
         assert_eq!(i.skipped_intervals, 1);
+
+        // Exactly max_dt apart is still bridged: 10 * 1.0 more.
+        i.push(10.0, t0 + Duration::from_millis(6500));
+        assert!((i.value() - 15.0).abs() < 1e-9);
+        assert_eq!(i.skipped_intervals, 1);
     }
 
     #[test]
