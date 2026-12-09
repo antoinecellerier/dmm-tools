@@ -143,17 +143,8 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
     ];
     // The list names every mode in the family; a model's dial table says
     // which it reaches (spec §2.1: temperature and LoZ are UT61D+/UT161D
-    // positions), so the others are not asked for. A table without a
-    // dial lists its modes instead.
-    let dial = table.dial;
-    let reached: Vec<Mode> = if dial.is_empty() {
-        table.modes.to_vec()
-    } else {
-        dial.iter()
-            .flat_map(|p| p.modes())
-            .filter_map(|m| Mode::from_byte(u8::try_from(m).ok()?))
-            .collect()
-    };
+    // positions), so the others are not asked for.
+    let reached = reached(table);
     steps.retain(|step| {
         let Some(label) = step.expect.and_then(|e| e.mode) else {
             return true;
@@ -194,6 +185,21 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
     let commands = profile.supported_commands;
     steps.retain(|step| step.command.is_none_or(|c| commands.contains(&c)));
     steps
+}
+
+/// The modes `table`'s dial reaches, or, for a table without a dial, the
+/// modes it lists.
+pub(super) fn reached(table: &ModelTable) -> Vec<Mode> {
+    if table.dial.is_empty() {
+        table.modes.to_vec()
+    } else {
+        table
+            .dial
+            .iter()
+            .flat_map(|p| p.modes())
+            .filter_map(|m| Mode::from_byte(u8::try_from(m).ok()?))
+            .collect()
+    }
 }
 
 /// The command steps: HOLD, REL and MIN/MAX on and off, then RANGE and AUTO,

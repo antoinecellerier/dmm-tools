@@ -365,22 +365,7 @@ pub(super) fn steps() -> Vec<CaptureStep> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tables;
     use super::*;
-
-    /// Every function the table holds has a step that expects it, but LoZ
-    /// Ω, the app's code no manual function matches (spec §6.5, §9.5).
-    #[test]
-    fn every_mode_is_reached() {
-        let steps = steps();
-        let expected: Vec<&str> = steps.iter().filter_map(|s| s.expect?.mode).collect();
-        for name in tables::names() {
-            if name == "LoZ Ω" {
-                continue;
-            }
-            assert!(expected.contains(&name), "{name}");
-        }
-    }
 
     #[test]
     fn nothing_is_verified_and_no_step_sends_a_key() {

@@ -1555,6 +1555,206 @@ mod tests {
         }
     }
 
+    /// The modes device `id`'s parser can build that no capture step waits
+    /// for, and why. Several families list modes decoder-wide, not per
+    /// model, so most of these are modes the model lacks.
+    fn modes_without_a_step(id: &str) -> Vec<&'static str> {
+        // A unit lit with neither AC nor DC: no documented ZOTEK state
+        // lights one (zotek/layout.rs `Lit::coupling`).
+        const ZOTEK_UNCOUPLED: [&str; 5] = ["V", "mV", "A", "mA", "µA"];
+        // The ZT-5BQ and ZT-5B name mV, mA and µA as ranges of V and A.
+        const ZOTEK_PREFIXED: [&str; 6] = ["AC mA", "AC mV", "AC µA", "DC mA", "DC mV", "DC µA"];
+        // Every 15-byte OWON lists the whole function table (spec §9.4),
+        // power under each context; `has` is what the model's dial reaches.
+        const OWON15: [&str; 40] = [
+            "AC power A",
+            "AC power Ah",
+            "AC power V",
+            "AC power VA",
+            "AC power W",
+            "AC power Wh",
+            "DC power A",
+            "DC power Ah",
+            "DC power V",
+            "DC power VA",
+            "DC power W",
+            "DC power Wh",
+            "USB power A",
+            "USB power Ah",
+            "USB power V",
+            "USB power VA",
+            "USB power W",
+            "USB power Wh",
+            "Power A",
+            "Power Ah",
+            "Power V",
+            "Power VA",
+            "Power W",
+            "Power Wh",
+            "AC+DC V",
+            "Angle",
+            "Compass",
+            "HV AC V",
+            "HV DC V",
+            "Inrush",
+            "Motor",
+            "Motor 1-2-3",
+            "Motor 3-2-1",
+            "Power factor",
+            "Scope",
+            "Solar",
+            "Time",
+            "hFE",
+            "°C",
+            "°F",
+        ];
+        let owon15 = |has: &[&str]| -> Vec<&'static str> {
+            OWON15.into_iter().filter(|m| !has.contains(m)).collect()
+        };
+        // The OW67B's and VC871's power displays: W, VA and V on AC, W and
+        // V on DC and USB; USB W's frames are open, so its steps expect no
+        // mode, and which F4 press shows USB Ah and Wh is unknown.
+        const OW67_POWER: [&str; 6] = [
+            "AC power V",
+            "AC power W",
+            "DC power V",
+            "DC power W",
+            "USB power V",
+            "Power factor",
+        ];
+        let mut modes = match id {
+            id if d_family(id) == Some(DeviceFamily::Ut61EPlus) => {
+                let mut modes = crate::protocol::ut61eplus::Ut61PlusProtocol::unreached_modes(id);
+                if id == "ut202bt" {
+                    // `aca` takes the clamp's AC A under either code; Hz
+                    // and °F come only on the secondary display.
+                    modes.extend(["AC A", "Clamp AC A", "Hz", "°F"]);
+                }
+                modes
+            }
+            // No AC mV position, and the AC+DC key works on AC only; the
+            // UT804 has no W position.
+            "ut804" => vec!["AC mV", "AC+DC mV", "Power"],
+            "ut71a" | "ut71b" | "ut71cde" | "vc920" => vec!["AC mV", "AC+DC mV"],
+            // The auto position's annunciators are undocumented, so
+            // `auto_idle` checks the value alone; the layout has no INRUSH.
+            "zt300ab" => [&ZOTEK_UNCOUPLED[..], &["Auto", "Inrush"]].concat(),
+            // A and mA only, duty on the sub-display, no INRUSH, NCV,
+            // temperature or Auto word.
+            "zt5566se" => [
+                &ZOTEK_UNCOUPLED[..],
+                &[
+                    "AC µA", "DC µA", "Duty %", "Inrush", "NCV", "°C", "°F", "Auto",
+                ],
+            ]
+            .concat(),
+            // The jaw reads AC only, % has no documented key, and `auto_*`
+            // and the diode/continuity steps are too coarse to name a mode.
+            "zt5bq" => [
+                &ZOTEK_UNCOUPLED[..],
+                &ZOTEK_PREFIXED[..],
+                &["DC A", "Duty %", "Auto", "Continuity", "Diode"],
+            ]
+            .concat(),
+            // No duty on SEL and no INRUSH.
+            "zt5b" => [
+                &ZOTEK_UNCOUPLED[..],
+                &ZOTEK_PREFIXED[..],
+                &["Duty %", "Inrush"],
+            ]
+            .concat(),
+            // The low-pass filter is held REL "in AC mode" (manual p.33),
+            // open beyond AC V; the °C/°F setting names the `temp` step's
+            // mode.
+            "121gw" => vec!["LPF A", "LPF mA", "LPF mV", "LPF µA", "°C", "°F"],
+            // An app code no manual function matches (spec §6.5).
+            "bm78xbt" => vec!["LoZ Ω"],
+            // The reference impedance shows for a second as dBm starts; the
+            // logging models have no dBm.
+            "bm86x" | "bm82x" => vec!["dBm reference"],
+            "bm52x" => vec!["dBm", "dBm reference"],
+            // How °C or °F is chosen is not stated in either manual.
+            "ow18b" | "ow18e" => vec!["°C", "°F"],
+            "b33" => vec!["hFE", "°F"],
+            "b41t+" => vec!["hFE"],
+            "cm2100b" => vec!["hFE", "°C", "°F"],
+            // The clamps list the other 15-byte meters' functions too.
+            "cms101" | "cms061" => vec![
+                "4-20mA",
+                "AC+DC V",
+                "Angle",
+                "Compass",
+                "HV AC V",
+                "HV DC V",
+                "Motor",
+                "Motor 1-2-3",
+                "Motor 3-2-1",
+                "Power A",
+                "Power Ah",
+                "Power V",
+                "Power Wh",
+                "Power factor",
+                "Solar",
+                "Time",
+                "hFE",
+                "°C",
+                "°F",
+            ],
+            "ow65b" => owon15(&[]),
+            "ow67b" => owon15(&OW67_POWER),
+            "ow69b" => owon15(&["AC+DC V"]),
+            "vc871" => owon15(&[&OW67_POWER[..], &["°C", "°F"]].concat()),
+            "vc891" => owon15(&["AC+DC V", "°C", "°F"]),
+            // Motor's rotation needs three live phases.
+            "vc915" => owon15(&["AC+DC V", "Motor", "°C", "°F"]),
+            // Which of Solar, Angle and Compass the PV steps show is
+            // undocumented.
+            "vc925pv" => owon15(&["HV AC V", "HV DC V", "°C", "°F"]),
+            _ => vec![],
+        };
+        modes.sort_unstable();
+        modes
+    }
+
+    /// Every mode a device's parser can build has a step that waits for
+    /// it, or [`modes_without_a_step`] says why not; and nothing is said
+    /// of a mode that has a step or that the parser never builds. A mode
+    /// another mode qualifies ("Peak V AC") goes with its base.
+    #[test]
+    fn every_mode_a_device_shows_has_a_step() {
+        use crate::text::{TextKind, qualify};
+        let all = crate::text::listed();
+        for (id, _, steps) in all_steps() {
+            if steps.is_empty() {
+                continue;
+            }
+            let of = |kind| -> Vec<String> {
+                all.of_device(id, &[kind])
+                    .into_iter()
+                    .map(|(_, text)| text)
+                    .collect()
+            };
+            let modes = of(TextKind::Mode);
+            let qualifiers = of(TextKind::Qualifier);
+            let qualified = |m: &str| {
+                qualifiers
+                    .iter()
+                    .any(|q| modes.iter().any(|base| base != m && qualify(q, base) == m))
+            };
+            let expected: std::collections::BTreeSet<&str> = steps
+                .iter()
+                .filter_map(|s| s.expect.and_then(|e| e.mode))
+                .collect();
+            let mut without: Vec<&str> = modes
+                .iter()
+                .map(String::as_str)
+                .filter(|m| !qualified(m) && !expected.contains(m))
+                .collect();
+            without.sort_unstable();
+            assert_eq!(without, modes_without_a_step(id), "{id}");
+        }
+    }
+
     #[test]
     fn a_flag_settings_state_follows_setting_numbering() {
         use crate::flags::StatusFlags;

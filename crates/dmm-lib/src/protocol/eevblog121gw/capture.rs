@@ -340,26 +340,18 @@ pub(super) fn steps() -> Vec<CaptureStep> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{COMMANDS, tables};
+    use super::super::COMMANDS;
     use super::*;
 
-    /// Every mode code has a step that expects it, bar temperature: it is
-    /// named °C or °F after the meter's c/F setting (spec §6.4), so its
-    /// step expects neither.
+    /// Temperature is named °C or °F after the meter's c/F setting (spec
+    /// §6.4), so its step expects neither and is told apart by the
+    /// thermocouple it needs.
     #[test]
-    fn every_mode_is_reached() {
+    fn the_temperature_step_expects_no_mode() {
         let steps = steps();
-        let expected: Vec<&str> = steps.iter().filter_map(|s| s.expect?.mode).collect();
-        for mode in &tables::MODES {
-            if mode.name == "°C" {
-                assert!(steps.iter().any(|s| s.id == "temp"));
-                continue;
-            }
-            assert!(expected.contains(&mode.name), "{}", mode.name);
-        }
-        for derived in ["AC+DC V", "LPF V"] {
-            assert!(expected.contains(&derived), "{derived}");
-        }
+        let temp = steps.iter().find(|s| s.id == "temp").unwrap();
+        assert_eq!(temp.expect.and_then(|e| e.mode), None);
+        assert_eq!(temp.needs, [Need::Thermocouple]);
     }
 
     #[test]

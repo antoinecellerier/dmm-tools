@@ -168,18 +168,6 @@ pub(super) fn function(main: u8, sub: u8) -> Result<&'static Function, Unknown> 
         .ok_or(Unknown::Sub)
 }
 
-/// Every function name the table holds, for the capture-step test.
-#[cfg(test)]
-pub(super) fn names() -> Vec<&'static str> {
-    let mut names: Vec<&'static str> = Vec::new();
-    for (_, function) in MAINS.iter().flat_map(|m| m.subs) {
-        if !names.contains(&function.name) {
-            names.push(function.name);
-        }
-    }
-    names
-}
-
 /// A unit with each metric prefix r4 lists, −9 to 9 in steps of 3, in
 /// order (spec §6.3).
 macro_rules! prefixed {

@@ -130,6 +130,18 @@ impl Ut61PlusProtocol {
         build()
     }
 
+    /// The family's modes entry `id` does not reach, which its capture
+    /// steps leave out.
+    #[cfg(test)]
+    pub(crate) fn unreached_modes(id: &str) -> Vec<&'static str> {
+        let reached = capture::reached(Self::for_id(id).table);
+        Mode::ALL
+            .iter()
+            .filter(|mode| !reached.contains(mode))
+            .map(|mode| mode.as_static_str())
+            .collect()
+    }
+
     /// The protocol for the family's registry entry `entry`, from the facts
     /// its `devices` function gives.
     ///

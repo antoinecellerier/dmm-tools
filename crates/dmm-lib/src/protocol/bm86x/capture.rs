@@ -1073,58 +1073,16 @@ fn bm820s(series: Series) -> Vec<CaptureStep> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::decode::MODES;
     use super::*;
 
-    /// Each series' steps, and the modes the decoder names that no step of
-    /// it expects: the dBm reference impedance, which shows for a second
-    /// (BM860s manual p.7, BM820s manual p.8), and the functions the series
-    /// lacks (spec §11.1).
-    fn series() -> [(Vec<CaptureStep>, &'static [&'static str]); 3] {
-        [
-            (
-                bm86x(),
-                &[
-                    "dBm reference",
-                    "Recall",
-                    "Auto V",
-                    "EF",
-                    "LoZ DC V",
-                    "LoZ AC V",
-                    "LoZ Ω",
-                ],
-            ),
-            (bm82x(), &["dBm reference", "Recall", "VFD Hz", "VFD AC V"]),
-            (
-                bm52x(),
-                &["dBm reference", "dBm", "EF", "VFD Hz", "VFD AC V"],
-            ),
-        ]
-    }
-
-    /// Every mode the decoder names has a step that expects it, on each
-    /// series that has the function.
-    #[test]
-    fn every_mode_is_reached() {
-        for (steps, lacking) in series() {
-            let expected: Vec<&str> = steps.iter().filter_map(|s| s.expect?.mode).collect();
-            for mode in MODES {
-                assert_eq!(
-                    expected.contains(&mode),
-                    !lacking.contains(&mode),
-                    "{mode} in {:?}",
-                    steps.iter().map(|s| s.id).collect::<Vec<_>>()
-                );
-            }
-            for mode in &expected {
-                assert!(MODES.contains(mode), "{mode}");
-            }
-        }
+    /// Each series' steps.
+    fn series() -> [Vec<CaptureStep>; 3] {
+        [bm86x(), bm82x(), bm52x()]
     }
 
     #[test]
     fn no_step_sends_a_key() {
-        for (steps, _) in series() {
+        for steps in series() {
             assert!(steps.iter().all(|s| s.command.is_none()), "no remote keys");
         }
     }
@@ -1301,7 +1259,7 @@ mod tests {
                 .instruction
                 .contains("Yes ▲ and ▼ Erase at the same moment")
         );
-        for (steps, _) in series() {
+        for steps in series() {
             for step in steps {
                 assert_eq!(
                     step.instruction.contains('▼'),

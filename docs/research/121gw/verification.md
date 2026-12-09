@@ -52,6 +52,10 @@ that ASCII-era firmware; each still wants a current meter.
 - Whether byte 15 bit 7 and byte 16 bit 7 repeat byte 6's °C/℉ bits, with no
   community answer ([§6.4](reverse-engineered-protocol.md#64-temperature)) —
   decides whether they stay silent. Needs `temp` and `temp_unit`. (#32)
+- Whether REL held in AC mV, µA, mA or A turns on the 1 kHz filter, which the
+  manual gives "in AC mode" (p.33, §9) — decides steps for `LPF mV`, `LPF µA`,
+  `LPF mA` and `LPF A`, which the decoder builds. Needs those positions with REL
+  held. (#32)
 
 ## VA modes
 
