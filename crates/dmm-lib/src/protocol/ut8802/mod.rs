@@ -1286,6 +1286,11 @@ raw_payload=7"#
             })
         );
         assert_eq!(recognise(&frame, &Probing::default()), None);
+
+        // A false start ahead of the pair is passed over.
+        let mut late = vec![0x00, 0xAC, 0x01];
+        late.extend_from_slice(&pair);
+        assert!(recognise(&late, &Probing::default()).is_some());
     }
 
     /// Two valid frames with anything between them are not a stream — a

@@ -146,6 +146,15 @@ fn lookups_stay_in_the_model() {
                 );
             }
         }
+        // A mode byte no table lists, and one past a byte, look up nothing.
+        for mode_raw in [0x1F, 0x100] {
+            let m = Measurement {
+                mode_raw,
+                ..Measurement::from_payload(&[], MeasuredValue::Overload)
+            };
+            assert!(model.table(&m).is_none(), "{id} {mode_raw:#x}");
+            assert!(model.row(&m).is_none(), "{id} {mode_raw:#x}");
+        }
     }
 }
 

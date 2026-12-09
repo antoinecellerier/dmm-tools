@@ -393,7 +393,7 @@ fn recognise(buf: &[u8], probing: &Probing) -> Option<Evidence> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse::tests::{payload, with_aux};
+    use super::parse::tests::{payload, square, with_aux};
     use super::*;
     use crate::protocol::capture_reports;
     use crate::protocol::test_support::assert_driver_contract;
@@ -612,7 +612,12 @@ mod tests {
     fn the_documented_payloads_labels_are_listed() {
         let all = crate::text::listed();
         let protocol = Ut171Protocol::new();
-        for payload in documented_payloads() {
+        // REL's reference on the aux display (status A bit 4), and the
+        // square wave's duty and width.
+        let mut rel = with_aux(payload(0x02, 2, 0.5, 0x40, 0x00), 1.2345, 0x40, 0x00);
+        rel[1] |= 0x10;
+        let square = square(1000.0, 50.0, 0.5, 2);
+        for payload in documented_payloads().into_iter().chain([rel, square]) {
             let m = parse_measurement(&payload).unwrap();
             crate::text::assert_listed(all, &protocol, &m, devices::UT171.id);
         }

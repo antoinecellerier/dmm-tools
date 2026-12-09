@@ -650,6 +650,23 @@ mod tests {
         assert_eq!(written[1], build_abcd_le16(&[0x06, 0x00]));
     }
 
+    /// While waiting for the reply, the stream's readings are dropped
+    /// silently and a frame of another type is reported; the OK behind them
+    /// is still the answer.
+    #[test]
+    fn frames_before_the_reply_are_skipped() {
+        let mock = MockTransport::new(vec![build_abcd_le16(&vdc_manual())]);
+        let mut proto = Ut171Protocol::new();
+        proto.request_measurement(&mock).unwrap();
+        mock.push_reply(build_abcd_le16(&vdc_manual()));
+        mock.push_reply(build_abcd_le16(&[0x04, 0x00]));
+        mock.push_reply(reply(b"OK"));
+        let (sent, reports) =
+            crate::protocol::capture_reports(|| proto.send_command(&mock, command::HOLD));
+        sent.unwrap();
+        assert_eq!(reports, ["ut171: unrecognised frame: type 0x04, 2 bytes"]);
+    }
+
     /// A discard forgets what the last reading showed, as a pause may have
     /// changed it: PEAK reads the meter again, finds Peak on, and leaves.
     #[test]

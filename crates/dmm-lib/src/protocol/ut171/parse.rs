@@ -572,7 +572,12 @@ pub(super) mod tests {
     }
 
     /// A square-wave payload: frequency, duty, width and the width's places.
-    fn square(freq: f32, duty: f32, width: f32, places: u8) -> Vec<u8> {
+    pub(in crate::protocol::ut171) fn square(
+        freq: f32,
+        duty: f32,
+        width: f32,
+        places: u8,
+    ) -> Vec<u8> {
         let mut p = vec![RESPONSE_MEASUREMENT, 0x00, 0x00, MODE_SQUARE_WAVE, 0x00];
         for f in [freq, duty, width] {
             p.extend_from_slice(&f.to_le_bytes());
@@ -617,6 +622,8 @@ raw_payload=11"#
         for (mode, range, code, unit, label) in [
             (0x0A, 1, 0x0F, "Ω", "600Ω"),
             (0x0A, 3, 0x10, "kΩ", "60kΩ"),
+            // The range's own unit is kΩ: the code still decides.
+            (0x0A, 3, 0x0F, "Ω", "60kΩ"),
             (0x0A, 6, 0x11, "MΩ", "60MΩ"),
             (0x0B, 2, 0x16, "nF", "60nF"),
             (0x0B, 5, 0x17, "µF", "60µF"),

@@ -2108,6 +2108,29 @@ mod tests {
         }
     }
 
+    /// Five frames with no reading in them use up a read's budget: the
+    /// stream is started again and polled, and the poll's reading comes
+    /// back with the last secondary held.
+    #[test]
+    fn five_frames_without_a_reading_restart_the_stream() {
+        let secondary = test_frame_be16(&secondary(0x04, 0x00, b"  50.02"));
+        let mut frames = vec![secondary; 5];
+        frames.push(test_frame_be16(&main_frame(0x00, 0x02, b"  230.4")));
+        let mock = BluetoothMock(MockTransport::new(frames));
+        let mut p = ut202bt();
+        p.init(&mock).unwrap();
+        let m = p.request_measurement(&mock).unwrap();
+        assert_eq!(m.aux_summary(), "Frequency 50.02 Hz");
+        assert_eq!(
+            mock.0.written.borrow().as_slice(),
+            &[
+                Command::StartStream.encode().to_vec(),
+                Command::StartStream.encode().to_vec(),
+                Command::GetMeasurement.encode().to_vec()
+            ]
+        );
+    }
+
     /// An adapter that never streams is polled instead of timing out.
     #[test]
     fn a_silent_stream_is_polled() {
@@ -2704,6 +2727,18 @@ mod tests {
         proto.select(&meter, Setting::Hold, 1).expect("held");
         assert_eq!(commands(&meter), vec![0x4A]);
         assert_eq!(meter.flag1.get(), F_HOLD);
+    }
+
+    #[test]
+    fn selecting_rel_presses_rel_once_each_way() {
+        let meter = FlagDial::new(0x02);
+        let mut proto = Ut61PlusProtocol::new();
+        proto.select(&meter, Setting::Rel, 1).expect("REL on");
+        assert_eq!(commands(&meter), vec![0x48]);
+        assert_eq!(meter.flag1.get(), F_REL);
+        proto.select(&meter, Setting::Rel, 0).expect("REL off");
+        assert_eq!(commands(&meter), vec![0x48, 0x48]);
+        assert_eq!(meter.flag1.get(), 0);
     }
 
     #[test]

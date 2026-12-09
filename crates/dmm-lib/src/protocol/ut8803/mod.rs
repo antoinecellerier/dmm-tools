@@ -733,6 +733,10 @@ flags=auto_range
 aux=0
 raw_payload=17"#
         );
+        // With the bit set, a field that spells OL keeps its text.
+        let m = parse_measurement(&make_payload(0x08, 0x00, b"   OL", 0x04, 0x00, 0x00)).unwrap();
+        assert!(matches!(m.value, MeasuredValue::Overload), "{:?}", m.value);
+        assert_eq!(m.display_raw.as_deref(), Some("   OL"));
     }
 
     /// Each documented bit of the status bytes (payload 12-16, per

@@ -991,6 +991,15 @@ raw_payload=19"#
         );
     }
 
+    /// Precision bit 1 = -OL: an overload too, with no digits.
+    #[test]
+    fn parse_negative_overload_precision() {
+        let payload = make_payload(0x5111, 0.0, 0x02, b"~\0\0\0\0\0\0\0", 0x00, 0x00);
+        let m = parse_measurement(&payload).unwrap();
+        assert!(matches!(m.value, MeasuredValue::Overload), "{:?}", m.value);
+        assert_eq!(m.display_raw, None);
+    }
+
     #[test]
     fn parse_hold_flag() {
         let payload = make_payload(0x3111, 1.0, 0x00, b"VDC\0\0\0\0\0", 0x80, 0x00);
@@ -1558,6 +1567,39 @@ raw_payload=30"#
         );
     }
 
+    /// OUTER (mode 1) carries a low limit as INNER does; the other modes
+    /// have the high limit alone (spec §5.4).
+    #[test]
+    fn only_inner_and_outer_carry_a_low_limit() {
+        for (comp_mode, labels) in [(1, &["COMP High", "COMP Low"][..]), (2, &["COMP High"][..])] {
+            let (m, reports) = parse_reporting(&comp_payload(comp_mode, 0, 0x04, 10.0, Some(1.0)));
+            assert!(reports.is_empty(), "{reports:?}");
+            let m = m.unwrap();
+            let aux: Vec<&str> = m.aux_values.iter().map(|a| a.label.as_ref()).collect();
+            assert_eq!(aux, labels, "mode {comp_mode}");
+        }
+    }
+
+    /// An optional section the frame's bits announce but its length cuts
+    /// off is dropped without a report, as it stands: a missing aux value,
+    /// the second of two, and INNER's low limit.
+    #[test]
+    fn a_cut_optional_section_is_dropped_silently() {
+        let t1 = full_value(23.5, 0x10, CELSIUS);
+        let t2 = full_value(21.0, 0x10, CELSIUS);
+        for (payload, labels) in [
+            (frame(0x02, 0x01, 0x4211, 0, &[&t1]), &[][..]),
+            (frame(0x06, 0x01, 0x4211, 0, &[&t1, &t2]), &["T2"][..]),
+            (comp_payload(0, 0, 0x04, 10.0, None), &["COMP High"][..]),
+        ] {
+            let (m, reports) = parse_reporting(&payload);
+            assert!(reports.is_empty(), "{reports:?}");
+            let m = m.unwrap();
+            let aux: Vec<&str> = m.aux_values.iter().map(|a| a.label.as_ref()).collect();
+            assert_eq!(aux, labels);
+        }
+    }
+
     #[test]
     fn parse_normal_with_aux1() {
         let mbytes = 0x4211u16.to_le_bytes(); // Temp C T1(T2)
@@ -1724,6 +1766,9 @@ raw_payload=30"#
             (0x4251, "°C"),          // no fifth probe arrangement
             (0xB111, "Unknown(0xb111)"),
             (0x6311, "Unknown(0x6311)"),
+            (0x5411, "Unknown(0x5411)"), // no fourth Ω sub-function
+            (0x9311, "Unknown(0x9311)"), // nor a third mA one
+            (0xA311, "Unknown(0xa311)"), // nor a third A one
         ] {
             let (m, reports) = parse_reporting(&make_payload(word, 1.5, 0x10, VDC, 0, 1));
             assert_eq!(m.unwrap().mode, shown);

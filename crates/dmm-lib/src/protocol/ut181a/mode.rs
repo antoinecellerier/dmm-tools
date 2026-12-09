@@ -551,6 +551,7 @@ mod tests {
             0x5111, 0x5311, 0x6211, 0x7111, 0x7211, 0x7311, // single-variant
             0x8111, 0x8121, 0x9111, 0x9121, 0xA111, 0xA121, // DC currents
             0x8211, 0x9211, 0xA211, // AC currents, plain only
+            0x1112, // already in REL
         ] {
             assert!(rel_supported(word), "{word:#06x} should offer REL");
         }
@@ -564,6 +565,7 @@ mod tests {
             0x8131, 0x9131, 0xA131, // DC current Peak
             0x8221, 0x8231, 0x9221, 0x9231, 0xA221, 0xA231, // AC current Hz/Peak
             0xFFFF, // unknown family
+            0x1113, 0x1110, // nibble 0 neither plain nor REL
         ] {
             assert!(!rel_supported(word), "{word:#06x} should not offer REL");
         }

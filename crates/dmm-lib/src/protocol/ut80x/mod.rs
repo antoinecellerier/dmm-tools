@@ -1331,6 +1331,12 @@ mod tests {
         let (packet, consumed) = extract_packet(&ISSUE16_OPEN_LEADS).unwrap().unwrap();
         assert_eq!(packet, ISSUE16_OPEN_LEADS);
         assert_eq!(consumed, PACKET_LEN);
+        // The start of the next packet stays for the next read.
+        let mut buf = ISSUE16_OPEN_LEADS.to_vec();
+        buf.extend_from_slice(&ISSUE16_MINUS_0_0013[..4]);
+        let (packet, consumed) = extract_packet(&buf).unwrap().unwrap();
+        assert_eq!(packet, ISSUE16_OPEN_LEADS);
+        assert_eq!(consumed, PACKET_LEN);
     }
 
     /// Joining the stream mid-packet: the tail is not a packet, because the
@@ -1383,7 +1389,7 @@ mod tests {
 
     #[test]
     fn a_data_byte_outside_0x30_to_0x3f_breaks_the_packet() {
-        for bad in [0x00, 0x2F, 0x40, 0xC0] {
+        for bad in [0x00, 0x2F, 0x40, 0xC0, 0x70, 0xF5] {
             let mut packet = ISSUE16_OPEN_LEADS;
             packet[3] = bad;
             assert_eq!(extract_packet(&packet).unwrap(), None, "{bad:#04x}");
@@ -2021,6 +2027,15 @@ mod tests {
         let m = parse_measurement_ut804(&p).unwrap();
         assert_eq!(m.mode, "DC µA");
         assert_eq!(m.unit, "µA");
+        // 400 µA reads 399.99 (spec §3.7); digit 5 is blank here.
+        assert_eq!(m.display_raw.as_deref(), Some("399.9"));
+        // Mode 8 = mA; 40 mA reads 39.999.
+        let p = ut804_payload(&[3, 9, 9, 9, 9], 0, 0x8, 0, 0x0);
+        let m = parse_measurement_ut804(&p).unwrap();
+        assert_eq!(m.mode, "DC mA");
+        assert_eq!(m.unit, "mA");
+        assert_eq!(m.display_raw.as_deref(), Some("39.999"));
+        assert!(matches!(m.value, MeasuredValue::Normal(v) if (v - 39.999).abs() < 1e-9));
         // Mode 9 = A.
         let p = ut804_payload(&[1, 0, 0, 0, 0xA], 0, 0x9, 0, 0x0);
         let m = parse_measurement_ut804(&p).unwrap();
@@ -3083,9 +3098,10 @@ raw_payload=11"#
     /// A blank inside a UT804 reading still renders as a gap; digit 5 blank
     /// is the 4000-count display and the idle frame is known.
     ///
-    /// Range 4 puts the decimal point after digit 4, past the blanks: a
+    /// Range 4 puts the decimal point after digit 4, past the blanks. A
     /// blank just after the point's digit repeats the point ("12..45"), and
-    /// the value fails to parse.
+    /// the value fails to parse: pinned as it stands, since no meter has
+    /// been seen to send it.
     #[test]
     fn ut804_blank_inside_a_reading_is_reported() {
         for (digits, nibbles, display) in [
@@ -3104,10 +3120,79 @@ raw_payload=11"#
             );
         }
 
+        let p = ut804_payload(&[1, 2, 0xA, 4, 5], 2, 0x1, 2, 0x0);
+        let (m, reports) = parse_reported(parse_measurement_ut804, &p);
+        assert!(m.is_err());
+        assert_eq!(
+            reports,
+            [
+                "ut804: unrecognised digit nibble: nibbles 12A452120",
+                "ut804: unrecognised value: nibbles 12A452120"
+            ]
+        );
+
         for digits in [[1, 2, 3, 4, 0xA], [0, 0, 0, 0xB, 0xA]] {
             let p = ut804_payload(&digits, 2, 0x1, 2, 0x0);
             let (_, reports) = parse_reported(parse_measurement_ut804, &p);
             assert!(reports.is_empty(), "{digits:X?}: {reports:?}");
+        }
+    }
+
+    /// An LO packet whose digits 3-5 the LCD has not been seen to draw
+    /// shows the vendor's fixed "L0" (spec §3.3), silently.
+    #[test]
+    fn an_lo_the_lcd_has_not_drawn_shows_l0() {
+        let p = ut804_payload(&[0xA, 0xC, 0xE, 0, 0], 0, 0xF, 0, 0x0);
+        let (m, reports) = parse_reported(parse_measurement_ut804, &p);
+        let m = m.unwrap();
+        assert!(
+            matches!(m.value, MeasuredValue::NoReading("LO")),
+            "{:?}",
+            m.value
+        );
+        assert_eq!(m.display_raw.as_deref(), Some("L0"));
+        assert!(reports.is_empty(), "{reports:?}");
+    }
+
+    /// The sign bit still makes a duty reading on a frequency range the
+    /// table lacks, and the pair is reported.
+    #[test]
+    fn duty_on_an_unlisted_frequency_range_is_reported() {
+        let p = ut804_payload(&[5, 0, 0, 0, 0xA], 9, 0xC, 0, 0x4);
+        let (m, reports) = parse_reported(parse_measurement_ut804, &p);
+        let m = m.unwrap();
+        assert_eq!(m.mode, "Duty %");
+        assert_eq!(m.display_raw.as_deref(), Some("500.0"));
+        assert_eq!(
+            reports,
+            ["ut804: unrecognised mode/range pair: nibbles 5000A9C04"]
+        );
+    }
+
+    /// A mode and range pair the parser doesn't know has no manual spec on
+    /// any model, not even the mode's.
+    #[test]
+    fn an_unknown_mode_and_range_pair_has_no_spec() {
+        let ut804_layout = [
+            ut804_payload(&[1, 2, 3, 4, 0xA], 9, 0x1, 2, 0x0),
+            ut804_payload(&[1, 2, 3, 4, 0xA], 1, 0x0, 0, 0x0),
+        ];
+        let ut803 = [ut803_payload(&[1, 2, 3, 4], 9, 0xB, 0x0, 0x0, 0x8)];
+        for (proto, packets) in [
+            (Ut80xProtocol::new_ut803(), &ut803[..]),
+            (Ut80xProtocol::new_ut804(), &ut804_layout),
+            (Ut80xProtocol::new_ut71a(), &ut804_layout),
+            (Ut80xProtocol::new_ut71b(), &ut804_layout),
+            (Ut80xProtocol::new_ut71cde(), &ut804_layout),
+            (Ut80xProtocol::new_vc920(), &ut804_layout),
+        ] {
+            let id = proto.profile().id;
+            for p in packets {
+                let (m, _) = crate::protocol::capture_reports(|| proto.parse_payload(p));
+                let m = m.unwrap();
+                assert!(proto.spec_info(&m).is_none(), "{id} {p:02X?}");
+                assert!(proto.mode_spec_info(&m).is_none(), "{id} {p:02X?}");
+            }
         }
     }
 

@@ -780,6 +780,18 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![2]
         );
+        // misc2 bit 0 set = auto: Auto is current, not the rung it reports.
+        let auto = parse_measurement(&{
+            let mut p = make_payload(0x1111, 1.0, 0x20, b"VAC\0\0\0\0\0", 0x00, 0x01);
+            p[5] = 2;
+            p
+        })
+        .unwrap();
+        let current: Vec<u16> = (proto.choices(Setting::Range, &auto).iter())
+            .filter(|c| c.current)
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(current, vec![0]);
     }
 
     #[test]
@@ -1086,6 +1098,91 @@ mod tests {
         assert_eq!(
             only_write(&meter.written),
             vec![0xAB, 0xCD, 0x04, 0x00, 0x12, 0x5A, 0x70, 0x00]
+        );
+    }
+
+    #[test]
+    fn a_stale_frame_after_the_reply_costs_a_re_read_not_a_command() {
+        let meter = AnswersAfterWrite::new(
+            vec![plain_frame(0x3111, 0x00)],
+            vec![
+                ok_reply(),
+                // The frame in flight when the command landed.
+                plain_frame(0x3111, 0x00),
+                build_abcd_le16(&minmax_payload(0x3111)),
+            ],
+        );
+        let mut proto = Ut181aProtocol::new();
+        proto.select(&meter, Setting::MinMax, 1).expect("recording");
+        assert_eq!(meter.written.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_meter_that_never_changes_state_did_nothing() {
+        let meter = AnswersAfterWrite::new(
+            vec![plain_frame(0x3111, 0x00)],
+            vec![
+                ok_reply(),
+                plain_frame(0x3111, 0x00),
+                plain_frame(0x3111, 0x00),
+                plain_frame(0x3111, 0x00),
+            ],
+        );
+        let mut proto = Ut181aProtocol::new();
+        let err = proto.select(&meter, Setting::MinMax, 1).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::CommandRejected(crate::error::Rejected::SwitchDidNothing { .. })
+            ),
+            "{err:?}"
+        );
+        assert_eq!(meter.written.borrow().len(), 1);
+    }
+
+    /// A fixed-range table answers any range byte, so a temperature reading
+    /// off its ladder keeps only the mode's spec.
+    #[test]
+    fn a_range_off_a_fixed_ladder_has_no_row_spec() {
+        let proto = Ut181aProtocol::new();
+        for (range, row) in [(1, true), (2, false)] {
+            let mut p = make_payload(0x4211, 23.5, 0x10, b"\xB0C\0\0\0\0\0\0", 0x00, 0x00);
+            p[5] = range;
+            let m = parse_measurement(&p).unwrap();
+            assert_eq!(proto.spec_info(&m).is_some(), row, "range {range}");
+            assert!(proto.mode_spec_info(&m).is_some(), "range {range}");
+        }
+    }
+
+    #[test]
+    fn leaving_minmax_sends_the_argument_zero() {
+        let meter = AnswersAfterWrite::new(
+            vec![build_abcd_le16(&minmax_payload(0x3111))],
+            vec![ok_reply(), plain_frame(0x3111, 0x00)],
+        );
+        let mut proto = Ut181aProtocol::new();
+        proto.select(&meter, Setting::MinMax, 0).expect("left");
+        // AB CD | len 04 00 | 04 (SET_MIN_MAX) 00 | checksum 04+00+04+00 = 0x08.
+        assert_eq!(
+            only_write(&meter.written),
+            vec![0xAB, 0xCD, 0x04, 0x00, 0x04, 0x00, 0x08, 0x00]
+        );
+    }
+
+    #[test]
+    fn leaving_rel_sets_the_plain_mode_word() {
+        let meter = AnswersAfterWrite::new(
+            vec![build_abcd_le16(&make_relative_payload(
+                0x1112, 2.0, 10.0, 12.0,
+            ))],
+            vec![ok_reply(), plain_frame(0x1111, 0x00)],
+        );
+        let mut proto = Ut181aProtocol::new();
+        proto.select(&meter, Setting::Rel, 0).expect("REL off");
+        // SET_MODE 0x1111, the plain word of 0x1112.
+        assert_eq!(
+            only_write(&meter.written),
+            vec![0xAB, 0xCD, 0x05, 0x00, 0x01, 0x11, 0x11, 0x28, 0x00]
         );
     }
 
