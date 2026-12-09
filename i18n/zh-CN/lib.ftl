@@ -155,6 +155,8 @@ mode-inductance = 电感
 mode-inductance-q = 电感 Q
 # Used by: UT8803
 mode-inductance-r = 电感 R
+# Used by: BM788BT/BM787BT
+mode-input-warning = 插错报警
 # Used by: 22 meters
 mode-inrush = 浪涌电流
 # Used by: BM788BT/BM787BT
