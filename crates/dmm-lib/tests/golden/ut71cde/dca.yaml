@@ -1,9 +1,13 @@
 # DC A, 10A as range code 1: 00.000 A, matched on the LCD.
 # Captured 2026-11-18 from a UT71D over CH9325 (issue #22, @wanthalf, 0.10.0 61db398 report, step dca).
 raw_hex: "B0 B0 B0 B0 B0 31 B9 B0 B0 0D 8A"
+mode_byte: "0x09"
 mode: "DC A"
+display_raw: "00.000"
 value: "0"
 unit: "A"
 range_label: "10A"
+progress: 0
 flags:
   dc: true
+resolution: "0.001A"

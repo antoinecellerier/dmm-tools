@@ -1,10 +1,13 @@
 # HOLD on over a forward-biased diode at 0.516 V - the model's first HOLD in diode that is not over OL
 # Captured 2026-09-11 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev 88e80ed `--steps diode` report, step diode/hold:on).
 raw_hex: "08 30 20 20 30 2E 35 31 36 03 00 32 34 30"
+mode_byte: "0x08"
 mode: "Diode"
+display_raw: "  0.516"
 value: "0.516"
 unit: "V"
 range_label: "Diode"
+progress: 30
 flags:
   hold: true
   rel: false
@@ -22,3 +25,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "0.001V"

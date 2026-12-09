@@ -1,10 +1,14 @@
 # DC A with nothing connected - a single range, so no AUTO.
 # Captured 2026-09-18 from a UT804 over UT-D04 (issue #16, v0.7.0-dev 3806742 run 1 report, step dca).
 raw_hex: "B0 B0 B0 B0 B0 31 B9 B0 B0 0D 8A"
+mode_byte: "0x09"
 mode: "DC A"
+display_raw: "00.000"
 value: "0"
 unit: "A"
 range_label: "10A"
+progress: 0
 flags:
   auto_range: false
   dc: true
+resolution: "0.001A"

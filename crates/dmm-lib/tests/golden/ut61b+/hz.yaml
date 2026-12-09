@@ -1,10 +1,13 @@
 # Hz on the Hz/% dial position with no signal
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step hz).
 raw_hex: "04 30 20 20 20 30 2E 30 30 00 00 30 30 30"
+mode_byte: "0x04"
 mode: "Hz"
+display_raw: "   0.00"
 value: "0"
 unit: "Hz"
 range_label: "99.99Hz"
+progress: 0
 resolution: "0.01Hz~0.01MHz"
 flags:
   hold: false

@@ -1,9 +1,12 @@
 # AC 0.027 mA on the 22mA range, auto-ranging, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step acma)
 raw_hex: "0F 30 20 20 30 2E 30 32 37 00 00 30 30 30"
+mode_byte: "0x0f"
 mode: "AC mA"
+display_raw: "  0.027"
 value: "0.027"
 unit: "mA"
 range_label: "22mA"
+progress: 0
 resolution: "1µA"
 flags:
   hold: false

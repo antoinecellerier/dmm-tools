@@ -1,9 +1,12 @@
 # Temperature °F, T1 - T2 with both thermocouples beside it - captured from a real UT181A (issue #5, @diego351, 2026-09-27)
 raw_hex: "02 06 01 31 43 01 00 76 79 3F 10 B0 46 00 43 00 63 00 00 52 99 A3 42 10 B0 46 00 00 00 00 00 00 66 A6 A1 42 10 B0 46 00 00 00 2B 64 63"
+mode_byte: "0x4331"
 mode: °F T1-T2
+display_raw: "1.0"
 value: "0.974456787109375"
 unit: °F
 range_label: ""
+progress: 0
 flags:
   auto_range: true
 aux:

@@ -1,9 +1,13 @@
 # Hz from the LoZ position, Hz%/USB pressed by hand
 # Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step loz_hz).
 raw_hex: "04 30 20 20 20 20 30 2E 30 00 00 30 30 30"
+mode_byte: "0x04"
 mode: "Hz"
+display_raw: "    0.0"
 value: "0"
 unit: "Hz"
 range_label: "99.99Hz"
+progress: 0
 flags:
   auto_range: true
+resolution: "0.01Hz~0.01MHz"

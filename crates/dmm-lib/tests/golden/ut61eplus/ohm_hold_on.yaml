@@ -1,9 +1,12 @@
 # Resistance 12.73 kΩ with HOLD on - a reading frozen on its way down from 220MΩ to the 82 kΩ resistor, captured 2026-09-10 from a UT61E+ (ut61eplus-ohm-82k-settled.yaml, step ohm_ranges/hold:on)
 raw_hex: "06 33 20 20 31 32 2E 37 33 01 06 32 30 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: "  12.73"
 value: "12.73"
 unit: "kΩ"
 range_label: "220kΩ"
+progress: 16
 flags:
   hold: true
   rel: false
@@ -21,3 +24,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "10Ω"

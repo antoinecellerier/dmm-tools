@@ -1,9 +1,12 @@
 # Diode overload (OL) with the leads open, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step diode)
 raw_hex: "08 30 20 2E 4F 4C 20 20 20 00 00 30 34 30"
+mode_byte: "0x08"
 mode: "Diode"
+display_raw: " .OL   "
 value: "OL"
 unit: "V"
 range_label: "Diode"
+progress: 0
 flags:
   hold: false
   rel: false
@@ -15,3 +18,4 @@ flags:
   dc: false
   peak_min: false
   peak_max: false
+resolution: "0.001V"

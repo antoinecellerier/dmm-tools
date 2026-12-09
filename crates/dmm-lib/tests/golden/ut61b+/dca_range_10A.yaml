@@ -1,10 +1,13 @@
 # DC A driven to the manual 10A rung - the top of the B+ ladder, where the E+ has 20A
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step dca/range:10A).
 raw_hex: "10 31 20 20 20 30 2E 30 30 00 00 30 34 30"
+mode_byte: "0x10"
 mode: "DC A"
+display_raw: "   0.00"
 value: "0"
 unit: "A"
 range_label: "10A"
+progress: 0
 resolution: "10mA"
 flags:
   hold: false

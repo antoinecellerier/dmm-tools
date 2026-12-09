@@ -1,8 +1,11 @@
 # NCV showing one dash: detection level 1
 # Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step ncv).
 raw_hex: "14 30 20 20 20 20 20 2D 20 00 00 30 34 30"
+mode_byte: "0x14"
 mode: "NCV"
+display_raw: "     - "
 value: "NCV:1"
 unit: ""
 range_label: ""
+progress: 0
 flags: {}

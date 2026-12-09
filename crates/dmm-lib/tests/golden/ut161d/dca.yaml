@@ -1,9 +1,13 @@
 # DC A with the leads open: range byte 0, three decimals
 # Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step dca).
 raw_hex: "10 30 20 20 30 2E 30 30 30 00 00 30 30 30"
+mode_byte: "0x10"
 mode: "DC A"
+display_raw: "  0.000"
 value: "0"
 unit: "A"
 range_label: "6A"
+progress: 0
 flags:
   auto_range: true
+resolution: "1mA"

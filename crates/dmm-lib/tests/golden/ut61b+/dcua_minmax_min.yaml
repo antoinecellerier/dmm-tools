@@ -1,10 +1,13 @@
 # DC µA with MIN held
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step dcua/minmax:min).
 raw_hex: "0C 30 20 20 20 20 30 2E 31 00 00 34 34 30"
+mode_byte: "0x0c"
 mode: "DC µA"
+display_raw: "    0.1"
 value: "0.1"
 unit: "µA"
 range_label: "600µA"
+progress: 0
 flags:
   hold: false
   rel: false
@@ -22,3 +25,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "0.1µA"

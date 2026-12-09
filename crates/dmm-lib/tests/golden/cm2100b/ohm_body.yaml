@@ -1,10 +1,13 @@
 # Ω, a few ohms: what the LCD showed at the body step
 # Captured 2026-12-06 from an OWON CM2100B over Bluetooth (issue #44, @Nuqvxz, 0.12.0-dev ff68a90 report, step ohm_body).
 raw_hex: "22 F1 04 00 DF 00"
+mode_byte: "0x04"
 mode: "Ω"
+display_raw: "2.23"
 value: "2.23"
 unit: "Ω"
 range_label: ""
+progress: 0
 resolution: "0.01Ω"
 flags:
   auto_range: true

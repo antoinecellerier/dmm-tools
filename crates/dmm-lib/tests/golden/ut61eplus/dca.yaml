@@ -1,9 +1,12 @@
 # DC 0 A on the 20A range (A has no auto-ranging), captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step dca)
 raw_hex: "10 31 20 20 30 2E 30 30 30 00 00 30 34 30"
+mode_byte: "0x10"
 mode: "DC A"
+display_raw: "  0.000"
 value: "0"
 unit: "A"
 range_label: "20A"
+progress: 0
 resolution: "1mA"
 flags:
   hold: false

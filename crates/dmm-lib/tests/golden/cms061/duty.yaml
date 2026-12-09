@@ -1,10 +1,13 @@
 # Duty in the large digits with Hz in the small
 # Captured 2026-11-06 from a UNI-T UT217A (the CMS061) over Bluetooth (issue #45, @jkay-png, 0.10.0-dev 5bd31dcf report, step duty).
 raw_hex: "E1 11 F0 00 00 00 A3 11 F0 00 00 00 04 00 00"
+mode_byte: "0x07"
 mode: "Duty %"
+display_raw: "0.0"
 value: "0"
 unit: "%"
 range_label: ""
+progress: 0
 resolution: "0.10%"
 flags:
   auto_range: true

@@ -1,9 +1,12 @@
 # AC+DC V 0.007 V on the manual 22V range, captured 2026-09-10 from a UT61E+ (ut61eplus-acdcv.yaml, step acdcv/range:22V)
 raw_hex: "19 31 20 20 30 2E 30 30 37 00 00 30 34 30"
+mode_byte: "0x19"
 mode: "AC+DC V"
+display_raw: "  0.007"
 value: "0.007"
 unit: "V"
 range_label: "22V"
+progress: 0
 flags:
   hold: false
   rel: false
@@ -21,5 +24,5 @@ flags:
   record: false
   loz: false
   void: false
-aux: []
 main_label: "DC"
+resolution: "1mV"

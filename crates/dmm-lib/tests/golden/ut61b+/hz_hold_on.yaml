@@ -1,10 +1,13 @@
 # 49.98 Hz off the mains with HOLD on
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step hz/hold:on).
 raw_hex: "04 30 20 20 34 39 2E 39 38 00 00 32 30 30"
+mode_byte: "0x04"
 mode: "Hz"
+display_raw: "  49.98"
 value: "49.98"
 unit: "Hz"
 range_label: "99.99Hz"
+progress: 0
 flags:
   hold: true
   rel: false
@@ -22,3 +25,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "0.01Hz~0.01MHz"

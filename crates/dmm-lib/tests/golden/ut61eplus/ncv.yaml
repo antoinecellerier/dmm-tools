@@ -1,9 +1,12 @@
 # NCV detection level 1 (a single dash), captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step ncv)
 raw_hex: "14 30 20 20 20 20 20 2D 20 00 00 30 34 30"
+mode_byte: "0x14"
 mode: "NCV"
+display_raw: "     - "
 value: "NCV:1"
 unit: ""
 range_label: ""
+progress: 0
 flags:
   hold: false
   rel: false

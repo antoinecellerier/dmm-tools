@@ -1,9 +1,12 @@
 # AC V -0.6668 V with peak-min on, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step acv/peak:p-min)
 raw_hex: "00 30 2D 30 2E 36 36 36 38 00 01 30 34 32"
+mode_byte: "0x00"
 mode: "AC V"
+display_raw: "-0.6668"
 value: "-0.6668"
 unit: "V"
 range_label: "2.2V"
+progress: 1
 flags:
   hold: false
   rel: false
@@ -15,3 +18,4 @@ flags:
   dc: false
   peak_min: true
   peak_max: false
+resolution: "0.1mV"

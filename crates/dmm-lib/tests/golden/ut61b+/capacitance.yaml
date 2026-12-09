@@ -1,10 +1,13 @@
 # Capacitance with the leads open, 60nF range
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step capacitance).
 raw_hex: "09 30 20 20 20 30 2E 30 33 00 00 30 30 30"
+mode_byte: "0x09"
 mode: "Capacitance"
+display_raw: "   0.03"
 value: "0.03"
 unit: "nF"
 range_label: "60nF"
+progress: 0
 resolution: "10pF"
 flags:
   hold: false

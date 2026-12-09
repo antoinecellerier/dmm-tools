@@ -1,8 +1,12 @@
 # Ω on the 60MΩ rung after RANGE, leads open
 # Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step ohm_ranges/range:60MΩ).
 raw_hex: "06 35 20 20 20 4F 2E 4C 20 03 00 30 34 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: "   O.L "
 value: "OL"
 unit: "MΩ"
 range_label: "60MΩ"
+progress: 30
 flags: {}
+resolution: "10kΩ"

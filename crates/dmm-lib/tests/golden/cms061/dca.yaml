@@ -1,12 +1,14 @@
 # DC A with nothing in the jaws, before zeroing
 # Captured 2026-11-03 from a UNI-T UT217A (the CMS061) over Bluetooth (issue #45, @jkay-png, 0.9.0 6749b6a report, step dca).
 raw_hex: "A2 00 F0 5C 00 00 A3 01 F0 00 00 00 04 00 00"
+mode_byte: "0x02"
 mode: "DC A"
+display_raw: "0.92"
 value: "0.92"
 unit: "A"
 range_label: ""
+progress: 0
 resolution: "0.01A"
 flags:
   auto_range: true
   dc: true
-aux: []

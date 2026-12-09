@@ -1,10 +1,13 @@
 # DC V held with the meter's H/ZERO: byte 3 bit 1.
 # Captured 2026-10-03 from a ZOYI ZT-5B over Bluetooth (issue #31, 0.8.0-dev eea85ba report, step hold).
 raw_hex: "5A A5 02 82 DF 8F 0A 8A 06 00"
+mode_byte: "0x11"
 mode: "DC V"
+display_raw: "3.971"
 value: "3.971"
 unit: "V"
 range_label: ""
+progress: 0
 resolution: "0.001V"
 flags:
   hold: true

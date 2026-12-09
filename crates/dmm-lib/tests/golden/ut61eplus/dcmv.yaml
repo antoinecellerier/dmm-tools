@@ -1,9 +1,12 @@
 # DC mV -34.70 mV on the 220mV range, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step dcmv)
 raw_hex: "03 30 2D 20 33 34 2E 37 30 02 03 30 34 31"
+mode_byte: "0x03"
 mode: "DC mV"
+display_raw: "- 34.70"
 value: "-34.7"
 unit: "mV"
 range_label: "220mV"
+progress: 23
 resolution: "0.01mV"
 flags:
   hold: false

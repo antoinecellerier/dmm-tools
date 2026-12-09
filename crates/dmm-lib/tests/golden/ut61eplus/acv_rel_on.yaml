@@ -1,9 +1,12 @@
 # AC V -0.0005 V with REL on, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step acv/rel:on)
 raw_hex: "00 30 2D 30 2E 30 30 30 35 00 01 31 34 30"
+mode_byte: "0x00"
 mode: "AC V"
+display_raw: "-0.0005"
 value: "-0.0005"
 unit: "V"
 range_label: "2.2V"
+progress: 1
 flags:
   hold: false
   rel: true
@@ -15,3 +18,4 @@ flags:
   dc: false
   peak_min: false
   peak_max: false
+resolution: "0.1mV"

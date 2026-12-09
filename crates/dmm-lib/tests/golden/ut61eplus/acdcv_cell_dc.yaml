@@ -1,9 +1,12 @@
 # AC+DC V across a 1.6 V cell, the DC component (flag3 bit 3 clear), captured 2026-09-19 from a UT61E+ (dmm-cli debug)
 raw_hex: "19 30 20 31 2E 36 31 31 33 00 00 30 30 31"
+mode_byte: "0x19"
 mode: "AC+DC V"
+display_raw: " 1.6113"
 value: "1.6113"
 unit: "V"
 range_label: "2.2V"
+progress: 0
 resolution: "0.1mV"
 flags:
   hold: false
@@ -16,5 +19,4 @@ flags:
   dc: true
   peak_min: false
   peak_max: false
-aux: []
 main_label: "DC"

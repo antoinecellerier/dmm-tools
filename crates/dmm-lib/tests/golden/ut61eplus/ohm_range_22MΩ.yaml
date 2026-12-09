@@ -1,9 +1,12 @@
 # Resistance 0.082 MΩ on the manual 22MΩ range, the same 82 kΩ resistor, captured 2026-09-10 from a UT61E+ (ut61eplus-ohm-82k-settled-2.yaml, step ohm_ranges/range:22MΩ)
 raw_hex: "06 35 20 20 30 2E 30 38 32 00 00 30 34 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: "  0.082"
 value: "0.082"
 unit: "MΩ"
 range_label: "22MΩ"
+progress: 0
 flags:
   hold: false
   rel: false
@@ -21,3 +24,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "1kΩ"

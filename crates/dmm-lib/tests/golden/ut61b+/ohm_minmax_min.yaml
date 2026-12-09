@@ -1,10 +1,13 @@
 # Ω OL with MIN on, second press of the MIN/MAX cycle
 # Captured 2026-09-11 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev 88e80ed report, step ohm_ranges/minmax:min).
 raw_hex: "06 35 20 20 20 4F 2E 4C 20 03 00 34 34 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: "   O.L "
 value: "OL"
 unit: "MΩ"
 range_label: "60MΩ"
+progress: 30
 flags:
   hold: false
   rel: false
@@ -22,3 +25,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "10kΩ"

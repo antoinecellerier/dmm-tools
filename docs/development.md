@@ -224,10 +224,11 @@ runs.
 Golden file tests verify measurement parsing against known-good byte sequences.
 Each subdirectory of `crates/dmm-lib/tests/golden/` is named after a registry
 device id (`ut61eplus`, `ut804`, …), and its `.yaml` files are parsed by that
-device's `Protocol::parse_payload`. They use the same format as capture YAML
-samples (`raw_hex`, `mode`, `value`, `unit`, `range_label`, `flags`, `aux`,
-`main_label`), so you can copy a sample directly from a capture report into a
-golden file; `golden_tests.rs` says which fields are optional. A test in
+device's `Protocol::parse_payload`. A fixture is a capture report's sample,
+copied in unchanged, plus the `resolution` of the reading's spec row. The test
+compares every key, the meter's digits (`display_raw`) and the bar graph
+included, refuses a key it doesn't know, and lists every fixture that fails;
+`golden_tests.rs` says what an omitted key means. A test in
 `crates/dmm-lib/src/text.rs` also checks that every label a fixture decodes to
 is one its family's `all_labels` lists ([Translations](#translations)).
 
@@ -236,8 +237,8 @@ To add a golden test:
 1. Run `dmm-cli --device <id> capture` and complete the steps
 2. Run `dmm-cli triage <report> --fixtures` and pick a sample whose values
    the meter's screen confirms
-3. Save it as a new `.yaml` file in `tests/golden/<id>/`, its first line
-   saying what the frame shows and its second where it was captured
+3. Save it as a new `.yaml` file in `tests/golden/<id>/`, its comment
+   lines saying what the frame shows and where it was captured
 4. Run `cargo test --workspace` to verify
 
 Golden tests run as part of the standard test suite. They are the primary

@@ -1,9 +1,12 @@
 # Capacitance 0.015 nF on the 22nF range, auto-ranging, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step capacitance)
 raw_hex: "09 30 20 20 30 2E 30 31 35 00 00 30 30 30"
+mode_byte: "0x09"
 mode: "Capacitance"
+display_raw: "  0.015"
 value: "0.015"
 unit: "nF"
 range_label: "22nF"
+progress: 0
 resolution: "1pF"
 flags:
   hold: false

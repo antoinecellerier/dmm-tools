@@ -1,9 +1,13 @@
 # AC mA, 40mA range: 00.000 mA, matched on the LCD.
 # Captured 2026-11-18 from a UT71D over CH9325 (issue #22, @wanthalf, 0.10.0 61db398 report, step acma).
 raw_hex: "B0 B0 B0 B0 B0 B0 38 31 31 0D 8A"
+mode_byte: "0x08"
 mode: "AC mA"
+display_raw: "00.000"
 value: "0"
 unit: "mA"
 range_label: "40mA"
+progress: 0
 flags:
   auto_range: true
+resolution: "0.001mA"

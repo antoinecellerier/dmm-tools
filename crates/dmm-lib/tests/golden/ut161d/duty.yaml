@@ -1,9 +1,13 @@
 # Duty % reached with Hz/% from AC mV
 # Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step duty).
 raw_hex: "05 30 20 20 20 20 30 2E 30 00 08 30 30 30"
+mode_byte: "0x05"
 mode: "Duty %"
+display_raw: "    0.0"
 value: "0"
 unit: "%"
 range_label: "Duty"
+progress: 8
 flags:
   auto_range: true
+resolution: "0.1%"

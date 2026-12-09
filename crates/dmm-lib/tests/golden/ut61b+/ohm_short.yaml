@@ -1,10 +1,13 @@
 # Resistance with the probes touching, 600Ω range
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step ohm_short).
 raw_hex: "06 30 20 20 20 20 30 2E 30 00 00 30 30 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: "    0.0"
 value: "0"
 unit: "Ω"
 range_label: "600Ω"
+progress: 0
 flags:
   hold: false
   rel: false
@@ -22,3 +25,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "0.1Ω"

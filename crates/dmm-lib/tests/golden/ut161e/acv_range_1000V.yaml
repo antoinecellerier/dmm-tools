@@ -1,9 +1,12 @@
 # AC V on the manual 1000V rung, open leads
 # Captured 2026-10-21 from a UT161E over CP2110 (issue #7, 0.8.0 f747d48 report from @frixit, step acv/range:1000V).
 raw_hex: "00 33 20 20 20 20 30 2E 30 00 00 30 34 30"
+mode_byte: "0x00"
 mode: "AC V"
+display_raw: "    0.0"
 value: "0"
 unit: "V"
 range_label: "1000V"
+progress: 0
 flags: {}
-aux: []
+resolution: "0.1V"

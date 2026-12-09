@@ -1,9 +1,12 @@
 # Resistance 80.45 kΩ with MIN on, second press of the MIN/MAX cycle, captured 2026-09-10 from a UT61E+ (ut61eplus-ohm-82k-settled.yaml, step ohm_ranges/minmax:min)
 raw_hex: "06 33 20 20 38 30 2E 34 35 01 06 34 34 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: "  80.45"
 value: "80.45"
 unit: "kΩ"
 range_label: "220kΩ"
+progress: 16
 flags:
   hold: false
   rel: false
@@ -21,3 +24,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "10Ω"

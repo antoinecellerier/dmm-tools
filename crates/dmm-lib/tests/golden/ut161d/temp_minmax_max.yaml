@@ -1,9 +1,13 @@
 # °C with MIN/MAX sent: MAX
 # Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step temp/minmax:max).
 raw_hex: "0A 30 20 20 20 31 39 2E 39 00 00 38 34 30"
+mode_byte: "0x0a"
 mode: "°C"
+display_raw: "   19.9"
 value: "19.9"
 unit: "°C"
 range_label: "-40~300°C"
+progress: 0
 flags:
   max: true
+resolution: "0.1°C~1°C"

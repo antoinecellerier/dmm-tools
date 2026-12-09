@@ -1,9 +1,12 @@
 # Continuity 0.08 Ω with the leads shorted, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step continuity)
 raw_hex: "07 30 20 20 20 30 2E 30 38 00 00 30 34 30"
+mode_byte: "0x07"
 mode: "Continuity"
+display_raw: "   0.08"
 value: "0.08"
 unit: "Ω"
 range_label: "Cont"
+progress: 0
 resolution: "0.1Ω"
 flags:
   hold: false

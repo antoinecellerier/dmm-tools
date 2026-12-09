@@ -2,10 +2,13 @@
 # Captured 2026-09-09 from a UT61B+ over CH9329 (issue #19, v0.6.0 report, step ncv).
 # That report's own value column reads NCV:0: it was taken before dash counting landed.
 raw_hex: "14 30 20 20 20 2D 2D 2D 2D 00 00 30 34 30"
+mode_byte: "0x14"
 mode: "NCV"
+display_raw: "   ----"
 value: "NCV:4"
 unit: ""
 range_label: ""
+progress: 0
 flags:
   hold: false
   rel: false

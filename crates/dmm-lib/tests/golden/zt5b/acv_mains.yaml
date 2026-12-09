@@ -1,10 +1,13 @@
 # AC V on the mains, the over-voltage bit (byte 3 bit 2) lit.
 # Captured 2026-10-03 from a ZOYI ZT-5B over Bluetooth (issue #31, 0.8.0-dev eea85ba report, step hold).
 raw_hex: "5A A5 02 A4 AD ED F7 87 0A 00"
+mode_byte: "0x21"
 mode: "AC V"
+display_raw: "226.6"
 value: "226.6"
 unit: "V"
 range_label: ""
+progress: 0
 resolution: "0.1V"
 flags:
   hv_warning: true

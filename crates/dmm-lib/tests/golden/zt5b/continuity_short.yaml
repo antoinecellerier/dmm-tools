@@ -1,8 +1,11 @@
 # Continuity, probe tips together.
 # Captured 2026-10-03 from a ZOYI ZT-5B over Bluetooth (issue #31, 0.8.0-dev eea85ba report, step cont).
 raw_hex: "5A A5 02 08 00 E0 FB 8B 00 01"
+mode_byte: "0x07"
 mode: "Continuity"
+display_raw: "  0.0"
 value: "0"
 unit: "Ω"
 range_label: ""
+progress: 0
 flags: {}

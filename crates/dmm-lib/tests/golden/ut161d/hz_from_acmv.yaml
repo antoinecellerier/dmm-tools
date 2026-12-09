@@ -1,9 +1,13 @@
 # Hz reached with Hz/% from AC mV: one decimal
 # Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step hz).
 raw_hex: "04 30 20 20 20 20 31 2E 34 00 08 30 30 30"
+mode_byte: "0x04"
 mode: "Hz"
+display_raw: "    1.4"
 value: "1.4"
 unit: "Hz"
 range_label: "99.99Hz"
+progress: 8
 flags:
   auto_range: true
+resolution: "0.01Hz~0.01MHz"

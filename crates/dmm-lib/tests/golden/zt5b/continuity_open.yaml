@@ -1,8 +1,11 @@
 # Continuity, leads open: " 0L. ".
 # Captured 2026-10-03 from a ZOYI ZT-5B over Bluetooth (issue #31, 0.8.0-dev eea85ba report, step cont).
 raw_hex: "5A A5 02 08 E0 6B 11 80 00 01"
+mode_byte: "0x07"
 mode: "Continuity"
+display_raw: " 0L. "
 value: "OL"
 unit: "Ω"
 range_label: ""
+progress: 0
 flags: {}

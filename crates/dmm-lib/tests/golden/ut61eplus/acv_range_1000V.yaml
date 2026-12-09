@@ -1,10 +1,13 @@
 # AC V 0 V on the manual top rung, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step acv/range:750V as the step was then named)
 # One decimal here is the 1000.0V row's 0.1V resolution in the manual's AC table; the rung was labelled 750V until the table was corrected.
 raw_hex: "00 33 20 20 20 20 30 2E 30 00 00 30 34 30"
+mode_byte: "0x00"
 mode: "AC V"
+display_raw: "    0.0"
 value: "0"
 unit: "V"
 range_label: "1000V"
+progress: 0
 flags:
   hold: false
   rel: false
@@ -16,3 +19,4 @@ flags:
   dc: false
   peak_min: false
   peak_max: false
+resolution: "0.1V"

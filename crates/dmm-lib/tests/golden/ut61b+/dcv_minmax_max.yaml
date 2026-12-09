@@ -1,10 +1,13 @@
 # DC V -9.33V with MAX held
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step minmax).
 raw_hex: "02 31 20 2D 20 39 2E 33 33 00 04 38 34 31"
+mode_byte: "0x02"
 mode: "DC V"
+display_raw: " - 9.33"
 value: "-9.33"
 unit: "V"
 range_label: "60V"
+progress: 4
 flags:
   hold: false
   rel: false
@@ -22,3 +25,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "0.01V"

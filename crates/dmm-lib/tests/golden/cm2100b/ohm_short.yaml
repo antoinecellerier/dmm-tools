@@ -1,10 +1,13 @@
 # Ω, leads touched together: 12.56 Ω, spread digits
 # Captured 2026-12-06 from an OWON CM2100B over Bluetooth (issue #44, @Nuqvxz, 0.12.0-dev ff68a90 report, step ohm_short).
 raw_hex: "22 F1 04 00 E8 04"
+mode_byte: "0x04"
 mode: "Ω"
+display_raw: "12.56"
 value: "12.56"
 unit: "Ω"
 range_label: ""
+progress: 0
 resolution: "0.01Ω"
 flags:
   auto_range: true

@@ -1,10 +1,14 @@
 # DC V, 12.039 V from a DC source on the auto-ranged 40V range.
 # Captured 2026-09-18 from a UT804 over UT-D04 (issue #16, v0.7.0-dev 3806742 run 1 report, step dcv).
 raw_hex: "31 32 B0 B3 B9 32 31 B0 31 0D 8A"
+mode_byte: "0x01"
 mode: "DC V"
+display_raw: "12.039"
 value: "12.039"
 unit: "V"
 range_label: "40V"
+progress: 0
 flags:
   auto_range: true
   dc: true
+resolution: "0.001V"

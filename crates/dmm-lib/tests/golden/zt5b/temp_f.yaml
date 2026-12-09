@@ -1,9 +1,12 @@
 # Temperature, °F, after the °F key.
 # Captured 2026-10-03 from a ZOYI ZT-5B over Bluetooth (issue #31, 0.8.0-dev eea85ba report, step key_temp_back).
 raw_hex: "5A A5 02 00 00 E0 8F 8F 00 40"
+mode_byte: "0x0d"
 mode: "°F"
+display_raw: "  83"
 value: "83"
 unit: "°F"
 range_label: ""
+progress: 0
 resolution: ""
 flags: {}

@@ -1,10 +1,13 @@
 # Duty %, leads open
 # Captured 2026-12-06 from an OWON CM2100B over Bluetooth (issue #44, @Nuqvxz, 0.12.0-dev ff68a90 report, step duty).
 raw_hex: "E1 F1 04 00 00 00"
+mode_byte: "0x07"
 mode: "Duty %"
+display_raw: "0.0"
 value: "0"
 unit: "%"
 range_label: ""
+progress: 0
 resolution: "0.1%"
 flags:
   auto_range: true

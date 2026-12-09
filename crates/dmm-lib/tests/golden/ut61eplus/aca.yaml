@@ -1,9 +1,12 @@
 # AC 0.024 A on the 20A range (A has no auto-ranging), captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step aca)
 raw_hex: "11 31 20 20 30 2E 30 32 34 00 00 30 34 30"
+mode_byte: "0x11"
 mode: "AC A"
+display_raw: "  0.024"
 value: "0.024"
 unit: "A"
 range_label: "20A"
+progress: 0
 resolution: "1mA"
 flags:
   hold: false

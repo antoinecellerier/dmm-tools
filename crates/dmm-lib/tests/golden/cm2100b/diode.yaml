@@ -1,8 +1,11 @@
 # Diode, leads open: OL
 # Captured 2026-12-06 from an OWON CM2100B over Bluetooth (issue #44, @Nuqvxz, 0.12.0-dev ff68a90 report, step diode).
 raw_hex: "A7 F2 00 00 FF 7F"
+mode_byte: "0x0a"
 mode: "Diode"
+display_raw: ""
 value: "OL"
 unit: "V"
 range_label: ""
+progress: 0
 flags: {}

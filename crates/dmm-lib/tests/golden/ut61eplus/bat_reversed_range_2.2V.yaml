@@ -1,9 +1,12 @@
 # DC V -1.6105 V on the manual 2.2V range, captured 2026-09-07 from a UT61E+ (ut61eplus-verify4-plan.yaml, step bat_reversed/range:2.2V)
 raw_hex: "02 30 2D 31 2E 36 31 30 35 03 02 30 34 31"
+mode_byte: "0x02"
 mode: "DC V"
+display_raw: "-1.6105"
 value: "-1.6105"
 unit: "V"
 range_label: "2.2V"
+progress: 32
 flags:
   hold: false
   rel: false
@@ -15,3 +18,4 @@ flags:
   dc: false
   peak_min: false
   peak_max: false
+resolution: "0.1mV"

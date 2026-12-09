@@ -942,7 +942,7 @@ pub trait Protocol: Send {
     ///
     /// `payload` is exactly what [`Measurement::raw_payload`] carries for this
     /// family, which is what a `dmm-cli capture` report writes to `raw_hex` —
-    /// so a sample copied out of a report is a golden fixture verbatim.
+    /// so a sample's `raw_hex` is a golden fixture's as it stands.
     ///
     /// Required rather than defaulted: a family that skipped it would have its
     /// golden fixtures silently never run.

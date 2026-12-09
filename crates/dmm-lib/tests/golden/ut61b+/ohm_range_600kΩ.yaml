@@ -1,10 +1,13 @@
 # Ω OL driven to the manual 600kΩ rung - the point after L, as 600.0 puts it
 # Captured 2026-09-11 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev 88e80ed report, step ohm_ranges/range:600kΩ).
 raw_hex: "06 33 20 20 20 4F 4C 2E 20 03 00 30 34 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: "   OL. "
 value: "OL"
 unit: "kΩ"
 range_label: "600kΩ"
+progress: 30
 flags:
   hold: false
   rel: false
@@ -22,3 +25,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "100Ω"

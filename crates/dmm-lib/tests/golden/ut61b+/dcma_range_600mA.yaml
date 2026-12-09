@@ -1,10 +1,13 @@
 # DC mA driven to the manual 600mA rung
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step dcma/range:600mA).
 raw_hex: "0E 31 20 20 20 20 30 2E 30 00 00 30 34 30"
+mode_byte: "0x0e"
 mode: "DC mA"
+display_raw: "    0.0"
 value: "0"
 unit: "mA"
 range_label: "600mA"
+progress: 0
 flags:
   hold: false
   rel: false
@@ -22,3 +25,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "0.1mA"

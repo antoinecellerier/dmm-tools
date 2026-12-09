@@ -1,10 +1,13 @@
 # AC mA driven to the manual 600mA rung
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step acma/range:600mA).
 raw_hex: "0F 31 20 20 20 20 30 2E 30 00 00 30 34 30"
+mode_byte: "0x0f"
 mode: "AC mA"
+display_raw: "    0.0"
 value: "0"
 unit: "mA"
 range_label: "600mA"
+progress: 0
 resolution: "0.1mA"
 flags:
   hold: false

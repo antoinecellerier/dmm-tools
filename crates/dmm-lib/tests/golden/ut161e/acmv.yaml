@@ -1,9 +1,12 @@
 # AC mV 114.88 mV, open leads
 # Captured 2026-10-21 from a UT161E over CP2110 (issue #7, 0.8.0 f747d48 report from @frixit, step acmv).
 raw_hex: "01 30 20 31 31 34 2E 38 38 02 01 30 34 30"
+mode_byte: "0x01"
 mode: "AC mV"
+display_raw: " 114.88"
 value: "114.88"
 unit: "mV"
 range_label: "220mV"
+progress: 21
 flags: {}
-aux: []
+resolution: "0.01mV"

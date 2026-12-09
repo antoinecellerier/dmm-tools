@@ -1,9 +1,13 @@
 # AC V with Peak sent: P-MAX
 # Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step acv/peak:p-max).
 raw_hex: "00 31 20 20 20 30 2E 31 32 00 00 30 34 34"
+mode_byte: "0x00"
 mode: "AC V"
+display_raw: "   0.12"
 value: "0.12"
 unit: "V"
 range_label: "60V"
+progress: 0
 flags:
   peak_max: true
+resolution: "0.01V"

@@ -1,10 +1,13 @@
 # NCV showing one dash: detection level 1. No range table, so no unit or label
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step ncv).
 raw_hex: "14 30 20 20 20 20 20 2D 20 00 00 30 34 30"
+mode_byte: "0x14"
 mode: "NCV"
+display_raw: "     - "
 value: "NCV:1"
 unit: ""
 range_label: ""
+progress: 0
 flags:
   hold: false
   rel: false

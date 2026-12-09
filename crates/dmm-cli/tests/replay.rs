@@ -58,7 +58,7 @@ const RECORDING_WITH_A_GAP: &str = "\
 ";
 
 /// A session someone turned the dial during: DC V, then 80.45 kΩ across an
-/// 82 kΩ resistor (the `ohm_82k` golden fixture).
+/// 82 kΩ resistor (the `ohm_82k_auto` golden fixture).
 const RECORDING_ACROSS_MODES: &str = "\
 # dmm-replay 1
 # device: ut61eplus

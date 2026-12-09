@@ -1,9 +1,12 @@
 # AC V 0.0647 V on the manual 2.2V range, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step acv/range:2.2V)
 raw_hex: "00 30 20 30 2E 30 36 34 37 00 01 30 34 30"
+mode_byte: "0x00"
 mode: "AC V"
+display_raw: " 0.0647"
 value: "0.0647"
 unit: "V"
 range_label: "2.2V"
+progress: 1
 flags:
   hold: false
   rel: false
@@ -15,3 +18,4 @@ flags:
   dc: false
   peak_min: false
   peak_max: false
+resolution: "0.1mV"

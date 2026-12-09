@@ -1,9 +1,12 @@
 # AC mV 62.53 mV on the 220mV range, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step acmv)
 raw_hex: "01 30 20 20 36 32 2E 35 33 01 02 30 34 30"
+mode_byte: "0x01"
 mode: "AC mV"
+display_raw: "  62.53"
 value: "62.53"
 unit: "mV"
 range_label: "220mV"
+progress: 12
 resolution: "0.01mV"
 flags:
   hold: false

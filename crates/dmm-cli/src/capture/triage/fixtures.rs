@@ -1,6 +1,6 @@
 //! `--fixtures`: each distinct sample payload as a golden fixture, in the
 //! shape `crates/dmm-lib/tests/golden/` holds, printed for a maintainer to
-//! pick from. Nothing is written: a fixture needs a first line saying what
+//! pick from. Nothing is written: a fixture needs comment lines saying what
 //! its frame shows and the reporter's handle, which only someone who read
 //! the step and the issue can write.
 
@@ -28,17 +28,11 @@ pub(super) fn render(triage: &Triage) -> String {
         .and_then(registry::find_listing)
         .filter(|l| l.device.id == device.id)
         .map_or_else(|| device.display_name(), |l| l.display_name());
-    let issue = (device.new_protocol)()
+    let protocol = (device.new_protocol)();
+    let issue = protocol
         .profile()
         .verification_issue
         .map_or_else(|| "TODO".to_string(), |n| n.to_string());
-    // A family that sends sub-values gets `aux: []` on a reading without
-    // them, so the fixture still asserts there are none.
-    let with_aux = triage
-        .steps
-        .iter()
-        .flat_map(|s| &s.parsed)
-        .any(|p| p.as_ref().is_ok_and(|m| !m.aux_values.is_empty()));
     // Not from a take the operator retook: its setup was not the step's.
     let current = |s: &&super::StepView| !crate::capture::report::is_earlier_take(s.id());
     for step in triage.steps.iter().filter(current) {
@@ -61,7 +55,8 @@ pub(super) fn render(triage: &Triage) -> String {
                 article(meter),
                 step.id()
             ));
-            out.push_str(&fixture(&SampleData::from_measurement(m), with_aux));
+            let resolution = protocol.spec_info(m).map(|s| s.resolution);
+            out.push_str(&fixture(&SampleData::from_measurement(m), resolution));
         }
     }
     out
@@ -90,13 +85,22 @@ fn file_name(id: &str) -> String {
         .collect()
 }
 
-/// The fixture's fields, the flags that are set, the sub-values, listed
-/// even when there are none if `with_aux`, and the main label if any: the
-/// golden test reads a missing one as none.
-fn fixture(s: &SampleData, with_aux: bool) -> String {
+/// The sample's fields, the flags that are set and the resolution of the
+/// reading's spec row. Sub-values and the main label are left out when there
+/// are none, as the report leaves them: the golden test reads a missing one
+/// as none.
+fn fixture(s: &SampleData, resolution: Option<&str>) -> String {
     let mut out = format!(
-        "raw_hex: {:?}\nmode: {:?}\nvalue: {:?}\nunit: {:?}\nrange_label: {:?}\n",
-        s.raw_hex, s.mode, s.value, s.unit, s.range_label
+        "raw_hex: {}\nmode_byte: {}\nmode: {}\ndisplay_raw: {}\nvalue: {}\nunit: {}\n\
+         range_label: {}\nprogress: {}\n",
+        quoted(&s.raw_hex),
+        quoted(&s.mode_byte),
+        quoted(&s.mode),
+        quoted(&s.display_raw),
+        quoted(&s.value),
+        quoted(&s.unit),
+        quoted(&s.range_label),
+        s.progress
     );
     let flags = StatusFlags::from(&s.flags);
     let set: Vec<&str> = flags.active().map(Flag::name).collect();
@@ -108,22 +112,43 @@ fn fixture(s: &SampleData, with_aux: bool) -> String {
             out.push_str(&format!("  {name}: true\n"));
         }
     }
-    if s.aux.is_empty() {
-        if with_aux {
-            out.push_str("aux: []\n");
-        }
-    } else {
+    if !s.aux.is_empty() {
         out.push_str("aux:\n");
         for a in &s.aux {
             out.push_str(&format!(
-                "  - label: {:?}\n    value: {:?}\n    unit: {:?}\n",
-                a.label, a.value, a.unit
+                "  - label: {}\n    value: {}\n    unit: {}\n",
+                quoted(&a.label),
+                quoted(&a.value),
+                quoted(&a.unit)
             ));
+            if let Some(secs) = a.elapsed_secs {
+                out.push_str(&format!("    elapsed_secs: {secs}\n"));
+            }
         }
     }
     if let Some(label) = &s.main_label {
-        out.push_str(&format!("main_label: {label:?}\n"));
+        out.push_str(&format!("main_label: {}\n", quoted(label)));
     }
+    if let Some(resolution) = resolution {
+        out.push_str(&format!("resolution: {}\n", quoted(resolution)));
+    }
+    out
+}
+
+/// `text` as a double-quoted YAML scalar. The meter's digits come straight
+/// off the wire, and a control character in them is written as YAML's own
+/// `\xNN`: Rust's `{:?}` would write `\u{0}`, which YAML does not read.
+fn quoted(text: &str) -> String {
+    let mut out = String::from('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c.is_control() => out.push_str(&format!("\\x{:02X}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
     out
 }
 
@@ -149,8 +174,9 @@ mod tests {
                 "--- ut61eplus/dcv_range_2.2V_2.yaml\n# TODO: what this frame shows.\n\
                  # Captured 2026-10-03 from a UNI-T UT61E+ over CP2110 (issue #TODO, @TODO, 0.8.0-dev test report, step dcv/range:2.2V).\n\
                  raw_hex: \"02 31 20 30 2E 30 30 30 32 00 00 30 30 30\"\n\
-                 mode: \"DC V\"\nvalue: \"0.0002\"\nunit: \"V\"\nrange_label: \"22V\"\n\
-                 flags:\n  auto_range: true\n"
+                 mode_byte: \"0x02\"\nmode: \"DC V\"\ndisplay_raw: \" 0.0002\"\n\
+                 value: \"0.0002\"\nunit: \"V\"\nrange_label: \"22V\"\nprogress: 0\n\
+                 flags:\n  auto_range: true\nresolution: \"1mV\"\n"
             ),
             "{text}"
         );
@@ -165,10 +191,52 @@ mod tests {
         let acdc = (ut61eplus.new_protocol)()
             .parse_payload(b"\x19\x30 0.0010\x00\x00001")
             .unwrap();
-        let text = fixture(&SampleData::from_measurement(&acdc), true);
+        let text = fixture(&SampleData::from_measurement(&acdc), None);
         assert!(text.ends_with("main_label: \"DC\"\n"), "{text}");
-        let text = fixture(&dcv(b" 0.0001"), false);
+        let text = fixture(&dcv(b" 0.0001"), None);
         assert!(!text.contains("main_label"), "{text}");
+    }
+
+    /// A sub-value carries the meter's timestamp where it has one, and a
+    /// reading without sub-values lists none, as the report leaves them out.
+    #[test]
+    fn a_fixture_lists_sub_values_only_when_there_are_some() {
+        let mut sample = dcv(b" 0.0001");
+        assert!(!fixture(&sample, None).contains("aux"));
+        sample.aux.push(crate::capture::report::AuxSample {
+            label: "Max".to_string(),
+            value: "0.0040".to_string(),
+            unit: "V".to_string(),
+            elapsed_secs: Some(3),
+        });
+        let text = fixture(&sample, None);
+        assert!(
+            text.contains(
+                "aux:\n  - label: \"Max\"\n    value: \"0.0040\"\n    unit: \"V\"\n    \
+                 elapsed_secs: 3\n"
+            ),
+            "{text}"
+        );
+    }
+
+    /// The meter's digits come off the wire: a control character among them
+    /// is written so that YAML reads it back as the same text.
+    #[test]
+    fn a_control_character_reads_back_from_the_fixture() {
+        let mut sample = dcv(b" 0.0001");
+        sample.display_raw = "1\u{0}\"\\".to_string();
+        let text = fixture(&sample, None);
+        let line = text
+            .lines()
+            .find(|l| l.starts_with("display_raw:"))
+            .unwrap();
+        assert_eq!(line, r#"display_raw: "1\x00\"\\""#);
+        #[derive(serde::Deserialize)]
+        struct Shown {
+            display_raw: String,
+        }
+        let read: Shown = serde_saphyr::from_str(line).unwrap();
+        assert_eq!(read.display_raw, sample.display_raw);
     }
 
     /// A take a retake dropped, and its sweep, are not what a fixture is

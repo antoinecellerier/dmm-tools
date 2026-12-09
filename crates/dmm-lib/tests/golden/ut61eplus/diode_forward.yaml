@@ -1,9 +1,12 @@
 # Diode 0.1968 V, a Schottky forward-biased - the first finite diode reading, captured 2026-09-10 from a UT61E+ (ut61eplus-diode.yaml, step diode)
 raw_hex: "08 30 20 30 2E 31 39 36 38 04 04 30 34 30"
+mode_byte: "0x08"
 mode: "Diode"
+display_raw: " 0.1968"
 value: "0.1968"
 unit: "V"
 range_label: "Diode"
+progress: 44
 resolution: "0.001V"
 flags:
   hold: false

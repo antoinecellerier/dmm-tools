@@ -1,10 +1,13 @@
 # DC A on 2A≃, nothing in the jaws, before ZERO: the clamp's offset
 # Captured 2026-12-06 from an OWON CM2100B over Bluetooth (issue #44, @Nuqvxz, 0.12.0-dev ff68a90 report, step aca_2a, a frame between samples).
 raw_hex: "A3 F0 00 00 38 80"
+mode_byte: "0x02"
 mode: "DC A"
+display_raw: "-0.056"
 value: "-0.056"
 unit: "A"
 range_label: ""
+progress: 0
 resolution: "0.001A"
 flags:
   dc: true

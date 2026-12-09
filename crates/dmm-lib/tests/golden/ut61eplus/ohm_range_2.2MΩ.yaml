@@ -1,9 +1,12 @@
 # Resistance 0.0804 MΩ on the manual 2.2MΩ range, the same 82 kΩ resistor, captured 2026-09-10 from a UT61E+ (ut61eplus-ohm-82k-settled.yaml, step ohm_ranges/range:2.2MΩ)
 raw_hex: "06 34 20 30 2E 30 38 30 34 00 01 30 34 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: " 0.0804"
 value: "0.0804"
 unit: "MΩ"
 range_label: "2.2MΩ"
+progress: 1
 flags:
   hold: false
   rel: false
@@ -21,3 +24,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "100Ω"

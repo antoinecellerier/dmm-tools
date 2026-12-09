@@ -1,10 +1,13 @@
 # DC 0.2 µA, 600µA range
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step dcua).
 raw_hex: "0C 30 20 20 20 20 30 2E 32 00 00 30 30 30"
+mode_byte: "0x0c"
 mode: "DC µA"
+display_raw: "    0.2"
 value: "0.2"
 unit: "µA"
 range_label: "600µA"
+progress: 0
 resolution: "0.1µA"
 flags:
   hold: false

@@ -1,9 +1,12 @@
 # Resistance OL on the manual 2.2kΩ range with an 82 kΩ resistor, the point before OL, captured 2026-09-10 from a UT61E+ (ut61eplus-ohm-82k-settled.yaml, step ohm_ranges/range:2.2kΩ)
 raw_hex: "06 31 20 2E 4F 4C 20 20 20 04 04 30 34 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: " .OL   "
 value: "OL"
 unit: "kΩ"
 range_label: "2.2kΩ"
+progress: 44
 flags:
   hold: false
   rel: false
@@ -21,3 +24,4 @@ flags:
   record: false
   loz: false
   void: false
+resolution: "0.1Ω"

@@ -2,10 +2,13 @@
 //!
 //! Every subdirectory of `tests/golden/` is named after a registry device id
 //! (`ut61eplus`, `ut804`, …) and its `.yaml` files are parsed by that device's
-//! [`Protocol::parse_payload`]. The format is a capture report's sample
-//! format, so a sample can be copied out of a report unchanged:
-//! - `raw_hex`: the sample's `raw_hex` — the payload the reading was parsed from
-//! - `mode`, `value`, `unit`, `range_label`, `flags`: expected parsed fields
+//! [`Protocol::parse_payload`]. A fixture is a capture report's sample, so a
+//! sample can be copied out of a report unchanged, plus the `resolution` its
+//! reading's spec row gives. Every key is compared:
+//! - `raw_hex`: the payload the reading was parsed from
+//! - `mode_byte`, `mode`, `display_raw`, `value`, `unit`, `range_label`,
+//!   `progress`, `flags`, `aux`, `main_label`: the parsed reading, in the
+//!   form the report stores it (no meter digits is `""`, no bar graph is 0)
 //!
 //! A fixture must also parse without anything reported as unrecognised, and
 //! may hold no key but these: a misspelt one fails rather than checking
@@ -18,17 +21,19 @@
 //! - No reading, as the parser words it: `"----"`
 //! - No main reading in this frame, only sub-values: `""`
 //!
-//! `aux`, when present, lists the sub-values the reading must carry — no more,
-//! so `aux: []` checks there are none — as the capture report stores them:
-//! `label`, `value` (the display form), and `unit` resolved against the
-//! reading's.
+//! `aux` lists the sub-values the reading carries, as the capture report
+//! stores them: `label`, `value` (the display form), `unit` resolved against
+//! the reading's, and `elapsed_secs` where the meter timestamps one. A
+//! fixture that omits it expects none, as the report omits it.
 //!
-//! `main_label`, when present, is the reading's own name beside sub-values of
-//! the same quantity ([`MainLabel::as_str`]: `DC`, `T1`, `Peak Max`, …); a
-//! fixture that omits it expects none.
+//! `main_label` is the reading's own name beside sub-values of the same
+//! quantity ([`MainLabel::as_str`]: `DC`, `T1`, `Peak Max`, …); a fixture
+//! that omits it expects none.
 //!
-//! `resolution`, when present, is the resolution of the manual row
-//! [`Protocol::spec_info`] finds for the reading.
+//! `resolution` is the resolution of the manual row [`Protocol::spec_info`]
+//! finds for the reading; a fixture that omits it expects no row. A report's
+//! sample has no such key: where the reading has a row, the failure names
+//! the line to add.
 //!
 //! `flags` is a map of snake_case flag name (the names [`Flag::name`] returns)
 //! to the expected bool. A fixture may list only the flags it cares about:
@@ -53,19 +58,25 @@ use std::path::{Path, PathBuf};
 struct GoldenTestCase {
     /// Hex-encoded payload (spaces stripped before decoding).
     raw_hex: String,
+    /// The raw mode code, as `0x31`.
+    mode_byte: String,
     mode: String,
+    /// The meter's own digits; `""` when the reading has none.
+    display_raw: String,
     /// Value as string: "5.678", "OL", "NCV:3"
     value: String,
     unit: String,
     range_label: String,
+    /// The bar graph; 0 when the meter sends none.
+    progress: u16,
     /// Expected flags by snake_case name; omitted names expect false.
     flags: BTreeMap<String, bool>,
-    /// Resolution of the reading's spec row, checked when given.
+    /// Resolution of the reading's spec row; omitted means no row.
     #[serde(default)]
     resolution: Option<String>,
-    /// The reading's sub-values, checked when given.
+    /// The reading's sub-values; omitted means none.
     #[serde(default)]
-    aux: Option<Vec<GoldenAux>>,
+    aux: Vec<GoldenAux>,
     /// The reading's own label beside its sub-values; omitted means none.
     #[serde(default)]
     main_label: Option<String>,
@@ -78,6 +89,9 @@ struct GoldenAux {
     label: String,
     value: String,
     unit: String,
+    /// Seconds into the mode the meter stamped it with, where it does.
+    #[serde(default)]
+    elapsed_secs: Option<u32>,
 }
 
 fn golden_root() -> PathBuf {
@@ -191,21 +205,29 @@ fn load_case(path: &Path) -> Result<GoldenTestCase, String> {
 
 /// Check one fixture against what its device's parser produces.
 fn check_fixture(errors: &mut Vec<String>, protocol: &dyn Protocol, stem: &str, path: &Path) {
-    let case = match load_case(path) {
-        Ok(case) => case,
-        Err(e) => return errors.push(format!("golden {stem}: {e}")),
-    };
-    let Some(measurement) = check_reading(errors, protocol, stem, &case) else {
+    match load_case(path) {
+        Ok(case) => check_case(errors, protocol, stem, &case),
+        Err(e) => errors.push(format!("golden {stem}: {e}")),
+    }
+}
+
+/// Check a fixture's reading and its resolution.
+fn check_case(
+    errors: &mut Vec<String>,
+    protocol: &dyn Protocol,
+    stem: &str,
+    case: &GoldenTestCase,
+) {
+    let Some(measurement) = check_reading(errors, protocol, stem, case) else {
         return;
     };
-    if let Some(resolution) = &case.resolution {
-        expect(
-            errors,
-            stem,
-            "resolution",
-            protocol.spec_info(&measurement).map(|s| s.resolution),
-            Some(resolution.as_str()),
-        );
+    let resolution = protocol.spec_info(&measurement).map(|s| s.resolution);
+    match (resolution, case.resolution.as_deref()) {
+        // A sample copied out of a report has no resolution to compare.
+        (Some(got), None) => errors.push(format!(
+            "golden {stem}: the reading has a spec row: add `resolution: \"{got}\"`"
+        )),
+        (got, want) => expect(errors, stem, "resolution", got, want),
     }
 }
 
@@ -239,7 +261,21 @@ fn check_reading(
         ));
     }
 
+    expect(
+        errors,
+        stem,
+        "mode_byte",
+        format!("{:#04x}", measurement.mode_raw),
+        case.mode_byte.clone(),
+    );
     expect(errors, stem, "mode", &*measurement.mode, &case.mode);
+    expect(
+        errors,
+        stem,
+        "display_raw",
+        measurement.display_raw.as_deref().unwrap_or_default(),
+        &case.display_raw,
+    );
     expect(
         errors,
         stem,
@@ -267,6 +303,13 @@ fn check_reading(
     expect(
         errors,
         stem,
+        "progress",
+        measurement.progress.unwrap_or(0),
+        case.progress,
+    );
+    expect(
+        errors,
+        stem,
         "main_label",
         measurement.main_label.map(MainLabel::as_str),
         case.main_label.as_deref(),
@@ -280,18 +323,17 @@ fn check_reading(
         expect(errors, stem, &format!("flags.{name}"), actual, want);
     }
     check_flag_names(errors, stem, &case.flags);
-    if let Some(aux) = &case.aux {
-        let got: Vec<GoldenAux> = measurement
-            .aux_values
-            .iter()
-            .map(|a| GoldenAux {
-                label: a.label.to_string(),
-                value: a.value_str().into_owned(),
-                unit: a.unit_or(&measurement.unit).to_string(),
-            })
-            .collect();
-        expect(errors, stem, "aux", &got, aux);
-    }
+    let aux: Vec<GoldenAux> = measurement
+        .aux_values
+        .iter()
+        .map(|a| GoldenAux {
+            label: a.label.to_string(),
+            value: a.value_str().into_owned(),
+            unit: a.unit_or(&measurement.unit).to_string(),
+            elapsed_secs: a.elapsed_secs,
+        })
+        .collect();
+    expect(errors, stem, "aux", &aux, &case.aux);
     Some(measurement)
 }
 
@@ -351,10 +393,13 @@ fn ut804_fixtures_read_the_same_as_a_ut71cde() {
 fn synthetic_case(tail: &str) -> Result<GoldenTestCase, String> {
     parse_case(&format!(
         "raw_hex: \"02 31 20 20 35 2E 36 37 38 00 00 30 30 30\"\n\
+         mode_byte: \"0x02\"\n\
          mode: DC V\n\
+         display_raw: \"  5.678\"\n\
          value: \"5.678\"\n\
          unit: V\n\
          range_label: 22V\n\
+         progress: 0\n\
          {tail}"
     ))
 }
@@ -386,6 +431,20 @@ fn a_stray_character_in_raw_hex_is_refused() {
     for hex in ["02 µ0", "+A", "0x02"] {
         assert!(decode_hex(hex).is_err(), "{hex}");
     }
+}
+
+/// A sample copied out of a capture report has no `resolution`; where its
+/// reading has a spec row, the failure names the line to add.
+#[test]
+fn a_missing_resolution_names_the_line_to_add() {
+    let protocol = directory_protocol("ut61eplus");
+    let mut errors = Vec::new();
+    let case = synthetic_case("flags:\n  auto_range: true\n").expect("synthetic case must parse");
+    check_case(&mut errors, protocol.as_ref(), "copied", &case);
+    assert_eq!(
+        errors,
+        ["golden copied: the reading has a spec row: add `resolution: \"1mV\"`"]
+    );
 }
 
 /// No fixture's payload, cut short, grown by a byte or with a byte changed,

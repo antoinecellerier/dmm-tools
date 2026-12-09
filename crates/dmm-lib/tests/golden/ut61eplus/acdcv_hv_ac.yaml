@@ -1,10 +1,13 @@
 # AC+DC V on mains, the AC component 239.8 V (flag3 bit 3 set) on the 1000V range, auto-ranging, HV warning lit, recorded 2026-10-23 from a UT61E+
 # From a dmm-cli replay of a mains outlet (measurements-UT61E+-AC+DC-V-2026-10-23_15-03-05-acdc-mains.replay), not a capture report.
 raw_hex: "19 33 20 20 32 33 39 2E 38 00 01 30 31 38"
+mode_byte: "0x19"
 mode: "AC+DC V"
+display_raw: ""
 value: ""
 unit: "V"
 range_label: "1000V"
+progress: 1
 resolution: "0.1V"
 flags:
   hold: false

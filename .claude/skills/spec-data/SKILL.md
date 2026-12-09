@@ -114,7 +114,7 @@ Delegate to an Opus agent, one meter per commit (`lib: <model> readings carry th
   - the exact range label, or the full scale;
   - the AC/DC/AC+DC table against the reading's coupling;
   - the resolution unit (`transform::si_prefix`);
-  - golden `resolution` fields;
+  - golden `resolution` fields: every fixture whose reading the new tables reach fails until it gets one, the failure naming the line to add;
   - one replay through `Dmm::request_measurement`.
 - **Docs:** the coverage line in `docs/gui-reference.md`, the sources in the research approach doc, and a CHANGELOG GUI entry ("The Specifications panel covers the …"). The tables need no hardware check of their own (`.claude/rules/protocol.md` exempts them), but a newly added meter gets them only after its first hardware capture (`docs/adding-devices.md`, Specification data).
 

@@ -1,9 +1,12 @@
 # AC V 0.1234 V with peak-max on, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step acv/peak:p-max)
 raw_hex: "00 30 20 30 2E 31 32 33 34 00 01 30 34 34"
+mode_byte: "0x00"
 mode: "AC V"
+display_raw: " 0.1234"
 value: "0.1234"
 unit: "V"
 range_label: "2.2V"
+progress: 1
 flags:
   hold: false
   rel: false
@@ -15,3 +18,4 @@ flags:
   dc: false
   peak_min: false
   peak_max: true
+resolution: "0.1mV"

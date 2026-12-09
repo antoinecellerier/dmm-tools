@@ -1,9 +1,12 @@
 # AC+DC V 0.06 V with HOLD on, auto-ranging kept, captured 2026-09-10 from a UT61E+ (ut61eplus-acdcv.yaml, step acdcv/hold:on)
 raw_hex: "19 31 20 20 20 30 2E 30 36 00 00 32 30 30"
+mode_byte: "0x19"
 mode: "AC+DC V"
+display_raw: "   0.06"
 value: "0.06"
 unit: "V"
 range_label: "22V"
+progress: 0
 flags:
   hold: true
   rel: false
@@ -21,5 +24,5 @@ flags:
   record: false
   loz: false
   void: false
-aux: []
 main_label: "DC"
+resolution: "1mV"

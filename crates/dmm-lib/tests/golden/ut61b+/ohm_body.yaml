@@ -1,10 +1,13 @@
 # Body resistance 1.226 MΩ, 6MΩ range - the rung between the two the first report reached
 # Captured 2026-09-10 from a UT61B+ over CH9329 (issue #19, v0.7.0-dev report, step ohm_body).
 raw_hex: "06 34 20 20 31 2E 32 32 36 00 06 30 30 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: "  1.226"
 value: "1.226"
 unit: "MΩ"
 range_label: "6MΩ"
+progress: 6
 resolution: "1kΩ"
 flags:
   hold: false

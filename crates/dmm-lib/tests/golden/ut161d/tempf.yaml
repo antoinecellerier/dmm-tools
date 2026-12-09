@@ -1,9 +1,13 @@
 # °F from a K-type thermocouple at room temperature
 # Captured 2026-12-04 from a UNI-T UT161D over CH9329 (issue #7, @Brachyurus, 0.12.0-dev c91ceec report, step tempf).
 raw_hex: "0B 30 20 20 20 36 38 2E 30 00 00 30 30 30"
+mode_byte: "0x0b"
 mode: "°F"
+display_raw: "   68.0"
 value: "68"
 unit: "°F"
 range_label: "-40~572°F"
+progress: 0
 flags:
   auto_range: true
+resolution: "0.2°F~2°F"

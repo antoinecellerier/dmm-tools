@@ -1,9 +1,12 @@
 # Resistance 2.297 MΩ on the 22MΩ range, auto-ranging, captured 2026-09-07 from a UT61E+ (ut61eplus-verify5.yaml, step ohm_body)
 raw_hex: "06 35 20 20 32 2E 32 39 37 00 04 30 30 30"
+mode_byte: "0x06"
 mode: "Ω"
+display_raw: "  2.297"
 value: "2.297"
 unit: "MΩ"
 range_label: "22MΩ"
+progress: 4
 resolution: "1kΩ"
 flags:
   hold: false
