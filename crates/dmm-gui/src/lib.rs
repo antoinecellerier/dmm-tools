@@ -633,18 +633,16 @@ fn install_desktop_integration() {
 /// Write `content` to `path` unless it is already exactly that.
 ///
 /// Returns whether anything was written. Creates parent directories on
-/// demand. Errors are ignored: desktop integration is best-effort, and a
-/// read-only or absent data dir must not stop the GUI starting.
+/// demand, and writes atomically: a launch killed mid-write leaves the old
+/// entry or icon, never a cut one. Errors are ignored: desktop integration
+/// is best-effort, and a read-only or absent data dir must not stop the GUI
+/// starting.
 #[cfg(target_os = "linux")]
 fn write_if_changed(path: &std::path::Path, content: &[u8]) -> bool {
-    use std::fs;
-    if fs::read(path).is_ok_and(|existing| existing == content) {
+    if std::fs::read(path).is_ok_and(|existing| existing == content) {
         return false;
     }
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    fs::write(path, content).is_ok()
+    dmm_shared::write_atomic(path, content).is_ok()
 }
 
 /// Lets go of the console Windows opens beside the window when dmm-gui is
