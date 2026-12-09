@@ -421,31 +421,56 @@ fn with_flag_help(cmd: clap::Command, l: &Localizer) -> clap::Command {
 /// errors that end the run before a window opens. `saved` is the settings
 /// file's half, which `--device` overrides.
 fn parse_args(l: &Localizer, saved: &dmm_shared::SharedSettings) -> CliOverrides {
-    let mut cmd = command(l);
-    let matches = cmd
-        .try_get_matches_from_mut(std::env::args_os())
-        .unwrap_or_else(|e| arg_errors::exit(e, l, &[]));
-    let args = Args::from_arg_matches(&matches).unwrap_or_else(|e| arg_errors::exit(e, l, &[]));
-    let refuse = |e: clap::Error| -> ! { arg_errors::exit(e, l, &[]) };
+    match parse_from(l, saved, std::env::args_os()) {
+        Ok(Parsed::Run(overrides)) => *overrides,
+        Ok(Parsed::Completions(shell)) => {
+            clap_complete::generate(
+                shell,
+                &mut completion_command(),
+                "dmm-gui",
+                &mut std::io::stdout(),
+            );
+            std::process::exit(0);
+        }
+        Err(e) => arg_errors::exit(e, l, &[]),
+    }
+}
 
+/// What a command line asks for.
+enum Parsed {
+    /// `--completions`: a shell's completion script, and nothing else.
+    Completions(clap_complete::Shell),
+    /// A session, with the flags that override its settings.
+    Run(Box<CliOverrides>),
+}
+
+/// [`parse_args`] on the command line `args`: what it asks for, or the
+/// error that ends the run, worded in `l`'s language.
+fn parse_from<I, T>(
+    l: &Localizer,
+    saved: &dmm_shared::SharedSettings,
+    args: I,
+) -> Result<Parsed, clap::Error>
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
+    let mut cmd = command(l);
+    let matches = cmd.try_get_matches_from_mut(args)?;
+    let args = Args::from_arg_matches(&matches)?;
     if let Some(shell) = args.completions {
-        clap_complete::generate(
-            shell,
-            &mut completion_command(),
-            "dmm-gui",
-            &mut std::io::stdout(),
-        );
-        std::process::exit(0);
+        return Ok(Parsed::Completions(shell));
     }
 
     // A typed --device is stored under its listing row's id, so a sold-as
     // name (`ut217a`) keeps its own row rather than the maker's, as the
     // Settings row and `dmm-cli` do; a name nothing answers to ends the run.
-    let pick = dmm_shared::session::resolve_device(args.device.as_deref(), Some(saved))
-        .unwrap_or_else(|UnknownDevice(raw)| {
+    let pick = dmm_shared::session::resolve_device(args.device.as_deref(), Some(saved)).map_err(
+        |UnknownDevice(raw)| {
             let reason = l.help().unknown_device().into_owned();
-            refuse(arg_errors::refused(&cmd, "device", &raw, reason))
-        });
+            arg_errors::refused(&cmd, "device", &raw, reason)
+        },
+    )?;
     // Only the typed one is an override: the saved one is already the
     // Settings row, and detection writes over it.
     let device = args.device.is_some().then(|| pick.id().to_string());
@@ -453,28 +478,28 @@ fn parse_args(l: &Localizer, saved: &dmm_shared::SharedSettings) -> CliOverrides
     // Parse --theme if provided. A named theme reads the user's themes
     // folder, whose files may replace a built-in; the modes never do.
     let mut user_themes = None;
-    let theme = args.theme.as_deref().map(|t| {
-        use settings::{ThemeChoice, ThemeMode};
-        match t {
-            "dark" => ThemeChoice::Mode(ThemeMode::Dark),
-            "light" => ThemeChoice::Mode(ThemeMode::Light),
-            "system" => ThemeChoice::Mode(ThemeMode::System),
-            other => {
-                let catalog = theme::named::discover_user();
-                let found = theme::named::find(other, &catalog.themes).map(|t| t.name.clone());
-                let Some(name) = found else {
-                    refuse(not_one_of(
-                        &cmd,
-                        "theme",
-                        other,
-                        theme_values(&catalog.themes),
-                    ))
-                };
-                user_themes = Some(catalog);
-                ThemeChoice::Named(name)
-            }
-        }
-    });
+    let theme = args
+        .theme
+        .as_deref()
+        .map(|t| {
+            use settings::{ThemeChoice, ThemeMode};
+            Ok(match t {
+                "dark" => ThemeChoice::Mode(ThemeMode::Dark),
+                "light" => ThemeChoice::Mode(ThemeMode::Light),
+                "system" => ThemeChoice::Mode(ThemeMode::System),
+                other => {
+                    let catalog = theme::named::discover_user();
+                    let found = theme::named::find(other, &catalog.themes).map(|t| t.name.clone());
+                    let Some(name) = found else {
+                        let values = theme_values(&catalog.themes);
+                        return Err(not_one_of(&cmd, "theme", other, values));
+                    };
+                    user_themes = Some(catalog);
+                    ThemeChoice::Named(name)
+                }
+            })
+        })
+        .transpose()?;
 
     let renderer = args.renderer.map(|r| match r {
         #[cfg(not(target_os = "android"))]
@@ -482,15 +507,18 @@ fn parse_args(l: &Localizer, saved: &dmm_shared::SharedSettings) -> CliOverrides
         RendererFlag::Glow => eframe::Renderer::Glow,
     });
 
-    let replay = args.replay.map(|path| {
-        let typed = path.display().to_string();
-        let source = load_replay(path, args.replay_draws_keys, l)
-            .unwrap_or_else(|reason| refuse(arg_errors::refused(&cmd, "replay", &typed, reason)));
-        ReplaySource {
-            asks_capture: args.replay_capture_ask,
-            ..source
-        }
-    });
+    let replay = args
+        .replay
+        .map(|path| {
+            let typed = path.display().to_string();
+            load_replay(path, args.replay_draws_keys, l)
+                .map(|source| ReplaySource {
+                    asks_capture: args.replay_capture_ask,
+                    ..source
+                })
+                .map_err(|reason| arg_errors::refused(&cmd, "replay", &typed, reason))
+        })
+        .transpose()?;
 
     let (device, clock) = resolve_device_and_clock(
         l,
@@ -501,7 +529,7 @@ fn parse_args(l: &Localizer, saved: &dmm_shared::SharedSettings) -> CliOverrides
         args.mock_clock_scale,
         args.mock_clock_preseed,
     )
-    .unwrap_or_else(|r| {
+    .map_err(|r| {
         let typed = matches
             .get_raw(r.id)
             .into_iter()
@@ -509,10 +537,10 @@ fn parse_args(l: &Localizer, saved: &dmm_shared::SharedSettings) -> CliOverrides
             .next()
             .map(|v| v.to_string_lossy().into_owned())
             .unwrap_or_default();
-        refuse(arg_errors::refused(&cmd, r.id, &typed, r.reason))
-    });
+        arg_errors::refused(&cmd, r.id, &typed, r.reason)
+    })?;
 
-    CliOverrides {
+    Ok(Parsed::Run(Box::new(CliOverrides {
         device,
         mock_mode: args.mock_mode,
         theme,
@@ -526,7 +554,7 @@ fn parse_args(l: &Localizer, saved: &dmm_shared::SharedSettings) -> CliOverrides
         update_notice: args.update_notice,
         bluetooth_scenario: args.bluetooth_scenario.map(usize::from),
         screen_corner_px: 0.0,
-    }
+    })))
 }
 
 /// Install icon and .desktop file so Wayland compositors (GNOME, etc.) can show
@@ -1388,6 +1416,7 @@ Options:, [possible values: …]) are in shared.ftl.";
             &["dmm-gui", "--replay", "a.replay", "--device", "mock"],
             &["dmm-gui", "--completions", "fish", "--no-bluetooth"],
             &["dmm-gui", "--mock-clock-scale", "max"],
+            &["dmm-gui", "--update-notice", "nonsense"],
             &["dmm-gui", "extra"],
         ] {
             let (clap, ours) = both(args);
@@ -1416,5 +1445,168 @@ Options:, [possible values: …]) are in shared.ftl.";
             assert_eq!(ours, e.render().to_string());
             assert!(ours.starts_with(first), "{ours}");
         }
+    }
+
+    /// A replay file holding [`ReplaySource::fixture`]'s recording, with
+    /// `recorded` as its `# recorded:` line.
+    fn replay_file(dir: &std::path::Path, recorded: &str) -> PathBuf {
+        let path = dir.join("bench.replay");
+        let text = format!(
+            "# dmm-replay 1\n# device: ut61eplus\n# recorded: {recorded}\n\
+             0 02 30 20 31 2E 36 31 30 39 03 02 30 30 30\n"
+        );
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    /// `args` after `dmm-gui`, parsed in English against a settings file
+    /// that names no meter.
+    fn parse(args: &[&str]) -> Result<Parsed, clap::Error> {
+        let l = crate::l10n::english();
+        let saved = dmm_shared::SharedSettings::default();
+        parse_from(
+            &l,
+            &saved,
+            std::iter::once("dmm-gui").chain(args.iter().copied()),
+        )
+    }
+
+    fn session(args: &[&str]) -> CliOverrides {
+        match parse(args) {
+            Ok(Parsed::Run(overrides)) => *overrides,
+            Ok(Parsed::Completions(shell)) => panic!("{args:?}: completions for {shell}"),
+            Err(e) => panic!("{args:?}: {}", e.render()),
+        }
+    }
+
+    fn refusal(args: &[&str]) -> String {
+        match parse(args) {
+            Err(e) => e.render().to_string(),
+            Ok(_) => panic!("{args:?} was taken"),
+        }
+    }
+
+    /// The flags a session takes, each as it overrides the settings.
+    #[test]
+    fn the_command_line_sets_the_sessions_overrides() {
+        let none = session(&[]);
+        assert_eq!(none.device, None);
+        assert_eq!(none.theme, None);
+
+        let typed = session(&["--device", "ut61eplus", "--theme", "light"]);
+        assert_eq!(typed.device.as_deref(), Some("ut61eplus"));
+        assert_eq!(
+            typed.theme,
+            Some(settings::ThemeChoice::Mode(settings::ThemeMode::Light))
+        );
+        assert!(typed.user_themes.is_none(), "a mode reads no folder");
+
+        let builtin = &theme::named::builtin()[0];
+        let named = session(&["--theme", &theme::named::flag_name(&builtin.name)]);
+        assert_eq!(
+            named.theme,
+            Some(settings::ThemeChoice::Named(builtin.name.clone()))
+        );
+        assert!(named.user_themes.is_some(), "a theme reads the folder");
+
+        let notice = session(&["--update-notice", "v0.8.0"]);
+        assert_eq!(
+            notice.update_notice,
+            app::update_check::Tag::parse("v0.8.0")
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = replay_file(dir.path(), "2026-09-02T10:00:00Z");
+        let path = path.to_str().unwrap();
+        let replay = session(&["--replay", path, "--replay-capture-ask"]);
+        assert_eq!(
+            replay.device.as_deref(),
+            Some("ut61eplus"),
+            "the file's meter"
+        );
+        let source = replay.replay.expect("the replay");
+        assert!(source.asks_capture);
+        assert!(!source.draws_keys);
+        assert!(!session(&["--replay", path]).replay.unwrap().asks_capture);
+
+        assert!(matches!(
+            parse(&["--completions", "bash"]),
+            Ok(Parsed::Completions(clap_complete::Shell::Bash))
+        ));
+    }
+
+    /// A value refused after parsing names its flag and the value typed.
+    #[test]
+    fn the_command_line_refuses_what_no_session_takes() {
+        let device = refusal(&["--device", "ut62"]);
+        assert!(
+            device.starts_with("error: invalid value 'ut62' for '--device <DEVICE>'"),
+            "{device}"
+        );
+        let theme = refusal(&["--theme", "sepia"]);
+        assert!(
+            theme.starts_with("error: invalid value 'sepia' for '--theme <THEME>'"),
+            "{theme}"
+        );
+        let builtin = theme::named::flag_name(&theme::named::builtin()[0].name);
+        assert!(theme.contains(&builtin), "the themes listed: {theme}");
+        let scale = refusal(&["--device", "ut61eplus", "--mock-clock-scale", "5"]);
+        assert!(
+            scale.starts_with("error: invalid value '5' for '--mock-clock-scale <FACTOR>'"),
+            "{scale}"
+        );
+        let notice = refusal(&["--update-notice", "nonsense"]);
+        assert!(notice.contains("'nonsense'"), "{notice}");
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = replay_file(dir.path(), "yesterday");
+        let path = path.to_str().unwrap();
+        let replay = refusal(&["--replay", path]);
+        assert!(
+            replay.starts_with(&format!("error: invalid value '{path}' for '--replay")),
+            "{replay}"
+        );
+    }
+
+    /// A replay starts at the wall time its header gives; a header that
+    /// gives none is refused.
+    #[test]
+    fn a_replay_starts_at_its_recorded_time() {
+        let l = crate::l10n::english();
+        let dir = tempfile::tempdir().unwrap();
+        let path = replay_file(dir.path(), "2026-10-14T08:30:05Z");
+        let source = load_replay(path.clone(), true, &l).unwrap();
+        assert_eq!(
+            source.recorded,
+            dmm_shared::replay::recorded_at(&source.replay).unwrap()
+        );
+        assert_eq!(
+            source.recorded,
+            SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_791_966_605)
+        );
+        assert_eq!(source.path, path);
+        assert!(source.draws_keys);
+
+        let bad = replay_file(dir.path(), "yesterday");
+        assert!(load_replay(bad, false, &l).is_err());
+        assert!(load_replay(dir.path().join("none.replay"), false, &l).is_err());
+    }
+
+    /// The desktop files are written only when they differ, and a data
+    /// folder that can't take them stops nothing.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn desktop_files_are_written_only_when_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("icons/hicolor/dmm-tools.svg");
+        assert!(write_if_changed(&path, b"one"), "first write");
+        assert_eq!(std::fs::read(&path).unwrap(), b"one");
+        assert!(!write_if_changed(&path, b"one"), "unchanged");
+        assert!(write_if_changed(&path, b"two"), "changed");
+        assert_eq!(std::fs::read(&path).unwrap(), b"two");
+
+        let blocked = dir.path().join("a-file");
+        std::fs::write(&blocked, b"").unwrap();
+        assert!(!write_if_changed(&blocked.join("entry.desktop"), b"x"));
     }
 }
