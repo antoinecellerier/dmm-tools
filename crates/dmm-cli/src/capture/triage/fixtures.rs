@@ -254,6 +254,51 @@ mod tests {
         assert!(text.contains("--- ut61eplus/dcv.yaml"), "{text}");
     }
 
+    /// What `--fixtures` prints is what the golden test reads: two checked-in
+    /// fixtures, one with a sub-value and one with no flag set, come out of
+    /// their own frames as the files hold them, comments aside. The golden
+    /// test refuses a key it does not know, so a change to either side
+    /// shows here.
+    #[test]
+    fn a_fixture_is_printed_as_the_golden_test_reads_it() {
+        let golden =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../dmm-lib/tests/golden");
+        for (dir, name) in [("bm52x", "hz_acv"), ("cm2100b", "diode")] {
+            let file = std::fs::read_to_string(golden.join(dir).join(format!("{name}.yaml")))
+                .expect("a golden fixture");
+            let body: String = file
+                .lines()
+                .filter(|l| !l.starts_with('#'))
+                .map(|l| format!("{l}\n"))
+                .collect();
+            let hex = body
+                .lines()
+                .find_map(|l| l.strip_prefix("raw_hex: \""))
+                .and_then(|h| h.strip_suffix('"'))
+                .expect("raw_hex");
+            let payload: Vec<u8> = hex
+                .split(' ')
+                .map(|b| u8::from_str_radix(b, 16).expect("a hex byte"))
+                .collect();
+            let protocol = (find_device(dir).unwrap().new_protocol)();
+            let m = protocol.parse_payload(&payload).expect("parses");
+            let resolution = protocol.spec_info(&m).map(|s| s.resolution);
+            assert_eq!(
+                fixture(&SampleData::from_measurement(&m), resolution),
+                body,
+                "{dir}/{name}"
+            );
+        }
+    }
+
+    /// With no meter to parse with, there is nothing to print but that.
+    #[test]
+    fn no_device_gives_no_fixtures() {
+        let report = ut61eplus_report(vec![step("dcv", vec![dcv(b" 0.0001")])]);
+        let text = render(&Triage::new(&report, None, None));
+        assert_eq!(text, "\nFixtures\n  none: no device to parse with\n");
+    }
+
     #[test]
     fn a_fixture_is_named_after_its_step() {
         assert_eq!(file_name("dcv/range:22V"), "dcv_range_22V");

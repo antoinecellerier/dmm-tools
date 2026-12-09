@@ -946,17 +946,4 @@ pub(super) mod tests {
             "{text}"
         );
     }
-
-    #[test]
-    fn a_plan_is_not_a_report() {
-        let path = write_temp(
-            "plan.yaml",
-            "steps:\n- id: hz\n  instruction: x\n  command: hz\n",
-        );
-        let error = load::load(&path).err().unwrap();
-        assert!(error.contains("a capture plan, not a report"), "{error}");
-        let path = write_temp("trace.txt", "[DEBUG dmm_lib] read 4 bytes\n");
-        let error = load::load(&path).err().unwrap();
-        assert!(error.ends_with("not a capture report"), "{error}");
-    }
 }

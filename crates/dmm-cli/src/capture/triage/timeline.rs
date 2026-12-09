@@ -363,4 +363,44 @@ mod tests {
             "{lines:#?}"
         );
     }
+
+    /// A frame that fails its checksum between two good ones, as a reporter's
+    /// file can hold: the step reads on past it, and the timeline names it
+    /// where it came.
+    #[test]
+    fn a_corrupt_frame_mid_step_shows_as_an_error_between_the_readings() {
+        let before = "AB CD 10 02 30 2D 30 2E 30 30 36 35 00 00 30 30 30 03 A0";
+        let corrupt = "AB CD 10 02 30 2D 30 2E 30 30 36 35 00 00 30 30 30 03 A1";
+        let held = "AB CD 10 02 30 2D 30 2E 30 30 33 31 00 01 32 30 30 03 9C";
+        let poll = "AB CD 03 5E 01 D9";
+        let recorded = frames(&[
+            (0, "tx", poll),
+            (80, "rx", before),
+            (100, "tx", poll),
+            (180, "rx", corrupt),
+            (200, "tx", poll),
+            (280, "rx", held),
+        ]);
+        let wire = decode(
+            &recorded,
+            find_device("ut61eplus").unwrap(),
+            Some(Link::UsbCable),
+            None,
+        );
+        let lines: Vec<String> = lines(&wire).iter().map(|l| l.trim().to_string()).collect();
+        // The end is shown only when a test before this one set up the log
+        // capture, so the end's own lines are there to show.
+        let lines = lines
+            .strip_suffix(&["+280 ms end of frames".to_string()])
+            .unwrap_or(&lines);
+        assert_eq!(
+            lines,
+            [
+                "+80 ms RX DC V 2.2V: -0.0065 V [AUTO] [02 30 2D 30 2E 30 30 36 35 00 00 30 30 30]",
+                "+180 ms error: checksum mismatch: expected 0x03a1, got 0x03a0",
+                "+280 ms RX DC V 2.2V: -0.0031 V [HOLD AUTO] \
+                 [02 30 2D 30 2E 30 30 33 31 00 01 32 30 30]",
+            ],
+        );
+    }
 }

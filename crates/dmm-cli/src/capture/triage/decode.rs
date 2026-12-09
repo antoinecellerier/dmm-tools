@@ -418,6 +418,55 @@ pub(super) mod tests {
         assert!(wire.commands.is_empty(), "{:?}", wire.commands);
     }
 
+    /// A UT61E+ protocol that serves the same reading on every request
+    /// without reading a byte: a protocol that never runs dry.
+    struct Endless(Box<dyn Protocol>);
+
+    impl Protocol for Endless {
+        fn init(&mut self, t: &dyn dmm_lib::transport::Transport) -> dmm_lib::error::Result<()> {
+            self.0.init(t)
+        }
+        fn request_measurement(
+            &mut self,
+            _: &dyn dmm_lib::transport::Transport,
+        ) -> dmm_lib::error::Result<Measurement> {
+            // `BEFORE`'s payload: DC V, -0.0065.
+            self.0.parse_payload(b"\x02\x30-0.0065\x00\x00000")
+        }
+        fn delivery(&self) -> Delivery {
+            self.0.delivery()
+        }
+        fn discard_input(
+            &mut self,
+            t: &dyn dmm_lib::transport::Transport,
+        ) -> dmm_lib::error::Result<()> {
+            self.0.discard_input(t)
+        }
+        fn parse_payload(&self, payload: &[u8]) -> dmm_lib::error::Result<Measurement> {
+            self.0.parse_payload(payload)
+        }
+        fn profile(&self) -> &dmm_lib::protocol::DeviceProfile {
+            self.0.profile()
+        }
+    }
+
+    /// A reporter's file decoded by a protocol that never runs dry ends: the
+    /// decode stops once it has served readings with nothing new behind them.
+    #[test]
+    fn a_protocol_that_never_runs_dry_is_stopped() {
+        let records = records(&frames(&[(0, "rx", BEFORE)]));
+        let replay = Replay::new(&records, Some(Link::UsbCable), None);
+        let mut protocol = Endless((find_device("ut61eplus").unwrap().new_protocol)());
+        let mut events = Vec::new();
+        read_until_dry(&mut protocol, &replay, &mut events);
+        assert_eq!(events.len(), MAX_IDLE_READINGS + 1);
+        assert!(
+            events
+                .iter()
+                .all(|e| matches!(e.kind, EventKind::Reading(_)))
+        );
+    }
+
     /// A request nothing answered is a timeout in the middle of the step,
     /// not its end.
     #[test]

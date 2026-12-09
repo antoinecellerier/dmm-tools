@@ -205,6 +205,60 @@ mod tests {
         assert_eq!(scrub_addresses(frame), frame);
     }
 
+    /// A file that is not a report is named for what it is, the files a
+    /// reporter would most likely send instead included; a report that
+    /// does not read says why.
+    #[test]
+    fn a_file_that_is_no_report_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, text, expected) in [
+            (
+                "plan.yaml",
+                "steps:\n- id: hz\n  instruction: x\n  command: hz\n",
+                ": a capture plan, not a report; pass it as --plan beside the report",
+            ),
+            (
+                "pt-BR.ftl",
+                "### Translate me.\n\n-device = ut61eplus\n\n# en:00000000\ndcv = Gire a chave.\n",
+                ": capture instructions for --instructions, not a report",
+            ),
+            (
+                "trace.txt",
+                "[DEBUG dmm_lib] read 4 bytes\n",
+                ": not a capture report",
+            ),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, text).unwrap();
+            let error = load(&path).err().expect("refused");
+            assert_eq!(error, format!("{}{expected}", path.display()), "{name}");
+        }
+
+        // A report: what the YAML reader made of it, at the file.
+        let path = dir.path().join("capture.yaml");
+        std::fs::write(
+            &path,
+            "date: x\ntool_version: 0.9.0\ndevice_name: UT61E+\nsupported: maybe\nsteps: []\n",
+        )
+        .unwrap();
+        let error = load(&path).err().expect("refused");
+        let detail = error
+            .strip_prefix(&format!("{}: ", path.display()))
+            .unwrap_or_else(|| panic!("{error}"));
+        assert!(detail.contains("line 4"), "{error}");
+    }
+
+    #[test]
+    fn a_device_that_names_no_meter_is_refused() {
+        let report = CaptureReport::default();
+        assert_eq!(
+            device(Some("nope"), &report).unwrap_err(),
+            "--device nope names no meter to decode the report with"
+        );
+        let picked = device(Some("ut61eplus"), &report).unwrap();
+        assert_eq!(picked.map(|d| d.id), Some("ut61eplus"));
+    }
+
     /// Line breaks stay; a carriage return, which could overwrite a line,
     /// and a one-byte C1 CSI are escaped.
     #[test]
