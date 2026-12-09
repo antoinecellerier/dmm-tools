@@ -976,6 +976,72 @@ mod tests {
         assert_eq!(*selected.lock().expect("poisoned"), [(Setting::Hold, 1)]);
     }
 
+    /// `set` with a setting and no choice lists the choices and switches
+    /// nothing.
+    #[test]
+    fn a_set_with_no_choice_lists_and_switches_nothing() {
+        let (mut dmm, selected) = fake_meter(&a_full_meter());
+        run_set(&mut dmm, Setting::Hold, None).unwrap();
+        assert!(selected.lock().expect("poisoned").is_empty());
+    }
+
+    /// A setting whose live value the list doesn't mark shows `?` with no
+    /// `*`, and a switch the meter never confirms then says nothing of what
+    /// it was still on.
+    #[test]
+    fn a_live_value_the_list_does_not_mark_is_unknown() {
+        let past_the_end: [FakeList; 1] = [(Setting::Hold, &["off", "on"], 5)];
+        let (mut dmm, _) = fake_meter(&past_the_end);
+        let reading = dmm.request_measurement().expect("the fake meter answers");
+        let offered = offered_settings(&dmm, &reading);
+        let lines = plain(settings_listing("Fake meter", &reading, &offered));
+        assert_eq!(lines[1], "  hold    ?  off  on");
+
+        let (mut dmm, _) = fake_meter_with(
+            &past_the_end,
+            Quirks {
+                deaf: true,
+                ..Default::default()
+            },
+        );
+        let err = run_set_within(
+            &mut dmm,
+            Setting::Hold,
+            Some("on".to_string()),
+            Duration::ZERO,
+        )
+        .expect_err("never confirmed")
+        .to_string();
+        assert!(err.contains("Meter did not switch"), "{err}");
+        assert!(!err.contains("still"), "{err}");
+    }
+
+    /// A switch that fails for any reason but the meter's refusal ends in
+    /// that error, as it came.
+    #[test]
+    fn a_switch_that_fails_ends_in_its_error() {
+        let (mut dmm, _) = fake_meter_with(
+            &a_full_meter(),
+            Quirks {
+                select_error: Some(|| dmm_lib::error::Error::LinkLost),
+                ..Default::default()
+            },
+        );
+        let err = run_set(&mut dmm, Setting::Hold, Some("on".to_string())).unwrap_err();
+        assert!(
+            matches!(err.lib(), Some(dmm_lib::error::Error::LinkLost)),
+            "{err}"
+        );
+    }
+
+    /// `get --format json` with no setting answers with the whole meter.
+    #[test]
+    fn a_get_of_every_setting_as_json_succeeds() {
+        let (mut dmm, selected) = fake_meter(&a_full_meter());
+        run_get(&mut dmm, None, SettingsFormat::Json).unwrap();
+        assert!(selected.lock().expect("poisoned").is_empty());
+    }
+
     /// A range is refused for one reason the dial does not cover, so its hint
     /// names that reason too.
     #[test]

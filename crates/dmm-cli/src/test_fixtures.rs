@@ -96,6 +96,9 @@ pub(crate) struct Quirks {
     pub(crate) refusal: Option<dmm_lib::error::Rejected>,
     /// Takes the command and then never reports the new value.
     pub(crate) deaf: bool,
+    /// What every `select` fails with, past any [`Quirks::refusal`]: a link
+    /// lost mid-command, say.
+    pub(crate) select_error: Option<fn() -> dmm_lib::error::Error>,
 }
 
 impl FakeMeter {
@@ -213,6 +216,9 @@ impl dmm_lib::protocol::Protocol for FakeMeter {
         self.selected.lock().expect("poisoned").push((setting, id));
         if let Some(reason) = &self.quirks.refusal {
             return Err(reason.clone().into());
+        }
+        if let Some(error) = self.quirks.select_error {
+            return Err(error());
         }
         let Some(len) = self.labels(setting).map(<[&str]>::len) else {
             return Err(dmm_lib::error::Unsupported::Setting(setting).into());
