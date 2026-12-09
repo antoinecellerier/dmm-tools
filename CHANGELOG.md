@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.12.0 — Touch Density, Custom Shortcuts, Bluetooth Device Choice
+
+Four more meters are verified: the UNI-T UT71D and UT161D, the OWON CM2100B and the Brymen BM788BT. Bluetooth is confirmed on macOS. A Bluetooth device setting opens a meter or adapter picked from a scan, keyboard shortcuts can be changed, and a Density setting sizes the controls for a finger. Fixes end needless report requests and make narrow windows and short graphs more dependable.
 
 ### Devices
 
@@ -12,43 +14,59 @@
 ### GUI
 
 - **A Bluetooth device setting picks the adapter or meter to open from a scan** — for a meter under an unexpected name, or one adapter among several; a Connect that finds no meter offers the devices it heard.
+- **Keyboard shortcuts can be changed** — any number of keys or mouse side buttons per action, meter buttons included, and global keys that work while another app has the focus.
 - **A Density setting gives buttons finger-sized targets** — Touch, the default on Android; Compact keeps the desktop's sizes.
-- **Keyboard shortcuts can be changed** — any number of keys per action, meter buttons included, and global keys that work while another app has the focus.
 - **A finger can mark a row of the recording log** — tap it twice, or long-press it for **Mark**; a right-click opens the same menu.
+- **The big meter names a connection problem under the reading** — a reading on screen stayed when the link failed, with nothing to say so.
+- **A note asks for an experimental meter's capture after three days**
+- **A meter opened under an unlisted Bluetooth name asks for a report** — meters with Bluetooth built in.
+- **The Specifications panel covers the OWON CM2100B**
 - **`Ctrl+,` shows or hides Settings** — `Cmd+,` on macOS.
 - **A narrow graph puts its time windows in a list** — their chips wrapped the toolbar onto another row.
 - **The graph's Plot: and Show: chips carry a sample of each line** — they replace the key over the plot, which covered the traces and lost entries in a short plot.
-- **The big meter names a connection problem under the reading** — a reading on screen stayed when the link failed, with nothing to say so.
-- **A note asks for an experimental meter's capture after three days**
-- **The Specifications panel covers the OWON CM2100B**
-- **A short graph gives its plot twice the minimap's height** — the minimap kept its full height and stood taller than the plot.
+- **An empty plot says what brings readings** — to connect a meter, or that the first reading is awaited.
 
 ### CLI
 
 - **`dmm-cli` opens the Bluetooth device chosen in `dmm-gui`'s Settings** — `--adapter` opens another for one run.
-- **`dmm-cli config` shows and saves the settings shared with `dmm-gui`** — the device, Bluetooth device, Bluetooth search, mock mode and language, on a machine with no display.
-- **`dmm-cli info` and capture reports list the services a Bluetooth device advertises and offers**
 - **`dmm-cli list` names the other Bluetooth devices it heard when it knows none** — a meter under an unexpected name opens with `--device` and `--adapter`, by the address shown.
+- **`dmm-cli config` shows and saves the settings shared with `dmm-gui`** — the device, Bluetooth device, Bluetooth search, mock mode and language, on a machine with no display.
 - **`dmm-cli capture` retakes a step taken before the meter was set up** — by number in its closing review; a step whose samples stop matching what it expects asks at the step.
 - **`dmm-cli capture` asks the UT804, UT71 and VC920 for AC+DC current**
+- **`dmm-cli info` and capture reports list the services a Bluetooth device advertises and offers**
+- **A meter opened under an unlisted Bluetooth name asks for a report** — meters with Bluetooth built in.
 
 ### Bug fixes
 
-- **A marker's row in the log takes the lines a narrow panel needs** — a "not in the recording" note cut its reading short or put its number over the next row.
-- **A narrow window shows `OL` in the error colour** — and keeps the unit plain when a reading passes an alarm limit, as wider windows do.
-- **Scale's and Alarm's fields keep the soft keyboard open on Android in full screen** — it closed as soon as it opened.
+- **An OWON CM2100B is found under its own Bluetooth name** — it advertises "CM2100B", which the search didn't look for.
+- **A UT61+ or UT161 meter's blank display reads as no reading** — the dashes after a dial turn raised a notice about unknown data, and in NCV counted as level 4.
+- **A Brymen BM788BT showing InEr reads as an input warning** — it raised a notice about data the tool didn't know.
+- **An OWON CM2100B gets no notice about readings arriving in pairs** — it asked for a report every session.
+- **`dmm-cli capture` lists a battery up front for ZOTEK meters** — eight steps asked for one that the checklist left out.
+- **`dmm-cli set rel` offers nothing in temperature or LoZ V on UT61+ and UT161 meters** — the meter ignores REL there.
+- **A key pressed with Super is not taken for the plain key** — Super+N placed a marker.
 - **The recording log holds still during a note edit, then follows again** — it scrolled on under the note, and stopped following a few seconds after.
+- **Scale's and Alarm's fields keep the soft keyboard open on Android in full screen** — it closed as soon as it opened.
 - **A note being written stays in view above the Android keyboard** — the keyboard left the recording log a sliver too short to show it.
-- **The recording panel keeps its place as a graph gets its first readings** — it sat higher on connect and after Clear, then dropped.
-- **A histogram under the graph fits the window** — with the recording panel hidden, its value labels were cut off and the window scrolled a few points.
-- **A short plot keeps labels on its value axis** — between two round values it showed no scale at all.
-- **A narrow window's log fills a recording panel dragged taller** — it stayed five rows high over an empty panel.
+- **The recording panel's buttons wrap in a narrow window** — on a phone they ran past the screen's edge.
 - **The big meter keeps its buttons in the window on HOLD** — a badge, a longer unit or a longer range arriving in a tight window pushed them or the reading past the edge.
 - **The reading alone shrinks to fit connection help under it** — with both panels hidden, the help pushed the statistics below the window.
 - **The big meter's reading holds one size in a still window** — with sub-values, it kept changing size at some window sizes and kept the processor busy.
-- **A Brymen BM788BT showing InEr reads as an input warning** — it raised a notice about data the tool didn't know.
-- **`dmm-cli capture` lists a battery up front for ZOTEK meters** — eight steps asked for one that the checklist left out.
+- **A marker's row in the log takes the lines a narrow panel needs** — a "not in the recording" note cut its reading short or put its number over the next row.
+- **A narrow window's log fills a recording panel dragged taller** — it stayed five rows high over an empty panel.
+- **A narrow window shows `OL` in the error colour** — and keeps the unit plain when a reading passes an alarm limit, as wider windows do.
+- **A short plot keeps labels on its value axis** — between two round values it showed no scale at all.
+- **A short histogram keeps a label on its count axis** — about half the peak heights left it with none.
+- **A short graph gives its plot twice the minimap's height** — the minimap kept its full height and stood taller than the plot.
+- **A histogram under the graph fits the window** — with the recording panel hidden, its value labels were cut off and the window scrolled a few points.
+- **The recording panel keeps its place as a graph gets its first readings** — it sat higher on connect and after Clear, then dropped.
+- **Time labels are no longer cut at the plot's or the minimap's edge** — "1 m" read "1 n".
+- **`dmm-cli`'s usage tips come in the chosen language** — they stayed English.
+- **Japanese and Chinese notices join their sentences without a space**
 - **Chinese commas and semicolons match the font of the text around them** — with a Korean font installed, they came from it.
+- **An empty CSV import says it is empty** — it was refused at "line 0".
+
+**Full Changelog**: https://github.com/antoinecellerier/dmm-tools/compare/v0.11.0...v0.12.0
 
 ## v0.11.0 — Android Support
 
