@@ -89,8 +89,9 @@ shipped in egui 0.35, so nothing is gated on it any more.
 | 21 | Super / Windows key as a modifier off macOS | — | Not started | Issue-first (D) |
 | 22 | `Event::Key` tells a logical name from the physical fallback | — | Not started | Issue-first (D) |
 | 23 | Mouse buttons past Back and Forward reach the app | — | Not started | Issue-first (D) |
+| 24 | AccessKit adapter for child viewports | [#8810](https://github.com/emilk/egui/pull/8810) (not ours) | Open upstream | Nothing to submit |
 
-_Last updated: 2026-12-06._
+_Last updated: 2026-12-09._
 
 ## Table of contents
 
@@ -124,6 +125,8 @@ _Last updated: 2026-12-06._
   - [19. `Panel` resize handles are silent and have no public id](#19-panel-resize-handles-are-silent-and-have-no-public-id)
 - [Tooltips](#tooltips)
   - [20. Hover text never reaches AccessKit](#20-hover-text-never-reaches-accesskit)
+- [Viewports](#viewports)
+  - [24. Child viewports get no AccessKit adapter](#24-child-viewports-get-no-accesskit-adapter)
 
 ---
 
@@ -939,3 +942,36 @@ as the description, but the name is still what has to tell the chips apart.
 **Suggested fix.** Have `on_hover_text` (and `on_disabled_hover_text`) also
 set the node's AccessKit description from the text. 0.37 did this for
 `on_hover_text`; `on_disabled_hover_text` remains.
+
+---
+
+## Viewports
+
+### 24. Child viewports get no AccessKit adapter
+
+**Status:** Open upstream, not ours:
+[#8810](https://github.com/emilk/egui/pull/8810) gives each child window an
+adapter (an earlier attempt, #8410, was closed unmerged). Nothing to submit;
+watch for the release that carries it.
+
+**Where:** eframe 0.38.0: `native/glow_integration.rs:390-397` and
+`native/wgpu_integration.rs:322`, the only `init_accesskit` calls, both for
+`ViewportId::ROOT`; egui-winit 0.38.0 `lib.rs:1328-1334`, which hands the
+pass's AccessKit update to the adapter and drops it where there is none.
+
+egui builds an AccessKit tree for every viewport, but eframe attaches an
+adapter to the root window only, so a window opened with
+`show_viewport_deferred` or `show_viewport_immediate` is empty to assistive
+technology.
+
+**Symptom.** What's New (`crates/dmm-gui/src/app/whats_new.rs`) is a
+deferred viewport: a screen reader finds a window with nothing in it. Not
+measured on our side; #8410 counted no accessible descendants in a child
+viewport on Windows. It is also what keeps Settings out of a window of its
+own ([future-improvements.md](future-improvements.md#settings-in-a-window-of-its-own)).
+
+**Workaround.** None in use. Where eframe embeds viewports (Android), the
+window is drawn inside the root and is read like the rest of it.
+
+**Suggested fix.** #8810: create child windows hidden, attach the adapter,
+show them after their first painted frame, as the root is.

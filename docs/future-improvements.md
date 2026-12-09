@@ -533,6 +533,25 @@ Making room means opening Settings and unticking Statistics, Recording or Specif
 
 Use cases: a phone in landscape, a small window beside other apps, hiding the statistics while watching the trace.
 
+### Settings in a window of its own
+
+**Complexity:** Medium-high
+
+Settings unfolds under the top bar, capped short of the window's height, so a short window scrolls it. A separate window, as What's New has, could sit beside the main one or on a second monitor, with every row in view and the reading and graph changing as a setting does. A dialog over the main window is not the answer: it covers what Theme, Zoom, Density, the panel boxes and the colours change.
+
+It waits on egui: a window other than the main one is empty to a screen reader ([egui-upstream-opportunities.md](egui-upstream-opportunities.md#24-child-viewports-get-no-accesskit-adapter)), and What's New has that gap today. Past that, the work is:
+
+- The app's keys from that window. Each window has its own input, so pause, zoom, theme and help need handling there, and its close keys must leave Escape to an open list or colour picker.
+- No raising. A window cannot be brought to the front on Wayland, so the gear and its key stay a plain show and hide.
+- Questions in the main window. The rows wait while the main window asks whether to discard a recording.
+- Following the main window: its zoom and its always-on-top level, but not its hidden decorations.
+- A page inside the app where the platform has one window (Android).
+- The private-display script, which finds, clicks and crops one window.
+
+The shortcut help stays a dialog either way: it is a quick look, and its editor captures key presses.
+
+Use cases: tuning colours or zoom with the whole graph in view, a second monitor, short windows.
+
 ### Readings while the Android app is in the background
 
 **Complexity:** Medium
