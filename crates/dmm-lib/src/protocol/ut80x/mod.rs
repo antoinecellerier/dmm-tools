@@ -1554,19 +1554,39 @@ mod tests {
             proto.capture_steps().iter().map(|s| s.id).collect()
         };
 
-        let ut804 = ids(Ut80xProtocol::new_ut804());
-        for id in ["acmv", "hfe"] {
-            assert!(!ut804.contains(&id), "the UT804 is asked for {id}");
-        }
-        let ut803 = ids(Ut80xProtocol::new_ut803());
-        for id in ["rpm", "duty", "ma_percent"] {
-            assert!(!ut803.contains(&id), "the UT803 is asked for {id}");
-        }
-        let hold = ut804.iter().position(|&id| id == "hold");
-        for id in ["manual_range", "max_min", "rel"] {
-            let at = ut804.iter().position(|&s| s == id);
-            assert!(at.is_some() && at < hold, "{id} before hold: {ut804:?}");
-        }
+        // No acmv or hfe, and RANGE, MAX MIN and REL before HOLD.
+        assert_eq!(
+            ids(Ut80xProtocol::new_ut804()),
+            [
+                "dcv",
+                "dcv_short",
+                "dcv_negative",
+                "acv",
+                "acdcv",
+                "dcmv",
+                "ohm",
+                "ohm_ol",
+                "ohm_body",
+                "ohm_short",
+                "cap",
+                "hz",
+                "duty",
+                "diode",
+                "cont",
+                "temp",
+                "dcua",
+                "acua",
+                "dcma",
+                "acma",
+                "dca",
+                "aca",
+                "ma_percent",
+                "manual_range",
+                "max_min",
+                "rel",
+                "hold",
+            ]
+        );
 
         // Button sequences on the UT804 capture on Enter alone (#16: REL
         // captured the state MAX MIN's clean-up left). Everything else still
@@ -1596,6 +1616,7 @@ mod tests {
             ids(Ut80xProtocol::new_ut803())
         );
 
+        // No duty or 4-20 mA %.
         assert_eq!(
             ids(Ut80xProtocol::new_ut803()),
             [

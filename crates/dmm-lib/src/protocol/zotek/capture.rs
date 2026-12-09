@@ -866,7 +866,10 @@ mod tests {
             let steps = steps(layout);
             let verified: Vec<_> = steps.iter().filter(|s| s.verified).map(|s| s.id).collect();
             if layout.entry.id == "zt5b" {
-                assert_eq!(verified.len(), 24, "{verified:?}");
+                // #31 ran every step but AC A.
+                let unverified: Vec<_> =
+                    steps.iter().filter(|s| !s.verified).map(|s| s.id).collect();
+                assert_eq!(unverified, ["aca"]);
             } else {
                 assert!(verified.is_empty(), "{}: {verified:?}", layout.entry.id);
             }

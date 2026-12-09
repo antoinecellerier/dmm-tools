@@ -1362,43 +1362,31 @@ mod tests {
         }
     }
 
-    /// The UT60BT's dial words three steps its own way; the E+ keeps the
-    /// family text.
+    /// The UT60BT's dial words some steps its own way (its table's
+    /// `step_instructions`): each is a step it has, worded as the table says
+    /// and unlike the E+'s, and every other step shared with the E+ keeps
+    /// the family text.
     #[test]
     fn ut60bt_steps_follow_its_dial() {
-        let text = |model: &str, id: &str| -> &'static str {
-            Ut61PlusProtocol::for_id(model)
-                .capture_steps()
-                .iter()
-                .find(|s| s.id == id)
-                .unwrap_or_else(|| panic!("{id} missing on {model}"))
-                .instruction
+        let ut60bt = Ut61PlusProtocol::for_id("ut60bt").capture_steps();
+        let eplus = Ut61PlusProtocol::for_id("ut61eplus").capture_steps();
+        let text = |steps: &[crate::protocol::CaptureStep], id: &str| -> Option<&'static str> {
+            steps.iter().find(|s| s.id == id).map(|s| s.instruction)
         };
-        assert_eq!(
-            text("ut60bt", "acv"),
-            "Set meter to V and press SELECT for AC V. Leave leads open."
-        );
-        assert_eq!(
-            text("ut60bt", "ohm"),
-            "Set meter to the \u{03A9} position and press SELECT for \u{03A9}. \
-             Leave leads open (should show OL)."
-        );
-        assert_eq!(
-            text("ut60bt", "duty"),
-            "Hz/% position: press SELECT for Duty %."
-        );
-        assert_eq!(
-            text("ut61eplus", "acv"),
-            "Set meter to AC V (V~). Leave leads open."
-        );
-        assert_eq!(
-            text("ut61eplus", "ohm"),
-            "Set meter to \u{03A9}. Leave leads open (should show OL)."
-        );
-        assert_eq!(
-            text("ut61eplus", "duty"),
-            "Hz/% position: short-press the USB button for Duty %."
-        );
+        let own = tables::ut60bt::UT60BT.step_instructions;
+        assert!(!own.is_empty());
+        for &(id, words) in own {
+            assert_eq!(text(&ut60bt, id), Some(words), "{id}");
+            let family = text(&eplus, id).unwrap_or_else(|| panic!("{id} missing on the E+"));
+            assert_ne!(family, words, "{id}");
+        }
+        for step in &ut60bt {
+            if !own.iter().any(|&(id, _)| id == step.id)
+                && let Some(family) = text(&eplus, step.id)
+            {
+                assert_eq!(step.instruction, family, "{}", step.id);
+            }
+        }
     }
 
     /// The UT202BT has no dial and takes HOLD and RANGE alone of our

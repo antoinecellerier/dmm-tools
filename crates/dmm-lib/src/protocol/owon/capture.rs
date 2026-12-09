@@ -2971,28 +2971,44 @@ mod tests {
         assert!(expect.check(&reading).is_ok());
     }
 
-    /// Every key waits for the state its instruction sets up (#45); no
-    /// other step sends anything to wait for.
+    /// Every key waits for the state its instruction sets up (#45), one
+    /// that names a mode or a flag; no other step sends anything to wait
+    /// for. The AC/DC key toggles out of AC+DC, the state its instruction
+    /// has SELECT reach.
     #[test]
     fn every_key_step_starts_from_a_state() {
         for (code, _) in entries() {
             for step in steps(code) {
+                let id = step.id;
                 assert_eq!(
                     step.starts_from.is_some(),
-                    step.id.starts_with("key_"),
-                    "{code} {}",
-                    step.id
+                    step.command.is_some(),
+                    "{code} {id}"
                 );
+                if let Some(start) = step.starts_from {
+                    assert!(
+                        start.mode.is_some() || !start.flags.is_empty(),
+                        "{code} {id} starts from any state"
+                    );
+                }
+                if id == "key_ac_dc" {
+                    assert_eq!(start_mode(&step), Some("AC+DC V"), "{code}");
+                }
             }
         }
     }
 
-    /// The other entries' starts against frames the spec records: a
+    fn start_mode(step: &CaptureStep) -> Option<&'static str> {
+        step.starts_from.and_then(|e| e.mode)
+    }
+
+    /// The VC871's and B35T+'s starts against frames the spec records: a
     /// VC871's DC V under HOLD and AUTO (spec §14.5), the same without
-    /// HOLD, and a B35T+'s 356.1 mV DC with AUTO, which "DC V" covers as
-    /// the 6-byte frame names no mV (spec §6.2).
+    /// HOLD, and that one with REL on, AUTO off or MAX on; and a B35T+'s
+    /// 356.1 mV DC with AUTO, which "DC V" covers as the 6-byte frame names
+    /// no mV (spec §6.2).
     #[test]
-    fn the_other_key_steps_start_from_states_the_meter_shows() {
+    fn the_vc871_and_b35t_plus_key_steps_start_from_states_the_meter_shows() {
         use crate::measurement::Measurement;
         use crate::protocol::owon::model::{B35, VC871};
         use crate::protocol::owon::{decode, decode15};
@@ -3015,6 +3031,20 @@ mod tests {
         }
         assert!(!starts(87, "key_auto", &auto));
         assert!(!starts(87, "key_peak", &auto));
+        let with = |change: fn(&mut Measurement)| {
+            let mut m = auto.clone();
+            change(&mut m);
+            m
+        };
+        let rel = with(|m| m.flags.rel = true);
+        let manual = with(|m| m.flags.auto_range = false);
+        let max = with(|m| m.flags.max = true);
+        assert!(!starts(87, "key_rel", &rel));
+        assert!(starts(87, "key_exit_rel", &rel));
+        assert!(!starts(87, "key_range", &manual));
+        assert!(starts(87, "key_auto", &manual));
+        assert!(starts(87, "key_minmax", &auto));
+        assert!(!starts(87, "key_minmax", &max));
 
         let mv = decode::decode(&[0x19, 0xF0, 0x04, 0x00, 0xE9, 0x0D], &B35).unwrap();
         for id in [

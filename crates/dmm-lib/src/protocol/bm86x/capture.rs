@@ -1175,11 +1175,31 @@ mod tests {
     /// step at those positions says to skip it there.
     #[test]
     fn bm869s_only_steps_say_so() {
-        for step in bm86x() {
-            let at = step.instruction;
-            if at.contains("VFD") || at.contains("T1 T2") || at.starts_with("Temperature") {
-                assert!(at.contains("skip on a BM867s"), "{}", step.id);
-            }
+        let steps = bm86x();
+        let at_vfd_or_temperature = [
+            "vfd_acv",
+            "vfd_hz",
+            "t1_open",
+            "t1",
+            "temp_unit",
+            "t2",
+            "t1_t2",
+            "t1_minus_t2",
+        ];
+        for id in at_vfd_or_temperature {
+            let step = steps.iter().find(|s| s.id == id).expect(id);
+            assert!(step.instruction.contains("skip on a BM867s"), "{id}");
+        }
+        // And no other step: the BM867s has every other function.
+        for step in steps
+            .iter()
+            .filter(|s| !at_vfd_or_temperature.contains(&s.id))
+        {
+            assert!(
+                !step.instruction.contains("skip on a BM867s"),
+                "{}",
+                step.id
+            );
         }
     }
 
@@ -1213,6 +1233,22 @@ mod tests {
         }
         for id in ["ef", "ncv", "rec", "crest_max", "ns", "t1_open"] {
             says(&bm82x, id, "BM827s and BM829s only; skip");
+        }
+        // Steps after one that says to skip it and them.
+        for id in [
+            "rec_max",
+            "rec_min",
+            "rec_max_min",
+            "rec_avg",
+            "crest_min",
+            "crest_max_min",
+            "t1",
+            "temp_unit",
+        ] {
+            says(&bm82x, id, "BM827s and BM829s only");
+        }
+        for id in ["acdcua", "acdcma", "acdca"] {
+            says(&bm82x, id, "the BM827s lacks it");
         }
         let bm52x = bm52x();
         for id in ["t2", "t1_t2", "t1_minus_t2"] {
