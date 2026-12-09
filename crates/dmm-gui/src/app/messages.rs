@@ -889,18 +889,11 @@ impl App {
     /// What to tell the user about a library failure, for this session's
     /// pick and adapter.
     fn issue_from(&self, e: dmm_lib::error::Error) -> ConnectionIssue {
-        // A chosen Bluetooth device is explained as an address named on
-        // the command line is, when the error is about that device: a radio
-        // that is off or missing is explained as for any open.
-        let about_the_radio = matches!(
+        let adapter = dmm_shared::help::explaining_address(
             &e,
-            dmm_lib::error::Error::Bluetooth(issue) if issue.is_about_the_radio()
+            self.settings.overrides.adapter.as_deref(),
+            self.bluetooth_peer().map(|d| d.selector.as_str()),
         );
-        let chosen = self
-            .bluetooth_peer()
-            .filter(|_| !about_the_radio)
-            .map(|d| d.selector.as_str());
-        let adapter = self.settings.overrides.adapter.as_deref().or(chosen);
         ConnectionIssue::from_error(e, adapter, self.picked_listing())
     }
 

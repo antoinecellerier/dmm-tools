@@ -449,7 +449,7 @@ fn extra_help(
     let Some(error) = error.lib() else {
         return Extra::None;
     };
-    let named = open::named_address(error, adapter, peer);
+    let named = dmm_shared::help::explaining_address(error, adapter, peer);
     match Diagnosis::of(error, named, open::picked(selection)) {
         Diagnosis::NoResponse => opened_device(selection).map_or(Extra::None, Extra::NoResponse),
         Diagnosis::AdapterUnreachable { address } => Extra::BluetoothAt(address),

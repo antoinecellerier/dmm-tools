@@ -1103,6 +1103,19 @@ impl MeterChoice {
     }
 }
 
+/// The address `err` is explained by, as [`Diagnosis::of`]'s `adapter`:
+/// the one on `--adapter`, else a chosen Bluetooth device's, as an address on
+/// `--adapter` is, when the error is about that device. A radio that is off
+/// or missing is explained as for any open.
+pub fn explaining_address<'a>(
+    err: &Error,
+    adapter: Option<&'a str>,
+    chosen: Option<&'a str>,
+) -> Option<&'a str> {
+    let about_the_radio = matches!(err, Error::Bluetooth(issue) if issue.is_about_the_radio());
+    adapter.or(chosen.filter(|_| !about_the_radio))
+}
+
 impl Diagnosis {
     /// Classify `err`, for a session given `adapter` on `--adapter` and with
     /// `picked` the meter the user chose (`None` under Auto-detect).
@@ -1789,6 +1802,32 @@ mod tests {
             Diagnosis::Other
         );
         assert_eq!(Diagnosis::of(&stack, None, None), Diagnosis::Other);
+    }
+
+    /// A chosen device explains a failure about itself, not one about the
+    /// radio; `--adapter` explains either, and comes first.
+    #[test]
+    fn a_chosen_device_explains_a_failure_about_itself() {
+        let stack = Error::Bluetooth(BluetoothIssue::Stack("Timed out after 10s".into()));
+        let off = Error::Bluetooth(BluetoothIssue::PoweredOff);
+        let typed = "AB:CD:EF:01:23:45";
+        assert_eq!(
+            explaining_address(&stack, None, Some(ADDRESS)),
+            Some(ADDRESS)
+        );
+        assert_eq!(explaining_address(&off, None, Some(ADDRESS)), None);
+        assert_eq!(
+            explaining_address(&stack, Some(typed), Some(ADDRESS)),
+            Some(typed)
+        );
+        assert_eq!(
+            explaining_address(&off, Some(typed), Some(ADDRESS)),
+            Some(typed)
+        );
+        assert_eq!(
+            explaining_address(&Error::Timeout, None, Some(ADDRESS)),
+            Some(ADDRESS)
+        );
     }
 
     /// A meter that is another than the one chosen says what to pick: the

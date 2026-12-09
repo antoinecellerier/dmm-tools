@@ -811,22 +811,6 @@ pub(crate) fn picked(selection: Selection) -> Option<registry::Listing> {
     }
 }
 
-/// The address `error` is explained by: `--adapter`'s, else the chosen
-/// Bluetooth device's, as an address on `--adapter` is, when the error is
-/// about that device and not about the radio. A radio that is off or missing
-/// is explained as for any open, as dmm-gui does.
-pub(crate) fn named_address<'a>(
-    error: &dmm_lib::error::Error,
-    adapter: Option<&'a str>,
-    peer: Option<&'a str>,
-) -> Option<&'a str> {
-    let about_the_radio = matches!(
-        error,
-        dmm_lib::error::Error::Bluetooth(issue) if issue.is_about_the_radio()
-    );
-    adapter.or(peer.filter(|_| !about_the_radio))
-}
-
 /// Print setup help for the failures a user can act on, and return the error
 /// to report. The rest go back as they came, for [`crate::report_failure`].
 fn open_error_help(
@@ -834,7 +818,7 @@ fn open_error_help(
     opts: dmm_lib::OpenOptions<'_>,
     error: dmm_lib::error::Error,
 ) -> crate::l10n::Failure {
-    let named = named_address(&error, opts.adapter, opts.bluetooth_peer);
+    let named = dmm_shared::help::explaining_address(&error, opts.adapter, opts.bluetooth_peer);
     match Diagnosis::of(&error, named, picked(selection)) {
         Diagnosis::NotFound { bluetooth_searched } => {
             // The radio skipped only for its switch: say how to turn it on.
