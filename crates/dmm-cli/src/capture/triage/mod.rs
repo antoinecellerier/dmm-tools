@@ -220,7 +220,15 @@ impl<'a> Triage<'a> {
 
     fn header(&self, out: &mut String) {
         let r = self.report;
-        out.push_str(&format!("Tool: {}, run {}\n", r.tool_version, r.date));
+        let platform = r
+            .platform
+            .as_deref()
+            .map(|p| format!(" on {p}"))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "Tool: {}{platform}, run {}\n",
+            r.tool_version, r.date
+        ));
         let transport = r.transport_name.as_deref().unwrap_or("unknown link");
         match self.device {
             Some(d) => out.push_str(&format!(
@@ -829,7 +837,14 @@ pub(super) mod tests {
         let mut report = ut61eplus_report(vec![first, resumed]);
         report.wire_events_dropped = 7;
         report.transport_info = Some("Bluetooth DMM (00:11:22:33:44:55)".to_string());
+        // No platform in a report from before the field.
+        assert!(triage(&report).starts_with("Tool: 0.8.0-dev (test), run "));
+        report.platform = Some("macos aarch64".to_string());
         let text = triage(&report);
+        assert!(
+            text.starts_with("Tool: 0.8.0-dev (test) on macos aarch64, run "),
+            "{text}"
+        );
         assert!(text.contains("Clock: goes back 1 time(s)"), "{text}");
         assert!(
             text.contains("Truncated: 7 wire events dropped by the session bound; oldest frames trimmed per step: dcv 12"),

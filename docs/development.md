@@ -183,7 +183,7 @@ link read at connect (`device_information`, or the note in an older report's
 `transport_info`) is read again.
 
 It prints four sections:
-- a header: the run's tier, sessions, truncation and diagnostics;
+- a header: the build and platform that ran, the run's tier, sessions, truncation and diagnostics;
 - findings, one per line, tagged by kind;
 - each step's distinct samples, and the states its frames went through;
 - the stats: flags never or always set, the modes, units and ranges seen,

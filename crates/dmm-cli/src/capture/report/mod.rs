@@ -20,6 +20,10 @@ pub(crate) use trust::Trust;
 pub(crate) struct CaptureReport {
     pub date: String,
     pub tool_version: String,
+    /// The operating system and processor the tool ran on (`macos aarch64`),
+    /// which a reporter does not always give; absent from older reports.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub platform: Option<String>,
     pub device_name: String,
     #[serde(
         skip_serializing_if = "Option::is_none",

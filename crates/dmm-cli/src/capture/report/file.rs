@@ -229,7 +229,13 @@ pub(in crate::capture) fn tool_version() -> String {
     format!("{} ({})", env!("CARGO_PKG_VERSION"), env!("GIT_HASH"))
 }
 
-/// Populate report metadata (date, version, device info).
+/// The operating system and processor this build runs on, as Rust names
+/// them: nothing of the machine's own (no host or user name).
+fn platform() -> String {
+    format!("{} {}", std::env::consts::OS, std::env::consts::ARCH)
+}
+
+/// Populate report metadata (date, version, platform, device info).
 pub(in crate::capture) fn populate_report_metadata(
     report: &mut CaptureReport,
     dmm: &mut crate::open::BoxedDmm,
@@ -238,6 +244,7 @@ pub(in crate::capture) fn populate_report_metadata(
 ) {
     report.date = dmm_shared::wall_time::rfc3339(std::time::SystemTime::now());
     report.tool_version = tool_version();
+    report.platform = Some(platform());
     report.device_name = device_name;
     report.transport_name = Some(dmm.transport().transport_name().to_string());
     // A report is one meter's: a run whose link has nothing to say, or
@@ -360,6 +367,24 @@ mod tests {
             dmm_lib::Dmm::new(transport, Box::new(dmm_lib::mock::MockProtocol::new())).unwrap();
         populate_report_metadata(&mut report, &mut dmm, "Mock".to_string(), true);
         report
+    }
+
+    /// A run writes the platform it ran on, and a report from before the
+    /// field still loads, with none.
+    #[test]
+    fn the_report_names_the_platform() {
+        let report = populated(Box::new(Owon), CaptureReport::default());
+        let platform = report.platform.as_deref().unwrap();
+        assert_eq!(
+            platform,
+            format!("{} {}", std::env::consts::OS, std::env::consts::ARCH)
+        );
+        let yaml = to_yaml(&report).unwrap();
+        assert!(yaml.contains(&format!("platform: {platform}\n")), "{yaml}");
+        let older =
+            "date: x\ntool_version: 0.11.0\ndevice_name: UT61E+\nsupported: true\nsteps: []\n";
+        let older: CaptureReport = from_yaml(older).unwrap();
+        assert_eq!(older.platform, None);
     }
 
     /// A run writes the bytes its link read at connect, and a resumed run
