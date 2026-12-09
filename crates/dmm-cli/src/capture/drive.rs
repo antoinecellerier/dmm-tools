@@ -852,12 +852,32 @@ mod tests {
         );
     }
 
+    /// With `--no-drive` neither a mode switch nor a sweep presses
+    /// anything, on a meter whose every setting would take a press.
     #[test]
     fn no_drive_never_sends_anything() {
         let mut d = Driver::new(false);
         d.offered = true;
         assert!(!d.active());
         assert_eq!(d.state(), Drive::Off);
+
+        let mut bench = meter(Fails::boxed(
+            dmm_lib::mock::MockMode::AcV,
+            Setting::Range,
+            Failure::ManyRungs(3),
+        ));
+        bench.run.driver = Driver::new(false);
+        assert!(!bench.switch(&mode_step("AC V Hz")));
+        let last = bench.last.clone();
+        bench.run.sweep_step(&mode_step("AC V"), &last).unwrap();
+        assert_eq!(bench.mode(), "AC V");
+        assert!(bench.ids().is_empty());
+        let sent = recording::lock(&bench.run.recorder).drain();
+        let presses = sent
+            .iter()
+            .filter(|e| e.dir == recording::Direction::Tx)
+            .count();
+        assert_eq!(presses, 0);
     }
 
     /// One sweep against the mock, which implements `choices`/`select` the
@@ -1163,6 +1183,16 @@ mod tests {
         /// Every value lands, and the press back to off or auto is accepted
         /// and does nothing.
         IgnoresReset,
+        /// The setting offers this many values besides auto, each accepted.
+        ManyRungs(u16),
+        /// The press is accepted and the meter stays where it was.
+        LandsElsewhere,
+        /// The press is accepted, and the meter answers nothing after it.
+        Mute,
+        /// The meter answers nothing from the start.
+        Unanswering,
+        /// The setting offers neither a reset value nor the one it is on.
+        NoWayBack,
     }
 
     struct Fails {
@@ -1171,6 +1201,8 @@ mod tests {
         failure: Failure,
         /// Reads left before the display comes back, under `Blanks`.
         blank_reads: usize,
+        /// Every read times out, under `Mute` and `Unanswering`.
+        mute: bool,
     }
 
     impl Fails {
@@ -1184,6 +1216,7 @@ mod tests {
                 setting,
                 failure,
                 blank_reads: 0,
+                mute: matches!(failure, Failure::Unanswering),
             })
         }
 
@@ -1212,6 +1245,9 @@ mod tests {
             &mut self,
             t: &dyn dmm_lib::transport::Transport,
         ) -> dmm_lib::error::Result<Measurement> {
+            if self.mute {
+                return Err(dmm_lib::error::Error::Timeout);
+            }
             let mut reading = self.inner.request_measurement(t)?;
             if self.blank_reads > 0 {
                 self.blank_reads -= 1;
@@ -1245,8 +1281,26 @@ mod tests {
             current: &Measurement,
         ) -> Vec<dmm_lib::protocol::Choice> {
             let mut choices = self.inner.choices(setting, current);
-            if setting == self.setting && matches!(self.failure, Failure::NoReset) {
-                choices.retain(|c| c.id != RESET_ID);
+            if setting != self.setting {
+                return choices;
+            }
+            match self.failure {
+                Failure::NoReset => choices.retain(|c| c.id != RESET_ID),
+                Failure::NoWayBack => {
+                    choices.retain(|c| c.id != RESET_ID);
+                    for choice in &mut choices {
+                        choice.current = false;
+                    }
+                }
+                Failure::ManyRungs(rungs) => {
+                    choices.retain(|c| c.id == RESET_ID);
+                    choices.extend((1..=rungs).map(|id| dmm_lib::protocol::Choice {
+                        id,
+                        label: format!("{id}V").into(),
+                        current: false,
+                    }));
+                }
+                _ => {}
             }
             choices
         }
@@ -1264,7 +1318,15 @@ mod tests {
                 return self.inner.select(t, setting, id);
             }
             match self.failure {
-                Failure::NoReset => self.inner.select(t, setting, id),
+                Failure::NoReset | Failure::NoWayBack | Failure::Unanswering => {
+                    self.inner.select(t, setting, id)
+                }
+                Failure::ManyRungs(_) if id != RESET_ID => Ok(()),
+                Failure::LandsElsewhere => Ok(()),
+                Failure::Mute => {
+                    self.mute = true;
+                    Ok(())
+                }
                 Failure::Blanks(reads) => {
                     self.inner.select(t, setting, id)?;
                     self.blank_reads = reads;
@@ -1284,7 +1346,7 @@ mod tests {
                 }
                 Failure::IgnoresReset if id == RESET_ID => Ok(()),
                 _ if id == RESET_ID => self.inner.select(t, setting, id),
-                Failure::IgnoresReset => self.inner.select(t, setting, id),
+                Failure::IgnoresReset | Failure::ManyRungs(_) => self.inner.select(t, setting, id),
                 Failure::Refused
                 | Failure::RefusedIntoAnotherMode
                 | Failure::RefusedThenNoWayBack => Err(Rejected::DidNothing {
@@ -1419,6 +1481,114 @@ mod tests {
             bench.run.dmm.request_measurement().unwrap().value,
             MeasuredValue::NoReading(_)
         ));
+    }
+
+    /// One step asks for at most `MAX_DRIVE_SUBSTEPS_PER_STEP` values,
+    /// however many a family offers, still puts the setting back, and
+    /// sweeps no further setting.
+    #[test]
+    fn a_sweep_stops_at_its_cap_and_still_restores() {
+        let (report, driver) = swept_by(
+            Fails::boxed(
+                dmm_lib::mock::MockMode::DcV,
+                Setting::Range,
+                Failure::ManyRungs(30),
+            ),
+            "dcv",
+            Driver::new(true),
+        );
+        let ids: Vec<&str> = report.steps.iter().map(|s| s.id.as_str()).collect();
+        let rungs = ids.iter().filter(|id| id.starts_with("dcv/range:")).count();
+        assert_eq!(rungs, MAX_DRIVE_SUBSTEPS_PER_STEP, "{ids:?}");
+        assert!(ids.contains(&"dcv/range~restore"), "{ids:?}");
+        assert!(ids.iter().all(|id| id.starts_with("dcv/range")), "{ids:?}");
+        assert_eq!(driver.failures, 0);
+    }
+
+    /// The refusal that spends the run's last failure ends the sweep: the
+    /// setting is still put back, and nothing more is pressed.
+    #[test]
+    fn a_budget_spent_mid_sweep_stops_it_after_the_restore() {
+        let mut driver = Driver::new(true);
+        driver.failures = 2;
+        let (report, driver) = swept_by(
+            Fails::refusing(dmm_lib::mock::MockMode::DcV, Setting::Range),
+            "dcv",
+            driver,
+        );
+        let ids: Vec<&str> = report.steps.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(driver.state(), Drive::Disabled);
+        assert!(ids.contains(&"dcv/range~restore"), "{ids:?}");
+        assert!(!ids.iter().any(|id| id.starts_with("dcv/hold")), "{ids:?}");
+    }
+
+    /// A press the meter took that left it in another mode is filed as
+    /// captured, for a maintainer to look at: the ring's table and the
+    /// meter disagree.
+    #[test]
+    fn a_switch_that_lands_elsewhere_needs_attention() {
+        let mut bench = meter(Fails::boxed(
+            dmm_lib::mock::MockMode::AcV,
+            Setting::Mode,
+            Failure::LandsElsewhere,
+        ));
+        assert!(bench.switch(&mode_step("AC V Hz")));
+        assert_eq!(bench.mode(), "AC V");
+        let filed = &bench.run.report.steps[0];
+        assert_eq!(filed.status, StepStatus::Captured);
+        assert!(filed.needs_attention);
+        assert!(filed.error.is_none());
+    }
+
+    /// A meter that will not answer has nothing to switch from, and the
+    /// step's own wait reports it.
+    #[test]
+    fn a_meter_that_will_not_answer_is_not_switched() {
+        let mut run = run_on(Fails::boxed(
+            dmm_lib::mock::MockMode::AcV,
+            Setting::Mode,
+            Failure::Unanswering,
+        ));
+        assert!(!run.switch_mode_from(&mode_step("AC V Hz"), None).unwrap());
+        assert!(run.report.steps.is_empty());
+        assert_eq!(run.driver.failures, 0);
+    }
+
+    /// A value the meter took with no reading after it is filed with no
+    /// samples, for a maintainer to look at.
+    #[test]
+    fn a_value_with_no_reading_after_it_needs_attention() {
+        let (report, _) = swept_by(
+            Fails::boxed(dmm_lib::mock::MockMode::DcV, Setting::Range, Failure::Mute),
+            "dcv",
+            Driver::new(true),
+        );
+        let first = report
+            .steps
+            .iter()
+            .find(|s| s.id.starts_with("dcv/range:"))
+            .expect("a range value was swept");
+        assert_eq!(first.samples.len(), 0);
+        assert!(first.error.is_none());
+        assert!(first.needs_attention);
+    }
+
+    /// A setting with neither a reset value nor a current one has nothing
+    /// to go back to, so no restore is filed.
+    #[test]
+    fn a_setting_with_no_way_back_files_no_restore() {
+        let (report, _) = swept_by(
+            Fails::boxed(
+                dmm_lib::mock::MockMode::DcV,
+                Setting::Range,
+                Failure::NoWayBack,
+            ),
+            "dcv",
+            Driver::new(true),
+        );
+        let ids: Vec<&str> = report.steps.iter().map(|s| s.id.as_str()).collect();
+        assert!(ids.iter().any(|id| id.starts_with("dcv/range:")), "{ids:?}");
+        assert!(!ids.contains(&"dcv/range~restore"), "{ids:?}");
     }
 
     /// A ladder with no auto range — a UT181A's in Peak — is put back on the
