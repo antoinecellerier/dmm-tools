@@ -74,6 +74,7 @@ fn zt300ab() -> Vec<CaptureStep> {
             "AUTO position: hold the leads on a battery or any DC source above 0.8 V \
              (DC V shows)",
         )
+        .needs(&[Need::DcSource])
         .expect(Expect::mode("DC V")),
         CaptureStep::basic(
             "auto_ohm",
@@ -319,7 +320,8 @@ fn zt5bq() -> Vec<CaptureStep> {
         CaptureStep::basic(
             "dcv",
             "Hold the leads on a battery or any DC source above 0.8 V (DC V shows)",
-        ),
+        )
+        .needs(&[Need::DcSource]),
         Ohms::Auto,
         CaptureStep::basic("ohm_ol", "unused"),
     );
@@ -410,6 +412,7 @@ fn zt5bq() -> Vec<CaptureStep> {
             "Leads on a DC source above 0.8 V: press the side HOLD button until PEAK HOLD \
              shows, then Enter. Press it until PEAK HOLD clears afterwards.",
         )
+        .needs(&[Need::DcSource])
         .wait_for_enter()
         .expect(Expect::mode("DC V peak")),
     ]
@@ -432,7 +435,8 @@ fn zt5b() -> Vec<CaptureStep> {
         CaptureStep::basic(
             "dcv",
             "Hold the leads on a battery or any DC source above 0.8 V (DC V shows)",
-        ),
+        )
+        .needs(&[Need::DcSource]),
         Ohms::Auto,
         CaptureStep::basic("ohm_ol", "unused"),
     );
@@ -502,6 +506,7 @@ fn zt5b() -> Vec<CaptureStep> {
             "Leads on a DC source above 0.8 V (DC V shows): press H/ZERO once, then Enter. \
              Press it again afterwards.",
         )
+        .needs(&[Need::DcSource])
         .wait_for_enter()
         .expect(Expect::new().flags(HOLD_ON))
         .verified(),
@@ -518,6 +523,7 @@ fn zt5b() -> Vec<CaptureStep> {
             "Red lead in the A mA jack, in series with a battery and a load such as a \
              resistor or LED (DC A shows)",
         )
+        .needs(&[Need::DcSource])
         .expect(Expect::mode("DC A"))
         .verified(),
         CaptureStep::basic(
@@ -749,6 +755,7 @@ fn zt5bq_keys() -> Vec<CaptureStep> {
             "Leads on a DC source above 0.8 V (DC V shows): we will send HOLD.",
             command::HOLD,
         )
+        .needs(&[Need::DcSource])
         .starts_from(Expect::mode("DC V").flags(HOLD_OFF))
         .expect(Expect::new().flags(HOLD_ON)),
         key("key_hold_off", "We will send HOLD again.", command::HOLD)
@@ -835,6 +842,7 @@ fn zt5b_keys() -> Vec<CaptureStep> {
              will send HOLD.",
             command::HOLD,
         )
+        .needs(&[Need::DcSource])
         .starts_from(Expect::mode("DC V").flags(HOLD_OFF))
         .expect(Expect::new().flags(HOLD_ON))
         .verified(),

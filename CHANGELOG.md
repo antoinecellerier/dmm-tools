@@ -44,6 +44,7 @@
 - **The big meter keeps its buttons in the window on HOLD** — a badge, a longer unit or a longer range arriving in a tight window pushed them or the reading past the edge.
 - **The reading alone shrinks to fit connection help under it** — with both panels hidden, the help pushed the statistics below the window.
 - **The big meter's reading holds one size in a still window** — with sub-values, it kept changing size at some window sizes and kept the processor busy.
+- **`dmm-cli capture` lists a battery up front for ZOTEK meters** — eight steps asked for one that the checklist left out.
 - **Chinese commas and semicolons match the font of the text around them** — with a Korean font installed, they came from it.
 
 ## v0.11.0 — Android Support

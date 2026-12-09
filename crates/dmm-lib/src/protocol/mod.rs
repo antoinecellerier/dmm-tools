@@ -1682,20 +1682,31 @@ mod tests {
         }
     }
 
-    /// A word each need's instruction must contain, so a `needs` tag pinned to
-    /// the wrong step is caught rather than shipped into the checklist.
-    fn need_keyword(need: Need) -> &'static str {
+    /// What a step tagged with each need says one of, and what only such a
+    /// step says: a tag pinned to the wrong step is caught by the first, and
+    /// a step asking for equipment it never tags by the second. "battery",
+    /// "temperature", "loop" and "module" also turn up untagged (the
+    /// meter's own battery, "Unplug the module", the open-lead 4-20 mA
+    /// steps), so they are checked one way only.
+    fn need_phrases(need: Need) -> (&'static [&'static str], &'static [&'static str]) {
+        const LIVE: &[&str] = &["live wire", "live mains wire", "live conductor"];
         match need {
-            Need::ShortedLeads => "together",
-            Need::DcSource => "dc source",
-            Need::Thermocouple => "temperature",
-            Need::LiveWire => "live",
-            Need::PowerAdapter => "adapter",
-            Need::Transistor => "transistor",
-            Need::Scr => "thyristor",
-            Need::LoopSource => "loop",
-            Need::PowerModule => "module",
-            Need::PvAdapter => "lx-925",
+            Need::ShortedLeads => (&["together"], &["together"]),
+            Need::DcSource => (
+                &["dc source", "battery"],
+                &["dc source", "series with a battery"],
+            ),
+            Need::Thermocouple => (
+                &["temperature"],
+                &["type-k thermocouple", "k-type thermocouple"],
+            ),
+            Need::LiveWire => (LIVE, LIVE),
+            Need::PowerAdapter => (&["its adapter"], &["its adapter"]),
+            Need::Transistor => (&["transistor"], &["transistor"]),
+            Need::Scr => (&["thyristor"], &["thyristor"]),
+            Need::LoopSource => (&["loop"], &["loop source", "loop calibrator"]),
+            Need::PowerModule => (&["module"], &["power module"]),
+            Need::PvAdapter => (&["lx-925"], &["lx-925"]),
         }
     }
 
@@ -1715,20 +1726,29 @@ mod tests {
         }
     }
 
-    /// A step asking for equipment must name it, or the user reads a
-    /// checklist that does not match the instructions they are given.
+    /// A step asking for equipment must name it and tag it, or the user
+    /// reads a checklist that does not match the instructions they are
+    /// given, or is never asked for the equipment up front.
     #[test]
     fn tagged_steps_name_what_they_need() {
         for (id, _, steps) in all_steps() {
             for step in &steps {
                 let text = step.instruction.to_lowercase();
-                for &need in step.needs {
-                    let keyword = need_keyword(need);
-                    assert!(
-                        text.contains(keyword),
-                        "{id} step {} claims {need:?} but its instruction never says {keyword:?}",
-                        step.id
-                    );
+                for need in Need::ALL {
+                    let (phrases, only_tagged) = need_phrases(need);
+                    if step.needs.contains(&need) {
+                        assert!(
+                            phrases.iter().any(|p| text.contains(p)),
+                            "{id} step {} claims {need:?} but its instruction says none of {phrases:?}",
+                            step.id
+                        );
+                    } else {
+                        assert!(
+                            !only_tagged.iter().any(|p| text.contains(p)),
+                            "{id} step {} asks for {need:?} ({only_tagged:?}) without tagging it",
+                            step.id
+                        );
+                    }
                 }
             }
         }
