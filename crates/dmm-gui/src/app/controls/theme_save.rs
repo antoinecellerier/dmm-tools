@@ -335,6 +335,76 @@ mod tests {
         );
     }
 
+    /// The dialog's answer is saved in the mode on screen when it comes;
+    /// a cancel saves nothing and says nothing, and a dialog that failed
+    /// says so.
+    #[test]
+    fn the_dialogs_answer_is_saved_in_the_mode_on_screen() {
+        let elsewhere = tempfile::tempdir().unwrap();
+        let path = elsewhere.path().join("share.json");
+        let mut app = customized_app();
+        app.applied.theme = Some(ThemeMode::Light);
+        let answer = |app: &mut App, answer| {
+            let (tx, dialog) = Task::by_hand();
+            app.theme_save.dialog = Some(dialog);
+            tx.send(answer).unwrap();
+            app.poll_theme_save();
+            assert!(app.theme_save.dialog.is_none());
+        };
+
+        answer(&mut app, Ok(None));
+        assert!(app.toasts.latest().is_none(), "cancelled");
+
+        answer(&mut app, Ok(Some(path.clone())));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("\"mode\": \"light\""), "{text}");
+        assert!(text.contains("#7A0062"), "the light accent: {text}");
+        assert!(app.toasts.latest().is_some_and(|t| !t.is_error()));
+
+        answer(&mut app, Err("no portal".to_string()));
+        let toast = app.toasts.latest().unwrap();
+        assert!(toast.is_error());
+        assert!(
+            toast.message.contains("save dialog failed"),
+            "{}",
+            toast.message
+        );
+    }
+
+    /// A file that can't be written is reported, and the theme in use
+    /// stays: nothing was saved to switch to.
+    #[test]
+    fn a_save_that_cannot_be_written_switches_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::create_dir(folder.path().join("plum.json")).unwrap();
+        let mut app = customized_app();
+        app.save_theme(folder.path().join("plum.json"), false, Some(folder.path()));
+        let toast = app.toasts.latest().unwrap();
+        assert!(toast.is_error());
+        assert!(
+            toast.message.starts_with("Could not save"),
+            "{}",
+            toast.message
+        );
+        assert_eq!(app.settings.active_theme(), None);
+        assert!(app.settings.user_themes.themes.is_empty());
+        assert!(folder.path().join("plum.json").is_dir());
+    }
+
+    /// A file named after a mode would name the theme after it, which the
+    /// Theme row's own chips go by: refused, and nothing written.
+    #[test]
+    fn a_save_named_after_a_mode_is_refused() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut app = customized_app();
+        app.save_theme(folder.path().join("dark.json"), false, Some(folder.path()));
+        let toast = app.toasts.latest().unwrap();
+        assert!(toast.is_error());
+        assert!(toast.message.starts_with("Not saved:"), "{}", toast.message);
+        assert!(!folder.path().join("dark.json").exists());
+        assert_eq!(app.settings.active_theme(), None);
+    }
+
     /// A name typed without `.json` is saved with it — but not over a file
     /// of that name, which the dialog never asked to replace.
     #[test]
