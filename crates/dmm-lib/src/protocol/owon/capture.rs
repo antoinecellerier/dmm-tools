@@ -2918,13 +2918,8 @@ mod tests {
     #[test]
     fn the_cms_key_steps_start_from_states_the_meter_shows() {
         use crate::protocol::owon::decode15::decode;
-        let reading = |hex: &str| {
-            let bytes: Vec<u8> = hex
-                .split(' ')
-                .map(|b| u8::from_str_radix(b, 16).unwrap())
-                .collect();
-            decode(&bytes, &CMS061).unwrap()
-        };
+        let reading =
+            |hex: &str| decode(&crate::protocol::test_support::hex(hex), &CMS061).unwrap();
         let dc_v = reading("22 00 F0 4E 0F 80 20 00 F0 00 00 00 04 00 00");
         let hold = reading("24 00 F0 03 00 00 20 00 F0 00 00 00 01 00 00");
         let rel = reading("22 10 F0 00 00 00 22 10 F0 5A 0F 00 02 00 00");

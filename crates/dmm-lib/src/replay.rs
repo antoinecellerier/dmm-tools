@@ -643,18 +643,14 @@ mod tests {
 
     const RECORDED: &str = "2026-09-16T10:22:31.123+02:00";
 
-    fn payload(hex: &str) -> Vec<u8> {
-        hex.split_whitespace()
-            .map(|b| u8::from_str_radix(b, 16).expect("test payloads are hex"))
-            .collect()
-    }
+    use crate::protocol::test_support::hex;
 
     /// A file written the way a recorder writes one, so the tests exercise
     /// [`header`] and [`sample_line`] rather than a hand-typed copy of them.
     fn file(frames: &[(u64, &str)]) -> String {
         let mut text = header("ut61eplus", RECORDED, Some("UT61E+"), None);
-        for (ms, hex) in frames {
-            text.push_str(&sample_line(Duration::from_millis(*ms), &payload(hex)));
+        for (ms, bytes) in frames {
+            text.push_str(&sample_line(Duration::from_millis(*ms), &hex(bytes)));
         }
         text
     }
@@ -695,9 +691,9 @@ mod tests {
         assert_eq!(
             *replay.samples,
             vec![
-                (Duration::ZERO, payload(DCV_BATTERY)),
-                (Duration::from_millis(100), payload(DCV_NEGATIVE)),
-                (Duration::from_millis(300), payload(OHM_82K)),
+                (Duration::ZERO, hex(DCV_BATTERY)),
+                (Duration::from_millis(100), hex(DCV_NEGATIVE)),
+                (Duration::from_millis(300), hex(OHM_82K)),
             ]
         );
     }
@@ -710,7 +706,7 @@ mod tests {
         let mut text = header("ut61eplus", RECORDED, Some("UT61E+"), Some(Link::Bluetooth));
         // The on-disk spelling is what older and newer versions read back.
         assert!(text.contains("\n# link: Bluetooth\n"), "{text}");
-        text.push_str(&sample_line(Duration::ZERO, &payload(DCV_BATTERY)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(DCV_BATTERY)));
         assert_eq!(parsed(&text).link, Some(Link::Bluetooth));
 
         assert_eq!(parsed(&three_frames()).link, Some(Link::UsbCable));
@@ -727,7 +723,7 @@ mod tests {
     #[test]
     fn an_opened_replay_reports_the_recorded_link() {
         let mut text = header("ut61eplus", RECORDED, None, Some(Link::Bluetooth));
-        text.push_str(&sample_line(Duration::ZERO, &payload(DCV_BATTERY)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(DCV_BATTERY)));
         let link = |text: &str| {
             let dmm = parsed(text)
                 .open(Clock::manual())
@@ -938,7 +934,7 @@ mod tests {
         // AC V on the 400V range, from `tests/golden/ut804/acv_mains.yaml`.
         const UT804_ACV_MAINS: &str = "32 32 37 32 B0 B3 32 31 31 0D 8A";
         let mut text = header("ut804", RECORDED, Some("UT804"), None);
-        text.push_str(&sample_line(Duration::ZERO, &payload(UT804_ACV_MAINS)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(UT804_ACV_MAINS)));
         let mut dmm = parsed(&text)
             .open(Clock::manual())
             .expect("the replay opens");
@@ -955,7 +951,7 @@ mod tests {
         // 4.036 V DC, from `tests/golden/zt5b/dcv.yaml`.
         const ZT5B_DCV: &str = "5A A5 02 40 FE 8B EF 87 06 00";
         let mut text = header("zt5b", RECORDED, None, None);
-        text.push_str(&sample_line(Duration::ZERO, &payload(ZT5B_DCV)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(ZT5B_DCV)));
         let mut dmm = parsed(&text)
             .open(Clock::manual())
             .expect("the replay opens");
@@ -966,9 +962,9 @@ mod tests {
     }
 
     /// The first reading a one-frame replay of device `id` gives.
-    fn replayed(id: &str, hex: &str) -> crate::measurement::Measurement {
+    fn replayed(id: &str, bytes: &str) -> crate::measurement::Measurement {
         let mut text = header(id, RECORDED, None, None);
-        text.push_str(&sample_line(Duration::ZERO, &payload(hex)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(bytes)));
         let mut dmm = parsed(&text)
             .open(Clock::manual())
             .expect("the replay opens");

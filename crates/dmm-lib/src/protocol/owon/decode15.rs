@@ -931,11 +931,7 @@ pub(crate) mod tests {
     /// 00.1 A, and Capacitance's OL in mF while it read Rms 1.77 V.
     #[test]
     fn a_cms_scope_shows_its_unit_and_no_reading() {
-        let hex = |s: &str| -> Vec<u8> {
-            s.split(' ')
-                .map(|b| u8::from_str_radix(b, 16).unwrap())
-                .collect()
-        };
+        use crate::protocol::test_support::hex;
         for (frame, unit, hold) in [
             ("E2 03 F0 00 00 00 A2 01 F0 00 00 00 00 00 04", "A", false),
             ("A2 03 F0 00 00 00 A2 01 F0 00 00 00 00 00 04", "V", false),

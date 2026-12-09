@@ -333,19 +333,8 @@ pub(crate) fn golden_readings(
                 .iter()
                 .find_map(|&q| hex.strip_prefix(q)?.strip_suffix(q))
                 .unwrap_or(hex);
-            let hex: String = hex.chars().filter(|c| !c.is_whitespace()).collect();
-            assert!(
-                hex.len().is_multiple_of(2) && hex.chars().all(|c| c.is_ascii_hexdigit()),
-                "{}: raw_hex is not an even run of hex digits: {hex}",
-                path.display()
-            );
-            let payload: Vec<u8> = (0..hex.len())
-                .step_by(2)
-                .map(|i| {
-                    u8::from_str_radix(&hex[i..i + 2], 16)
-                        .unwrap_or_else(|e| panic!("{}: raw_hex: {e}", path.display()))
-                })
-                .collect();
+            let payload = test_support::try_hex(hex)
+                .unwrap_or_else(|e| panic!("{}: raw_hex: {e}", path.display()));
             let m = protocol
                 .parse_payload(&payload)
                 .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -530,13 +519,42 @@ pub(crate) mod test_support {
     }
 
     /// Hex as the specs and capture reports write it (spaces optional).
+    #[track_caller]
     pub(crate) fn hex(s: &str) -> Vec<u8> {
+        // A `match`, not `unwrap_or_else`: the caller's line reaches no
+        // closure.
+        match try_hex(s) {
+            Ok(bytes) => bytes,
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    /// [`hex`], or why `s` is not hex: a character other than a hex digit or
+    /// a space, or an odd number of digits.
+    pub(crate) fn try_hex(s: &str) -> Result<Vec<u8>, String> {
         let clean: String = s.chars().filter(|c| !c.is_whitespace()).collect();
-        assert!(clean.len().is_multiple_of(2), "odd-length hex: {clean}");
-        (0..clean.len())
+        // Before slicing: a non-ASCII character would split a char boundary,
+        // and `from_str_radix` would take a `+` as a sign.
+        if let Some(c) = clean.chars().find(|c| !c.is_ascii_hexdigit()) {
+            return Err(format!("{c:?} is not a hex digit: {clean}"));
+        }
+        if !clean.len().is_multiple_of(2) {
+            return Err(format!("an odd number of hex digits: {clean}"));
+        }
+        Ok((0..clean.len())
             .step_by(2)
-            .map(|i| u8::from_str_radix(&clean[i..i + 2], 16).expect("valid hex"))
-            .collect()
+            .map(|i| u8::from_str_radix(&clean[i..i + 2], 16).expect("two hex digits"))
+            .collect())
+    }
+
+    /// `from_str_radix` alone would take `+7` as a byte, so a fixture with a
+    /// stray sign would read as a shorter payload.
+    #[test]
+    fn hex_takes_only_hex_digits() {
+        assert_eq!(hex("AB cd\n01"), [0xAB, 0xCD, 0x01]);
+        for bad in ["+7", "AB +7", "ABC", "AB G0", "AB é0"] {
+            assert!(try_hex(bad).is_err(), "{bad:?} read as hex");
+        }
     }
 
     /// Render a parsed [`Measurement`] as deterministic `key=value` lines.
