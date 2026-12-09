@@ -1080,6 +1080,108 @@ timestamp,mode,value,unit,range,flags,aux1_label,aux1_value,aux1_unit
         );
     }
 
+    /// The toast an import of `text`, in a file named `name`, ends on, and
+    /// the app after it.
+    fn import_text(name: &str, text: &str) -> (App, PathBuf, Option<(String, bool)>) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        let mut app = test_app();
+        import(&mut app, path.clone());
+        let toast = app
+            .toasts
+            .latest()
+            .map(|t| (t.message.clone(), t.is_error()));
+        (app, path, toast)
+    }
+
+    /// A file that holds no readings says so, and starts no recording.
+    #[test]
+    fn a_file_without_readings_imports_nothing() {
+        let (app, _, toast) = import_text("empty.csv", "timestamp,mode,value,unit,range,flags\n");
+        assert_eq!(
+            toast,
+            Some(("empty.csv holds no readings".to_string(), false))
+        );
+        assert_eq!(app.capture.recording.export_samples().len(), 0);
+        assert_eq!(app.capture.recording_layout.device_id, None);
+        assert!(app.source.imported.is_none());
+    }
+
+    /// A replay frame its family refuses is one reading fewer, as it was
+    /// live, and the frames around it still import.
+    #[test]
+    fn a_replay_frame_that_does_not_decode_is_left_out() {
+        let replay = "# dmm-replay 1\n# device: ut61eplus\n# recorded: 2026-09-02T10:00:00Z\n\
+            0 02 30 20 31 2E 36 31 30 39 03 02 30 30 30\n\
+            50 FF FF FF\n\
+            100 02 30 2D 30 2E 35 31 33 37 01 00 30 30 31\n";
+        let (app, _, _) = import_text("three.replay", replay);
+        assert_eq!(app.capture.recording.export_samples().len(), 2);
+        assert!(app.source.imported.is_some());
+    }
+
+    /// A meter that went quiet mid-recording plays back as timeouts: the
+    /// readings either side of the gap still import, at their offsets.
+    #[test]
+    fn a_gap_in_a_replay_keeps_the_readings_around_it() {
+        let replay = "# dmm-replay 1\n# device: ut61eplus\n# recorded: 2026-09-02T10:00:00Z\n\
+            0 02 30 20 31 2E 36 31 30 39 03 02 30 30 30\n\
+            3000 02 30 2D 30 2E 35 31 33 37 01 00 30 30 31\n";
+        let (app, _, _) = import_text("gap.replay", replay);
+        let samples: Vec<_> = app.capture.recording.export_samples().collect();
+        assert_eq!(samples.len(), 2);
+        let apart = samples[1]
+            .measurement
+            .timestamp
+            .saturating_duration_since(samples[0].measurement.timestamp);
+        assert_eq!(apart, Duration::from_secs(3));
+    }
+
+    /// A replay of a meter this build doesn't know fails with the file's
+    /// path and why.
+    #[test]
+    fn a_replay_of_an_unknown_meter_fails_to_import() {
+        let replay = "# dmm-replay 1\n# device: nosuch\n# recorded: 2026-09-02T10:00:00Z\n";
+        let (app, path, toast) = import_text("nosuch.replay", replay);
+        let (message, is_error) = toast.expect("a toast");
+        assert!(is_error);
+        let prefix = format!("Import failed: {}: ", path.display());
+        assert!(message.starts_with(&prefix), "{message}");
+        assert!(message.len() > prefix.len(), "a reason: {message}");
+        assert!(app.source.imported.is_none());
+    }
+
+    /// An open dialog that failed, or a loader that did, says so.
+    #[test]
+    fn a_failed_dialog_or_loader_says_so() {
+        let ctx = crate::app::styled_context();
+        let mut app = test_app();
+        let (tx, dialog) = Task::by_hand();
+        tx.send(Err("no portal".to_string())).unwrap();
+        app.source.import_dialog = Some(dialog);
+        app.poll_import_dialog(&ctx);
+        assert!(app.source.import_dialog.is_none());
+        assert!(app.source.import_job.is_none());
+        let toast = app.toasts.latest().unwrap();
+        assert_eq!(
+            (toast.message.as_str(), toast.is_error()),
+            ("Import failed", true)
+        );
+
+        let path = PathBuf::from("bench.csv");
+        let (tx, loader) = Task::by_hand();
+        tx.send(Err("boom".to_string())).unwrap();
+        app.source.import_job = Some(ImportJob::Loading(path, loader));
+        app.step_import(&ctx);
+        assert!(app.source.import_job.is_none());
+        let toast = app.toasts.latest().unwrap();
+        assert_eq!(
+            (toast.message.as_str(), toast.is_error()),
+            ("Import failed: bench.csv: the import failed", true)
+        );
+    }
+
     /// The open dialog's answer moves the folder, whatever the import
     /// makes of the file.
     #[test]

@@ -551,6 +551,9 @@ impl App {
         let result = if samples.len() == request.sample_count {
             request.render(samples)
         } else {
+            // Defensive: a pinned recording keeps its samples, and a
+            // discard while pinned moves them into the pin, so no test can
+            // reach this.
             // Never a short file under a toast claiming the full count.
             error!(
                 "export failed: {} of {} pinned samples left",
@@ -1251,6 +1254,85 @@ mod tests {
         );
         assert!(begin(&mut app, ExportFormat::Replay).is_err());
         assert!(!app.capture.recording.is_pinned());
+    }
+
+    /// A path from the dialog is written off the window's thread: the file
+    /// holds the samples, which then count as saved, and its folder is where
+    /// the next dialog opens.
+    #[test]
+    fn a_path_from_the_dialog_is_written_and_its_samples_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bench.csv");
+        let mut app = app_holding(0, 0, &[0, 0, 0]);
+        let expected = render_csv(
+            app.capture.recording.export_samples(),
+            &[],
+            UNKNOWN_DEVICE,
+            app.csv_layout(),
+        )
+        .expect("rendering the fixture buffer");
+        let tx = begin(&mut app, ExportFormat::Csv).expect("three samples");
+        tx.send(Ok(Some(path.clone()))).unwrap();
+        let ctx = crate::app::styled_context();
+        app.poll_export(&ctx);
+        assert!(matches!(app.export, Some(PendingExport::Writing(_))));
+        assert!(!app.capture.recording.is_pinned());
+        for _ in 0..10_000 {
+            if app.export.is_none() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            app.poll_export(&ctx);
+        }
+        assert!(app.export.is_none(), "the write never ended");
+
+        assert_eq!(std::fs::read(&path).unwrap(), expected);
+        assert_eq!(app.capture.recording.unexported_count(), 0);
+        assert_eq!(app.settings.last_folder.as_deref(), Some(dir.path()));
+        assert_eq!(
+            app.toasts
+                .latest()
+                .map(|t| (t.message.as_str(), t.is_error())),
+            Some(("Exported 3 samples to bench.csv", false))
+        );
+    }
+
+    /// Each refusal and failure says what it is about.
+    #[test]
+    fn every_export_error_says_what_went_wrong() {
+        let l = crate::l10n::english();
+        for (error, text) in [
+            (
+                ExportError::NothingRecorded,
+                "Nothing to export — the recording has no samples yet",
+            ),
+            (
+                ExportError::NotConnected,
+                "Nothing to export — connect a meter first",
+            ),
+            (
+                ExportError::NoReadings,
+                "Nothing to export — no readings yet",
+            ),
+            (
+                ExportError::NoWireFormat,
+                "The mock has no wire format to export; connect a real meter",
+            ),
+            (
+                ExportError::InProgress,
+                "An export is already in progress — finish it first",
+            ),
+            (
+                ExportError::Failed(Failure::Said("disk full".to_string())),
+                "Export failed: disk full",
+            ),
+            (
+                ExportError::Failed(Failure::SamplesChanged),
+                "Export failed: the samples changed while the save dialog was open",
+            ),
+        ] {
+            assert_eq!(error.text(&l), text);
+        }
     }
 
     /// A written file marks what it holds, so Record doesn't ask about it.
