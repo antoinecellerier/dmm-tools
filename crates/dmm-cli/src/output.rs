@@ -298,6 +298,46 @@ pub(crate) fn at_path(path: &Path, e: io::Error) -> io::Error {
 mod tests {
     use super::*;
 
+    /// Once the name and the 98 beside it are taken, a self-named file gives
+    /// up, naming the one the run asked for.
+    #[test]
+    fn a_self_named_file_gives_up_once_every_name_beside_it_is_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("x.csv");
+        File::create(&path).unwrap();
+        for n in 2..=MOST_SAME_NAME {
+            File::create(beside(&path, n)).unwrap();
+        }
+        let e = create_new(&path).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(
+            e.to_string(),
+            format!(
+                "{}: this and the 98 names beside it are taken",
+                path.display()
+            )
+        );
+    }
+
+    /// A self-named file that can't be created for any other reason fails at
+    /// once, naming it, instead of stepping through the names beside it.
+    #[test]
+    fn a_self_named_file_that_cannot_be_created_fails_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        // A file where its folder should be: refused even to root.
+        let parent = dir.path().join("not-a-folder");
+        File::create(&parent).unwrap();
+        let path = parent.join("x.csv");
+        let e = create_new(&path).unwrap_err();
+        assert_ne!(e.kind(), io::ErrorKind::AlreadyExists);
+        let message = e.to_string();
+        assert!(
+            message.starts_with(&format!("{}: ", path.display())),
+            "{message}"
+        );
+        assert!(!message.contains("taken"), "{message}");
+    }
+
     /// A bare `-o` is named after its first reading, so a run that never gets
     /// one has no file to report — the caller says so rather than leaving the
     /// user looking for a path the reference promised.
