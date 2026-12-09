@@ -633,6 +633,17 @@ impl Default for Settings {
     }
 }
 
+/// The user's settings file, which the themes folder and the update check's
+/// cache sit beside. `None` under test, the one switch that keeps the suite
+/// off the files of whoever runs it: a test that picks a setting saves it.
+/// The crate's integration tests run no app, so they need no such switch.
+pub(crate) fn settings_file() -> Option<PathBuf> {
+    if cfg!(test) {
+        return None;
+    }
+    dmm_shared::config_path()
+}
+
 impl Settings {
     /// The density in effect: the user's pick, else Touch on Android, where
     /// a finger is the pointer, and Compact elsewhere.
@@ -713,21 +724,15 @@ impl Settings {
         }
     }
 
-    /// None under test: a test that picks a setting saves it, and that must
-    /// never reach the settings file of whoever runs the suite.
-    fn config_path() -> Option<PathBuf> {
-        if cfg!(test) {
-            return None;
-        }
-        dmm_shared::config_path()
-    }
-
     /// The settings in the user's file, and what kept it from loading if
     /// it didn't, which [`Unreadable::keep`] then reports.
     pub fn load() -> (Self, Option<Unreadable>) {
-        let (mut s, unreadable) = Self::config_path()
-            .map(|path| Self::read(&path))
-            .unwrap_or_default();
+        Self::load_from(settings_file().as_deref())
+    }
+
+    /// [`Settings::load`] from the file at `path`, or from none.
+    fn load_from(path: Option<&Path>) -> (Self, Option<Unreadable>) {
+        let (mut s, unreadable) = path.map(Self::read).unwrap_or_default();
         // A saved id keeps naming its meter, as written, so a save never
         // rewrites one this build doesn't know; an older config or a fresh
         // install falls through to detection instead of to a model the user
@@ -776,11 +781,10 @@ impl Settings {
         self.histogram_height = self.histogram_height.max(histogram::MIN_BAND_HEIGHT);
     }
 
-    /// Write the settings to the user's config file. Nothing isolates that
-    /// path in tests, so a test must never reach this: it would overwrite the
-    /// developer's own settings.
+    /// Write the settings to the user's config file; nowhere under test
+    /// ([`settings_file`]).
     pub fn save(&self) {
-        if let Some(path) = Self::config_path() {
+        if let Some(path) = settings_file() {
             match self.file_contents() {
                 Ok(json) => {
                     // Atomic (.tmp + fsync + rename) so a kill or disk-full
@@ -1016,6 +1020,41 @@ mod tests {
         assert!(unreadable.is_none(), "valid");
         assert_eq!(s.theme, ThemeMode::Light, "valid: not read");
         assert!(!dir.path().join("settings.json.bad").exists());
+    }
+
+    /// What loading adds to the file's values: a file that saved no meter
+    /// detects one, an id saved stays as written even where this build
+    /// knows no such meter, and a value out of range is pulled back in.
+    #[test]
+    fn loading_detects_an_unsaved_meter_and_pulls_values_in_range() {
+        use dmm_lib::protocol::registry::AUTO_DEVICE_ID;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"max_samples": 5, "device_family": ""}"#).unwrap();
+        let (s, unreadable) = Settings::load_from(Some(&path));
+        assert!(unreadable.is_none());
+        assert_eq!(s.max_samples, MIN_MAX_SAMPLES);
+        assert_eq!(s.shared.device_family, AUTO_DEVICE_ID);
+
+        for saved in ["ut61eplus", "a-meter-from-a-later-build"] {
+            let contents = format!(r#"{{"device_family": "{saved}"}}"#);
+            std::fs::write(&path, contents).unwrap();
+            let (s, _) = Settings::load_from(Some(&path));
+            assert_eq!(s.shared.device_family, saved);
+        }
+
+        let (s, unreadable) = Settings::load_from(None);
+        assert!(unreadable.is_none());
+        assert_eq!(s.shared.device_family, AUTO_DEVICE_ID, "no file");
+        assert_eq!(s.max_samples, DEFAULT_MAX_SAMPLES);
+    }
+
+    /// The suite never reads or writes the settings file of whoever runs it,
+    /// nor the files beside it, which are found from it.
+    #[test]
+    fn the_suite_never_reaches_the_users_files() {
+        assert_eq!(settings_file(), None);
+        assert_eq!(crate::theme::named::user_dir(), None);
     }
 
     /// A drag that keeps changing the colour saves once, half a second

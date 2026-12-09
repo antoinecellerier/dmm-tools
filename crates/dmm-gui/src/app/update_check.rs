@@ -15,7 +15,7 @@
 //! Built without the `update-check` feature, no build asks, the request code
 //! and its HTTP and TLS crates are left out, and the Settings row never shows.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
@@ -184,17 +184,28 @@ pub(super) struct Cache {
 }
 
 impl Cache {
-    /// None under test, like the settings file's.
+    /// Beside the settings file; none under test
+    /// ([`crate::settings::settings_file`]).
     fn path() -> Option<PathBuf> {
-        if cfg!(test) {
-            return None;
-        }
-        dmm_shared::config_path().map(|p| p.with_file_name("update-check.json"))
+        crate::settings::settings_file().map(|file| Self::beside(&file))
+    }
+
+    /// The cache file beside the settings file `settings`.
+    fn beside(settings: &Path) -> PathBuf {
+        settings.with_file_name("update-check.json")
     }
 
     fn load() -> Self {
         Self::path()
-            .and_then(|path| std::fs::read_to_string(path).ok())
+            .map(|path| Self::load_from(&path))
+            .unwrap_or_default()
+    }
+
+    /// The cache in the file at `path`; none, as if never checked, when the
+    /// file is missing or unreadable.
+    fn load_from(path: &Path) -> Self {
+        std::fs::read_to_string(path)
+            .ok()
             .and_then(|contents| serde_json::from_str(&contents).ok())
             .unwrap_or_default()
     }
@@ -620,6 +631,37 @@ mod tests {
         assert!(cache.is_due(at + INTERVAL, running));
         assert!(cache.is_due(at - second, running), "clock set back");
         assert!(cache.is_due(at, "v0.8.0-dev (0123abc)"), "another build");
+    }
+
+    /// Beside the settings file, and nowhere under test.
+    #[test]
+    fn the_cache_sits_beside_the_settings_file() {
+        let settings = Path::new("config").join("dmm-tools").join("settings.json");
+        assert_eq!(
+            Cache::beside(&settings),
+            Path::new("config")
+                .join("dmm-tools")
+                .join("update-check.json")
+        );
+        assert_eq!(Cache::path(), None);
+    }
+
+    /// A cache file that is missing or won't parse reads as no check made,
+    /// so the check is due again rather than the window failing to open.
+    #[test]
+    fn a_missing_or_corrupt_cache_reads_as_never_checked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("update-check.json");
+        assert_eq!(Cache::load_from(&path), Cache::default(), "missing");
+        std::fs::write(&path, "{\"checked_at\": 12").unwrap();
+        assert_eq!(Cache::load_from(&path), Cache::default(), "corrupt");
+        let cache = Cache {
+            checked_at: Some(at("2026-09-29T08:15:02Z")),
+            checked_by: Some("v0.7.0".to_string()),
+            available: Some("v0.8.0".to_string()),
+        };
+        std::fs::write(&path, serde_json::to_string(&cache).unwrap()).unwrap();
+        assert_eq!(Cache::load_from(&path), cache);
     }
 
     #[test]

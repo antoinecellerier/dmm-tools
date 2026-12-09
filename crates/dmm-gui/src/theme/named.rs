@@ -452,17 +452,19 @@ pub(crate) fn find<'a>(name: &str, user: &'a [NamedTheme]) -> Option<&'a NamedTh
         .find(|t| same_name(&t.name, name))
 }
 
-/// The themes folder beside `settings.json`. `None` under test, as
-/// `Settings::config_path` is, so the suite never reads a developer's own.
+/// The themes folder beside `settings.json`; none under test
+/// ([`crate::settings::settings_file`]).
 pub(crate) fn user_dir() -> Option<PathBuf> {
-    if cfg!(test) {
-        return None;
-    }
     // Asked for on every frame Settings is open; the platform lookup behind
     // it is a system call on Windows.
     static DIR: LazyLock<Option<PathBuf>> =
-        LazyLock::new(|| Some(dmm_shared::config_path()?.parent()?.join("themes")));
+        LazyLock::new(|| crate::settings::settings_file().map(|file| themes_beside(&file)));
     DIR.clone()
+}
+
+/// The themes folder beside the settings file `settings`.
+fn themes_beside(settings: &Path) -> PathBuf {
+    settings.with_file_name("themes")
 }
 
 /// Read the user's themes folder, if there is one.
@@ -567,6 +569,16 @@ mod tests {
     use crate::settings::HexColor;
     use crate::theme::PaletteField;
     use eframe::egui::Color32;
+
+    /// The folder the documentation tells users to put their themes in.
+    #[test]
+    fn the_themes_folder_sits_beside_the_settings_file() {
+        let settings = Path::new("config").join("dmm-tools").join("settings.json");
+        assert_eq!(
+            themes_beside(&settings),
+            Path::new("config").join("dmm-tools").join("themes")
+        );
+    }
 
     #[test]
     fn every_builtin_theme_parses() {
