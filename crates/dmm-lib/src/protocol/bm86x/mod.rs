@@ -335,16 +335,6 @@ mod tests {
     }
 
     #[test]
-    fn no_command_is_offered() {
-        let cable = ScriptedCable::new([0x00, 0x86, 0x66], Vec::new(), Vec::new());
-        let mut proto = proto();
-        for command in ["hold", "range", "rel", ""] {
-            assert!(proto.send_command(&cable, command).is_err(), "{command}");
-        }
-        assert!(cable.written.borrow().is_empty());
-    }
-
-    #[test]
     fn each_series_links_its_verification_issue() {
         for (series, issue) in [
             (Series::Bm86x, 34),

@@ -1308,16 +1308,35 @@ pub(crate) mod test_support {
             .join("\n")
     }
 
-    /// The frame a named command sends: header, command byte, BE16 checksum.
-    pub(crate) fn assert_command_frame(cmd: u8) {
-        let frame = build_command(cmd);
-        assert_eq!(frame[0], 0xAB);
-        assert_eq!(frame[1], 0xCD);
-        assert_eq!(frame[2], 0x03);
-        assert_eq!(frame[3], cmd);
-        let sum: u16 = frame[..4].iter().map(|&b| b as u16).sum();
-        assert_eq!(frame[4], (sum >> 8) as u8);
-        assert_eq!(frame[5], (sum & 0xFF) as u8);
+    /// The name comes from the DeviceID answer, asked for after `acks`
+    /// (the writes `M::ack` makes): a live frame before it is skipped, and
+    /// a blank or short answer names nothing.
+    pub(crate) fn assert_device_name<M: Vc8x0Model>(acks: &[&[u8]]) {
+        let answer = |name: &[u8]| framing::test_frame_be16(&[&[0x00][..], name].concat());
+        let live = framing::test_frame_be16(&make_payload::<M>(
+            0x02,
+            0x30,
+            b"  1.234",
+            &zero_status::<M>(),
+        ));
+        let named = answer(b"VC-8x0 test meter   ");
+        for (reads, want) in [
+            (vec![named.clone()], Some("VC-8x0 test meter")),
+            (vec![answer(&[b' '; 20])], None),
+            (vec![answer(b"VC-8x0 te")], None),
+            (
+                live.chunks(33).map(<[u8]>::to_vec).chain([named]).collect(),
+                Some("VC-8x0 test meter"),
+            ),
+        ] {
+            let transport = MockTransport::new(reads);
+            let name = Vc8x0Protocol::<M>::new().get_name(&transport).unwrap();
+            assert_eq!(name.as_deref(), want);
+            // GetDeviceID, 0x00. Checksum: 0xAB + 0xCD + 0x03 + 0x00 = 0x017B
+            let get_id: &[u8] = &[0xAB, 0xCD, 0x03, 0x00, 0x01, 0x7B];
+            let wrote: Vec<&[u8]> = acks.iter().copied().chain([get_id]).collect();
+            assert_eq!(*transport.written.borrow(), wrote);
+        }
     }
 
     /// The dial table holds together: `shared_modes` are the codes this

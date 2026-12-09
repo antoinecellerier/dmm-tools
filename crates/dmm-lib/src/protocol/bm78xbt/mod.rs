@@ -292,17 +292,6 @@ mod tests {
     }
 
     #[test]
-    fn no_command_is_offered() {
-        let mock = MockTransport::new(Vec::new());
-        let mut proto = proto();
-        for command in ["hold", "range", "rel", ""] {
-            assert!(proto.send_command(&mock, command).is_err(), "{command}");
-        }
-        assert!(mock.written.borrow().is_empty());
-        assert!(proto.profile().supported_commands.is_empty());
-    }
-
-    #[test]
     fn the_registry_entry_is_this_familys() {
         let entry = registry::find_device(ID).expect("registry entry");
         assert_eq!(entry.family, DeviceFamily::Bm78xbt);
@@ -319,6 +308,7 @@ mod tests {
         let proto = (entry.new_protocol)();
         assert_eq!(proto.profile().id, entry.id);
         assert_eq!(proto.profile().max_aux_values, 0);
+        assert!(proto.profile().supported_commands.is_empty());
         assert_eq!(proto.profile().verification_issue, Some(33));
         assert!(std::ptr::eq(entry.fingerprint.unwrap(), &FINGERPRINT));
         assert!(

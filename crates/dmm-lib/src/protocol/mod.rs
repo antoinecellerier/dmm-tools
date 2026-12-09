@@ -1399,6 +1399,36 @@ mod tests {
         }
     }
 
+    /// A name no meter knows is refused before anything is written, and a
+    /// meter that offers no commands refuses the common ones the same way:
+    /// a stray `dmm-cli command` must not reach the meter as some other
+    /// frame. (Unlisted aliases, such as `range_auto`, are accepted on
+    /// purpose, so this is not "every unlisted name".)
+    #[test]
+    fn unknown_commands_are_refused_unsent() {
+        for device in registry::DEVICES.iter().filter(|d| d.requires_hardware) {
+            let mut proto = (device.new_protocol)();
+            let mut names = vec!["bogus"];
+            if proto.profile().supported_commands.is_empty() {
+                names.extend([command::HOLD, command::RANGE, command::REL, ""]);
+            }
+            for name in names {
+                let transport = crate::transport::mock::MockTransport::new(vec![]);
+                let sent = proto.send_command(&transport, name);
+                assert!(
+                    matches!(sent, Err(Error::UnsupportedCommand(_))),
+                    "{} {name:?}: {sent:?}",
+                    device.id
+                );
+                assert!(
+                    transport.written.borrow().is_empty(),
+                    "{} {name:?}",
+                    device.id
+                );
+            }
+        }
+    }
+
     /// A GUI presses a listed key by its command, so every one is a command
     /// the profile advertises; otherwise the key would draw and be refused.
     #[test]

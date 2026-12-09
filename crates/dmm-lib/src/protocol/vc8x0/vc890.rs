@@ -613,9 +613,24 @@ mod tests {
         assert!(matches!(silent, Err(Error::Timeout)), "{silent:?}");
     }
 
+    /// The vendor's ack frame, `FF 00` (spec, Communication Model).
+    const ACK: [u8; 7] = [0xAB, 0xCD, 0x04, 0xFF, 0x00, 0x02, 0x7B];
+
+    #[test]
+    fn the_name_comes_from_the_device_id_answer() {
+        shared::assert_device_name::<Vc890Model>(&[&ACK, &ACK, &ACK]);
+    }
+
+    /// A command goes behind the vendor's ack burst, as every VC-890 write.
     #[test]
     fn send_command_builds_correct_frame() {
-        shared::assert_command_frame(CMD_GET_MEASUREMENT);
+        let transport = MockTransport::new(Vec::new());
+        Vc890Protocol::new()
+            .send_command(&transport, crate::protocol::command::HOLD)
+            .unwrap();
+        // Checksum: 0xAB + 0xCD + 0x03 + 0x4A = 0x01C5
+        let hold = vec![0xAB, 0xCD, 0x03, 0x4A, 0x01, 0xC5];
+        assert_eq!(*transport.written.borrow(), [&ACK[..], &ACK, &ACK, &hold]);
     }
 
     #[test]
@@ -743,7 +758,7 @@ mod tests {
     #[test]
     fn ack_frame_matches_vendor_bytes() {
         // AB + CD + 04 + FF + 00 = 0x027B (BE checksum)
-        assert_eq!(ACK_FRAME, [0xAB, 0xCD, 0x04, 0xFF, 0x00, 0x02, 0x7B]);
+        assert_eq!(ACK_FRAME, ACK);
         let sum: u16 = ACK_FRAME[..5].iter().map(|&b| b as u16).sum();
         assert_eq!(ACK_FRAME[5], (sum >> 8) as u8);
         assert_eq!(ACK_FRAME[6], (sum & 0xFF) as u8);
@@ -787,6 +802,21 @@ mod tests {
             .request_measurement(&transport)
             .expect("the frame is read");
         assert_eq!(m.mode, "DC V");
+        // The ack burst, the 0x5E poll, then the ack that confirms the frame.
+        // Checksum: 0xAB + 0xCD + 0x03 + 0x5E = 0x01D9
+        let poll = [0xAB, 0xCD, 0x03, 0x5E, 0x01, 0xD9];
+        let wrote = [&ACK[..], &ACK, &ACK, &poll, &ACK, &ACK, &ACK];
+        assert_eq!(*transport.written.borrow(), wrote);
+    }
+
+    /// A poll nothing answers ends in a timeout, with no confirming acks.
+    #[test]
+    fn an_unanswered_poll_times_out() {
+        let transport = MockTransport::new(Vec::new());
+        let read = Vc890Protocol::new().request_measurement(&transport);
+        assert!(matches!(read, Err(Error::Timeout)), "{read:?}");
+        let poll = [0xAB, 0xCD, 0x03, 0x5E, 0x01, 0xD9];
+        assert_eq!(*transport.written.borrow(), [&ACK[..], &ACK, &ACK, &poll]);
     }
 
     #[test]

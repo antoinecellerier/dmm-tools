@@ -747,9 +747,22 @@ mod tests {
     }
 
     #[test]
+    fn the_name_comes_from_the_device_id_answer() {
+        shared::assert_device_name::<Vc880Model>(&[]);
+    }
+
+    /// A command is its frame alone, written bare (spec §5).
+    #[test]
     fn send_command_builds_correct_frame() {
+        let transport = MockTransport::new(Vec::new());
+        Vc880Protocol::new()
+            .send_command(&transport, crate::protocol::command::AUTO)
+            .unwrap();
         // Checksum: 0xAB + 0xCD + 0x03 + 0x47 = 0x01C2
-        shared::assert_command_frame(0x47); // autorange
+        assert_eq!(
+            *transport.written.borrow(),
+            [[0xAB, 0xCD, 0x03, 0x47, 0x01, 0xC2]]
+        );
     }
 
     /// Every status byte 0xFF: the Setup bit outranks OL1, the manual-range
@@ -1081,6 +1094,32 @@ raw_payload=34"#
             vec![framing::test_frame_be16(&y)],
         );
         assert_eq!(read.raw_payload, y);
+    }
+
+    /// A press drains at most 8 reads, so a meter streaming without a gap
+    /// can't hold it up: the frame after the eighth is the next one read.
+    #[test]
+    fn a_press_drains_eight_reads_at_most() {
+        let frame = |i: usize| {
+            let display: [u8; 7] = format!("{i:>7}").into_bytes().try_into().unwrap();
+            framing::test_frame_be16(&make_payload(0x06, 0x30, &display, zero_status()))
+        };
+        let transport = MockTransport::new((0..20).map(frame).collect());
+        let mut proto = Vc880Protocol::new();
+        proto.press(&transport, CycleButton::Select).unwrap();
+        let next = proto.request_measurement(&transport).unwrap();
+        assert_eq!(next.display_raw.as_deref(), Some("      8"));
+    }
+
+    /// A link lost while draining is the press's error, not a success.
+    #[test]
+    fn a_link_lost_while_draining_fails_the_press() {
+        let stale = framing::test_frame_be16(&make_payload(0x06, 0x30, b"  1.234", zero_status()));
+        let transport = MockTransport::new(vec![stale]).fail_after(1, Error::cable_pulled);
+        let err = Vc880Protocol::new()
+            .press(&transport, CycleButton::Select)
+            .unwrap_err();
+        assert!(matches!(err, Error::Hid(_)), "{err:?}");
     }
 
     /// A frame queued before the press names the old function; the press

@@ -2080,6 +2080,34 @@ mod tests {
         assert_eq!(read.mode, "Hz");
     }
 
+    /// Each command name presses its own button (spec §2.3's table), so two
+    /// names swapped in the lookup can't pass.
+    #[test]
+    fn each_command_writes_its_own_byte() {
+        let table = [
+            (cmd::HOLD, 0x4A),
+            (cmd::MINMAX, 0x41),
+            (cmd::EXIT_MINMAX, 0x42),
+            (cmd::RANGE, 0x46),
+            (cmd::AUTO, 0x47),
+            (cmd::REL, 0x48),
+            ("select2", 0x49),
+            (cmd::SELECT, 0x4C),
+            (cmd::LIGHT, 0x4B),
+            (cmd::PEAK, 0x4D),
+            (cmd::EXIT_PEAK, 0x4E),
+        ];
+        let names: Vec<&str> = table.iter().map(|&(name, _)| name).collect();
+        assert_eq!(names, UT61EPLUS_COMMANDS);
+        for (name, byte) in table {
+            let mock = MockTransport::new(Vec::new());
+            Ut61PlusProtocol::new().send_command(&mock, name).unwrap();
+            let written = mock.written.borrow();
+            assert_eq!(written.len(), 1, "{name}");
+            assert_eq!(written[0][3], byte, "{name}");
+        }
+    }
+
     /// An adapter that never streams is polled instead of timing out.
     #[test]
     fn a_silent_stream_is_polled() {
