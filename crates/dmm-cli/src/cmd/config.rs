@@ -261,7 +261,8 @@ fn stored(
                 let reason = tr!(l, "config-not-an-address").into_owned();
                 refuse(l, "bluetooth_device", "address", &address, reason)
             }
-            let device = bluetooth_device(l, address, saved_device(raw), bluetooth);
+            let heard = bluetooth.then(|| heard_device(l, &address)).flatten();
+            let device = bluetooth_device(address, saved_device(raw), heard);
             (
                 ConfigKey::BluetoothDevice,
                 Some(serde_json::to_value(device)?),
@@ -270,44 +271,42 @@ fn stored(
     })
 }
 
+/// Scan for the Bluetooth device at `address`, saying when it went unheard.
+fn heard_device(l: &Localizer, address: &str) -> Option<dmm_lib::DeviceInfo> {
+    // The scan takes seconds, so say what the wait is for.
+    eprintln!("{}", style(tr!(l, "list-scanning")).dim());
+    let listing = dmm_lib::list_bluetooth_devices().unwrap_or_else(|e| {
+        // A stack that is off or missing: the address is saved all the
+        // same, for when it is back.
+        eprintln!("{}", style(l.error(&e)).dim());
+        dmm_lib::BluetoothListing::default()
+    });
+    let heard = listing
+        .devices
+        .into_iter()
+        .filter(|d| !d.not_heard)
+        .chain(listing.unrecognised)
+        .find(|d| d.path.eq_ignore_ascii_case(address));
+    if heard.is_none() {
+        eprintln!(
+            "{} {}",
+            note_label(),
+            tr!(l, "config-bluetooth-not-heard", address = address)
+        );
+    }
+    heard
+}
+
 /// The Bluetooth device at `address` as the file keeps it: under the name a
-/// scan hears it by, as dmm-gui's list names it, else the name it was saved
-/// under before, else its address. Never an empty name: both binaries show
-/// it.
+/// scan `heard` it by, as dmm-gui's list names it, else the name it was
+/// saved under `before`, else its address. Never an empty name: both
+/// binaries show it.
 fn bluetooth_device(
-    l: &Localizer,
     address: String,
     before: Option<BluetoothDevice>,
-    scan: bool,
+    heard: Option<dmm_lib::DeviceInfo>,
 ) -> BluetoothDevice {
-    let same = |other: &str| other.eq_ignore_ascii_case(&address);
-    let before = before.filter(|d| same(&d.selector));
-    let heard = if scan {
-        // The scan takes seconds, so say what the wait is for.
-        eprintln!("{}", style(tr!(l, "list-scanning")).dim());
-        let listing = dmm_lib::list_bluetooth_devices().unwrap_or_else(|e| {
-            // A stack that is off or missing: the address is saved all the
-            // same, for when it is back.
-            eprintln!("{}", style(l.error(&e)).dim());
-            dmm_lib::BluetoothListing::default()
-        });
-        let heard = listing
-            .devices
-            .into_iter()
-            .filter(|d| !d.not_heard)
-            .chain(listing.unrecognised)
-            .find(|d| same(&d.path));
-        if heard.is_none() {
-            eprintln!(
-                "{} {}",
-                note_label(),
-                tr!(l, "config-bluetooth-not-heard", address = address.as_str())
-            );
-        }
-        heard
-    } else {
-        None
-    };
+    let before = before.filter(|d| d.selector.eq_ignore_ascii_case(&address));
     match (heard, before) {
         // As the scan spells the address, which is how dmm-gui saves it.
         (Some(heard), before) => BluetoothDevice {
@@ -405,9 +404,8 @@ mod tests {
     /// one goes by its address until a scan hears it.
     #[test]
     fn an_unheard_bluetooth_device_is_never_nameless() {
-        let l = crate::l10n::english();
         let address = "12:34:56:78:9A:BC".to_string();
-        let new = bluetooth_device(l, address.clone(), None, false);
+        let new = bluetooth_device(address.clone(), None, None);
         assert_eq!(new.name, address);
         assert_eq!(new.selector, address);
 
@@ -416,12 +414,51 @@ mod tests {
             name: "UT-D07B".to_string(),
             report_asked: true,
         };
-        let kept = bluetooth_device(l, address.to_lowercase(), Some(before.clone()), false);
+        let kept = bluetooth_device(address.to_lowercase(), Some(before.clone()), None);
         assert_eq!(kept, before);
 
-        let other = bluetooth_device(l, "12:34:56:78:9a:bd".to_string(), Some(before), false);
+        let other = bluetooth_device("12:34:56:78:9a:bd".to_string(), Some(before), None);
         assert_eq!(other.selector, "12:34:56:78:9A:BD");
         assert_eq!(other.name, "12:34:56:78:9A:BD");
         assert!(!other.report_asked);
+    }
+
+    /// A device a scan heard is saved as the scan spells it, under the name
+    /// it goes by, else its address, keeping whether its report was asked
+    /// for; an identifier with no colons, as macOS gives, stays as typed.
+    #[test]
+    fn a_heard_bluetooth_device_is_saved_as_the_scan_spells_it() {
+        let heard = |product: Option<&str>| dmm_lib::DeviceInfo {
+            path: "12:34:56:78:9A:BC".to_string(),
+            product: product.map(str::to_string),
+            serial: None,
+            transport: dmm_lib::BLUETOOTH,
+            not_heard: false,
+        };
+        let typed = "12:34:56:78:9a:bc".to_string();
+        let named = bluetooth_device(typed.clone(), None, Some(heard(Some("UT-D07B"))));
+        assert_eq!(
+            named,
+            BluetoothDevice {
+                selector: "12:34:56:78:9A:BC".to_string(),
+                name: "UT-D07B".to_string(),
+                report_asked: false,
+            }
+        );
+        let nameless = bluetooth_device(typed.clone(), None, Some(heard(None)));
+        assert_eq!(nameless.name, "12:34:56:78:9A:BC");
+        let before = BluetoothDevice {
+            selector: "12:34:56:78:9A:BC".to_string(),
+            name: "Old name".to_string(),
+            report_asked: true,
+        };
+        let renamed = bluetooth_device(typed, Some(before), Some(heard(Some("UT-D07B"))));
+        assert_eq!(renamed.name, "UT-D07B");
+        assert!(renamed.report_asked, "asked once, not again");
+
+        let uuid = "0a1B2c3D-0000-1000-8000-00805F9B34FB".to_string();
+        let kept = bluetooth_device(uuid.clone(), None, None);
+        assert_eq!(kept.selector, uuid);
+        assert_eq!(kept.name, uuid);
     }
 }
