@@ -1057,14 +1057,29 @@ raw_payload=17"#
         assert!(parse_measurement(&payload).is_err());
     }
 
+    /// Every position's labels are listed, read plain and with each status
+    /// bit the vendor reads (frame bytes 14-18) set alone: a label a bit
+    /// qualifies would otherwise go unlisted. A bit that makes the frame
+    /// unreadable has nothing to list.
     #[test]
     fn every_positions_labels_are_listed() {
         let all = crate::text::listed();
         let protocol = Ut8803Protocol::new();
         for (code, _) in POSITION_TABLE {
-            let payload = make_payload(*code, 0x00, b" 1.00", 0x00, 0x00, 0x00);
-            let m = parse_measurement(&payload).unwrap();
-            crate::text::assert_listed(all, &protocol, &m, devices::UT8803.id);
+            let plain = make_payload(*code, 0x00, b" 1.00", 0x00, 0x00, 0x00);
+            let mut payloads = vec![plain.clone()];
+            for (i, mask) in FLAG_BYTE_MASKS.iter().enumerate() {
+                for bit in (0..8).map(|b| 1u8 << b).filter(|b| mask & b != 0) {
+                    let mut payload = plain.clone();
+                    payload[12 + i] |= bit;
+                    payloads.push(payload);
+                }
+            }
+            for payload in payloads {
+                if let Ok(m) = capture_reports(|| parse_measurement(&payload)).0 {
+                    crate::text::assert_listed(all, &protocol, &m, devices::UT8803.id);
+                }
+            }
         }
     }
 }

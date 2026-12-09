@@ -1306,14 +1306,19 @@ raw_payload=7"#
         assert_eq!(recognise(&spaced, &Probing::default()), None);
     }
 
+    /// Every position's labels are listed, read plain and with each bit of
+    /// the status byte (frame byte 6) set alone: a label a bit qualifies
+    /// would otherwise go unlisted.
     #[test]
     fn every_positions_labels_are_listed() {
         let all = crate::text::listed();
         let protocol = Ut8802Protocol::new();
         for &(position, _, _, _) in POSITION_TABLE {
-            let payload = make_payload(position, [1, 2, 3, 4, 5], 1, 0, 0, 0);
-            let m = parse_measurement(&payload).unwrap();
-            crate::text::assert_listed(all, &protocol, &m, devices::UT8802.id);
+            for status in std::iter::once(0).chain((0..8).map(|b| 1u8 << b)) {
+                let payload = make_payload(position, [1, 2, 3, 4, 5], 1, 0, status, 0);
+                let m = parse_measurement(&payload).unwrap();
+                crate::text::assert_listed(all, &protocol, &m, devices::UT8802.id);
+            }
         }
     }
 }
