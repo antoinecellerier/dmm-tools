@@ -634,6 +634,18 @@ mod tests {
         assert_eq!(figure(-1_500.0, "\u{3a9}"), "-1.5000 k\u{3a9}");
     }
 
+    /// A figure that is no number, a mean or integral that overflowed, is
+    /// written as itself in the unit it came in: never moved to a prefix the
+    /// readings showed.
+    #[test]
+    fn a_figure_that_is_no_number_keeps_its_unit() {
+        let session = shown_by(&[(" 512.3", "mV"), (" 1.204", "V")]);
+        assert_eq!(shown_figure(&session, f64::NAN, "V"), "NaN V");
+        assert_eq!(shown_figure(&session, f64::INFINITY, "mV"), "inf mV");
+        assert_eq!(shown_figure(&session, f64::NEG_INFINITY, "mV"), "-inf mV");
+        assert_eq!(figure(f64::NAN, "V"), "NaN V");
+    }
+
     /// An integral is written as any figure with nothing shown: in the prefix
     /// that reads best, whichever unit it accumulated in.
     #[test]
@@ -723,6 +735,32 @@ mod tests {
 
         assert_eq!(fs::read(&path).unwrap(), b"new");
         assert!(!dir.path().join(temp_name("report.yaml")).exists());
+    }
+
+    /// A save that fails at the rename, over a directory here, leaves no
+    /// temp file behind.
+    #[test]
+    fn a_failed_write_atomic_leaves_no_temp_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join("inside"), b"x").unwrap();
+
+        assert!(write_atomic(&path, b"{}").is_err());
+
+        let left: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["settings.json"]);
+    }
+
+    #[test]
+    fn write_atomic_refuses_a_path_with_no_file_name() {
+        for path in ["/", ".."] {
+            let e = write_atomic(Path::new(path), b"{}").unwrap_err();
+            assert_eq!(e.kind(), io::ErrorKind::InvalidInput, "{path}");
+        }
     }
 
     #[test]
@@ -830,6 +868,11 @@ mod tests {
         // A directory where the file should be: there, but not readable as one.
         let loaded = load_json::<SharedSettings>(dir.path());
         assert!(matches!(loaded, Err(LoadError::Read { .. })), "{loaded:?}");
+        let message = loaded.unwrap_err().to_string();
+        assert!(
+            message.starts_with(&format!("cannot read {}: ", dir.path().display())),
+            "{message}"
+        );
     }
 
     /// The keys `dmm-cli config` names are the ones the struct writes.

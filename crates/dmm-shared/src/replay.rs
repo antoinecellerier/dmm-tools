@@ -228,10 +228,25 @@ mod tests {
         writer
             .push(&mut out, &frame_at(at, 1250), Some((3, "load on")))
             .unwrap();
+        // A third frame, so "from the first" and "from the one before"
+        // differ: 600 ms against 350.
+        writer.push(&mut out, &frame_at(at, 1600), None).unwrap();
         let replay = Replay::parse(&out).expect("parses back");
-        assert_eq!(replay.duration(), Duration::from_millis(250));
+        assert_eq!(replay.duration(), Duration::from_millis(600));
+        for offset in [0, 250, 600] {
+            let line =
+                replay::sample_line(Duration::from_millis(offset), &frame_at(at, 0).raw_payload);
+            assert!(out.contains(&line), "no {line:?} in {out}");
+        }
         assert_eq!(replay.view.as_deref(), Some("{}"));
-        assert_eq!(replay.markers[0].offset, Duration::from_millis(250));
+        assert_eq!(
+            replay.markers,
+            [dmm_lib::replay::ReplayMarker {
+                offset: Duration::from_millis(250),
+                number: 3,
+                note: "load on".to_string(),
+            }]
+        );
         assert_eq!(out.matches("# dmm-replay").count(), 1);
     }
 
@@ -335,6 +350,16 @@ value: \"1.6109\"
         assert!(e.contains("`raw_hex`: `ZE`"), "got {e}");
     }
 
+    #[test]
+    fn an_empty_or_odd_raw_hex_is_refused() {
+        let empty = FIXTURE.replace("02 30 20 31 2E 36 31 30 39 03 02 30 30 30", "");
+        let e = fixture("ut61eplus", &empty).err().expect("refused");
+        assert_eq!(e, "`raw_hex` is empty");
+        let odd = FIXTURE.replace("02 30 20 31 2E 36 31 30 39 03 02 30 30 30", "02 3");
+        let e = fixture("ut61eplus", &odd).err().expect("refused");
+        assert_eq!(e, "`raw_hex` has an odd number of digits: 02 3");
+    }
+
     fn repo_root() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
@@ -347,8 +372,14 @@ value: \"1.6109\"
             Replay::load(&path).expect("a replay"),
         );
         assert_eq!(ours.device.id, plain.device.id);
+        assert_eq!(ours.listing.id(), plain.listing.id());
         assert_eq!(ours.recorded, plain.recorded);
+        assert_eq!(ours.model, plain.model);
+        assert_eq!(ours.link, plain.link);
+        assert_eq!(ours.markers, plain.markers);
+        assert_eq!(ours.view, plain.view);
         assert_eq!(ours.duration(), plain.duration());
+        assert_eq!(ours.cadence(), plain.cadence());
     }
 
     /// The promise: every golden fixture opens, and plays a reading.

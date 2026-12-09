@@ -126,6 +126,19 @@ mod tests {
         assert_eq!(written(0, -12_600), "2026-09-15T09:00:05-03:30");
     }
 
+    /// A time outside jiff's years -9999 to 9999 is held at the edge it
+    /// passed, not refused and not wrapped to the other one.
+    #[test]
+    fn a_time_outside_the_range_is_held_at_its_edge() {
+        let year = Duration::from_secs(365 * 86_400);
+        let late = SystemTime::UNIX_EPOCH + year * 10_000;
+        assert_eq!(timestamp(late), Timestamp::MAX);
+        // Windows' `SystemTime` starts in 1601 and holds no such time.
+        if let Some(early) = SystemTime::UNIX_EPOCH.checked_sub(year * 12_000) {
+            assert_eq!(timestamp(early), Timestamp::MIN);
+        }
+    }
+
     #[test]
     fn the_millisecond_form_always_writes_three_digits() {
         let millis = |nanos| at_offset(timestamp(at(nanos)), Offset::UTC, 3);
