@@ -12,7 +12,8 @@ use dmm_lib::protocol::registry::Selection;
 use dmm_lib::stream::{MeasurementStream, StreamEvent};
 use dmm_shared::tr;
 use std::io::{self, Write};
-use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 pub(crate) fn cmd_debug(
@@ -46,12 +47,31 @@ pub(crate) fn cmd_debug(
         eprintln!("{} {status}", style(tr!(l, "debug-status-label")).dim());
     }
 
+    debug_loop(
+        &stop,
+        &mut dmm,
+        count,
+        interval_ms,
+        &mut io::stdout().lock(),
+    )
+}
+
+/// Print `count` frames from `dmm` to `out` (0: until Ctrl+C raises `stop`),
+/// one every `interval_ms`, going on past a frame that won't read and ending
+/// on a lost link.
+fn debug_loop<T: dmm_lib::transport::Transport>(
+    stop: &Arc<AtomicBool>,
+    dmm: &mut dmm_lib::Dmm<T>,
+    count: usize,
+    interval_ms: u64,
+    out: &mut impl Write,
+) -> Result<(), crate::l10n::Failure> {
+    let l = crate::l10n::get();
     let tick = Duration::from_millis(interval_ms);
     let mut i = 0;
-    let cancel = stop.clone();
+    let cancel = Arc::clone(stop);
     let mut stream =
-        MeasurementStream::new(&mut dmm, tick).with_cancel(move || cancel.load(Ordering::SeqCst));
-    let mut out = io::stdout().lock();
+        MeasurementStream::new(dmm, tick).with_cancel(move || cancel.load(Ordering::SeqCst));
 
     while !stop.load(Ordering::SeqCst) && (count == 0 || i < count) {
         match stream.tick() {
@@ -71,7 +91,7 @@ pub(crate) fn cmd_debug(
                             .flatten()
                     })
                     .unwrap_or("(none)");
-                match print_frame(&mut out, i, &m, display, absent) {
+                match print_frame(out, i, &m, display, absent) {
                     // Piped into `head`, which has its lines.
                     Err(e) if e.kind() == io::ErrorKind::BrokenPipe => break,
                     printed => printed?,
@@ -142,4 +162,79 @@ fn print_frame(
         )?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_fixtures::{NO_FLAGS, ut61eplus_frame};
+    use dmm_lib::error::Error;
+    use dmm_lib::transport::mock::MockTransport;
+
+    /// A UT61E+ on `transport`.
+    fn meter(transport: MockTransport) -> dmm_lib::Dmm<MockTransport> {
+        let device = dmm_lib::protocol::registry::find_device("ut61eplus").unwrap();
+        dmm_lib::Dmm::new(transport, (device.new_protocol)()).unwrap()
+    }
+
+    /// A reading of 5.209 V DC.
+    fn good_frame() -> Vec<u8> {
+        ut61eplus_frame(0x02, b"  5.209", NO_FLAGS)
+    }
+
+    /// Five frames from `transport`, with the lines they printed.
+    fn five_frames(transport: MockTransport) -> (Result<(), crate::l10n::Failure>, String) {
+        let mut dmm = meter(transport);
+        let mut out = Vec::new();
+        let stop = Arc::new(AtomicBool::new(false));
+        let ended = debug_loop(&stop, &mut dmm, 5, 0, &mut out);
+        let printed = console::strip_ansi_codes(&String::from_utf8(out).unwrap()).into_owned();
+        (ended, printed)
+    }
+
+    /// A frame that won't read is shown and passed over; a lost link ends
+    /// the run in its error rather than flooding the terminal.
+    #[test]
+    fn a_bad_frame_is_passed_over_and_a_lost_link_ends_the_run() {
+        let mut bad = good_frame();
+        *bad.last_mut().unwrap() ^= 0xFF;
+        let (ended, printed) = five_frames(
+            MockTransport::new(vec![good_frame(), bad]).fail_after(2, || Error::LinkLost),
+        );
+        assert!(
+            matches!(&ended, Err(f) if matches!(f.lib(), Some(Error::LinkLost))),
+            "{ended:?}"
+        );
+        assert!(printed.starts_with("[0] mode_raw=0002"), "{printed}");
+        assert_eq!(printed.lines().count(), 1, "{printed}");
+    }
+
+    /// A read Ctrl+C cut short ends the run cleanly, after the frames read.
+    #[test]
+    fn a_read_cut_short_ends_the_run_cleanly() {
+        let (ended, printed) =
+            five_frames(MockTransport::new(vec![good_frame()]).fail_after(1, Error::interrupted));
+        ended.unwrap();
+        assert_eq!(printed.lines().count(), 1, "{printed}");
+    }
+
+    /// A reader gone from the pipe, as `head` goes, ends the run cleanly.
+    #[test]
+    fn a_closed_pipe_ends_the_run_cleanly() {
+        struct ClosedPipe(usize);
+        impl Write for ClosedPipe {
+            fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+                self.0 += 1;
+                Err(io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut dmm = meter(MockTransport::new(vec![good_frame(); 5]));
+        let mut pipe = ClosedPipe(0);
+        let stop = Arc::new(AtomicBool::new(false));
+        debug_loop(&stop, &mut dmm, 5, 0, &mut pipe).unwrap();
+        assert_eq!(pipe.0, 1, "nothing more is written once the reader is gone");
+    }
 }
