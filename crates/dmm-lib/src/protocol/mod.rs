@@ -325,10 +325,26 @@ pub(crate) fn golden_readings(
                 .lines()
                 .find_map(|l| l.strip_prefix("raw_hex:"))
                 .unwrap_or_else(|| panic!("{}: no raw_hex", path.display()));
-            let hex: String = hex.chars().filter(char::is_ascii_hexdigit).collect();
+            // Quoted as the fixtures and `dmm-cli triage --fixtures` write
+            // it; spaces aside, a character that isn't a hex digit fails,
+            // as in `tests/golden_tests.rs`.
+            let hex = hex.trim();
+            let hex = ['"', '\'']
+                .iter()
+                .find_map(|&q| hex.strip_prefix(q)?.strip_suffix(q))
+                .unwrap_or(hex);
+            let hex: String = hex.chars().filter(|c| !c.is_whitespace()).collect();
+            assert!(
+                hex.len().is_multiple_of(2) && hex.chars().all(|c| c.is_ascii_hexdigit()),
+                "{}: raw_hex is not an even run of hex digits: {hex}",
+                path.display()
+            );
             let payload: Vec<u8> = (0..hex.len())
                 .step_by(2)
-                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                .map(|i| {
+                    u8::from_str_radix(&hex[i..i + 2], 16)
+                        .unwrap_or_else(|e| panic!("{}: raw_hex: {e}", path.display()))
+                })
                 .collect();
             let m = protocol
                 .parse_payload(&payload)

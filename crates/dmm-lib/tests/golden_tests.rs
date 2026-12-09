@@ -7,7 +7,9 @@
 //! - `raw_hex`: the sample's `raw_hex` — the payload the reading was parsed from
 //! - `mode`, `value`, `unit`, `range_label`, `flags`: expected parsed fields
 //!
-//! A fixture must also parse without anything reported as unrecognised.
+//! A fixture must also parse without anything reported as unrecognised, and
+//! may hold no key but these: a misspelt one fails rather than checking
+//! nothing. Every failing fixture is listed, not only the first.
 //!
 //! The `value` field is a string matching capture output:
 //! - Numeric: `"5.678"`, `"-12.345"`
@@ -34,15 +36,20 @@
 //! test rather than being ignored, so a typo can't silently check nothing.
 
 use dmm_lib::flags::Flag;
-use dmm_lib::measurement::{MainLabel, Measurement};
-use dmm_lib::protocol::registry::resolve_device;
+use dmm_lib::measurement::{MainLabel, MeasuredValue, Measurement};
+use dmm_lib::protocol::registry::find_device;
 use dmm_lib::protocol::{Protocol, capture_reports};
 use serde::Deserialize;
 use std::collections::BTreeMap;
+use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 /// A golden test case in capture-compatible YAML format.
+///
+/// A key no field names fails the fixture, so a misspelt one can't look
+/// checked while checking nothing.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct GoldenTestCase {
     /// Hex-encoded payload (spaces stripped before decoding).
     raw_hex: String,
@@ -66,6 +73,7 @@ struct GoldenTestCase {
 
 /// One expected sub-value, in the capture report's shape.
 #[derive(Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 struct GoldenAux {
     label: String,
     value: String,
@@ -77,32 +85,60 @@ fn golden_root() -> PathBuf {
 }
 
 /// Decode a hex string (with optional spaces) into bytes.
-fn decode_hex(hex: &str) -> Vec<u8> {
+fn decode_hex(hex: &str) -> Result<Vec<u8>, String> {
     let clean: String = hex.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(
-        clean.len().is_multiple_of(2),
-        "hex string has odd length: {}\n  cleaned hex: {clean}",
-        clean.len()
-    );
+    // Before slicing: a non-ASCII character would split a char boundary,
+    // and `from_str_radix` would take a `+` as a sign.
+    if let Some(c) = clean.chars().find(|c| !c.is_ascii_hexdigit()) {
+        return Err(format!("raw_hex: {c:?} is not a hex digit: {clean}"));
+    }
+    if !clean.len().is_multiple_of(2) {
+        return Err(format!("raw_hex has an odd number of digits: {clean}"));
+    }
     (0..clean.len())
         .step_by(2)
         .map(|i| {
             u8::from_str_radix(&clean[i..i + 2], 16)
-                .unwrap_or_else(|e| panic!("invalid hex at offset {i}: {e}\n  hex: {clean}"))
+                .map_err(|e| format!("raw_hex: invalid hex at offset {i}: {e}: {clean}"))
         })
         .collect()
 }
 
-/// Fail on a fixture flag name no `Flag` answers to.
+/// Record a mismatch of `field` unless `got` is what the fixture says.
+fn expect<T: PartialEq + Debug>(
+    errors: &mut Vec<String>,
+    stem: &str,
+    field: &str,
+    got: T,
+    want: T,
+) {
+    if got != want {
+        errors.push(format!(
+            "golden {stem}: {field}: parsed {got:?}, fixture says {want:?}"
+        ));
+    }
+}
+
+/// Fail every test that collected a mismatch, listing them all: one
+/// regression then shows each fixture it breaks, not only the first.
+fn assert_no_mismatches(errors: &[String]) {
+    assert!(
+        errors.is_empty(),
+        "{} golden mismatch(es):\n{}",
+        errors.len(),
+        errors.join("\n")
+    );
+}
+
+/// Record a fixture flag name no `Flag` answers to.
 ///
 /// Omitted names expect false, so without this a misspelled key would just be
 /// ignored — the fixture would look like it checked a flag it never did.
-fn assert_known_flag_names(stem: &str, flags: &BTreeMap<String, bool>) {
+fn check_flag_names(errors: &mut Vec<String>, stem: &str, flags: &BTreeMap<String, bool>) {
     for key in flags.keys() {
-        assert!(
-            Flag::ALL.iter().any(|f| f.name() == key),
-            "golden {stem}: unknown flag name {key:?}"
-        );
+        if !Flag::ALL.iter().any(|f| f.name() == key) {
+            errors.push(format!("golden {stem}: unknown flag name {key:?}"));
+        }
     }
 }
 
@@ -134,67 +170,116 @@ fn discover_golden_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// The protocol of the device a golden directory is named after: its exact
+/// registry id, as `protocol::golden_readings` looks it up, not an alias.
+fn directory_protocol(id: &str) -> Box<dyn Protocol> {
+    let device = find_device(id)
+        .unwrap_or_else(|| panic!("golden directory {id:?} is not a device id in the registry"));
+    (device.new_protocol)()
+}
+
+/// Read one fixture's text.
+fn parse_case(yaml: &str) -> Result<GoldenTestCase, String> {
+    serde_saphyr::from_str(yaml).map_err(|e| e.to_string())
+}
+
 /// Read one fixture file.
-fn load_case(path: &Path) -> GoldenTestCase {
-    let yaml_str = std::fs::read_to_string(path)
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
-    serde_saphyr::from_str(&yaml_str)
-        .unwrap_or_else(|e| panic!("cannot parse {}: {e}", path.display()))
+fn load_case(path: &Path) -> Result<GoldenTestCase, String> {
+    let yaml = std::fs::read_to_string(path).map_err(|e| format!("cannot read: {e}"))?;
+    parse_case(&yaml).map_err(|e| format!("cannot parse: {e}"))
 }
 
 /// Check one fixture against what its device's parser produces.
-fn check_fixture(protocol: &dyn Protocol, stem: &str, path: &Path) {
-    let case = load_case(path);
-    let measurement = check_reading(protocol, stem, &case);
+fn check_fixture(errors: &mut Vec<String>, protocol: &dyn Protocol, stem: &str, path: &Path) {
+    let case = match load_case(path) {
+        Ok(case) => case,
+        Err(e) => return errors.push(format!("golden {stem}: {e}")),
+    };
+    let Some(measurement) = check_reading(errors, protocol, stem, &case) else {
+        return;
+    };
     if let Some(resolution) = &case.resolution {
-        assert_eq!(
+        expect(
+            errors,
+            stem,
+            "resolution",
             protocol.spec_info(&measurement).map(|s| s.resolution),
             Some(resolution.as_str()),
-            "golden {stem}: resolution mismatch"
         );
     }
 }
 
 /// Check a fixture's reading, everything but the resolution, and return it.
-fn check_reading(protocol: &dyn Protocol, stem: &str, case: &GoldenTestCase) -> Measurement {
-    let payload = decode_hex(&case.raw_hex);
+fn check_reading(
+    errors: &mut Vec<String>,
+    protocol: &dyn Protocol,
+    stem: &str,
+    case: &GoldenTestCase,
+) -> Option<Measurement> {
+    let payload = match decode_hex(&case.raw_hex) {
+        Ok(payload) => payload,
+        Err(e) => {
+            errors.push(format!("golden {stem}: {e}"));
+            return None;
+        }
+    };
     let (parsed, reports) = capture_reports(|| protocol.parse_payload(&payload));
-    let measurement = parsed.unwrap_or_else(|e| panic!("golden {stem}: parse failed: {e}"));
+    let measurement = match parsed {
+        Ok(m) => m,
+        Err(e) => {
+            errors.push(format!("golden {stem}: parse failed: {e}"));
+            return None;
+        }
+    };
     // A captured frame is known data by definition: a report here means a
     // parser check is wrong, and would warn every user who sends this frame.
-    assert!(
-        reports.is_empty(),
-        "golden {stem}: reported as unrecognised: {reports:?}"
-    );
+    if !reports.is_empty() {
+        errors.push(format!(
+            "golden {stem}: reported as unrecognised: {reports:?}"
+        ));
+    }
 
-    assert_eq!(measurement.mode, case.mode, "golden {stem}: mode mismatch");
-    assert_eq!(
+    expect(errors, stem, "mode", &*measurement.mode, &case.mode);
+    expect(
+        errors,
+        stem,
+        "value",
         measurement.value.to_string(),
-        case.value,
-        "golden {stem}: value mismatch"
+        case.value.clone(),
     );
-    assert_eq!(measurement.unit, case.unit, "golden {stem}: unit mismatch");
-    assert_eq!(
-        measurement.range_label, case.range_label,
-        "golden {stem}: range_label mismatch"
+    // An overload and a word reading "OL" print alike, but the apps treat
+    // them apart: one is a reading state, the other starts no series.
+    expect(
+        errors,
+        stem,
+        "value is an overload",
+        matches!(measurement.value, MeasuredValue::Overload),
+        case.value == "OL",
     );
-    assert_eq!(
+    expect(errors, stem, "unit", &*measurement.unit, &case.unit);
+    expect(
+        errors,
+        stem,
+        "range_label",
+        &*measurement.range_label,
+        &case.range_label,
+    );
+    expect(
+        errors,
+        stem,
+        "main_label",
         measurement.main_label.map(MainLabel::as_str),
         case.main_label.as_deref(),
-        "golden {stem}: main_label mismatch"
     );
 
     // Driven by `as_pairs`, so a flag added to `StatusFlags` is checked by
     // every fixture from the moment it exists — the hand-written list this
     // replaced had never gained `loz` or `void`.
     for (name, actual) in measurement.flags.as_pairs() {
-        assert_eq!(
-            actual,
-            case.flags.get(name).copied().unwrap_or(false),
-            "golden {stem}: flags.{name}"
-        );
+        let want = case.flags.get(name).copied().unwrap_or(false);
+        expect(errors, stem, &format!("flags.{name}"), actual, want);
     }
-    assert_known_flag_names(stem, &case.flags);
+    check_flag_names(errors, stem, &case.flags);
     if let Some(aux) = &case.aux {
         let got: Vec<GoldenAux> = measurement
             .aux_values
@@ -205,9 +290,9 @@ fn check_reading(protocol: &dyn Protocol, stem: &str, case: &GoldenTestCase) -> 
                 unit: a.unit_or(&measurement.unit).to_string(),
             })
             .collect();
-        assert_eq!(&got, aux, "golden {stem}: aux mismatch");
+        expect(errors, stem, "aux", &got, aux);
     }
-    measurement
+    Some(measurement)
 }
 
 #[test]
@@ -219,24 +304,22 @@ fn golden_fixtures_parse_as_recorded() {
         golden_root().display()
     );
 
-    let mut passed = 0;
+    let mut errors = Vec::new();
+    let mut checked = 0;
     for (id, dir) in &dirs {
-        let device = resolve_device(id).unwrap_or_else(|| {
-            panic!("golden directory {id:?} is not a device id in the registry")
-        });
-        let protocol = (device.new_protocol)();
-
+        let protocol = directory_protocol(id);
         let files = discover_golden_files(dir);
         assert!(!files.is_empty(), "no golden files in {}", dir.display());
         for path in &files {
             let stem = format!("{id}/{}", path.file_stem().unwrap().to_string_lossy());
-            check_fixture(protocol.as_ref(), &stem, path);
-            passed += 1;
+            check_fixture(&mut errors, protocol.as_ref(), &stem, path);
+            checked += 1;
         }
     }
+    assert_no_mismatches(&errors);
 
     eprintln!(
-        "golden: {passed} fixtures passed across {} devices",
+        "golden: {checked} fixtures passed across {} devices",
         dirs.len()
     );
 }
@@ -247,34 +330,62 @@ fn golden_fixtures_parse_as_recorded() {
 /// the resolution is left out.
 #[test]
 fn ut804_fixtures_read_the_same_as_a_ut71cde() {
-    let device = resolve_device("ut71cde").expect("ut71cde is in the registry");
-    let protocol = (device.new_protocol)();
+    let protocol = directory_protocol("ut71cde");
     let files = discover_golden_files(&golden_root().join("ut804"));
     assert!(!files.is_empty(), "no UT804 golden files");
+    let mut errors = Vec::new();
     for path in &files {
         let stem = format!(
             "ut804/{} as ut71cde",
             path.file_stem().unwrap().to_string_lossy()
         );
-        check_reading(protocol.as_ref(), &stem, &load_case(path));
+        match load_case(path) {
+            Ok(case) => _ = check_reading(&mut errors, protocol.as_ref(), &stem, &case),
+            Err(e) => errors.push(format!("golden {stem}: {e}")),
+        }
     }
+    assert_no_mismatches(&errors);
 }
 
-/// A fixture that misspells a flag name must fail rather than quietly expect
-/// nothing.
-#[test]
-#[should_panic(expected = "unknown flag name \"auto_rnage\"")]
-fn unknown_fixture_flag_names_fail() {
-    let case: GoldenTestCase = serde_saphyr::from_str(
+/// A synthetic UT61E+ fixture, its text ending in `tail`.
+fn synthetic_case(tail: &str) -> Result<GoldenTestCase, String> {
+    parse_case(&format!(
         "raw_hex: \"02 31 20 20 35 2E 36 37 38 00 00 30 30 30\"\n\
          mode: DC V\n\
          value: \"5.678\"\n\
          unit: V\n\
          range_label: 22V\n\
-         flags:\n  auto_rnage: true\n",
-    )
-    .expect("synthetic case must parse");
-    assert_known_flag_names("typo", &case.flags);
+         {tail}"
+    ))
+}
+
+/// A fixture that misspells a flag name must fail rather than quietly expect
+/// nothing.
+#[test]
+fn unknown_fixture_flag_names_fail() {
+    let case = synthetic_case("flags:\n  auto_rnage: true\n").expect("synthetic case must parse");
+    let mut errors = Vec::new();
+    check_flag_names(&mut errors, "typo", &case.flags);
+    assert_eq!(errors, ["golden typo: unknown flag name \"auto_rnage\""]);
+}
+
+/// A fixture that misspells a key must fail rather than quietly check
+/// nothing.
+#[test]
+fn unknown_fixture_keys_fail() {
+    assert!(synthetic_case("flags: {}\n").is_ok());
+    let error = synthetic_case("flags: {}\nresolutoin: 0.5V\n").unwrap_err();
+    assert!(error.contains("resolutoin"), "{error}");
+}
+
+/// A stray character in `raw_hex` is an error listed with the others, not a
+/// panic that hides them, and a sign is no hex digit.
+#[test]
+fn a_stray_character_in_raw_hex_is_refused() {
+    assert_eq!(decode_hex("02 3a"), Ok(vec![0x02, 0x3A]));
+    for hex in ["02 µ0", "+A", "0x02"] {
+        assert!(decode_hex(hex).is_err(), "{hex}");
+    }
 }
 
 /// No fixture's payload, cut short, grown by a byte or with a byte changed,
@@ -291,10 +402,12 @@ fn damaged_fixture_payloads_never_panic() {
     };
     let mut panics = Vec::new();
     for (id, dir) in golden_device_dirs() {
-        let device = resolve_device(&id).expect("a registry device id");
-        let protocol = (device.new_protocol)();
+        let protocol = directory_protocol(&id);
         for path in discover_golden_files(&dir) {
-            let payload = decode_hex(&load_case(&path).raw_hex);
+            // A fixture that doesn't load is the other test's failure.
+            let Ok(payload) = load_case(&path).and_then(|case| decode_hex(&case.raw_hex)) else {
+                continue;
+            };
             let mut inputs: Vec<(String, Vec<u8>)> = (0..payload.len())
                 .map(|n| (format!("first {n} bytes"), payload[..n].to_vec()))
                 .collect();
