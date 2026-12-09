@@ -26,3 +26,39 @@ fn a_report_cannot_send_terminal_escapes() {
         "{stdout}"
     );
 }
+
+/// The whole output a maintainer reads, timeline and fixtures included,
+/// with a device address in the report masked before it is printed.
+#[test]
+fn a_full_triage_masks_addresses_and_prints_every_section() {
+    let dir = test_dir("triage-full");
+    let path = dir.join("report.yaml");
+    std::fs::write(
+        &path,
+        "date: x\ntool_version: 0.9.0\ndevice_name: UT61E+\nsupported: true\n\
+         transport_name: BLE\ndetection:\n  outcome: skipped\n  power_cycled: false\n\
+         steps:\n- id: dcv\n  instruction: Set DC V\n  status: error\n  \
+         error: lost the link to 12:34:56:78:9A:BC\n",
+    )
+    .expect("report");
+    let (stdout, stderr, ok) = run(&[
+        "--device",
+        "ut61eplus",
+        "triage",
+        p(&path),
+        "--timeline",
+        "--fixtures",
+    ]);
+    assert!(ok, "{stderr}");
+    assert!(!stdout.contains("12:34:56"), "{stdout}");
+    assert!(
+        stdout.contains("[error] dcv: lost the link to XX:XX:XX:XX:XX:XX"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("\nDetection: skipped\n"), "{stdout}");
+    assert!(
+        stdout.contains("\nTimeline\n  dcv\n    no frames\n"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("\nFixtures\n"), "{stdout}");
+}

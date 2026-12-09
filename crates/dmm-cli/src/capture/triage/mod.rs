@@ -510,6 +510,100 @@ pub(super) mod tests {
         }
     }
 
+    /// The run line carries every clause the report has to say about how
+    /// the run went.
+    #[test]
+    fn the_header_says_how_the_run_went() {
+        let report = CaptureReport {
+            tier: Some(Tier::Gate),
+            core_semantics: Some(crate::capture::report::CoreSemantics::Failed),
+            gate_failures: vec!["ohm".to_string()],
+            drive: Some(crate::capture::drive::Drive::Disabled),
+            unverified_only: true,
+            plan: Some("walk.yaml".to_string()),
+            no_response: true,
+            no_response_error: Some("timeout waiting for response".to_string()),
+            ..ut61eplus_report(vec![])
+        };
+        let ut61eplus = find_device("ut61eplus");
+        let text = Triage::new(&report, ut61eplus, None).render();
+        assert!(
+            text.contains(
+                "Run: tier gate; core semantics failed; gate failures: ohm; drive disabled; \
+                 --unverified; plan walk.yaml; the meter never answered \
+                 (timeout waiting for response)\n"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("Steps: a plan run, so no expectations; pass --plan with its file\n"),
+            "{text}"
+        );
+
+        let none = Triage::new(&report, None, None).render();
+        assert!(
+            none.contains(
+                "Device: none named, so nothing is parsed again (pass --device); \
+                 over CP2110, the meter named itself \"\"\n"
+            ),
+            "{none}"
+        );
+    }
+
+    /// The detection line names everything the check recorded.
+    #[test]
+    fn the_detection_line_names_what_the_check_found() {
+        use crate::capture::detection::DetectionCheck;
+        use crate::capture::report::from_yaml;
+        let check: DetectionCheck = from_yaml(
+            "outcome: found\ndevice_id: ut61eplus\nbridge: CP2110\nelapsed_ms: 420\n\
+             power_cycled: true\ncable_replugged: true\nerror: late\n\
+             read_back:\n  step: ohm\n  outcome: matched\n",
+        )
+        .unwrap();
+        assert_eq!(
+            detection_line(&check),
+            "found, as ut61eplus, over CP2110, in 420 ms, after a restart, cable replugged, \
+             read-back matched at ohm, error: late"
+        );
+        assert_eq!(
+            detection_line(&from_yaml::<DetectionCheck>("outcome: skipped\n").unwrap()),
+            "skipped"
+        );
+    }
+
+    /// A sample whose bytes are not hex is reported as such, not parsed.
+    #[test]
+    fn a_sample_that_is_not_hex_says_so() {
+        let mut garbled = dcv(b"  5.678");
+        garbled.raw_hex = "zz".to_string();
+        let report = ut61eplus_report(vec![step("dcv", vec![garbled])]);
+        let ut61eplus = find_device("ut61eplus");
+        let triage = Triage::new(&report, ut61eplus, None);
+        let errors: Vec<&String> = triage.steps[0]
+            .parsed
+            .iter()
+            .filter_map(|p| p.as_ref().err())
+            .collect();
+        assert_eq!(errors, ["not hex: \"zz\""]);
+    }
+
+    /// `--timeline=<id>` shows that step alone, and says when it has no
+    /// frames.
+    #[test]
+    fn a_timeline_of_one_step_shows_it_alone() {
+        let report = ut61eplus_report(vec![
+            step("dcv", vec![dcv(b"  5.678")]),
+            step("acv", vec![acv(b"  5.678")]),
+        ]);
+        let ut61eplus = find_device("ut61eplus");
+        let triage = Triage::new(&report, ut61eplus, None);
+        assert_eq!(
+            timeline::render(&triage, &["acv".to_string()]),
+            "\nTimeline\n  acv\n    no frames\n"
+        );
+    }
+
     /// The FFF2 bytes come from the report's own field, which wins over the
     /// note unless it does not read as hex.
     #[test]

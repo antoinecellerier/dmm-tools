@@ -407,6 +407,44 @@ mod tests {
         path.display().to_string()
     }
 
+    /// A second export goes beside the first, which is kept as it was, and
+    /// its header tells how to run with the file it is in.
+    #[test]
+    fn an_export_never_replaces_an_earlier_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pt.ftl").to_string_lossy().into_owned();
+        let ut61eplus = device("ut61eplus");
+        export(ut61eplus, None, &path).unwrap();
+        let first = std::fs::read(&path).unwrap();
+        export(ut61eplus, None, &path).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), first);
+
+        let names: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names.len(), 2, "{names:?}");
+        let second = names.iter().find(|n| *n != "pt.ftl").unwrap();
+        let text = std::fs::read_to_string(dir.path().join(second)).unwrap();
+        assert!(
+            text.contains(&run_command("ut61eplus", None, second)),
+            "{text}"
+        );
+        let read = file_format::read(&text).unwrap();
+        assert_eq!(read.device.as_deref(), Some("ut61eplus"));
+        assert_eq!(read.steps.len(), run_steps(ut61eplus, None).len());
+    }
+
+    /// A meter with no steps of its own has nothing to translate: no file
+    /// is written.
+    #[test]
+    fn a_meter_without_steps_exports_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mock.ftl");
+        export(device("mock"), None, &path.to_string_lossy()).unwrap();
+        assert!(!path.exists());
+    }
+
     #[test]
     fn every_meters_steps_export_and_read_back() {
         for device in registry::DEVICES {
