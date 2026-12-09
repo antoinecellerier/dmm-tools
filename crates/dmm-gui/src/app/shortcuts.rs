@@ -1425,17 +1425,12 @@ mod tests {
     /// Rows are rendered per OS, so the tests that pin their text say which
     /// OS they are pinning. `Nix` is the `Ctrl` rendering — the one the docs
     /// and the literal list below describe.
-    /// The default keys of the machines [`nix_context`] stands for.
+    /// The default keys of the machines [`crate::app::styled_context`] stands
+    /// for: it sets `OperatingSystem::Nix`.
     fn nix_keys() -> &'static Keymap {
         static KEYS: std::sync::LazyLock<Keymap> =
             std::sync::LazyLock::new(|| Keymap::defaults(false));
         &KEYS
-    }
-
-    fn nix_context() -> egui::Context {
-        let ctx = crate::app::styled_context();
-        ctx.set_os(egui::os::OperatingSystem::Nix);
-        ctx
     }
 
     /// The modal is where these keys are documented, so a new binding has to
@@ -1444,7 +1439,7 @@ mod tests {
     /// and a row that documents a key nothing binds is worse than no row.
     #[test]
     fn every_shortcut_has_a_help_row_or_is_folded() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         // Rows are per OS too: the grid this asserts on is the one a Linux
         // or Windows machine draws, so the macOS-only bindings are not in it.
         for binding in BINDINGS.iter().filter(|b| b.os.applies(false)) {
@@ -1573,7 +1568,7 @@ mod tests {
     /// literal list in `show_shortcut_help`.
     #[test]
     fn help_rows_are_the_documented_general_rows() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
         let rows: Vec<_> = help_rows(nix_keys(), &ctx, &l10n, false, false).collect();
         assert_eq!(
@@ -1606,7 +1601,7 @@ mod tests {
     /// literals in `shortcuts/help.rs`.
     #[test]
     fn graph_help_rows_are_the_documented_graph_rows() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
         let rows: Vec<_> = graph_help_rows(nix_keys(), &ctx, &l10n).collect();
         assert!(rows.iter().all(|(_, _, inert)| !inert));
@@ -1647,7 +1642,7 @@ mod tests {
     /// "OpenBracket" — and are the table's.
     #[test]
     fn graph_hovers_write_keys_as_symbols() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
         let keys = graph_key_text(nix_keys(), &ctx, &l10n);
         let cycle = keys.pair(GraphAction::WindowShorter, GraphAction::WindowLonger);
@@ -2557,7 +2552,7 @@ mod tests {
     /// editor: by its name, after the modifiers held for it.
     #[test]
     fn a_side_button_is_named_in_the_help_and_the_hovers() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
         let saved = [
             ("pause", vec!["Space", "Mouse5"]),
@@ -2681,7 +2676,7 @@ mod tests {
     /// rows are left out there, and the rest stand as on a desktop.
     #[test]
     fn android_leaves_out_the_window_rows() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
         let desktop: Vec<_> = help_rows(nix_keys(), &ctx, &l10n, false, false).collect();
         let android: Vec<_> = help_rows(nix_keys(), &ctx, &l10n, false, true).collect();
@@ -2707,7 +2702,7 @@ mod tests {
     /// session. The explanation is the settings caption's, word for word.
     #[test]
     fn wayland_annotates_only_the_always_on_top_row() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
         let annotated = "Always on top: not available on Wayland — right-click the title bar to keep the window above others";
         // The toast's explanation, minus its capital first letter, and the
@@ -2755,7 +2750,6 @@ mod tests {
     #[test]
     fn a_key_reads_the_same_in_a_hover_and_in_the_help() {
         let ctx = crate::app::styled_context();
-        ctx.set_os(egui::os::OperatingSystem::Nix);
         let l10n = crate::l10n::english();
         let saved = [("pause".to_owned(), vec!["Global+Ctrl+Alt+.".to_owned()])];
         let mut keymap = Keymap::new(&saved.into_iter().collect(), false);

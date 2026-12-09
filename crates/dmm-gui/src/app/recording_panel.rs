@@ -881,7 +881,7 @@ mod tests {
     use super::*;
     use crate::app::test_support::{
         a11y, click_frames, finger_down, finger_up, focused_rect, headless_frame, key_tap,
-        key_tap_with, node_rect, test_app, to_rect,
+        key_tap_with, node_rect, primary_button, test_app, to_rect,
     };
     use eframe::egui::{Pos2, Rect, vec2};
     use std::time::Instant;
@@ -2901,14 +2901,8 @@ mod tests {
             let mut n = 0;
             let (at, _) = row_at(&run, 295);
             let row = sample_rect(&run, at).left_center() + vec2(20.0, 0.0);
-            let button = |pos, pressed| egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: Modifiers::NONE,
-            };
             live_frame(&mut run, &mut n, t0, vec![egui::Event::PointerMoved(row)]);
-            live_frame(&mut run, &mut n, t0, vec![button(row, true)]);
+            live_frame(&mut run, &mut n, t0, vec![primary_button(row, true)]);
             for step in 1..=90 {
                 let pos = row + vec2(drag * step as f32 / 90.0, 0.0);
                 live_frame(&mut run, &mut n, t0, vec![egui::Event::PointerMoved(pos)]);
@@ -2918,7 +2912,7 @@ mod tests {
                 &mut run,
                 &mut n,
                 t0,
-                vec![button(row + vec2(drag, 0.0), false)],
+                vec![primary_button(row + vec2(drag, 0.0), false)],
             );
             for _ in 0..30 {
                 live_frame(&mut run, &mut n, t0, vec![]);

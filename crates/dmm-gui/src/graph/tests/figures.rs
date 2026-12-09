@@ -282,16 +282,10 @@ fn dragging_the_divider_resizes_the_histogram() {
         frame(g, 800.0, vec![]);
         let at = frame(g, 800.0, vec![]).expect("the divider is drawn and labelled");
         let to = at + egui::vec2(dx, 0.0);
-        let button = |pos, pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
         frame(g, 800.0, vec![egui::Event::PointerMoved(at)]);
-        frame(g, 800.0, vec![button(at, true)]);
+        frame(g, 800.0, vec![primary_button(at, true)]);
         frame(g, 800.0, vec![egui::Event::PointerMoved(to)]);
-        frame(g, 800.0, vec![button(to, false)]);
+        frame(g, 800.0, vec![primary_button(to, false)]);
     };
     drag(&mut g, -30.0);
     assert_eq!(g.histogram_sizes.0, STRIP_WIDTH + 30.0);
@@ -372,16 +366,10 @@ fn dragging_the_divider_over_the_band_resizes_it() {
         let rect = frame(g, vec![]).expect("the divider is drawn and labelled");
         assert_eq!(rect.height(), DIVIDER);
         let (at, to) = (rect.center(), rect.center() + egui::vec2(0.0, dy));
-        let button = |pos, pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
         frame(g, vec![egui::Event::PointerMoved(at)]);
-        frame(g, vec![button(at, true)]);
+        frame(g, vec![primary_button(at, true)]);
         frame(g, vec![egui::Event::PointerMoved(to)]);
-        frame(g, vec![button(to, false)]);
+        frame(g, vec![primary_button(to, false)]);
     };
     drag(&mut g, -20.0);
     assert_eq!(g.histogram_sizes.1, BAND_HEIGHT + 20.0);

@@ -15,10 +15,10 @@ fn roomy() -> Rect {
     Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 2400.0))
 }
 
-/// The help open on the editor, on a Linux keyboard.
+/// The help open on the editor, on a Linux keyboard (`styled_context` sets
+/// `OperatingSystem::Nix`).
 fn editor_app(mut app: App) -> (egui::Context, App) {
     let ctx = crate::app::styled_context();
-    ctx.set_os(egui::os::OperatingSystem::Nix);
     ctx.enable_accesskit();
     app.shortcut_help.open = true;
     app.shortcut_help.editor = Some(Editor::opened());
@@ -673,7 +673,6 @@ const RESET_ASK: &str = "Put every shortcut back to its default?";
 #[test]
 fn the_reset_is_offered_from_the_help_while_a_key_is_changed() {
     let ctx = crate::app::styled_context();
-    ctx.set_os(egui::os::OperatingSystem::Nix);
     ctx.enable_accesskit();
     let mut app = test_app();
     app.shortcut_help.open = true;

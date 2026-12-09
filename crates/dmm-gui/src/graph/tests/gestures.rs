@@ -315,12 +315,7 @@ fn a_swipe_during_a_minimap_drag_does_not_move_the_view() {
     let ctx = crate::app::styled_context();
     let mut g = strip_graph(&ctx);
     let held = egui::pos2(200.0, 30.0);
-    let press = egui::Event::PointerButton {
-        pos: held,
-        button: egui::PointerButton::Primary,
-        pressed: true,
-        modifiers: egui::Modifiers::NONE,
-    };
+    let press = primary_button(held, true);
     strip_frame_at(&mut g, &ctx, held, &[press]);
     assert!(
         !g.live,

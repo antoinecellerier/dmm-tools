@@ -575,12 +575,6 @@ fn dragging_an_axis_leaves_the_view() {
             egui::pos2(plot.center().x + 40.0, plot.bottom() + 8.0),
         ),
     ] {
-        let button = |pos, pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
         let hover = frame(&mut g, vec![egui::Event::PointerMoved(from)]);
         assert!(
             !matches!(
@@ -590,14 +584,14 @@ fn dragging_an_axis_leaves_the_view() {
             "{axis} axis: {:?}",
             hover.cursor_icon
         );
-        frame(&mut g, vec![button(from, true)]);
+        frame(&mut g, vec![primary_button(from, true)]);
         frame(&mut g, vec![egui::Event::PointerMoved(to)]);
         assert_eq!(
             *g.plot_transform.expect("drawn").bounds(),
             bounds,
             "mid-drag on the {axis} axis"
         );
-        frame(&mut g, vec![button(to, false)]);
+        frame(&mut g, vec![primary_button(to, false)]);
     }
 }
 

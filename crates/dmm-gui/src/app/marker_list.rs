@@ -1462,7 +1462,7 @@ fn note_field(ui: &mut Ui, l10n: &Localizer, m: &mut Marker, width: f32) -> egui
 mod tests {
     use super::*;
     use crate::app::connection::DmmMessage;
-    use crate::app::test_support::{headless_frame, test_app};
+    use crate::app::test_support::{headless_frame, primary_button, test_app};
     use crate::recording::Recording;
     use dmm_lib::flags::StatusFlags;
     use eframe::egui::{Event, Modifiers, Pos2, Rect, vec2};
@@ -2082,12 +2082,7 @@ mod tests {
         let mut run = Run::new();
         run.frame(vec![key(Key::N, Modifiers::NONE, false), text("n")]);
         let at = Pos2::new(790.0, 390.0);
-        let button = |pressed| Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Modifiers::NONE,
-        };
+        let button = |pressed| primary_button(at, pressed);
         // The click lands as the note is asked for: a flag's click is
         // answered in the frame it is read, before the log is drawn.
         run.app.open_marker_note(1);

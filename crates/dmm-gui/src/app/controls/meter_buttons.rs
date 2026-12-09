@@ -307,7 +307,8 @@ mod tests {
     use super::*;
     use crate::app::shortcuts::Shortcut;
     use crate::app::test_support::{
-        a11y, click_frames, connected_to, headless_frame, node_rect, sent_commands, test_app,
+        a11y, click_frames, connected_to, headless_frame, key_tap, node_rect, sent_commands,
+        test_app,
     };
     use dmm_lib::flags::StatusFlags;
     use dmm_lib::measurement::MeasuredValue;
@@ -340,12 +341,6 @@ mod tests {
         }
     }
 
-    fn nix_context() -> egui::Context {
-        let ctx = crate::app::styled_context();
-        ctx.set_os(egui::os::OperatingSystem::Nix);
-        ctx
-    }
-
     /// One frame of the key handler with `events`.
     fn frame(ctx: &egui::Context, app: &mut App, events: Vec<egui::Event>) {
         headless_frame(ctx, None, None, events, |ui| {
@@ -354,8 +349,7 @@ mod tests {
     }
 
     fn tap(app: &mut App, key: Key) {
-        let events = vec![key_event(key, true, false), key_event(key, false, false)];
-        frame(&nix_context(), app, events);
+        frame(&crate::app::styled_context(), app, key_tap(key));
     }
 
     /// Click the button the reading column draws under `label`.
@@ -563,7 +557,7 @@ mod tests {
         let keys = bind(&mut app, &[command::HOLD]);
         // One context throughout: egui tells a repeat by the key being down
         // since an earlier frame.
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         frame(&ctx, &mut app, vec![key_event(keys[0], true, false)]);
         for _ in 0..3 {
             frame(&ctx, &mut app, vec![key_event(keys[0], true, true)]);
@@ -603,7 +597,7 @@ mod tests {
     /// the app's own buttons do; one without keys says what it does alone.
     #[test]
     fn a_buttons_hover_names_its_keys() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         let mut app = connected_to("ut61eplus");
         bind(&mut app, &[command::HOLD]);
         app.sync_keymap(&ctx);
@@ -620,7 +614,7 @@ mod tests {
     /// button has a key.
     #[test]
     fn the_help_lists_the_bound_buttons_of_the_current_meter() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         let rows = |app: &mut App| -> Vec<(String, String)> {
             app.sync_keymap(&ctx);
             app.meter_help_rows(&ctx)

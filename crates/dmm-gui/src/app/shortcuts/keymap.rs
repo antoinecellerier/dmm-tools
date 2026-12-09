@@ -489,12 +489,6 @@ mod tests {
             .collect()
     }
 
-    fn nix_context() -> egui::Context {
-        let ctx = crate::app::styled_context();
-        ctx.set_os(egui::os::OperatingSystem::Nix);
-        ctx
-    }
-
     /// Pinned literally: the ids are a file format, and one renamed would
     /// drop a user's key without a word.
     #[test]
@@ -722,7 +716,7 @@ mod tests {
     /// key, and its row of the help shows a dash.
     #[test]
     fn an_empty_list_unbinds_the_action() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
         let keymap = keymap_of(&[("connect", &[]), ("graph_mean", &[]), ("graph_start", &[])]);
         assert_eq!(keys_of(&keymap, Shortcut::ConnectToggle), [""; 0]);
@@ -764,7 +758,7 @@ mod tests {
     /// The help lists every key of an action; a hover names the first.
     #[test]
     fn the_help_lists_every_key_and_a_hover_the_first() {
-        let ctx = nix_context();
+        let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
         let keymap = keymap_of(&[
             ("pause", &["Space", "F14", "Ctrl+["]),
@@ -1045,7 +1039,6 @@ mod tests {
     /// for the focus to settle, then the press.
     fn press(app: &mut App, focused: Focused, modifiers: Modifiers, key: Key) {
         let ctx = crate::app::styled_context();
-        ctx.set_os(egui::os::OperatingSystem::Nix);
         let mut text = String::new();
         for events in [vec![], vec![], key_tap_with(key, modifiers)] {
             headless_frame(&ctx, None, None, events, |ui| {
@@ -1163,7 +1156,6 @@ mod tests {
         ];
         let frame = |app: &mut App, modifiers, key| {
             let ctx = crate::app::styled_context();
-            ctx.set_os(egui::os::OperatingSystem::Nix);
             headless_frame(&ctx, None, None, key_tap_with(key, modifiers), |ui| {
                 app.handle_keyboard_shortcuts(ui.ctx());
                 app.handle_shortcut_help_keys(ui.ctx());

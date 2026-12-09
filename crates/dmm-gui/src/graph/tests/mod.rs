@@ -3,7 +3,7 @@
 use super::view::pad_range;
 use super::*;
 use crate::app::test_support::{
-    a11y, click_frames, headless_frame, key_tap, node_rect, themed_context,
+    a11y, click_frames, headless_frame, key_tap, node_rect, primary_button, themed_context,
 };
 use crate::settings::{ColorPreset, PaletteOverrides};
 use std::time::Duration;

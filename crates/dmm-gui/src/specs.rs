@@ -448,7 +448,7 @@ pub fn show_manual_only(ui: &mut Ui, l10n: &Localizer, url: &str, scale: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::test_support::headless_frame;
+    use crate::app::test_support::{click_at, headless_frame};
     use dmm_lib::specs::AccuracyBand;
     use egui::{Pos2, vec2};
 
@@ -702,17 +702,6 @@ mod tests {
             Vec::new(),
         );
         texts.into_iter().map(|(text, _)| text).collect()
-    }
-
-    /// A press and release at `pos`, as the pointer would deliver them.
-    fn click_at(pos: Pos2) -> Vec<egui::Event> {
-        let button = |pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        vec![egui::Event::PointerMoved(pos), button(true), button(false)]
     }
 
     /// Unfolded, the panel shows every field under its heading.

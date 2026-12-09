@@ -142,6 +142,11 @@ pub(crate) fn button_tap(
     vec![egui::Event::PointerMoved(pos), press(true), press(false)]
 }
 
+/// A click of the primary mouse button at `pos` within one frame.
+pub(crate) fn click_at(pos: egui::Pos2) -> Vec<egui::Event> {
+    button_tap(pos, egui::PointerButton::Primary, egui::Modifiers::NONE)
+}
+
 /// One frame on `ctx` from `raw`, as `Context::run_ui` runs it, with the
 /// frame's texture changes dropped: nothing here paints, and a
 /// `TexturesDelta` dropped without being applied fails a debug assertion.
@@ -301,7 +306,7 @@ pub(crate) fn finger_down(pos: egui::Pos2) -> Vec<egui::Event> {
     vec![
         finger(pos, egui::TouchPhase::Start),
         egui::Event::PointerMoved(pos),
-        finger_button(pos, true),
+        primary_button(pos, true),
     ]
 }
 
@@ -309,7 +314,7 @@ pub(crate) fn finger_down(pos: egui::Pos2) -> Vec<egui::Event> {
 pub(crate) fn finger_up(pos: egui::Pos2) -> Vec<egui::Event> {
     vec![
         finger(pos, egui::TouchPhase::End),
-        finger_button(pos, false),
+        primary_button(pos, false),
         egui::Event::PointerGone,
     ]
 }
@@ -324,7 +329,9 @@ fn finger(pos: egui::Pos2, phase: egui::TouchPhase) -> egui::Event {
     }
 }
 
-fn finger_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+/// The primary mouse button going down (`pressed`) or up at `pos`, no
+/// modifier held: half a click, or a drag's start or end.
+pub(crate) fn primary_button(pos: egui::Pos2, pressed: bool) -> egui::Event {
     egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,

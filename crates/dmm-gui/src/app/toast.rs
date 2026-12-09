@@ -504,7 +504,7 @@ impl App {
 mod tests {
     use super::*;
     use crate::app::BigMeterMode;
-    use crate::app::test_support::{a11y, headless_frame, node_rect, test_app, to_rect};
+    use crate::app::test_support::{a11y, click_at, headless_frame, node_rect, test_app, to_rect};
     use eframe::egui::accesskit::{Node, NodeId, Role};
     use eframe::egui::{Id, Pos2, Rect, vec2};
 
@@ -960,17 +960,6 @@ mod tests {
         run.settle();
         assert_eq!(run.app.toasts.messages().len(), MAX_TOASTS);
         assert_eq!(run.toast_rect().top(), top);
-    }
-
-    /// A press and release at `pos`, as the pointer would deliver them.
-    fn click_at(pos: Pos2) -> Vec<egui::Event> {
-        let button = |pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        vec![egui::Event::PointerMoved(pos), button(true), button(false)]
     }
 
     /// The whole point of moving the toast off the status row: its text no

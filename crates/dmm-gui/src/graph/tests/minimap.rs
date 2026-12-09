@@ -666,21 +666,15 @@ fn the_lowest_minimap_keeps_its_marks_and_gestures() {
 
     // A press in the middle of the trace, then a drag left.
     assert!(g.live);
-    let press = |pos, pressed| egui::Event::PointerButton {
-        pos,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
     let at = egui::pos2(400.0, strip.top() + 4.0 + TRACE / 2.0);
     frame(&mut g, vec![egui::Event::PointerMoved(at)]);
-    frame(&mut g, vec![press(at, true)]);
+    frame(&mut g, vec![primary_button(at, true)]);
     assert!(!g.live, "the press took the view off live");
     assert!((g.view_center - 100.0).abs() < 2.0, "{}", g.view_center);
     let to = egui::pos2(200.0, at.y);
     frame(&mut g, vec![egui::Event::PointerMoved(to)]);
     assert!((g.view_center - 50.0).abs() < 2.0, "{}", g.view_center);
-    frame(&mut g, vec![press(to, false)]);
+    frame(&mut g, vec![primary_button(to, false)]);
     assert!(g.minimap_drag == crate::graph::minimap::MinimapDrag::None);
 }
 
