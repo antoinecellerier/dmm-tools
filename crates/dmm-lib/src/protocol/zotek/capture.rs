@@ -456,6 +456,7 @@ fn zt5b() -> Vec<CaptureStep> {
             "Continuity/diode (SEL once from Auto): touch the probe tips together",
         )
         .needs(&[Need::ShortedLeads])
+        .expect(Expect::mode("Continuity"))
         .verified(),
         CaptureStep::basic(
             "cap",
@@ -492,7 +493,8 @@ fn zt5b() -> Vec<CaptureStep> {
             "auto_idle",
             "Leads open: press SEL until Auto shows (twice from °C)",
         )
-        .expect(Expect::new().value(ValueExpect::NoReading))
+        // Issue #31's meter lit nothing beside the word.
+        .expect(Expect::mode("Auto").value(ValueExpect::NoReading))
         .verified(),
         CaptureStep::basic(
             "acv",

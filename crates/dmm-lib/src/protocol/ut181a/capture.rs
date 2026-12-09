@@ -278,7 +278,7 @@ pub(super) fn steps() -> Vec<CaptureStep> {
                           under each sample.",
         )
         .verified()
-        .expect(Expect::new().flags(&[(Flag::PeakMax, true), (Flag::PeakMin, true)])),
+        .expect(Expect::mode("V AC Peak").flags(&[(Flag::PeakMax, true), (Flag::PeakMin, true)])),
         CaptureStep::basic("peak_off", "Disable Peak mode.")
             .verified()
             .samples(3)
