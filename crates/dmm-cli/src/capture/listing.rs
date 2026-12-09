@@ -284,6 +284,30 @@ mod tests {
         );
     }
 
+    /// The mock declares no steps and has no link to detect a meter on;
+    /// a meter whose detection nothing has confirmed gets the line without
+    /// a mark.
+    #[test]
+    fn the_listing_says_what_a_device_lacks() {
+        let out = console::strip_ansi_codes(&render_step_list(row("mock"), &[])).into_owned();
+        assert!(
+            out.contains("This device declares no capture steps."),
+            "{out}"
+        );
+        assert!(!out.contains(DETECTION_STEP_ID), "{out}");
+        assert!(out.contains(FREEFORM_STEP_ID), "{out}");
+
+        let ut8803 = dmm_lib::protocol::registry::find_device("ut8803").unwrap();
+        assert!(ut8803.detection_verified.is_empty());
+        assert_eq!(detection_confirmed(ut8803), "");
+        let confirmed = detection_confirmed(ut61eplus());
+        let links = ut61eplus().detection_verified.join(", ");
+        assert_eq!(
+            confirmed,
+            format!(" (\u{2713} over {links}; --unverified skips it there)")
+        );
+    }
+
     /// A fully verified list has nothing to ask for.
     #[test]
     fn text_listing_omits_the_ask_when_nothing_is_unverified() {

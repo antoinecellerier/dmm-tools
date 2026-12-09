@@ -126,14 +126,7 @@ pub(super) fn verify_meter(
                 Err(e) if e.kind() != ErrorKind::Timeout => return Err(e),
                 Err(e) => {
                     eprintln!();
-                    // Name the link the session is on: "adapter" now reads as
-                    // the Bluetooth one, and over a cable it never was one.
-                    let link = match dmm.transport().link() {
-                        Some(Link::UsbCable) => "usb",
-                        Some(Link::Bluetooth) if device.bluetooth_only() => "radio",
-                        Some(Link::Bluetooth) => "adapter",
-                        None => "other",
-                    };
+                    let link = link_word(dmm.transport().link(), device);
                     eprintln!(
                         "{}",
                         style(tr!(l, "capture-not-responding", link = link))
@@ -179,6 +172,20 @@ pub(super) fn verify_meter(
         reported.unwrap_or_else(|| "unknown".to_string()),
         stability.is_verified(),
     ))
+}
+
+/// The link the not-responding line names, as its message selects it:
+/// "adapter" reads as the Bluetooth one, and over a cable it never was one.
+fn link_word(
+    link: Option<Link>,
+    device: &dmm_lib::protocol::registry::SelectableDevice,
+) -> &'static str {
+    match link {
+        Some(Link::UsbCable) => "usb",
+        Some(Link::Bluetooth) if device.bluetooth_only() => "radio",
+        Some(Link::Bluetooth) => "adapter",
+        None => "other",
+    }
 }
 
 /// A meter that names another model than the one the run opened, `opened`:
@@ -741,6 +748,47 @@ mod tests {
         // Keep the channel open: a closed one reads as a keyboard gone away.
         std::mem::forget(tx);
         input
+    }
+
+    /// A meter with a radio of its own is not told about an adapter; one
+    /// that takes an adapter is, over Bluetooth only.
+    #[test]
+    fn the_not_responding_line_names_the_link() {
+        let zt5b = registry::find_device("zt5b").unwrap();
+        let ut61eplus = registry::find_device("ut61eplus").unwrap();
+        assert!(zt5b.bluetooth_only() && !ut61eplus.bluetooth_only());
+        assert_eq!(link_word(Some(Link::Bluetooth), zt5b), "radio");
+        assert_eq!(link_word(Some(Link::Bluetooth), ut61eplus), "adapter");
+        assert_eq!(link_word(Some(Link::UsbCable), ut61eplus), "usb");
+        assert_eq!(link_word(None, ut61eplus), "other");
+        let l = crate::l10n::get();
+        for link in ["usb", "radio", "adapter", "other"] {
+            let line = tr!(l, "capture-not-responding", link = link);
+            assert!(!line.contains("capture-not-responding"), "{link}: {line}");
+        }
+        assert_ne!(
+            tr!(l, "capture-not-responding", link = "radio"),
+            tr!(l, "capture-not-responding", link = "adapter")
+        );
+    }
+
+    /// A meter that answers no name query but sends a reading is the
+    /// meter the run was started for, named "unknown" in the report.
+    #[test]
+    fn a_meter_with_no_name_query_is_unknown_by_name() {
+        use dmm_lib::transport::mock::MockTransport;
+        let device = registry::find_device("ut804").unwrap();
+        // 1.0000 V DC: digits 10000, position 1, range 1.
+        let packet = vec![
+            0x31, 0x30, 0x30, 0x30, 0x30, 0x31, 0x31, 0x32, 0x30, 0x0D, 0x0A,
+        ];
+        let mut dmm = dmm_lib::Dmm::new(
+            Box::new(MockTransport::new(vec![packet])) as Box<dyn dmm_lib::transport::Transport>,
+            (device.new_protocol)(),
+        )
+        .unwrap();
+        let (name, _) = verify_meter(&mut dmm, device).unwrap();
+        assert_eq!(name, "unknown");
     }
 
     /// A UT217A opened as a CMS101 (#45): only `y` captures it as the

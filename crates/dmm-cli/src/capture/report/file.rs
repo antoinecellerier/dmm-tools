@@ -258,6 +258,7 @@ pub(in crate::capture) fn populate_report_metadata(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::capture::report::{ConfirmedBy, StepResult};
 
     /// The families that answer no name query — UT803/UT804, UT171, UT181A —
     /// all reported themselves as "unknown", so every one of their runs wrote
@@ -434,6 +435,100 @@ mod tests {
         let loaded = load_or_create_report(Some(path_str), "ut61eplus", None, &input).unwrap();
         assert!(loaded.is_none(), "declining must abort the run");
         assert_eq!(std::fs::read(&path).unwrap(), utf16);
+    }
+
+    /// A readable report in `dir`, holding one step confirmed the way
+    /// reports before the structured fields did, as free text.
+    fn existing_report(dir: &std::path::Path) -> (String, Vec<u8>) {
+        let path = dir.join("capture.yaml");
+        let report = CaptureReport {
+            steps: vec![StepResult::new("dcv", "DC V", StepStatus::Captured)],
+            ..CaptureReport::default()
+        };
+        let yaml = to_yaml(&report).unwrap().replace(
+            "  status: captured\n",
+            "  status: captured\n  screen: 5.68 V\n",
+        );
+        assert!(yaml.contains("screen: 5.68 V"), "{yaml}");
+        std::fs::write(&path, &yaml).unwrap();
+        (path.to_string_lossy().to_string(), yaml.into_bytes())
+    }
+
+    /// Load the report at `path`, answering its prompts with `keys`.
+    fn loaded_with(path: &str, keys: &[char]) -> Option<CaptureReport> {
+        let (sender, input) = Input::typed();
+        for key in keys {
+            sender.send(console::Key::Char(*key)).unwrap();
+        }
+        load_or_create_report(Some(path.to_string()), "ut61eplus", None, &input)
+            .unwrap()
+            .map(|(report, _)| report)
+    }
+
+    /// `r` resumes with the earlier steps, an old free-text confirmation
+    /// read into the structured fields; `n` starts over only once `y`
+    /// confirms it; anything else aborts and leaves the file as it was.
+    #[test]
+    fn an_existing_report_is_resumed_replaced_or_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, bytes) = existing_report(dir.path());
+
+        let resumed = loaded_with(&path, &['r']).expect("r resumes");
+        let step = &resumed.steps[0];
+        assert_eq!(step.id, "dcv");
+        assert_eq!(step.confirmed, Some(false));
+        assert_eq!(step.lcd.as_deref(), Some("5.68 V"));
+        assert_eq!(step.confirmed_by, Some(ConfirmedBy::Inline));
+        assert!(step.screen.is_none());
+
+        let fresh = loaded_with(&path, &['n', 'y']).expect("n then y starts over");
+        assert!(fresh.steps.is_empty());
+
+        for keys in [&['n', 'n'][..], &['n', 'x'], &['q'], &['x']] {
+            assert!(loaded_with(&path, keys).is_none(), "{keys:?} aborts");
+            assert_eq!(std::fs::read(&path).unwrap(), bytes, "{keys:?}");
+        }
+    }
+
+    /// An unreadable report is replaced only once `y` says so.
+    #[test]
+    fn an_unreadable_report_is_replaced_on_yes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("capture.yaml");
+        std::fs::write(&path, "steps: [unclosed").unwrap();
+        let path = path.to_string_lossy().to_string();
+        let fresh = loaded_with(&path, &['y']).expect("y replaces it");
+        assert!(fresh.steps.is_empty());
+    }
+
+    /// A bridge that answers its identity query, over two lines.
+    struct Answering;
+
+    impl dmm_lib::transport::Transport for Answering {
+        fn write(&self, _data: &[u8]) -> dmm_lib::error::Result<()> {
+            Ok(())
+        }
+        fn read_timeout(&self, _buf: &mut [u8], _timeout_ms: i32) -> dmm_lib::error::Result<usize> {
+            Ok(0)
+        }
+        fn link(&self) -> Option<dmm_lib::transport::Link> {
+            Some(dmm_lib::transport::Link::UsbCable)
+        }
+        fn transport_info(&self) -> dmm_lib::error::Result<Option<String>> {
+            Ok(Some("CP2110\npart=0x0a".to_string()))
+        }
+    }
+
+    /// A link that answers replaces what an earlier session wrote, folded
+    /// onto one line.
+    #[test]
+    fn a_bridge_answer_replaces_the_transport_info_on_one_line() {
+        let earlier = CaptureReport {
+            transport_info: Some("CP2110 part=0x01".to_string()),
+            ..CaptureReport::default()
+        };
+        let report = populated(Box::new(Answering), earlier);
+        assert_eq!(report.transport_info.as_deref(), Some("CP2110; part=0x0a"));
     }
 
     /// Only a missing file starts fresh, without a prompt; any other read

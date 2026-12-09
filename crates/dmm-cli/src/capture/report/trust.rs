@@ -204,6 +204,40 @@ mod tests {
         assert!(trust.confirm_inline(&cli_step("temp", false, false)));
     }
 
+    /// Half the gate reported rules on nothing; a gate ruled failed stays
+    /// failed once a retake fixes the step, and says so only once.
+    #[test]
+    fn a_gate_is_ruled_on_once_and_only_when_whole() {
+        let mut trust = Trust::new(false, false, &gate_steps());
+        let mut report = gate_report(&[("dcv", StepStatus::Captured, Some(true))]);
+        trust.update(&mut report);
+        assert_eq!(trust.tier, Tier::Gate);
+        assert_eq!(report.core_semantics, None);
+        assert_eq!(report.tier, None);
+
+        upsert_step(
+            &mut report,
+            StepResult {
+                confirmed: Some(false),
+                ..StepResult::new("ohm", "do the thing", StepStatus::Captured)
+            },
+        );
+        trust.update(&mut report);
+        assert_eq!(report.core_semantics, Some(CoreSemantics::Failed));
+
+        upsert_step(
+            &mut report,
+            StepResult {
+                confirmed: Some(true),
+                ..StepResult::new("ohm", "do the thing", StepStatus::Captured)
+            },
+        );
+        trust.update(&mut report);
+        assert_eq!(trust.tier, Tier::Gate);
+        assert_eq!(report.core_semantics, Some(CoreSemantics::Failed));
+        assert_eq!(report.gate_failures, vec!["ohm".to_string()]);
+    }
+
     /// `--sniff` is for a parser nobody trusts, so a passed gate must not
     /// hand it the benefit of the doubt.
     #[test]
