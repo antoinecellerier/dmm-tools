@@ -215,7 +215,8 @@ fn main() {
 
     open::warn_unrecognised();
     if let Err(e) = result {
-        report_failure(l, &e, selection, cli.adapter.as_deref());
+        let peer = chosen.map(|d| d.selector.as_str());
+        report_failure(l, &e, selection, cli.adapter.as_deref(), peer);
     }
 }
 
@@ -337,17 +338,18 @@ fn run_capture(
 }
 
 /// Report a failed command and end the run: the error, then whatever
-/// help answers it.
+/// help answers it. `peer` is the chosen Bluetooth device the run opened.
 fn report_failure(
     l: &Localizer,
     e: &l10n::Failure,
     selection: Selection,
     adapter: Option<&str>,
+    peer: Option<&str>,
 ) -> ! {
     // The terminal gets the error below, in the run's language; the log
     // keeps the English for a trace, without printing it twice by default.
     debug!("{e}");
-    let extra = extra_help(e, selection, adapter);
+    let extra = extra_help(e, selection, adapter, peer);
     if let Extra::NoResponse(device) = extra {
         print_no_response_help(device);
         std::process::exit(1);
@@ -407,17 +409,27 @@ enum Extra {
     None,
 }
 
-/// The help `error` gets from a run on `selection`, given `adapter`.
+/// The help `error` gets from a run on `selection`, given `adapter` and the
+/// chosen Bluetooth device `peer`.
 ///
 /// The activation steps belong to one meter, so they are only printed once
 /// one is settled on: the one named, or the one detection found before the
 /// meter went quiet. A failure the open's own help answered never comes
 /// here: it arrives as [`open::OpenFailed`].
-fn extra_help(error: &l10n::Failure, selection: Selection, adapter: Option<&str>) -> Extra {
+fn extra_help(
+    error: &l10n::Failure,
+    selection: Selection,
+    adapter: Option<&str>,
+    peer: Option<&str>,
+) -> Extra {
+    // A meter with the radio built in chosen by its address gets its own
+    // activation steps, which say more than an address's, as in dmm-gui.
+    let peer = peer.filter(|_| !open::picked(selection).is_some_and(|l| l.device.bluetooth_only()));
     let Some(error) = error.lib() else {
         return Extra::None;
     };
-    match Diagnosis::of(error, adapter, open::picked(selection)) {
+    let named = open::named_address(error, adapter, peer);
+    match Diagnosis::of(error, named, open::picked(selection)) {
         Diagnosis::NoResponse => opened_device(selection).map_or(Extra::None, Extra::NoResponse),
         Diagnosis::AdapterUnreachable { address } => Extra::BluetoothAt(address),
         Diagnosis::BluetoothOnlyUnreachable { model, activation } => {
@@ -515,7 +527,7 @@ mod tests {
             BluetoothOnlyMiss::UsbAdapter,
         ] {
             assert_eq!(
-                extra_help(&err(miss).into(), ut60bt, None),
+                extra_help(&err(miss).into(), ut60bt, None, None),
                 Extra::NotSearched {
                     model: open::meter_name(device),
                     miss
@@ -524,7 +536,12 @@ mod tests {
             );
         }
         assert_eq!(
-            extra_help(&err(BluetoothOnlyMiss::NotInRange).into(), ut60bt, None),
+            extra_help(
+                &err(BluetoothOnlyMiss::NotInRange).into(),
+                ut60bt,
+                None,
+                None
+            ),
             Extra::None
         );
     }
@@ -543,7 +560,7 @@ mod tests {
             raw: Vec::new(),
         };
         assert_eq!(
-            extra_help(&other.into(), selection("bm86x"), None),
+            extra_help(&other.into(), selection("bm86x"), None, None),
             Extra::WrongPick
         );
     }
@@ -558,7 +575,7 @@ mod tests {
             actual: 2,
         };
         assert_eq!(
-            extra_help(&mismatch.into(), selection("ut61eplus"), None),
+            extra_help(&mismatch.into(), selection("ut61eplus"), None, None),
             Extra::WrongPick
         );
     }
@@ -576,19 +593,19 @@ mod tests {
             panic!("a named meter");
         };
         assert_eq!(
-            extra_help(&Error::Timeout.into(), ut61eplus, None),
+            extra_help(&Error::Timeout.into(), ut61eplus, None, None),
             Extra::NoResponse(device)
         );
         assert_eq!(
-            extra_help(&Error::Timeout.into(), Selection::Auto, None),
+            extra_help(&Error::Timeout.into(), Selection::Auto, None, None),
             Extra::None
         );
         assert_eq!(
-            extra_help(&Error::cable_pulled().into(), ut61eplus, None),
+            extra_help(&Error::cable_pulled().into(), ut61eplus, None, None),
             Extra::None
         );
         let echoed = l10n::Failure::Text("unknown range: timeout".to_string());
-        assert_eq!(extra_help(&echoed, ut61eplus, None), Extra::None);
+        assert_eq!(extra_help(&echoed, ut61eplus, None, None), Extra::None);
     }
 
     /// A named adapter the stack could not reach is explained by its link;
@@ -603,14 +620,56 @@ mod tests {
         )));
         let auto = Selection::Auto;
         assert_eq!(
-            extra_help(&stack, auto, Some(address)),
+            extra_help(&stack, auto, Some(address), None),
             Extra::BluetoothAt(address.to_string())
         );
-        assert_eq!(extra_help(&stack, auto, None), Extra::None);
-        assert_eq!(extra_help(&stack, auto, Some("00C5B27A")), Extra::None);
+        assert_eq!(extra_help(&stack, auto, None, None), Extra::None);
         assert_eq!(
-            extra_help(&Error::LinkLost.into(), auto, Some(address)),
+            extra_help(&stack, auto, Some("00C5B27A"), None),
             Extra::None
+        );
+        assert_eq!(
+            extra_help(&Error::LinkLost.into(), auto, Some(address), None),
+            Extra::None
+        );
+    }
+
+    /// The Bluetooth device chosen in dmm-gui that would not connect is
+    /// explained as an address on `--adapter` is, unless the radio itself is
+    /// off or missing, or the meter has the radio built in and its own steps
+    /// say more; `--adapter` names the device when both are given.
+    #[test]
+    fn a_chosen_bluetooth_device_that_would_not_connect_gets_the_bluetooth_steps() {
+        use dmm_lib::error::{BluetoothIssue, Error};
+        let chosen = "12:34:56:78:9A:BC";
+        let typed = "AB:CD:EF:01:23:45";
+        let stack = l10n::Failure::from(Error::Bluetooth(BluetoothIssue::Stack(
+            "Timed out after 10s".to_string(),
+        )));
+        let off = l10n::Failure::from(Error::Bluetooth(BluetoothIssue::PoweredOff));
+        let auto = Selection::Auto;
+        assert_eq!(
+            extra_help(&stack, auto, None, Some(chosen)),
+            Extra::BluetoothAt(chosen.to_string())
+        );
+        assert_eq!(
+            extra_help(&stack, auto, Some(typed), Some(chosen)),
+            Extra::BluetoothAt(typed.to_string())
+        );
+        assert_eq!(extra_help(&off, auto, None, Some(chosen)), Extra::None);
+        // `--adapter` is named even about the radio, as it always was.
+        assert_eq!(
+            extra_help(&off, auto, Some(typed), Some(chosen)),
+            Extra::BluetoothAt(typed.to_string())
+        );
+        let ut60bt = selection("ut60bt");
+        assert!(matches!(
+            extra_help(&stack, ut60bt, None, Some(chosen)),
+            Extra::BluetoothOnly { .. }
+        ));
+        assert_eq!(
+            extra_help(&stack, ut60bt, Some(typed), Some(chosen)),
+            Extra::BluetoothAt(typed.to_string())
         );
     }
 
@@ -626,19 +685,19 @@ mod tests {
             panic!("a named meter");
         };
         assert_eq!(
-            extra_help(&stack, ut60bt, None),
+            extra_help(&stack, ut60bt, None, None),
             Extra::BluetoothOnly {
                 model: open::meter_name(device),
                 activation: device.activation_instructions,
             }
         );
         assert_eq!(
-            extra_help(&stack, selection("ut61eplus"), None),
+            extra_help(&stack, selection("ut61eplus"), None, None),
             Extra::None
         );
-        assert_eq!(extra_help(&stack, Selection::Auto, None), Extra::None);
+        assert_eq!(extra_help(&stack, Selection::Auto, None, None), Extra::None);
         assert_eq!(
-            extra_help(&Error::LinkLost.into(), selection("ut60bt"), None),
+            extra_help(&Error::LinkLost.into(), selection("ut60bt"), None, None),
             Extra::None
         );
     }
