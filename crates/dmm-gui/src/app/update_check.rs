@@ -709,11 +709,117 @@ mod tests {
         assert!(answer.is_ok(), "{answer:?}");
     }
 
+    /// A source build: the test build is one, being built without
+    /// `DMM_PUBLISHED_BUILD`.
     #[test]
     fn a_source_build_neither_shows_nor_asks() {
-        let check = UpdateCheck::default();
+        let check = UpdateCheck::new(None);
         assert!(!check.applies());
         assert_eq!(check.notice(true), None);
+        assert!(check.pending.is_none());
+    }
+
+    const RUNNING: &str = "v0.7.0";
+
+    /// A downloaded build of [`RUNNING`] whose last check left `cache`,
+    /// waiting on an answer the test sends.
+    fn asking(cache: Cache) -> (std::sync::mpsc::Sender<Result<Answer, String>>, UpdateCheck) {
+        let (tx, task) = Task::by_hand();
+        let check = UpdateCheck {
+            available: cache.available_for(RUNNING),
+            mode: Mode::Live {
+                cache,
+                running: RUNNING.to_string(),
+            },
+            pending: Some(task),
+        };
+        (tx, check)
+    }
+
+    fn cache_of(check: &UpdateCheck) -> &Cache {
+        let Mode::Live { cache, .. } = &check.mode else {
+            panic!("not a live check: {:?}", check.mode);
+        };
+        cache
+    }
+
+    fn found_by(build: &str, tag: &str) -> Cache {
+        Cache {
+            checked_at: Some(at("2026-09-29T08:15:02Z")),
+            checked_by: Some(build.to_string()),
+            available: Some(tag.to_string()),
+        }
+    }
+
+    /// An answer is shown, and stamped in the cache with this build and the
+    /// time; until it comes, nothing changes.
+    #[test]
+    fn an_answer_is_shown_and_kept_for_this_build() {
+        let ctx = crate::app::styled_context();
+        let (tx, mut check) = asking(Cache::default());
+        check.poll(&ctx, true);
+        assert!(check.pending.is_some(), "no answer yet");
+        assert_eq!(cache_of(&check), &Cache::default());
+
+        let tag = Tag::parse("v0.8.0").unwrap();
+        tx.send(Ok(Ok(Some(tag.clone())))).unwrap();
+        check.poll(&ctx, true);
+        assert!(check.pending.is_none());
+        assert_eq!(check.notice(true), Some(&tag));
+        let cache = cache_of(&check);
+        assert_eq!(cache.checked_by.as_deref(), Some(RUNNING));
+        assert_eq!(cache.available.as_deref(), Some("v0.8.0"));
+        assert!(cache.checked_at.is_some());
+    }
+
+    /// Up to date: what an earlier check found goes.
+    #[test]
+    fn an_up_to_date_answer_clears_the_notice() {
+        let ctx = crate::app::styled_context();
+        let (tx, mut check) = asking(found_by(RUNNING, "v0.8.0"));
+        assert!(check.notice(true).is_some());
+        tx.send(Ok(Ok(None))).unwrap();
+        check.poll(&ctx, true);
+        assert_eq!(check.notice(true), None);
+        assert_eq!(cache_of(&check).available, None);
+    }
+
+    /// A check that fails, or whose thread does, keeps what this build
+    /// found before, and forgets what another build found.
+    #[test]
+    fn a_failed_check_keeps_only_this_builds_answer() {
+        let ctx = crate::app::styled_context();
+        for failure in [Ok(Err("offline".to_string())), Err("panicked".to_string())] {
+            let (tx, mut check) = asking(found_by(RUNNING, "v0.8.0"));
+            tx.send(failure.clone()).unwrap();
+            check.poll(&ctx, true);
+            assert!(check.pending.is_none(), "{failure:?}");
+            assert_eq!(check.notice(true), Tag::parse("v0.8.0").as_ref());
+            assert_eq!(
+                cache_of(&check).available.as_deref(),
+                Some("v0.8.0"),
+                "{failure:?}"
+            );
+
+            let (tx, mut check) = asking(found_by("v0.6.0", "v0.7.0"));
+            tx.send(failure.clone()).unwrap();
+            check.poll(&ctx, true);
+            let cache = cache_of(&check);
+            assert_eq!(cache.available, None, "{failure:?}");
+            assert_eq!(cache.checked_by.as_deref(), Some(RUNNING));
+            assert!(cache.checked_at > Some(at("2026-09-29T08:15:02Z")));
+        }
+    }
+
+    /// With checks off, a check that is due is not started.
+    #[test]
+    fn checks_off_start_nothing() {
+        let ctx = crate::app::styled_context();
+        let (_, mut check) = asking(Cache::default());
+        check.pending = None;
+        check.poll(&ctx, false);
+        assert!(check.pending.is_none());
+        assert_eq!(check.notice(false), None);
     }
 
     #[test]
