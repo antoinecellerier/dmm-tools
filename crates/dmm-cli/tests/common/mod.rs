@@ -29,6 +29,65 @@ pub fn dmm_cli() -> Command {
     cmd
 }
 
+/// An empty directory of a test's own, named after it and this process:
+/// what it runs in, so a file the run names itself lands here.
+pub fn test_dir(name: &str) -> TestDir {
+    let dir = std::env::temp_dir().join(format!("dmm-cli-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    TestDir(dir)
+}
+
+/// A test's directory, removed when the test ends — unless it failed, so the
+/// files it was asserting on are still there to look at. Named per process,
+/// so every run would otherwise leave one per test behind.
+pub struct TestDir(PathBuf);
+
+impl std::ops::Deref for TestDir {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+/// Run the binary as a user would, with nothing of the environment left to
+/// move the output: `NO_COLOR` fixes the styling, and an inherited
+/// `RUST_LOG` would add lines of its own. The zone is left as it is.
+/// Its stdout, its stderr and whether it succeeded.
+pub fn run(args: &[&str]) -> (String, String, bool) {
+    run_in(&std::env::temp_dir(), args)
+}
+
+/// [`run`] from `dir`: where a file the run names itself lands.
+pub fn run_in(dir: &Path, args: &[&str]) -> (String, String, bool) {
+    let out = dmm_cli()
+        .args(args)
+        .current_dir(dir)
+        .env("NO_COLOR", "1")
+        .env_remove("RUST_LOG")
+        .output()
+        .expect("run dmm-cli");
+    (
+        String::from_utf8(out.stdout).expect("utf-8 stdout"),
+        String::from_utf8(out.stderr).expect("utf-8 stderr"),
+        out.status.success(),
+    )
+}
+
+/// `path` as an argument.
+pub fn p(path: &Path) -> &str {
+    path.to_str().expect("utf-8 path")
+}
+
 /// The repository root, from this crate's manifest directory.
 pub fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

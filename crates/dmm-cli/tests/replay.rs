@@ -13,8 +13,7 @@
 
 mod common;
 
-use common::dmm_cli;
-use std::ops::Deref;
+use common::{dmm_cli, run, run_in, test_dir};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -91,36 +90,6 @@ fn auto_name_start() -> String {
         .to_string()
 }
 
-/// An empty directory of this test's own: what it runs in, so a file the run
-/// names itself lands here.
-fn dir_for(name: &str) -> TestDir {
-    let dir = std::env::temp_dir().join(format!("dmm-cli-replay-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create temp dir");
-    TestDir(dir)
-}
-
-/// A test's directory, removed when the test ends — unless it failed, so the
-/// files it was asserting on are still there to look at. Named per process,
-/// so every run would otherwise leave one per test behind.
-struct TestDir(PathBuf);
-
-impl Deref for TestDir {
-    type Target = Path;
-
-    fn deref(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TestDir {
-    fn drop(&mut self) {
-        if !std::thread::panicking() {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-}
-
 /// `text` written into `dir` as the recording to play back.
 fn recording_of(dir: &Path, text: &str) -> PathBuf {
     let path = dir.join("bench.replay");
@@ -131,30 +100,6 @@ fn recording_of(dir: &Path, text: &str) -> PathBuf {
 /// The three-frame recording, in `dir`.
 fn recording_in(dir: &Path) -> PathBuf {
     recording_of(dir, RECORDING)
-}
-
-/// Run the binary as a user would, with nothing of the environment left to
-/// move the output: `NO_COLOR` fixes the styling, and an inherited
-/// `RUST_LOG` would add lines of its own. The zone is left as it is, the
-/// same one [`timestamp`] renders in.
-fn run(args: &[&str]) -> (String, String, bool) {
-    run_in(&std::env::temp_dir(), args)
-}
-
-/// The same, from `dir` — where a file the run names itself lands.
-fn run_in(dir: &Path, args: &[&str]) -> (String, String, bool) {
-    let out = dmm_cli()
-        .args(args)
-        .current_dir(dir)
-        .env("NO_COLOR", "1")
-        .env_remove("RUST_LOG")
-        .output()
-        .expect("run dmm-cli");
-    (
-        String::from_utf8(out.stdout).expect("utf-8 stdout"),
-        String::from_utf8(out.stderr).expect("utf-8 stderr"),
-        out.status.success(),
-    )
 }
 
 fn read_csv(path: &Path, extra: &[&str]) -> (String, String, bool) {
@@ -173,7 +118,7 @@ fn read_csv(path: &Path, extra: &[&str]) -> (String, String, bool) {
 
 #[test]
 fn replay_exports_the_times_the_frames_were_recorded_at() {
-    let dir = dir_for("timestamps");
+    let dir = test_dir("timestamps");
     let path = recording_in(&dir);
     let (stdout, _, ok) = read_csv(&path, &[]);
     assert!(ok, "replay failed: {stdout}");
@@ -194,7 +139,7 @@ fn replay_exports_the_times_the_frames_were_recorded_at() {
 
 #[test]
 fn replaying_twice_prints_the_same_bytes() {
-    let dir = dir_for("deterministic");
+    let dir = test_dir("deterministic");
     let path = recording_in(&dir);
     let (first, _, _) = read_csv(&path, &[]);
     let (second, _, _) = read_csv(&path, &[]);
@@ -205,7 +150,7 @@ fn replaying_twice_prints_the_same_bytes() {
 /// preseed spends the recording's sleeps at once without moving a timestamp.
 #[test]
 fn replay_takes_the_clock_flags() {
-    let dir = dir_for("preseed");
+    let dir = test_dir("preseed");
     let path = recording_in(&dir);
     let (plain, _, _) = read_csv(&path, &[]);
     let (preseeded, _, ok) = read_csv(&path, &["--mock-clock-preseed", "10"]);
@@ -217,7 +162,7 @@ fn replay_takes_the_clock_flags() {
 /// does, without the wait.
 #[test]
 fn a_max_speed_replay_prints_what_a_paced_one_does() {
-    let dir = dir_for("max");
+    let dir = test_dir("max");
     let path = recording_in(&dir);
     let (paced, paced_err, _) = read_csv(&path, &[]);
     let (max, max_err, ok) = read_csv(&path, &["--mock-clock-scale", "max"]);
@@ -230,7 +175,7 @@ fn a_max_speed_replay_prints_what_a_paced_one_does() {
 /// take.
 #[test]
 fn a_max_speed_replay_refuses_a_preseed() {
-    let dir = dir_for("max-preseed");
+    let dir = test_dir("max-preseed");
     let path = recording_in(&dir);
     let (_, stderr, ok) = read_csv(
         &path,
@@ -244,7 +189,7 @@ fn a_max_speed_replay_refuses_a_preseed() {
 /// wait; one on screen, or at max speed, says nothing.
 #[test]
 fn a_paced_replay_into_a_file_says_how_not_to_wait() {
-    let dir = dir_for("hint");
+    let dir = test_dir("hint");
     let path = recording_in(&dir);
     let hint = "add --mock-clock-scale max to convert without waiting";
     let paced = dir.join("paced.csv");
@@ -272,7 +217,7 @@ fn a_paced_replay_into_a_file_says_how_not_to_wait() {
 /// run still ends with the file.
 #[test]
 fn a_gap_in_a_recording_does_not_print_the_no_response_help() {
-    let dir = dir_for("gap");
+    let dir = test_dir("gap");
     let path = recording_of(&dir, RECORDING_WITH_A_GAP);
     let (stdout, stderr, ok) = run(&[
         "read",
@@ -297,7 +242,7 @@ fn a_gap_in_a_recording_does_not_print_the_no_response_help() {
 /// second, break nothing on their own.
 #[test]
 fn a_slow_recording_integrates_every_interval() {
-    let dir = dir_for("slow");
+    let dir = test_dir("slow");
     let path = recording_of(
         &dir,
         &RECORDING
@@ -324,7 +269,7 @@ fn a_slow_recording_integrates_every_interval() {
 /// the frames and the time they were recorded at, so both play back alike.
 #[test]
 fn a_replay_written_from_a_replay_plays_back_identically() {
-    let dir = dir_for("round-trip");
+    let dir = test_dir("round-trip");
     let path = recording_in(&dir);
     let copy = dir.join("copy.replay");
     let (_, stderr, ok) = run(&[
@@ -352,7 +297,7 @@ fn a_replay_written_from_a_replay_plays_back_identically() {
 /// stayed in and the first reading's time, and says where it went.
 #[test]
 fn a_bare_output_names_the_file_after_the_meter_and_the_mode() {
-    let dir = dir_for("auto-name");
+    let dir = test_dir("auto-name");
     let path = recording_in(&dir);
     let (_, stderr, ok) = run_in(
         &dir,
@@ -388,7 +333,7 @@ fn a_bare_output_names_the_file_after_the_meter_and_the_mode() {
 /// file. The second steps aside instead of writing over the first.
 #[test]
 fn two_runs_that_name_the_same_file_both_keep_their_readings() {
-    let dir = dir_for("same-second");
+    let dir = test_dir("same-second");
     let path = recording_in(&dir);
     let args = [
         "read",
@@ -423,7 +368,7 @@ fn two_runs_that_name_the_same_file_both_keep_their_readings() {
 /// back out of the name when the run ends.
 #[test]
 fn a_run_that_changes_mode_drops_the_mode_from_the_name() {
-    let dir = dir_for("mode-change");
+    let dir = test_dir("mode-change");
     let path = recording_of(&dir, RECORDING_ACROSS_MODES);
     let (_, stderr, ok) = run_in(
         &dir,
@@ -461,7 +406,7 @@ fn a_run_that_changes_mode_drops_the_mode_from_the_name() {
 /// name it renames onto may be a file another run already left there.
 #[test]
 fn a_rename_onto_an_existing_name_steps_aside() {
-    let dir = dir_for("rename");
+    let dir = test_dir("rename");
     let path = recording_of(&dir, RECORDING_ACROSS_MODES);
     let args = [
         "read",
@@ -496,7 +441,7 @@ fn a_rename_onto_an_existing_name_steps_aside() {
 /// has to say there is no file rather than ending in silence.
 #[test]
 fn a_bare_output_with_no_readings_says_no_file_was_written() {
-    let dir = dir_for("no-readings");
+    let dir = test_dir("no-readings");
     let path = recording_of(&dir, RECORDING_ALL_CORRUPT);
     // The file's one frame is refused, and the run ends with the file.
     let (_, stderr, ok) = run_in(
@@ -529,7 +474,7 @@ fn a_bare_output_with_no_readings_says_no_file_was_written() {
 /// last frame there is nothing the meter sent.
 #[test]
 fn a_replay_ends_with_its_recording() {
-    let dir = dir_for("ends");
+    let dir = test_dir("ends");
     let path = recording_in(&dir);
     let (stdout, stderr, ok) = run(&[
         "read",
@@ -546,7 +491,7 @@ fn a_replay_ends_with_its_recording() {
 /// With no `--format`, the file name says what to write.
 #[test]
 fn the_output_file_extension_picks_the_format() {
-    let dir = dir_for("inferred");
+    let dir = test_dir("inferred");
     let path = recording_in(&dir);
     for (name, starts_with) in [
         ("readings.csv", "# device: UNI-T UT61E+"),
@@ -577,7 +522,7 @@ fn the_output_file_extension_picks_the_format() {
 /// user asked for both, and only one of them can be honoured.
 #[test]
 fn a_format_that_disagrees_with_the_file_name_is_noted() {
-    let dir = dir_for("mismatch");
+    let dir = test_dir("mismatch");
     let path = recording_in(&dir);
     let (_, stderr, ok) = run_in(
         &dir,
@@ -606,7 +551,7 @@ fn a_format_that_disagrees_with_the_file_name_is_noted() {
 /// choice for the run that plays them back.
 #[test]
 fn a_replay_run_refuses_the_flags_that_change_the_reading() {
-    let dir = dir_for("refusals");
+    let dir = test_dir("refusals");
     let path = recording_in(&dir);
     for (flag, value) in [
         ("--scale", Some("100")),
@@ -636,7 +581,7 @@ fn a_replay_run_refuses_the_flags_that_change_the_reading() {
 /// would have gone: the note described a run that never happened.
 #[test]
 fn a_refused_run_prints_the_refusal_and_no_note() {
-    let dir = dir_for("refusal-first");
+    let dir = test_dir("refusal-first");
     let path = recording_in(&dir);
     let (_, stderr, ok) = run_in(
         &dir,
@@ -685,7 +630,7 @@ fn the_old_record_flag_is_gone() {
 /// redundant or a contradiction.
 #[test]
 fn naming_a_device_alongside_a_replay_is_refused() {
-    let dir = dir_for("device");
+    let dir = test_dir("device");
     let path = recording_in(&dir);
     let (_, stderr, ok) = run(&[
         "--device",
@@ -707,7 +652,7 @@ fn naming_a_device_alongside_a_replay_is_refused() {
 /// not the `--replay` it is played as.
 #[test]
 fn naming_a_device_alongside_an_imported_replay_names_import() {
-    let dir = dir_for("device-import");
+    let dir = test_dir("device-import");
     let path = recording_in(&dir);
     let (_, stderr, ok) = run(&[
         "--device",
@@ -773,7 +718,7 @@ fn a_golden_fixture_plays_as_its_one_frame() {
 /// report it — not once per frame.
 #[test]
 fn unrecognised_data_warns_once_by_default() {
-    let dir = dir_for("unrecognised");
+    let dir = test_dir("unrecognised");
     let path = recording_of(
         &dir,
         "\
@@ -821,7 +766,7 @@ fn marked_recording() -> String {
 /// A marker between frames goes on the next one.
 #[test]
 fn replay_keeps_its_markers() {
-    let dir = dir_for("markers");
+    let dir = test_dir("markers");
     let path = recording_of(&dir, &marked_recording());
     let path = path.to_str().expect("utf-8 path");
 
@@ -881,7 +826,7 @@ const RECORDING_CROSSING: &str = "\
 /// note follows the file's.
 #[test]
 fn an_alarm_marks_each_breach() {
-    let dir = dir_for("alarm");
+    let dir = test_dir("alarm");
     let path = recording_of(&dir, RECORDING_CROSSING);
     let (csv, stderr, ok) = read_csv(&path, &["--alarm-high", "1", "--alarm-low", "-0.1"]);
     assert!(ok, "replay failed: {stderr}");
@@ -911,7 +856,7 @@ fn an_alarm_marks_each_breach() {
 /// typed would be: the pseudo-locale marks every translated text.
 #[test]
 fn an_alarm_note_is_in_the_runs_language() {
-    let dir = dir_for("alarm-language");
+    let dir = test_dir("alarm-language");
     let path = recording_of(&dir, RECORDING_CROSSING);
     let out = dmm_cli()
         .args(["read", "--replay", path.to_str().expect("utf-8 path")])
@@ -932,7 +877,7 @@ fn an_alarm_note_is_in_the_runs_language() {
 /// counted: no crossing was seen. A file marker on it stays as it was.
 #[test]
 fn a_reading_already_out_is_noted_not_marked() {
-    let dir = dir_for("alarm-already-out");
+    let dir = test_dir("alarm-already-out");
     let path = recording_of(&dir, &marked_recording());
     let (csv, stderr, ok) = read_csv(&path, &["--alarm-high", "1"]);
     assert!(ok, "replay failed: {stderr}");
@@ -978,7 +923,7 @@ fn a_reading_hovering_at_the_limit_is_one_breach() {
 /// Limits typed for volts don't judge ohms after a dial turn.
 #[test]
 fn an_alarm_idles_on_another_quantity() {
-    let dir = dir_for("alarm-idle");
+    let dir = test_dir("alarm-idle");
     // On to capacitance after the resistance (the `capacitance` golden
     // fixture): each turn is said, not only the first away.
     let recording =
@@ -999,7 +944,7 @@ fn an_alarm_idles_on_another_quantity() {
 
 #[test]
 fn alarm_flags_are_checked_before_the_run() {
-    let dir = dir_for("alarm-refusals");
+    let dir = test_dir("alarm-refusals");
     let path = recording_in(&dir);
     let path = path.to_str().expect("utf-8 path");
     for (args, wanted) in [

@@ -3,8 +3,8 @@
 
 mod common;
 
-use common::dmm_cli;
-use std::path::{Path, PathBuf};
+use common::{TestDir, p, run, test_dir};
+use std::path::PathBuf;
 
 /// Three UT61E+ frames 100 ms apart with a marker on the second.
 const RECORDING: &str = "\
@@ -18,54 +18,11 @@ const RECORDING: &str = "\
 200 02 31 2D 20 30 2E 30 30 30 00 00 30 34 31
 ";
 
-/// A directory of this test's own, removed when it passes.
-struct TestDir(PathBuf);
-
-impl TestDir {
-    fn new(name: &str) -> Self {
-        let dir =
-            std::env::temp_dir().join(format!("dmm-cli-import-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-
-    fn path(&self, name: &str) -> PathBuf {
-        self.0.join(name)
-    }
-}
-
-impl Drop for TestDir {
-    fn drop(&mut self) {
-        if !std::thread::panicking() {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-}
-
-fn run(args: &[&str]) -> (String, String, bool) {
-    let out = dmm_cli()
-        .args(args)
-        .env("NO_COLOR", "1")
-        .env_remove("RUST_LOG")
-        .output()
-        .expect("run dmm-cli");
-    (
-        String::from_utf8(out.stdout).expect("utf-8 stdout"),
-        String::from_utf8(out.stderr).expect("utf-8 stderr"),
-        out.status.success(),
-    )
-}
-
-fn p(path: &Path) -> &str {
-    path.to_str().expect("utf-8 path")
-}
-
 /// The recording converted to `format` by `read --import`, the replay way.
 fn converted(dir: &TestDir, format: &str) -> PathBuf {
-    let replay = dir.path("bench.replay");
+    let replay = dir.join("bench.replay");
     std::fs::write(&replay, RECORDING).expect("write recording");
-    let out = dir.path(&format!("bench.{format}"));
+    let out = dir.join(format!("bench.{format}"));
     let (_, err, ok) = run(&["read", "--import", p(&replay), "-o", p(&out)]);
     assert!(ok, "the replay converts: {err}");
     out
@@ -75,10 +32,10 @@ fn converted(dir: &TestDir, format: &str) -> PathBuf {
 /// out byte for byte, marker included.
 #[test]
 fn an_export_reads_back_to_the_same_bytes() {
-    let dir = TestDir::new("same-bytes");
+    let dir = test_dir("same-bytes");
     for format in ["csv", "json"] {
         let first = converted(&dir, format);
-        let again = dir.path(&format!("again.{format}"));
+        let again = dir.join(format!("again.{format}"));
         let (_, err, ok) = run(&["read", "--import", p(&first), "-o", p(&again)]);
         assert!(ok, "{format} imports: {err}");
         let (first, again) = (
@@ -94,7 +51,7 @@ fn an_export_reads_back_to_the_same_bytes() {
 /// run as it does a meter's.
 #[test]
 fn a_csv_export_converts_to_json() {
-    let dir = TestDir::new("csv-to-json");
+    let dir = test_dir("csv-to-json");
     let csv = converted(&dir, "csv");
     let (json, err, ok) = run(&["read", "--import", p(&csv), "--format", "json"]);
     assert!(ok, "converts: {err}");
@@ -112,7 +69,7 @@ fn a_csv_export_converts_to_json() {
 /// all there is, so nothing is kept per interval.
 #[test]
 fn a_csv_import_refuses_what_it_cannot_do() {
-    let dir = TestDir::new("refusals");
+    let dir = test_dir("refusals");
     let csv = converted(&dir, "csv");
     let (_, err, ok) = run(&["read", "--import", p(&csv), "--format", "replay"]);
     assert!(!ok && err.contains("replay"), "{err}");
@@ -124,8 +81,8 @@ fn a_csv_import_refuses_what_it_cannot_do() {
 /// `--replay` at the unpaced clock.
 #[test]
 fn a_replay_import_is_an_unpaced_replay() {
-    let dir = TestDir::new("replay");
-    let replay = dir.path("bench.replay");
+    let dir = test_dir("replay");
+    let replay = dir.join("bench.replay");
     std::fs::write(&replay, RECORDING).expect("write recording");
     let (imported, _, ok) = run(&["read", "--import", p(&replay), "--format", "csv"]);
     assert!(ok);
@@ -146,8 +103,8 @@ fn a_replay_import_is_an_unpaced_replay() {
 /// line, as the GUI finds it.
 #[test]
 fn an_extensionless_replay_imports() {
-    let dir = TestDir::new("extensionless");
-    let replay = dir.path("recording");
+    let dir = test_dir("extensionless");
+    let replay = dir.join("recording");
     std::fs::write(&replay, RECORDING).expect("write recording");
     let (out, err, ok) = run(&["read", "--import", p(&replay), "--format", "csv"]);
     assert!(ok, "imports: {err}");
@@ -182,8 +139,8 @@ fn cells_past_timestamp(csv: &str) -> Vec<Vec<String>> {
 /// under `aux1_*` on the next.
 #[test]
 fn a_scaled_csv_keeps_the_raw_column_in_place() {
-    let dir = TestDir::new("scaled");
-    let csv = dir.path("scaled.csv");
+    let dir = test_dir("scaled");
+    let csv = dir.join("scaled.csv");
     std::fs::write(&csv, SCALED_CSV).expect("write the CSV");
     let (out, err, ok) = run(&["read", "--import", p(&csv), "--format", "csv"]);
     assert!(ok, "imports: {err}");
@@ -228,8 +185,8 @@ timestamp,mode,value,unit,range,flags
 /// that range's decimals, and the integral column continues across it.
 #[test]
 fn an_auto_range_step_carries_the_statistics_and_integral_on() {
-    let dir = TestDir::new("decade-step");
-    let csv = dir.path("step.csv");
+    let dir = test_dir("decade-step");
+    let csv = dir.join("step.csv");
     std::fs::write(&csv, STEP_CSV).expect("write the CSV");
     let (out, err, ok) = run(&[
         "read",
@@ -281,8 +238,8 @@ timestamp,mode,value,unit,range,flags,aux1_label,aux1_value,aux1_unit
 /// live, with or without a scale on the import.
 #[test]
 fn a_scaled_files_alarm_is_in_the_unit_it_shows() {
-    let dir = TestDir::new("kv-alarm");
-    let csv = dir.path("kv.csv");
+    let dir = test_dir("kv-alarm");
+    let csv = dir.join("kv.csv");
     std::fs::write(&csv, KV_CSV).expect("write the CSV");
     let (_, err, ok) = run(&["read", "--import", p(&csv), "--alarm-high", "4500"]);
     assert!(ok, "imports: {err}");
