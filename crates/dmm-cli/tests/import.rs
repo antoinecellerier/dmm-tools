@@ -260,3 +260,95 @@ fn a_scaled_files_alarm_is_in_the_unit_it_shows() {
     assert!(err.contains("Above high limit 4500 kV"), "{err}");
     assert!(!err.contains("Already above"), "4000 kV is inside: {err}");
 }
+
+/// A CSV export of `rows` (`mode,value,unit,range,flags`), a second apart.
+fn csv_export(dir: &TestDir, rows: &[&str]) -> PathBuf {
+    let mut text = "# device: UNI-T UT61E+\ntimestamp,mode,value,unit,range,flags\n".to_string();
+    for (i, row) in rows.iter().enumerate() {
+        text.push_str(&format!("2026-09-02T10:00:{i:02}Z,{row}\n"));
+    }
+    let path = dir.join("readings.csv");
+    std::fs::write(&path, text).expect("write export");
+    path
+}
+
+/// `--count` stops an import there, and the summary counts what was taken.
+#[test]
+fn an_import_stops_at_its_count() {
+    let dir = test_dir("import-count");
+    let rows = ["DC V,1.0,V,2.2V,AUTO"; 5];
+    let path = csv_export(&dir, &rows);
+    let (stdout, stderr, ok) = run(&[
+        "read",
+        "--import",
+        p(&path),
+        "--count",
+        "2",
+        "--format",
+        "csv",
+    ]);
+    assert!(ok, "{stderr}");
+    assert_eq!(stdout.matches(",DC V,1.0,").count(), 2, "{stdout}");
+    assert!(stderr.contains("--- 2 readings |"), "{stderr}");
+}
+
+/// Another quantity under the same mode starts the statistics again, said
+/// as a unit change, not a mode change.
+#[test]
+fn a_unit_change_under_one_mode_resets_the_statistics() {
+    let dir = test_dir("import-unit");
+    let path = csv_export(
+        &dir,
+        &[
+            "Hz,50.00,Hz,220Hz,AUTO",
+            "Hz,40.0,%,100%,AUTO",
+            "Hz,41.0,%,100%,AUTO",
+        ],
+    );
+    let (_, stderr, ok) = run(&["read", "--import", p(&path), "--format", "csv"]);
+    assert!(ok, "{stderr}");
+    assert!(
+        stderr.contains("Note: Unit changed (Hz → %), statistics reset"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("--- 2 readings |"), "{stderr}");
+}
+
+/// An import whose reader goes away stops there rather than reading the
+/// rest of the file into nowhere, and still ends with its summary.
+#[test]
+fn an_import_stops_when_its_reader_goes_away() {
+    const ROWS: usize = 20_000;
+    let dir = test_dir("import-pipe");
+    let rows = vec!["DC V,1.0,V,2.2V,AUTO"; ROWS];
+    let path = csv_export_long(&dir, &rows);
+    let mut child = common::dmm_cli()
+        .args(["read", "--import", p(&path), "--format", "csv"])
+        .env("NO_COLOR", "1")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("run dmm-cli");
+    drop(child.stdout.take());
+    let out = child.wait_with_output().expect("the run ends");
+    let stderr = String::from_utf8(out.stderr).expect("utf-8 stderr");
+    assert!(out.status.success(), "{:?}: {stderr}", out.status);
+    let taken: usize = stderr
+        .split_once("--- ")
+        .and_then(|(_, rest)| rest.split_once(' '))
+        .and_then(|(count, _)| count.parse().ok())
+        .unwrap_or_else(|| panic!("no summary: {stderr}"));
+    assert!(taken < ROWS, "read on past the reader: {stderr}");
+}
+
+/// [`csv_export`] past a minute of rows: a second apart from midnight.
+fn csv_export_long(dir: &TestDir, rows: &[&str]) -> PathBuf {
+    let mut text = "# device: UNI-T UT61E+\ntimestamp,mode,value,unit,range,flags\n".to_string();
+    for (i, row) in rows.iter().enumerate() {
+        let (h, m, s) = (i / 3600, i / 60 % 60, i % 60);
+        text.push_str(&format!("2026-09-02T{h:02}:{m:02}:{s:02}Z,{row}\n"));
+    }
+    let path = dir.join("long.csv");
+    std::fs::write(&path, text).expect("write export");
+    path
+}

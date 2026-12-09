@@ -1032,3 +1032,147 @@ fn alarm_flags_are_checked_before_the_run() {
         assert!(stderr.contains(wanted), "got {stderr}");
     }
 }
+
+/// A recording of `frames` (offset in ms, frame hex) behind the usual header.
+fn recording_with(frames: &[(u64, &str)]) -> String {
+    let header = RECORDING.lines().take(4).collect::<Vec<_>>().join("\n");
+    let lines: Vec<String> = frames
+        .iter()
+        .map(|(offset, frame)| format!("{offset} {frame}"))
+        .collect();
+    format!("{header}\n{}\n", lines.join("\n"))
+}
+
+/// The first frame of [`RECORDING`]: 1.6109 V DC.
+const DCV_FRAME: &str = "02 30 20 31 2E 36 31 30 39 03 02 30 30 30";
+
+/// `path` replayed at full speed as CSV, with `extra` flags.
+fn replay_at_max(path: &Path, extra: &[&str]) -> (String, String, bool) {
+    let mut args = vec![
+        "read",
+        "--replay",
+        p(path),
+        "--format",
+        "csv",
+        "--mock-clock-scale",
+        "max",
+    ];
+    args.extend_from_slice(extra);
+    run(&args)
+}
+
+/// A meter parked on data that won't read is warned of at the first frame
+/// and every 100th after, not at each, and the summary counts them all.
+#[test]
+fn unreadable_frames_are_warned_of_the_first_time_and_every_100th() {
+    let dir = test_dir("unreadable-throttle");
+    let frames: Vec<(u64, &str)> = (0..150).map(|i| (i * 100, "02 30 20")).collect();
+    let path = recording_of(&dir, &recording_with(&frames));
+    let (_, stderr, ok) = replay_at_max(&path, &[]);
+    assert!(ok, "{stderr}");
+    let warned: Vec<&str> = stderr
+        .lines()
+        .filter(|line| line.contains("(skipped "))
+        .collect();
+    assert_eq!(warned.len(), 2, "{stderr}");
+    assert!(warned[0].ends_with("(skipped 1 so far)"), "{stderr}");
+    assert!(warned[1].ends_with("(skipped 100 so far)"), "{stderr}");
+    assert!(
+        stderr.contains("150 readings skipped (unreadable frames)"),
+        "{stderr}"
+    );
+}
+
+/// A gap far beyond a recording's own spacing is left out of the integral,
+/// and the summary says how many and past what.
+#[test]
+fn a_gap_in_the_readings_is_left_out_of_the_integral_and_said() {
+    let dir = test_dir("integral-gap");
+    let frames: Vec<(u64, &str)> = [0, 100, 200, 300, 10_000]
+        .into_iter()
+        .map(|offset| (offset, DCV_FRAME))
+        .collect();
+    let path = recording_of(&dir, &recording_with(&frames));
+    let (_, stderr, ok) = replay_at_max(&path, &["--integrate"]);
+    assert!(ok, "{stderr}");
+    assert_eq!(
+        stderr
+            .matches("1 interval skipped (no reading for more than 2 s,")
+            .count(),
+        1,
+        "{stderr}"
+    );
+}
+
+/// One reading has no span to integrate over: the integral comes without a
+/// time.
+#[test]
+fn a_one_reading_integral_has_no_time() {
+    let dir = test_dir("integral-one");
+    let path = recording_in(&dir);
+    let (_, stderr, ok) = replay_at_max(&path, &["--count", "1", "--integrate"]);
+    assert!(ok, "{stderr}");
+    let integral = stderr
+        .lines()
+        .find(|line| line.trim_start().starts_with("Integral: "))
+        .unwrap_or_else(|| panic!("no integral: {stderr}"));
+    assert!(!integral.contains("s)"), "{integral}");
+}
+
+/// A low limit alone counts the crossings below it, and says only those.
+#[test]
+fn a_low_limit_alone_counts_the_crossings_below_it() {
+    let dir = test_dir("alarm-low");
+    let path = recording_in(&dir);
+    let (_, stderr, ok) = replay_at_max(&path, &["--alarm-low", "-0.1"]);
+    assert!(ok, "{stderr}");
+    assert!(
+        stderr
+            .lines()
+            .any(|line| line.trim() == "Alarms: 1 below -0.1 V"),
+        "{stderr}"
+    );
+}
+
+/// An alarm idle on another quantity says so when the readings come back
+/// to the one its limits are in.
+#[test]
+fn an_idle_alarm_says_when_it_watches_again() {
+    let dir = test_dir("alarm-again");
+    let path = recording_of(&dir, &format!("{RECORDING_ACROSS_MODES}200 {DCV_FRAME}\n"));
+    let (_, stderr, ok) = replay_at_max(&path, &["--alarm-high", "2"]);
+    assert!(ok, "{stderr}");
+    assert!(
+        stderr.contains("Note: alarm idle: readings in Ω, limits in V"),
+        "{stderr}"
+    );
+    assert_eq!(
+        stderr
+            .matches("Note: alarm watching readings in V again")
+            .count(),
+        1,
+        "{stderr}"
+    );
+}
+
+/// A reading only the meter's screen shows is said once, however many come.
+#[test]
+fn a_screen_only_reading_is_said_once() {
+    let dir = test_dir("screen-only");
+    let scope = "E2 03 F0 00 00 00 A2 01 F0 00 00 00 00 00 04";
+    let path = recording_of(
+        &dir,
+        &format!(
+            "# dmm-replay 1\n# device: cms061\n# recorded: {RECORDED}\n0 {scope}\n100 {scope}\n"
+        ),
+    );
+    let (_, stderr, ok) = replay_at_max(&path, &[]);
+    assert!(ok, "{stderr}");
+    assert_eq!(
+        stderr
+            .matches("Note: See the meter's screen for oscilloscope readings")
+            .count(),
+        1,
+        "{stderr}"
+    );
+}
