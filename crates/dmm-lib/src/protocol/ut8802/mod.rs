@@ -1002,6 +1002,22 @@ raw_payload=7"#
         frame::test_frame_ut8802(0x07, [1, 2, 3, 4, 5], 1, 0x02, 0x00, 0x00).repeat(frames)
     }
 
+    /// After a pause the next frame is a new one, and a replay reads a
+    /// payload the way the stream did.
+    #[test]
+    fn a_discard_drops_held_and_queued_frames() {
+        let frame = |digits| frame::test_frame_ut8802(0x05, digits, 1, 0x02, 0x00, 0x00);
+        let x = frame([1, 2, 3, 4, 5]);
+        let y = frame([5, 4, 3, 2, 1]);
+        let read = crate::protocol::test_support::assert_driver_contract(
+            &mut Ut8802Protocol::new(),
+            vec![x.repeat(2)],
+            vec![x],
+            vec![y.clone()],
+        );
+        assert_eq!(read.raw_payload, y[1..]);
+    }
+
     /// A meter on a position outside the table says so once a read has failed,
     /// however the cable hands the bytes up: a CP2110 gives about one per read.
     #[test]

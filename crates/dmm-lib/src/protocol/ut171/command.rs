@@ -650,6 +650,20 @@ mod tests {
         assert_eq!(written[1], build_abcd_le16(&[0x06, 0x00]));
     }
 
+    /// A discard forgets what the last reading showed, as a pause may have
+    /// changed it: PEAK reads the meter again, finds Peak on, and leaves.
+    #[test]
+    fn a_press_after_a_discard_reads_the_meter_again() {
+        let vac = || payload(0x03, 2, 230.08, 0x20, 0x01);
+        let (mut proto, mock) = proto_after(vac());
+        proto.discard_input(&mock).unwrap();
+        let mut peak = vac();
+        peak[1] |= 0x40;
+        mock.push_response(build_abcd_le16(&peak));
+        proto.send_command(&mock, command::PEAK).unwrap();
+        assert_eq!(*mock.written.borrow(), [build_abcd_le16(&[0x06, 0x00])]);
+    }
+
     /// A setting the UT171 has no command for is refused before any read.
     #[test]
     fn an_unsupported_setting_is_refused_without_a_read() {

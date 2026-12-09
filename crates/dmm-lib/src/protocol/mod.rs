@@ -471,6 +471,64 @@ pub(crate) mod test_support {
         }
     }
 
+    /// Drive a family's read path through a pause, and return the reading
+    /// that comes after it.
+    ///
+    /// `held` is a list of reads (each fits one 64-byte read) carrying
+    /// reading X and then a whole second X, which the first read leaves in
+    /// the family's buffer. `queued` is more of X, still waiting in the
+    /// link. `fresh` is a different reading Y, sent after the discard. The
+    /// read after `discard_input` must give Y: the held X would mean the
+    /// buffer was kept, a queued X that the link was not drained. Both
+    /// readings must come back the same from `parse_payload` (the replay
+    /// and import path), the silent link afterwards must end in `Timeout`,
+    /// and nothing may be reported on the way.
+    #[track_caller]
+    pub(crate) fn assert_driver_contract(
+        proto: &mut dyn super::Protocol,
+        held: Vec<Vec<u8>>,
+        queued: Vec<Vec<u8>>,
+        fresh: Vec<Vec<u8>>,
+    ) -> Measurement {
+        use crate::error::Error;
+        use crate::transport::mock::MockTransport;
+        let transport = MockTransport::new(held.into_iter().chain(queued).collect());
+        // Failures come back out of the closure, so the panic names the
+        // caller's line: `#[track_caller]` does not reach into a closure.
+        let (steps, reports) = super::capture_reports(|| -> Result<_, String> {
+            let x = proto
+                .request_measurement(&transport)
+                .map_err(|e| format!("reading X: {e:?}"))?;
+            proto
+                .discard_input(&transport)
+                .map_err(|e| format!("discard: {e:?}"))?;
+            for read in fresh {
+                transport.push_response(read);
+            }
+            let y = proto
+                .request_measurement(&transport)
+                .map_err(|e| format!("reading Y: {e:?}"))?;
+            Ok((x, y, proto.request_measurement(&transport)))
+        });
+        let (x, y, silent) = match steps {
+            Ok(steps) => steps,
+            Err(e) => panic!("{e}; reported: {reports:?}"),
+        };
+        assert!(reports.is_empty(), "{reports:?}");
+        assert_ne!(
+            snapshot(&x),
+            snapshot(&y),
+            "the read after the discard gave X again (or X and Y are alike)"
+        );
+        for m in [&x, &y] {
+            let replayed = proto.parse_payload(&m.raw_payload).expect("replay");
+            assert_eq!(snapshot(&replayed), snapshot(m));
+            assert_eq!(replayed.raw_payload, m.raw_payload);
+        }
+        assert!(matches!(silent, Err(Error::Timeout)), "{silent:?}");
+        y
+    }
+
     /// Hex as the specs and capture reports write it (spaces optional).
     pub(crate) fn hex(s: &str) -> Vec<u8> {
         let clean: String = s.chars().filter(|c| !c.is_whitespace()).collect();

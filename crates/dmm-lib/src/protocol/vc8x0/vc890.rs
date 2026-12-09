@@ -456,9 +456,10 @@ mod tests {
     use super::super::test_support::parse_measurement as parse;
     use super::super::test_support::{self as shared};
     use super::*;
+    use crate::error::Error;
     use crate::measurement::{MeasuredValue, Measurement};
-    use crate::protocol::Protocol;
     use crate::protocol::test_support::snapshot;
+    use crate::protocol::{Protocol, capture_reports, framing};
     use crate::transport::mock::MockTransport;
 
     /// Build a minimal VC890 live data payload for testing.
@@ -581,6 +582,35 @@ mod tests {
         let payload = make_payload(0x00, 0x30, b"  1.234", zero_status());
         let m = parse_measurement(&payload).unwrap();
         assert_eq!(m.mode, "AC V"); // NOT "DC V"
+    }
+
+    /// After a pause the next reading is a new one, and a replay reads a
+    /// payload the way the poll did. A live frame is 66 bytes, more than a
+    /// read, so no read leaves a whole one behind: the held frame is put in
+    /// the buffer directly.
+    #[test]
+    fn a_discard_drops_held_and_queued_frames() {
+        let frame = |display| {
+            let payload = make_payload(0x02, 0x30, display, zero_status());
+            (framing::test_frame_be16(&payload), payload)
+        };
+        let pieces = |frame: &[u8]| frame.chunks(33).map(<[u8]>::to_vec).collect::<Vec<_>>();
+        let ((x, _), (y, y_payload)) = (frame(b"  1.234"), frame(b"  5.678"));
+        let transport = MockTransport::new(pieces(&x));
+        let mut proto = Vc890Protocol::new();
+        proto.rx_buf().extend_from_slice(&x);
+        proto.discard_input(&transport).unwrap();
+        for piece in pieces(&y) {
+            transport.push_response(piece);
+        }
+        let (read, reports) = capture_reports(|| proto.request_measurement(&transport));
+        assert!(reports.is_empty(), "{reports:?}");
+        let read = read.unwrap();
+        assert_eq!(read.raw_payload, y_payload);
+        let replayed = proto.parse_payload(&read.raw_payload).unwrap();
+        assert_eq!(snapshot(&replayed), snapshot(&read));
+        let silent = proto.request_measurement(&transport);
+        assert!(matches!(silent, Err(Error::Timeout)), "{silent:?}");
     }
 
     #[test]

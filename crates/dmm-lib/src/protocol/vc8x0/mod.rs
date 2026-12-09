@@ -626,8 +626,8 @@ impl<M: Vc8x0Model> Vc8x0Protocol<M> {
         }
     }
 
-    /// The frame-reassembly buffer, for the test that checks a press drops
-    /// what the stream had already queued.
+    /// The frame-reassembly buffer, for tests that seed or inspect the
+    /// bytes it holds.
     #[cfg(test)]
     pub(crate) fn rx_buf(&mut self) -> &mut Vec<u8> {
         &mut self.rx_buf

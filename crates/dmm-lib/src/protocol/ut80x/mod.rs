@@ -1309,6 +1309,21 @@ mod tests {
         assert_eq!(wire([0, 0, 0, 0, 8, 1, 1, 0, 5]), ISSUE16_MINUS_0_0008);
     }
 
+    /// After a pause the next packet is a new one, and a replay reads a
+    /// packet the way the stream did: old bytes kept could splice two
+    /// packets into one.
+    #[test]
+    fn a_discard_drops_held_and_queued_packets() {
+        let x = ISSUE16_OPEN_LEADS.to_vec();
+        let read = crate::protocol::test_support::assert_driver_contract(
+            &mut Ut80xProtocol::new_ut804(),
+            vec![x.repeat(2)],
+            one_byte_per_report(&x).collect(),
+            one_byte_per_report(&ISSUE16_MINUS_0_0013).collect(),
+        );
+        assert_eq!(read.raw_payload, ISSUE16_MINUS_0_0013);
+    }
+
     // --- Packet extraction ---
 
     #[test]

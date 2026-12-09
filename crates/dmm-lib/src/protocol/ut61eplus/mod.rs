@@ -1904,6 +1904,20 @@ mod tests {
         assert_eq!(reading(&mut p).aux_summary(), "Frequency 49.98 Hz");
     }
 
+    /// A secondary held from before a pause is from another moment: the
+    /// first main frame after a discard carries none.
+    #[test]
+    fn a_discard_drops_a_held_secondary() {
+        let mut p = ut202bt();
+        p.take_reading(&secondary(0x04, 0x00, b"  50.02"));
+        p.discard_input(&MockTransport::new(Vec::new())).unwrap();
+        let m = p
+            .take_reading(&main_frame(0x00, 0x02, b"  230.4"))
+            .unwrap()
+            .unwrap();
+        assert!(m.aux_values.is_empty(), "{}", m.aux_summary());
+    }
+
     /// A model with no secondary display refuses the frame: a reading would
     /// change the mode every other frame. The report says what the frame looks
     /// like and carries it whole, so a second meter that sends one shows up.
@@ -2050,6 +2064,20 @@ mod tests {
             mock.written.borrow().as_slice(),
             &[Command::GetMeasurement.encode().to_vec()]
         );
+    }
+
+    /// After a pause the next reading is a new one, and a replay reads a
+    /// payload the way the cable did.
+    #[test]
+    fn a_discard_drops_held_and_queued_frames() {
+        let x = frame_in(0x02);
+        let read = crate::protocol::test_support::assert_driver_contract(
+            &mut Ut61PlusProtocol::new(),
+            vec![x.repeat(2)],
+            vec![x],
+            vec![frame_in(0x04)],
+        );
+        assert_eq!(read.mode, "Hz");
     }
 
     /// An adapter that never streams is polled instead of timing out.

@@ -396,6 +396,7 @@ mod tests {
     use super::parse::tests::{payload, with_aux};
     use super::*;
     use crate::protocol::capture_reports;
+    use crate::protocol::test_support::assert_driver_contract;
     use crate::transport::mock::MockTransport;
 
     /// An ordinary V DC reading's payload.
@@ -534,6 +535,21 @@ mod tests {
         });
         assert_eq!(first.unwrap().mode, "V DC");
         assert!(reports.is_empty(), "{reports:?}");
+    }
+
+    /// After a pause the next reading is a new one, and a replay reads a
+    /// payload the way the stream did.
+    #[test]
+    fn a_discard_drops_held_and_queued_frames() {
+        let x = framing::build_abcd_le16(&vdc());
+        let y = payload(0x02, 1, 2.5, 0x40, 0x00);
+        let read = assert_driver_contract(
+            &mut Ut171Protocol::new(),
+            vec![x.repeat(2)],
+            vec![x],
+            vec![framing::build_abcd_le16(&y)],
+        );
+        assert_eq!(read.raw_payload, y);
     }
 
     /// A frame of another type, or of the measurement type but neither a

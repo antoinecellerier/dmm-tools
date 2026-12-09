@@ -263,6 +263,7 @@ mod tests {
     use super::*;
     use crate::protocol::capture_reports;
     use crate::protocol::registry;
+    use crate::protocol::test_support::assert_driver_contract;
     use crate::transport::mock::MockTransport;
     use packet::tests::{COMMUNITY, EXAMPLES, all_packets, ascii_stream};
 
@@ -289,6 +290,21 @@ mod tests {
         for p in EXAMPLES {
             assert_eq!(proto.request_measurement(&mock).unwrap().raw_payload, p);
         }
+    }
+
+    /// After a pause the next packet is a new one, and a replay reads a
+    /// packet the way the stream did; the body alone is not a packet.
+    #[test]
+    fn a_discard_drops_held_and_queued_packets() {
+        let [x, .., y] = EXAMPLES.map(|p| p.to_vec());
+        let read = assert_driver_contract(
+            &mut proto(),
+            vec![[x.clone(), x.clone()].concat()],
+            vec![x],
+            vec![y.clone()],
+        );
+        assert_eq!(read.raw_payload, y);
+        assert!(proto().parse_payload(&y[1..]).is_err());
     }
 
     /// The shape spec §15.4 records from meters: 18-byte

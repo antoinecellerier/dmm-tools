@@ -416,6 +416,21 @@ mod tests {
         assert_eq!(mock.written.borrow().len(), 1, "nothing sent");
     }
 
+    /// After a pause the next packet is a new one, and a replay reads a
+    /// payload the way the stream did.
+    #[test]
+    fn a_discard_drops_held_and_queued_packets() {
+        let x = EXAMPLES[3].0.to_vec();
+        let y = type4_showing(17, 0x01, false);
+        let read = crate::protocol::test_support::assert_driver_contract(
+            &mut ZotekProtocol::new_zt5566se(),
+            vec![x.repeat(2)],
+            vec![x],
+            vec![y],
+        );
+        assert_eq!(read.mode, "Capacitance");
+    }
+
     /// After input is discarded, as following a gap with no reads, a key
     /// that follows the display reads a fresh packet rather than using
     /// the one from before the gap: here F, after A DC, so the current key

@@ -557,6 +557,7 @@ mod tests {
     use super::*;
     use crate::protocol::capture_reports;
     use crate::protocol::registry;
+    use crate::protocol::test_support::assert_driver_contract;
     use crate::transport::Link;
     use crate::transport::mock::MockTransport;
     use frame::tests::{VECTORS, stream};
@@ -660,6 +661,40 @@ mod tests {
                 assert_eq!(m.mode, "DC V", "{skip}");
             }
         }
+    }
+
+    /// After a pause the next frame is a new one, and a replay reads a
+    /// frame the way the stream did. A fresh protocol reads three frames to
+    /// learn their kind (spec §14.4), so three are held.
+    #[test]
+    fn a_discard_drops_held_and_queued_frames() {
+        let [x, y] = [VECTORS[0], VECTORS[1]].map(|v| v.to_vec());
+        let read = assert_driver_contract(
+            &mut proto(&model::B35),
+            vec![x.repeat(3)],
+            vec![x],
+            vec![y.clone()],
+        );
+        assert_eq!(read.raw_payload, y);
+    }
+
+    /// After a discard the next byte is not known to start a frame: joined
+    /// at frame byte 3 of a reading whose low byte is a marker (count 241,
+    /// `F1 00`), the true frame is read, not the false one.
+    #[test]
+    fn a_discard_forgets_where_the_frames_start() {
+        let x = VECTORS[0].to_vec();
+        let mock = MockTransport::new(vec![x.repeat(3)]);
+        let mut proto = proto(&model::B35);
+        assert_eq!(proto.request_measurement(&mock).unwrap().raw_payload, x);
+        proto.discard_input(&mock).unwrap();
+        let v = [0x19, 0xF0, 0x04, 0x00, 0xF1, 0x00];
+        for piece in pieces(&v.repeat(5)[3..], 6) {
+            mock.push_response(piece);
+        }
+        let (m, reports) = capture_reports(|| proto.request_measurement(&mock));
+        assert!(reports.is_empty(), "{reports:?}");
+        assert_eq!(m.unwrap().raw_payload, v);
     }
 
     /// A stream with bytes but no marker, as the older B35T's 14-byte

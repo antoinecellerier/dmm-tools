@@ -451,6 +451,25 @@ mod tests {
         );
     }
 
+    /// After a pause the next reading is a new one, and a replay reads a
+    /// payload the way the stream did. Only the buffers go: the mode word
+    /// the commands build on is kept, and not pinned here.
+    #[test]
+    fn a_discard_drops_held_and_queued_frames() {
+        let frame = |value| {
+            let p = make_payload(0x3111, value, 0x20, b"VDC\0\0\0\0\0", 0x00, 0x01);
+            (crate::protocol::framing::build_abcd_le16(&p), p)
+        };
+        let ((x, _), (y, y_payload)) = (frame(1.0), frame(2.5));
+        let read = crate::protocol::test_support::assert_driver_contract(
+            &mut Ut181aProtocol::new(),
+            vec![x.repeat(2)],
+            vec![x],
+            vec![y],
+        );
+        assert_eq!(read.raw_payload, y_payload);
+    }
+
     // --- Remote control: mode selection, REL, range, replies ---------------
     //
     // Every command below is traced from the vendor Windows app and has never

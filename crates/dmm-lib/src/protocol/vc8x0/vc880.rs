@@ -1067,6 +1067,22 @@ raw_payload=34"#
         shared::assert_select_writes_the_shift_setup_frame::<Vc880Model>(&command_frame);
     }
 
+    /// After a pause the next frame is a new one, and a replay reads a
+    /// payload the way the stream did. A frame is 39 bytes, so the second
+    /// held one comes in the read that completes the first.
+    #[test]
+    fn a_discard_drops_held_and_queued_frames() {
+        let x = framing::test_frame_be16(&make_payload(0x06, 0x30, b"  1.234", zero_status()));
+        let y = make_payload(0x07, 0x30, b"  5.678", zero_status());
+        let read = crate::protocol::test_support::assert_driver_contract(
+            &mut Vc880Protocol::new(),
+            vec![x[..25].to_vec(), [&x[25..], &x[..]].concat()],
+            vec![x],
+            vec![framing::test_frame_be16(&y)],
+        );
+        assert_eq!(read.raw_payload, y);
+    }
+
     /// A frame queued before the press names the old function; the press
     /// discards it so the settle reads start with what comes after.
     #[test]

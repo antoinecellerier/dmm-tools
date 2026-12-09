@@ -513,7 +513,49 @@ pub(crate) fn all_units(out: &mut crate::protocol::Units) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::test_support::{assert_flag_bits, snapshot};
+    use crate::protocol::capture_reports;
+    use crate::protocol::test_support::{assert_driver_contract, assert_flag_bits, snapshot};
+    use crate::transport::mock::MockTransport;
+    use frame::test_frame_ut8803;
+
+    /// A 21-byte frame around a 17-byte payload.
+    fn wire(payload: &[u8]) -> Vec<u8> {
+        test_frame_ut8803(payload.try_into().expect("17 bytes"))
+    }
+
+    /// After a pause the next frame is a new one, and a replay reads a
+    /// payload the way the stream did.
+    #[test]
+    fn a_discard_drops_held_and_queued_frames() {
+        let x = wire(&make_payload(0x01, 0x01, b"12.34", 0x00, 0x00, 0x00));
+        let y = make_payload(0x00, 0x01, b" 5.67", 0x00, 0x00, 0x00);
+        let read = assert_driver_contract(
+            &mut Ut8803Protocol::new(),
+            vec![x.repeat(2)],
+            vec![x],
+            vec![wire(&y)],
+        );
+        assert_eq!(read.raw_payload, y);
+    }
+
+    /// A whole frame of a type the spec doesn't list is reported once and
+    /// skipped for the reading behind it, however the bytes arrive.
+    #[test]
+    fn a_frame_of_another_type_is_skipped_for_the_next_reading() {
+        let mut other = make_payload(0x01, 0x01, b"12.34", 0x00, 0x00, 0x00);
+        other[1] = 0x05;
+        let reading = make_payload(0x00, 0x01, b" 5.67", 0x00, 0x00, 0x00);
+        let stream = [wire(&other), wire(&reading)].concat();
+        for responses in [
+            vec![stream.clone()],
+            stream.chunks(1).map(<[u8]>::to_vec).collect(),
+        ] {
+            let mock = MockTransport::new(responses);
+            let (m, reports) = capture_reports(|| Ut8803Protocol::new().request_measurement(&mock));
+            assert_eq!(m.unwrap().raw_payload, reading);
+            assert_eq!(reports, ["ut8803: unrecognised frame type: 0x05"]);
+        }
+    }
 
     fn make_payload(
         mode: u8,

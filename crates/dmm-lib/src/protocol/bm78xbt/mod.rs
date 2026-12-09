@@ -168,6 +168,7 @@ mod tests {
     use super::*;
     use crate::protocol::capture_reports;
     use crate::protocol::registry;
+    use crate::protocol::test_support::assert_driver_contract;
     use crate::transport::mock::MockTransport;
     use packet::tests::{
         example_info, example_notification, example_reading, notification, sealed,
@@ -256,6 +257,21 @@ mod tests {
                 assert_eq!(m.raw_payload[24..], second_reading(), "{skip}");
             }
         }
+    }
+
+    /// After a pause the next reading is a new one, and a replay reads a
+    /// lone reading the way the stream did. Two bare readings fill one read,
+    /// which leaves a whole one in the buffer.
+    #[test]
+    fn a_discard_drops_held_and_queued_readings() {
+        let x = example_reading();
+        let y = assert_driver_contract(
+            &mut proto(),
+            vec![[x.clone(), x.clone()].concat()],
+            vec![x],
+            vec![second_reading()],
+        );
+        assert_eq!(y.display_raw.as_deref(), Some("12.345"));
     }
 
     #[test]
