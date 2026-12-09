@@ -62,11 +62,8 @@ impl Progress {
         self.frames += 1;
         let spinner = SPINNER[self.frames % SPINNER.len()];
         let text = text(SampleData::from_measurement(m).summary(), self.frames);
-        // One column short of the width: a line that fills the last column
-        // wraps on some terminals, and `clear_line` then misses its first row.
-        let width = usize::from(term.size().1).saturating_sub(1);
         let line = format!("  {spinner} {text}");
-        let line = console::truncate_str(&line, width, "…");
+        let line = fit(&line, term.size().1);
         // The cursor goes back to the line's start, so a frame error or a
         // library warning printed meanwhile writes over the line instead of
         // running on after it. The line is decoration: a failed write must
@@ -85,8 +82,37 @@ impl Progress {
     }
 }
 
+/// `line` cut to a terminal `columns` wide, one column short: a line that
+/// fills the last column wraps on some terminals, and `clear_line` then
+/// misses its first row. A terminal of one column has room for nothing.
+fn fit(line: &str, columns: u16) -> std::borrow::Cow<'_, str> {
+    match usize::from(columns).saturating_sub(1) {
+        // `truncate_str` keeps its `…` even at no width.
+        0 => std::borrow::Cow::Borrowed(""),
+        width => console::truncate_str(line, width, "…"),
+    }
+}
+
 impl Drop for Progress {
     fn drop(&mut self) {
         self.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A line never reaches the terminal's last column.
+    #[test]
+    fn the_line_stops_short_of_the_last_column() {
+        let full = "  ⠋ reading 3 of 10: 1.6109 V";
+        let columns = full.chars().count() as u16;
+        assert_eq!(fit(full, columns + 1), full, "it fits");
+        let cut = fit(full, columns);
+        assert_eq!(console::measure_text_width(&cut), usize::from(columns) - 1);
+        assert!(cut.ends_with('…'), "{cut}");
+        assert_eq!(fit(full, 1), "", "no room at all");
+        assert_eq!(fit(full, 0), "");
     }
 }
