@@ -50,11 +50,33 @@ fn picked_as(device: &'static dmm_lib::protocol::registry::SelectableDevice) -> 
 
 pub(crate) fn cmd_capture(
     args: CaptureArgs,
+    dmm: BoxedDmm,
+    recorder: SharedRecorder,
+    device: &'static dmm_lib::protocol::registry::SelectableDevice,
+    detected_at_open: Option<&dmm_lib::detect::Detected>,
+    reopen: Reopen<'_>,
+) -> Result<(), crate::l10n::Failure> {
+    capture_with(
+        args,
+        dmm,
+        recorder,
+        device,
+        detected_at_open,
+        reopen,
+        Input::start,
+    )
+}
+
+/// [`cmd_capture`], its keyboard from `start_input`, called once the meter
+/// has answered.
+fn capture_with(
+    args: CaptureArgs,
     mut dmm: BoxedDmm,
     recorder: SharedRecorder,
     device: &'static dmm_lib::protocol::registry::SelectableDevice,
     detected_at_open: Option<&dmm_lib::detect::Detected>,
     reopen: Reopen<'_>,
+    start_input: impl FnOnce() -> Input,
 ) -> Result<(), crate::l10n::Failure> {
     // `--list-steps` and `--format` never get here: `main` answers them
     // without opening the meter.
@@ -103,7 +125,7 @@ pub(crate) fn cmd_capture(
         }
     };
 
-    let input = Input::start();
+    let input = start_input();
     if !input.is_tty() {
         warn_no_terminal(l);
     }
@@ -577,6 +599,215 @@ mod tests {
         assert!(!output.exists());
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Capture arguments writing to `output`, for the `--steps` given.
+    fn capture_args(output: &std::path::Path, steps: Option<&[&str]>) -> CaptureArgs {
+        CaptureArgs {
+            output: Some(output.to_string_lossy().into_owned()),
+            steps: steps.map(|ids| ids.iter().map(|id| id.to_string()).collect()),
+            unverified: false,
+            plan: None,
+            instructions: None,
+            export_instructions: None,
+            sniff: false,
+            no_drive: false,
+            settle: 0,
+            list_steps: false,
+            format: StepListFormat::Text,
+        }
+    }
+
+    /// A whole run of `device` over `link`, its keyboard `input`: the run's
+    /// result, and the report it saved.
+    fn run_capture(
+        device_id: &str,
+        link: Box<dyn Transport>,
+        args: impl FnOnce(&std::path::Path) -> CaptureArgs,
+        input: Input,
+    ) -> (Result<(), String>, Option<CaptureReport>) {
+        let device = dmm_lib::protocol::registry::find_device(device_id).unwrap();
+        let (transport, recorder) = crate::capture::recording::RecordingTransport::new(link);
+        let dmm = dmm_lib::Dmm::new(
+            Box::new(transport) as Box<dyn Transport>,
+            (device.new_protocol)(),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let output = dir.path().join("capture.yaml");
+        let result = capture_with(
+            args(&output),
+            dmm,
+            recorder,
+            device,
+            None,
+            Box::new(|_| panic!("no reopen in a test")),
+            || input,
+        )
+        .map_err(|e| e.to_string());
+        let report = std::fs::read_to_string(&output)
+            .ok()
+            .map(|yaml| super::report::from_yaml(&yaml).unwrap());
+        (result, report)
+    }
+
+    /// The mock, run from a terminal: no steps of its own, so the run goes
+    /// on to the freeform pass, where one capture is described and
+    /// confirmed and `q` finishes the run with the report saved.
+    #[test]
+    fn a_whole_run_on_the_mock_saves_its_report() {
+        let (keys, input) = Input::typed();
+        for line in ["probe", "", "q"] {
+            for c in line.chars() {
+                keys.send(console::Key::Char(c)).unwrap();
+            }
+            keys.send(console::Key::Enter).unwrap();
+        }
+        let (result, report) = run_capture(
+            "mock",
+            Box::new(dmm_lib::transport::NullTransport),
+            |output| capture_args(output, None),
+            input,
+        );
+        result.unwrap();
+        let report = report.expect("the report was saved");
+        assert_eq!(report.device_id.as_deref(), Some("mock"));
+        assert!(report.tier.is_some());
+        assert!(report.drive.is_some());
+        assert!(!report.no_terminal);
+        let ids: Vec<&str> = report.steps.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["extra_0"]);
+        assert_eq!(report.steps[0].confirmed, Some(true));
+        drop(keys);
+    }
+
+    /// A piped run says so in its report, and one that names only the
+    /// detection check asks nothing: the mock has no link to check.
+    #[test]
+    fn a_piped_run_is_marked_and_asks_nothing() {
+        let (result, report) = run_capture(
+            "mock",
+            Box::new(dmm_lib::transport::NullTransport),
+            |output| capture_args(output, Some(&[DETECTION_STEP_ID])),
+            Input::piped(),
+        );
+        result.unwrap();
+        let report = report.expect("the report was saved");
+        assert!(report.no_terminal);
+        assert!(report.steps.is_empty());
+        assert!(report.detection.is_none());
+    }
+
+    /// A UT61E+ whose frames are DC V readings, with Enter typed at every
+    /// read from `enter_from` on, as an operator keeps answering.
+    struct Keyed {
+        link: MockTransport,
+        reads: std::cell::Cell<usize>,
+        enter_from: usize,
+        keys: std::sync::mpsc::Sender<console::Key>,
+    }
+
+    impl Transport for Keyed {
+        fn write(&self, data: &[u8]) -> dmm_lib::error::Result<()> {
+            self.link.write(data)
+        }
+        fn read_timeout(&self, buf: &mut [u8], timeout_ms: i32) -> dmm_lib::error::Result<usize> {
+            let n = self.link.read_timeout(buf, timeout_ms)?;
+            if n > 0 {
+                self.reads.set(self.reads.get() + 1);
+                if self.reads.get() >= self.enter_from {
+                    self.keys.send(console::Key::Enter).ok();
+                }
+            }
+            Ok(n)
+        }
+        fn link(&self) -> Option<dmm_lib::transport::Link> {
+            None
+        }
+    }
+
+    fn keyed(link: MockTransport) -> (Box<dyn Transport>, Input) {
+        let (keys, input) = Input::typed();
+        let keyed = Keyed {
+            link,
+            reads: std::cell::Cell::new(0),
+            enter_from: 6,
+            keys,
+        };
+        (Box::new(keyed), input)
+    }
+
+    fn dc_volts(n: usize) -> Vec<Vec<u8>> {
+        use crate::test_fixtures::{NO_FLAGS, ut61eplus_frame};
+        vec![ut61eplus_frame(0x02, b"  5.678", NO_FLAGS); n]
+    }
+
+    /// `--steps` naming one step runs it and files it, answered at the
+    /// step.
+    #[test]
+    fn a_run_of_one_step_files_it() {
+        let (link, input) = keyed(MockTransport::new(dc_volts(60)));
+        let (result, report) = run_capture(
+            "ut61eplus",
+            link,
+            |output| capture_args(output, Some(&["dcv"])),
+            input,
+        );
+        result.unwrap();
+        let report = report.expect("the report was saved");
+        let ids: Vec<&str> = report.steps.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["dcv"]);
+        assert_eq!(report.steps[0].status, StepStatus::Captured);
+        assert_eq!(report.steps[0].confirmed, Some(true));
+    }
+
+    /// A link lost part-way ends the run on that error, with the steps it
+    /// finished saved.
+    #[test]
+    fn a_link_lost_mid_run_keeps_the_finished_steps() {
+        // `dcv` is done within a dozen reads, and the nine steps would take
+        // some forty; none needs equipment, whose checklist reads no frame,
+        // and no sweeps, whose presses would read on.
+        let link =
+            MockTransport::new(dc_volts(80)).fail_after(20, dmm_lib::error::Error::cable_pulled);
+        let (link, input) = keyed(link);
+        let steps = [
+            "dcv",
+            "ohm",
+            "ohm_body",
+            "ohm_ranges",
+            "diode",
+            "capacitance",
+            "dcv_ranges",
+            "acv",
+            "dcmv",
+        ];
+        let (result, report) = run_capture(
+            "ut61eplus",
+            link,
+            |output| CaptureArgs {
+                no_drive: true,
+                ..capture_args(output, Some(&steps))
+            },
+            input,
+        );
+        assert_eq!(
+            result.unwrap_err(),
+            dmm_lib::error::Error::cable_pulled().to_string()
+        );
+        let report = report.expect("the finished steps were saved");
+        let dcv = report.steps.iter().find(|s| s.id == "dcv").unwrap();
+        assert_eq!(dcv.status, StepStatus::Captured);
+        // Written only by the save that closes a run cut short.
+        assert!(report.drive.is_some());
+    }
+
+    /// The resume hint names `--steps` only where the run could take it.
+    #[test]
+    fn the_unfinished_hint_offers_steps_only_without_a_plan() {
+        let l = crate::l10n::english();
+        assert!(unfinished_hint(l, false).contains("--steps <ids>"));
+        assert!(!unfinished_hint(l, true).contains("--steps"));
     }
 
     /// `--unverified` skips the check over a link detection is confirmed
