@@ -804,10 +804,11 @@ mod tests {
     /// a buffer that crossed a function switch is no one mode's.
     #[test]
     fn the_mode_names_the_file_only_while_the_buffer_holds_one() {
-        let app = app_holding(0, 0, &[0, 0]);
+        let app = app_holding(0, 0, &[0, 0, 0]);
         let mut samples: VecDeque<Sample> =
             app.capture.recording.export_samples().cloned().collect();
         assert_eq!(single_mode(samples.iter()), Some("DC V"));
+        // Only the middle one: the run went back to DC V, and still left it.
         samples[1].measurement.mode = "AC V".into();
         assert_eq!(single_mode(samples.iter()), None);
     }

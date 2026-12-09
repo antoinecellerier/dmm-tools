@@ -1497,8 +1497,18 @@ mod tests {
 
     #[test]
     fn render_csv_has_header_and_one_row_per_sample() {
-        let m = make_measurement(b"  5.678");
-        let samples: VecDeque<Sample> = (0..3).map(|_| Sample::from_measurement(&m, 0)).collect();
+        // Each sample its own time and digits, so a row written from
+        // another sample, or with another time, shows.
+        let wall = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_788_343_200);
+        let samples: VecDeque<Sample> = [b"  5.678", b"  5.679", b" -0.012"]
+            .iter()
+            .zip(0u64..)
+            .map(|(display, i)| {
+                let mut m = make_measurement(display);
+                m.wall_time = wall + Duration::from_millis(250 * i);
+                Sample::from_measurement(&m, 0)
+            })
+            .collect();
 
         let bytes = render_csv(samples.iter(), &[], "UNI-T UT61E+", layout(0, 0)).unwrap();
         let text = String::from_utf8(bytes).unwrap();
@@ -1507,8 +1517,14 @@ mod tests {
         assert_eq!(lines[0], "# device: UNI-T UT61E+");
         assert_eq!(lines[1], "timestamp,mode,value,unit,range,flags");
         assert_eq!(lines.len(), 5, "header + column row + 3 samples");
-        assert!(lines[2].contains("DC V"), "got {:?}", lines[2]);
-        assert!(lines[2].contains("5.678"), "got {:?}", lines[2]);
+        for ((line, sample), value) in lines[2..]
+            .iter()
+            .zip(&samples)
+            .zip(["5.678", "5.679", "-0.012"])
+        {
+            let ts = dmm_shared::export::timestamp(sample.wall_time);
+            assert_eq!(*line, format!("{ts},DC V,{value},V,22V,AUTO"));
+        }
     }
 
     #[test]
@@ -1969,10 +1985,15 @@ mod tests {
     fn render_json_is_the_metadata_line_and_one_object_per_sample() {
         let mut samples = replay_samples();
         samples.truncate(2);
-        let bytes = render_json(samples.iter(), &[], "UNI-T UT61E+", true, None).unwrap();
+        let view = Some(r#"{"window":30.0}"#);
+        let bytes = render_json(samples.iter(), &[], "UNI-T UT61E+", true, view).unwrap();
         let text = String::from_utf8(bytes).unwrap();
 
-        let mut expected = dmm_shared::export::metadata_line("UNI-T UT61E+", None).into_bytes();
+        let mut expected = dmm_shared::export::metadata_line("UNI-T UT61E+", view).into_bytes();
+        assert!(
+            text.starts_with(r#"{"_metadata":{"device":"UNI-T UT61E+","view":{"window":30.0}}}"#),
+            "{text}"
+        );
         for s in &samples {
             expected.push(b'\n');
             dmm_shared::export::write_measurement_json(
