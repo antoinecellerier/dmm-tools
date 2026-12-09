@@ -236,11 +236,17 @@ impl Replay {
         })
     }
 
-    /// Read and parse a replay file.
+    /// Read and parse a replay file. Its problems name it: a run given
+    /// several files says which one would not read.
     pub fn load(path: &Path) -> Result<Self> {
-        let text = std::fs::read_to_string(path)
-            .map_err(|e| Error::Replay(format!("{}: {e}", path.display())))?;
-        Self::parse(&text)
+        let at_path = |message: &dyn std::fmt::Display| {
+            Error::Replay(format!("{}: {message}", path.display()))
+        };
+        let text = std::fs::read_to_string(path).map_err(|e| at_path(&e))?;
+        Self::parse(&text).map_err(|e| match e {
+            Error::Replay(message) => at_path(&message),
+            other => other,
+        })
     }
 
     /// Open the recording as a session, paced by `clock`.
@@ -917,6 +923,26 @@ mod tests {
                 .samples
                 .len(),
             2
+        );
+    }
+
+    /// A file that won't read, or won't parse, is named in the error.
+    #[test]
+    fn a_file_that_will_not_load_is_named() {
+        let dir = std::env::temp_dir().join(format!("dmm-lib-replay-load-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("bench.replay");
+        std::fs::write(&path, format!("{MAGIC}\n# recorded: {RECORDED}\n0 01\n")).unwrap();
+        let gone = dir.join("gone.replay");
+        let unparsed = Replay::load(&path).err().map(|e| e.to_string());
+        let unread = Replay::load(&gone).err().map(|e| e.to_string());
+        let _ = std::fs::remove_dir_all(&dir);
+        let (unparsed, unread) = (unparsed.unwrap(), unread.unwrap());
+        let named = format!("{}: no `# device:` line", path.display());
+        assert!(unparsed.contains(&named), "{unparsed}");
+        assert!(
+            unread.contains(&format!("{}: ", gone.display())),
+            "{unread}"
         );
     }
 

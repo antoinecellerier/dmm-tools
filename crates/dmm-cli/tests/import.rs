@@ -28,6 +28,20 @@ fn converted(dir: &TestDir, format: &str) -> PathBuf {
     out
 }
 
+/// A file to import that isn't there ends the run in an error naming it.
+#[test]
+fn a_missing_file_to_import_is_named() {
+    let dir = test_dir("import-missing");
+    let path = dir.join("gone.csv");
+    let (stdout, stderr, ok) = run(&["read", "--import", p(&path)]);
+    assert!(!ok, "{stderr}");
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.contains(&format!("{}: ", path.display())),
+        "{stderr}"
+    );
+}
+
 /// A CSV or JSON export read back and written in its own format again comes
 /// out byte for byte, marker included.
 #[test]

@@ -13,7 +13,7 @@
 
 mod common;
 
-use common::{dmm_cli, run, run_in, test_dir};
+use common::{dmm_cli, p, run, run_in, test_dir};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -127,6 +127,43 @@ fn read_csv(path: &Path, extra: &[&str]) -> (String, String, bool) {
     ];
     args.extend_from_slice(extra);
     run(&args)
+}
+
+/// A recording that is missing, or that won't parse or date, ends the run
+/// in an error that names the file, so a typo or a broken file is the
+/// first thing the user sees.
+#[test]
+fn a_recording_that_will_not_load_is_named() {
+    let dir = test_dir("will-not-load");
+    let undated = RECORDING.replace(RECORDED, "yesterday");
+    let deviceless = RECORDING.replace("# device: ut61eplus\n", "");
+    for (name, text, reason) in [
+        // The system's own words, which differ by platform.
+        ("gone.replay", None, ""),
+        (
+            "undated.replay",
+            Some(undated.as_str()),
+            "is not an RFC 3339 date",
+        ),
+        (
+            "deviceless.replay",
+            Some(deviceless.as_str()),
+            "no `# device:` line",
+        ),
+    ] {
+        let path = dir.join(name);
+        if let Some(text) = text {
+            std::fs::write(&path, text).expect("write recording");
+        }
+        let (stdout, stderr, ok) = run(&["read", "--replay", p(&path)]);
+        assert!(!ok, "{name}: {stderr}");
+        assert_eq!(stdout, "", "{name}");
+        assert!(
+            stderr.contains(&format!("{}: ", path.display())),
+            "{name}: {stderr}"
+        );
+        assert!(stderr.contains(reason), "{name}: {stderr}");
+    }
 }
 
 #[test]
