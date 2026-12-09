@@ -108,6 +108,19 @@ impl Default for Speech {
     }
 }
 
+impl Speech {
+    /// Every shipped language on offer, and the system's own as this
+    /// process's environment gives it; no fonts installed yet.
+    fn of_system() -> Self {
+        Self {
+            languages: dmm_shared::l10n::languages(),
+            system: dmm_shared::l10n::resolve_from_env(None, ""),
+            options: Options::from_env(),
+            ..Speech::default()
+        }
+    }
+}
+
 /// What the user picks in the **Language** row.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum LanguageChoice {
@@ -146,12 +159,7 @@ impl App {
     /// settings and this process's environment ([`crate::l10n::startup`]),
     /// and offer the others.
     pub(super) fn start_speaking(&mut self, ctx: &egui::Context, l10n: Arc<Localizer>) {
-        self.speech = Speech {
-            languages: dmm_shared::l10n::languages(),
-            system: dmm_shared::l10n::resolve_from_env(None, ""),
-            options: Options::from_env(),
-            ..Speech::default()
-        };
+        self.speech = Speech::of_system();
         self.l10n = l10n;
         self.install_fonts(ctx);
     }
@@ -267,6 +275,17 @@ fn check_font(ctx: &egui::Context, provider: Arc<SystemFonts>, probe: &'static s
 mod tests {
     use super::*;
     use crate::app::test_support::{headless_frame, test_app};
+
+    /// The window offers every shipped language, where a test app offers
+    /// English alone; and it installs no fonts before it speaks.
+    #[test]
+    fn the_window_offers_every_shipped_language() {
+        let speech = Speech::of_system();
+        let ids = |languages: &[Language]| languages.iter().map(|l| l.id).collect::<Vec<_>>();
+        assert_eq!(ids(speech.languages), ids(dmm_shared::l10n::languages()));
+        assert!(speech.languages.len() > 1);
+        assert_eq!(speech.fonts_for, None);
+    }
 
     /// Every language but English gets its own shapes, Chinese in the
     /// simplified script, and Chinese and Japanese check for a font.

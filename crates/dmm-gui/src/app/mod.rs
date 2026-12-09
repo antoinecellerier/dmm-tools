@@ -3914,4 +3914,100 @@ mod tests {
             assert_eq!(focused(&out), Some(expected), "tab first: {tab_first}");
         }
     }
+
+    /// `--mock-mode` saves the mode's label for the session, which the
+    /// Settings row matches on, whatever alias was typed, and keeps the
+    /// file's own value to save back.
+    #[test]
+    fn a_mock_mode_alias_is_kept_as_its_label() {
+        let mode: dmm_lib::mock::MockMode = "temp_dual".parse().unwrap();
+        let mut settings = Settings::default();
+        settings.shared.mock_mode = "saved".to_string();
+        let app = App::from_cli(
+            settings,
+            crate::CliOverrides {
+                mock_mode: Some(mode),
+                ..crate::CliOverrides::none()
+            },
+        );
+        assert_eq!(app.settings.shared.mock_mode, mode.label());
+        assert_ne!(mode.label(), "temp_dual", "an alias, not the label");
+        assert_eq!(app.settings.overrides.mock_mode.as_deref(), Some("saved"));
+    }
+
+    /// The viewport commands the first frame of an app on `settings`
+    /// sends, and the app after it. On the simulated meter, so an
+    /// auto-connect opens no cable, and with What's New already seen.
+    fn first_frame(
+        settings: Settings,
+        cli: crate::CliOverrides,
+        on_wayland: bool,
+    ) -> (Vec<egui::ViewportCommand>, App) {
+        let settings = Settings {
+            last_seen_version: Some(env!("CARGO_PKG_VERSION").to_string()),
+            ..settings
+        };
+        let mut app = App::from_cli(settings, cli);
+        app.settings.shared.device_family = "mock".to_string();
+        app.on_wayland = on_wayland;
+        let ctx = crate::app::styled_context();
+        let out = crate::app::test_support::headless_run(&ctx, Default::default(), |ui| {
+            app.on_first_frame(ui.ctx());
+        });
+        let commands = out
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map(|v| v.commands.clone())
+            .unwrap_or_default();
+        (commands, app)
+    }
+
+    /// The window is put on top and maximized as the settings say, on top
+    /// only where the system lets an app ask.
+    #[test]
+    fn the_first_frame_restores_the_window() {
+        let no_connect = Settings {
+            auto_connect: false,
+            ..Settings::default()
+        };
+        let on_top = egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop);
+        let maximized = egui::ViewportCommand::Maximized(true);
+        let (plain, _) = first_frame(no_connect.clone(), crate::CliOverrides::none(), false);
+        assert!(
+            !plain.contains(&on_top) && !plain.contains(&maximized),
+            "{plain:?}"
+        );
+
+        let both = Settings {
+            always_on_top: true,
+            window_maximized: true,
+            ..no_connect
+        };
+        let (x11, _) = first_frame(both.clone(), crate::CliOverrides::none(), false);
+        assert!(x11.contains(&on_top) && x11.contains(&maximized), "{x11:?}");
+        let (wayland, _) = first_frame(both, crate::CliOverrides::none(), true);
+        assert!(!wayland.contains(&on_top), "{wayland:?}");
+        assert!(wayland.contains(&maximized), "{wayland:?}");
+    }
+
+    /// `--import` makes the file the session: no meter is opened beside
+    /// it, even with auto-connect on. Without it, auto-connect connects.
+    #[test]
+    fn an_import_on_the_command_line_beats_auto_connect() {
+        let dir = tempfile::tempdir().unwrap();
+        let import = crate::CliOverrides {
+            import: Some(dir.path().join("bench.csv")),
+            ..crate::CliOverrides::none()
+        };
+        let (_, app) = first_frame(Settings::default(), import, false);
+        assert!(app.settings.auto_connect);
+        assert!(app.source.import_job.is_some());
+        assert!(app.source.cli_import.is_none(), "taken");
+        assert_eq!(app.connection.state, ConnectionState::Disconnected);
+
+        let (_, mut app) = first_frame(Settings::default(), crate::CliOverrides::none(), false);
+        assert!(app.source.import_job.is_none());
+        assert_ne!(app.connection.state, ConnectionState::Disconnected);
+        app.disconnect();
+    }
 }
