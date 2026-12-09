@@ -1164,6 +1164,9 @@ pub(super) mod tests {
         let v = quiet(&lcd("120.32 ", "60.10", &[Vfd, Ac1, V1, Hz2]));
         assert_eq!((v.mode.as_ref(), v.unit.as_ref()), ("VFD AC V", "V"));
         assert_eq!(v.aux_values[0].label, "Frequency");
+        // VFD names AC V only: beside DC it is DC V.
+        let dc = quiet(&lcd("120.32 ", "60.10", &[Vfd, Dc1, V1, Hz2]));
+        assert_eq!((dc.mode.as_ref(), dc.unit.as_ref()), ("DC V", "V"));
     }
 
     #[test]
@@ -1220,6 +1223,25 @@ pub(super) mod tests {
         ] {
             assert_eq!(quiet(&lcd("50.107 ", BLANK, anns)).mode_raw, word);
         }
+        // T1 and T2 with the °F their row ends in.
+        for (anns, word) in [(&[T2][..], 0x4040), (&[T1, T2], 0xC040)] {
+            assert_eq!(quiet(&lcd("0083.2F", BLANK, anns)).mode_raw, word);
+        }
+    }
+
+    /// Two prefixes lit on the secondary display are reported as on the
+    /// main one; a C alone in its row is no temperature unit.
+    #[test]
+    fn a_secondary_prefix_pair_and_a_lone_letter_are_reported() {
+        reported(
+            &lcd("12.345 ", "1.234", &[Ac1, V1, Hz2, Kilo2, Mega2]),
+            "prefix annunciators",
+        );
+        let (m, reports) = decoded_as(&lcd("     C", BLANK, &[T1]), Series::Bm86x);
+        assert_eq!(m.display_raw, None);
+        assert_eq!(reports.len(), 2, "{reports:?}");
+        assert!(reports[0].contains("display text"), "{reports:?}");
+        assert!(reports[1].contains("function annunciators"), "{reports:?}");
     }
 
     /// DCV +ACV (BM860s manual p.7): the DC reading beside its AC one.

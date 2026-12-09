@@ -1117,6 +1117,11 @@ mod tests {
             quiet(&with_secondary(22, 0, 1, 2, 5)).aux_values[1].unit,
             "µA"
         );
+        // AC µVA too.
+        let ac_uva = quiet(&with_secondary(13, 0, 1, 2, 5));
+        let labels: Vec<&str> = ac_uva.aux_values.iter().map(|a| a.label.as_ref()).collect();
+        assert_eq!(labels, ["Voltage", "Current"]);
+        assert_eq!(ac_uva.aux_values[1].unit, "µA");
         assert_eq!(
             quiet(&with_secondary(14, 0, 2, 2, 5)).aux_values[1].unit,
             "mA"

@@ -226,7 +226,7 @@ pub(super) mod tests {
         for series in [Series::Bm82x, Series::Bm52x] {
             let reply = bm820_example(series.code());
             assert_eq!(find_reply(&reply, series), reply.clone().try_into().ok());
-            for i in 16..19 {
+            for i in 16..=19 {
                 let mut short = reply.clone();
                 short[i] = 0x00;
                 assert_eq!(find_reply(&short, series), None, "{series:?} {i}");
