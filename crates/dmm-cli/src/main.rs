@@ -350,19 +350,13 @@ fn report_failure(
     // keeps the English for a trace, without printing it twice by default.
     debug!("{e}");
     let extra = extra_help(e, selection, adapter, peer);
-    if let Extra::NoResponse(device) = extra {
-        print_no_response_help(device);
-        std::process::exit(1);
+    if let Some(headline) = headline(l, e, &extra) {
+        eprintln!("{} {headline}", error_label());
     }
-    let msg = match extra {
-        // By the name it was picked by, which the error doesn't carry.
-        Extra::NotSearched { model, miss } => l.bluetooth_only(model, miss),
-        _ => e.text(l),
-    };
-    eprintln!("{} {msg}", error_label());
-    match extra {
+    match &extra {
+        Extra::NoResponse(device) => print_no_response_help(device),
         Extra::BluetoothAt(address) => {
-            print_setup_sections(LinksSearched::BluetoothAt(&address));
+            print_setup_sections(LinksSearched::BluetoothAt(address));
         }
         Extra::BluetoothOnly { model, activation } => {
             print_setup_sections(LinksSearched::BluetoothOnly {
@@ -370,19 +364,46 @@ fn report_failure(
                 activation,
             });
         }
-        // The switch is ours to name.
+        Extra::NotSearched { .. } | Extra::WrongPick | Extra::None => {}
+    }
+    let hint = closing_hint(l, e, &extra, open::pick(), open::no_bluetooth_flag());
+    if let Some(hint) = hint {
+        eprintln!("{}", style(hint).yellow());
+    }
+    std::process::exit(1);
+}
+
+/// The error line's text: `None` for a meter gone quiet, whose activation
+/// steps say more than the error. A meter with the radio built in that was
+/// not looked for goes by the name it was picked by, which the error doesn't
+/// carry.
+fn headline(l: &Localizer, e: &l10n::Failure, extra: &Extra) -> Option<String> {
+    match *extra {
+        Extra::NoResponse(_) => None,
+        Extra::NotSearched { model, miss } => Some(l.bluetooth_only(model, miss)),
+        _ => Some(e.text(l)),
+    }
+}
+
+/// The hint [`report_failure`] ends on, for the row `pick` names and
+/// whether `--no-bluetooth` was given: how to switch the radio's search back
+/// on, which is ours to name, or what data that won't read says about the
+/// pick ([`open::pick_hint`]).
+fn closing_hint(
+    l: &Localizer,
+    e: &l10n::Failure,
+    extra: &Extra,
+    pick: Option<(dmm_lib::protocol::registry::Listing, open::PickedBy)>,
+    no_bluetooth: bool,
+) -> Option<String> {
+    match extra {
         Extra::NotSearched {
             miss: dmm_lib::error::BluetoothOnlyMiss::SwitchedOff,
             ..
-        } => eprintln!("{}", style(open::bluetooth_off_hint(l)).yellow()),
-        Extra::WrongPick => {
-            if let Some(hint) = e.lib().and_then(|lib| open::wrong_pick_hint(l, lib)) {
-                eprintln!("{}", style(hint).yellow());
-            }
-        }
-        Extra::NotSearched { .. } | Extra::NoResponse(_) | Extra::None => {}
+        } => Some(l.help().cli_bluetooth_off_hint(no_bluetooth).into_owned()),
+        Extra::WrongPick => e.lib().and_then(|lib| open::pick_hint(l, lib, pick)),
+        _ => None,
     }
-    std::process::exit(1);
 }
 
 /// What [`report_failure`] prints besides the error, or in its place.
@@ -632,6 +653,78 @@ mod tests {
             extra_help(&Error::LinkLost.into(), auto, Some(address), None),
             Extra::None
         );
+    }
+
+    /// A meter gone quiet has its steps in place of the error line; a meter
+    /// with the radio built in, not looked for, goes by the name it was
+    /// picked by; any other failure is its own text.
+    #[test]
+    fn the_error_line_is_the_failure_unless_the_help_says_more() {
+        use dmm_lib::error::{BluetoothOnlyMiss, Error};
+        let l = l10n::english();
+        let e = l10n::Failure::from(Error::Timeout);
+        let device = dmm_lib::protocol::registry::find_device("ut61eplus").unwrap();
+        assert_eq!(headline(l, &e, &Extra::NoResponse(device)), None);
+        let miss = BluetoothOnlyMiss::NotInRange;
+        let not_searched = Extra::NotSearched {
+            model: "Picked Name",
+            miss,
+        };
+        assert_eq!(
+            headline(l, &e, &not_searched),
+            Some(l.bluetooth_only("Picked Name", miss))
+        );
+        assert_eq!(headline(l, &e, &Extra::WrongPick), Some(e.text(l)));
+        assert_eq!(headline(l, &e, &Extra::None), Some(e.text(l)));
+    }
+
+    /// A radio's search switched off ends on how to switch it back on, by
+    /// what switched it off; data that won't read ends on what it says about
+    /// the pick; nothing else gets a closing hint.
+    #[test]
+    fn a_failure_ends_on_the_hint_its_help_calls_for() {
+        use dmm_lib::error::{BluetoothOnlyMiss, Error};
+        let l = l10n::english();
+        let timeout = l10n::Failure::from(Error::Timeout);
+        let switched_off = |miss| Extra::NotSearched {
+            model: "UT60BT",
+            miss,
+        };
+        for flag in [false, true] {
+            assert_eq!(
+                closing_hint(
+                    l,
+                    &timeout,
+                    &switched_off(BluetoothOnlyMiss::SwitchedOff),
+                    None,
+                    flag
+                ),
+                Some(l.help().cli_bluetooth_off_hint(flag).into_owned())
+            );
+        }
+        assert_ne!(
+            l.help().cli_bluetooth_off_hint(false),
+            l.help().cli_bluetooth_off_hint(true)
+        );
+        let in_range = switched_off(BluetoothOnlyMiss::NotInRange);
+        assert_eq!(closing_hint(l, &timeout, &in_range, None, true), None);
+
+        let mismatch = || Error::ChecksumMismatch {
+            expected: 1,
+            actual: 2,
+        };
+        let listing =
+            open::meter_listing(dmm_lib::protocol::registry::find_device("ut61eplus").unwrap());
+        let pick = Some((listing, open::PickedBy::Settings));
+        let bad_data = l10n::Failure::from(mismatch());
+        assert_eq!(
+            closing_hint(l, &bad_data, &Extra::WrongPick, pick, false),
+            open::pick_hint(l, &mismatch(), pick)
+        );
+        assert!(closing_hint(l, &bad_data, &Extra::WrongPick, pick, false).is_some());
+        assert_eq!(closing_hint(l, &bad_data, &Extra::None, pick, false), None);
+        let address = Extra::BluetoothAt("12:34:56:78:9A:BC".into());
+        assert_eq!(closing_hint(l, &bad_data, &address, pick, false), None);
     }
 
     /// The Bluetooth device chosen in dmm-gui that would not connect is

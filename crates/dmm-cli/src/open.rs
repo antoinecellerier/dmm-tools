@@ -109,11 +109,15 @@ pub(crate) fn note_no_bluetooth_flag(given: bool) {
     let _ = NO_BLUETOOTH_FLAG.set(given);
 }
 
+/// Whether `--no-bluetooth` was given.
+pub(crate) fn no_bluetooth_flag() -> bool {
+    NO_BLUETOOTH_FLAG.get().copied().unwrap_or(false)
+}
+
 /// How this run switches the radio's search back on, by what switched it
 /// off: the flag, or the saved setting. In `l`'s language.
 pub(crate) fn bluetooth_off_hint(l: &Localizer) -> Cow<'_, str> {
-    l.help()
-        .cli_bluetooth_off_hint(NO_BLUETOOTH_FLAG.get().copied().unwrap_or(false))
+    l.help().cli_bluetooth_off_hint(no_bluetooth_flag())
 }
 
 /// The row the user picked, and where; unset under Auto-detect. Set once,
@@ -123,6 +127,11 @@ static PICKED: OnceLock<(registry::Listing, PickedBy)> = OnceLock::new();
 /// Record the row picked, so the run calls the meter by it.
 pub(crate) fn note_picked(listing: registry::Listing, by: PickedBy) {
     let _ = PICKED.set((listing, by));
+}
+
+/// The row picked, and where; `None` under Auto-detect.
+pub(crate) fn pick() -> Option<(registry::Listing, PickedBy)> {
+    PICKED.get().copied()
 }
 
 /// The row this run calls `device` by: the user's pick when it opens
@@ -187,11 +196,11 @@ pub(crate) fn picked_row() -> Option<registry::Listing> {
 /// failure, under Auto-detect for unreadable data, and for a recording,
 /// which names its own meter. In `l`'s language.
 pub(crate) fn wrong_pick_hint(l: &Localizer, error: &dmm_lib::error::Error) -> Option<String> {
-    pick_hint(l, error, PICKED.get().copied())
+    pick_hint(l, error, pick())
 }
 
 /// [`wrong_pick_hint`] for the row `pick` names, and where it was picked.
-fn pick_hint(
+pub(crate) fn pick_hint(
     l: &Localizer,
     error: &dmm_lib::error::Error,
     pick: Option<(registry::Listing, PickedBy)>,
