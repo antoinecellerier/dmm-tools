@@ -1036,6 +1036,68 @@ mod tests {
         assert_eq!(text.lines().count(), 3, "{text}");
     }
 
+    /// A failed open whose help says what to try ends on the line that
+    /// matches it; any other failure goes back as it came, for the error's
+    /// own help.
+    #[test]
+    fn a_failed_open_ends_on_the_line_its_help_matches() {
+        use dmm_lib::error::{BluetoothIssue, BluetoothOnlyMiss, Error};
+        let l = crate::l10n::english();
+        let ut61eplus = crate::test_fixtures::selection("ut61eplus");
+        let ut60bt = crate::test_fixtures::selection("ut60bt");
+        let opts = |adapter| dmm_lib::OpenOptions {
+            adapter,
+            ..dmm_lib::OpenOptions::new()
+        };
+        let ended = |selection, adapter, error| {
+            let failure = open_error_help(selection, opts(adapter), error);
+            (failure.lib().is_some(), failure.text(l))
+        };
+        let ours = |failed: OpenFailed| (false, crate::l10n::Failure::from(failed).text(l));
+        let theirs = |error: Error| (true, crate::l10n::Failure::from(error).text(l));
+        let no_cable = || Error::NoTransportFound {
+            cables: vec!["CP2110"],
+            bluetooth_searched: true,
+        };
+        assert_eq!(
+            ended(ut61eplus, None, no_cable()),
+            ours(OpenFailed::NotFound)
+        );
+        let out_of_range = Error::BluetoothOnly {
+            model: "UT60BT",
+            activation: "",
+            miss: BluetoothOnlyMiss::NotInRange,
+        };
+        assert_eq!(
+            ended(ut60bt, None, out_of_range),
+            ours(OpenFailed::NotFound)
+        );
+        let silent = Error::DeviceNotIdentified {
+            bridge: "CP2110",
+            built_in_radio: false,
+        };
+        assert_eq!(
+            ended(ut61eplus, None, silent),
+            ours(OpenFailed::NotIdentified)
+        );
+        let address = "12:34:56:78:9A:BC";
+        assert_eq!(
+            ended(
+                ut61eplus,
+                Some(address),
+                Error::AdapterNotFound(address.into())
+            ),
+            ours(OpenFailed::AdapterNotFound)
+        );
+        // Help of the error's own, printed by report_failure.
+        let stack = || Error::Bluetooth(BluetoothIssue::Stack("Timed out".into()));
+        assert_eq!(ended(ut61eplus, Some(address), stack()), theirs(stack()));
+        assert_eq!(
+            ended(ut61eplus, None, Error::Timeout),
+            theirs(Error::Timeout)
+        );
+    }
+
     /// A raised flag settles any open: one that got through, and one that
     /// failed with help of its own, end alike and say nothing. Down or absent,
     /// the open's own result goes through.
