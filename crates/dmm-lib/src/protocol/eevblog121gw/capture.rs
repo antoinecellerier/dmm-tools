@@ -387,14 +387,7 @@ mod tests {
     /// names it says to press it briefly.
     #[test]
     fn no_step_holds_1ms_peak() {
-        for step in steps() {
-            if step.instruction.contains("press 1ms PEAK")
-                || step.instruction.contains("Press 1ms PEAK")
-            {
-                assert!(step.instruction.contains("briefly"), "{}", step.id);
-            }
-            assert!(!step.instruction.contains("hold 1ms PEAK"), "{}", step.id);
-            assert!(!step.instruction.contains("Hold 1ms PEAK"), "{}", step.id);
-        }
+        use crate::protocol::test_support::assert_pressed_briefly;
+        assert_pressed_briefly("121gw", &steps(), "1ms PEAK", &[]);
     }
 }

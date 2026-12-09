@@ -357,6 +357,73 @@ pub(crate) mod test_support {
     use crate::flags::{Flag, StatusFlags};
     use crate::measurement::Measurement;
 
+    /// Panic unless every step of `who` that names `key` asks for a brief
+    /// press of it: holding some keys turns the meter's Bluetooth off, which
+    /// ends the run. In the clause around each mention (up to the nearest
+    /// `. ; , : ( )`), "briefly" or "short" is said, nothing before the key
+    /// holds, keeps or long-presses it, and no count of seconds follows it.
+    /// A mention counts only as a whole word, so "△/ᛒ" is not found inside
+    /// "Hz/Duty△/ᛒ". `not_presses` are phrases that name the key without
+    /// pressing it, such as "(Δ shows)"; they are passed over.
+    pub(crate) fn assert_pressed_briefly(
+        who: &str,
+        steps: &[super::CaptureStep],
+        key: &str,
+        not_presses: &[&str],
+    ) {
+        const BOUNDS: &[char] = &['.', ';', ',', ':', '(', ')'];
+        for step in steps {
+            let mut text = step.instruction.to_string();
+            for phrase in not_presses {
+                text = text.replace(phrase, "");
+            }
+            for (at, _) in text.match_indices(key) {
+                let end = at + key.len();
+                let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+                if word(text[..at].chars().next_back()) || word(text[end..].chars().next()) {
+                    continue;
+                }
+                let start = text[..at].rfind(BOUNDS).map_or(0, |i| i + 1);
+                let stop = text[end..].find(BOUNDS).map_or(text.len(), |i| end + i);
+                let before = text[start..at].to_lowercase();
+                let after = text[end..stop].to_lowercase();
+                let clause = text[start..stop].trim();
+                // Whole words: "shorted" is no short press, and "2s" or
+                // "2-second" is a time.
+                let tokens = |s: &str| -> Vec<String> {
+                    s.split(|c: char| !c.is_alphanumeric())
+                        .filter(|t| !t.is_empty())
+                        .map(str::to_string)
+                        .collect()
+                };
+                let (before, after) = (tokens(&before), tokens(&after));
+                let has = |words: &[String], any: &[&str]| {
+                    words.iter().any(|w| any.contains(&w.as_str()))
+                };
+                assert!(
+                    has(&before, &["briefly", "short"]) || has(&after, &["briefly", "short"]),
+                    "{who} {}: {key} is not pressed briefly in {clause:?}",
+                    step.id
+                );
+                assert!(
+                    !has(&before, &["hold", "held", "holding", "long", "keep"])
+                        && !has(&after, &["hold", "held", "holding", "long", "keep"]),
+                    "{who} {}: {key} is held in {clause:?}",
+                    step.id
+                );
+                let number =
+                    |w: &str| w.parse::<f32>().is_ok() || ["one", "two", "three", "a"].contains(&w);
+                let timed = after.iter().any(|w| {
+                    w.strip_suffix('s')
+                        .is_some_and(|n| n.parse::<f32>().is_ok())
+                }) || after
+                    .windows(2)
+                    .any(|w| (w[1].starts_with("second") || w[1] == "s") && number(&w[0]));
+                assert!(!timed, "{who} {}: {key} is held in {clause:?}", step.id);
+            }
+        }
+    }
+
     /// A small xorshift generator, so the fuzz tests need no new
     /// dependency. Each test seeds its own state, so its inputs stay fixed.
     pub(crate) fn pseudo_random(seed: &mut u64) -> u64 {
@@ -1455,6 +1522,36 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// A brief press is said in whole words, and a hold anywhere in the
+    /// clause or a time after the key is refused.
+    #[test]
+    fn a_brief_press_is_told_from_a_hold() {
+        use super::test_support::assert_pressed_briefly;
+        let refused = |text: &'static str| {
+            std::panic::catch_unwind(|| {
+                assert_pressed_briefly("t", &[CaptureStep::basic("s", text)], "BLE", &[]);
+            })
+            .is_err()
+        };
+        for held in [
+            "Press BLE with the leads shorted",
+            "press BLE briefly or for 2s to pair",
+            "press BLE briefly for a 2-second hold",
+            "tap BLE briefly and hold it",
+            "keep BLE held briefly",
+            "press BLE briefly for two seconds",
+        ] {
+            assert!(refused(held), "{held:?}");
+        }
+        for brief in [
+            "press BLE briefly",
+            "short-press BLE",
+            "give BLE a short press",
+        ] {
+            assert!(!refused(brief), "{brief:?}");
         }
     }
 

@@ -393,13 +393,8 @@ mod tests {
     /// it says to press it briefly.
     #[test]
     fn no_step_holds_delta() {
-        for step in steps() {
-            if step.instruction.contains('Δ') {
-                assert!(step.instruction.contains("Δ briefly"), "{}", step.id);
-            }
-            assert!(!step.instruction.contains("hold Δ"), "{}", step.id);
-            assert!(!step.instruction.contains("Hold Δ"), "{}", step.id);
-        }
+        use crate::protocol::test_support::assert_pressed_briefly;
+        assert_pressed_briefly("bm78xbt", &steps(), "Δ", &["(Δ shows)"]);
     }
 
     /// Never the leads on mains: live wires are for the non-contact EF

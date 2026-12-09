@@ -3044,6 +3044,7 @@ mod tests {
             65 => &["SETUP"],
             67 | 69 => &["<"],
             87 | 89 | 91 | 92 => &["<", "BLE"],
+            18 | 20 => &["Hz/Duty△/ᛒ", "△/ᛒ"],
             _ => &["△/ᛒ"],
         }
     }
@@ -3101,26 +3102,19 @@ mod tests {
     /// LX-925 adapter's own Bluetooth button (`pv_link`).
     #[test]
     fn no_step_holds_the_bluetooth_key() {
+        use crate::protocol::test_support::assert_pressed_briefly;
         for (code, _) in entries() {
-            let labels = bluetooth_key(code);
-            for step in steps(code) {
-                let text = step.instruction;
-                if text.contains(labels[0]) {
-                    assert!(
-                        text.contains("briefly") || text.contains("short"),
-                        "{code} {}",
-                        step.id
-                    );
-                }
-                for label in labels {
-                    for verb in ["hold", "Hold", "long"] {
-                        assert!(
-                            !text.contains(&format!("{verb} {label}")),
-                            "{code} {}",
-                            step.id
-                        );
-                    }
-                }
+            let steps = steps(code);
+            // What names the key without pressing it.
+            let not_presses: &[&str] = match code {
+                21 => &["ZERO should show"],
+                92 => &["its own BLE button"],
+                // The key held there is the F key PEAK shows over.
+                87 | 89 => &["and try holding that key"],
+                _ => &[],
+            };
+            for label in bluetooth_key(code) {
+                assert_pressed_briefly(&code.to_string(), &steps, label, not_presses);
             }
         }
     }
