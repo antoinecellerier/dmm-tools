@@ -476,25 +476,10 @@ mod tests {
     use super::*;
     use crate::app::App;
     use crate::app::test_support::{headless_frame, key_tap_with};
+    use crate::app::test_support::{keymap_of, saved_keys};
     use crate::settings::Settings;
     use dmm_shared::tr_keys;
     use eframe::egui::{self, Key, Modifiers};
-
-    fn saved(entries: &[(&str, &[&str])]) -> BTreeMap<String, Vec<String>> {
-        entries
-            .iter()
-            .map(|(id, chords)| {
-                (
-                    id.to_string(),
-                    chords.iter().map(|c| c.to_string()).collect(),
-                )
-            })
-            .collect()
-    }
-
-    fn keymap(entries: &[(&str, &[&str])]) -> Keymap {
-        Keymap::new(&saved(entries), false)
-    }
 
     /// `shortcut`'s keys in `keymap`, as the settings would write them.
     fn keys_of(keymap: &Keymap, shortcut: Shortcut) -> Vec<String> {
@@ -613,7 +598,7 @@ mod tests {
         for keymap in [
             Keymap::defaults(false),
             Keymap::defaults(true),
-            keymap(&[("clear", &["Ctrl+Shift+R", "Alt+Shift+F13", "P"])]),
+            keymap_of(&[("clear", &["Ctrl+Shift+R", "Alt+Shift+F13", "P"])]),
         ] {
             assert_eq!(keymap.match_order.len(), keymap.bindings.len());
             let place = |b: &Binding| {
@@ -639,7 +624,7 @@ mod tests {
     /// it is that action's key, and nobody else's.
     #[test]
     fn a_global_key_is_one_of_the_actions_keys() {
-        let keymap = keymap(&[
+        let keymap = keymap_of(&[
             ("toggle_recording", &["Ctrl+R", "Global+F13"]),
             ("add_marker", &["Global+F13", "Global+Mouse4", "N"]),
         ]);
@@ -671,7 +656,7 @@ mod tests {
     /// which key that is: the chord alone says whose it is.
     #[test]
     fn a_global_keys_position_is_kept_beside_its_chord() {
-        let keymap = keymap(&[
+        let keymap = keymap_of(&[
             ("toggle_recording", &["Global+Ctrl+Alt+A@Q", "Global+F13"]),
             (
                 "add_marker",
@@ -714,7 +699,7 @@ mod tests {
 
     #[test]
     fn a_saved_entry_replaces_the_default_keys() {
-        let keymap = keymap(&[("add_marker", &["F13", "Ctrl+Shift+M"])]);
+        let keymap = keymap_of(&[("add_marker", &["F13", "Ctrl+Shift+M"])]);
         assert_eq!(
             keys_of(&keymap, Shortcut::AddMarker),
             ["F13", "Ctrl+Shift+M"]
@@ -739,7 +724,7 @@ mod tests {
     fn an_empty_list_unbinds_the_action() {
         let ctx = nix_context();
         let l10n = crate::l10n::english();
-        let keymap = keymap(&[("connect", &[]), ("graph_mean", &[]), ("graph_start", &[])]);
+        let keymap = keymap_of(&[("connect", &[]), ("graph_mean", &[]), ("graph_start", &[])]);
         assert_eq!(keys_of(&keymap, Shortcut::ConnectToggle), [""; 0]);
         assert_eq!(keymap.holder(Chord::new(Modifiers::COMMAND, Key::O)), None);
 
@@ -781,7 +766,7 @@ mod tests {
     fn the_help_lists_every_key_and_a_hover_the_first() {
         let ctx = nix_context();
         let l10n = crate::l10n::english();
-        let keymap = keymap(&[
+        let keymap = keymap_of(&[
             ("pause", &["Space", "F14", "Ctrl+["]),
             ("graph_window_shorter", &["[", ","]),
             ("graph_window_longer", &[]),
@@ -808,7 +793,7 @@ mod tests {
     /// change, and nobody else's to take.
     #[test]
     fn an_entry_for_a_fixed_action_is_ignored() {
-        let keymap = keymap(&[
+        let keymap = keymap_of(&[
             ("quit", &["F12"]),
             ("zoom_in", &[]),
             ("close", &["Ctrl+K"]),
@@ -863,7 +848,7 @@ mod tests {
     /// other keys still apply.
     #[test]
     fn a_reserved_or_unreadable_key_is_skipped() {
-        let keymap = keymap(&[(
+        let keymap = keymap_of(&[(
             "add_marker",
             &[
                 "Esc",
@@ -900,7 +885,7 @@ mod tests {
             keys_of(&Keymap::defaults(false), Shortcut::ToggleSettings),
             ["Ctrl+,"]
         );
-        let moved = keymap(&[("settings", &["F7", "Ctrl+Shift+,"])]);
+        let moved = keymap_of(&[("settings", &["F7", "Ctrl+Shift+,"])]);
         assert_eq!(
             keys_of(&moved, Shortcut::ToggleSettings),
             ["F7", "Ctrl+Shift+,"]
@@ -917,7 +902,7 @@ mod tests {
             ("pause", Shortcut::TogglePause),
             ("graph_mean", Shortcut::Graph(GraphAction::ToggleMean)),
         ] {
-            let moved = keymap(&[(id, &["N", "F7"])]);
+            let moved = keymap_of(&[(id, &["N", "F7"])]);
             assert_eq!(keys_of(&moved, shortcut), ["N", "F7"], "{id}");
             assert_eq!(keys_of(&moved, Shortcut::AddMarker), [""; 0], "{id}");
             assert_eq!(
@@ -926,10 +911,10 @@ mod tests {
             );
         }
         // Under another spelling of the same press too.
-        let spelled = keymap(&[("graph_cursors", &["Shift+?"])]);
+        let spelled = keymap_of(&[("graph_cursors", &["Shift+?"])]);
         assert_eq!(keys_of(&spelled, Shortcut::ToggleHelp), ["F1"]);
         // The rows keep the table's order: labels and ties depend on it.
-        let moved = keymap(&[("graph_mean", &["Ctrl+O"])]);
+        let moved = keymap_of(&[("graph_mean", &["Ctrl+O"])]);
         let order: Vec<_> = moved.bindings.iter().map(|b| b.shortcut).collect();
         let defaults: Vec<_> = Keymap::defaults(false)
             .bindings
@@ -944,7 +929,7 @@ mod tests {
     /// under whatever spelling the second asks for it.
     #[test]
     fn a_key_saved_twice_goes_to_the_first_in_table_order() {
-        let both = keymap(&[
+        let both = keymap_of(&[
             ("clear", &["Shift+?", "F8", "f8"]),
             ("help", &["?", "F1"]),
             ("import", &["MacCtrl+L", "F8"]),
@@ -1028,7 +1013,7 @@ mod tests {
     fn a_meter_buttons_key_follows_the_saved_key_rules() {
         let hold = Shortcut::from_id("meter:hold").unwrap();
         let rel = Shortcut::from_id("meter:rel").unwrap();
-        let keymap = keymap(&[
+        let keymap = keymap_of(&[
             ("meter:hold", &["N", "F13", "Ctrl+Q", "Esc", "F15"]),
             ("meter:rel", &["F15", "F16"]),
             ("pause", &["F13"]),
@@ -1052,7 +1037,7 @@ mod tests {
     /// recording answer their keys.
     fn app_with(entries: &[(&str, &[&str])]) -> App {
         let mut app = crate::app::test_support::connected_app(&[], "V");
-        app.settings.keybindings = saved(entries);
+        app.settings.keybindings = saved_keys(entries);
         app
     }
 
@@ -1085,7 +1070,7 @@ mod tests {
         let mut app = app_with(&[]);
         press(&mut app, Focused::Nothing, Modifiers::NONE, Key::P);
         assert!(!app.connection.paused);
-        app.settings.keybindings = saved(&[("pause", &["P"])]);
+        app.settings.keybindings = saved_keys(&[("pause", &["P"])]);
         press(&mut app, Focused::Nothing, Modifiers::NONE, Key::P);
         assert!(app.connection.paused, "P did not pause once bound");
         press(&mut app, Focused::Nothing, Modifiers::NONE, Key::Space);

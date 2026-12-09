@@ -862,21 +862,8 @@ mod tests {
     use super::*;
     use crate::app::ConnectionState;
     use crate::app::test_support::{connected_app, headless_frame, key_tap, test_app};
+    use crate::app::test_support::{keymap_of, saved_keys};
     use eframe::egui::{Key, Modifiers};
-    use std::collections::BTreeMap;
-
-    fn keymap(entries: &[(&str, &[&str])]) -> Keymap {
-        let saved: BTreeMap<_, _> = entries
-            .iter()
-            .map(|(id, keys)| {
-                (
-                    id.to_string(),
-                    keys.iter().map(|key| key.to_string()).collect(),
-                )
-            })
-            .collect();
-        Keymap::new(&saved, false)
-    }
 
     /// An action named by its id, where the test is not about the name.
     fn by_id(shortcut: Shortcut) -> String {
@@ -894,10 +881,10 @@ mod tests {
         let system = Handle::default();
         let mut keys = GlobalKeys::with(system.backend());
         assert!(keys.supported());
-        keys.reconcile(&keymap(&[]), false, &by_id);
+        keys.reconcile(&keymap_of(&[]), false, &by_id);
         assert_eq!(system.held(), []);
 
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         assert_eq!(system.held(), [bare(Key::F13)]);
         assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Held));
         assert!(keys.holds(bare(Key::F13)));
@@ -907,7 +894,7 @@ mod tests {
         assert!(!keys.holds(ctrl_r));
 
         // Another key beside it, then the first one removed.
-        let two = keymap(&[
+        let two = keymap_of(&[
             ("toggle_recording", &["Global+F13"]),
             ("add_marker", &["Global+Ctrl+Alt+M"]),
         ]);
@@ -915,7 +902,7 @@ mod tests {
         let ctrl_alt_m = Chord::new(Modifiers::COMMAND | Modifiers::ALT, Key::M);
         assert_eq!(system.held(), [bare(Key::F13), ctrl_alt_m]);
         keys.reconcile(
-            &keymap(&[("add_marker", &["Global+Ctrl+Alt+M"])]),
+            &keymap_of(&[("add_marker", &["Global+Ctrl+Alt+M"])]),
             false,
             &by_id,
         );
@@ -923,7 +910,7 @@ mod tests {
         assert_eq!(keys.state(bare(Key::F13)), None);
 
         // A reset leaves none.
-        keys.reconcile(&keymap(&[]), false, &by_id);
+        keys.reconcile(&keymap_of(&[]), false, &by_id);
         assert_eq!(system.held(), []);
         assert_eq!(system.asked(), 2, "a key held is not asked for again");
     }
@@ -934,8 +921,12 @@ mod tests {
     fn a_key_moved_to_another_action_is_asked_for_under_it() {
         let system = Handle::default();
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
-        keys.reconcile(&keymap(&[("add_marker", &["Global+F13"])]), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
+        keys.reconcile(
+            &keymap_of(&[("add_marker", &["Global+F13"])]),
+            false,
+            &by_id,
+        );
         assert_eq!(system.asked(), 2);
         assert_eq!(system.held(), [bare(Key::F13)]);
         assert!(system.press(bare(Key::F13)));
@@ -951,7 +942,7 @@ mod tests {
         let system = Handle::default();
         system.refuse(bare(Key::F14), Refusal::NoSuchKey);
         let mut keys = GlobalKeys::with(system.backend());
-        let both = keymap(&[("toggle_recording", &["Global+F13", "Global+F14"])]);
+        let both = keymap_of(&[("toggle_recording", &["Global+F13", "Global+F14"])]);
         keys.reconcile(&both, false, &by_id);
         assert_eq!(system.asked(), 2);
         keys.layout_changed();
@@ -966,10 +957,10 @@ mod tests {
         let desktop = Handle::default();
         desktop.ask_the_desktop();
         let mut keys = GlobalKeys::with(desktop.backend());
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         let asked = desktop.asked();
         keys.layout_changed();
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         assert_eq!(desktop.asked(), asked);
     }
 
@@ -979,7 +970,7 @@ mod tests {
     fn a_key_is_asked_for_at_the_place_it_was_pressed() {
         let system = Handle::default();
         let mut keys = GlobalKeys::with(system.backend());
-        let at = |text: &'static str| keymap(&[("toggle_recording", &[text])]);
+        let at = |text: &'static str| keymap_of(&[("toggle_recording", &[text])]);
         let a = bare(Key::A);
         for _ in 0..2 {
             keys.reconcile(&at("Global+A@Q"), false, &by_id);
@@ -1003,7 +994,7 @@ mod tests {
         system.refuse(bare(Key::F13), Refusal::Taken);
         let mut keys = GlobalKeys::with(system.backend());
         for _ in 0..3 {
-            keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+            keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         }
         assert_eq!(
             keys.state(bare(Key::F13)),
@@ -1017,7 +1008,7 @@ mod tests {
     fn a_key_the_system_takes_back_is_refused_from_then_on() {
         let system = Handle::default();
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         system.lose(bare(Key::F13), Refusal::Failed);
         assert_eq!(keys.pressed(), []);
         assert_eq!(
@@ -1036,7 +1027,7 @@ mod tests {
         let f14 = bare(Key::F14);
         system.refuse(f14, Refusal::Taken);
         let mut keys = GlobalKeys::with(system.backend());
-        let both = keymap(&[("toggle_recording", &["Global+F13", "Global+F14"])]);
+        let both = keymap_of(&[("toggle_recording", &["Global+F13", "Global+F14"])]);
         keys.reconcile(&both, false, &by_id);
         assert_eq!(system.asked(), 2);
 
@@ -1057,7 +1048,7 @@ mod tests {
     fn without_a_backend_every_global_key_is_unsupported() {
         let mut keys = GlobalKeys::default();
         assert!(!keys.supported());
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Unsupported));
         assert!(!keys.holds(bare(Key::F13)));
         assert_eq!(keys.pressed(), []);
@@ -1066,10 +1057,7 @@ mod tests {
     fn app_with(system: &Handle, keys: &[(&str, &[&str])]) -> App {
         let mut app = connected_app(&[], "V");
         app.global_keys = GlobalKeys::with(system.backend());
-        for (id, keys) in keys {
-            let keys = keys.iter().map(|key| key.to_string()).collect();
-            app.settings.keybindings.insert(id.to_string(), keys);
-        }
+        app.settings.keybindings.extend(saved_keys(keys));
         app
     }
 
@@ -1236,7 +1224,7 @@ mod tests {
         let mut keys = GlobalKeys::with(system.backend());
         let describe = |shortcut: Shortcut| format!("Do {}", shortcut.id());
         for _ in 0..3 {
-            keys.reconcile(&keymap(RECORD_AND_MARK), false, &describe);
+            keys.reconcile(&keymap_of(RECORD_AND_MARK), false, &describe);
         }
         let ctrl_alt_m = Chord::new(Modifiers::COMMAND | Modifiers::ALT, Key::M);
         assert_eq!(
@@ -1282,7 +1270,7 @@ mod tests {
         let system = Handle::default();
         system.ask_the_desktop();
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         system.deny(bare(Key::F13));
         assert_eq!(keys.pressed(), []);
         assert_eq!(
@@ -1291,7 +1279,7 @@ mod tests {
         );
         assert!(!keys.holds(bare(Key::F13)));
         // Not asked for again, frame after frame.
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         assert_eq!(system.asked(), 1);
     }
 
@@ -1303,16 +1291,16 @@ mod tests {
         let system = Handle::default();
         system.ask_the_desktop();
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         system.grant(bare(Key::F13), None);
         keys.pressed();
 
-        keys.reconcile(&keymap(RECORD_F13), true, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), true, &by_id);
         assert_eq!(system.held(), [bare(Key::F13)]);
         assert!(system.press(bare(Key::F13)));
         assert_eq!(keys.pressed(), [], "a press while the editor waits");
 
-        let two = keymap(&[("toggle_recording", &["Global+F13", "Global+F14"])]);
+        let two = keymap_of(&[("toggle_recording", &["Global+F13", "Global+F14"])]);
         keys.reconcile(&two, true, &by_id);
         assert_eq!(system.asked(), 1, "asked while the editor waits");
         keys.reconcile(&two, false, &by_id);
@@ -1331,13 +1319,13 @@ mod tests {
         let system = Handle::default();
         system.ask_the_desktop();
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         assert!(keys.supported());
         system.vanish();
         assert_eq!(keys.pressed(), []);
         assert!(!keys.supported());
         assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Unsupported));
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
         assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Unsupported));
     }
 
@@ -1400,7 +1388,7 @@ mod tests {
         system.pick_the_keys(Change::Settings);
         let mut keys = GlobalKeys::with(system.backend());
         assert!(keys.desktop_picks());
-        let both = keymap(&[
+        let both = keymap_of(&[
             ("toggle_recording", &["Ctrl+R", "Global"]),
             ("add_marker", &["Global"]),
         ]);
@@ -1429,7 +1417,7 @@ mod tests {
         let system = Handle::default();
         system.pick_the_keys(Change::Settings);
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_DESKTOPS), false, &by_id);
         // Not held yet: its dialog again.
         assert_eq!(keys.change_of(record), Some(Change::AskAgain));
         system.grant(record, Some("Super+R"));
@@ -1444,12 +1432,12 @@ mod tests {
         let system = Handle::default();
         system.pick_the_keys(Change::Settings);
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_DESKTOPS), false, &by_id);
         system.deny(record);
         keys.pressed();
         assert_eq!(keys.change_of(record), Some(Change::AskAgain));
         keys.change(record);
-        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_DESKTOPS), false, &by_id);
         assert_eq!(system.changes(), [Change::AskAgain]);
         assert_eq!(keys.state(record), Some(KeyState::Pending));
         assert_eq!(system.sets_sent(), 2);
@@ -1461,7 +1449,7 @@ mod tests {
         let system = Handle::default();
         system.pick_the_keys(Change::AskAgain);
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_DESKTOPS), false, &by_id);
         system.grant(record, Some("Super+R"));
         keys.pressed();
         assert_eq!(keys.change_of(record), Some(Change::AskAgain));
@@ -1479,9 +1467,9 @@ mod tests {
         let system = Handle::default();
         let mut keys = GlobalKeys::with(system.backend());
         assert!(!keys.desktop_picks());
-        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
-        keys.reconcile(&keymap(RECORD_DESKTOPS), true, &by_id);
-        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_DESKTOPS), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_DESKTOPS), true, &by_id);
+        keys.reconcile(&keymap_of(RECORD_DESKTOPS), false, &by_id);
         assert_eq!(system.asked(), 0);
         assert_eq!(
             keys.state(record),
@@ -1492,7 +1480,7 @@ mod tests {
         assert_eq!(system.changes(), []);
 
         let mut keys = GlobalKeys::default();
-        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_DESKTOPS), false, &by_id);
         assert_eq!(keys.state(record), Some(KeyState::Unsupported));
     }
 
@@ -1505,19 +1493,19 @@ mod tests {
         system.pick_the_keys(Change::Settings);
         let mut keys = GlobalKeys::with(system.backend());
         // A key the app named counts too: the desktop was asked for it.
-        let both = keymap(&[("toggle_recording", &["Global", "Global+F13"])]);
+        let both = keymap_of(&[("toggle_recording", &["Global", "Global+F13"])]);
         keys.reconcile(&both, false, &by_id);
         assert!(!keys.take_left_with_desktop());
-        keys.reconcile(&keymap(RECORD_DESKTOPS), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_DESKTOPS), false, &by_id);
         assert!(keys.take_left_with_desktop());
         assert!(!keys.take_left_with_desktop());
-        keys.reconcile(&keymap(&[]), false, &by_id);
+        keys.reconcile(&keymap_of(&[]), false, &by_id);
         assert!(keys.take_left_with_desktop());
 
         let system = Handle::default();
         let mut keys = GlobalKeys::with(system.backend());
-        keys.reconcile(&keymap(RECORD_F13), false, &by_id);
-        keys.reconcile(&keymap(&[]), false, &by_id);
+        keys.reconcile(&keymap_of(RECORD_F13), false, &by_id);
+        keys.reconcile(&keymap_of(&[]), false, &by_id);
         assert!(!keys.take_left_with_desktop());
     }
 

@@ -91,6 +91,22 @@ pub(crate) fn sent_commands(app: &mut App) -> impl FnMut() -> Vec<&'static str> 
     }
 }
 
+/// Key bindings as the settings file keeps them: each shortcut's id and
+/// its keys, written out.
+pub(crate) fn saved_keys(
+    entries: &[(&str, &[&str])],
+) -> std::collections::BTreeMap<String, Vec<String>> {
+    entries
+        .iter()
+        .map(|(id, keys)| (id.to_string(), keys.iter().map(|k| k.to_string()).collect()))
+        .collect()
+}
+
+/// The keymap `entries` give, as a desktop other than macOS reads them.
+pub(in crate::app) fn keymap_of(entries: &[(&str, &[&str])]) -> super::shortcuts::Keymap {
+    super::shortcuts::Keymap::new(&saved_keys(entries), false)
+}
+
 /// `key` pressed and released within one frame.
 pub(crate) fn key_tap(key: egui::Key) -> Vec<egui::Event> {
     key_tap_with(key, egui::Modifiers::NONE)

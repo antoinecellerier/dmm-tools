@@ -111,19 +111,8 @@ pub(in crate::app) fn reset_all(saved: &mut Saved) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::test_support::saved_keys;
     use eframe::egui::{Key, Modifiers};
-
-    fn saved(entries: &[(&str, &[&str])]) -> Saved {
-        entries
-            .iter()
-            .map(|(id, chords)| {
-                (
-                    id.to_string(),
-                    chords.iter().map(|c| c.to_string()).collect(),
-                )
-            })
-            .collect()
-    }
 
     /// A key an action has already, pressed again in the editor, leaves
     /// its list as it was: a default pressed is still the default, not a
@@ -131,7 +120,7 @@ mod tests {
     #[test]
     fn a_default_pressed_again_is_no_change() {
         let pressed = |key| BoundKey::window_at(Chord::new(Modifiers::NONE, key), Some(key));
-        let map = saved(&[]);
+        let map = saved_keys(&[]);
         let keymap = Keymap::new(&map, false);
         let mut after = map.clone();
         let index = Some(0);
@@ -142,11 +131,11 @@ mod tests {
             index,
             pressed(Key::N),
         );
-        assert_eq!(after, saved(&[]));
+        assert_eq!(after, saved_keys(&[]));
         // As a global key it is another kind of key, and saved as one.
         let global_n = BoundKey::global_at(Chord::new(Modifiers::NONE, Key::N), Some(Key::N));
         assign(&mut after, &keymap, Shortcut::AddMarker, index, global_n);
-        assert_eq!(after, saved(&[("add_marker", &["Global+N"])]));
+        assert_eq!(after, saved_keys(&[("add_marker", &["Global+N"])]));
     }
 
     fn bare(key: Key) -> BoundKey {
@@ -164,7 +153,7 @@ mod tests {
 
     /// One change on top of `before`, as the editor makes it.
     fn after(before: &[(&str, &[&str])], change: impl FnOnce(&mut Saved, &Keymap)) -> Saved {
-        let mut map = saved(before);
+        let mut map = saved_keys(before);
         let keymap = Keymap::new(&map, false);
         change(&mut map, &keymap);
         map
@@ -182,17 +171,17 @@ mod tests {
             add(map, keymap, Shortcut::ToggleRecording);
         });
         let record: &[(&str, &[&str])] = &[("toggle_recording", &["Ctrl+R", "Global"])];
-        assert_eq!(once, saved(record));
+        assert_eq!(once, saved_keys(record));
         let twice = after(record, |map, keymap| {
             add(map, keymap, Shortcut::ToggleRecording);
         });
-        assert_eq!(twice, saved(record));
+        assert_eq!(twice, saved_keys(record));
         let both = after(record, |map, keymap| {
             add(map, keymap, Shortcut::AddMarker);
         });
         assert_eq!(
             both,
-            saved(&[
+            saved_keys(&[
                 ("add_marker", &["N", "Global"]),
                 ("toggle_recording", &["Ctrl+R", "Global"]),
             ])
@@ -205,22 +194,22 @@ mod tests {
         let new = after(&[], |map, keymap| {
             assign(map, keymap, Shortcut::ToggleRecording, None, added);
         });
-        assert_eq!(new, saved(tokened));
+        assert_eq!(new, saved_keys(tokened));
         for kept in [record, tokened] {
             let again = after(kept, |map, keymap| {
                 let another = BoundKey::desktops_added(Shortcut::ToggleRecording);
                 assign(map, keymap, Shortcut::ToggleRecording, None, another);
             });
-            assert_eq!(again, saved(kept));
+            assert_eq!(again, saved_keys(kept));
         }
         // Removed and reset like any key.
         let removed = after(record, |map, keymap| {
             remove(map, keymap, Shortcut::ToggleRecording, 1);
         });
-        assert_eq!(removed, saved(&[]));
-        let mut all = saved(record);
+        assert_eq!(removed, saved_keys(&[]));
+        let mut all = saved_keys(record);
         reset_all(&mut all);
-        assert_eq!(all, saved(&[]));
+        assert_eq!(all, saved_keys(&[]));
     }
 
     #[test]
@@ -228,22 +217,22 @@ mod tests {
         let replaced = after(&[], |map, keymap| {
             assign(map, keymap, Shortcut::AddMarker, Some(0), bare(Key::F13));
         });
-        assert_eq!(replaced, saved(&[("add_marker", &["F13"])]));
+        assert_eq!(replaced, saved_keys(&[("add_marker", &["F13"])]));
 
         let added = after(&[], |map, keymap| {
             assign(map, keymap, Shortcut::AddMarker, None, bare(Key::F13));
         });
-        assert_eq!(added, saved(&[("add_marker", &["N", "F13"])]));
+        assert_eq!(added, saved_keys(&[("add_marker", &["N", "F13"])]));
 
         let removed = after(&[("add_marker", &["N", "F13"])], |map, keymap| {
             remove(map, keymap, Shortcut::AddMarker, 0);
         });
-        assert_eq!(removed, saved(&[("add_marker", &["F13"])]));
+        assert_eq!(removed, saved_keys(&[("add_marker", &["F13"])]));
 
         let unbound = after(&[], |map, keymap| {
             remove(map, keymap, Shortcut::AddMarker, 0);
         });
-        assert_eq!(unbound, saved(&[("add_marker", &[])]));
+        assert_eq!(unbound, saved_keys(&[("add_marker", &[])]));
     }
 
     /// A global key is saved as one, moves as any key does, and one asked
@@ -255,7 +244,7 @@ mod tests {
             assign(map, keymap, record, None, global_at(Key::A, Key::Q));
         });
         let at_q: &[(&str, &[&str])] = &[("toggle_recording", &["Ctrl+R", "Global+A@Q"])];
-        assert_eq!(added, saved(at_q));
+        assert_eq!(added, saved_keys(at_q));
         // The same key pressed again elsewhere on the keyboard, on its own
         // chip or as one more key: the one entry, at the new place.
         for index in [Some(1), None] {
@@ -263,7 +252,7 @@ mod tests {
                 assign(map, keymap, record, index, global_at(Key::A, Key::W));
             });
             let at_w: &[(&str, &[&str])] = &[("toggle_recording", &["Ctrl+R", "Global+A@W"])];
-            assert_eq!(moved, saved(at_w));
+            assert_eq!(moved, saved_keys(at_w));
         }
         // Pressed again where nothing says where, or as a key of the
         // window's own: no place is kept.
@@ -272,17 +261,17 @@ mod tests {
         });
         assert_eq!(
             unplaced,
-            saved(&[("toggle_recording", &["Ctrl+R", "Global+A"])])
+            saved_keys(&[("toggle_recording", &["Ctrl+R", "Global+A"])])
         );
         let own = after(at_q, |map, keymap| {
             assign(map, keymap, record, Some(1), bare(Key::A));
         });
-        assert_eq!(own, saved(&[("toggle_recording", &["Ctrl+R", "A"])]));
+        assert_eq!(own, saved_keys(&[("toggle_recording", &["Ctrl+R", "A"])]));
         // Pressed the same way again, nothing is written.
         let same = after(at_q, |map, keymap| {
             assign(map, keymap, record, Some(1), global_at(Key::A, Key::Q));
         });
-        assert_eq!(same, saved(at_q));
+        assert_eq!(same, saved_keys(at_q));
         // Another key in its place leaves nothing of it, and neither does
         // a reset. Another action takes the key with the place of its own
         // press.
@@ -291,10 +280,10 @@ mod tests {
         });
         assert_eq!(
             replaced,
-            saved(&[("toggle_recording", &["Ctrl+R", "Global+F13"])])
+            saved_keys(&[("toggle_recording", &["Ctrl+R", "Global+F13"])])
         );
         let reset_to = after(at_q, |map, keymap| reset(map, keymap, record));
-        assert_eq!(reset_to, saved(&[]));
+        assert_eq!(reset_to, saved_keys(&[]));
         let taken = after(at_q, |map, keymap| {
             assign(
                 map,
@@ -306,7 +295,7 @@ mod tests {
         });
         assert_eq!(
             taken,
-            saved(&[("add_marker", &["N", "Global+A@Z"])]),
+            saved_keys(&[("add_marker", &["N", "Global+A@Z"])]),
             "the first action is back on its default alone"
         );
     }
@@ -323,13 +312,13 @@ mod tests {
             );
         });
         let both: &[(&str, &[&str])] = &[("toggle_recording", &["Ctrl+R", "Global+F13"])];
-        assert_eq!(added, saved(both));
+        assert_eq!(added, saved_keys(both));
 
         // The window's own key of another action takes it, and the reverse.
         let taken = after(both, |map, keymap| {
             assign(map, keymap, Shortcut::AddMarker, None, bare(Key::F13));
         });
-        assert_eq!(taken, saved(&[("add_marker", &["N", "F13"])]));
+        assert_eq!(taken, saved_keys(&[("add_marker", &["N", "F13"])]));
         let taken = after(&[("add_marker", &["N", "F13"])], |map, keymap| {
             assign(
                 map,
@@ -339,14 +328,14 @@ mod tests {
                 global(Key::F13),
             );
         });
-        assert_eq!(taken, saved(both));
+        assert_eq!(taken, saved_keys(both));
 
         let other_kind = after(both, |map, keymap| {
             assign(map, keymap, Shortcut::ToggleRecording, None, bare(Key::F13));
         });
         assert_eq!(
             other_kind,
-            saved(&[("toggle_recording", &["Ctrl+R", "F13"])])
+            saved_keys(&[("toggle_recording", &["Ctrl+R", "F13"])])
         );
         let removed = after(both, |map, keymap| {
             remove(map, keymap, Shortcut::ToggleRecording, 1);
@@ -356,7 +345,7 @@ mod tests {
         let default = after(&[], |map, keymap| {
             assign(map, keymap, Shortcut::AddMarker, Some(0), global(Key::N));
         });
-        assert_eq!(default, saved(&[("add_marker", &["Global+N"])]));
+        assert_eq!(default, saved_keys(&[("add_marker", &["Global+N"])]));
     }
 
     /// A list that is the defaults again leaves no entry behind.
@@ -377,7 +366,7 @@ mod tests {
         });
         assert_eq!(
             moved,
-            saved(&[("add_marker", &[]), ("pause", &["Space", "N"])])
+            saved_keys(&[("add_marker", &[]), ("pause", &["Space", "N"])])
         );
     }
 
@@ -392,12 +381,12 @@ mod tests {
         let reset_pause = after(before, |map, keymap| {
             reset(map, keymap, Shortcut::TogglePause);
         });
-        assert_eq!(reset_pause, saved(&[("add_marker", &[])]));
+        assert_eq!(reset_pause, saved_keys(&[("add_marker", &[])]));
     }
 
     #[test]
     fn reset_all_keeps_what_it_does_not_know() {
-        let mut map = saved(&[
+        let mut map = saved_keys(&[
             ("add_marker", &["F13"]),
             ("meter:hold", &["F14"]),
             ("meter:no_such_button", &["F15"]),
@@ -406,7 +395,7 @@ mod tests {
         reset_all(&mut map);
         assert_eq!(
             map,
-            saved(&[
+            saved_keys(&[
                 ("from_another_build", &["F16"]),
                 ("meter:no_such_button", &["F15"]),
             ])

@@ -2,13 +2,14 @@
 //! its channels, the thread's against a desktop that follows a script.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 use eframe::egui::{Key, Modifiers};
 
 use super::*;
+use crate::app::shortcuts::Shortcut;
 use crate::app::shortcuts::global_keys::{GlobalKeys, KeyState};
-use crate::app::shortcuts::{Keymap, Shortcut};
+use crate::app::test_support::keymap_of;
 
 fn bare(key: Key) -> Chord {
     Chord::new(Modifiers::NONE, key)
@@ -314,19 +315,6 @@ fn a_thread_that_ended_fails_the_keys() {
     );
 }
 
-fn keymap(entries: &[(&str, &[&str])]) -> Keymap {
-    let saved: BTreeMap<_, _> = entries
-        .iter()
-        .map(|(id, keys)| {
-            (
-                id.to_string(),
-                keys.iter().map(|key| key.to_string()).collect(),
-            )
-        })
-        .collect();
-    Keymap::new(&saved, false)
-}
-
 fn label(shortcut: Shortcut) -> String {
     format!("Do {}", shortcut.id())
 }
@@ -338,7 +326,7 @@ fn label(shortcut: Shortcut) -> String {
 fn the_settings_keys_are_bound_once_and_not_while_the_editor_waits() {
     let (portal, binds, replies) = PortalKeys::unconnected();
     let mut keys = GlobalKeys::with(Box::new(portal));
-    let saved = keymap(&[
+    let saved = keymap_of(&[
         ("toggle_recording", &["Ctrl+R", "Global+F13"]),
         ("add_marker", &["Global+Ctrl+Alt+M"]),
         ("meter:hold", &["Global+F14"]),
@@ -373,7 +361,7 @@ fn the_settings_keys_are_bound_once_and_not_while_the_editor_waits() {
 
     // The editor waits for a key, one more is saved, the editor rests.
     keys.reconcile(&saved, true, &label);
-    let more = keymap(&[
+    let more = keymap_of(&[
         ("toggle_recording", &["Ctrl+R", "Global+F13"]),
         ("add_marker", &["Global+Ctrl+Alt+M"]),
         ("meter:hold", &["Global+F14"]),
