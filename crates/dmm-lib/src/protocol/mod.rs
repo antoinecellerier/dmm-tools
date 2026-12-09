@@ -1504,4 +1504,42 @@ mod tests {
     fn d_family(id: &str) -> Option<DeviceFamily> {
         registry::find_device(id).map(|d| d.family)
     }
+
+    /// No device's parser panics on bytes it did not frame: replay files
+    /// and `dmm-cli triage` hand file bytes to `parse_payload` with no
+    /// checksum in front, and a family with no golden fixtures has no other
+    /// sweep. Every length up to 128 bytes, all zeros, all ones and seeded
+    /// random bytes; only that each call returns is checked.
+    #[test]
+    fn no_parser_panics_on_short_or_random_payloads() {
+        use test_support::pseudo_random;
+        let mut panics = Vec::new();
+        for device in registry::DEVICES {
+            let protocol = (device.new_protocol)();
+            // Seeded from the id, so a failure reproduces and no two
+            // devices see the same bytes.
+            let mut seed = device.id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+                (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+            });
+            for len in 0..=128 {
+                let mut inputs = vec![vec![0x00; len], vec![0xFF; len]];
+                for _ in 0..4 {
+                    inputs.push((0..len).map(|_| pseudo_random(&mut seed) as u8).collect());
+                }
+                for input in inputs {
+                    let parsed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        capture_reports(|| protocol.parse_payload(&input))
+                    }));
+                    if parsed.is_err() {
+                        panics.push(format!("{}: {len} bytes: {input:02X?}", device.id));
+                    }
+                }
+            }
+        }
+        assert!(
+            panics.is_empty(),
+            "parsers panicked:\n{}",
+            panics.join("\n")
+        );
+    }
 }
