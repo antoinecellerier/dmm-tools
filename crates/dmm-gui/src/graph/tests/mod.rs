@@ -21,16 +21,28 @@ mod minimap;
 mod overlays;
 mod view;
 
+/// The default palette's dark colours, the ones a graph test draws with
+/// unless it is about the light theme.
+fn dark_colors() -> ThemeColors {
+    ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default())
+}
+
 /// A reading's digits, for a graph drawn without the app: none, so the
 /// menu names a reading by its value on the trace.
 const NO_DIGITS: ReadingDigits = &|_, _| None;
 
-/// A frame with no plotted value and no sub-values, as `Capture::ingest`
-/// hands an over-range one over before its break.
-fn push_without_value(g: &mut Graph, t: Instant, mode: &str, unit: &str) {
-    g.push_sample(PlotSample {
-        value: None,
-        timestamp: t,
+/// A main-reading frame of `value` in `unit` with nothing else: no digits,
+/// series, label, levels or sub-values. A test that needs one of those
+/// sets it on top (`PlotSample { overlays, ..sample(..) }`).
+fn sample<'a>(
+    value: Option<f64>,
+    timestamp: Instant,
+    mode: &'a str,
+    unit: &'a str,
+) -> PlotSample<'a> {
+    PlotSample {
+        value,
+        timestamp,
         mode,
         unit,
         display_raw: None,
@@ -38,7 +50,13 @@ fn push_without_value(g: &mut Graph, t: Instant, mode: &str, unit: &str) {
         main_label: None,
         levels: false,
         overlays: &[],
-    });
+    }
+}
+
+/// A frame with no plotted value and no sub-values, as `Capture::ingest`
+/// hands an over-range one over before its break.
+fn push_without_value(g: &mut Graph, t: Instant, mode: &str, unit: &str) {
+    g.push_sample(sample(None, t, mode, unit));
 }
 
 /// An over-range frame as `Capture::ingest` hands it over: no value and no
@@ -59,15 +77,9 @@ fn push_aux(
 ) {
     let overlays: Vec<_> = overlays.iter().map(|&(l, v)| (l, "\u{00B0}C", v)).collect();
     g.push_sample(PlotSample {
-        value: Some(value),
-        timestamp: t,
-        mode: "Temp",
-        unit: "\u{00B0}C",
-        display_raw: None,
         series,
-        main_label: None,
-        levels: false,
         overlays: &overlays,
+        ..sample(Some(value), t, "Temp", "\u{00B0}C")
     });
 }
 
@@ -76,15 +88,10 @@ fn push_aux(
 fn push_acdc_plotting_ac(g: &mut Graph, t: Instant, dc: Option<f64>, ac: Option<f64>) {
     let overlays = [("DC", "V", dc)];
     g.push_sample(PlotSample {
-        value: ac,
-        timestamp: t,
-        mode: "AC+DC V",
-        unit: "V",
-        display_raw: None,
         series: Some("AC"),
         main_label: Some(dmm_lib::measurement::MainLabel::Dc),
-        levels: false,
         overlays: if dc.is_some() { &overlays } else { &[] },
+        ..sample(ac, t, "AC+DC V", "V")
     });
 }
 
@@ -108,15 +115,9 @@ fn push_vac_hz(g: &mut Graph, t: Instant, series: Option<&str>, v: f64, hz: (f64
         ),
     };
     g.push_sample(PlotSample {
-        value: Some(value),
-        timestamp: t,
-        mode: "V AC Hz",
-        unit,
-        display_raw: None,
         series,
-        main_label: None,
-        levels: false,
         overlays: &overlays,
+        ..sample(Some(value), t, "V AC Hz", unit)
     });
 }
 
@@ -185,7 +186,7 @@ fn graph_frame(g: &mut Graph, ctx: &egui::Context, events: Vec<egui::Event>) {
 
 /// [`graph_frame`] in `l10n`'s language.
 fn graph_frame_in(l10n: &Localizer, g: &mut Graph, ctx: &egui::Context, events: Vec<egui::Event>) {
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     headless_frame(ctx, Some(gesture_screen()), None, events, |ui| {
         g.show(
             ui,

@@ -263,7 +263,7 @@ fn hover_texts(g: &mut Graph, pointer: egui::Pos2) -> Vec<String> {
         }
     }
     let ctx = crate::app::styled_context();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let mut texts = Vec::new();
     // A tooltip shows from its second frame: the first only sizes it.
     for _ in 0..3 {
@@ -453,7 +453,7 @@ fn plot_output(
             _ => {}
         }
     }
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let output = headless_frame(ctx, Some(gesture_screen()), None, events, |ui| {
         g.show_main(
             ui,

@@ -201,15 +201,8 @@ fn an_overload_in_another_decade_leaves_the_trace_alone() {
     g.push(1.05, t0, "\u{3a9}", "k\u{3a9}", None);
     let epoch = g.history_epoch;
     g.push_sample(PlotSample {
-        value: None,
-        timestamp: t0 + Duration::from_secs(1),
-        mode: "\u{3a9}",
-        unit: "M\u{3a9}",
-        display_raw: None,
-        series: None,
-        main_label: None,
-        levels: false,
         overlays: &[("Max", "k\u{3a9}", Some(1.05))],
+        ..sample(None, t0 + Duration::from_secs(1), "\u{3a9}", "M\u{3a9}")
     });
     assert_eq!(g.current_unit, "k\u{3a9}");
     assert_eq!(g.history_epoch, epoch);
@@ -1039,15 +1032,8 @@ fn a_decade_step_reaches_every_value_bearing_field() {
     let t0 = Instant::now();
     let push = |g: &mut Graph, s: u64, v: f64, unit: &'static str, overlays| {
         g.push_sample(PlotSample {
-            value: Some(v),
-            timestamp: t0 + Duration::from_secs(s),
-            mode: "DC V",
-            unit,
-            display_raw: None,
-            series: None,
-            main_label: None,
-            levels: false,
             overlays,
+            ..sample(Some(v), t0 + Duration::from_secs(s), "DC V", unit)
         });
     };
     let left = ("Min", "mV", Some(940.0));

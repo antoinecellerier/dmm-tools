@@ -137,15 +137,10 @@ fn a_remembered_label_never_hides_the_main_reading() {
     let t0 = Instant::now();
     for i in 0..3 {
         g.push_sample(PlotSample {
-            value: Some(21.0),
-            timestamp: t0 + Duration::from_secs(i),
-            mode: "Temp",
-            unit: "\u{00B0}C",
-            display_raw: None,
             series: Some("T1"),
             main_label: Some(dmm_lib::measurement::MainLabel::T2),
-            levels: false,
             overlays: &[("T2", "\u{00B0}C", Some(23.0))],
+            ..sample(Some(21.0), t0 + Duration::from_secs(i), "Temp", "\u{00B0}C")
         });
     }
     assert_eq!(drawn_overlay_labels(&g), vec!["T2"]);
@@ -293,20 +288,13 @@ fn graph_with_four_overlays() -> Graph {
     let t0 = Instant::now();
     for i in 0..3 {
         g.push_sample(PlotSample {
-            value: Some(230.0),
-            timestamp: t0 + Duration::from_secs(i),
-            mode: "V AC",
-            unit: "V",
-            display_raw: None,
-            series: None,
-            main_label: None,
-            levels: false,
             overlays: &[
                 ("Frequency", "Hz", Some(50.0)),
                 ("Period", "ms", Some(20.0)),
                 ("Maximum", "V", Some(231.0)),
                 ("Minimum", "V", Some(229.0)),
             ],
+            ..sample(Some(230.0), t0 + Duration::from_secs(i), "V AC", "V")
         });
     }
     g

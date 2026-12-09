@@ -228,7 +228,7 @@ fn the_histogram_is_binned_again_only_when_its_readings_change() {
 fn tab_reaches_the_strip_divider_before_the_minimap() {
     let ctx = crate::app::styled_context();
     ctx.enable_accesskit();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let mut g = graph_with_a_minute_of_data();
     g.show_histogram = true;
     let markers = crate::markers::Markers::default();
@@ -263,7 +263,7 @@ fn dragging_the_divider_resizes_the_histogram() {
     use crate::graph::histogram::{MIN_STRIP_WIDTH, STRIP_WIDTH};
     let ctx = crate::app::styled_context();
     ctx.enable_accesskit();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let mut g = graph_with_a_minute_of_data();
     g.show_histogram = true;
     // One frame `width` wide; where the divider was drawn.
@@ -315,7 +315,7 @@ fn dragging_the_divider_resizes_the_histogram() {
 #[test]
 fn the_graph_with_a_histogram_band_stays_inside_its_height() {
     let ctx = crate::app::styled_context();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let markers = crate::markers::Markers::default();
     // Too narrow for the strip beside the plot.
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(454.0, 600.0));
@@ -353,7 +353,7 @@ fn dragging_the_divider_over_the_band_resizes_it() {
     use crate::graph::histogram::{BAND_HEIGHT, DIVIDER, MIN_BAND_HEIGHT};
     let ctx = crate::app::styled_context();
     ctx.enable_accesskit();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let mut g = graph_with_a_minute_of_data();
     g.show_histogram = true;
     // One frame too narrow for the strip; where the divider was drawn.
@@ -406,7 +406,7 @@ fn the_band_at_its_least_height_labels_a_share() {
         }
     }
     let ctx = crate::app::styled_context();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let markers = crate::markers::Markers::default();
     // A mains voltage swinging as the mock's does: its fullest bin holds
     // about a tenth of the readings.

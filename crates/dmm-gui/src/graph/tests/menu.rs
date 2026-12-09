@@ -22,7 +22,7 @@ fn menu_frame(
     ctx: &egui::Context,
     events: Vec<egui::Event>,
 ) -> Vec<(egui::accesskit::NodeId, egui::accesskit::Node)> {
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let out = MENU_SCENE.with_borrow(|(markers, limits, shown)| {
         // The meter's digits for its main reading; none for a sub-value.
         let digits = |_, series: Option<&str>| series.is_none().then(|| shown.clone()).flatten();
@@ -548,7 +548,7 @@ fn dragging_an_axis_leaves_the_view() {
     let (mut g, _) = graph_over(30);
     let ctx = crate::app::styled_context();
     ctx.enable_accesskit();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let markers = crate::markers::Markers::default();
     let frame = |g: &mut Graph, events: Vec<egui::Event>| {
         headless_frame(&ctx, Some(gesture_screen()), None, events, |ui| {

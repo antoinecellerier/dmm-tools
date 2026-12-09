@@ -396,7 +396,7 @@ fn push_and_frame_cost_do_not_scale_with_history() {
 fn an_empty_minimap_takes_the_room_of_a_drawn_one() {
     fn strip_height(g: &mut Graph, trace: f32) -> f32 {
         let ctx = crate::app::styled_context();
-        let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+        let tc = dark_colors();
         let mut height = 0.0;
         headless_frame(&ctx, Some(gesture_screen()), None, Vec::new(), |ui| {
             let top = ui.cursor().top();
@@ -494,7 +494,7 @@ struct Column {
 }
 
 fn column(g: &mut Graph, ctx: &egui::Context, width: f32, height: f32) -> Column {
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let markers = crate::markers::Markers::default();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height + 100.0));
     let mut bottom = 0.0;
@@ -628,7 +628,7 @@ fn a_lower_trace_does_not_recut_the_level() {
 fn the_lowest_minimap_keeps_its_marks_and_gestures() {
     const TRACE: f32 = 35.0;
     let ctx = crate::app::styled_context();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let (mut g, t0) = graph_over(200);
     let markers = marked(&[t0 + Duration::from_secs(50)]);
     let frame = |g: &mut Graph, events: Vec<egui::Event>| {
@@ -691,7 +691,7 @@ fn the_lowest_minimap_keeps_its_marks_and_gestures() {
 #[test]
 fn the_minimaps_time_labels_stay_inside_the_strip() {
     let ctx = crate::app::styled_context();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let markers = crate::markers::Markers::default();
     let mut g = Graph::new();
     let t0 = Instant::now();

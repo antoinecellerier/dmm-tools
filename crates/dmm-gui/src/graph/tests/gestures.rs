@@ -33,7 +33,7 @@ fn wheel_event(modifiers: egui::Modifiers) -> egui::Event {
 /// reports `contains_pointer` from the second frame the pointer is over it —
 /// every caller runs a warm-up frame first.
 fn gesture_frame(g: &mut Graph, ctx: &egui::Context, pointer: egui::Pos2, events: &[egui::Event]) {
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let mut input = vec![egui::Event::PointerMoved(pointer)];
     input.extend_from_slice(events);
     headless_frame(ctx, Some(gesture_screen()), None, input, |ui| {
@@ -228,7 +228,7 @@ fn over_strip() -> egui::Pos2 {
 
 /// One headless frame of the minimap alone, the pointer at `pointer`.
 fn strip_frame_at(g: &mut Graph, ctx: &egui::Context, pointer: egui::Pos2, events: &[egui::Event]) {
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let mut input = vec![egui::Event::PointerMoved(pointer)];
     input.extend_from_slice(events);
     headless_frame(ctx, Some(gesture_screen()), None, input, |ui| {

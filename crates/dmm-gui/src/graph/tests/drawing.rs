@@ -131,7 +131,7 @@ fn thinning_does_not_change_as_the_view_slides() {
 /// fewer times its vertices.
 #[test]
 fn a_wide_window_draws_about_as_much_as_a_narrow_one() {
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let markers = crate::markers::Markers::default();
     let mut g = Graph::new();
     let t0 = Instant::now();
@@ -331,7 +331,7 @@ fn assert_moved(now: &PatternFrame, before: &PatternFrame, dx: f32) {
 #[test]
 fn dashes_move_with_the_data_in_live_view() {
     let (mut g, t0) = patterned_graph(751);
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let ctx = crate::app::styled_context();
     let mut last = pattern_frame(&mut g, &ctx, &tc);
     // Steps of one sample and of several, past a few anchors.
@@ -373,7 +373,7 @@ fn dashes_move_with_the_view_both_ways() {
 /// rescale the graph and shift every line's pattern.
 #[test]
 fn toolbar_fields_leave_its_height_alone() {
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let ctx = crate::app::styled_context();
     let height = |g: &mut Graph| {
         let mut h = 0.0;
@@ -431,15 +431,13 @@ fn the_plots_spoken_label_reads_whole() {
             ("Frequency", "Hz", Some(50.0 + f64::from(i % 2))),
         ];
         g.push_sample(PlotSample {
-            value: Some(20.0 + f64::from(i % 3)),
-            timestamp: t0 + Duration::from_secs(u64::from(i)),
-            mode: "Temp",
-            unit: "\u{00B0}C",
-            display_raw: None,
-            series: None,
-            main_label: None,
-            levels: false,
             overlays: &overlays,
+            ..sample(
+                Some(20.0 + f64::from(i % 3)),
+                t0 + Duration::from_secs(u64::from(i)),
+                "Temp",
+                "\u{00B0}C",
+            )
         });
     }
     g.show_histogram = true;

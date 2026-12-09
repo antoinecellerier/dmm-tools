@@ -614,15 +614,8 @@ fn apply_pan_toward_newer_below_live_edge_does_not_snap() {
 /// Push an NCV level as `Capture::ingest` hands it over.
 fn push_level(g: &mut Graph, level: u8, t: Instant) {
     g.push_sample(PlotSample {
-        value: Some(f64::from(level)),
-        timestamp: t,
-        mode: "NCV",
-        unit: "",
-        display_raw: None,
-        series: None,
-        main_label: None,
         levels: true,
-        overlays: &[],
+        ..sample(Some(f64::from(level)), t, "NCV", "")
     });
 }
 
@@ -704,7 +697,7 @@ fn is_view_zoomed_reflects_state() {
 fn a_view_past_the_readings_still_draws() {
     let (mut g, t0) = graph_over(30);
     let markers = marked(&[t0 + Duration::from_secs(5)]);
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let ctx = crate::app::styled_context();
     for saved in [
         r#"{"start": 1e20, "window": 1e20}"#,

@@ -98,7 +98,7 @@ fn reveal_ignores_a_reading_the_graph_dropped() {
 fn clicking_a_flag_reports_its_marker() {
     let (mut g, t0) = graph_over(30);
     let markers = marked(&[t0 + Duration::from_secs(25)]);
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let ctx = crate::app::styled_context();
     ctx.enable_accesskit();
     // One frame; where the flag labelled for marker 1 was drawn.

@@ -7,15 +7,9 @@ use super::*;
 fn push_acdc(g: &mut Graph, t: Instant, dc: Option<f64>, ac: Option<f64>) {
     let overlays = [("AC", "V", ac)];
     g.push_sample(PlotSample {
-        value: dc,
-        timestamp: t,
-        mode: "AC+DC V",
-        unit: "V",
-        display_raw: None,
-        series: None,
         main_label: Some(dmm_lib::measurement::MainLabel::Dc),
-        levels: false,
         overlays: if ac.is_some() { &overlays } else { &[] },
+        ..sample(dc, t, "AC+DC V", "V")
     });
 }
 
@@ -123,15 +117,9 @@ fn a_swap_keeps_the_breaks_of_both_traces() {
     push_acdc(&mut g, at(600), Some(1.0), None);
     push_acdc(&mut g, at(700), None, None);
     g.push_sample(PlotSample {
-        value: None,
-        timestamp: at(800),
-        mode: "AC+DC V",
-        unit: "V",
-        display_raw: None,
-        series: None,
         main_label: Some(dmm_lib::measurement::MainLabel::Dc),
-        levels: false,
         overlays: &[("AC", "V", None)],
+        ..sample(None, at(800), "AC+DC V", "V")
     });
     push_acdc(&mut g, at(900), None, Some(0.2));
 
@@ -564,15 +552,8 @@ fn a_kept_traces_pinned_range_follows_its_decade_step() {
     let mut g = Graph::new();
     let push = |g: &mut Graph, t: Instant, hz: (f64, &str)| {
         g.push_sample(PlotSample {
-            value: Some(230.0),
-            timestamp: t,
-            mode: "V AC Hz",
-            unit: "V",
-            display_raw: None,
-            series: None,
-            main_label: None,
-            levels: false,
             overlays: &[("Frequency", hz.1, Some(hz.0)), ("Max", "Hz", Some(999.0))],
+            ..sample(Some(230.0), t, "V AC Hz", "V")
         });
     };
     push(&mut g, at(0), (999.0, "Hz"));
@@ -592,15 +573,8 @@ fn an_over_range_sub_value_in_another_decade_leaves_its_trace_alone() {
     let at = |s: u64| t0 + Duration::from_secs(s);
     push_vac_hz(&mut g, at(0), None, 230.0, (999.0, "Hz"));
     g.push_sample(PlotSample {
-        value: Some(230.0),
-        timestamp: at(1),
-        mode: "V AC Hz",
-        unit: "V",
-        display_raw: None,
-        series: None,
-        main_label: None,
-        levels: false,
         overlays: &[("Frequency", "MHz", None), ("Period", "ms", Some(20.0))],
+        ..sample(Some(230.0), at(1), "V AC Hz", "V")
     });
     assert_eq!(g.overlay_values("Frequency"), vec![Some(999.0), None]);
     assert!(
@@ -622,15 +596,9 @@ fn a_switch_on_an_over_range_frame_in_another_decade_swaps_the_traces() {
         push_vac_hz(&mut g, at(i), None, 230.0, (999.0, "Hz"));
     }
     g.push_sample(PlotSample {
-        value: None,
-        timestamp: at(3),
-        mode: "V AC Hz",
-        unit: "kHz",
-        display_raw: None,
         series: Some("Frequency"),
-        main_label: None,
-        levels: false,
         overlays: &[("Period", "ms", Some(20.0)), ("Main", "V", Some(230.0))],
+        ..sample(None, at(3), "V AC Hz", "kHz")
     });
     assert_eq!(g.plotted_unit(), "Hz");
     assert_eq!(g.len(), 3, "the frequency trace, still in Hz");
@@ -697,19 +665,12 @@ fn a_sub_value_in_the_plotted_unit_takes_the_slot_of_one_in_another() {
     let t0 = Instant::now();
     push_vac_hz(&mut g, t0, None, 230.0, (50.0, "Hz"));
     g.push_sample(PlotSample {
-        value: Some(230.0),
-        timestamp: t0 + Duration::from_secs(1),
-        mode: "V AC Hz",
-        unit: "V",
-        display_raw: None,
-        series: None,
-        main_label: None,
-        levels: false,
         overlays: &[
             ("Max", "V", Some(231.0)),
             ("Average", "V", Some(230.0)),
             ("Min", "V", Some(229.0)),
         ],
+        ..sample(Some(230.0), t0 + Duration::from_secs(1), "V AC Hz", "V")
     });
     assert_eq!(g.overlays_len(), MAX_OVERLAYS);
     let mut drawn = drawn_overlay_labels(&g);
@@ -725,15 +686,8 @@ fn the_overlay_palette_follows_the_kept_order() {
     let t0 = Instant::now();
     push_vac_hz(&mut g, t0, None, 230.0, (50.0, "Hz"));
     g.push_sample(PlotSample {
-        value: Some(230.0),
-        timestamp: t0 + Duration::from_secs(1),
-        mode: "V AC Hz",
-        unit: "V",
-        display_raw: None,
-        series: None,
-        main_label: None,
-        levels: false,
         overlays: &[("Max", "V", Some(231.0))],
+        ..sample(Some(230.0), t0 + Duration::from_secs(1), "V AC Hz", "V")
     });
     let slots = |g: &Graph| -> Vec<(usize, String)> {
         g.visible_overlay_traces(f64::NEG_INFINITY, f64::INFINITY)
@@ -757,7 +711,7 @@ fn the_overlay_palette_follows_the_kept_order() {
 /// lines are never solid, as colour alone isn't enough.
 #[test]
 fn solid_lines_keep_colours_and_drop_patterns() {
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     for k in 0..4 {
         let (patterned_color, patterned) = Graph::overlay_color_and_style(&tc, k, false);
         let (solid_color, solid) = Graph::overlay_color_and_style(&tc, k, true);

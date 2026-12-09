@@ -8,15 +8,8 @@ use crate::graph::render::stacks_that_fit;
 fn push_units(g: &mut Graph, t: Instant, units: &[(&'static str, &'static str)]) {
     let overlays: Vec<_> = units.iter().map(|&(l, u)| (l, u, Some(1.0))).collect();
     g.push_sample(PlotSample {
-        value: Some(230.0),
-        timestamp: t,
-        mode: "V AC",
-        unit: "V",
-        display_raw: None,
-        series: None,
-        main_label: None,
-        levels: false,
         overlays: &overlays,
+        ..sample(Some(230.0), t, "V AC", "V")
     });
 }
 
@@ -194,15 +187,8 @@ fn a_plotted_step_re_keys_the_pins() {
     let t0 = Instant::now();
     let push = |g: &mut Graph, s: u64, v: f64, unit: &'static str, overlays| {
         g.push_sample(PlotSample {
-            value: Some(v),
-            timestamp: t0 + Duration::from_secs(s),
-            mode: "DC V",
-            unit,
-            display_raw: None,
-            series: None,
-            main_label: None,
-            levels: false,
             overlays,
+            ..sample(Some(v), t0 + Duration::from_secs(s), "DC V", unit)
         });
     };
     push(
@@ -243,15 +229,8 @@ fn opposite_steps_in_one_frame_keep_each_axis_framed() {
     let t0 = Instant::now();
     let push = |g: &mut Graph, s: u64, v: f64, unit: &'static str, overlays| {
         g.push_sample(PlotSample {
-            value: Some(v),
-            timestamp: t0 + Duration::from_secs(s),
-            mode: "DC V",
-            unit,
-            display_raw: None,
-            series: None,
-            main_label: None,
-            levels: false,
             overlays,
+            ..sample(Some(v), t0 + Duration::from_secs(s), "DC V", unit)
         });
     };
     push(&mut g, 0, 950.0, "mV", &[("AC", "V", Some(1.2))]);
@@ -385,7 +364,7 @@ fn texts_in(out: &egui::FullOutput) -> Vec<(String, egui::Rect, egui::Color32)> 
 
 /// One frame of the graph on a `screen`-sized window.
 fn frame_output(g: &mut Graph, ctx: &egui::Context, screen: egui::Vec2) -> egui::FullOutput {
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let markers = crate::markers::Markers::default();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, screen);
     headless_frame(ctx, Some(screen), None, vec![], |ui| {
@@ -583,7 +562,7 @@ fn the_sentence_stands_clear_of_a_limit_line() {
         }
     }
     let ctx = crate::app::styled_context();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     let markers = crate::markers::Markers::default();
     let below_zero = crate::graph::WatchedLimits {
         limits: dmm_lib::alarm::Limits::check(Some(0.0), None).expect("a low limit"),
@@ -668,7 +647,7 @@ fn a_plot_too_small_for_the_sentence_goes_without() {
 #[test]
 fn an_empty_plot_draws_no_reference_line() {
     let ctx = crate::app::styled_context();
-    let tc = ThemeColors::new(true, ColorPreset::Default, &PaletteOverrides::default());
+    let tc = dark_colors();
     type Fill = fn(&mut Graph);
     let entries: [(&str, Fill); 4] = [
         ("typed bare", |g| {
@@ -800,15 +779,8 @@ fn a_short_plot_keeps_a_label_on_its_value_axis() {
     let with_hz = |g: &mut Graph, t, v| push_vac_hz(g, t, None, v, (50.0 + v % 0.1, "Hz"));
     let level = |g: &mut Graph, t, v: f64| {
         g.push_sample(PlotSample {
-            value: Some(v.round()),
-            timestamp: t,
-            mode: "NCV",
-            unit: "",
-            display_raw: None,
-            series: None,
-            main_label: None,
             levels: true,
-            overlays: &[],
+            ..sample(Some(v.round()), t, "NCV", "")
         });
     };
     let ranges = [
@@ -1157,15 +1129,8 @@ fn a_round_grid_has_unlabelled_lines_between_its_steps() {
     let with_hz = |g: &mut Graph, t, v| push_vac_hz(g, t, None, v, (50.0 + v % 0.1, "Hz"));
     let level = |g: &mut Graph, t, v: f64| {
         g.push_sample(PlotSample {
-            value: Some(v.round()),
-            timestamp: t,
-            mode: "NCV",
-            unit: "",
-            display_raw: None,
-            series: None,
-            main_label: None,
             levels: true,
-            overlays: &[],
+            ..sample(Some(v.round()), t, "NCV", "")
         });
     };
     let least = f64::from(crate::graph::time::MIN_GRID_SPACING);
