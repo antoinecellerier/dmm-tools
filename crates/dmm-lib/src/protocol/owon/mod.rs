@@ -789,6 +789,8 @@ mod tests {
         for (opened, code, frame) in [
             (&model::VC871, 87, VC871_STREAM[0].to_vec()),
             (&model::B35, 35, VECTORS[0].to_vec()),
+            // A code naming the entry's twin settles the frame kind too.
+            (&model::OW67B, 87, VC871_STREAM[0].to_vec()),
         ] {
             let meter = Meter::new(Some(&info(code)), vec![frame.clone()]);
             let mut proto = proto(opened);
@@ -798,6 +800,38 @@ mod tests {
                 frame
             );
         }
+    }
+
+    /// Only the CM2100B sends its readings in bursts, and a CM2100B opened
+    /// under another entry of its frame kind is still one.
+    #[test]
+    fn readings_group_as_the_model_the_meter_names() {
+        for (opened, code, groups) in [
+            (&model::CM2100B, 21, true),
+            (&model::B35, 35, false),
+            (&model::B35, 21, true),
+        ] {
+            let meter = Meter::new(Some(&info(code)), vec![]);
+            let mut proto = proto(opened);
+            proto.init(&meter).unwrap();
+            assert_eq!(
+                proto.groups_readings(),
+                groups,
+                "{} code {code}",
+                opened.entry.id
+            );
+        }
+    }
+
+    /// The name an unknown model code gets names no entry, so it raises no
+    /// wrong-model warning.
+    #[test]
+    fn an_unknown_model_codes_name_names_no_entry() {
+        assert!(
+            proto(&model::B35)
+                .entry_named("OWON model code 223")
+                .is_none()
+        );
     }
 
     /// With no model code read, frames that tile as neither kind, here a

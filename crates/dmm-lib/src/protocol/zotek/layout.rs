@@ -1746,31 +1746,73 @@ mod tests {
     /// segment; secondary digits with no unit; `k` on the duty cycle.
     #[test]
     fn type4_undocumented_patterns_are_reported() {
+        let secondary = Some(("1234", None, false));
         let packets = [
-            t4("2345", None, false, false, None, &[(3, 0x01), (4, 0x10)]),
-            t4("2345", None, false, false, None, &[(13, 0x03), (4, 0x10)]),
-            t4("2345", None, false, false, None, &[(13, 0x08), (4, 0x10)]),
-            t4(
-                "2345",
-                None,
-                false,
-                false,
-                Some(("1234", None, false)),
-                T4_DCV,
+            (
+                t4("2345", None, false, false, None, &[(3, 0x01), (4, 0x10)]),
+                "annunciator bits",
             ),
-            t4(
-                "2345",
-                None,
-                false,
-                false,
-                Some(("1234", None, false)),
-                &[(4, 0xB0)],
+            (
+                t4("2345", None, false, false, None, &[(13, 0x03), (4, 0x10)]),
+                "annunciator bits",
+            ),
+            (
+                t4("2345", None, false, false, None, &[(13, 0x08), (4, 0x10)]),
+                "leading digit",
+            ),
+            (
+                t4("2345", None, false, false, secondary, T4_DCV),
+                "secondary display",
+            ),
+            (
+                t4("2345", None, false, false, secondary, &[(4, 0xB0)]),
+                "secondary annunciators",
+            ),
+            // Hz and % lit together.
+            (
+                t4("2345", None, false, false, secondary, &[(4, 0xD0)]),
+                "secondary annunciators",
             ),
         ];
-        for packet in packets {
+        for (packet, what) in packets {
             let (_, reports) = reported(&packet);
             assert_eq!(reports.len(), 1, "{packet:02X?}: {reports:?}");
+            assert!(
+                reports[0].contains(&format!("unrecognised {what}:")),
+                "{reports:?}"
+            );
         }
+        // A "1" drawn with one of its two segments is not taken.
+        let half = t4("2345", None, false, false, None, &[(13, 0x08), (4, 0x10)]);
+        assert_eq!(value(&reported(&half).0), 2345.0);
+    }
+
+    /// Dashes on the secondary display are no number: reported once as
+    /// text, and an unlisted glyph there once as a glyph.
+    #[test]
+    fn type4_secondary_text_is_reported_once() {
+        let dashes = t4(
+            "2345",
+            None,
+            false,
+            false,
+            Some(("----", None, false)),
+            &[(4, 0x50), (13, 0x40)],
+        );
+        let (m, reports) = reported(&dashes);
+        assert!(
+            matches!(m.aux_values[0].value, MeasuredValue::NoReading("?")),
+            "{:?}",
+            m.aux_values[0].value
+        );
+        assert_eq!(reports.len(), 1, "{reports:?}");
+        assert!(reports[0].contains("secondary display text"), "{reports:?}");
+
+        let mut unlisted = dashes;
+        unlisted[6] = 0x01;
+        let (_, reports) = reported(&unlisted);
+        assert_eq!(reports.len(), 1, "{reports:?}");
+        assert!(reports[0].contains("digit glyph"), "{reports:?}");
     }
 
     // --- Type 1 (ZT-5BQ) --------------------------------------------------
@@ -1849,7 +1891,12 @@ mod tests {
     /// without INRUSH stay NCV.
     #[test]
     fn dashes_with_inrush_are_the_inrush_wait() {
-        for (row, word) in [("-   ", "-"), ("--  ", "--"), ("----", "----")] {
+        for (row, word) in [
+            ("-   ", "-"),
+            ("--  ", "--"),
+            ("--- ", "---"),
+            ("----", "----"),
+        ] {
             let m = quiet(&t1(row, None, &[(7, 0x80), (8, 0x04), (9, 0x90)]));
             assert!(
                 matches!(m.value, MeasuredValue::NoReading(w) if w == word),
@@ -1860,6 +1907,8 @@ mod tests {
         }
         let m = quiet(&t1("----", None, &[]));
         assert!(matches!(m.value, MeasuredValue::NcvLevel(4)));
+        // PEAK lit doesn't qualify NCV.
+        assert_eq!(quiet(&t1(" EF ", None, &[(9, 0x40)])).mode, "NCV");
 
         let m = quiet(&t1("1234", Some(1), &[(7, 0x80), (8, 0x04), (9, 0x90)]));
         assert_eq!(m.mode, "Inrush");
@@ -2007,6 +2056,9 @@ mod tests {
             negative.unwrap(),
             split_packet(2, "1234", Some(2), true, &[(8, 0x04)])
         );
+        // A point on cell 0 has no bit of its own: byte 3 bit 4 is the sign.
+        let first = ZT5B.draw(&cells("1234", Some(0)), false, &lit);
+        assert_eq!(value(&quiet(&first.unwrap())), 1234.0);
         // No REL bit on type 2, no split digits on type 4, no silent lookups.
         assert!(
             ZT5B.draw(&cells("1234", None), false, &[Meaning::Rel])
@@ -2119,6 +2171,11 @@ mod tests {
         let mut packet = EXAMPLES[0].1.to_vec();
         packet[5] = (packet[5] & 0xF0) | 0x01;
         packet[4] &= 0x0F;
+        assert!(plausible(&packet).is_none());
+        // Type 4's secondary row counts too.
+        assert!(plausible(EXAMPLES[3].1).is_some());
+        let mut packet = EXAMPLES[3].1.to_vec();
+        packet[5] = 0x01;
         assert!(plausible(&packet).is_none());
     }
 

@@ -192,6 +192,26 @@ pub(super) mod tests {
         assert_eq!(extract_packet(raw).unwrap().unwrap().0, plain);
     }
 
+    /// A packet still arriving can hold a whole packet that reads as one:
+    /// the read waits for the first, at the start of the buffer or past it,
+    /// and takes the real packet once the false one turns out implausible.
+    #[test]
+    fn a_whole_packet_inside_one_still_arriving_waits() {
+        let header4 = &EXAMPLES[3].0[..3];
+        let (raw1, plain1) = EXAMPLES[1];
+        let inside = [header4, raw1].concat();
+        assert_eq!(extract_packet(&inside).unwrap(), None);
+        // Past the start, as it stands: the stall lasts until the false
+        // packet's 19 bytes are in.
+        let late = [&[0xAA], header4, raw1].concat();
+        assert_eq!(extract_packet(&late).unwrap(), None);
+        let more = [&late[..], raw1].concat();
+        assert_eq!(
+            extract_packet(&more).unwrap(),
+            Some((plain1.to_vec(), 4 + raw1.len()))
+        );
+    }
+
     #[test]
     fn back_to_back_packets_come_out_in_order() {
         let mut buf = Vec::new();

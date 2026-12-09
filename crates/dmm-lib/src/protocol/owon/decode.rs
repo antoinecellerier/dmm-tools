@@ -593,13 +593,22 @@ mod tests {
             assert!(reports[0].contains("function code"), "{reports:?}");
             assert_eq!(m.mode, "Unknown(0x0d)");
         }
-        let (m, reports) = reported(&[0x60, 0xF3, 0x00, 0x00, 0x05, 0x00], &OW18B);
-        assert_eq!(reports.len(), 1, "{reports:?}");
-        assert!(reports[0].contains("NCV level"));
-        assert_eq!(
-            format!("{:?}", m.value),
-            format!("{:?}", MeasuredValue::Normal(5.0))
-        );
+        // Past level 4, with a decimal point or with the sign set, it is a
+        // number the meter is not known to send there.
+        for (p, value) in [
+            ([0x60, 0xF3, 0x00, 0x00, 0x05, 0x00], 5.0),
+            ([0x61, 0xF3, 0x00, 0x00, 0x02, 0x00], 0.2),
+            ([0x60, 0xF3, 0x00, 0x00, 0x02, 0x80], -2.0),
+        ] {
+            let (m, reports) = reported(&p, &OW18B);
+            assert_eq!(reports.len(), 1, "{p:02X?}: {reports:?}");
+            assert!(reports[0].contains("NCV level"), "{reports:?}");
+            assert!(
+                matches!(m.value, MeasuredValue::Normal(v) if (v - value).abs() < 1e-9),
+                "{p:02X?}: {:?}",
+                m.value
+            );
+        }
     }
 
     /// What no spec section covers is decoded where it can be and

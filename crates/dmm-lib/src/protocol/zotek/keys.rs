@@ -505,6 +505,14 @@ mod tests {
             offered.sort_unstable();
             assert_eq!(listed, offered, "{}", layout.entry.id);
             assert_eq!(keys.context, [ZERO], "{}", layout.entry.id);
+            // Type 4 names its MIN/MAX on hover; the others name nothing.
+            let labelled: Vec<&str> = keys.button_labels.iter().map(|b| b.command).collect();
+            let expected: &[&str] = if layout.type_byte == 4 {
+                &["minmax"]
+            } else {
+                &[]
+            };
+            assert_eq!(labelled, expected, "{}", layout.entry.id);
         }
         let labels = |layout| -> Vec<&str> {
             meter_keys(layout)
@@ -607,6 +615,8 @@ mod tests {
             (0x21, &["volts"]),
             (0x51, &["volts"]),
             (0x62, &["millivolts"]),
+            (0x06, &["ohms"]),
+            (0x07, &["diode_continuity"]),
             (0x13, &["current"]),
             (0x24, &["current"]),
             (0x15, &["current"]),

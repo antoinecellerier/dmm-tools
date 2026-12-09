@@ -933,6 +933,7 @@ mod tests {
         }
         for f in [0, 2, 4, 5, 8, 13] {
             assert!(!(hz_duty.applies)(&at(f)), "{f}");
+            assert!(!(B_METER_KEYS.context[0].applies)(&at(f)), "{f}");
         }
         let zero = CM2100_METER_KEYS.context[0];
         for f in [0, 1, 2, 5] {

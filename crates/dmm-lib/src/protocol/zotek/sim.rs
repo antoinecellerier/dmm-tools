@@ -1080,6 +1080,13 @@ mod tests {
         press(&mut mock, "capacitance");
         clock.advance(secs(1.0));
         assert!(value(&read(&mut mock)) > 0.3);
+
+        // ZERO under HOLD does nothing: the reading after it is not zeroed.
+        press(&mut mock, "hold");
+        press(&mut mock, "zero");
+        press(&mut mock, "hold");
+        clock.advance(secs(0.4));
+        assert!(value(&read(&mut mock)) > 0.3);
     }
 
     /// MAX/MIN has nothing to show on type 2, so it is not offered.
@@ -1196,6 +1203,9 @@ mod tests {
         assert_eq!(text(0.43, 1), "  0.4");
         assert_eq!(text(-0.0021, 3), "-0.002");
         assert_eq!(text(-0.0001, 3), "0.000");
+        // Blanking stops at the first digit drawn.
+        assert_eq!(text(105.2, 1), "105.2");
+        assert_eq!(text(1005.0, 0), "1005");
         assert!(number(10_000.0, 0).is_none());
         assert!(number(f64::NAN, 1).is_none());
     }

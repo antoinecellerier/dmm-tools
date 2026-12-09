@@ -177,6 +177,10 @@ pub(crate) mod tests {
         high[3] = 0x01;
         assert_eq!(extract(&high, true).unwrap(), Some((high.to_vec(), 6)));
         assert_eq!(extract(&high, false).unwrap(), None);
+        // Aligned frees only a start at 0: a later false start with byte 3
+        // set is still passed over for the frame behind it.
+        let buf = [&[0x00, 0x00, 0x00, 0xF1, 0x00, 0x19][..], &v[..]].concat();
+        assert_eq!(extract(&buf, true).unwrap(), Some((v.to_vec(), 12)));
     }
 
     #[test]

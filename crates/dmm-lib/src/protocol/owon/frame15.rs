@@ -305,6 +305,13 @@ pub(crate) mod tests {
         v[1] = 0x20;
         assert_eq!(extract(&v, true).unwrap(), Some((v.to_vec(), FRAME_LEN)));
         assert_eq!(extract(&v, false).unwrap(), None);
+        // Only a start at 0: a later one with bits 5-7 of byte 1 set is
+        // still passed over for the frame behind it.
+        let buf = [&[0x00, 0x00, 0x20, MARKER][..], &VECTORS[1][..]].concat();
+        assert_eq!(
+            extract(&buf, true).unwrap(),
+            Some((VECTORS[1].to_vec(), 4 + FRAME_LEN))
+        );
     }
 
     /// Two whole frames in a row, from any frame boundary, tile; one frame,

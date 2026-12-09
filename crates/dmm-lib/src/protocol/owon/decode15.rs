@@ -774,10 +774,17 @@ pub(crate) mod tests {
             assert_eq!(m.aux_values[0].label, "AC V");
             assert_eq!(m.aux_values[0].display_raw.as_deref(), Some("230.1"));
         }
-        let (m, reports) = reported(&frame(g24(24, 4, 0, false), 4, 0, 0, 0), &VC915);
-        assert_eq!(reports.len(), 1, "{reports:?}");
-        assert!(reports[0].contains("Motor value"), "{reports:?}");
-        assert_eq!(value(&m.value), "Normal(4.0)");
+        // Another value, a decimal point or the sign is a number.
+        for (gear, v, shown) in [
+            (g24(24, 4, 0, false), 4, "Normal(4.0)"),
+            (g24(24, 4, 1, false), 2, "Normal(0.2)"),
+            (g24(24, 4, 0, false), 2 | SIGN, "Normal(-2.0)"),
+        ] {
+            let (m, reports) = reported(&frame(gear, v, 0, 0, 0), &VC915);
+            assert_eq!(reports.len(), 1, "{reports:?}");
+            assert!(reports[0].contains("Motor value"), "{reports:?}");
+            assert_eq!(value(&m.value), shown);
+        }
     }
 
     /// NCV on a CMS: levels 0-4 (spec §6.7), with decimal code 0 or 1;
@@ -835,6 +842,8 @@ pub(crate) mod tests {
         assert_eq!(at(INRUSH, &CMS101), "Inrush");
         assert_eq!(at(LPF, &OW69B), "LPF AC V");
         assert_eq!(at(PEAK, &OW69B), "Peak AC V");
+        assert_eq!(at(LPF | PEAK, &OW69B), "LPF Peak AC V");
+        assert_eq!(at(OSC | INRUSH, &CMS101), "Scope");
         assert_eq!(at(1 << 7 | 1 << 12, &OW69B), "AC V");
         // AC, DC and USB name nothing outside the power functions.
         assert_eq!(at(AC | DC | USB, &OW69B), "AC V");
@@ -846,9 +855,22 @@ pub(crate) mod tests {
     /// What no spec section covers is reported, once per frame.
     #[test]
     fn undocumented_values_are_reported() {
-        let cases: [(&str, [u8; 15]); 10] = [
+        let cases: [(&str, [u8; 15]); 14] = [
             ("status bits", frame(g24(0, 4, 1, false), 1, 0, 0, 1 << 11)),
             ("status bits", frame(g24(0, 4, 1, false), 1, 0, 0, 1 << 19)),
+            ("status bits", frame(g24(0, 4, 1, false), 1, 0, 0, 1 << 23)),
+            (
+                "function-word bits",
+                frame(g24(0, 4, 1, false) | 1 << 15, 1, 0, 0, 0),
+            ),
+            (
+                "function-word bits",
+                frame(g24(0, 4, 1, false) | 1 << 16, 1, 0, 0, 0),
+            ),
+            (
+                "sub-display function code",
+                frame(g24(0, 4, 1, true), 1, g24(30, 4, 1, false), 1, 0),
+            ),
             (
                 "function-word bits",
                 frame(g24(0, 4, 1, false) | 1 << 11, 1, 0, 0, 0),

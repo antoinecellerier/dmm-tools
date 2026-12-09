@@ -402,6 +402,22 @@ pub(super) mod tests {
         assert_eq!(reports.len(), 1, "{reports:?}");
     }
 
+    /// Both callers refuse a blank row first. One that gets here anyway is
+    /// pinned as it stands: blank is no number, a lone point reads 0
+    /// with the blanks after it as zeros.
+    #[test]
+    fn a_blank_row_reads_as_it_stands() {
+        let (r, reports) =
+            crate::protocol::capture_reports(|| read(quiet(), &cells("    ", None), false));
+        assert_eq!(r.shown, Shown::Unrecognised);
+        assert_eq!(reports.len(), 1, "{reports:?}");
+        assert!(reports[0].contains("display text"), "{reports:?}");
+        let (r, reports) =
+            crate::protocol::capture_reports(|| read(quiet(), &cells("    ", Some(1)), false));
+        assert_eq!((r.shown, r.text.as_str()), (Shown::Number(0.0), " .000"));
+        assert!(reports.is_empty(), "{reports:?}");
+    }
+
     /// Letters that spell no word the spec gives.
     #[test]
     fn a_pattern_that_is_no_word_is_reported() {
