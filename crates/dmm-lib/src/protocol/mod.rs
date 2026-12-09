@@ -1430,6 +1430,34 @@ mod tests {
         }
     }
 
+    /// A step waits for a reading whose mode equals its label exactly, so a
+    /// label the device's parser never builds (a typo, "u" for "µ", a
+    /// sibling's wording) would wait for ever on the meter. The family
+    /// sweeps hold each device's listed modes to what its parser builds.
+    #[test]
+    fn every_mode_a_step_waits_for_is_one_its_device_shows() {
+        use crate::text::TextKind;
+        for (id, _, steps) in all_steps() {
+            let modes: std::collections::BTreeSet<String> = crate::text::listed()
+                .of_device(id, &[TextKind::Mode])
+                .into_iter()
+                .map(|(_, mode)| mode)
+                .collect();
+            for step in &steps {
+                for (what, expect) in [("expects", step.expect), ("starts from", step.starts_from)]
+                {
+                    if let Some(mode) = expect.and_then(|e| e.mode) {
+                        assert!(
+                            modes.contains(mode),
+                            "{id} step {} {what} {mode:?}, which its parser never builds",
+                            step.id
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_flag_settings_state_follows_setting_numbering() {
         use crate::flags::StatusFlags;

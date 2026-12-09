@@ -495,6 +495,8 @@ pub(crate) fn all_labels(out: &mut crate::text::Labels) {
         let Some(name) = known_mode(mode) else {
             continue;
         };
+        // Peak qualifies whatever mode it is lit in (`parse_measurement`).
+        out.add(TextKind::Mode, qualify(PEAK_MODE, name), by);
         out.add(TextKind::Mode, name, by);
         out.add(TextKind::Range, "", by);
         // The range select's first choice.

@@ -233,7 +233,7 @@ Add spec tables once a first hardware capture has confirmed the model; until the
 
    The steps are whatever the device's `Protocol::capture_steps()` returns; there is no separate table in the CLI. Take the gate steps from `protocol::steps::gate_steps` and add the family's own:
 
-   - **Cover every mode the dial or buttons reach, including AUTO** where the meter selects the function itself, plus every flag and remote command.
+   - **Cover every mode the dial or buttons reach, including AUTO** where the meter selects the function itself, plus every flag and remote command. A step waits for a reading whose mode equals its `Expect::mode` exactly, so name the label as the parser builds it; a registry test in `protocol/mod.rs` checks each one against the labels the family's `all_labels` lists for the device.
    - **Word each instruction from this model's manual** — its dial labels, button names and symbols (⎓ for DC). A step copied from a sibling carries the sibling's wording and its `.verified()`; reset both. Say "if the meter has it" for a feature only some models of the entry have, and never guess a threshold the manual doesn't give.
    - **Never direct anyone to touch mains** with the leads or probe an outlet. NCV held near a live wire is fine.
    - **Range button:** declare a step for it plus one that restores auto-ranging. Don't declare a *sweep* of successive presses until you know what the range command does on that meter — the UT61E+'s first press only goes manual on the rung showing, and the frame after a press can still show the old rung ([ut61-family spec](research/ut61-family/reverse-engineered-protocol.md) §6.1), and a sweep that doesn't sweep files data that reads as authoritative range coverage but isn't.

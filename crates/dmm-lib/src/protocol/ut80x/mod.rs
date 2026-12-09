@@ -1517,9 +1517,10 @@ mod tests {
         assert!(mock.written.borrow().is_empty());
     }
 
-    /// A step may only ask for a label its own model's parser can report:
-    /// the UT803 names its current modes by unit alone, so asking it for
-    /// "DC µA" leaves the step waiting for a state that never arrives.
+    /// Each current step asks for its own model's label: the UT803 names its
+    /// current modes by unit alone, the UT804 by coupling and unit. That a
+    /// label is one the parser builds at all is checked for every device by
+    /// `every_mode_a_step_waits_for_is_one_its_device_shows`.
     #[test]
     fn each_model_is_asked_for_the_labels_its_parser_reports() {
         let expected = |proto: &dyn Protocol, id: &str| -> Option<&'static str> {
@@ -1536,12 +1537,6 @@ mod tests {
         assert_eq!(expected(&ut803, "dcua"), Some("µA"));
         assert_eq!(expected(&ut803, "acma"), Some("mA"));
         assert_eq!(expected(&ut803, "dca"), Some("A"));
-        // Modes the UT803 parser has no label for at all.
-        assert_eq!(
-            expected(&ut803, "acdcv"),
-            None,
-            "AC+DC asserted on the UT803"
-        );
 
         let ut804 = Ut80xProtocol::new_ut804();
         assert_eq!(expected(&ut804, "dcua"), Some("DC µA"));
@@ -1723,23 +1718,6 @@ mod tests {
                     step.id,
                     step.instruction
                 );
-            }
-        }
-    }
-
-    /// Every mode a handheld step asserts is one its parser reports, or the
-    /// step waits for a state that never arrives.
-    #[test]
-    fn the_handhelds_are_asked_for_labels_their_parser_reports() {
-        for (model, proto) in HANDHELDS.into_iter().zip(handheld_protocols()) {
-            let modes: std::collections::HashSet<String> = ut804_layout_accepted_readings(model)
-                .into_iter()
-                .map(|(_, m)| m.mode.into_owned())
-                .collect();
-            for step in proto.capture_steps() {
-                if let Some(mode) = step.expect.and_then(|e| e.mode) {
-                    assert!(modes.contains(mode), "{model:?} {}: {mode}", step.id);
-                }
             }
         }
     }

@@ -618,8 +618,14 @@ mod tests {
         rel[1] |= 0x10;
         let square = square(1000.0, 50.0, 0.5, 2);
         for payload in documented_payloads().into_iter().chain([rel, square]) {
-            let m = parse_measurement(&payload).unwrap();
-            crate::text::assert_listed(all, &protocol, &m, devices::UT171.id);
+            // Peak (status A bit 6) renames the mode, so each is also read
+            // with it lit.
+            let mut peak = payload.clone();
+            peak[1] |= 0x40;
+            for payload in [payload, peak] {
+                let m = parse_measurement(&payload).unwrap();
+                crate::text::assert_listed(all, &protocol, &m, devices::UT171.id);
+            }
         }
     }
 }
