@@ -32,6 +32,19 @@ const RECORDING: &str = "\
 200 02 31 2D 20 30 2E 30 30 30 00 00 30 34 31
 ";
 
+/// [`RECORDING`] as a Bluetooth adapter recorded it: a copy has to keep the
+/// model and the link, which nothing in a CSV shows.
+const RECORDING_OVER_BLUETOOTH: &str = "\
+# dmm-replay 1
+# device: ut61eplus
+# recorded: 2026-09-02T10:00:00Z
+# model: UT61E+
+# link: Bluetooth
+0 02 30 20 31 2E 36 31 30 39 03 02 30 30 30
+100 02 30 2D 30 2E 35 31 33 37 01 00 30 30 31
+200 02 31 2D 20 30 2E 30 30 30 00 00 30 34 31
+";
+
 /// When the frame `offset_ms` into a recording below was recorded: the
 /// `# recorded:` header plus the frame's own offset.
 fn recorded_at(offset_ms: u64) -> SystemTime {
@@ -270,14 +283,12 @@ fn a_slow_recording_integrates_every_interval() {
 #[test]
 fn a_replay_written_from_a_replay_plays_back_identically() {
     let dir = test_dir("round-trip");
-    let path = recording_in(&dir);
+    let path = recording_of(&dir, RECORDING_OVER_BLUETOOTH);
     let copy = dir.join("copy.replay");
     let (_, stderr, ok) = run(&[
         "read",
         "--replay",
         path.to_str().expect("utf-8 path"),
-        "--count",
-        "3",
         "--format",
         "replay",
         "-o",
@@ -286,6 +297,28 @@ fn a_replay_written_from_a_replay_plays_back_identically() {
     assert!(ok, "writing the copy failed: {stderr}");
     // The summary is the run's, whatever it wrote.
     assert!(stderr.contains("--- 3 readings"), "got {stderr}");
+
+    // The same file, line for line: header, model, link and every frame.
+    // Only the start is written in this machine's zone, so it is compared
+    // as the instant it names.
+    let written = std::fs::read_to_string(&copy).expect("the copy");
+    let (copied, original): (Vec<&str>, Vec<&str>) = (
+        written.lines().collect(),
+        RECORDING_OVER_BLUETOOTH.lines().collect(),
+    );
+    assert_eq!(copied.len(), original.len(), "got {written}");
+    for (copied, original) in copied.into_iter().zip(original) {
+        match (
+            copied.strip_prefix("# recorded: "),
+            original.strip_prefix("# recorded: "),
+        ) {
+            (Some(copied), Some(original)) => assert_eq!(
+                dmm_shared::wall_time::parse(copied).expect("a date"),
+                dmm_shared::wall_time::parse(original).expect("a date"),
+            ),
+            _ => assert_eq!(copied, original),
+        }
+    }
 
     let (original, _, _) = read_csv(&path, &[]);
     let (played, _, ok) = read_csv(&copy, &[]);

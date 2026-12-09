@@ -345,6 +345,13 @@ mod tests {
         assert_eq!(v["flags"]["loz"], serde_json::json!(true));
         assert_eq!(v["flags"]["void"], serde_json::json!(true));
         assert_eq!(v["flags"]["hold"], serde_json::json!(false));
+        // Apart, so one read from the other shows.
+        let v = json_for(StatusFlags {
+            void: true,
+            ..Default::default()
+        });
+        assert_eq!(v["flags"]["loz"], serde_json::json!(false));
+        assert_eq!(v["flags"]["void"], serde_json::json!(true));
     }
 
     fn with_aux(m: &mut Measurement) {
@@ -779,12 +786,28 @@ mod tests {
         assert!(output.header("UNI-T UT61E+").is_none());
 
         let mut file = Vec::new();
-        output.write(&mut file, &m, None, 0, None).unwrap();
+        output
+            .write(&mut file, &m, None, 0, Some((1, "load on")))
+            .unwrap();
         m.timestamp = first + Duration::from_millis(250);
         output.write(&mut file, &m, None, 0, None).unwrap();
 
         let text = String::from_utf8(file).expect("a replay file is UTF-8");
+        // Both frames, as recorded.
+        for offset in [0, 250] {
+            let line = dmm_lib::replay::sample_line(Duration::from_millis(offset), &m.raw_payload);
+            assert!(text.contains(&line), "no {line:?} in {text}");
+        }
         let replay = Replay::parse(&text).expect("parses as a replay");
+        // The marker goes with the frame it was set on.
+        assert_eq!(
+            replay.markers,
+            [dmm_lib::replay::ReplayMarker {
+                offset: Duration::ZERO,
+                number: 1,
+                note: "load on".to_string(),
+            }]
+        );
         assert_eq!(replay.device.id, "ut61eplus");
         assert_eq!(replay.model.as_deref(), Some("UT61E+"));
         // The link the run was on reaches the file and comes back.
@@ -955,6 +978,33 @@ mod tests {
         let m = make_test_measurement(0x02, 0x00, b"  1.234", (0x00, 0x00), (0x00, 0x00, 0x00));
         let output = rendered(Output::Text, &m, Some((0.00001234, "mAh")));
         assert!(output.contains("[\u{222b} 12.340 nAh]"), "{output}");
+    }
+
+    /// An imported file chooses the units, labels and words a reading
+    /// carries, so a control character in any of them is written escaped,
+    /// never sent raw to the terminal.
+    #[test]
+    fn format_text_escapes_control_characters() {
+        let mut m = Measurement::test_fixture(
+            MeasuredValue::Normal(1.0),
+            "V\u{1b}[2J",
+            StatusFlags::default(),
+        );
+        m.aux_values = vec![AuxValue {
+            label: "A\u{7}".into(),
+            value: MeasuredValue::NoReading("1\u{8}"),
+            unit: "mV\u{c}".into(),
+            display_raw: None,
+            elapsed_secs: None,
+        }];
+        let output = text_for(&m);
+        assert!(
+            !output.chars().any(|c| c.is_control() && c != '\n'),
+            "{output:?}"
+        );
+        for escaped in ["V\\u{1b}[2J", "A\\u{7}", "1\\u{8}", "mV\\u{c}"] {
+            assert!(output.contains(escaped), "no {escaped} in {output:?}");
+        }
     }
 
     #[test]
