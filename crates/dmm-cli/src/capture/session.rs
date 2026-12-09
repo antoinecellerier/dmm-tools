@@ -1015,4 +1015,228 @@ mod tests {
             Some(["dcv".to_string()].into_iter().collect());
         assert!(!step_selected(&todo, &other, true));
     }
+
+    /// Keys for `lines`, each typed and then Enter.
+    fn lines(lines: &[&str]) -> Input {
+        let keys: Vec<console::Key> = lines
+            .iter()
+            .flat_map(|line| {
+                line.chars()
+                    .map(console::Key::Char)
+                    .chain([console::Key::Enter])
+            })
+            .collect();
+        typed(&keys)
+    }
+
+    /// A run on the mock at DC V with `input`, saving to a fresh directory.
+    fn mock_run(input: Input) -> (CaptureRun, tempfile::TempDir) {
+        let (transport, recorder) =
+            recording::RecordingTransport::new(Box::new(dmm_lib::transport::NullTransport));
+        let dmm = dmm_lib::Dmm::new(
+            Box::new(transport) as Box<dyn dmm_lib::transport::Transport>,
+            Box::new(dmm_lib::mock::MockProtocol::with_mode(
+                dmm_lib::mock::MockMode::DcV,
+            )),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let run = CaptureRun {
+            input,
+            output_path: dir.path().join("r.yaml").to_string_lossy().into_owned(),
+            ..CaptureRun::on(dmm, recorder)
+        };
+        (run, dir)
+    }
+
+    fn ids(run: &CaptureRun) -> Vec<&str> {
+        run.report.steps.iter().map(|s| s.id.as_str()).collect()
+    }
+
+    /// A DC V reading, as a step files it.
+    fn reading() -> dmm_lib::measurement::Measurement {
+        dmm_lib::measurement::Measurement::test_fixture(
+            dmm_lib::measurement::MeasuredValue::Normal(5.678),
+            "V",
+            dmm_lib::flags::StatusFlags::default(),
+        )
+    }
+
+    /// A resumed report's freeform steps are numbered on from the highest,
+    /// and left as they were.
+    #[test]
+    fn freeform_captures_number_on_from_a_resumed_report() {
+        let (mut run, _dir) = mock_run(lines(&["probe on the 9 V cell", "", ""]));
+        for id in ["extra_0", "extra_3"] {
+            upsert_step(
+                &mut run.report,
+                StepResult::new(id, "earlier", StepStatus::Captured),
+            );
+        }
+        run.freeform_pass(&None).unwrap();
+        assert_eq!(ids(&run), ["extra_0", "extra_3", "extra_4"]);
+        let new = &run.report.steps[2];
+        assert_eq!(new.instruction, "probe on the 9 V cell");
+        assert_eq!(new.status, StepStatus::Captured);
+        assert_eq!(new.samples.len(), FREEFORM_SAMPLES);
+        assert_eq!(new.confirmed, Some(true));
+        assert_eq!(run.report.steps[0].instruction, "earlier");
+    }
+
+    /// A meter that sends nothing files the description as timed out, with
+    /// nothing to confirm.
+    #[test]
+    fn a_freeform_capture_with_no_reading_times_out() {
+        let (_, recorder) =
+            recording::RecordingTransport::new(Box::new(dmm_lib::transport::NullTransport));
+        let device = registry::find_device("ut61eplus").unwrap();
+        let dmm = dmm_lib::Dmm::new(
+            Box::new(dmm_lib::transport::mock::MockTransport::new(vec![]))
+                as Box<dyn dmm_lib::transport::Transport>,
+            (device.new_protocol)(),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut run = CaptureRun {
+            input: lines(&["probe", ""]),
+            output_path: dir.path().join("r.yaml").to_string_lossy().into_owned(),
+            ..CaptureRun::on(dmm, recorder)
+        };
+        run.freeform_pass(&None).unwrap();
+        let [step] = &run.report.steps[..] else {
+            panic!("{:?}", ids(&run))
+        };
+        assert_eq!(step.id, "extra_0");
+        assert_eq!(step.status, StepStatus::Timeout);
+        assert_eq!(step.confirmed, None);
+        assert!(step.needs_attention);
+    }
+
+    /// A `--steps` run that does not name `extra` asks for nothing.
+    #[test]
+    fn a_steps_filter_without_extra_skips_the_freeform_pass() {
+        // A closed keyboard: any prompt would fail the call.
+        let (_, input) = Input::typed();
+        let (mut run, _dir) = mock_run(input);
+        let filter = Some(["dcv".to_string()].into_iter().collect());
+        run.freeform_pass(&filter).unwrap();
+        assert!(run.report.steps.is_empty());
+    }
+
+    /// The sweep follows a step the operator set by hand once the run is
+    /// trusted: not a gate step, and not a command step, whose own press
+    /// the sweep would undo.
+    #[test]
+    fn only_a_plain_step_is_swept() {
+        let (mut run, _dir) = mock_run(Input::piped());
+        run.driver = Driver::new(true);
+        let steps = [
+            cli_step("gate", false, true),
+            CaptureStep {
+                command: Some("hold"),
+                ..cli_step("held", false, false)
+            },
+            cli_step("plain", false, false),
+        ];
+        run.trust = Trust::new(false, true, &steps);
+        run.protocol_pass(&steps, &None, false).unwrap();
+        let ids = ids(&run);
+        let swept: Vec<&str> = ids.iter().copied().filter(|id| id.contains('/')).collect();
+        assert!(!swept.is_empty(), "{ids:?}");
+        assert!(swept.iter().all(|id| id.starts_with("plain/")), "{ids:?}");
+    }
+
+    /// A step the report already holds is neither run again nor swept.
+    #[test]
+    fn a_resumed_step_is_not_run_again() {
+        let (mut run, _dir) = mock_run(Input::piped());
+        run.driver = Driver::new(true);
+        let mut earlier = StepResult::new("plain", "earlier", StepStatus::Captured);
+        earlier.samples = SampleData::from_all(&[reading()]);
+        upsert_step(&mut run.report, earlier);
+        let steps = [cli_step("plain", false, false)];
+        run.protocol_pass(&steps, &None, false).unwrap();
+        assert_eq!(ids(&run), ["plain"]);
+        assert_eq!(run.report.steps[0].instruction, "earlier");
+        assert_eq!(run.report.steps[0].samples.len(), 1);
+    }
+
+    /// A need the operator says is missing files its steps as skipped,
+    /// naming it, without running them.
+    #[test]
+    fn a_missing_need_files_its_steps_as_skipped() {
+        let (mut run, _dir) = mock_run(lines(&["1"]));
+        let steps = [needy_step("short", &[Need::ShortedLeads])];
+        let pass = run.protocol_pass(&steps, &None, false).unwrap();
+        assert!(!pass.quit);
+        let [step] = &run.report.steps[..] else {
+            panic!("{:?}", ids(&run))
+        };
+        assert_eq!(step.id, "short");
+        assert_eq!(step.status, StepStatus::Skipped);
+        assert_eq!(
+            step.error.as_deref(),
+            Some("skipped: no shorted test leads")
+        );
+        assert!(step.samples.is_empty());
+    }
+
+    /// The checklist's numbers are one-based, and a bad answer is asked
+    /// again; a run with nobody to ask is missing nothing.
+    #[test]
+    fn missing_needs_are_asked_by_number() {
+        let steps = [
+            needy_step("short", &[Need::ShortedLeads]),
+            needy_step("temp", &[Need::Thermocouple]),
+        ];
+        assert_eq!(
+            ask_missing_needs(&steps, &lines(&["x", "2"])).unwrap(),
+            [Need::Thermocouple]
+        );
+        assert!(
+            ask_missing_needs(&steps, &Input::piped())
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    /// Two readings captured unasked, as the review finds them.
+    fn reviewed(input: Input) -> (CaptureRun, tempfile::TempDir) {
+        let (mut run, dir) = mock_run(input);
+        for id in ["dcv", "acv"] {
+            let mut step = StepResult::new(id, "do the thing", StepStatus::Captured);
+            step.samples = SampleData::from_all(&[reading()]);
+            upsert_step(&mut run.report, step);
+        }
+        (run, dir)
+    }
+
+    /// A piped run has nobody to ask, so nothing is recorded as agreed.
+    #[test]
+    fn a_piped_review_confirms_nothing() {
+        let (mut run, _dir) = reviewed(Input::piped());
+        let to_review = ["dcv".to_string(), "acv".to_string()];
+        assert_eq!(run.batch_review(&to_review, &[]).unwrap(), Reviewed::Done);
+        assert!(run.report.steps.iter().all(|s| s.confirmed.is_none()));
+    }
+
+    /// A number past the table is asked again; a reading called wrong and
+    /// not retaken keeps what the meter showed, and the rest are confirmed.
+    #[test]
+    fn a_review_reasks_a_bad_number_and_files_the_screen_text() {
+        let (mut run, _dir) = reviewed(lines(&["9", "1", "", "239.4 V"]));
+        let to_review = ["dcv".to_string(), "acv".to_string()];
+        let steps = [cli_step("dcv", false, false), cli_step("acv", false, false)];
+        assert_eq!(
+            run.batch_review(&to_review, &steps).unwrap(),
+            Reviewed::Done
+        );
+        let [dcv, acv] = &run.report.steps[..] else {
+            panic!("{:?}", ids(&run))
+        };
+        assert_eq!(dcv.confirmed, Some(false));
+        assert_eq!(dcv.lcd.as_deref(), Some("239.4 V"));
+        assert_eq!(dcv.confirmed_by, Some(ConfirmedBy::Batch));
+        assert_eq!(acv.confirmed, Some(true));
+    }
 }
