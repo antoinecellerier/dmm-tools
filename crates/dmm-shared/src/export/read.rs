@@ -324,14 +324,12 @@ pub fn read_csv_from(mut input: impl BufRead, limit: Option<usize>) -> Result<Im
     let mut device = None;
     let mut first_row_line = 0;
     let header = loop {
-        let mut line = String::new();
-        let read = input
-            .read_line(&mut line)
-            .map_err(|e| ReadError::whole(ReadReason::Io(e.to_string())))?;
-        if read == 0 {
+        let Some(mut line) = read_line_any(&mut input)
+            .map_err(|e| ReadError::whole(ReadReason::Io(e.to_string())))?
+        else {
             // Nothing but comments: no export, which always has its header.
             return Err(ReadError::whole(ReadReason::Empty));
-        }
+        };
         first_row_line += 1;
         if first_row_line == 1 {
             // A spreadsheet saving as UTF-8 puts a byte-order mark first.
@@ -342,6 +340,7 @@ pub fn read_csv_from(mut input: impl BufRead, limit: Option<usize>) -> Result<Im
             continue;
         }
         let Some(comment) = line.trim_end().strip_prefix('#') else {
+            line.push('\n');
             break line;
         };
         if let Some(model) = comment.trim().strip_prefix("device:") {
@@ -395,9 +394,24 @@ pub fn read_csv_from(mut input: impl BufRead, limit: Option<usize>) -> Result<Im
         extra_slots: 0,
         left_out: 0,
     };
-    for (i, row) in reader.records().enumerate() {
-        let line = first_row_line + 1 + i;
-        let row = row.map_err(|e| at(line, ReadReason::Parse(e.to_string())))?;
+    let mut row = csv::StringRecord::new();
+    loop {
+        let read = reader.read_record(&mut row);
+        // The file's line the record starts on, the header being the CSV
+        // reader's line 1. The reader counts a quoted line break, but gives
+        // a record after blank lines the first blank one's number, and one
+        // after a `\r\n` the line before: close enough to find the row.
+        let file_line = |p: &csv::Position| {
+            first_row_line.saturating_add(usize::try_from(p.line()).unwrap_or(usize::MAX)) - 1
+        };
+        let line = match &read {
+            Ok(_) => row.position(),
+            Err(e) => e.position(),
+        }
+        .map_or_else(|| file_line(reader.position()), file_line);
+        if !read.map_err(|e| at(line, ReadReason::Parse(e.to_string())))? {
+            break;
+        }
         if limit.is_some_and(|limit| imported.readings.len() >= limit) {
             imported.left_out += 1;
             continue;
@@ -515,6 +529,36 @@ struct JsonAuxIn {
     unit: String,
     #[serde(default)]
     elapsed_secs: Option<u32>,
+}
+
+/// The next line of `input` without its end, which is `\n`, `\r\n` or a
+/// lone `\r` as the CSV reader takes them; `None` at the end.
+fn read_line_any(input: &mut impl BufRead) -> std::io::Result<Option<String>> {
+    let mut bytes = Vec::new();
+    let ended = loop {
+        let buf = input.fill_buf()?;
+        if buf.is_empty() {
+            break false;
+        }
+        if let Some(i) = buf.iter().position(|&b| b == b'\r' || b == b'\n') {
+            let cr = buf[i] == b'\r';
+            bytes.extend_from_slice(&buf[..i]);
+            input.consume(i + 1);
+            if cr && input.fill_buf()?.first() == Some(&b'\n') {
+                input.consume(1);
+            }
+            break true;
+        }
+        let n = buf.len();
+        bytes.extend_from_slice(buf);
+        input.consume(n);
+    };
+    if !ended && bytes.is_empty() {
+        return Ok(None);
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
 }
 
 /// Read a JSON export: the `_metadata` line, then one reading per line.
@@ -966,6 +1010,18 @@ mod tests {
         }
     }
 
+    /// Windows and old Mac line ends read the same, comments included.
+    #[test]
+    fn any_line_end_reads() {
+        let (readings, marks) = shapes();
+        let csv = csv_of(&readings, &marks);
+        for end in ["\r\n", "\r"] {
+            let imported = read_csv(&csv.replace('\n', end)).expect("reads");
+            assert_eq!(imported.device.as_deref(), Some("UT61E+"), "{end:?}");
+            assert_eq!(imported.readings.len(), 6, "{end:?}");
+        }
+    }
+
     /// A CSV a spreadsheet saved as UTF-8 opens with a byte-order mark; it
     /// reads the same.
     #[test]
@@ -1150,6 +1206,14 @@ mod tests {
                 ReadError::at(3, ReadReason::NotAValue("1.6.109".to_string())),
             ),
             (
+                "a bad value after a note over two lines",
+                read_csv(
+                    &csv.replace("load on, ", "load on,\n")
+                        .replace("-0.5137", "-0.5.137"),
+                ),
+                ReadError::at(9, ReadReason::NotAValue("-0.5.137".to_string())),
+            ),
+            (
                 "a bad marker number",
                 read_csv(&csv.replacen(",2,", ",x,", 1)),
                 ReadError::at(4, ReadReason::NotAMarkerNumber("x".to_string())),
@@ -1189,6 +1253,15 @@ mod tests {
         let error = read_json(&no_metadata).expect_err("no metadata line");
         assert!(matches!(error.reason, ReadReason::NoMetadata(_)), "{error}");
         assert_eq!(error.line, Some(1));
+
+        // A row the CSV reader refuses, after a note over two lines.
+        let mut lines: Vec<&str> = csv.lines().collect();
+        let short = lines[4].rsplit_once(',').expect("cells").0.to_string();
+        lines[4] = &short;
+        let text = lines.join("\n").replace("load on, ", "load on,\n");
+        let error = read_csv(&text).expect_err("a short row");
+        assert!(matches!(error.reason, ReadReason::Parse(_)), "{error}");
+        assert_eq!(error.line, Some(6), "{error}");
 
         let error = read_csv(&csv.replace("HOLD", "HOLDS")).expect_err("an unknown flag");
         assert!(
