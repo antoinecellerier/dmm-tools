@@ -1302,6 +1302,34 @@ mod tests {
         bytes.iter().map(|&b| vec![b])
     }
 
+    /// Random nibbles in packets every byte of which is well formed, so
+    /// each reaches the parser, on every model: no panic parsing, nor
+    /// looking up the reading's spec.
+    #[test]
+    fn well_formed_random_packets_never_panic() {
+        let mut seed = 0x2127_599B_F432_5C37;
+        for proto in [
+            Ut80xProtocol::new_ut803(),
+            Ut80xProtocol::new_ut804(),
+            Ut80xProtocol::new_ut71a(),
+            Ut80xProtocol::new_ut71b(),
+            Ut80xProtocol::new_ut71cde(),
+            Ut80xProtocol::new_vc920(),
+        ] {
+            for _ in 0..5_000 {
+                let nibbles = std::array::from_fn(|_| {
+                    (crate::protocol::test_support::pseudo_random(&mut seed) & 0x0F) as u8
+                });
+                let p = wire(nibbles);
+                let (m, _) = crate::protocol::capture_reports(|| proto.parse_payload(&p));
+                if let Ok(m) = m {
+                    proto.spec_info(&m);
+                    proto.mode_spec_info(&m);
+                }
+            }
+        }
+    }
+
     #[test]
     fn wire_builds_the_bytes_the_meter_sends() {
         assert_eq!(wire([0, 0, 0, 0, 0, 1, 1, 0, 1]), ISSUE16_OPEN_LEADS);
@@ -1325,6 +1353,25 @@ mod tests {
     }
 
     // --- Packet extraction ---
+
+    /// Arbitrary bytes: no panic, and each packet returned is a whole
+    /// packet, the bytes ending where it says.
+    #[test]
+    fn arbitrary_bytes_never_panic() {
+        crate::protocol::test_support::assert_extractor_survives(
+            0xD6E8_FEB8_6659_FD93,
+            &ISSUE16_OPEN_LEADS,
+            40,
+            |b| {
+                let found = extract_packet(b);
+                if let Ok(Some((packet, consumed))) = &found {
+                    assert!(b[..*consumed].ends_with(packet), "{b:02X?}");
+                    assert!(is_packet(packet), "{b:02X?}");
+                }
+                found
+            },
+        );
+    }
 
     #[test]
     fn a_whole_packet_comes_back_as_received() {

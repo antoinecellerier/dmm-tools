@@ -219,6 +219,34 @@ pub(super) mod tests {
         assert_eq!(Series::Bm52x.code(), 0x52);
     }
 
+    /// Arbitrary bytes for each series: no panic, a reply found is the
+    /// buffer's last 24 bytes and names the series, and a model run found
+    /// fits in the buffer.
+    #[test]
+    fn arbitrary_bytes_never_panic() {
+        for series in Series::ALL {
+            let planted = match series {
+                Series::Bm86x => example_reply(),
+                _ => bm820_example(series.code()),
+            };
+            crate::protocol::test_support::assert_extractor_survives(
+                0xBF58_476D_1CE4_E5B9 ^ u64::from(series.code()),
+                &planted,
+                40,
+                |b| {
+                    if let Some(at) = model_run_at(b, series) {
+                        assert!(at + 4 <= b.len(), "{b:02X?}");
+                    }
+                    Ok(find_reply(b, series).map(|reply| {
+                        assert_eq!(&b[b.len() - REPLY_LEN..], &reply);
+                        assert!(names(&reply, series), "{b:02X?}");
+                        (reply.to_vec(), b.len())
+                    }))
+                },
+            );
+        }
+    }
+
     /// The BM820 and BM520-ML sheets name all four model bytes (spec §4.2):
     /// byte 23 alone is not a reply of theirs.
     #[test]

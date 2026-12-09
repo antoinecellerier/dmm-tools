@@ -447,18 +447,12 @@ fn a_missing_resolution_names_the_line_to_add() {
     );
 }
 
-/// No fixture's payload, cut short, grown by a byte or with a byte changed,
+/// No fixture's payload, cut short, grown by a byte or with bytes changed,
 /// panics its parser: replay files and `dmm-cli triage` hand file bytes to
 /// `parse_payload` with no checksum in front. Only that the call returns is
 /// checked, `Ok` or `Err`.
 #[test]
 fn damaged_fixture_payloads_never_panic() {
-    // A small LCG, so a failure reproduces.
-    let mut seed: u32 = 0x2545_f491;
-    let mut next = move || {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (seed >> 24) as u8
-    };
     let mut panics = Vec::new();
     for (id, dir) in golden_device_dirs() {
         let protocol = directory_protocol(&id);
@@ -466,6 +460,17 @@ fn damaged_fixture_payloads_never_panic() {
             // A fixture that doesn't load is the other test's failure.
             let Ok(payload) = load_case(&path).and_then(|case| decode_hex(&case.raw_hex)) else {
                 continue;
+            };
+            // A small LCG seeded from the fixture's name (FNV-1a), so a
+            // failure reproduces and adding a fixture changes no other's
+            // bytes.
+            let name = format!("{id}/{}", path.file_name().unwrap().to_string_lossy());
+            let mut seed = name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+                (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+            }) as u32;
+            let mut next = move || {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 24) as u8
             };
             let mut inputs: Vec<(String, Vec<u8>)> = (0..payload.len())
                 .map(|n| (format!("first {n} bytes"), payload[..n].to_vec()))
@@ -480,6 +485,18 @@ fn damaged_fixture_payloads_never_panic() {
                     let mut changed = payload.clone();
                     changed[i] = byte;
                     inputs.push((format!("byte {i} = {byte:02X}"), changed));
+                }
+            }
+            // A code that matters may need several bytes to reach: rewrite
+            // two to four at random, a few dozen times.
+            if !payload.is_empty() {
+                for _ in 0..32 {
+                    let mut changed = payload.clone();
+                    for _ in 0..2 + next() % 3 {
+                        let i = usize::from(next()) % payload.len();
+                        changed[i] = next();
+                    }
+                    inputs.push(("bytes rewritten".into(), changed));
                 }
             }
             for (mutation, input) in inputs {

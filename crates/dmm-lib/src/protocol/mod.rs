@@ -366,6 +366,49 @@ pub(crate) mod test_support {
         *seed
     }
 
+    /// Feed `extract` 20 000 seeded buffers of up to `max_len` arbitrary
+    /// bytes, half of them holding `planted`, a header or a whole frame, at
+    /// a random offset (cut short when it lands on the last bytes, and with
+    /// one byte changed half the time), and take frames off each as a read
+    /// does, stepping one byte past an error. Nothing may panic, and every
+    /// frame must consume at least one byte and no more than the buffer
+    /// holds. A caller checks a frame's own bytes inside `extract`.
+    pub(crate) fn assert_extractor_survives(
+        seed: u64,
+        planted: &[u8],
+        max_len: usize,
+        extract: impl Fn(&[u8]) -> crate::error::Result<Option<(Vec<u8>, usize)>>,
+    ) {
+        let mut seed = seed;
+        for _ in 0..20_000 {
+            let len = (pseudo_random(&mut seed) as usize) % (max_len + 1);
+            let mut buf: Vec<u8> = (0..len).map(|_| pseudo_random(&mut seed) as u8).collect();
+            if len > 0 && pseudo_random(&mut seed).is_multiple_of(2) {
+                let at = (pseudo_random(&mut seed) as usize) % len;
+                let n = planted.len().min(len - at);
+                buf[at..at + n].copy_from_slice(&planted[..n]);
+                if pseudo_random(&mut seed).is_multiple_of(2) {
+                    let i = at + (pseudo_random(&mut seed) as usize) % n;
+                    buf[i] ^= (pseudo_random(&mut seed) as u8) | 1;
+                }
+            }
+            let mut rest = buf.as_slice();
+            while !rest.is_empty() {
+                match extract(rest) {
+                    Ok(Some((_, consumed))) => {
+                        assert!(
+                            (1..=rest.len()).contains(&consumed),
+                            "consumed {consumed} of {rest:02X?}"
+                        );
+                        rest = &rest[consumed..];
+                    }
+                    Ok(None) => break,
+                    Err(_) => rest = &rest[1..],
+                }
+            }
+        }
+    }
+
     /// Wire bits and the flags each turns round, for [`assert_flag_bits`].
     pub(crate) type FlagBits<'a> = &'a [(u32, &'a [Flag])];
 

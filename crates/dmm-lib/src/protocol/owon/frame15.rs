@@ -91,6 +91,25 @@ pub(super) fn kept(frame: &[u8]) -> bool {
 pub(crate) mod tests {
     use super::*;
 
+    /// Arbitrary bytes, aligned or not: no panic, and each frame returned
+    /// is the 15 bytes ending where it says, with the marker.
+    #[test]
+    fn arbitrary_bytes_never_panic() {
+        for (seed, aligned) in [
+            (0xBF58_476D_1CE4_E5B9, false),
+            (0x94D0_49BB_1331_11EB, true),
+        ] {
+            crate::protocol::test_support::assert_extractor_survives(seed, &VECTORS[1], 64, |b| {
+                let found = extract(b, aligned);
+                if let Ok(Some((frame, consumed))) = &found {
+                    assert!(b[..*consumed].ends_with(frame), "{b:02X?}");
+                    assert!(frame.len() == FRAME_LEN && frame[2] == MARKER, "{b:02X?}");
+                }
+                found
+            });
+        }
+    }
+
     /// Spec §14.5's whole VC871 frames, in its order.
     pub(crate) const VECTORS: [[u8; 15]; 28] = [
         [

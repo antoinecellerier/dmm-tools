@@ -88,6 +88,28 @@ pub(crate) fn test_ut8803_body() -> [u8; 17] {
 mod tests {
     use super::*;
 
+    /// Arbitrary bytes: no panic, and each payload returned sits in a frame
+    /// whose checksum holds, ending where it says.
+    #[test]
+    fn arbitrary_bytes_never_panic() {
+        crate::protocol::test_support::assert_extractor_survives(
+            0x94D0_49BB_1331_11EB,
+            &test_frame_ut8803(&test_ut8803_body()),
+            64,
+            |b| {
+                let found = extract_frame_ut8803(b);
+                if let Ok(Some((payload, consumed))) = &found {
+                    let body: &[u8; 17] = payload.as_slice().try_into().unwrap();
+                    assert!(
+                        b[..*consumed].ends_with(&test_frame_ut8803(body)),
+                        "{b:02X?}"
+                    );
+                }
+                found
+            },
+        );
+    }
+
     #[test]
     fn ut8803_non_measurement_frame_errors_for_resync() {
         // A frame with byte3 != 0x02 must produce Err (so SkipAndRetry

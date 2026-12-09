@@ -155,6 +155,26 @@ mod tests {
     use crate::protocol::framing::{FrameErrorRecovery, read_frame};
     use crate::transport::mock::MockTransport;
 
+    /// Arbitrary bytes: no panic, and each frame returned is the bytes
+    /// after a header, ending where it says.
+    #[test]
+    fn arbitrary_bytes_never_panic() {
+        let frame = test_frame_ut8802(0x05, [1, 2, 3, 4, 5], 1, 0x02, 0x00, 0x00);
+        crate::protocol::test_support::assert_extractor_survives(
+            0x8CB9_2BA7_2F3D_8DD7,
+            &frame,
+            48,
+            |b| {
+                let found = extract_frame_ut8802(b);
+                if let Ok(Some((payload, consumed))) = &found {
+                    assert_eq!(b[consumed - UT8802_FRAME_LEN], UT8802_HEADER[0]);
+                    assert!(b[..*consumed].ends_with(payload), "{b:02X?}");
+                }
+                found
+            },
+        );
+    }
+
     #[test]
     fn ut8802_valid_frame() {
         // DC V 200V range, display "12345", decimal pos 1

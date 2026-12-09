@@ -651,6 +651,79 @@ mod tests {
         assert_eq!(mock.read_timeout(&mut buf, 0).unwrap(), 1);
     }
 
+    /// Arbitrary bytes through both AB CD extractors: no panic, and each
+    /// frame returned is a well-formed frame, checksum and all, that ends
+    /// where it says.
+    #[test]
+    fn arbitrary_bytes_through_the_abcd_extractors() {
+        use crate::protocol::test_support::assert_extractor_survives;
+        assert_extractor_survives(
+            0x9E37_79B9_7F4A_7C15,
+            &test_frame_be16(&[1, 2, 3]),
+            96,
+            |b| {
+                let found = extract_frame_abcd_be16(b);
+                if let Ok(Some((payload, consumed))) = &found {
+                    assert!(
+                        b[..*consumed].ends_with(&test_frame_be16(payload)),
+                        "{b:02X?}"
+                    );
+                }
+                found
+            },
+        );
+        assert_extractor_survives(
+            0xD1B5_4A32_D192_ED03,
+            &build_abcd_le16(&[1, 2, 3]),
+            96,
+            |b| {
+                let found = extract_frame_abcd_2byte_le16(b);
+                if let Ok(Some((payload, consumed))) = &found {
+                    assert!(
+                        b[..*consumed].ends_with(&build_abcd_le16(payload)),
+                        "{b:02X?}"
+                    );
+                }
+                found
+            },
+        );
+    }
+
+    /// `read_frame` over arbitrary bytes, a read at a time: no panic, and
+    /// every payload it returns was sent as a whole frame.
+    #[test]
+    fn read_frame_survives_arbitrary_bytes() {
+        use crate::protocol::test_support::pseudo_random;
+        let frame = test_frame_be16(&[1, 2, 3]);
+        let mut seed = 0x2545_F491_4F6C_DD1D;
+        for _ in 0..500 {
+            let len = (pseudo_random(&mut seed) % 160) as usize;
+            let mut stream: Vec<u8> = (0..len).map(|_| pseudo_random(&mut seed) as u8).collect();
+            if len > 0 && pseudo_random(&mut seed).is_multiple_of(2) {
+                let at = (pseudo_random(&mut seed) as usize) % len;
+                let n = frame.len().min(len - at);
+                stream[at..at + n].copy_from_slice(&frame[..n]);
+            }
+            let reads = stream.chunks(64).map(<[u8]>::to_vec).collect();
+            let mock = MockTransport::new(reads);
+            let mut rx_buf = Vec::new();
+            while let Ok(payload) = read_frame(
+                &mut rx_buf,
+                &mock,
+                extract_frame_abcd_be16,
+                |_| true,
+                FrameErrorRecovery::SkipAndRetry { header: &HEADER },
+                "test",
+            ) {
+                let sent = test_frame_be16(&payload);
+                assert!(
+                    stream.windows(sent.len()).any(|w| w == sent),
+                    "{stream:02X?}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn extract_valid_frame() {
         let payload = vec![0x01, 0x02, 0x03];

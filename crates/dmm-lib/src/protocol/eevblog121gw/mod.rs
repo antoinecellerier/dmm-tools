@@ -271,6 +271,26 @@ mod tests {
         Eevblog121gwProtocol::new()
     }
 
+    /// Random bodies behind a checksum that holds, so each reaches the
+    /// decoder: no panic decoding, nor looking up the reading's spec.
+    #[test]
+    fn sealed_random_packets_never_panic() {
+        let proto = proto();
+        let mut seed = 0x5851_F42D_4C95_7F2D;
+        for i in 0..20_000 {
+            let mut p = EXAMPLES[i % EXAMPLES.len()];
+            for byte in &mut p[1..packet::LEN - 1] {
+                *byte = crate::protocol::test_support::pseudo_random(&mut seed) as u8;
+            }
+            let p = packet::tests::sealed(p);
+            let (m, _) = capture_reports(|| proto.parse_payload(&p));
+            if let Ok(m) = m {
+                proto.spec_info(&m);
+                proto.mode_spec_info(&m);
+            }
+        }
+    }
+
     #[test]
     fn f2_then_the_body_as_two_values_gives_two_readings() {
         let mock = MockTransport::new(Vec::new());

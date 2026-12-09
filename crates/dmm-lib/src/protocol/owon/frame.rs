@@ -115,6 +115,25 @@ pub(super) fn holds_frame(buf: &[u8]) -> bool {
 pub(crate) mod tests {
     use super::*;
 
+    /// Arbitrary bytes, aligned or not: no panic, and each frame returned
+    /// is the six bytes ending where it says, with the marker.
+    #[test]
+    fn arbitrary_bytes_never_panic() {
+        for (seed, aligned) in [
+            (0xBF58_476D_1CE4_E5B9, false),
+            (0x94D0_49BB_1331_11EB, true),
+        ] {
+            crate::protocol::test_support::assert_extractor_survives(seed, &VECTORS[0], 32, |b| {
+                let found = extract(b, aligned);
+                if let Ok(Some((frame, consumed))) = &found {
+                    assert!(b[..*consumed].ends_with(frame), "{b:02X?}");
+                    assert!(frame.len() == FRAME_LEN && has_marker(frame[1]), "{b:02X?}");
+                }
+                found
+            });
+        }
+    }
+
     /// The 6-byte frames of spec §12.1 and §14.5, in order, but for
     /// `2C F1 04 00 0D 7F`, caught mid-range-change (spec §14.5).
     pub(crate) const VECTORS: [[u8; 6]; 18] = [
