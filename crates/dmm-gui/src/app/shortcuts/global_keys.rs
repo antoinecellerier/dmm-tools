@@ -1550,25 +1550,8 @@ mod tests {
     /// (`.claude/rules/gui.md`), the atlas can.
     #[test]
     fn the_mark_has_a_font() {
-        let ctx = crate::app::styled_context();
-        ctx.set_fonts(crate::app::appearance::font_definitions());
-        headless_frame(&ctx, None, None, vec![], |ui| {
-            for style in [egui::TextStyle::Monospace, egui::TextStyle::Body] {
-                let font = style.resolve(ui.style());
-                let atlas_rect = |text: &str| {
-                    let galley = ui.painter().layout_no_wrap(
-                        text.to_owned(),
-                        font.clone(),
-                        egui::Color32::PLACEHOLDER,
-                    );
-                    galley.rows[0].row.glyphs[0].uv_rect
-                };
-                assert_ne!(
-                    atlas_rect(MARK),
-                    atlas_rect("\u{25FB}"),
-                    "{MARK:?} draws as the replacement box in {style:?}"
-                );
-            }
-        });
+        for style in [egui::TextStyle::Monospace, egui::TextStyle::Body] {
+            crate::app::test_support::assert_glyphs_drawn(style, &[MARK]);
+        }
     }
 }

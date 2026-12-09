@@ -157,6 +157,41 @@ pub(crate) fn headless_frame(
     headless_run(ctx, raw, draw)
 }
 
+/// Assert that each of `glyphs` draws from the app's bundled fonts in
+/// `font`, not as epaint's replacement box `◻`. `Fonts::has_glyph` cannot
+/// tell (`.claude/rules/gui.md`): the glyph's atlas rect is compared with the
+/// replacement character's instead. Every glyph that draws as the box is
+/// named before the panic.
+#[track_caller]
+pub(crate) fn assert_glyphs_drawn(font: impl Into<egui::FontSelection>, glyphs: &[&str]) {
+    let ctx = super::styled_context();
+    ctx.set_fonts(super::appearance::font_definitions());
+    let font = font.into();
+    let mut boxed = Vec::new();
+    headless_frame(&ctx, None, None, vec![], |ui| {
+        let font = font.clone().resolve(ui.style());
+        let atlas_rect = |text: &str| {
+            let galley = ui.painter().layout_no_wrap(
+                text.to_owned(),
+                font.clone(),
+                egui::Color32::PLACEHOLDER,
+            );
+            galley.rows[0].row.glyphs[0].uv_rect
+        };
+        let replacement = atlas_rect("\u{25FB}");
+        boxed = glyphs
+            .iter()
+            .filter(|glyph| atlas_rect(glyph) == replacement)
+            .map(|glyph| format!("{glyph:?}"))
+            .collect();
+    });
+    assert!(
+        boxed.is_empty(),
+        "draws as the replacement box in {font:?}: {}",
+        boxed.join(", ")
+    );
+}
+
 /// A frame's AccessKit tree and the node it names as focused: empty and
 /// `None` unless the context enabled AccessKit. With nothing focused the
 /// focus is the root, which carries no bounds.

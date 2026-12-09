@@ -707,7 +707,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::test_support::{headless_frame, headless_run};
+    use crate::app::test_support::headless_run;
     use crate::settings::{HexColor, PaletteOverrides, Settings};
     use eframe::egui::Color32;
 
@@ -1165,23 +1165,10 @@ mod tests {
     /// faces rather than as the replacement box.
     #[test]
     fn the_arrows_have_glyphs() {
-        let ctx = crate::app::styled_context();
-        ctx.set_fonts(font_definitions());
-        let font = egui::FontId::proportional(12.0);
-        headless_frame(&ctx, None, None, vec![], |ui| {
-            let atlas_rect = |text: &str| {
-                let galley = ui.painter().layout_no_wrap(
-                    text.to_string(),
-                    font.clone(),
-                    egui::Color32::PLACEHOLDER,
-                );
-                galley.rows[0].row.glyphs[0].uv_rect
-            };
-            let replacement = atlas_rect("\u{25FB}");
-            for arrow in ["\u{2191}", "\u{2193}", "\u{2190}", "\u{2192}"] {
-                assert_ne!(atlas_rect(arrow), replacement, "{arrow:?}");
-            }
-        });
+        crate::app::test_support::assert_glyphs_drawn(
+            egui::FontId::proportional(12.0),
+            &["\u{2191}", "\u{2193}", "\u{2190}", "\u{2192}"],
+        );
     }
 
     /// `apply_theme` puts egui's stock visuals back, so it has to set the

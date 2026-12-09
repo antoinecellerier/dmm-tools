@@ -1139,26 +1139,9 @@ mod tests {
     /// matters is whether the glyph lands on the replacement's atlas rect.
     #[test]
     fn the_glyphs_have_fonts() {
-        let ctx = crate::app::styled_context();
-        ctx.set_fonts(crate::app::appearance::font_definitions());
-        let font = egui::FontId::proportional(14.0);
-        let atlas_rect = |ui: &egui::Ui, text: &str| {
-            let galley = ui.painter().layout_no_wrap(
-                text.to_string(),
-                font.clone(),
-                egui::Color32::PLACEHOLDER,
-            );
-            galley.rows[0].row.glyphs[0].uv_rect
-        };
-        headless_frame(&ctx, None, None, vec![], |ui| {
-            let replacement = atlas_rect(ui, "\u{25FB}");
-            for glyph in [OK_GLYPH, CAUTION_GLYPH, ERROR_GLYPH] {
-                assert_ne!(
-                    atlas_rect(ui, glyph),
-                    replacement,
-                    "{glyph:?} draws as the replacement box"
-                );
-            }
-        });
+        crate::app::test_support::assert_glyphs_drawn(
+            egui::FontId::proportional(14.0),
+            &[OK_GLYPH, CAUTION_GLYPH, ERROR_GLYPH],
+        );
     }
 }
