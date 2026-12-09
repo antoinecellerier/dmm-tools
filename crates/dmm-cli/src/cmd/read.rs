@@ -1779,15 +1779,8 @@ mod tests {
         readings: usize,
         dropped: &Arc<AtomicBool>,
     ) -> dmm_lib::error::Result<dmm_lib::Dmm<Unplugs>> {
-        let payload = [
-            0x02, 0x30, b' ', b' ', b'5', b'.', b'2', b'0', b'9', 0, 0, 0x30, 0x30, 0x30,
-        ];
-        let mut frame = vec![0xAB, 0xCD, (payload.len() + 2) as u8];
-        frame.extend_from_slice(&payload);
-        let sum = frame
-            .iter()
-            .fold(0u16, |acc, &b| acc.wrapping_add(b as u16));
-        frame.extend_from_slice(&sum.to_be_bytes());
+        let frame =
+            crate::test_fixtures::ut61eplus_frame(0x02, b"  5.209", crate::test_fixtures::NO_FLAGS);
         let device = registry::find_device("ut61eplus").expect("a registry device");
         dmm_lib::Dmm::new(
             Unplugs {

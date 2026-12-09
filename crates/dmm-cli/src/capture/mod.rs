@@ -639,16 +639,8 @@ mod tests {
 
     fn step(id: &'static str, gate: bool, verified: bool) -> CaptureStep {
         CaptureStep {
-            id,
-            instruction: "",
-            command: None,
-            samples: 1,
-            expect: None,
-            verified,
             gate,
-            needs: &[],
-            wait_for_enter: false,
-            starts_from: None,
+            ..CaptureStep::basic(id, "").samples(1).verified_if(verified)
         }
     }
 

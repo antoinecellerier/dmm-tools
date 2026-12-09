@@ -881,18 +881,7 @@ mod tests {
         };
         let last = run.dmm.request_measurement().unwrap();
 
-        let step = CaptureStep {
-            id: step_id,
-            instruction: "swept",
-            command: None,
-            samples: 2,
-            expect: None,
-            verified: false,
-            gate: false,
-            needs: &[],
-            wait_for_enter: false,
-            starts_from: None,
-        };
+        let step = CaptureStep::basic(step_id, "swept").samples(2);
         let dir = tempfile::tempdir().unwrap();
         run.output_path = dir
             .path()
@@ -1049,18 +1038,9 @@ mod tests {
     }
 
     fn mode_step(mode: &'static str) -> CaptureStep {
-        CaptureStep {
-            id: "step",
-            instruction: "Set the meter to it",
-            command: None,
-            samples: 2,
-            expect: Some(dmm_lib::protocol::Expect::mode(mode)),
-            verified: false,
-            gate: false,
-            needs: &[],
-            wait_for_enter: false,
-            starts_from: None,
-        }
+        CaptureStep::basic("step", "Set the meter to it")
+            .samples(2)
+            .expect(dmm_lib::protocol::Expect::mode(mode))
     }
 
     /// The sub-mode is on the ring the dial already sits on, so the tool

@@ -1187,16 +1187,8 @@ impl CaptureRun {
 #[cfg(test)]
 pub(super) fn cli_step(id: &'static str, verified: bool, gate: bool) -> CaptureStep {
     CaptureStep {
-        id,
-        instruction: "do the thing",
-        command: None,
-        samples: 5,
-        expect: None,
-        verified,
         gate,
-        needs: &[],
-        wait_for_enter: false,
-        starts_from: None,
+        ..CaptureStep::basic(id, "do the thing").verified_if(verified)
     }
 }
 
@@ -1208,13 +1200,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     /// A UT61E+ frame: AB CD, length, payload, 16-bit BE sum.
-    fn frame(payload: &[u8]) -> Vec<u8> {
-        let mut f = vec![0xAB, 0xCD, (payload.len() + 2) as u8];
-        f.extend_from_slice(payload);
-        let sum = f.iter().fold(0u16, |acc, &b| acc.wrapping_add(b as u16));
-        f.extend_from_slice(&sum.to_be_bytes());
-        f
-    }
+    use crate::test_fixtures::{NO_FLAGS, abcd_frame, ut61eplus_frame};
 
     /// A run on `dmm` whose frames go nowhere: the step's frames are recorded
     /// through the transport the recorder wraps, and this one only has to
@@ -1227,9 +1213,7 @@ mod tests {
     }
 
     fn measurement_frame() -> Vec<u8> {
-        frame(&[
-            0x02, 0x30, b' ', b' ', b'5', b'.', b'6', b'7', b'8', 0, 0, 0x30, 0x30, 0x30,
-        ])
+        ut61eplus_frame(0x02, b"  5.678", NO_FLAGS)
     }
 
     /// A meter streaming `frames` one per [`StreamingTransport::PERIOD`] of
@@ -1502,18 +1486,7 @@ mod tests {
             (device.new_protocol)(),
         )
         .unwrap();
-        let step = CaptureStep {
-            id: "hold",
-            instruction: "press HOLD",
-            command: Some("hold"),
-            samples: 2,
-            expect: None,
-            verified: true,
-            gate: false,
-            needs: &[],
-            wait_for_enter: false,
-            starts_from: None,
-        };
+        let step = CaptureStep::with_command("hold", "press HOLD", "hold", 2).verified();
         let mut run = run_on(dmm);
         let err = run
             .capture_step(&step, false, &PrevState::default())
@@ -1800,28 +1773,12 @@ mod tests {
 
         // Same reading with HOLD on, as the meter sends it (flag nibbles
         // "201"): a state the baseline has not seen, so the watcher takes it.
-        let held = |display: &[u8]| {
-            let mut payload = vec![0x02, 0x30];
-            payload.extend_from_slice(display);
-            payload.extend_from_slice(&[0x00, 0x00, b'2', b'0', b'1']);
-            frame(&payload)
-        };
-        let step = CaptureStep {
-            id: "hold",
-            instruction: "press HOLD",
-            command: Some("hold"),
-            samples: 2,
-            expect: None,
-            verified: true,
-            gate: false,
-            needs: &[],
-            wait_for_enter: false,
-            starts_from: None,
-        };
+        let held = |display: &[u8; 7]| ut61eplus_frame(0x02, display, *b"201");
+        let step = CaptureStep::with_command("hold", "press HOLD", "hold", 2).verified();
 
         let filed = |settle: Duration| {
             let mut responses = vec![measurement_frame(); 3]; // the baseline
-            responses.push(frame(&[0xFF, 0x00])); // the press's ack
+            responses.push(abcd_frame(&[0xFF, 0x00])); // the press's ack
             responses.extend(vec![held(b"  5.678"); 3]); // ends the watcher's wait
             responses.extend(vec![held(b"  1.234"); 2]); // what it settles to
             let mut run = run_on(dmm_replaying(responses));
@@ -1920,9 +1877,7 @@ mod tests {
 
     /// A UT61E+ frame in `mode` (0x07 continuity, 0x08 diode) reading 0.1.
     fn mode_frame(mode: u8) -> Vec<u8> {
-        frame(&[
-            mode, 0x30, b' ', b' ', b' ', b' ', b'0', b'.', b'1', 0, 0, 0x30, 0x30, 0x30,
-        ])
+        ut61eplus_frame(mode, b"    0.1", NO_FLAGS)
     }
 
     /// Issue #16: the operator pressed SELECT on from Continuity to Diode
@@ -2018,11 +1973,8 @@ mod tests {
         }
 
         // DC V at one reading; only the flag bytes tell the states apart.
-        let flagged = |flag1: u8, flag2: u8| {
-            frame(&[
-                0x02, 0x30, b' ', b' ', b'5', b'.', b'2', b'0', b'9', 0, 0, flag1, flag2, 0x30,
-            ])
-        };
+        let flagged =
+            |flag1: u8, flag2: u8| ut61eplus_frame(0x02, b"  5.209", [flag1, flag2, 0x30]);
         let max = flagged(0x38, 0x34); // MAX on a manual range
         let auto = flagged(0x30, 0x30); // after EXIT and SEND
         let rel = flagged(0x31, 0x30);
@@ -2095,7 +2047,7 @@ mod tests {
                     .lock()
                     .unwrap()
                     .push(*self.frames.lock().unwrap());
-                self.queue.push_response(frame(&[0xFF, 0x00])); // the ack
+                self.queue.push_response(abcd_frame(&[0xFF, 0x00])); // the ack
                 for f in self.after.lock().unwrap().drain(..) {
                     self.queue.push_response(f);
                 }
@@ -2179,27 +2131,18 @@ mod tests {
 
     /// `n` readings in Ω, away from the DC V the steps below start from.
     fn ohms(n: usize) -> Vec<Vec<u8>> {
-        let f = frame(&[
-            0x06, 0x30, b' ', b' ', b'5', b'.', b'6', b'7', b'8', 0, 0, 0x30, 0x30, 0x30,
-        ]);
-        vec![f; n]
+        vec![ut61eplus_frame(0x06, b"  5.678", NO_FLAGS); n]
     }
 
     /// `n` readings in Ω with REL on, which the REL steps below expect.
     fn ohms_rel(n: usize) -> Vec<Vec<u8>> {
-        let f = frame(&[
-            0x06, 0x30, b' ', b' ', b'5', b'.', b'6', b'7', b'8', 0, 0, 0x31, 0x30, 0x30,
-        ]);
-        vec![f; n]
+        vec![ut61eplus_frame(0x06, b"  5.678", [0x31, 0x30, 0x30]); n]
     }
 
     /// `n` readings in DC V with REL `on`.
     fn volts(n: usize, on: bool) -> Vec<Vec<u8>> {
         let rel = if on { 0x31 } else { 0x30 };
-        let f = frame(&[
-            0x02, 0x30, b' ', b' ', b'5', b'.', b'6', b'7', b'8', 0, 0, rel, 0x30, 0x30,
-        ]);
-        vec![f; n]
+        vec![ut61eplus_frame(0x02, b"  5.678", [rel, 0x30, 0x30]); n]
     }
 
     /// A REL step that starts from DC V, as a CMS key step does.
@@ -2464,10 +2407,7 @@ mod tests {
 
     /// `n` Ω readings showing `digits`.
     fn ohms_showing(digits: &[u8; 7], n: usize) -> Vec<Vec<u8>> {
-        let mut payload = vec![0x06, 0x30];
-        payload.extend_from_slice(digits);
-        payload.extend_from_slice(&[0, 0, 0x30, 0x30, 0x30]);
-        vec![frame(&payload); n]
+        vec![ut61eplus_frame(0x06, digits, NO_FLAGS); n]
     }
 
     fn finite_ohms() -> CaptureStep {

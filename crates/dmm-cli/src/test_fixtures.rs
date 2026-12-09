@@ -5,6 +5,33 @@ use dmm_lib::measurement::MeasuredValue;
 use dmm_lib::protocol::registry::{self, Selection};
 use dmm_lib::protocol::{Choice, Setting};
 
+/// A UT61E+ reply as it comes off the cable: `AB CD`, the length, the
+/// payload and its 16-bit sum, big-endian
+/// (`docs/research/ut61eplus/reverse-engineered-protocol.md` §2.1).
+pub(crate) fn abcd_frame(payload: &[u8]) -> Vec<u8> {
+    let mut frame = vec![0xAB, 0xCD, (payload.len() + 2) as u8];
+    frame.extend_from_slice(payload);
+    let sum = frame
+        .iter()
+        .fold(0u16, |acc, &b| acc.wrapping_add(u16::from(b)));
+    frame.extend_from_slice(&sum.to_be_bytes());
+    frame
+}
+
+/// A UT61E+ measurement reply (same spec, §2.4): `mode` (§2.5), range
+/// `0x30`, the seven display characters, the bar graph at zero and the
+/// three flag bytes (§2.7).
+pub(crate) fn ut61eplus_frame(mode: u8, display: &[u8; 7], flags: [u8; 3]) -> Vec<u8> {
+    let mut payload = vec![mode, 0x30];
+    payload.extend_from_slice(display);
+    payload.extend_from_slice(&[0, 0]);
+    payload.extend_from_slice(&flags);
+    abcd_frame(&payload)
+}
+
+/// The flag bytes of a UT61E+ reading with no flag lit.
+pub(crate) const NO_FLAGS: [u8; 3] = [0x30; 3];
+
 /// A device string, resolved as `main` resolves it.
 pub(crate) fn selection(s: &str) -> Selection {
     registry::resolve_selection(s).unwrap_or_else(|| panic!("{s} must resolve"))
