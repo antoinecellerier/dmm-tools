@@ -1235,7 +1235,7 @@ mod tests {
     fn next_of<T>(
         rx: &mpsc::Receiver<DmmMessage>,
         within: Duration,
-        pick: impl Fn(DmmMessage) -> Option<T>,
+        mut pick: impl FnMut(DmmMessage) -> Option<T>,
     ) -> Option<T> {
         let deadline = std::time::Instant::now() + within;
         loop {
@@ -1638,6 +1638,115 @@ mod tests {
             "reported a session that was stopped"
         );
         assert_eq!(live.load(Ordering::SeqCst), 0, "the link stayed open");
+    }
+
+    /// Stopped while a reconnect's open brings a link up, the thread drops
+    /// it unreported, as it does the first open's.
+    #[test]
+    fn a_thread_stopped_mid_reopen_drops_the_link_unreported() {
+        let live = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let entry = dmm_lib::protocol::registry::find_device("ut61eplus").expect("registry");
+        let (msg_tx, msg_rx) = mpsc::channel();
+        let (_ctrl_tx, ctrl_rx) = mpsc::channel();
+        let (_cmd_tx, cmd_rx) = mpsc::channel();
+        let mut thread_ctx = thread_context(msg_tx, ctrl_rx, cmd_rx);
+        // Bounds a thread that would go on past the stop.
+        thread_ctx.reconnect_limit = Duration::from_secs(2);
+        let stop = Arc::clone(&thread_ctx.stop_flag);
+        let opens = std::sync::atomic::AtomicUsize::new(0);
+        let open_live = Arc::clone(&live);
+        run_device_thread(
+            move |_| {
+                if opens.fetch_add(1, Ordering::SeqCst) == 1 {
+                    stop.store(true, Ordering::Relaxed);
+                }
+                // Each link drops at its first read.
+                dmm_lib::Dmm::new(Dropout::open(&open_live), (entry.new_protocol)())
+                    .map(|d| (d, None))
+            },
+            thread_ctx,
+        );
+        let connected = msg_rx
+            .try_iter()
+            .filter(|m| matches!(m, DmmMessage::Connected(_)))
+            .count();
+        assert_eq!(connected, 1, "the reopened link was reported");
+        assert_eq!(live.load(Ordering::SeqCst), 0, "the link stayed open");
+    }
+
+    /// A reconnect's open called off by the stop flag ends the thread there,
+    /// with no further attempt.
+    #[test]
+    fn a_reopen_called_off_ends_the_reconnect() {
+        let live = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let entry = dmm_lib::protocol::registry::find_device("ut61eplus").expect("registry");
+        let (msg_tx, msg_rx) = mpsc::channel();
+        let (_ctrl_tx, ctrl_rx) = mpsc::channel();
+        let (_cmd_tx, cmd_rx) = mpsc::channel();
+        let mut thread_ctx = thread_context(msg_tx, ctrl_rx, cmd_rx);
+        thread_ctx.reconnect_limit = Duration::from_millis(500);
+        let stop = Arc::clone(&thread_ctx.stop_flag);
+        let opens = std::sync::atomic::AtomicUsize::new(0);
+        let open_live = Arc::clone(&live);
+        run_device_thread(
+            move |_| {
+                if opens.fetch_add(1, Ordering::SeqCst) == 0 {
+                    return dmm_lib::Dmm::new(Dropout::open(&open_live), (entry.new_protocol)())
+                        .map(|d| (d, None));
+                }
+                stop.store(true, Ordering::Relaxed);
+                Err(dmm_lib::error::Error::Cancelled)
+            },
+            thread_ctx,
+        );
+        let attempts: Vec<u32> = msg_rx
+            .try_iter()
+            .filter_map(|m| match m {
+                DmmMessage::Reconnecting { attempt, .. } => Some(attempt),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(attempts, [1], "an attempt after the stop");
+    }
+
+    /// A frame that won't read keeps the link: reported at the first, then
+    /// at every 20th, never as a lost link.
+    #[test]
+    fn corrupt_frames_are_reported_sparingly_and_keep_the_link() {
+        let mut text =
+            dmm_lib::replay::header("ut61eplus", "2026-09-16T10:22:31+02:00", None, None);
+        for i in 0..40 {
+            let offset = Duration::from_millis(i * 10);
+            text.push_str(&dmm_lib::replay::sample_line(offset, &[0x02, 0x30, 0x20]));
+        }
+        let replay = dmm_lib::replay::Replay::parse(&text).expect("a valid replay");
+        let (msg_tx, msg_rx) = mpsc::channel();
+        let (ctrl_tx, ctrl_rx) = mpsc::channel();
+        let (_cmd_tx, cmd_rx) = mpsc::channel();
+        let mut thread_ctx = thread_context(msg_tx, ctrl_rx, cmd_rx);
+        thread_ctx.sample_interval_ms = 0;
+        let thread = std::thread::spawn(move || {
+            run_device_thread(
+                move |_| replay.open(dmm_lib::Clock::manual()).map(|dmm| (dmm, None)),
+                thread_ctx,
+            )
+        });
+        let mut seen = Vec::new();
+        let ended = next_of(&msg_rx, Duration::from_secs(10), |m| {
+            let kind = match m {
+                DmmMessage::Ended => return Some(()),
+                DmmMessage::Connected(_) => "connected",
+                DmmMessage::BadFrame(_) => "bad frame",
+                DmmMessage::Disconnected(_) => "disconnected",
+                _ => "other",
+            };
+            seen.push(kind);
+            None
+        });
+        drop(ctrl_tx);
+        thread.join().unwrap();
+        assert!(ended.is_some(), "the recording did not end: {seen:?}");
+        assert_eq!(seen, ["connected", "bad frame", "bad frame", "bad frame"]);
     }
 
     /// An open the stop flag called off is the thread being stopped, not a

@@ -2053,6 +2053,38 @@ mod tests {
         assert_eq!(after_a_pause(false), (Some(0.0), 1));
     }
 
+    /// A meter quiet for [`dmm_lib::stream::NO_RESPONSE_TIMEOUTS`] timeouts
+    /// in a row is a gap in the graph; one fewer is not.
+    #[test]
+    fn a_gap_starts_at_the_no_response_threshold() {
+        let gaps_after = |timeouts: u32| {
+            let mut app = test_app();
+            // 10 s is under the gap threshold (50 s): only the timeouts can
+            // break the line.
+            app.settings.sample_interval_ms = 10_000;
+            app.apply_sample_interval();
+            let t0 = std::time::Instant::now();
+            let reading = |s| {
+                let mut m = Measurement::test_fixture(
+                    MeasuredValue::Normal(1.0),
+                    "V",
+                    dmm_lib::flags::StatusFlags::default(),
+                );
+                m.timestamp = t0 + Duration::from_secs(s);
+                DmmMessage::Measurement(m)
+            };
+            app.deliver(reading(0));
+            for count in 1..=timeouts {
+                app.deliver(DmmMessage::WaitingForMeter(count));
+            }
+            app.deliver(reading(10));
+            app.graph.visible_gaps().len()
+        };
+        let threshold = dmm_lib::stream::NO_RESPONSE_TIMEOUTS;
+        assert_eq!(gaps_after(threshold - 1), 0);
+        assert_eq!(gaps_after(threshold), 1);
+    }
+
     /// A recording's pause past its gap threshold is a gap: an over-range
     /// band stops where the recording did rather than claiming the pause. A
     /// shorter pause stays part of the band.
