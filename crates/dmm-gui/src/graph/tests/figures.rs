@@ -395,16 +395,6 @@ fn dragging_the_divider_over_the_band_resizes_it() {
 #[test]
 fn the_band_at_its_least_height_labels_a_share() {
     use crate::graph::histogram::MIN_BAND_HEIGHT;
-    fn walk(shape: &egui::Shape, found: &mut Vec<(String, egui::Rect)>) {
-        match shape {
-            egui::Shape::Text(t) => found.push((
-                t.galley.text().to_string(),
-                egui::Rect::from_min_size(t.pos, t.galley.size()),
-            )),
-            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
-            _ => {}
-        }
-    }
     let ctx = crate::app::styled_context();
     let tc = dark_colors();
     let markers = crate::markers::Markers::default();
@@ -426,10 +416,15 @@ fn the_band_at_its_least_height_labels_a_share() {
         let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
             g.show(ui, &crate::l10n::english(), &tc, &markers, None, NO_DIGITS)
         });
-        texts.clear();
-        for clipped in &out.shapes {
-            walk(&clipped.shape, &mut texts);
-        }
+        texts = crate::app::test_support::drawn_texts(&out)
+            .into_iter()
+            .map(|t| {
+                (
+                    t.galley.text().to_string(),
+                    egui::Rect::from_min_size(t.pos, t.galley.size()),
+                )
+            })
+            .collect();
     }
     let place = g.histogram_place.expect("the band is placed");
     assert_eq!(

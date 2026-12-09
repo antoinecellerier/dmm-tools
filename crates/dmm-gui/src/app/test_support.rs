@@ -192,6 +192,52 @@ pub(crate) fn assert_glyphs_drawn(font: impl Into<egui::FontSelection>, glyphs: 
     );
 }
 
+/// Every shape a frame drew, in paint order, with each `Shape::Vec` opened
+/// into the shapes it holds.
+pub(crate) fn drawn_shapes(out: &egui::FullOutput) -> Vec<&egui::Shape> {
+    fn open<'a>(shape: &'a egui::Shape, shapes: &mut Vec<&'a egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(inner) => inner.iter().for_each(|s| open(s, shapes)),
+            shape => shapes.push(shape),
+        }
+    }
+    let mut shapes = Vec::new();
+    for clipped in &out.shapes {
+        open(&clipped.shape, &mut shapes);
+    }
+    shapes
+}
+
+/// Nothing the app draws nests a `Shape::Vec` today, so this is what holds
+/// [`drawn_shapes`] to opening them.
+#[test]
+fn drawn_shapes_opens_nested_vecs() {
+    let dot = |x| egui::Shape::circle_filled(egui::pos2(x, 0.0), 1.0, egui::Color32::RED);
+    let out = egui::FullOutput {
+        shapes: vec![egui::epaint::ClippedShape::new(
+            egui::Rect::EVERYTHING,
+            egui::Shape::Vec(vec![dot(1.0), egui::Shape::Vec(vec![dot(2.0), dot(3.0)])]),
+        )],
+        ..Default::default()
+    };
+    let xs: Vec<f32> = drawn_shapes(&out)
+        .iter()
+        .map(|shape| shape.visual_bounding_rect().center().x)
+        .collect();
+    assert_eq!(xs, [1.0, 2.0, 3.0]);
+}
+
+/// Every text a frame drew, in paint order: [`drawn_shapes`]' text shapes.
+pub(crate) fn drawn_texts(out: &egui::FullOutput) -> Vec<&egui::epaint::TextShape> {
+    drawn_shapes(out)
+        .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::Text(t) => Some(t),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A frame's AccessKit tree and the node it names as focused: empty and
 /// `None` unless the context enabled AccessKit. With nothing focused the
 /// focus is the root, which carries no bounds.

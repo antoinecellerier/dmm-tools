@@ -1187,16 +1187,6 @@ mod tests {
     /// unit in the reading colour whatever the alarm says.
     #[test]
     fn the_compact_reading_is_coloured_as_the_sized_layouts_colour_it() {
-        fn walk(shape: &egui::Shape, out: &mut Vec<(String, Color32)>) {
-            match shape {
-                egui::Shape::Text(t) => {
-                    let color = t.galley.job.sections.last().map(|s| s.format.color);
-                    out.extend(color.map(|c| (t.galley.text().trim().to_string(), c)));
-                }
-                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, out)),
-                _ => {}
-            }
-        }
         let ctx = crate::app::styled_context();
         let tc = crate::settings::Settings::default().theme_colors(true);
         let colours = |value: MeasuredValue, alarm: Option<Zone>| {
@@ -1212,10 +1202,13 @@ mod tests {
             let out = headless_frame(&ctx, None, None, vec![], |ui| {
                 show_reading_compact(ui, &cx, Some(&m));
             });
-            let mut texts = Vec::new();
-            for clipped in &out.shapes {
-                walk(&clipped.shape, &mut texts);
-            }
+            let texts: Vec<(String, Color32)> = crate::app::test_support::drawn_texts(&out)
+                .into_iter()
+                .filter_map(|t| {
+                    let color = t.galley.job.sections.last()?.format.color;
+                    Some((t.galley.text().trim().to_string(), color))
+                })
+                .collect();
             let colour_of = |text: &str| {
                 texts
                     .iter()

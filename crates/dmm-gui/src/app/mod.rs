@@ -2095,19 +2095,11 @@ mod tests {
 
     /// Every distinct text a frame draws or names to a screen reader.
     fn drawn_texts(out: &egui::FullOutput) -> std::collections::BTreeSet<String> {
-        fn walk(shape: &egui::Shape, texts: &mut std::collections::BTreeSet<String>) {
-            match shape {
-                egui::Shape::Text(t) => {
-                    texts.insert(t.galley.text().to_string());
-                }
-                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, texts)),
-                _ => {}
-            }
-        }
-        let mut texts = std::collections::BTreeSet::new();
-        for clipped in &out.shapes {
-            walk(&clipped.shape, &mut texts);
-        }
+        let mut texts: std::collections::BTreeSet<String> =
+            crate::app::test_support::drawn_texts(out)
+                .into_iter()
+                .map(|t| t.galley.text().to_string())
+                .collect();
         for (_, node) in a11y(out).0 {
             texts.extend(node.label().map(str::to_string));
             texts.extend(node.value().map(str::to_string));

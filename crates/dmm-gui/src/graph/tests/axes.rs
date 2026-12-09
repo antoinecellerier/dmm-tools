@@ -344,22 +344,16 @@ fn frame_text_colors(
 
 /// Every text a frame drew, with where and in which colour.
 fn texts_in(out: &egui::FullOutput) -> Vec<(String, egui::Rect, egui::Color32)> {
-    fn walk(shape: &egui::Shape, found: &mut Vec<(String, egui::Rect, egui::Color32)>) {
-        match shape {
-            egui::Shape::Text(t) => found.push((
+    crate::app::test_support::drawn_texts(out)
+        .into_iter()
+        .map(|t| {
+            (
                 t.galley.text().to_string(),
                 egui::Rect::from_min_size(t.pos, t.galley.size()),
                 t.fallback_color,
-            )),
-            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, found)),
-            _ => {}
-        }
-    }
-    let mut texts = Vec::new();
-    for clipped in &out.shapes {
-        walk(&clipped.shape, &mut texts);
-    }
-    texts
+            )
+        })
+        .collect()
 }
 
 /// One frame of the graph on a `screen`-sized window.
@@ -555,12 +549,6 @@ fn an_empty_plot_out_of_live_writes_its_zero_once() {
 /// it, so both are whole.
 #[test]
 fn the_sentence_stands_clear_of_a_limit_line() {
-    fn flatten<'a>(shape: &'a egui::Shape, out: &mut Vec<&'a egui::Shape>) {
-        match shape {
-            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| flatten(s, out)),
-            shape => out.push(shape),
-        }
-    }
     let ctx = crate::app::styled_context();
     let tc = dark_colors();
     let markers = crate::markers::Markers::default();
@@ -578,10 +566,7 @@ fn the_sentence_stands_clear_of_a_limit_line() {
         }));
     }
     let out = out.expect("a frame");
-    let mut shapes = Vec::new();
-    for clipped in &out.shapes {
-        flatten(&clipped.shape, &mut shapes);
-    }
+    let shapes = crate::app::test_support::drawn_shapes(&out);
     let plot = g.plot_rect.expect("drawn");
 
     let patches: Vec<(usize, egui::Rect)> = shapes
@@ -1043,31 +1028,24 @@ impl ValueGrid {
 
 /// The value grid `g` settles on in a `screen`-sized window.
 fn value_grid(g: &mut Graph, ctx: &egui::Context, screen: egui::Vec2) -> ValueGrid {
-    fn walk(shape: &egui::Shape, plot: egui::Rect, found: &mut Vec<(f32, egui::Color32)>) {
-        match shape {
-            egui::Shape::LineSegment { points, stroke }
-                if points[0].y == points[1].y
-                    && plot.y_range().contains(points[0].y)
-                    && (points[0].x - points[1].x).abs() >= plot.width() - 1.0 =>
-            {
-                found.push((points[0].y, stroke.color));
-            }
-            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, plot, found)),
-            _ => {}
-        }
-    }
     for _ in 0..2 {
         frame_output(g, ctx, screen);
     }
     let out = frame_output(g, ctx, screen);
     let plot = g.plot_rect.expect("the plot is drawn");
     let transform = g.plot_transform.expect("the plot is drawn");
-    let mut drawn = Vec::new();
-    for clipped in &out.shapes {
-        walk(&clipped.shape, plot, &mut drawn);
-    }
-    let lines = drawn
+    let lines = crate::app::test_support::drawn_shapes(&out)
         .into_iter()
+        .filter_map(|shape| match shape {
+            egui::Shape::LineSegment { points, stroke }
+                if points[0].y == points[1].y
+                    && plot.y_range().contains(points[0].y)
+                    && (points[0].x - points[1].x).abs() >= plot.width() - 1.0 =>
+            {
+                Some((points[0].y, stroke.color))
+            }
+            _ => None,
+        })
         .map(|(y, color)| {
             let at = transform.value_from_position(egui::pos2(plot.center().x, y));
             (at.y, y, color)

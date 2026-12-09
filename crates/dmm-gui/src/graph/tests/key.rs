@@ -308,12 +308,6 @@ fn toolbar_frame(
     tc: &ThemeColors,
     width: f32,
 ) -> (egui::Rect, f32, Vec<egui::Shape>) {
-    fn flatten(shape: egui::Shape, out: &mut Vec<egui::Shape>) {
-        match shape {
-            egui::Shape::Vec(shapes) => shapes.into_iter().for_each(|s| flatten(s, out)),
-            shape => out.push(shape),
-        }
-    }
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 400.0));
     let mut taken = (egui::Rect::NOTHING, 0.0);
     let mut shapes = Vec::new();
@@ -327,10 +321,10 @@ fn toolbar_frame(
                 .rect;
             taken = (rect, room);
         });
-        shapes.clear();
-        for clipped in out.shapes {
-            flatten(clipped.shape, &mut shapes);
-        }
+        shapes = crate::app::test_support::drawn_shapes(&out)
+            .into_iter()
+            .cloned()
+            .collect();
     }
     (taken.0, taken.1, shapes)
 }

@@ -1650,29 +1650,23 @@ mod tests {
                 });
             }));
         }
-        let mut drawn = Vec::new();
-        fn collect(s: &egui::Shape, out: &mut Vec<Drawn>) {
-            match s {
-                egui::Shape::Text(t) => {
-                    let mut glyphs = Vec::new();
-                    for row in &t.galley.rows {
-                        for g in &row.glyphs {
-                            glyphs.push((t.pos.x + row.pos.x + g.pos.x, g.advance_width));
-                        }
+        let out = out.expect("a frame");
+        let mut drawn: Vec<Drawn> = crate::app::test_support::drawn_texts(&out)
+            .into_iter()
+            .map(|t| {
+                let mut glyphs = Vec::new();
+                for row in &t.galley.rows {
+                    for g in &row.glyphs {
+                        glyphs.push((t.pos.x + row.pos.x + g.pos.x, g.advance_width));
                     }
-                    out.push(Drawn {
-                        text: t.galley.text().to_string(),
-                        rect: t.visual_bounding_rect(),
-                        glyphs,
-                    });
                 }
-                egui::Shape::Vec(v) => v.iter().for_each(|s| collect(s, out)),
-                _ => {}
-            }
-        }
-        for clipped in &out.expect("a frame").shapes {
-            collect(&clipped.shape, &mut drawn);
-        }
+                Drawn {
+                    text: t.galley.text().to_string(),
+                    rect: t.visual_bounding_rect(),
+                    glyphs,
+                }
+            })
+            .collect();
         // Galleys on one line are one line, as a selection copies them:
         // Session's is split around Reset.
         // Reset's icon is a button, not the line's text.
@@ -2168,16 +2162,9 @@ mod tests {
                     vec![]
                 };
                 let out = frame(&mut app, f64::from(t), events);
-                let mut texts = Vec::new();
-                fn walk(s: &egui::Shape, out: &mut Vec<String>) {
-                    match s {
-                        egui::Shape::Text(t) => out.push(t.galley.text().to_string()),
-                        egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
-                        _ => {}
-                    }
-                }
-                out.shapes.iter().for_each(|c| walk(&c.shape, &mut texts));
-                tip |= texts.iter().any(|t| t.starts_with("Reset Min / Max"));
+                tip |= crate::app::test_support::drawn_texts(&out)
+                    .iter()
+                    .any(|t| t.galley.text().starts_with("Reset Min / Max"));
             }
             assert!(tip, "{place:?} at {width}: no hover text on Reset");
             assert!(app.capture.session.stats().count > 0);

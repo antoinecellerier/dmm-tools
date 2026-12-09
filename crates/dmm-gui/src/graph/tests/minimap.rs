@@ -646,17 +646,16 @@ fn the_lowest_minimap_keeps_its_marks_and_gestures() {
     let (out, strip) = frame(&mut g, vec![]);
     let mut texts = 0;
     let mut flags = 0;
-    for clipped in &out.shapes {
-        let drawn = clipped.shape.visual_bounding_rect();
+    for shape in crate::app::test_support::drawn_shapes(&out) {
+        let drawn = shape.visual_bounding_rect();
         if !drawn.is_positive() {
             continue;
         }
         assert!(
             strip.expand(0.5).contains_rect(drawn),
-            "{drawn:?} outside the strip {strip:?}: {:?}",
-            clipped.shape
+            "{drawn:?} outside the strip {strip:?}: {shape:?}"
         );
-        match &clipped.shape {
+        match shape {
             egui::Shape::Text(_) => texts += 1,
             egui::Shape::Path(p) if p.closed => flags += 1,
             _ => {}
@@ -708,15 +707,13 @@ fn the_minimaps_time_labels_stay_inside_the_strip() {
                 strip =
                     egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().top());
             });
-            let mut labels: Vec<(String, egui::Rect)> = out
-                .shapes
-                .iter()
-                .filter_map(|clipped| match &clipped.shape {
-                    egui::Shape::Text(t) => Some((
+            let mut labels: Vec<(String, egui::Rect)> = crate::app::test_support::drawn_texts(&out)
+                .into_iter()
+                .map(|t| {
+                    (
                         t.galley.text().to_string(),
                         egui::Rect::from_min_size(t.pos, t.galley.size()),
-                    )),
-                    _ => None,
+                    )
                 })
                 .collect();
             labels.sort_by(|a, b| a.1.left().total_cmp(&b.1.left()));

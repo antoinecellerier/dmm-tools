@@ -514,13 +514,6 @@ mod tests {
         events: Vec<egui::Event>,
         time: f64,
     ) -> (Vec<(String, Pos2)>, bool) {
-        fn collect(shape: &egui::Shape, out: &mut Vec<(String, Pos2)>) {
-            match shape {
-                egui::Shape::Text(t) => out.push((t.galley.text().to_string(), t.pos)),
-                egui::Shape::Vec(v) => v.iter().for_each(|s| collect(s, out)),
-                _ => {}
-            }
-        }
         let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(COLUMN_WIDTH, 600.0));
         let mut toggled = false;
         let out = headless_frame(ctx, Some(screen), Some(time), events, |ui| {
@@ -536,10 +529,10 @@ mod tests {
                 Color32::GRAY,
             );
         });
-        let mut texts = Vec::new();
-        for clipped in &out.shapes {
-            collect(&clipped.shape, &mut texts);
-        }
+        let texts = crate::app::test_support::drawn_texts(&out)
+            .into_iter()
+            .map(|t| (t.galley.text().to_string(), t.pos))
+            .collect();
         (texts, toggled)
     }
 

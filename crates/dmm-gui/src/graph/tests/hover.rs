@@ -255,13 +255,6 @@ fn the_height_tags_resolve_a_point() {
 /// The text a frame of the main plot draws with the pointer at `pointer`,
 /// after warm-up frames there: the hover's tooltip and tags among it.
 fn hover_texts(g: &mut Graph, pointer: egui::Pos2) -> Vec<String> {
-    fn walk(shape: &egui::Shape, texts: &mut Vec<String>) {
-        match shape {
-            egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
-            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, texts)),
-            _ => {}
-        }
-    }
     let ctx = crate::app::styled_context();
     let tc = dark_colors();
     let mut texts = Vec::new();
@@ -283,12 +276,17 @@ fn hover_texts(g: &mut Graph, pointer: egui::Pos2) -> Vec<String> {
                 )
             },
         );
-        texts.clear();
-        for clipped in &output.shapes {
-            walk(&clipped.shape, &mut texts);
-        }
+        texts = texts_of(&output);
     }
     texts
+}
+
+/// The text a frame drew.
+fn texts_of(output: &egui::FullOutput) -> Vec<String> {
+    crate::app::test_support::drawn_texts(output)
+        .into_iter()
+        .map(|t| t.galley.text().to_string())
+        .collect()
 }
 
 /// The pointer on screen over the plotted reading at `t` seconds, `dy`
@@ -446,13 +444,6 @@ fn plot_output(
     ctx: &egui::Context,
     events: Vec<egui::Event>,
 ) -> (Vec<String>, Option<egui::Rect>) {
-    fn walk(shape: &egui::Shape, texts: &mut Vec<String>) {
-        match shape {
-            egui::Shape::Text(t) => texts.push(t.galley.text().to_string()),
-            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, texts)),
-            _ => {}
-        }
-    }
     let tc = dark_colors();
     let output = headless_frame(ctx, Some(gesture_screen()), None, events, |ui| {
         g.show_main(
@@ -464,10 +455,7 @@ fn plot_output(
             NO_DIGITS,
         )
     });
-    let mut texts = Vec::new();
-    for clipped in &output.shapes {
-        walk(&clipped.shape, &mut texts);
-    }
+    let texts = texts_of(&output);
     let (nodes, _) = crate::app::test_support::a11y(&output);
     let cross =
         crate::app::test_support::node_rect(&nodes, |n| n.label() == Some("Remove the crosshair"));
