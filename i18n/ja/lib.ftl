@@ -155,6 +155,8 @@ mode-inductance = インダクタンス
 mode-inductance-q = インダクタンス Q
 # Used by: UT8803
 mode-inductance-r = インダクタンス R
+# Used by: BM788BT/BM787BT
+mode-input-warning = 誤挿入警告
 # Used by: 22 meters
 mode-inrush = 突入電流
 # Used by: BM788BT/BM787BT
