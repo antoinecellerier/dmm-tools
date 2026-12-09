@@ -534,12 +534,20 @@ pub(crate) fn discover(dir: &Path) -> ThemeCatalog {
 /// Log, at WARN, each file `catalog` skips that `previous` did not, so a
 /// rescan each time Settings opens doesn't repeat itself.
 pub(crate) fn log_skipped(catalog: &ThemeCatalog, previous: Option<&ThemeCatalog>) {
-    for skipped in &catalog.skipped {
-        if previous.is_none_or(|p| !p.skipped.contains(skipped)) {
-            let (file, reason) = skipped;
-            log::warn!("theme file {file:?} skipped: {reason}");
-        }
+    for (file, reason) in newly_skipped(catalog, previous) {
+        log::warn!("theme file {file:?} skipped: {reason}");
     }
+}
+
+/// The files `catalog` skips that `previous` did not skip for that reason.
+fn newly_skipped<'a>(
+    catalog: &'a ThemeCatalog,
+    previous: Option<&'a ThemeCatalog>,
+) -> impl Iterator<Item = &'a (String, ThemeIssue)> {
+    catalog
+        .skipped
+        .iter()
+        .filter(move |skipped| previous.is_none_or(|p| !p.skipped.contains(skipped)))
 }
 
 /// Read and parse one theme file. Only a regular file, after following
@@ -782,6 +790,75 @@ mod tests {
         assert_eq!(listed.len(), builtin().len() + 1);
         assert!(listed.iter().any(|t| std::ptr::eq(*t, mine)));
         assert_eq!(listed.last().unwrap().name, "Zest");
+    }
+
+    /// A rescan logs only what is newly skipped: a new file, or a known
+    /// file for a new reason.
+    #[test]
+    fn a_rescan_logs_only_new_skips() {
+        let skip = |file: &str, reason: ThemeIssue| (file.to_string(), reason);
+        let before = ThemeCatalog {
+            themes: Vec::new(),
+            skipped: vec![skip("a.json", ThemeIssue::TooBig)],
+        };
+        let after = ThemeCatalog {
+            themes: Vec::new(),
+            skipped: vec![
+                skip("a.json", ThemeIssue::TooBig),
+                skip("b.json", ThemeIssue::NotAFile),
+            ],
+        };
+        let new = |c, p| {
+            newly_skipped(c, p)
+                .map(|(f, _)| f.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(new(&after, None), ["a.json", "b.json"]);
+        assert_eq!(new(&after, Some(&after)), Vec::<&str>::new());
+        assert_eq!(new(&after, Some(&before)), ["b.json"]);
+        let reread = ThemeCatalog {
+            themes: Vec::new(),
+            skipped: vec![skip("a.json", ThemeIssue::NameEmpty)],
+        };
+        assert_eq!(new(&reread, Some(&before)), ["a.json"]);
+    }
+
+    /// A file name that can't be shown as it is is skipped under a name
+    /// that can, and one that can't be read is skipped with why, while the
+    /// files beside them still load.
+    #[cfg(unix)]
+    #[test]
+    fn unprintable_names_and_unreadable_files_are_skipped() {
+        let folder = Folder::new();
+        folder.put("evil\u{202E}.json", r#"{"name": "Evil", "mode": "dark"}"#);
+        folder.put("two\nlines.json", r#"{"name": "Two", "mode": "dark"}"#);
+        folder.put("good.json", r#"{"name": "Good", "mode": "dark"}"#);
+        std::fs::write(folder.path().join("latin1.json"), [0xFF, 0xFE]).unwrap();
+        std::os::unix::fs::symlink(
+            folder.path().join("gone"),
+            folder.path().join("dangling.json"),
+        )
+        .unwrap();
+
+        let catalog = discover(folder.path());
+        let names: Vec<&str> = catalog.themes.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["Good"]);
+        for file in ["evil?.json", "two?lines.json"] {
+            assert!(
+                catalog
+                    .skipped
+                    .contains(&(file.to_string(), ThemeIssue::FileNameUnprintable)),
+                "{file}: {catalog:?}"
+            );
+        }
+        for file in ["latin1.json", "dangling.json"] {
+            let found = catalog.skipped.iter().find(|(f, _)| f == file);
+            assert!(
+                matches!(found, Some((_, ThemeIssue::Read(_)))),
+                "{file}: {catalog:?}"
+            );
+        }
+        assert_eq!(catalog.skipped.len(), 4);
     }
 
     #[test]

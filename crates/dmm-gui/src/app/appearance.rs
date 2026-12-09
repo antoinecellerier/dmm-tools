@@ -711,6 +711,38 @@ mod tests {
     use crate::settings::{HexColor, PaletteOverrides, Settings};
     use eframe::egui::Color32;
 
+    /// A read of the themes folder is taken in when it ends, unless the app
+    /// wrote to the folder meanwhile: then it may have missed that write.
+    #[test]
+    fn a_folder_read_started_before_a_save_is_dropped() {
+        let catalog = crate::theme::named::ThemeCatalog {
+            themes: Vec::new(),
+            skipped: vec![(
+                "a.json".to_string(),
+                crate::theme::named::ThemeIssue::NotAFile,
+            )],
+        };
+        for written in [false, true] {
+            let (tx, task) = super::super::task::Task::by_hand();
+            let mut scan = ThemeScan {
+                read: Some(task),
+                stale: false,
+            };
+            assert_eq!(scan.poll(), None, "no answer yet");
+            if written {
+                scan.folder_written();
+            }
+            tx.send(Ok(catalog.clone())).unwrap();
+            let taken = scan.poll();
+            assert!(scan.read.is_none());
+            assert_eq!(
+                taken,
+                (!written).then(|| catalog.clone()),
+                "written: {written}"
+            );
+        }
+    }
+
     /// The state the first frame leaves in `Visuals`: an app whose current
     /// mode carries `overrides`, after one theme and one override pass on a
     /// fresh context.
