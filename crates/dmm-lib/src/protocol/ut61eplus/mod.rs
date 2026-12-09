@@ -1266,78 +1266,55 @@ mod tests {
         super::parse_measurement(FALLBACK.id, payload, table)
     }
 
+    /// Each flag bit alone, through the whole parse, against the whole flag
+    /// set (§2.7): AUTO is the inverted bit 2 of flag2, APO (flag2 bit 3) and
+    /// bar polarity (flag3 bit 0) set nothing, and flag3 bit 3 marks the AC
+    /// component only in an AC+DC mode. Our UT61E+ in AC+DC V across a 1.6 V
+    /// cell (2026-09-19) sent the 1.61 V frames with bit 3 clear and the
+    /// 0.0000 V ones with it set.
     #[test]
-    fn parse_no_flags_auto_on() {
-        // All zero → AUTO is on (inverted logic), everything else off
-        let flags = parse_flags(false, 0x00, 0x00, 0x00);
-        assert!(!flags.hold);
-        assert!(!flags.rel);
-        assert!(flags.auto_range); // inverted: bit clear = auto ON
-        assert!(!flags.min);
-        assert!(!flags.max);
-        assert!(!flags.low_battery);
-    }
-
-    #[test]
-    fn parse_hold_with_auto() {
-        // flag1=0x02 (HOLD), flag2=0x00 (AUTO on)
-        let flags = parse_flags(false, 0x02, 0x00, 0x00);
-        assert!(flags.hold);
-        assert!(!flags.rel);
-        assert!(flags.auto_range);
-    }
-
-    #[test]
-    fn parse_manual_range() {
-        // flag2=0x04 → AUTO bit set → auto_range OFF
-        let flags = parse_flags(false, 0x00, 0x04, 0x00);
-        assert!(!flags.auto_range);
-    }
-
-    #[test]
-    fn parse_low_battery() {
-        // flag2=0x02 → LOW BAT
-        let flags = parse_flags(false, 0x00, 0x02, 0x00);
-        assert!(flags.low_battery);
-        assert!(flags.auto_range); // AUTO still on (bit2 is clear)
-    }
-
-    #[test]
-    fn parse_min_max() {
-        // flag1: bit2=MIN, bit3=MAX
-        let flags = parse_flags(false, 0x0C, 0x00, 0x00);
-        assert!(flags.min);
-        assert!(flags.max);
-    }
-
-    #[test]
-    fn parse_all_flag1() {
-        // flag1=0x0F: REL + HOLD + MIN + MAX
-        let flags = parse_flags(false, 0x0F, 0x00, 0x00);
-        assert!(flags.rel);
-        assert!(flags.hold);
-        assert!(flags.min);
-        assert!(flags.max);
-    }
-
-    /// Our UT61E+ in AC+DC V across a 1.6 V cell (2026-09-19): the frames
-    /// reading 1.61 V carry flag3 bit 3 clear, the 0.0000 V ones set.
-    #[test]
-    fn parse_dc_flag() {
-        assert!(parse_flags(true, 0x00, 0x00, 0x01).dc);
-        assert!(!parse_flags(true, 0x00, 0x00, 0x09).dc);
-        assert!(!parse_flags(false, 0x00, 0x00, 0x00).dc);
-    }
-
-    #[test]
-    fn parse_real_device_hold() {
-        // Real capture: meter on DC V with HOLD active
-        // flag bytes (masked): 0x02, 0x00, 0x01
-        let flags = parse_flags(false, 0x02, 0x00, 0x01);
-        assert!(flags.hold);
-        assert!(!flags.rel);
-        assert!(flags.auto_range);
-        assert!(!flags.low_battery);
+    fn each_flag_bit_sets_its_own_flag() {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::{
+            FlagBits, FlagCases, assert_flag_bits, assert_flag_cases,
+        };
+        let flags_of = |mode: u8, flags: (u8, u8, u8)| {
+            let payload = make_payload(mode, 0x01, b" 12.345", (0, 0), flags);
+            parse_measurement(&payload, &UT61E_PLUS).unwrap().flags
+        };
+        let auto = StatusFlags {
+            auto_range: true,
+            ..Default::default()
+        };
+        let dc_v = Mode::DcV as u8;
+        let ac_dc_v = Mode::AcDcV as u8;
+        let flag1: FlagBits = &[
+            (0x01, &[Rel]),
+            (0x02, &[Hold]),
+            (0x04, &[Min]),
+            (0x08, &[Max]),
+        ];
+        assert_flag_bits(0x0F, auto, flag1, |bit| flags_of(dc_v, (bit as u8, 0, 0)));
+        let flag2: FlagBits = &[
+            (0x01, &[HvWarning]),
+            (0x02, &[LowBattery]),
+            (0x04, &[AutoRange]),
+        ];
+        assert_flag_bits(0x0F, auto, flag2, |bit| flags_of(dc_v, (0, bit as u8, 0)));
+        let flag3: FlagBits = &[(0x02, &[PeakMin]), (0x04, &[PeakMax])];
+        assert_flag_bits(0x0F, auto, flag3, |bit| flags_of(dc_v, (0, 0, bit as u8)));
+        let ac_dc = StatusFlags { dc: true, ..auto };
+        let ac_dc_flag3: FlagBits = &[(0x02, &[PeakMin]), (0x04, &[PeakMax]), (0x08, &[Dc])];
+        assert_flag_bits(0x0F, ac_dc, ac_dc_flag3, |bit| {
+            flags_of(ac_dc_v, (0, 0, bit as u8))
+        });
+        let together: FlagCases<(u8, u8, u8)> = &[
+            // A real capture: DC V with HOLD, the bar's polarity bit set.
+            ((0x02, 0x00, 0x01), &[Hold, AutoRange]),
+            // Bits lit together each keep their flag.
+            ((0x03, 0x06, 0x00), &[Rel, Hold, LowBattery]),
+        ];
+        assert_flag_cases(together, |flags| flags_of(dc_v, flags));
     }
 
     /// Each model is asked only for the modes its dial reaches: the E+ has
@@ -2765,17 +2742,6 @@ raw_payload=14"#
         );
     }
 
-    /// Flag nibble 1 bit 1 is HOLD; REL (bit 0) stays clear and AUTO is on.
-    #[test]
-    fn parse_with_hold_flag() {
-        let table = &UT61E_PLUS;
-        let payload = make_payload(0x02, 0x00, b"  1.234", (0x00, 0x00), (0x02, 0x00, 0x00));
-        let m = parse_measurement(&payload, table).unwrap();
-        assert!(m.flags.hold);
-        assert!(m.flags.auto_range);
-        assert!(!m.flags.rel);
-    }
-
     /// The meter puts a space between the sign and the digits.
     #[test]
     fn parse_negative_with_space() {
@@ -3479,16 +3445,6 @@ raw_payload=14"#
 
         let payload = make_payload(0x14, 0x00, b"   EF  ", (0, 0), (0, 0, 0));
         let (_, reports) = parse_reporting(&payload, table);
-        assert!(reports.is_empty(), "{reports:?}");
-    }
-
-    /// §2.7: flag2 bit 3 is the protocol deck's APO flag. No capture has
-    /// set it, but it is documented, so it passes without a report.
-    #[test]
-    fn the_apo_flag_bit_is_not_reported() {
-        let payload = make_payload(0x02, 0x01, b" 12.345", (0, 0), (0, 0x08, 0));
-        let (m, reports) = parse_reporting(&payload, &UT61E_PLUS);
-        assert!(m.unwrap().flags.auto_range);
         assert!(reports.is_empty(), "{reports:?}");
     }
 

@@ -1008,7 +1008,8 @@ mod tests {
                 vec!["off", "on"],
                 "{setting}"
             );
-            assert!(choices[0].current, "{setting} is off");
+            let current: Vec<u16> = choices.iter().filter(|c| c.current).map(|c| c.id).collect();
+            assert_eq!(current, [0], "{setting} is off");
         }
         // Peak is a mode variant on this meter, not a setting of its own.
         assert!(proto.choices(Setting::Peak, &m).is_empty());
@@ -1018,7 +1019,9 @@ mod tests {
     fn a_minmax_reading_marks_the_on_state() {
         let proto = Ut181aProtocol::new();
         let m = parse_measurement(&minmax_payload(0x3111)).unwrap();
-        assert!(proto.choices(Setting::MinMax, &m)[1].current);
+        let choices = proto.choices(Setting::MinMax, &m);
+        let current: Vec<u16> = choices.iter().filter(|c| c.current).map(|c| c.id).collect();
+        assert_eq!(current, [1]);
     }
 
     /// Continuity is one of the functions the vendor app disables REL on.

@@ -842,33 +842,40 @@ raw_payload=11"#
         );
     }
 
+    /// Each status bit alone against the whole flag set, in wire literals
+    /// (§5.3). Byte 5: AUTO SAVE (bit 1, which adds the record number) is
+    /// REC, bit 2 low battery, bit 4 REL, bit 7 HOLD; MAX/MIN running (bit
+    /// 5) and Peak (bit 6, which says neither P-MAX nor P-MIN and goes into
+    /// the mode's name) set none. Bits 0 and 3 add a block, so they stay
+    /// out. Byte 6: bit 0 AUTO, bit 1 the HV warning, bit 2 (not logged)
+    /// none; bits 5 and 6 are one aggregate value, MAX, AVG or MIN.
     #[test]
-    fn the_status_flags() {
+    fn each_status_bit_sets_its_own_flag() {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::{
+            FlagBits, FlagCases, assert_flag_bits, assert_flag_cases,
+        };
         let flagged = |a: u8, b: u8| {
             let mut p = payload(0x02, 1, 1.0, 0x10, 0x00);
             p[1] = a;
             p[2] = b;
-            if a & AUTO_SAVE != 0 {
+            if a & 0x02 != 0 {
                 p.extend_from_slice(&[0, 5]);
             }
-            quiet(&p).flags
+            parse_measurement(&p).unwrap().flags
         };
-        assert!(flagged(HOLD, 0).hold);
-        assert!(flagged(REL, 0).rel);
-        assert!(flagged(AUTO_SAVE, 0).record);
-        assert!(flagged(LOW_BATTERY, 0).low_battery);
-        assert!(flagged(0, AUTO_RANGE).auto_range);
-        assert!(!flagged(0, 0).auto_range);
-        assert!(flagged(0, HIGH_VOLTAGE).hv_warning);
-        let f = flagged(0, AGGREGATE_BIT6);
-        assert!(f.max && !f.avg && !f.min);
-        let f = flagged(0, AGGREGATE_BIT5);
-        assert!(!f.max && f.avg && !f.min);
-        let f = flagged(0, AGGREGATE_BIT5 | AGGREGATE_BIT6);
-        assert!(!f.max && !f.avg && f.min);
-        // Documented bits that set no flag: MAX/MIN active, Peak (which says
-        // neither P-MAX nor P-MIN, and goes into the mode's name), byte 6 bit 2.
-        assert_eq!(flagged(0x20 | PEAK, 0x04), StatusFlags::default());
+        let none = StatusFlags::default();
+        let byte5: FlagBits = &[
+            (0x02, &[Record]),
+            (0x04, &[LowBattery]),
+            (0x10, &[Rel]),
+            (0x80, &[Hold]),
+        ];
+        assert_flag_bits(0xF6, none, byte5, |bit| flagged(bit as u8, 0));
+        let byte6: FlagBits = &[(0x01, &[AutoRange]), (0x02, &[HvWarning])];
+        assert_flag_bits(0x07, none, byte6, |bit| flagged(0, bit as u8));
+        let aggregate: FlagCases<u8> = &[(0x40, &[Max]), (0x20, &[Avg]), (0x60, &[Min])];
+        assert_flag_cases(aggregate, |b| flagged(0, b));
     }
 
     #[test]

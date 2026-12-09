@@ -501,6 +501,7 @@ pub(crate) mod tests {
     use super::super::model::{CMS061, CMS101, OW67B, OW69B, VC871, VC915, VC925PV};
     use super::*;
     use crate::protocol::capture_reports;
+    use crate::protocol::test_support::assert_flag_bits;
 
     /// Decode `p` as `model`, with no report allowed.
     fn quiet(p: &[u8], model: &Model) -> Measurement {
@@ -631,11 +632,42 @@ pub(crate) mod tests {
         assert_eq!(power.flags, StatusFlags::default());
         let moved = quiet(&VECTORS[27], &VC871);
         assert!(moved.flags.lead_error && moved.flags.auto_range && moved.flags.dc);
-        // Bits 1, 3-6 and 8: REL, low battery, MIN, MAX, AVG, LoZ.
-        let p = frame(g24(1, 4, 2, false), 100, 0, 0, 0x017A);
-        let f = quiet(&p, &OW67B).flags;
-        assert!(f.rel && f.low_battery && f.min && f.max && f.avg && f.loz);
-        assert!(!f.hold && !f.auto_range && !f.dc && !f.lead_error);
+        // REL, low battery, AVG and LoZ together each keep their flag.
+        let p = frame(g24(1, 4, 2, false), 100, 0, 0, 0x014A);
+        let want = StatusFlags {
+            rel: true,
+            low_battery: true,
+            avg: true,
+            loz: true,
+            ..Default::default()
+        };
+        assert_eq!(quiet(&p, &OW67B).flags, want);
+    }
+
+    /// Each documented bit of the status word alone against the whole flag
+    /// set, on AC V: bits 0-6 are HOLD, REL, AUTO, low battery, MIN, MAX and
+    /// AVG, bit 8 LoZ, bit 16 the lead error (spec §14.4). RMR, LPF, Peak,
+    /// CosPhi, the power modes' AC, DC and USB, Inrush and Scope set no
+    /// flag: they name the mode. Bit 11 and bits 19-23 are undocumented.
+    #[test]
+    fn each_status_bit_sets_its_own_flag() {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::FlagBits;
+        let table: FlagBits = &[
+            (1 << 0, &[Hold]),
+            (1 << 1, &[Rel]),
+            (1 << 2, &[AutoRange]),
+            (1 << 3, &[LowBattery]),
+            (1 << 4, &[Min]),
+            (1 << 5, &[Max]),
+            (1 << 6, &[Avg]),
+            (1 << 8, &[LoZ]),
+            (1 << 16, &[LeadError]),
+        ];
+        let sweep = 0x07_FFFF & !(1 << 11);
+        assert_flag_bits(sweep, StatusFlags::default(), table, |bit| {
+            quiet(&frame(g24(1, 4, 2, false), 100, 0, 0, bit), &OW67B).flags
+        });
     }
 
     /// The main words of spec §14.5's two OL rows, with the rest of a frame

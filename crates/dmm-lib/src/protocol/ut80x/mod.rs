@@ -1256,7 +1256,7 @@ pub(crate) fn all_units(out: &mut crate::protocol::Units) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::test_support::snapshot;
+    use crate::protocol::test_support::{assert_flag_bits, assert_flag_cases, snapshot};
     use crate::transport::mock::MockTransport;
 
     // Real packets from a UT804 on its bundled CH9325 cable at 2400 baud
@@ -1909,11 +1909,26 @@ mod tests {
         assert_eq!(m.display_raw.as_deref(), Some("-12.34"));
     }
 
+    /// Status bits 0-2 alone against the whole flag set: bit 0 is AUTO, bit 1
+    /// MAN (which a UT804 sends after RANGE) and bit 2 the sign set none. DC V,
+    /// so `dc` is on throughout.
+    #[test]
+    fn ut804_each_status_bit_sets_its_own_flag() {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::FlagBits;
+        let dc = StatusFlags {
+            dc: true,
+            ..Default::default()
+        };
+        let table: FlagBits = &[(0x1, &[AutoRange])];
+        assert_flag_bits(0x7, dc, table, |bit| {
+            let p = ut804_payload(&[1, 0, 0, 0, 0xA], 1, 0x1, 2, bit as u8);
+            parse_measurement_ut804(&p).unwrap().flags
+        });
+    }
+
     #[test]
     fn ut804_auto_flag() {
-        let p = ut804_payload(&[1, 0, 0, 0, 0xA], 1, 0x1, 2, 0x1);
-        let m = parse_measurement_ut804(&p).unwrap();
-        assert!(m.flags.auto_range);
         // Sign bit set alongside: AUTO still derived after stripping.
         let p = ut804_payload(&[1, 0, 0, 0, 0xA], 1, 0x1, 2, 0x5);
         let m = parse_measurement_ut804(&p).unwrap();
@@ -2153,20 +2168,11 @@ raw_payload=11"#
     }
 
     #[test]
-    fn ut803_hold_nib9_bit3() {
-        let p = ut803_payload(&[1, 0, 0, 0], 0, 0xB, 0x0, 0x8, 0x8);
-        let m = parse_measurement_ut803(&p).unwrap();
-        assert!(m.flags.hold);
-    }
-
-    #[test]
     fn ut803_auto_and_ac() {
         // nib10: bit 2 = AC, bit 1 = AUTO.
         let p = ut803_payload(&[2, 3, 0, 0], 1, 0xB, 0x0, 0x0, 0x6);
         let m = parse_measurement_ut803(&p).unwrap();
         assert_eq!(m.mode, "AC V");
-        assert!(m.flags.auto_range);
-        assert!(!m.flags.dc);
     }
 
     #[test]
@@ -3125,27 +3131,37 @@ raw_payload=11"#
         }
     }
 
-    /// Nibble 8 bit 1 lights the battery glyph, nibble 9 bits 2 and 1 MAX
-    /// and MIN (§7.4 item 2), silently.
+    /// Each flag bit of nibbles 8-10 alone against the whole flag set, on
+    /// DC V: nibble 8 bit 1 lights the battery glyph, bit 0 (overload) and
+    /// bit 2 (sign) set no flag; nibble 9 bits 3, 2 and 1 are HOLD, MAX and
+    /// MIN (§7.4 item 2). Nibble 10's coupling bits are read as a pair: on V
+    /// exactly one of AC (bit 2) and DC (bit 3) is set, beside AUTO (bit 1).
     #[test]
-    fn ut803_battery_max_and_min_bits() {
-        for (nib8, nib9, battery, max, min) in [
-            (0x2, 0x0, true, false, false),
-            (0x0, 0x4, false, true, false),
-            (0x0, 0x2, false, false, true),
-            (0x2, 0x6, true, true, true),
-        ] {
-            let p = ut803_payload(&[1, 2, 3, 4], 1, 0xB, nib8, nib9, 0x8);
-            let (m, reports) = parse_reported(parse_measurement_ut803, &p);
-            let m = m.unwrap();
-            assert_eq!(m.mode, "DC V");
-            assert_eq!(
-                (m.flags.low_battery, m.flags.max, m.flags.min),
-                (battery, max, min),
-                "nibbles 8, 9 = {nib8:#x}, {nib9:#x}"
-            );
-            assert!(reports.is_empty(), "{reports:?}");
-        }
+    fn ut803_each_flag_bit_sets_its_own_flag() {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::{FlagBits, FlagCases};
+        let flags_of = |nib8: u8, nib9: u8, nib10: u8| {
+            let p = ut803_payload(&[1, 2, 3, 4], 1, 0xB, nib8, nib9, nib10);
+            let m = parse_measurement_ut803(&p).unwrap();
+            let volts = if nib10 & 0x8 != 0 { "DC V" } else { "AC V" };
+            assert_eq!(m.mode, volts, "nibbles {nib8:#x} {nib9:#x} {nib10:#x}");
+            m.flags
+        };
+        let dc = StatusFlags {
+            dc: true,
+            ..Default::default()
+        };
+        let nib8: FlagBits = &[(0x2, &[LowBattery])];
+        assert_flag_bits(0x7, dc, nib8, |bit| flags_of(bit as u8, 0, 0x8));
+        let nib9: FlagBits = &[(0x8, &[Hold]), (0x4, &[Max]), (0x2, &[Min])];
+        assert_flag_bits(0xE, dc, nib9, |bit| flags_of(0, bit as u8, 0x8));
+        let nib10: FlagCases<u8> = &[
+            (0x8, &[Dc]),
+            (0xA, &[Dc, AutoRange]),
+            (0x4, &[]),
+            (0x6, &[AutoRange]),
+        ];
+        assert_flag_cases(nib10, |nib10| flags_of(0, 0, nib10));
     }
 
     #[test]

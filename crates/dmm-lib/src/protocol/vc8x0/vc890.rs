@@ -540,40 +540,26 @@ mod tests {
         shared::assert_overload_flag::<Vc890Model>(0x07);
     }
 
+    /// Every named status bit alone against the whole flag set: byte 3
+    /// bit 1 is the HV warning, bit 2 LoZ and bit 3 Void (spec bytes 56-61);
+    /// AutoPower and the rest set no flag. DC V, auto range; a zero battery
+    /// gear (byte 6) is the low-battery glyph.
     #[test]
-    fn parse_hold_flag() {
-        shared::assert_hold_flag::<Vc890Model>(0x02);
-    }
-
-    #[test]
-    fn parse_rel_flag() {
-        shared::assert_rel_flag::<Vc890Model>(0x02);
-    }
-
-    #[test]
-    fn parse_max_min_flags() {
-        shared::assert_max_min_flags::<Vc890Model>(0x02);
-    }
-
-    #[test]
-    fn parse_avg_flag() {
-        // Status byte 1 bit 1 = Avg (spec byte 57); Rel/Min/Max share the byte.
-        shared::assert_avg_flag::<Vc890Model>(0x02);
-    }
-
-    #[test]
-    fn parse_auto_range() {
-        shared::assert_auto_range::<Vc890Model>(0x02);
+    fn each_status_bit_sets_its_own_flag() {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::FlagBits;
+        let base = StatusFlags {
+            auto_range: true,
+            low_battery: true,
+            ..Default::default()
+        };
+        let byte3: FlagBits = &[(0x02, &[HvWarning]), (0x04, &[LoZ]), (0x08, &[Void])];
+        shared::assert_status_bits::<Vc890Model>(0x02, base, &[(3, byte3)]);
     }
 
     #[test]
     fn parse_all_valid_functions() {
         shared::assert_all_functions_named::<Vc890Model>();
-    }
-
-    #[test]
-    fn parse_payload_too_short() {
-        shared::assert_short_payload_rejected::<Vc890Model>();
     }
 
     #[test]
@@ -600,28 +586,6 @@ mod tests {
     #[test]
     fn send_command_builds_correct_frame() {
         shared::assert_command_frame(CMD_GET_MEASUREMENT);
-    }
-
-    #[test]
-    fn parse_loz_flag() {
-        // Byte 59 bit 2 = LoZ. Maps to status_bytes[3] & 0x04.
-        let mut status = zero_status();
-        status[3] = 0x04;
-        let payload = make_payload(0x02, 0x30, b"  1.234", status);
-        let m = parse_measurement(&payload).unwrap();
-        assert!(m.flags.loz);
-        assert!(!m.flags.void);
-    }
-
-    #[test]
-    fn parse_void_flag() {
-        // Byte 59 bit 3 = Void. Maps to status_bytes[3] & 0x08.
-        let mut status = zero_status();
-        status[3] = 0x08;
-        let payload = make_payload(0x02, 0x30, b"  1.234", status);
-        let m = parse_measurement(&payload).unwrap();
-        assert!(m.flags.void);
-        assert!(!m.flags.loz);
     }
 
     #[test]

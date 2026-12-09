@@ -1384,27 +1384,47 @@ pub(super) mod tests {
         );
     }
 
+    /// The BM860 annunciators at their sheet positions (spec §5.1), each set
+    /// against the whole flag set on DC V, so a map entry at the wrong bit
+    /// fails too. The bar graph's bits, VFD and the T1-T2 dash set none.
+    /// MAX, MIN and AVG are REC's steps, and CREST's MAX and MIN are the
+    /// peaks; AVG under CREST is no flag.
     #[test]
     fn flags_follow_the_annunciators() {
-        let f = |anns: &[Ann]| {
-            let mut all = vec![Dc1, V1];
-            all.extend_from_slice(anns);
-            quiet(&lcd("12.345 ", BLANK, &all)).flags
-        };
-        assert!(f(&[Auto]).auto_range && !f(&[]).auto_range);
-        assert!(f(&[Hold]).hold);
-        assert!(f(&[Rel]).rel);
-        assert!(f(&[LowBattery]).low_battery);
-        let rec = f(&[Record, Max, Min, Avg]);
-        assert!(rec.record && rec.max && rec.min && rec.avg);
-        assert!(!rec.peak_max && !rec.peak_min);
-        let max = f(&[Record, Max]);
-        assert!(max.record && max.max && !max.min && !max.avg);
-        let cmax = f(&[Crest, Max]);
-        assert!(cmax.peak_max && !cmax.peak_min && !cmax.max && !cmax.record);
-        let cmin = f(&[Crest, Min]);
-        assert!(cmin.peak_min && !cmin.peak_max && !cmin.min);
-        assert!(!f(&[Dc1, Ac1]).dc);
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::FlagCases;
+        use crate::protocol::test_support::assert_flag_cases;
+        let cases: FlagCases<&[(usize, u32)]> = &[
+            (&[], &[Dc]),
+            (&[(3, 0)], &[Dc, AutoRange]),
+            (&[(3, 3)], &[Dc, Hold]),
+            (&[(5, 0)], &[Dc, Rel]),
+            (&[(12, 7)], &[Dc, LowBattery]),
+            (&[(4, 6)], &[Dc]),
+            (&[(4, 5)], &[Dc]),
+            (&[(4, 4)], &[Dc]),
+            (&[(4, 2)], &[Dc]),
+            (&[(3, 1)], &[Dc, Record]),
+            (&[(3, 1), (3, 5)], &[Dc, Record, Max]),
+            (&[(3, 1), (3, 6)], &[Dc, Record, Min]),
+            (&[(3, 1), (3, 7)], &[Dc, Record, Avg]),
+            (
+                &[(3, 1), (3, 5), (3, 6), (3, 7)],
+                &[Dc, Record, Max, Min, Avg],
+            ),
+            (&[(3, 2), (3, 5)], &[Dc, PeakMax]),
+            (&[(3, 2), (3, 6)], &[Dc, PeakMin]),
+            (&[(3, 2), (3, 7)], &[Dc]),
+            // AC beside DC is AC+DC, which is no DC reading.
+            (&[(4, 0)], &[]),
+        ];
+        assert_flag_cases(cases, |bits| {
+            let mut data = lcd("12.345 ", BLANK, &[Dc1, V1]);
+            for &(byte, bit) in bits {
+                set(&mut data, byte, bit);
+            }
+            quiet(&data).flags
+        });
     }
 
     /// [R] and [C] together: the BM860s manual gives no such state.
@@ -1599,31 +1619,40 @@ pub(super) mod tests {
         assert_eq!(m.aux_values[0].display_raw.as_deref(), Some("-1.234"));
     }
 
-    /// The BM820 flags at their sheet positions (spec §6.1, §6.5).
+    /// The BM820 flags at their sheet positions (spec §6.1, §6.5), each set
+    /// against the whole flag set on DC V. MAX-MIN lights both beside REC,
+    /// with the dash between them silent.
     #[test]
     fn bm820_flag_bits_are_table_1s() {
-        let f = |bits: &[(usize, u32)]| {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::FlagCases;
+        use crate::protocol::test_support::assert_flag_cases;
+        let cases: FlagCases<&[(usize, u32)]> = &[
+            (&[], &[Dc]),
+            (&[(24, 4)], &[Dc, AutoRange]),
+            (&[(24, 7)], &[Dc, Hold]),
+            (&[(4, 6)], &[Dc, Rel]),
+            (&[(9, 3)], &[Dc, LowBattery]),
+            (&[(4, 4)], &[Dc, LoZ]),
+            (&[(24, 5)], &[Dc, Record]),
+            (&[(24, 5), (3, 0)], &[Dc, Record, Max]),
+            (&[(24, 5), (3, 3)], &[Dc, Record, Min]),
+            (&[(24, 5), (3, 1)], &[Dc, Record, Avg]),
+            (
+                &[(24, 5), (3, 0), (3, 3), (3, 1)],
+                &[Dc, Record, Max, Min, Avg],
+            ),
+            (&[(24, 5), (3, 0), (3, 3), (3, 2)], &[Dc, Record, Max, Min]),
+            (&[(24, 6), (3, 0)], &[Dc, PeakMax]),
+            (&[(24, 6), (3, 3)], &[Dc, PeakMin]),
+        ];
+        assert_flag_cases(cases, |bits| {
             let mut data = lcd8(Series::Bm82x, "12.34", BLANK, &[Dc1, V1]);
-            for (byte, bit) in bits {
-                set(&mut data, *byte, *bit);
+            for &(byte, bit) in bits {
+                set(&mut data, byte, bit);
             }
             quiet_as(&data, Series::Bm82x).flags
-        };
-        assert!(f(&[(24, 4)]).auto_range && !f(&[]).auto_range);
-        assert!(f(&[(24, 7)]).hold);
-        assert!(f(&[(4, 6)]).rel);
-        assert!(f(&[(9, 3)]).low_battery);
-        assert!(f(&[(4, 4)]).loz && !f(&[]).loz);
-        let rec = f(&[(24, 5), (3, 0), (3, 3), (3, 1)]);
-        assert!(rec.record && rec.max && rec.min && rec.avg);
-        // MAX-MIN: both, and the dash between them silent.
-        let max_min = f(&[(24, 5), (3, 0), (3, 3), (3, 2)]);
-        assert!(max_min.record && max_min.max && max_min.min && !max_min.avg);
-        let cmax = f(&[(24, 6), (3, 0)]);
-        assert!(cmax.peak_max && !cmax.max && !cmax.record);
-        let cmin = f(&[(24, 6), (3, 3)]);
-        assert!(cmin.peak_min && !cmin.min);
-        assert!(f(&[]).dc);
+        });
     }
 
     /// Documented bits no reading shows stay silent: Hi, Lo, the MAX-MIN

@@ -365,6 +365,7 @@ pub fn is_unknown_mode(mode: &str) -> bool {
 /// Helpers shared by the per-family parser tests.
 #[cfg(test)]
 pub(crate) mod test_support {
+    use crate::flags::{Flag, StatusFlags};
     use crate::measurement::Measurement;
 
     /// A small xorshift generator, so the fuzz tests need no new
@@ -374,6 +375,100 @@ pub(crate) mod test_support {
         *seed ^= *seed >> 7;
         *seed ^= *seed << 17;
         *seed
+    }
+
+    /// Wire bits and the flags each turns round, for [`assert_flag_bits`].
+    pub(crate) type FlagBits<'a> = &'a [(u32, &'a [Flag])];
+
+    /// Inputs and the flags each leaves on, for [`assert_flag_cases`].
+    pub(crate) type FlagCases<'a, I> = &'a [(I, &'a [Flag])];
+
+    /// Decode each case and assert the whole flag set: exactly the listed
+    /// flags on, every other off, and nothing reported. Every failing case is
+    /// listed before the panic, unless `decode` panics first (a family's own
+    /// no-report helper does, on the first report).
+    #[track_caller]
+    pub(crate) fn assert_flag_cases<I: Copy + std::fmt::Debug>(
+        cases: FlagCases<I>,
+        decode: impl Fn(I) -> StatusFlags,
+    ) {
+        let mut failures = Vec::new();
+        for &(input, on) in cases {
+            let mut want = StatusFlags::default();
+            for &flag in on {
+                want.set(flag, true);
+            }
+            check_flags(&mut failures, &format!("{input:02X?}"), want, || {
+                decode(input)
+            });
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// Decode each bit of `sweep` set alone and assert the whole flag set: a
+    /// bit `table` lists turns exactly its flags round from `base` (sets
+    /// them, or clears them where the bit clears one, as an inverted AUTO
+    /// bit does), any other bit changes none, and nothing is reported.
+    ///
+    /// `decode(0)` must give `base`, and every table key must be one bit
+    /// inside `sweep`. Tables are wire literals from the family's spec, not
+    /// the decoder's constants, so a constant at the wrong bit fails.
+    #[track_caller]
+    pub(crate) fn assert_flag_bits(
+        sweep: u32,
+        base: StatusFlags,
+        table: FlagBits,
+        decode: impl Fn(u32) -> StatusFlags,
+    ) {
+        for &(bit, _) in table {
+            assert!(
+                bit.is_power_of_two() && sweep & bit != 0,
+                "table key {bit:#x} is not one bit of the sweep {sweep:#x}"
+            );
+        }
+        let mut failures = Vec::new();
+        check_flags(&mut failures, "no bit", base, || decode(0));
+        for bit in (0..32).map(|n| 1u32 << n).filter(|bit| sweep & bit != 0) {
+            let mut want = base;
+            for (_, flags) in table.iter().filter(|(key, _)| *key == bit) {
+                for &flag in *flags {
+                    want.set(flag, !base.get(flag));
+                }
+            }
+            check_flags(&mut failures, &format!("bit {bit:#x}"), want, || {
+                decode(bit)
+            });
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// Decode once, and add a line to `failures` naming the flags that
+    /// differ from `want`, or what was reported.
+    fn check_flags(
+        failures: &mut Vec<String>,
+        input: &str,
+        want: StatusFlags,
+        decode: impl FnOnce() -> StatusFlags,
+    ) {
+        let (got, reports) = super::capture_reports(decode);
+        let names = |flags: Vec<Flag>| -> String {
+            flags
+                .iter()
+                .map(|f| f.name())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let extra: Vec<Flag> = got.active().filter(|&f| !want.get(f)).collect();
+        let missing: Vec<Flag> = want.active().filter(|&f| !got.get(f)).collect();
+        if !extra.is_empty() {
+            failures.push(format!("{input}: also {}", names(extra)));
+        }
+        if !missing.is_empty() {
+            failures.push(format!("{input}: not {}", names(missing)));
+        }
+        if !reports.is_empty() {
+            failures.push(format!("{input}: reported {reports:?}"));
+        }
     }
 
     /// Hex as the specs and capture reports write it (spaces optional).

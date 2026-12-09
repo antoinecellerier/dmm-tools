@@ -911,39 +911,45 @@ mod tests {
         assert_eq!(reported(&ac_dc, "1 kHz filter annunciator").mode, "AC+DC V");
     }
 
+    /// Example 1 (DC V, AUTO, byte 15 = 0x0C, byte 16 = 0x40 for BT) with
+    /// bytes written over it, against the whole flag set (spec §9). Byte 15:
+    /// bit 0 low battery, bit 2 AUTO, bits 4-3 the coupling, bit 5 the 1 ms
+    /// peak. Byte 16: bit 4 REL, bits 2-0 the MIN/MAX value (1 MAX, 2 MIN,
+    /// 3 AVG, 4 all three; under the peak 0 or 1 P-MAX, 2 P-MIN). Byte 17:
+    /// bits 3-2 A-HOLD or HOLD, bits 5-4 the memory.
     #[test]
     fn flags_follow_the_annunciators() {
-        let f = |set: fn(&mut [u8; LEN])| quiet(&example1(set)).flags;
-        assert!(!f(|p| p[15] = 0).auto_range);
-        assert!(f(|p| p[15] |= 0x01).low_battery);
-        assert!(f(|p| p[16] |= 0x10).rel);
-        assert!(f(|p| p[15] = 0x08).dc);
-        assert!(!f(|p| p[15] = 0x10).dc, "AC");
-        assert!(f(|p| p[17] = 0x04).hold, "A-HOLD");
-        assert!(f(|p| p[17] = 0x08).hold, "HOLD");
-        for mem in [0x10, 0x20, 0x30] {
-            let p = example1(|p| p[17] = mem);
-            assert!(quiet(&p).flags.record, "MEM {mem:#04x}");
-        }
-        assert!(f(|p| p[16] |= 0x01).max);
-        assert!(f(|p| p[16] |= 0x02).min);
-        assert!(f(|p| p[16] |= 0x03).avg);
-        let all = f(|p| p[16] |= 0x04);
-        assert!(all.min && all.max && all.avg);
-        let peak = f(|p| p[15] |= 0x20);
-        assert!(peak.peak_max && !peak.max);
-        assert!(
-            f(|p| {
-                p[15] |= 0x20;
-                p[16] |= 0x01;
-            })
-            .peak_max
-        );
-        let peak_min = f(|p| {
-            p[15] |= 0x20;
-            p[16] |= 0x02;
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::FlagCases;
+        use crate::protocol::test_support::assert_flag_cases;
+        let cases: FlagCases<&[(usize, u8)]> = &[
+            (&[], &[AutoRange, Dc]),
+            (&[(15, 0x00)], &[]),
+            (&[(15, 0x0D)], &[AutoRange, Dc, LowBattery]),
+            (&[(15, 0x08)], &[Dc]),
+            (&[(15, 0x10)], &[]),
+            (&[(16, 0x50)], &[AutoRange, Dc, Rel]),
+            (&[(17, 0x04)], &[AutoRange, Dc, Hold]),
+            (&[(17, 0x08)], &[AutoRange, Dc, Hold]),
+            (&[(17, 0x10)], &[AutoRange, Dc, Record]),
+            (&[(17, 0x20)], &[AutoRange, Dc, Record]),
+            (&[(17, 0x30)], &[AutoRange, Dc, Record]),
+            (&[(16, 0x41)], &[AutoRange, Dc, Max]),
+            (&[(16, 0x42)], &[AutoRange, Dc, Min]),
+            (&[(16, 0x43)], &[AutoRange, Dc, Avg]),
+            (&[(16, 0x44)], &[AutoRange, Dc, Min, Max, Avg]),
+            (&[(15, 0x2C)], &[AutoRange, Dc, PeakMax]),
+            (&[(15, 0x2C), (16, 0x41)], &[AutoRange, Dc, PeakMax]),
+            (&[(15, 0x2C), (16, 0x42)], &[AutoRange, Dc, PeakMin]),
+        ];
+        assert_flag_cases(cases, |writes| {
+            quiet(&example1(|p| {
+                for &(at, byte) in writes {
+                    p[at] = byte;
+                }
+            }))
+            .flags
         });
-        assert!(peak_min.peak_min && !peak_min.peak_max);
     }
 
     /// Documented annunciators no flag shows: APO, BT, dBm, ↙, TEST, the

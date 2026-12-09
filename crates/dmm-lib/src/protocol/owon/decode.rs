@@ -269,7 +269,7 @@ mod tests {
     use super::super::model::{B35, B41, CM2100B, MODELS, OW18B, OW18E};
     use super::*;
     use crate::protocol::capture_reports;
-    use crate::protocol::test_support::snapshot;
+    use crate::protocol::test_support::{assert_flag_bits, snapshot};
 
     /// Decode `p` as `model`, with no report allowed.
     fn quiet(p: &[u8], model: &Model) -> Measurement {
@@ -485,14 +485,43 @@ mod tests {
         assert_eq!(none.flags, StatusFlags::default());
         let held = quiet(&[0x24, 0xF0, 0x05, 0x00, 0x1F, 0x00], &OW18E);
         assert!(held.flags.hold && held.flags.auto_range);
-        // Bits 1, 3, 4, 5: REL, low battery, MIN, MAX; AC V is not DC.
-        let m = quiet(&[0x63, 0xF0, 0x3A, 0x00, 0x10, 0x00], &B35);
-        let f = m.flags;
-        assert!(f.rel && f.low_battery && f.min && f.max);
-        assert!(!f.hold && !f.auto_range && !f.dc);
+        // HOLD, REL and low battery together on AC V, which is not DC.
+        let ac = quiet(&[0x63, 0xF0, 0x0B, 0x00, 0x10, 0x00], &B35);
+        let want = StatusFlags {
+            hold: true,
+            rel: true,
+            low_battery: true,
+            ..Default::default()
+        };
+        assert_eq!(ac.flags, want);
         let amps = quiet(&[0xA2, 0xF0, 0x00, 0x00, 0x10, 0x00], &B35);
         assert_eq!(amps.mode, "DC A");
         assert!(amps.flags.dc);
+    }
+
+    /// Each bit of the status word alone against the whole flag set, on the
+    /// captured DC V frame: HOLD, REL, AUTO, low battery, MIN and MAX are
+    /// bits 0-5 (spec §14.3).
+    #[test]
+    fn each_status_bit_sets_its_own_flag() {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::FlagBits;
+        let dc = StatusFlags {
+            dc: true,
+            ..Default::default()
+        };
+        let table: FlagBits = &[
+            (0x01, &[Hold]),
+            (0x02, &[Rel]),
+            (0x04, &[AutoRange]),
+            (0x08, &[LowBattery]),
+            (0x10, &[Min]),
+            (0x20, &[Max]),
+        ];
+        assert_flag_bits(0x3F, dc, table, |bit| {
+            let [lo, hi] = (bit as u16).to_le_bytes();
+            quiet(&[0x19, 0xF0, lo, hi, 0xE9, 0x0D], &B35).flags
+        });
     }
 
     /// A count past 14 bits, as on a 19999-count OW18E (spec §14.3 D4).

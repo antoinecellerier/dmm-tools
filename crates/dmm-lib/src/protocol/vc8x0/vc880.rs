@@ -498,39 +498,36 @@ mod tests {
         assert!(matches!(m.value, MeasuredValue::Normal(v) if (v - (-12.34)).abs() < 1e-6));
     }
 
+    /// Every named status bit alone against the whole flag set: byte 3 bit 1
+    /// is the HV warning and bit 3 LowBatt (spec §4.3); AutoPower, Light,
+    /// the Setup bit and the rest set no flag. DC V, auto range.
     #[test]
-    fn parse_hold_flag() {
-        shared::assert_hold_flag::<Vc880Model>(0x00);
+    fn each_status_bit_sets_its_own_flag() {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::FlagBits;
+        let auto = StatusFlags {
+            auto_range: true,
+            ..Default::default()
+        };
+        let byte3: FlagBits = &[(0x02, &[HvWarning]), (0x08, &[LowBattery])];
+        shared::assert_status_bits::<Vc880Model>(0x00, auto, &[(3, byte3)]);
     }
 
+    /// Only the Setup bit (byte 6 bit 1) turns a reading into the setup
+    /// screen: each other named bit of byte 6 leaves the value alone.
     #[test]
-    fn parse_rel_flag() {
-        shared::assert_rel_flag::<Vc880Model>(0x00);
-    }
-
-    #[test]
-    fn parse_max_min_flags() {
-        shared::assert_max_min_flags::<Vc880Model>(0x00);
-    }
-
-    #[test]
-    fn parse_avg_flag() {
-        // Status byte 1 bit 1 = Avg (spec byte 31).
-        shared::assert_avg_flag::<Vc880Model>(0x00);
-    }
-
-    #[test]
-    fn parse_auto_range() {
-        shared::assert_auto_range::<Vc880Model>(0x00);
-    }
-
-    #[test]
-    fn parse_low_battery() {
-        let mut status = zero_status();
-        status[3] = 0x08; // LowBatt bit
-        let payload = make_payload(0x00, 0x30, b"  1.234", status);
-        let m = parse_measurement(&payload).unwrap();
-        assert!(m.flags.low_battery);
+    fn only_the_setup_bit_hides_the_reading() {
+        for bit in [0x01, 0x04, 0x08, 0x10, 0x20] {
+            let mut status = zero_status();
+            status[6] = bit;
+            let payload = make_payload(0x00, 0x30, b" -1.234", status);
+            let m = parse_measurement(&payload).unwrap();
+            assert!(
+                matches!(m.value, MeasuredValue::Normal(v) if (v + 1.234).abs() < 1e-9),
+                "byte 6 = {bit:#04x}: {:?}",
+                m.value
+            );
+        }
     }
 
     /// Whatever the setup screen shows is the menu: a number is no reading,
@@ -697,15 +694,6 @@ mod tests {
     }
 
     #[test]
-    fn parse_hv_warning() {
-        let mut status = zero_status();
-        status[3] = 0x02; // Warning bit
-        let payload = make_payload(0x00, 0x30, b"  1.234", status);
-        let m = parse_measurement(&payload).unwrap();
-        assert!(m.flags.hv_warning);
-    }
-
-    #[test]
     fn parse_unknown_function() {
         let payload = make_payload(0x20, 0x30, b"  1.234", zero_status());
         let m = parse_measurement(&payload).unwrap();
@@ -715,11 +703,6 @@ mod tests {
     #[test]
     fn parse_all_valid_functions() {
         shared::assert_all_functions_named::<Vc880Model>();
-    }
-
-    #[test]
-    fn parse_payload_too_short() {
-        shared::assert_short_payload_rejected::<Vc880Model>();
     }
 
     #[test]

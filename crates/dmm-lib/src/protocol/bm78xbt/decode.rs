@@ -696,8 +696,20 @@ mod tests {
         assert_eq!(m.unit, "");
     }
 
+    /// Each annunciator bit alone against the whole flag set, in wire
+    /// literals (spec §6.6), on DC V. Flag0 (byte 14): REL bit 6, HOLD bit
+    /// 5, AUTO bit 4, A-HOLD bit 3 (also HOLD), bits 1-0 none; CREST (bit 7)
+    /// alone is reported and ASCII (bit 2) makes the value a word, so they
+    /// stay out. Flag1 (byte 15): REC bit 4; the sign, OL and the unread
+    /// bits 7 and 0 set none. MAX, MIN and AVG light only beside REC or
+    /// CREST, so they go as whole annunciator sets: the REC key's steps
+    /// MAX, MIN, AVG and all three, and CREST's P-MAX and P-MIN.
     #[test]
-    fn flags_follow_the_annunciators() {
+    fn each_annunciator_sets_its_own_flag() {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::{
+            FlagBits, FlagCases, assert_flag_bits, assert_flag_cases,
+        };
         let f = |f0: u8, f1: u8| {
             quiet(&with(0x03, 0x01, 1, |r| {
                 r[14] = f0;
@@ -705,26 +717,28 @@ mod tests {
             }))
             .flags
         };
-        assert!(f(HOLD, 0).hold);
-        assert!(f(AUTO_HOLD, 0).hold);
-        assert!(f(REL, 0).rel);
-        assert!(f(AUTO_RANGE, 0).auto_range);
-        assert!(!f(0, 0).auto_range);
-        let all = f(0, RECORD | MAX | MIN | AVG);
-        assert!(all.record && all.max && all.min && all.avg);
-        for (bit, pick) in [
-            (MAX, (|f: StatusFlags| f.max) as fn(StatusFlags) -> bool),
-            (MIN, |f| f.min),
-            (AVG, |f| f.avg),
-        ] {
-            let one = f(0, RECORD | bit);
-            assert!(one.record && pick(one));
-            assert!(!one.peak_max && !one.peak_min);
-        }
-        let cmax = f(CREST, MAX);
-        assert!(cmax.peak_max && !cmax.peak_min && !cmax.max && !cmax.record);
-        let cmin = f(CREST, MIN);
-        assert!(cmin.peak_min && !cmin.peak_max && !cmin.min);
+        let dc = StatusFlags {
+            dc: true,
+            ..Default::default()
+        };
+        let flag0: FlagBits = &[
+            (0x40, &[Rel]),
+            (0x20, &[Hold]),
+            (0x10, &[AutoRange]),
+            (0x08, &[Hold]),
+        ];
+        assert_flag_bits(0x7B, dc, flag0, |bit| f(bit as u8, 0));
+        let flag1: FlagBits = &[(0x10, &[Record])];
+        assert_flag_bits(0xF1, dc, flag1, |bit| f(0, bit as u8));
+        let sets: FlagCases<(u8, u8)> = &[
+            ((0x00, 0x18), &[Dc, Record, Max]),
+            ((0x00, 0x14), &[Dc, Record, Min]),
+            ((0x00, 0x12), &[Dc, Record, Avg]),
+            ((0x00, 0x1E), &[Dc, Record, Max, Min, Avg]),
+            ((0x80, 0x08), &[Dc, PeakMax]),
+            ((0x80, 0x04), &[Dc, PeakMin]),
+        ];
+        assert_flag_cases(sets, |(f0, f1)| f(f0, f1));
     }
 
     #[test]

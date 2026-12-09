@@ -568,7 +568,7 @@ pub(crate) fn all_units(out: &mut crate::protocol::Units) {
 mod tests {
     use super::*;
     use crate::protocol::capture_reports;
-    use crate::protocol::test_support::snapshot;
+    use crate::protocol::test_support::{assert_flag_bits, snapshot};
     use crate::transport::mock::MockTransport;
 
     /// Build a 7-byte UT8802 payload from components.
@@ -809,47 +809,30 @@ raw_payload=7"#
         assert!(m.flags.dc);
     }
 
+    /// Each bit of the status byte (frame byte 6) alone against the whole
+    /// flag set: MIN bit 0 (D29), MAX bit 1 (D28), bit 2 the inverted AUTO,
+    /// REL bit 3 (D30), HOLD bit 4 (D31); Over (bit 5), OL (bit 6) and the
+    /// sign (bit 7) set no flag. Position 0x01 is DC.
     #[test]
-    fn parse_auto_range() {
-        // Bit 2 clear = auto ON (inverted logic)
-        let payload = make_payload(0x05, [1, 2, 3, 4, 5], 1, 0x02, 0x00, 0x00);
-        let m = parse_measurement(&payload).unwrap();
-        assert!(m.flags.auto_range);
-
-        // Bit 2 set = auto OFF
-        let payload = make_payload(0x05, [1, 2, 3, 4, 5], 1, 0x02, 0x04, 0x00);
-        let m = parse_measurement(&payload).unwrap();
-        assert!(!m.flags.auto_range);
-    }
-
-    #[test]
-    fn parse_hold_flag() {
-        // HOLD = frame byte 6 bit 4 (status-word D31)
-        let payload = make_payload(0x01, [1, 2, 3, 4, 5], 0, 0x00, 0x10, 0x00);
-        let m = parse_measurement(&payload).unwrap();
-        assert!(m.flags.hold);
-    }
-
-    #[test]
-    fn parse_rel_flag() {
-        // REL = frame byte 6 bit 3 (D30)
-        let payload = make_payload(0x01, [1, 2, 3, 4, 5], 0, 0x00, 0x08, 0x00);
-        let m = parse_measurement(&payload).unwrap();
-        assert!(m.flags.rel);
-    }
-
-    #[test]
-    fn parse_max_min_flags() {
-        // MAX = frame byte 6 bit 1 (D28), MIN = bit 0 (D29)
-        let payload = make_payload(0x01, [1, 2, 3, 4, 5], 0, 0x00, 0x02, 0x00);
-        let m = parse_measurement(&payload).unwrap();
-        assert!(m.flags.max);
-        assert!(!m.flags.min);
-
-        let payload = make_payload(0x01, [1, 2, 3, 4, 5], 0, 0x00, 0x01, 0x00);
-        let m = parse_measurement(&payload).unwrap();
-        assert!(!m.flags.max);
-        assert!(m.flags.min);
+    fn each_status_bit_sets_its_own_flag() {
+        use crate::flags::Flag::*;
+        use crate::protocol::test_support::FlagBits;
+        let base = StatusFlags {
+            auto_range: true,
+            dc: true,
+            ..Default::default()
+        };
+        let table: FlagBits = &[
+            (0x01, &[Min]),
+            (0x02, &[Max]),
+            (0x04, &[AutoRange]),
+            (0x08, &[Rel]),
+            (0x10, &[Hold]),
+        ];
+        assert_flag_bits(0xFF, base, table, |bit| {
+            let payload = make_payload(0x01, [1, 2, 3, 4, 5], 0, 0x00, bit as u8, 0x00);
+            parse_measurement(&payload).unwrap().flags
+        });
     }
 
     /// Byte 4 bits 4-5 do **not** encode AC/DC coupling.

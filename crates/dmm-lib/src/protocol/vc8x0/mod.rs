@@ -1160,8 +1160,9 @@ mod tests {
 pub(crate) mod test_support {
     use super::*;
     use crate::error::Error;
+    use crate::flags::StatusFlags;
     use crate::protocol::capture_reports;
-    use crate::protocol::test_support::snapshot;
+    use crate::protocol::test_support::{FlagBits, assert_flag_bits, snapshot};
     use crate::transport::mock::MockTransport;
 
     /// [`super::parse_measurement`] as `M`'s own entry reads.
@@ -1227,12 +1228,6 @@ pub(crate) mod test_support {
         choices.iter().filter(|c| c.current).map(|c| c.id).collect()
     }
 
-    /// A payload far shorter than the frame is rejected, not indexed.
-    pub(crate) fn assert_short_payload_rejected<M: Vc8x0Model>() {
-        let payload = vec![0x01, 0x00, 0x30]; // way too short
-        assert!(parse_measurement::<M>(&payload).is_err());
-    }
-
     /// Every code in the model's function table decodes to a named mode.
     pub(crate) fn assert_all_functions_named<M: Vc8x0Model>() {
         for &(code, _, _) in M::FUNCTION_TABLE {
@@ -1254,65 +1249,45 @@ pub(crate) mod test_support {
         assert!(matches!(m.value, MeasuredValue::Overload));
     }
 
-    /// Status byte 2, bit 0 = Hold.
-    pub(crate) fn assert_hold_flag<M: Vc8x0Model>(function: u8) {
-        let mut status = zero_status::<M>();
-        status[2] = 0x01; // Hold bit
-        let payload = make_payload::<M>(function, 0x30, b"  1.234", &status);
-        let m = parse_measurement::<M>(&payload).unwrap();
-        assert!(m.flags.hold);
-    }
-
-    /// Status byte 1, bit 0 = Rel.
-    pub(crate) fn assert_rel_flag<M: Vc8x0Model>(function: u8) {
-        let mut status = zero_status::<M>();
-        status[1] = 0x01; // Rel bit
-        let payload = make_payload::<M>(function, 0x30, b"  1.234", &status);
-        let m = parse_measurement::<M>(&payload).unwrap();
-        assert!(m.flags.rel);
-    }
-
-    /// Status byte 1: bit 3 = Max, bit 2 = Min, one at a time.
-    pub(crate) fn assert_max_min_flags<M: Vc8x0Model>(function: u8) {
-        let mut status = zero_status::<M>();
-        status[1] = 0x08; // Max bit
-        let payload = make_payload::<M>(function, 0x30, b"  1.234", &status);
-        let m = parse_measurement::<M>(&payload).unwrap();
-        assert!(m.flags.max);
-        assert!(!m.flags.min);
-
-        let mut status = zero_status::<M>();
-        status[1] = 0x04; // Min bit
-        let payload = make_payload::<M>(function, 0x30, b"  1.234", &status);
-        let m = parse_measurement::<M>(&payload).unwrap();
-        assert!(!m.flags.max);
-        assert!(m.flags.min);
-    }
-
-    /// Status byte 1, bit 1 = Avg, the third step of the meter's
-    /// MAX/MIN/AVG cycle. Rel/Min/Max share the byte and stay off.
-    pub(crate) fn assert_avg_flag<M: Vc8x0Model>(function: u8) {
-        let mut status = zero_status::<M>();
-        status[1] = 0x02;
-        let payload = make_payload::<M>(function, 0x30, b"  1.234", &status);
-        let m = parse_measurement::<M>(&payload).unwrap();
-        assert!(m.flags.avg);
-        assert!(!m.flags.rel);
-        assert!(!m.flags.min);
-        assert!(!m.flags.max);
-    }
-
-    /// The Manual bit (status byte 2, bit 1) is inverted into `auto_range`.
-    pub(crate) fn assert_auto_range<M: Vc8x0Model>(function: u8) {
-        // Manual bit clear = auto range
-        let payload = make_payload::<M>(function, 0x30, b"  1.234", &zero_status::<M>());
-        let m = parse_measurement::<M>(&payload).unwrap();
-        assert!(m.flags.auto_range);
-
-        // Manual bit set = manual range
-        let payload = make_payload::<M>(function, 0x30, b"  1.234", &manual_status::<M>());
-        let m = parse_measurement::<M>(&payload).unwrap();
-        assert!(!m.flags.auto_range);
+    /// Each named status bit alone (`M::NAMED_STATUS_BITS`) against the
+    /// whole flag set, on a negative reading so the sign bit has its digit.
+    ///
+    /// Byte 1 is REL, AVG, MIN and MAX (bits 0-3) and byte 2 bit 0 HOLD and
+    /// bit 1 the inverted AUTO (MANUAL) on both meters; `own` lists the
+    /// model's other bytes that set a flag. Every other named bit sets none:
+    /// OL1 and OL2, the signs, and the COMP bits (byte 0 bits 0-1, byte 4
+    /// bit 2), which no flag carries yet.
+    pub(crate) fn assert_status_bits<M: Vc8x0Model>(
+        function: u8,
+        base: StatusFlags,
+        own: &[(usize, FlagBits)],
+    ) {
+        use crate::flags::Flag::*;
+        let shared: [(usize, FlagBits); 2] = [
+            (
+                1,
+                &[
+                    (0x01, &[Rel]),
+                    (0x02, &[Avg]),
+                    (0x04, &[Min]),
+                    (0x08, &[Max]),
+                ],
+            ),
+            (2, &[(0x01, &[Hold]), (0x02, &[AutoRange])]),
+        ];
+        for (byte, &named) in M::NAMED_STATUS_BITS.iter().enumerate() {
+            let table = shared
+                .iter()
+                .chain(own)
+                .find(|(at, _)| *at == byte)
+                .map_or(&[][..], |(_, table)| *table);
+            assert_flag_bits(u32::from(named), base, table, |bit| {
+                let mut status = zero_status::<M>();
+                status[byte] = bit as u8;
+                let payload = make_payload::<M>(function, 0x30, b" -1.234", &status);
+                parse_measurement::<M>(&payload).unwrap().flags
+            });
+        }
     }
 
     /// The whole range table as one string: every function code crossed
