@@ -275,8 +275,12 @@ mod tests {
         );
     }
 
+    /// Every field set to something other than its default, so one that
+    /// is not saved, or not read back, shows.
     #[test]
     fn save_and_load_report_file() {
+        use super::super::{FrameDir, FrameRecord, StepResult};
+
         let report = CaptureReport {
             date: "2026-01-01".to_string(),
             tool_version: "test".to_string(),
@@ -285,7 +289,16 @@ mod tests {
             transport_info: None,
             device_information: Some("3D 00 01 04 00 00".to_string()),
             supported: true,
-            steps: vec![],
+            steps: vec![StepResult {
+                frames: vec![FrameRecord {
+                    at_ms: 120,
+                    dir: FrameDir::Rx,
+                    hex: "AB CD 03".to_string(),
+                    feature: false,
+                    baud: None,
+                }],
+                ..StepResult::new("dcv", "Set meter to DC V", StepStatus::Timeout)
+            }],
             ..CaptureReport::default()
         };
 
@@ -300,11 +313,22 @@ mod tests {
 
         let contents = std::fs::read_to_string(&path).unwrap();
         let parsed: CaptureReport = from_yaml(&contents).unwrap();
+        assert_eq!(parsed.date, "2026-01-01");
+        assert_eq!(parsed.tool_version, "test");
         assert_eq!(parsed.device_name, "UT61E+");
         assert_eq!(
             parsed.device_information.as_deref(),
             Some("3D 00 01 04 00 00")
         );
+        assert!(parsed.supported);
+        assert_eq!(parsed.steps.len(), 1);
+        assert_eq!(parsed.steps[0].id, "dcv");
+        assert_eq!(parsed.steps[0].status, StepStatus::Timeout);
+        assert_eq!(parsed.steps[0].frames.len(), 1);
+        assert_eq!(parsed.steps[0].frames[0].at_ms, 120);
+        assert_eq!(parsed.steps[0].frames[0].hex, "AB CD 03");
+        // What was read back saves as the same file.
+        assert_eq!(to_yaml(&parsed).unwrap(), contents);
     }
 
     /// A meter on a link that reads device information, as an OWON over

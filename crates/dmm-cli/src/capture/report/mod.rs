@@ -701,90 +701,60 @@ mod tests {
 
     #[test]
     fn sample_data_flags_mapping() {
-        // AC+DC V: flag1=0x0F (REL+HOLD+MIN+MAX), flag2=0x04 (manual range),
-        // flag3=0x00 (the DC component)
-        let m = make_test_measurement(0x19, 0x00, b"  1.234", (0x00, 0x00), (0x0F, 0x04, 0x00));
+        // AC+DC V: flag1=0x06 (HOLD+MIN, one of each pair, so a crossed
+        // REL/HOLD or MIN/MAX shows), flag2=0x04 (manual range), flag3=0x00
+        // (the DC component)
+        let m = make_test_measurement(0x19, 0x00, b"  1.234", (0x00, 0x00), (0x06, 0x04, 0x00));
         let s = SampleData::from_measurement(&m);
         assert!(s.flags.hold);
-        assert!(s.flags.rel);
+        assert!(!s.flags.rel);
         assert!(s.flags.min);
-        assert!(s.flags.max);
+        assert!(!s.flags.max);
         assert!(!s.flags.auto_range);
         assert!(s.flags.dc);
     }
 
     /// A capture report is the evidence a maintainer works from, so every
-    /// flag the meter can set has to reach it. Five were missing —
+    /// flag the meter can set has to reach it as itself. Five were missing —
     /// lead_error, comp, record, loz and void — so a VC-890 capture taken
     /// with VOID lit arrived showing all-false.
     ///
-    /// Serialize a fully-set SampleFlags and check the YAML has one key per
-    /// StatusFlags field, all true: that catches both a field never added
-    /// here and one added but left unassigned in `from_measurement`.
+    /// One flag at a time, so a flag read from another one shows: the YAML
+    /// has one key per flag with only this one true, the flag survives the
+    /// way back to `StatusFlags`, and the summary the operator confirms
+    /// names it alone.
     #[test]
-    fn capture_report_covers_every_status_flag() {
-        use dmm_lib::flags::StatusFlags;
+    fn each_status_flag_reaches_the_report_as_itself() {
+        use dmm_lib::flags::Flag;
 
-        let all_set = StatusFlags {
-            hold: true,
-            rel: true,
-            min: true,
-            max: true,
-            avg: true,
-            auto_range: true,
-            low_battery: true,
-            hv_warning: true,
-            dc: true,
-            peak_max: true,
-            peak_min: true,
-            lead_error: true,
-            comp: true,
-            record: true,
-            loz: true,
-            void: true,
-        };
-        let mut m = make_test_measurement(0x02, 0x00, b"  1.234", (0x00, 0x00), (0x00, 0x00, 0x00));
-        m.flags = all_set;
+        for flag in Flag::ALL {
+            let mut flags = StatusFlags::default();
+            flags.set(flag, true);
+            let mut m =
+                make_test_measurement(0x02, 0x00, b"239.22 ", (0x00, 0x00), (0x00, 0x00, 0x00));
+            m.flags = flags;
+            let sample = SampleData::from_measurement(&m);
 
-        let yaml = to_yaml(&SampleData::from_measurement(&m).flags).unwrap();
-        let parsed: std::collections::BTreeMap<String, bool> = from_yaml(&yaml).unwrap();
+            let yaml = to_yaml(&sample.flags).unwrap();
+            let parsed: std::collections::BTreeMap<String, bool> = from_yaml(&yaml).unwrap();
+            let expected: std::collections::BTreeMap<String, bool> = flags
+                .as_pairs()
+                .into_iter()
+                .map(|(name, on)| (name.to_string(), on))
+                .collect();
+            assert_eq!(parsed, expected, "{flag:?} in the report");
 
-        assert_eq!(parsed.len(), StatusFlags::COUNT);
-        for (name, _) in all_set.as_pairs() {
             assert_eq!(
-                parsed.get(name),
-                Some(&true),
-                "capture report drops or clears {name}"
+                StatusFlags::from(&sample.flags),
+                flags,
+                "{flag:?} back from the report"
             );
-        }
-    }
 
-    /// Neither conversion may drop a flag: a set flag that reads false again
-    /// after the round-trip is a capture report — and the summary line the
-    /// operator confirms — quietly disagreeing with the meter.
-    #[test]
-    fn sample_flags_round_trip_through_status_flags() {
-        // Every field spelled out, so a new flag has to be added here too.
-        let f = StatusFlags {
-            hold: true,
-            rel: true,
-            min: true,
-            max: true,
-            avg: true,
-            auto_range: true,
-            low_battery: true,
-            hv_warning: true,
-            dc: true,
-            peak_max: true,
-            peak_min: true,
-            lead_error: true,
-            comp: true,
-            record: true,
-            loz: true,
-            void: true,
-        };
-        let s = SampleFlags::from(&f);
-        assert_eq!(StatusFlags::from(&s), f);
+            let summary = flag
+                .label()
+                .map_or_else(|| "239.22 V".to_string(), |l| format!("239.22 V [{l}]"));
+            assert_eq!(sample.summary(), summary, "{flag:?} in the summary");
+        }
     }
 
     /// Reports written before the five extra flags existed must still load,
@@ -860,15 +830,10 @@ mod tests {
             peak_max: true,
             ..Default::default()
         };
-        let summary = SampleData::from_measurement(&m).summary();
-        for expected in [
-            "AUTO", "AVG", "LOW BAT", "HV!", "P-MAX", "LEAD ERR", "COMP", "REC", "LoZ", "VOID",
-        ] {
-            assert!(
-                summary.contains(expected),
-                "summary {summary:?} drops {expected}"
-            );
-        }
+        assert_eq!(
+            SampleData::from_measurement(&m).summary(),
+            "239.22 V [AUTO AVG LOW BAT HV! P-MAX LEAD ERR COMP REC LoZ VOID]"
+        );
     }
 
     /// The confirmation line is what the operator compares against the

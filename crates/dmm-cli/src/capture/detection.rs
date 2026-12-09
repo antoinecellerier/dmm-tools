@@ -1018,4 +1018,17 @@ mod tests {
         let report: super::super::CaptureReport = super::super::report::from_yaml(yaml).unwrap();
         assert!(report.detection.is_none());
     }
+
+    /// A section an older run wrote, before the power-cycle, read-back and
+    /// version fields existed, still loads with them unset.
+    #[test]
+    fn an_older_section_still_loads() {
+        let yaml = "date: '2026-01-01'\ntool_version: test\ndevice_name: UT61E+\n\
+                    supported: true\nsteps: []\ndetection:\n  outcome: found\n  device_id: ut61eplus\n";
+        let report: super::super::CaptureReport = super::super::report::from_yaml(yaml).unwrap();
+        let detection = report.detection.expect("the section");
+        assert!(!detection.power_cycled);
+        assert!(detection.read_back.is_none());
+        assert_eq!(detection.tool_version, "");
+    }
 }
