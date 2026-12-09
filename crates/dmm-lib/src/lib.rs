@@ -1024,7 +1024,7 @@ mod tests {
         auto: bool,
         then: NameUse,
     ) -> (usize, Vec<Vec<u8>>, Option<String>) {
-        const ACK: [u8; 7] = [0xAB, 0xCD, 0x04, 0xFF, 0x00, 0x02, 0x7B];
+        use crate::protocol::test_support::UT61_ACK as ACK;
         let transport = Link {
             mock: MockTransport::new(vec![
                 ACK.to_vec(),
@@ -1100,7 +1100,7 @@ mod tests {
     /// not.
     #[test]
     fn a_name_naming_another_model_is_flagged() {
-        const ACK: [u8; 7] = [0xAB, 0xCD, 0x04, 0xFF, 0x00, 0x02, 0x7B];
+        use crate::protocol::test_support::UT61_ACK as ACK;
         let other = |model: &str, name: &str| {
             let transport = MockTransport::new(vec![
                 ACK.to_vec(),

@@ -3058,9 +3058,9 @@ raw_payload=14"#
 
     // --- Detection (crate::detect) ---------------------------------------
 
-    /// The ack and the ASCII name frame the meter answers Get Name with,
-    /// both captured from our UT61E+ over CP2110.
-    const ACK: [u8; 7] = [0xAB, 0xCD, 0x04, 0xFF, 0x00, 0x02, 0x7B];
+    use crate::protocol::test_support::UT61_ACK as ACK;
+    /// The ASCII name frame the meter answers Get Name with, after its ack,
+    /// captured from our UT61E+ over CP2110.
     const NAME_UT61EPLUS: [u8; 11] = [
         0xAB, 0xCD, 0x08, 0x55, 0x54, 0x36, 0x31, 0x45, 0x2B, 0x03, 0x00,
     ];

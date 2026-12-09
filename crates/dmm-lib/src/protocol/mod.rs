@@ -543,12 +543,16 @@ pub(crate) mod test_support {
         0x0C, 0x40, 0x00, 0x35,
     ];
 
+    /// The ack a UT61+ answers a command with, captured from our UT61E+
+    /// over CP2110. A literal, apart from the driver's `ACK_FRAME`, so a
+    /// test fed it does not share a mistake with the code it tests.
+    pub(crate) const UT61_ACK: [u8; 7] = [0xAB, 0xCD, 0x04, 0xFF, 0x00, 0x02, 0x7B];
+
     /// A UT61+ ack, then its name reply, framed as the detection tests frame
     /// them.
     pub(crate) fn ut61_ack_and_name() -> Vec<u8> {
-        use crate::protocol::framing::test_frame_be16;
-        let mut bytes = test_frame_be16(&[0xFF, 0x00]);
-        bytes.extend(test_frame_be16(b"UT61E+"));
+        let mut bytes = UT61_ACK.to_vec();
+        bytes.extend(crate::protocol::framing::test_frame_be16(b"UT61E+"));
         bytes
     }
 
