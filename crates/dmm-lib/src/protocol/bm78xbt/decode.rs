@@ -158,8 +158,15 @@ fn decode_reading(r: &[u8]) -> Result<Measurement> {
         (MeasuredValue::Normal(value), Some(digits), false)
     };
 
+    // Main `00` is the input warning's alone: a BM788BT sends it under
+    // "InEr" and nothing else (spec §13.2, #33).
+    if main == tables::INPUT_WARNING && !lead_error {
+        report(r, "main function ID");
+    }
+
     // r4 names no range field: [19] is Reserved, though Brymen's app calls it
-    // a range ID (spec §6.2), so the range label stays empty.
+    // a range ID (spec §6.2) and a BM788BT sends `00` on every range
+    // (spec §13.2, #33), so the range label stays empty.
     Ok(Measurement {
         mode,
         mode_raw,
@@ -232,10 +239,10 @@ fn count(r: &[u8]) -> i32 {
 /// the meter's decimal point.
 ///
 /// Negative when Flag1's sign bit is set or the count is below zero: r4
-/// defines both, and which the meter uses is open (spec §6.3;
-/// `docs/research/bm78xbt/verification.md`). A negative count with the sign
-/// bit clear is the one case r4's two definitions contradict, so it is
-/// reported.
+/// defines both, and a BM788BT sends both together, the bit alone over a
+/// count of 0 for the screen's "-0.000" (spec §13.2, #33). A negative count
+/// with the sign bit clear is the one case r4's two definitions contradict,
+/// and no packet had it, so it is reported.
 fn number(r: &[u8], flag1: u8, decimals: u32) -> (f64, String) {
     let count = count(r);
     let flagged = flag1 & SIGN != 0;
@@ -773,6 +780,25 @@ mod tests {
         );
     }
 
+    /// A BM788BT's packet with the red lead in µA mA and the dial on V⎓
+    /// (#33): "InEr" under function IDs 00/00 and unit 00 reads silently.
+    #[test]
+    fn input_warning_from_a_bm788bt() {
+        let reading = hex(
+            "FF 02 20 05 01 00 00 01 81 9B 10 00 48 2E 04 00 00 01 00 00 00 02 00 00 00 00 00 05 \
+             12 E2 FF 03",
+        );
+        let m = quiet(&[example_info(), reading].concat());
+        assert_eq!((m.mode.as_ref(), m.mode_raw), ("Input warning", 0x0000));
+        assert!(matches!(m.value, MeasuredValue::NoReading("InEr")));
+        assert!(m.flags.lead_error);
+        assert_eq!(m.unit, "");
+        // Main 00 under anything but "InEr" is outside what the meter sent.
+        let m = reported(&ascii(0x00, 0x00, 1), "main function ID");
+        assert_eq!(m.mode, "Input warning");
+        reported(&with(0x00, 0x00, 1, |_| {}), "main function ID");
+    }
+
     #[test]
     fn every_report_path() {
         reported(&reading(|r| r[17] = 0x00), "device type");
@@ -927,6 +953,10 @@ mod tests {
                 }
             }
         }
+        // Main 00 is quiet under "InEr" alone, which the sweep's number is not.
+        let iner = quiet(&ascii(tables::INPUT_WARNING, 0x00, 2));
+        crate::text::assert_listed(all, &protocol, &iner, super::super::ID);
+        read.insert((TextKind::Mode, iner.mode.to_string()));
         let kinds = [TextKind::Mode, TextKind::Range, TextKind::Aux];
         assert_eq!(all.of_device(super::super::ID, &kinds), read);
     }

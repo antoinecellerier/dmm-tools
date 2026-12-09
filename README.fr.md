@@ -100,12 +100,13 @@ $ dmm-cli read --interval-ms 2500 --count 5
 | ZOTEK ZT-5BQ (ANENG ST207) | — | 🧪 Expérimental (intégré) | [#30](https://github.com/antoinecellerier/dmm-tools/issues/30) |
 | ZOTEK ZT-300AB (ANENG AN9002) | — | 🧪 Expérimental (intégré) | [#28](https://github.com/antoinecellerier/dmm-tools/issues/28) |
 | ZOTEK ZT-5566SE (ANENG AN999S) | — | 🧪 Expérimental (intégré) | [#29](https://github.com/antoinecellerier/dmm-tools/issues/29) |
+| Brymen BM788BT | — | ✅ Vérifié (intégré) | [#33](https://github.com/antoinecellerier/dmm-tools/issues/33) |
 | Brymen BM525s (Minipa ET-2615A) | 🟡 Partiellement vérifié | — | [#36](https://github.com/antoinecellerier/dmm-tools/issues/36) |
 | Brymen BM827s (Minipa ET-2517A) | 🟡 Partiellement vérifié | — | [#35](https://github.com/antoinecellerier/dmm-tools/issues/35) |
 | Brymen BM521s | 🧪 Expérimental | — | [#36](https://github.com/antoinecellerier/dmm-tools/issues/36) |
 | Brymen BM829s/BM822s/BM821s | 🧪 Expérimental | — | [#35](https://github.com/antoinecellerier/dmm-tools/issues/35) |
 | Brymen BM869s/BM867s | 🧪 Expérimental | — | [#34](https://github.com/antoinecellerier/dmm-tools/issues/34) |
-| Brymen BM788BT/BM787BT | — | 🧪 Expérimental (intégré) | [#33](https://github.com/antoinecellerier/dmm-tools/issues/33) |
+| Brymen BM787BT | — | 🧪 Expérimental (intégré) | [#33](https://github.com/antoinecellerier/dmm-tools/issues/33) |
 | EEVblog 121GW | — | 🧪 Expérimental (intégré) | [#32](https://github.com/antoinecellerier/dmm-tools/issues/32) |
 | Voltcraft VC-880, VC650BT | 🧪 Expérimental | — | [#13](https://github.com/antoinecellerier/dmm-tools/issues/13) |
 | Voltcraft VC-890 | 🧪 Expérimental | — | [#14](https://github.com/antoinecellerier/dmm-tools/issues/14) |

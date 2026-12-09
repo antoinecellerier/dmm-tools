@@ -26,13 +26,14 @@ const fn dc(name: &'static str) -> Function {
 /// Main 0x02, AutoCheck: AutoV with its low input impedance (spec §6.5,
 /// §9.5).
 pub(super) const AUTO_CHECK: u8 = 0x02;
+/// Main 0x00, sent while "InEr" shows (spec §6.5).
+pub(super) const INPUT_WARNING: u8 = 0x00;
 /// Main 0x22, EF detection (spec §6.5).
 pub(super) const EF: u8 = 0x22;
 
 /// "Hz of …" sub `03`, struck through in r4 and red in r2, which added main
-/// 0x23 for it; which the meter sends is open (spec §6.5;
-/// `docs/research/bm78xbt/verification.md`), so both read as line
-/// frequency.
+/// 0x23 for it. A BM788BT sends 0x23 from ACV and A (spec §13.3, #33);
+/// µA and mA are unrun, so both read as line frequency.
 const STRUCK_LINE_HZ: Function = f("Line Hz");
 
 /// A main function ID and its sub-functions, by sub ID (spec §6.5).
@@ -41,9 +42,15 @@ struct Main {
     subs: &'static [(u8, Function)],
 }
 
-/// r4 p.14 (spec §6.5), with two additions that stay silent: the struck
-/// `03` subs, and the app's AutoCheck sub `02` (spec §6.5).
-static MAINS: [Main; 17] = [
+/// r4 p.14 (spec §6.5), with three additions: the struck `03` subs and the
+/// app's AutoCheck sub `02`, which stay silent, and main `00` (spec §6.5).
+static MAINS: [Main; 18] = [
+    // Not in r4: what a BM788BT sends while "InEr" shows (spec §6.5, #33);
+    // `decode` reports it under any other reading.
+    Main {
+        id: INPUT_WARNING,
+        subs: &[(0x00, f("Input warning"))],
+    },
     Main {
         id: AUTO_CHECK,
         subs: &[
@@ -200,7 +207,8 @@ const UNITS: [(u8, [&str; 7]); 10] = [
     (0x14, prefixed!("°C")),
     (0x15, prefixed!("°F")),
     // r4's "%4~20mA", which the manual shows as a percentage of the
-    // 4-20 mA span (spec §6.4); what the meter sends there is open.
+    // 4-20 mA span (spec §6.4). A BM788BT sends `0A` there (spec §13.3,
+    // #33), so this row has yet to be seen.
     (0x4F, prefixed!("%")),
 ];
 
@@ -276,6 +284,7 @@ mod tests {
     #[test]
     fn every_function_the_spec_lists_looks_up() {
         for (main, sub, name) in [
+            (0x00, 0x00, "Input warning"),
             (0x02, 0x00, "LoZ AC V"),
             (0x02, 0x01, "LoZ DC V"),
             (0x02, 0x02, "LoZ Ω"),
@@ -351,7 +360,8 @@ mod tests {
                 "{main:02X}/{sub:02X}"
             );
         }
-        for main in [0x00, 0x01, 0x08, 0x14, 0x16, 0x18, 0x21, 0x24, 0xFF] {
+        assert_eq!(function(0x00, 0x01).err(), Some(Unknown::Sub));
+        for main in [0x01, 0x08, 0x14, 0x16, 0x18, 0x21, 0x24, 0xFF] {
             assert_eq!(function(main, 0).err(), Some(Unknown::Main), "{main:02X}");
         }
     }

@@ -1,0 +1,12 @@
+# Continuity, probe tips together
+# Captured 2026-12-09 from a Brymen BM788BT over Bluetooth (issue #33, @AlexGT, 0.12.0-dev 7df7fc1 report, step cont).
+# The Bluetooth address in the information packet is a placeholder.
+raw_hex: "FF 01 18 04 01 02 BC 9A 78 56 34 12 00 00 00 00 04 00 00 01 78 67 FF 03 FF 02 20 05 01 00 00 01 95 69 0B 00 48 2E 00 00 00 01 0F 00 00 04 00 00 03 00 04 05 0C CB FF 03"
+mode_byte: "0xf00"
+mode: "Continuity"
+display_raw: "0.04"
+value: "0.04"
+unit: "Ω"
+range_label: ""
+progress: 0
+flags: {}

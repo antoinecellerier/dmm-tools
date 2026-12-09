@@ -1,0 +1,15 @@
+# DC V with H lit, leads open
+# Captured 2026-12-09 from a Brymen BM788BT over Bluetooth (issue #33, @AlexGT, 0.12.0-dev 7df7fc1 report, step hold).
+# The Bluetooth address in the information packet is a placeholder.
+raw_hex: "FF 01 18 04 01 02 BC 9A 78 56 34 12 00 00 00 00 04 00 00 01 78 67 FF 03 FF 02 20 05 01 00 00 01 7B 7D 05 00 48 2E 30 40 00 01 03 00 01 FC FF FF 01 00 02 05 10 45 FF 03"
+mode_byte: "0x301"
+mode: "DC V"
+display_raw: "-0.0004"
+value: "-0.0004"
+unit: "V"
+range_label: ""
+progress: 0
+flags:
+  hold: true
+  auto_range: true
+  dc: true

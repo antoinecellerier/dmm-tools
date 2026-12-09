@@ -200,11 +200,15 @@ dial to any function but Auto V/LoZ, and hold Δ for one second or more until
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
-| BM788BT | 60000 | 🧪 Experimental ([#33](https://github.com/antoinecellerier/dmm-tools/issues/33)) | |
+| BM788BT | 60000 | ✅ Verified ([#33](https://github.com/antoinecellerier/dmm-tools/issues/33)) | |
 | BM787BT | 60000 | 🧪 Experimental ([#33](https://github.com/antoinecellerier/dmm-tools/issues/33)) | sold by [EEVblog](https://eevblog.store/products/eevblog-bm787bt-bluetooth-multimeter); no T2, T1-T2 or %4-20mA |
 
-Not run on a meter yet. Nothing the meter sends tells the two
-models apart, so both open as one entry, `bm78xbt`
+A BM788BT has run every function, HOLD, AutoHold, Δ, RANGE, REC, CREST, EF
+and auto-detection, from a Mac
+([#33](https://github.com/antoinecellerier/dmm-tools/issues/33)); AutoV
+with an AC source is unrun, five steps (AutoV, AC V, shorted Ω, CREST MAX)
+await a second take, and no BM787BT has run yet. Nothing the meter
+sends tells the two models apart, so both open as one entry, `bm78xbt`
 ([open checks](research/bm78xbt/verification.md)).
 
 ## Brymen BM860s / BM820s / BM520s

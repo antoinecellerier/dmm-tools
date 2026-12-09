@@ -63,7 +63,8 @@ Confidence levels:
 - **[INFERRED]** — deduction from the above, reason given
 - **[UNVERIFIED]** — no source confirms it, or the sources disagree; needs a
   real meter ([verification.md](verification.md) lists the checks)
-- **[HARDWARE]** — seen on a real meter: none yet
+- **[HARDWARE]** — seen on a real meter: so far one BM788BT (#33), whose
+  packets are in §13
 - **[COMMUNITY]** — stated in or implied by a community source, §12 only
   (opened 2026-09-26); not a vendor fact
 
@@ -166,7 +167,8 @@ and its red MTU line) [KNOWN]:
 
 A start, stop or poll command: none found in r4's command table (p.3), 2026-09-26. Whether the
 meter streams without 0x0151, or when notifications were enabled before it:
-not stated in r4 [UNVERIFIED]. Community: see §12.2.
+not stated in r4 [UNVERIFIED]. In r4's order a BM788BT streams (§13.1)
+[HARDWARE]. Community: see §12.2.
 
 ### 3.2 What Brymen's app does
 
@@ -214,20 +216,21 @@ meter also notifies responses is [UNVERIFIED]. Community: see §12.2.
 
 **Rate.** No figure in r4 (footnote 1 above) [KNOWN]. The display updates at
 most 5 times a second and the bar graph at most 50 (BM788BT manual p.22
-(printed 21)); REC mode has its own rates (§9.4) [KNOWN]. The notification
-rate is [UNVERIFIED]. Community: see §12.4.
+(printed 21)); REC mode has its own rates (§9.4) [KNOWN]. A BM788BT's
+notification rate follows the function, from 26 ms to 1.6 s apart (§13.4)
+[HARDWARE]. Community: see §12.4.
 
 ## 4. Framing
 
 | Rule | Source | Tag |
 |---|---|---|
-| A framed packet starts `FF` ("HEAD"), then `01` ("SOH") in the command, response and information packets, and `02` in the reading packet, whose remark still says "SOH"; r2 is the same | r4 p.2, p.8, p.10; r2 p.9 | [KNOWN]; the label against the value [UNVERIFIED]. Community: see §12.2. |
+| A framed packet starts `FF` ("HEAD"), then `01` ("SOH") in the command, response and information packets, and `02` in the reading packet, whose remark still says "SOH"; r2 is the same | r4 p.2, p.8, p.10; r2 p.9 | [KNOWN]; a BM788BT sends `02` (§13.2) [HARDWARE]. Community: see §12.2. |
 | [2] is the packet length, `20` (32) or `18` (24) | r4 p.2, p.8, p.10 | [KNOWN] |
 | [3] is the packet type: `01` command, `02` response, `04` device information, `05` device reading | r4 p.2, p.8, p.10 | [KNOWN]; the app's table adds 3 Notification, 6 LoggerData, 7 IRImagePacket, 8 FilenameListpacket, 9 Stringpacket, 16 FFTpacket (BC:14340-14464) [VENDOR] |
 | A framed packet ends `FF 03` ("HEAD", "ETX") | r4 p.2, p.8, p.10 | [KNOWN] |
 | The two bytes before the end are a CRC of [2] up to the byte before them: [2..27] in a 32-byte packet, [2..19] in the information packet | r4 p.2, p.8, p.10 | [KNOWN] |
 | The CRC routine is printed in C (r4 p.2-3, again p.8-9 and p.10-11): start 0xFFFF; XOR in each byte, then 8 times shift right, XOR-ing 0xA001 when bit 0 was set; no final XOR. "CRC-16 reverse algorithm based on the polynomial x16+x15+x2+1 (0x8005)" | r4 | [KNOWN]; that is CRC-16/MODBUS, check value 0x4B37 over "123456789" [INFERRED, computed] |
-| CRC byte order: not stated in r4 or r2, and neither has a complete frame to test it. The app writes and compares the low byte at Checksum0, the high at Checksum1 (`bleBase.dart:58-218`; CL:5053-5097; `checkSum.dart:62-104`). Community: see §12.2. | app | [VENDOR] |
+| CRC byte order: not stated in r4 or r2, and neither has a complete frame to test it. The app writes and compares the low byte at Checksum0, the high at Checksum1 (`bleBase.dart:58-218`; CL:5053-5097; `checkSum.dart:62-104`). Community: see §12.2. | app | [VENDOR]; a BM788BT's packets match low byte first (§13.2) [HARDWARE] |
 | Multi-byte fields are little-endian: the reading ("Device Reading [2] ~ [0]", [21] = Reading0) and the data set ID (`000001`, [4] = `01`) | r4 p.10 | [INFERRED from the index order and the examples]; the app reads the count so, and the information packet's [16..18] (BC:6654-6733, :5492-5557) [VENDOR] |
 | No sequence counter; the RTC (§6.8) is the only field that changes with every sample | r4 p.10 | [INFERRED from the layout] |
 | No escaping: `FF` can occur inside a packet (CRC, count, RTC) | — | [INFERRED from the fixed layouts] |
@@ -284,12 +287,14 @@ column is what the app writes (CL:4526-5280) [VENDOR].
   carries the least significant octet first [INFERRED: the reversing helper is
   unnamed in the listing and taken to be `reversed` from its use]. r4 states
   neither the order, nor what goes in [5..10] before any response, nor whether
-  the meter checks them. Community: see §12.2.
+  the meter checks them. A BM788BT accepts a login that carries [5..10] as
+  its 0x0101 reply gave them (§13.1) [HARDWARE]. Community: see §12.2.
 - **[13].** r4 prints `01` [KNOWN]. The app sends `01` with 0x0101, 0x0004,
   0x0005, 0x0010, 0x0116, 0x0140 and 0x0151 (e.g.
   `0x0151_VerifyAccountPassword.dart:66-70`, `ble_get_mac_address.dart:122-124`)
   and leaves `00` in 0x0021, 0x0040, 0x0106 and 0x0142 (no store found)
-  [VENDOR]. Whether the meter checks it is [UNVERIFIED]. Community: see
+  [VENDOR]. A BM788BT answers 0x0101 and 0x0151 sent with `01` (§13.1)
+  [HARDWARE]; whether the meter checks it is [UNVERIFIED]. Community: see
   §12.2.
 - **Responses** have this layout with [3] = `02` (r4 p.2) [KNOWN]. The app
   reads [11]-[12], the arguments, [5..10] and, on the 0x0101 path only, [3];
@@ -351,8 +356,9 @@ r4 p.10 (identical on r2 p.9) [KNOWN]; the app's reading from BC:5575-7417
 | 30-31 | EndByte0-1 | `FF 03` | |
 
 The app's name for [19] suggests a range number under the main function
-[INFERRED from the name only]; r4 calls it Reserved and prints `00`, and
-whether a meter sends anything else is [UNVERIFIED].
+[INFERRED from the name only]; r4 calls it Reserved and prints `00`, and a
+BM788BT sent `00` in every function, manual range included (§13.2)
+[HARDWARE].
 
 ### 6.3 Value, decimal point, prefix, sign
 
@@ -393,12 +399,14 @@ whether a meter sends anything else is [UNVERIFIED].
 - **Digits.** The display is "4-5/6 digits 60000 counts" (BM788BT manual p.4
   (printed 3); BM787BT manual p.4 (printed 3)) [KNOWN]. Which [27], [24] and
   [25] a given range sends: none found in r4, r2, the manuals or the app,
-  2026-11-06 [UNVERIFIED]; the manuals' range labels are in §9.6.
+  2026-11-06; what a BM788BT sent on each function's lowest range is in
+  §13.3 [HARDWARE], the other ranges [UNVERIFIED]. The manuals' range
+  labels are in §9.6.
 - **Sign.** The count is signed (r4 p.10), and Flag1 bit 6 is "Sign", set
   when the "Display reading is Negative" (r4 p.12) [KNOWN]. r4 does not say
   whether both are always set together. The app shows the magnitude and takes
-  the sign from the flag (BC:20-571, :15072-15313) [VENDOR]. Whether the meter
-  sends a negative count, a magnitude with the flag, or both is [UNVERIFIED].
+  the sign from the flag (BC:20-571, :15072-15313) [VENDOR]. A BM788BT sends
+  both, a negative count with the flag (§13.2) [HARDWARE].
   Community: see §12.3 D2.
 - **Overload.** Flag1 bit 5 "OL": "When Bit5=1, it means Display shows OL.
   Device Reading [2] ~ [0] can be ignored." (r4 p.12) [KNOWN]. The app shows
@@ -432,9 +440,9 @@ need (§9.5) [INFERRED]. The app names main 0x06 sub 0x08 "%4-20mA" but has no
 unit for `4F`. The manual shows that function as a percentage of the loop
 current: "4mA = 0% (zero)", "20mA = 100% (span)", "Resolution: 0.01%"
 (BM788BT manual p.28 (printed 27)), and its figure reads `75.10` under a
-`%4-20mA` annunciator of its own (p.15 (printed 14)) [KNOWN]. What the meter
-sends there, `4F` or another code, and with which prefix and digits, is
-[UNVERIFIED].
+`%4-20mA` annunciator of its own (p.15 (printed 14)) [KNOWN]. A BM788BT
+sends `0A` there, not `4F`, with no prefix and two of four digits after the
+point (§13.3) [HARDWARE].
 
 ### 6.5 Function IDs
 
@@ -480,10 +488,14 @@ struck, and the 0x23 row is red and not struck [KNOWN].
 
 - **Line frequency.** The red marks in r2 read as one edit that struck the
   four "Hz of …" subs and added main 0x23 [INFERRED from the colour]. The app
-  still names sub 3 "HZ" in those mains and adds it under mV [VENDOR]. Which
-  the meter sends is [UNVERIFIED].
+  still names sub 3 "HZ" in those mains and adds it under mV [VENDOR]. A
+  BM788BT sends main 0x23 from ACV and from A (§13.3) [HARDWARE]; from µA
+  and mA [UNVERIFIED].
 - **AutoCheck.** r4 has sub `03` AUTO and no `02`; the app has `02` OHM and
-  no `03` [KNOWN], [VENDOR] — [UNVERIFIED].
+  no `03` [KNOWN], [VENDOR]. A BM788BT sends `03` with no input (§13.3)
+  [HARDWARE]; whether any meter sends `02` is [UNVERIFIED].
+- **Main `00`**, the app's "None", is what a BM788BT sends with sub `00`
+  while "InEr" shows (§13.2) [HARDWARE].
 - The app's tables cover Brymen's other products too: mains `00` None, `01`
   Other, `08`-`0B` Clamp, Tip Clamp, Flex, dBm, `14` Insulation Resistance,
   `16` Power, `18`-`21` and `24`, and a sensor table for Device Type 0
@@ -523,8 +535,9 @@ Footnotes (r4 p.12): ¹⁾ as quoted in §6.3; ²⁾ "Accompany with RECORD or C
 mode"; ³⁾ "Accompany with RECORD mode". The manual's REC key steps MAX → MIN →
 AVG → all three, and CREST shows "MAX" and toggles CMAX/CMIN (BM788BT manual
 p.18 (printed 17)) [KNOWN]; that the flags follow those annunciators is
-[INFERRED from the names]. Flag0 bit 0, Flag1 bit 7 and Flag2 in the meter's
-packets are [UNVERIFIED].
+[INFERRED from the names]; a BM788BT's flags do (§13.2) [HARDWARE]. It never
+set Flag0 bit 0 or Flag1 bit 7, and sent Flag2 `04` once (§13.2) [HARDWARE];
+what those bits mean is [UNVERIFIED].
 
 A field for AC/DC (the sub-function carries it), the bar graph, the beeper,
 the Bluetooth annunciator or low battery (§6.9): none found in r4 p.10-12, 2026-09-26
@@ -569,7 +582,9 @@ The app reads the six bytes as one little-endian 48-bit value and extracts
 the same fields (BC:5642-6164, :6777-6798) [VENDOR]. The hour range "1~23"
 differs from command 0x0010's 0-23 (r4 p.4) and the year's 1-127 from its
 0-99 [KNOWN]. What the RTC holds before the first 0x0010, and across
-power-off, is not stated in r4 [UNVERIFIED]. Community: see §12.4.
+power-off, is not stated in r4. A BM788BT that was never sent 0x0010 counts
+from 00:00:00 on 2023-02-08 at each power-on, hour 0 included (§13.2)
+[HARDWARE]. Community: see §12.4.
 
 ### 6.9 Battery
 
@@ -635,12 +650,14 @@ decimal digits as binary values 0-9, but in two orders [VENDOR]:
 - **0x0140** keeps them in order: `01 02 03 04`
   (`ble_set_new_password.dart:160-211`).
 
-The default is `00 00 00 00` either way. The meter's encoding and order are
-[UNVERIFIED]. Community: see §12.2, §12.3 D3.
+The default is `00 00 00 00` either way, which a BM788BT accepts (§13.1)
+[HARDWARE]. The order of a non-zero password is [UNVERIFIED]. Community:
+see §12.2, §12.3 D3.
 
 ### 7.3 Sent by the app, not in r4
 
-[VENDOR]; how a BM78xBT answers each is [UNVERIFIED].
+[VENDOR]. A BM788BT answers 0x0101 with its address (§13.1) [HARDWARE]; how
+a BM78xBT answers the others is [UNVERIFIED].
 
 | Code | App name | When | Arguments |
 |---|---|---|---|
@@ -727,8 +744,9 @@ Digits at most 5 a second nominal, the 31-segment bar graph at most 50
 In REC (BM788BT manual p.30 (printed 29)): DC 10/s; AC 5/s, and 10/s "For
 Models 788BT & 789 only" (the BM787BT manual reads "For Model 789 only", p.30
 (printed 29)); VFD 5/s; DC+AC 1/s; nS 1/s; capacitance by value; Hz and
-T1-T2 2/s; Ω, T1, T2 and others 5/s [KNOWN]. How these relate to the
-notification rate is [UNVERIFIED]. Community: see §12.4.
+T1-T2 2/s; Ω, T1, T2 and others 5/s [KNOWN]. A BM788BT's notification
+spacing per function, in and out of REC, is in §13.4 [HARDWARE]. Community:
+see §12.4.
 
 ### 9.5 Display and functions per model
 
@@ -791,7 +809,8 @@ They print LCD text, not byte values.
 CREST: "Resolution: 6000 counts" (BM788BT manual p.30 (printed 29)) [KNOWN].
 Every label fits r4's 4- or 5-digit point tables (§6.3), so none needs
 [27] = 3 or 6 [INFERRED]; line Hz's labels give no resolution. Which [24],
-[25] and [27] each range sends is [UNVERIFIED] (§6.3).
+[25] and [27] a BM788BT sent on each function's lowest range is in §13.3
+[HARDWARE]; the other ranges are [UNVERIFIED] (§6.3).
 
 ---
 
@@ -819,8 +838,8 @@ FF 02 20 05 01 00 00 01 FA 78 85 03 3A 35 10 40 00 01 03 00 01 C7 CF FF 01 00 02
 | 24-27 `01 00 02 05` | point 1 of 5 digits (`X.XXXX`), no prefix, V → −1.2345 V |
 | 28-29 `76 C3` | CRC 0xC376 over [2..27] |
 
-The count is negative and the sign flag is set, both conventions at once;
-which the meter uses is open (§6.3). [27] = 5 for this range is a guess.
+The count is negative and the sign flag is set, both at once, as a BM788BT
+sends a negative reading, with [27] = 5 on this range (§13) [HARDWARE].
 
 **2. Information packet**, MAC 11:22:33:44:55:66 (invented), least
 significant octet first (§5):
@@ -854,8 +873,7 @@ What the wire requires of any decoder:
 - Multi-byte fields are little-endian; the count is 24-bit two's complement.
 - [24] is the number of integer digits, not of decimals; the prefix [25] is
   a further power of ten on top of it.
-- r4 defines the sign both in the count and in Flag1 bit 6; which the meter
-  uses is open (§6.3). Under OL (Flag1 bit 5) the count carries nothing;
+- The sign is both in the count and in Flag1 bit 6 (§6.3). Under OL (Flag1 bit 5) the count carries nothing;
   under Flag0 bit 2 it is a text code.
 - AC, DC and AC+DC are sub-function IDs, not flags.
 - Low battery is only in the information packet.
@@ -958,3 +976,120 @@ the error codes and the model identity, and the rate and gap figures above as
 measurements. The SDK's function, unit and ASCII tables restate the document,
 so they settle none of the %4~20mA unit, the AutoCheck sub, line frequency or
 the ASCII codes outside r4.
+
+---
+
+## 13. A BM788BT on the wire [HARDWARE]
+
+One BM788BT, connected from macOS over its own Bluetooth: a trace of the
+connection and a capture of 53 steps, 7261 reading packets
+([#33](https://github.com/antoinecellerier/dmm-tools/issues/33), @AlexGT,
+2026-12-09). Everything in this section is [HARDWARE]; addresses are
+replaced by 12:34:56:78:9A:BC.
+
+### 13.1 Connection
+
+- The meter advertised the name `BM78xBT` and 4 bytes of manufacturer data
+  under company 0x0131 (§2). On connect it listed three services: CDD0,
+  `00060000-f8ce-11e4-abf4-0002a5d5c51b` and 0x180A.
+- The host's MTU was 185 with no request made, and every notification was
+  the whole 152-byte output: the information packet, one reading packet and
+  96 bytes of `00` (§4).
+- 0x0101 with a zero address and [13] = `01` was answered on a read of CDD4,
+  0.42 s after the write: [3] = `02`, the address in [5..10] and again in
+  Arg0-5, in the order the information packet's [6..11] has it.
+
+  ```
+  FF 01 20 02 01 BC 9A 78 56 34 12 01 01 01 BC 9A 78 56 34 12 00 00 00 00 00 00 00 00 .. .. FF 03
+  ```
+
+- 0x0151 with that address, [13] = `01` and Arg0-3 = `00 00 00 00` was
+  accepted, the reply read from CDD4 0.12 s after the write: code 0x0151,
+  Arg0-3 `00` (§5, §7.2).
+- Notifications were enabled after the login, r4's order (§3.1), and the
+  first one arrived within 10 ms. The meter kept streaming in Auto V/LoZ.
+
+### 13.2 Packets
+
+- Every packet's CRC matched low byte first, the reading packet under its
+  `FF 02` head (§4).
+- The information packet never changed: `FF 01 18 04 01 02`, the address,
+  `00 00 00 00 04 00 00 01` (§6.1). The battery was not low.
+- In every reading packet [4..7] = `01 00 00 01`, [17] = `01` and [19] =
+  `00`, in manual range too (§6.2).
+- **Sign.** A negative reading has a two's-complement count and Flag1 bit 6,
+  both, in every packet. Bit 6 also comes with a count of 0, where the
+  screen shows a minus before zeros (DC mA, leads open).
+- **Overload.** Flag1 bit 5 with a count that is not 0: `0101D0` in Ω and
+  continuity, `007530` in diode, `00270F` in nS, `0009C6` (°F) or `00055C`
+  (°C) for an open thermocouple input, where [24] is 0.
+- **Flags** (§6.6). AUTO-Ranging is set in V, A, mA, µA, Ω, capacitance,
+  the Hz functions and AutoV, and clear in mV, duty, continuity, nS, diode,
+  temperature, %4-20mA and manual range. HOLD is Flag0 `20`, REL `40`.
+  AutoHold while it waits is Flag0 `1C` with ASCII code 7. CREST is Flag0
+  `80` with Flag1 MAX or MIN, and [27] drops to 4. REC is Flag1 `10` with
+  MAX, MIN and AVG together, then each alone. Flag0 bits 0-1 and Flag1 bits
+  0 and 7 were never set, with "InEr" showing included. Flag2 was `04` in
+  one packet, the first after HOLD was pressed, and `00` in every other.
+- **ASCII codes** (§6.7). 1 in AutoV with no input; 2 for "InEr"; 7 for
+  AutoHold; in EF `0A` and `0B` with no field and the dash codes from 3 up
+  near a live wire. 0, 8, 9 and `0C`-`0F` were never sent.
+- **"InEr"** (red lead in µA mA, dial on V⎓) comes under main `00`,
+  sub `00`, unit `00`, [24] = 0, [27] = 5 and Flag1 `00`: the function IDs
+  name no function while the warning shows.
+- **RTC** (§6.8). [12..13] were `48 2E` throughout, 2023-02-08, and [8..11]
+  counted up from 00:00:00.000 at power-on, hour 0 included, with a
+  millisecond field that follows the packet spacing. The host never sent
+  0x0010.
+
+### 13.3 Functions
+
+The IDs, scaling and unit each function sent, on the range it showed with
+open or shorted leads, a 1.4 V cell or a thermocouple at room temperature.
+LoZ AC V (`02`/`00`), the app's `02`/`02` and the struck `03` subs were not
+sent; ~Hz was pressed in ACV, VFD-ACV and A.
+
+| Function | Main/Sub | [24] | [25] | [26] | [27] | Shown as |
+|---|---|---|---|---|---|---|
+| AutoV, no input | `02`/`03` | 0 | `00` | `02` | 5 | ASCII 1, "Auto" |
+| LoZ DC V | `02`/`01` | 1 | `00` | `02` | 5 | X.XXXX V |
+| AC V, DC V, AC+DC V | `03`/`00`, `01`, `02` | 1 | `00` | `02` | 5 | X.XXXX V |
+| AC V in CREST | `03`/`00` | 1 | `00` | `02` | 4 | X.XXX V |
+| VFD AC V | `17`/`01` | 3 | `00` | `02` | 5 | XXX.XX V |
+| Hz of VFD AC V | `17`/`00` | 2 | `00` | `08` | 5 | XX.XXX Hz |
+| Line Hz, from ACV and from A | `23`/`00` | 2 | `00` | `08` | 5 | XX.XXX Hz |
+| AC, DC, AC+DC mV | `04`/`00`, `01`, `02` | 3 | `FD` | `02` | 5 | XXX.XX mV |
+| Logic Hz | `13`/`00` | 2 | `00` | `08` | 5 | XX.XXX Hz |
+| Duty | `12`/`00` | 2 | `00` | `0A` | 4 | XX.XX % |
+| Ω | `0D`/`00` | 3 | `00` | `04` | 5 | XXX.XX Ω |
+| | | 1, 2 | `06` | `04` | 5 | X.XXXX MΩ, XX.XXX MΩ |
+| Continuity | `0F`/`00` | 3 | `00` | `04` | 5 | XXX.XX Ω |
+| nS | `11`/`00` | 2 | `F7` | `05` | 4 | XX.XX nS |
+| Capacitance | `0E`/`00` | 2 | `F7` | `06` | 4 | XX.XX nF |
+| Diode | `10`/`00` | 1 | `00` | `02` | 5 | X.XXXX V |
+| T1, T2, T1-T2 | `0C`/`00`, `01`, `02` | 3 | `00` | `14`, `15` | 4 | XXX.X °C, °F |
+| AC, DC, AC+DC A | `07`/`00`, `01`, `02` | 1 | `00` | `03` | 5 | X.XXXX A |
+| AC, DC, AC+DC mA | `06`/`00`, `01`, `02` | 2 | `FD` | `03` | 5 | XX.XXX mA |
+| %4-20mA | `06`/`08` | 2 | `00` | `0A` | 4 | XX.XX %; −25.00 with no current |
+| AC, DC, AC+DC µA | `05`/`00`, `01`, `02` | 3 | `FA` | `03` | 5 | XXX.XX µA |
+| EF-H, EF-L | `22`/`01`, `00` | 0 | `00` | `00` | 5 | ASCII codes |
+| "InEr" | `00`/`00` | 0 | `00` | `00` | 5 | ASCII 2 |
+
+### 13.4 Rate
+
+The spacing of consecutive packets of one function, by the meter's own
+clock, median:
+
+| Function | Spacing |
+|---|---|
+| EF | 26 ms |
+| temperature; DC V in REC | 100 ms |
+| AC and DC V, mV, µA, mA, A; Ω; diode; %4-20mA | 200 ms |
+| VFD AC V; AC V in CREST; "InEr" | 215 to 250 ms |
+| capacitance, leads open | 365 ms |
+| AutoV; AC+DC V; continuity | 400 ms |
+| nS; AC+DC mV | 0.8 s; 0.8 to 1.4 s |
+| line, logic and VFD Hz; duty | 1.17 s |
+| AC+DC µA, mA, A | 1.6 s |
+
+The longest pause within one function was 4 s, in Ω.

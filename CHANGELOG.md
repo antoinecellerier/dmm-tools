@@ -7,6 +7,7 @@
 - **The UNI-T UT71D is verified** — thanks to [@wanthalf](https://github.com/wanthalf) for the retake and the recall trace ([#22](https://github.com/antoinecellerier/dmm-tools/issues/22)).
 - **The UNI-T UT161D is verified** — thanks to [@Brachyurus](https://github.com/Brachyurus) for the capture ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)).
 - **The OWON CM2100B is verified** — thanks to [@Nuqvxz](https://github.com/Nuqvxz) for the capture ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)).
+- **The Brymen BM788BT is verified, and Bluetooth works on macOS** — thanks to [@AlexGT](https://github.com/AlexGT) for the capture ([#33](https://github.com/antoinecellerier/dmm-tools/issues/33)).
 
 ### GUI
 
@@ -45,6 +46,7 @@
 - **The big meter keeps its buttons in the window on HOLD** — a badge, a longer unit or a longer range arriving in a tight window pushed them or the reading past the edge.
 - **The reading alone shrinks to fit connection help under it** — with both panels hidden, the help pushed the statistics below the window.
 - **The big meter's reading holds one size in a still window** — with sub-values, it kept changing size at some window sizes and kept the processor busy.
+- **A Brymen BM788BT showing InEr reads as an input warning** — it raised a notice about data the tool didn't know.
 - **`dmm-cli capture` lists a battery up front for ZOTEK meters** — eight steps asked for one that the checklist left out.
 - **Chinese commas and semicolons match the font of the text around them** — with a Korean font installed, they came from it.
 

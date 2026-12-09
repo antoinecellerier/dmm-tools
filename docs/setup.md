@@ -169,11 +169,11 @@ over the adapter, against about 10 over the cable.
 
 **Windows:** nothing beyond the steps above.
 
-**macOS:** untested — please
-[report your experience](https://github.com/antoinecellerier/dmm-tools/issues).
-`dmm-cli list` names the adapter by a UUID rather than an address, and the
-first connection asks you to allow Bluetooth for your terminal app (or the
-GUI binary).
+**macOS:** `dmm-cli list` names the adapter or meter by a UUID rather than
+an address, and the first connection asks you to allow Bluetooth for your
+terminal app (or the GUI binary). A Brymen BM788BT has run there; no
+UT-D07 adapter has yet — please
+[report your experience](https://github.com/antoinecellerier/dmm-tools/issues/25).
 
 ### Language
 

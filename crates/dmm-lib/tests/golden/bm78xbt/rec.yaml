@@ -1,0 +1,18 @@
+# DC V in REC with MAX, MIN and AVG lit
+# Captured 2026-12-09 from a Brymen BM788BT over Bluetooth (issue #33, @AlexGT, 0.12.0-dev 7df7fc1 report, step rec).
+# The Bluetooth address in the information packet is a placeholder.
+raw_hex: "FF 01 18 04 01 02 BC 9A 78 56 34 12 00 00 00 00 04 00 00 01 78 67 FF 03 FF 02 20 05 01 00 00 01 D6 A2 06 00 48 2E 10 1E 00 01 03 00 01 06 00 00 01 00 02 05 57 49 FF 03"
+mode_byte: "0x301"
+mode: "DC V"
+display_raw: "0.0006"
+value: "0.0006"
+unit: "V"
+range_label: ""
+progress: 0
+flags:
+  auto_range: true
+  min: true
+  max: true
+  avg: true
+  record: true
+  dc: true

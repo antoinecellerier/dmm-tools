@@ -83,7 +83,10 @@ impl Bm78xbtProtocol {
             rx_buf: Vec::with_capacity(512),
             profile: DeviceProfile {
                 id: ID,
-                stability: Stability::Experimental,
+                // A BM788BT ran every function, key and detection, six
+                // steps short of a confirmed screen (`capture::UNCONFIRMED`);
+                // the BM787BT shares the entry (#33).
+                stability: Stability::Verified,
                 // r4 has no key or function command (spec §7.1).
                 supported_commands: &[],
                 max_aux_values: 0,

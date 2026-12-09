@@ -1,0 +1,12 @@
+# T1 in °C, a type-K thermocouple at room temperature
+# Captured 2026-12-09 from a Brymen BM788BT over Bluetooth (issue #33, @AlexGT, 0.12.0-dev 7df7fc1 report, step temp_unit).
+# The Bluetooth address in the information packet is a placeholder.
+raw_hex: "FF 01 18 04 01 02 BC 9A 78 56 34 12 00 00 00 00 04 00 00 01 78 67 FF 03 FF 02 20 05 01 00 00 01 3D 4B 0D 00 48 2E 00 00 00 01 0C 00 00 D0 00 00 03 00 14 04 CF CF FF 03"
+mode_byte: "0xc00"
+mode: "T1"
+display_raw: "20.8"
+value: "20.8"
+unit: "°C"
+range_label: ""
+progress: 0
+flags: {}

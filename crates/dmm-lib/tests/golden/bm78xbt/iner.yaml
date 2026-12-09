@@ -1,0 +1,13 @@
+# InEr: the red lead in µA mA with the dial on V
+# Captured 2026-12-09 from a Brymen BM788BT over Bluetooth (issue #33, @AlexGT, 0.12.0-dev 7df7fc1 report, step iner).
+# The Bluetooth address in the information packet is a placeholder.
+raw_hex: "FF 01 18 04 01 02 BC 9A 78 56 34 12 00 00 00 00 04 00 00 01 78 67 FF 03 FF 02 20 05 01 00 00 01 43 4B 13 00 48 2E 04 00 00 01 00 00 00 02 00 00 00 00 00 05 72 87 FF 03"
+mode_byte: "0x00"
+mode: "Input warning"
+display_raw: ""
+value: "InEr"
+unit: ""
+range_label: ""
+progress: 0
+flags:
+  lead_error: true

@@ -155,6 +155,8 @@ mode-inductance = Inductance
 mode-inductance-q = Inductance Q
 # Used by: UT8803
 mode-inductance-r = Inductance R
+# Used by: BM788BT/BM787BT
+mode-input-warning = Input warning
 # Used by: 22 meters
 mode-inrush = Inrush
 # Used by: BM788BT/BM787BT

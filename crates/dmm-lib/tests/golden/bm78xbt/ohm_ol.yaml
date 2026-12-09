@@ -1,0 +1,13 @@
+# Ω, leads open: OL
+# Captured 2026-12-09 from a Brymen BM788BT over Bluetooth (issue #33, @AlexGT, 0.12.0-dev 7df7fc1 report, step ohm_ol).
+# The Bluetooth address in the information packet is a placeholder.
+raw_hex: "FF 01 18 04 01 02 BC 9A 78 56 34 12 00 00 00 00 04 00 00 01 78 67 FF 03 FF 02 20 05 01 00 00 01 34 EE 08 00 48 2E 10 20 00 01 0D 00 00 D0 01 01 02 06 04 05 43 D6 FF 03"
+mode_byte: "0xd00"
+mode: "Ω"
+display_raw: ""
+value: "OL"
+unit: "MΩ"
+range_label: ""
+progress: 0
+flags:
+  auto_range: true

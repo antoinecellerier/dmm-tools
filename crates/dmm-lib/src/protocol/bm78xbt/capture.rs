@@ -1,6 +1,7 @@
 //! The BM78xBT's capture steps, worded from the BM788BT manual.
 //!
-//! Nothing here has run on a meter. Neither manual draws the BM788BT's or
+//! A BM788BT has run them all (#33); [`UNCONFIRMED`] lists the ones its
+//! report leaves open. Neither manual draws the BM788BT's or
 //! the BM787BT's dial (spec §9: their figures show a representative model),
 //! so the steps follow the manual's sections in order — AutoV, ACV, DCV, mV,
 //! Ω, capacitance, temperature, A/mA, µA (BM788BT manual p.5-15) — with the
@@ -47,6 +48,19 @@ const REC_AVG: &[(Flag, bool)] = &[
 ];
 const INPUT_WARNING: &[(Flag, bool)] = &[(Flag::LeadError, true)];
 
+/// The steps a BM788BT's report (#33) does not confirm: the four taken
+/// before a restart with no answer on the screen (`autov_ac` and `acv` in
+/// "Auto" besides), the shorted Ω whose kept take lost contact, and a CREST
+/// MAX sampled before the key.
+const UNCONFIRMED: [&str; 6] = [
+    "ohm_short",
+    "autov",
+    "autov_dc",
+    "autov_ac",
+    "acv",
+    "crest_max",
+];
+
 pub(super) fn steps() -> Vec<CaptureStep> {
     let [dcv, dcv_short, dcv_negative, ohm_ol, ohm_body, ohm_short] = steps::gate_steps(
         Volts::DcV,
@@ -62,7 +76,7 @@ pub(super) fn steps() -> Vec<CaptureStep> {
              or nS, leads open (over-range, 0L shows)",
         ),
     );
-    vec![
+    let steps = vec![
         dcv,
         dcv_short,
         dcv_negative,
@@ -356,11 +370,18 @@ pub(super) fn steps() -> Vec<CaptureStep> {
              shows InEr)",
         )
         .expect(
-            Expect::new()
+            Expect::mode("Input warning")
                 .flags(INPUT_WARNING)
                 .value(ValueExpect::NoReading),
         ),
-    ]
+    ];
+    steps
+        .into_iter()
+        .map(|step| {
+            let confirmed = !UNCONFIRMED.contains(&step.id);
+            step.verified_if(confirmed)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -368,9 +389,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nothing_is_verified_and_no_step_sends_a_key() {
+    fn only_the_unconfirmed_steps_are_unverified_and_no_step_sends_a_key() {
         let steps = steps();
-        assert!(steps.iter().all(|s| !s.verified));
+        let open: Vec<&str> = steps.iter().filter(|s| !s.verified).map(|s| s.id).collect();
+        assert_eq!(open, UNCONFIRMED);
         assert!(steps.iter().all(|s| s.command.is_none()), "no remote keys");
     }
 
