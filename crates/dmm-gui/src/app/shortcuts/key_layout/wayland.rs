@@ -261,16 +261,12 @@ mod tests {
     fn a_keymap_is_read_whole_and_closed() {
         use std::io::Write;
 
-        let path = std::env::temp_dir().join(format!("dmm-gui-keymap-{}", std::process::id()));
-        File::create(&path)
-            .unwrap()
-            .write_all(b"xkb_keymap")
-            .unwrap();
-        let file = File::open(&path).unwrap();
+        let mut written = tempfile::NamedTempFile::new().unwrap();
+        written.write_all(b"xkb_keymap").unwrap();
+        let file = File::open(written.path()).unwrap();
         assert_eq!(keymap_text(&file, 3).unwrap(), b"xkb\0");
         assert_eq!(keymap_text(&file, 11), None);
         assert_eq!(keymap_text(&file, LONGEST_KEYMAP + 1), None);
-        std::fs::remove_file(path).unwrap();
     }
 
     /// The compositor itself, on a connection of the test's own: it hands

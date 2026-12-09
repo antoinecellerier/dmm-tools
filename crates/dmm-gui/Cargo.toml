@@ -112,6 +112,7 @@ update-check = ["dep:ureq", "dep:rustls"]
 keyboard-types = { version = "0.8", default-features = false }
 dmm-lib = { path = "../dmm-lib", features = ["test-support"] }
 dmm-shared = { path = "../dmm-shared", features = ["test-support"] }
+tempfile.workspace = true
 
 [lints]
 workspace = true

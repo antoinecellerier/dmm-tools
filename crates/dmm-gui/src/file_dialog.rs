@@ -107,8 +107,8 @@ mod tests {
 
     #[test]
     fn a_save_takes_the_next_free_name() {
-        let dir = std::env::temp_dir().join(format!("dmm-gui-unused-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         let first = dir.join("my-theme.json");
         assert_eq!(unused(first.clone()), first);
         std::fs::write(&first, "").unwrap();
@@ -120,6 +120,5 @@ mod tests {
         let bare = dir.join("notes");
         std::fs::write(&bare, "").unwrap();
         assert_eq!(unused(bare), dir.join("notes-2"));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

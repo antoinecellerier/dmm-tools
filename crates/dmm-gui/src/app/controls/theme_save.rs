@@ -231,25 +231,6 @@ mod tests {
     use crate::settings::{HexColor, Settings, ThemeMode};
     use eframe::egui::Color32;
 
-    /// A scratch themes folder, removed when dropped.
-    struct Folder(PathBuf);
-
-    impl Folder {
-        fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir()
-                .join(format!("dmm-gui-theme-save-{}-{name}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir)
-        }
-    }
-
-    impl Drop for Folder {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     /// Light mode with its accent changed.
     fn customized_app() -> App {
         let mut settings = Settings {
@@ -263,12 +244,12 @@ mod tests {
 
     #[test]
     fn a_save_into_the_folder_becomes_the_theme_in_use() {
-        let folder = Folder::new("into");
+        let folder = tempfile::tempdir().unwrap();
         let mut app = customized_app();
         app.settings.theme = ThemeMode::Dark;
-        app.save_theme(folder.0.join("plum-light"), false, Some(&folder.0));
+        app.save_theme(folder.path().join("plum-light"), false, Some(folder.path()));
 
-        let text = std::fs::read_to_string(folder.0.join("plum-light.json")).unwrap();
+        let text = std::fs::read_to_string(folder.path().join("plum-light.json")).unwrap();
         assert!(text.contains("\"name\": \"Plum Light\""), "{text}");
         let theme = app
             .settings
@@ -288,12 +269,16 @@ mod tests {
 
     #[test]
     fn a_save_elsewhere_only_writes_the_file() {
-        let folder = Folder::new("folder");
-        let elsewhere = Folder::new("elsewhere");
+        let folder = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
         let mut app = customized_app();
-        app.save_theme(elsewhere.0.join("share.json"), false, Some(&folder.0));
+        app.save_theme(
+            elsewhere.path().join("share.json"),
+            false,
+            Some(folder.path()),
+        );
 
-        assert!(elsewhere.0.join("share.json").is_file());
+        assert!(elsewhere.path().join("share.json").is_file());
         assert_eq!(app.settings.active_theme(), None);
         let toast = app.toasts.latest().unwrap();
         assert!(
@@ -306,31 +291,34 @@ mod tests {
     /// Two files may not carry one theme name: the folder would skip one.
     #[test]
     fn a_save_under_another_files_theme_name_is_refused() {
-        let folder = Folder::new("clash");
+        let folder = tempfile::tempdir().unwrap();
         let mut app = customized_app();
-        app.save_theme(folder.0.join("plum.json"), false, Some(&folder.0));
-        let saved = std::fs::read(folder.0.join("plum.json")).unwrap();
+        app.save_theme(folder.path().join("plum.json"), false, Some(folder.path()));
+        let saved = std::fs::read(folder.path().join("plum.json")).unwrap();
         app.settings.named_theme = None;
         app.settings.color_overrides.light.accent = Some(HexColor(Color32::from_rgb(1, 2, 3)));
-        app.save_theme(folder.0.join("PLUM.json"), false, Some(&folder.0));
+        app.save_theme(folder.path().join("PLUM.json"), false, Some(folder.path()));
         assert!(app.toasts.latest().is_some_and(|t| t.is_error()));
         // Listed rather than probed: on a case-insensitive file system
         // (Windows, macOS) `PLUM.json` names `plum.json`.
-        let files: Vec<_> = std::fs::read_dir(&folder.0)
+        let files: Vec<_> = std::fs::read_dir(folder.path())
             .unwrap()
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(files, ["plum.json"]);
-        assert_eq!(std::fs::read(folder.0.join("plum.json")).unwrap(), saved);
+        assert_eq!(
+            std::fs::read(folder.path().join("plum.json")).unwrap(),
+            saved
+        );
     }
 
     /// Saving a tweaked theme back over its own file keeps its name and
     /// puts the tweaks in the file.
     #[test]
     fn a_save_over_its_own_file_folds_the_tweaks_in() {
-        let folder = Folder::new("own");
+        let folder = tempfile::tempdir().unwrap();
         let mut app = customized_app();
-        app.save_theme(folder.0.join("plum.json"), false, Some(&folder.0));
+        app.save_theme(folder.path().join("plum.json"), false, Some(folder.path()));
         app.settings.color_overrides.named.insert(
             "Plum".into(),
             PaletteOverrides {
@@ -338,7 +326,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        app.save_theme(folder.0.join("plum.json"), false, Some(&folder.0));
+        app.save_theme(folder.path().join("plum.json"), false, Some(folder.path()));
         assert!(app.settings.color_overrides.named.is_empty());
         assert_eq!(app.settings.active_theme().unwrap().name, "Plum");
         assert_eq!(
@@ -351,14 +339,17 @@ mod tests {
     /// of that name, which the dialog never asked to replace.
     #[test]
     fn a_name_without_json_never_replaces_a_file_unasked() {
-        let folder = Folder::new("unasked");
+        let folder = tempfile::tempdir().unwrap();
         let mut app = customized_app();
-        app.save_theme(folder.0.join("plum"), false, Some(&folder.0));
-        let saved = std::fs::read(folder.0.join("plum.json")).unwrap();
+        app.save_theme(folder.path().join("plum"), false, Some(folder.path()));
+        let saved = std::fs::read(folder.path().join("plum.json")).unwrap();
 
         app.settings.color_overrides.light.accent = Some(HexColor(Color32::from_rgb(1, 2, 3)));
-        app.save_theme(folder.0.join("plum"), false, Some(&folder.0));
-        assert_eq!(std::fs::read(folder.0.join("plum.json")).unwrap(), saved);
+        app.save_theme(folder.path().join("plum"), false, Some(folder.path()));
+        assert_eq!(
+            std::fs::read(folder.path().join("plum.json")).unwrap(),
+            saved
+        );
         assert!(app.toasts.latest().is_some_and(|t| t.is_error()));
     }
 }

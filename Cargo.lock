@@ -1176,6 +1176,7 @@ dependencies = [
  "serde_json",
  "skrifa",
  "sys-locale",
+ "tempfile",
  "unicode-script",
  "ureq",
  "wayland-backend",

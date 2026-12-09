@@ -1682,10 +1682,9 @@ mod tests {
     /// System naming what the system speaks.
     #[test]
     fn a_second_language_shows_the_row_above_zoom() {
-        let dir = std::env::temp_dir().join(format!("dmm-gui-lang-row-{}", std::process::id()));
-        let mut run = multilingual_run(&dir);
+        let dir = tempfile::tempdir().unwrap();
+        let mut run = multilingual_run(dir.path());
         let frame = run.frame(vec![]);
-        std::fs::remove_dir_all(&dir).unwrap();
         let (_, node) = frame
             .nodes
             .iter()
@@ -1712,8 +1711,8 @@ mod tests {
     /// one is marked in the list in its own words, and adds its notice.
     #[test]
     fn picking_a_language_switches_the_window() {
-        let dir = std::env::temp_dir().join(format!("dmm-gui-lang-pick-{}", std::process::id()));
-        let mut run = multilingual_run(&dir);
+        let dir = tempfile::tempdir().unwrap();
+        let mut run = multilingual_run(dir.path());
         let mut reached = false;
         for _ in 0..120 {
             let frame = run.frame(key_tap(egui::Key::Tab));
@@ -1759,7 +1758,6 @@ mod tests {
         run.app
             .choose_language(&run.ctx.clone(), LanguageChoice::Language(&LANGUAGES[2]));
         let frame = run.frame(vec![]);
-        std::fs::remove_dir_all(&dir).unwrap();
         node_bounds(&frame, "Idioma (Language):");
         node_bounds(&frame, "Tradução automática, ainda não revisada.");
         assert_eq!(run.app.speech.font_installs, 2);

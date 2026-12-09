@@ -926,26 +926,6 @@ mod tests {
         assert_eq!(saved.matches("\"device_family\"").count(), 1, "{saved}");
     }
 
-    /// A folder of its own under the system's temp folder, removed again
-    /// when the test ends.
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir()
-                .join(format!("dmm-gui-settings-{}-{name}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            TempDir(dir)
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     /// A file that can't be parsed, as JSON or as these settings, loads as
     /// the defaults with the problem reported, and once kept is copied to
     /// `.bad` beside itself, byte for byte, over an older copy, the original
@@ -956,9 +936,9 @@ mod tests {
             ("json", r#"{"theme": "Light","#),
             ("enum", r#"{"theme": "Sepia", "show_graph": false}"#),
         ] {
-            let dir = TempDir::new(name);
-            let path = dir.0.join("settings.json");
-            let bad = dir.0.join("settings.json.bad");
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("settings.json");
+            let bad = dir.path().join("settings.json.bad");
             std::fs::write(&bad, "an older copy").unwrap();
             std::fs::write(&path, contents).unwrap();
             let (s, unreadable) = Settings::read(&path);
@@ -986,9 +966,9 @@ mod tests {
     /// all the same, byte for byte, the original left in place.
     #[test]
     fn a_settings_file_that_is_not_text_is_kept_as_bad() {
-        let dir = TempDir::new("not-text");
-        let path = dir.0.join("settings.json");
-        let bad = dir.0.join("settings.json.bad");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let bad = dir.path().join("settings.json.bad");
         let contents = b"{\"theme\": \"\xff\"}";
         std::fs::write(&path, contents).unwrap();
         let (s, unreadable) = Settings::read(&path);
@@ -1008,9 +988,9 @@ mod tests {
     /// A file that is there but can't be read is reported, with no copy.
     #[test]
     fn an_unreadable_settings_file_is_reported() {
-        let dir = TempDir::new("unreadable");
+        let dir = tempfile::tempdir().unwrap();
         // A folder in the file's place: it exists, and reading it fails.
-        let path = dir.0.join("settings.json");
+        let path = dir.path().join("settings.json");
         std::fs::create_dir(&path).unwrap();
         let (_, unreadable) = Settings::read(&path);
         assert_eq!(
@@ -1020,14 +1000,14 @@ mod tests {
                 kept: None,
             })
         );
-        assert!(!dir.0.join("settings.json.bad").exists());
+        assert!(!dir.path().join("settings.json.bad").exists());
     }
 
     /// A good file, or none, is no problem and leaves no copy.
     #[test]
     fn a_good_or_missing_settings_file_is_no_problem() {
-        let dir = TempDir::new("good");
-        let path = dir.0.join("settings.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
         let (s, unreadable) = Settings::read(&path);
         assert!(unreadable.is_none(), "missing");
         assert_eq!(s.theme, ThemeMode::Dark, "missing: not the defaults");
@@ -1035,7 +1015,7 @@ mod tests {
         let (s, unreadable) = Settings::read(&path);
         assert!(unreadable.is_none(), "valid");
         assert_eq!(s.theme, ThemeMode::Light, "valid: not read");
-        assert!(!dir.0.join("settings.json.bad").exists());
+        assert!(!dir.path().join("settings.json.bad").exists());
     }
 
     /// A drag that keeps changing the colour saves once, half a second

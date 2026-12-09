@@ -692,25 +692,19 @@ mod tests {
     }
 
     /// A scratch themes folder, removed when dropped.
-    struct Folder(PathBuf);
+    struct Folder(tempfile::TempDir);
 
     impl Folder {
-        fn new(name: &str) -> Self {
-            let dir =
-                std::env::temp_dir().join(format!("dmm-gui-themes-{}-{name}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&dir);
-            std::fs::create_dir_all(&dir).unwrap();
-            Self(dir)
+        fn new() -> Self {
+            Self(tempfile::tempdir().unwrap())
+        }
+
+        fn path(&self) -> &Path {
+            self.0.path()
         }
 
         fn put(&self, file: &str, text: &str) {
-            std::fs::write(self.0.join(file), text).unwrap();
-        }
-    }
-
-    impl Drop for Folder {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            std::fs::write(self.path().join(file), text).unwrap();
         }
     }
 
@@ -725,13 +719,16 @@ mod tests {
 
     #[test]
     fn a_missing_folder_holds_no_themes() {
-        let folder = Folder::new("missing");
-        assert_eq!(discover(&folder.0.join("nope")), ThemeCatalog::default());
+        let folder = Folder::new();
+        assert_eq!(
+            discover(&folder.path().join("nope")),
+            ThemeCatalog::default()
+        );
     }
 
     #[test]
     fn the_folder_offers_its_good_files_and_says_why_it_skips_the_rest() {
-        let folder = Folder::new("mixed");
+        let folder = Folder::new();
         folder.put("b-dusk.json", r#"{"name": "Dusk", "mode": "dark"}"#);
         folder.put("a-dawn.JSON", r#"{"name": "Dawn", "mode": "light"}"#);
         folder.put("c-dusk-again.json", r#"{"name": "dusk", "mode": "light"}"#);
@@ -741,9 +738,9 @@ mod tests {
         );
         folder.put("e-big.json", &" ".repeat(MAX_FILE_BYTES as usize + 1));
         folder.put("notes.txt", "not a theme");
-        std::fs::create_dir(folder.0.join("f-folder.json")).unwrap();
+        std::fs::create_dir(folder.path().join("f-folder.json")).unwrap();
 
-        let catalog = discover(&folder.0);
+        let catalog = discover(folder.path());
         let names: Vec<&str> = catalog.themes.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(names, ["Dawn", "Dusk"], "file-name order");
         assert_eq!(catalog.themes[0].file.as_deref(), Some("a-dawn.JSON"));
@@ -758,13 +755,13 @@ mod tests {
     /// and under its saved name; the other user themes follow the built-ins.
     #[test]
     fn a_user_file_replaces_the_built_in_of_its_name() {
-        let folder = Folder::new("shadow");
+        let folder = Folder::new();
         folder.put(
             "midnight.json",
             r##"{"name": "Midnight", "mode": "dark", "colors": {"accent": "#FF00FF"}}"##,
         );
         folder.put("zest.json", r#"{"name": "Zest", "mode": "light"}"#);
-        let catalog = discover(&folder.0);
+        let catalog = discover(folder.path());
 
         let mine = find("Midnight", &catalog.themes).unwrap();
         assert_eq!(mine.file.as_deref(), Some("midnight.json"));
@@ -777,14 +774,14 @@ mod tests {
 
     #[test]
     fn the_folder_reads_at_most_its_limit_of_files() {
-        let folder = Folder::new("many");
+        let folder = Folder::new();
         for k in 0..=MAX_FILES {
             folder.put(
                 &format!("t{k:03}.json"),
                 &format!(r#"{{"name": "T{k}", "mode": "dark"}}"#),
             );
         }
-        let catalog = discover(&folder.0);
+        let catalog = discover(folder.path());
         assert_eq!(catalog.themes.len(), MAX_FILES);
         assert!(reason(&catalog, "1 more").contains("limit"));
     }
@@ -868,12 +865,12 @@ mod tests {
     /// break or turn the text around.
     #[test]
     fn a_skip_reason_prints_as_it_reads() {
-        let folder = Folder::new("reasons");
+        let folder = Folder::new();
         folder.put(
             "forged.json",
             "{\"name\": \"X\", \"mode\": \"x\\n[WARN] forged\\u202E\"}",
         );
-        let catalog = discover(&folder.0);
+        let catalog = discover(folder.path());
         let why = reason(&catalog, "forged.json");
         assert!(!why.chars().any(unprintable), "{why:?}");
         assert!(why.contains("?[WARN] forged?"), "{why:?}");
