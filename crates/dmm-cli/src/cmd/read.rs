@@ -1711,16 +1711,20 @@ mod tests {
         ));
     }
 
-    /// With its own cable gone and another plugged in, the wait opens nothing
-    /// and goes on until its serial is back.
-    #[test]
-    fn a_pinned_run_waits_for_its_own_cable() {
-        let serial = |transport, serial: &str| dmm_lib::DeviceInfo {
+    /// A cable of `transport` with this serial number.
+    fn serial(transport: &'static str, serial: &str) -> dmm_lib::DeviceInfo {
+        dmm_lib::DeviceInfo {
             serial: Some(serial.to_owned()),
             ..cable(transport)
-        };
-        let listings = std::cell::Cell::new(0);
-        let stop = AtomicBool::new(false);
+        }
+    }
+
+    /// A reopen pinned to the CP2110 cable with serial `OURS`, listing what
+    /// `listed` gives and opening with `open`.
+    fn reopen_ours<D>(
+        listed: impl Fn() -> Vec<dmm_lib::DeviceInfo> + 'static,
+        open: impl Fn(&ReopenPin) -> dmm_lib::error::Result<D> + 'static,
+    ) -> Reopen<D> {
         let pin = reopen_pin(
             None,
             None,
@@ -1731,17 +1735,29 @@ mod tests {
             || vec![serial("CP2110", "OURS")],
         )
         .unwrap();
-        let mut reopen = Reopen {
+        Reopen {
             pin,
-            listed: Box::new(move || {
+            listed: Box::new(listed),
+            open: Box::new(open),
+        }
+    }
+
+    /// With its own cable gone and another plugged in, the wait opens nothing
+    /// and goes on until its serial is back.
+    #[test]
+    fn a_pinned_run_waits_for_its_own_cable() {
+        let listings = std::cell::Cell::new(0);
+        let stop = AtomicBool::new(false);
+        let mut reopen = reopen_ours(
+            move || {
                 listings.set(listings.get() + 1);
                 match listings.get() {
                     1 | 2 => vec![serial("CH9329", "OTHER")],
                     _ => vec![serial("CP2110", "OURS")],
                 }
-            }),
-            open: Box::new(|pin| Ok(pin.options(None).adapter.map(str::to_owned))),
-        };
+            },
+            |pin| Ok(pin.options(None).adapter.map(str::to_owned)),
+        );
         let reopened = reconnect(&mut reopen, &stop, Duration::from_millis(1), LIMIT);
         assert!(matches!(reopened, Reconnect::Reopened(Some(serial)) if serial == "OURS"));
     }
@@ -1793,13 +1809,15 @@ mod tests {
     }
 
     /// Run `count` readings from `dmm` into a CSV file, reopening its link
-    /// with `reopen`, and return what the file holds, if it was written.
+    /// with `reopen` for up to `limit`, and return how the run ended and what
+    /// the file holds, if it was written.
     fn read_through_drops<T: dmm_lib::transport::Transport>(
         dmm: dmm_lib::Dmm<T>,
         count: usize,
         stop: Arc<AtomicBool>,
         reopen: Option<Reopen<dmm_lib::Dmm<T>>>,
-    ) -> Option<String> {
+        limit: Duration,
+    ) -> (Result<(), crate::l10n::Failure>, Option<String>) {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("readings.csv");
         let transform = TransformArgs {
@@ -1822,9 +1840,9 @@ mod tests {
             device: registry::find_device("ut61eplus").expect("a registry device"),
             reopen,
             interval: Duration::from_millis(1),
-            limit: LIMIT,
+            limit,
         };
-        run_read_loop(
+        let ended = run_read_loop(
             stop,
             dmm,
             0,
@@ -1833,9 +1851,8 @@ mod tests {
             "UNI-T UT61E+",
             Some(meter),
             None,
-        )
-        .expect("a lost link that comes back is not a failure");
-        std::fs::read_to_string(&path).ok()
+        );
+        (ended, std::fs::read_to_string(&path).ok())
     }
 
     /// Ctrl+C before a reading was taken leaves the output file alone:
@@ -1843,7 +1860,9 @@ mod tests {
     #[test]
     fn ctrl_c_before_the_first_reading_writes_no_file() {
         let dmm = unplugging_meter(1, &Arc::new(AtomicBool::new(false))).unwrap();
-        let written = read_through_drops(dmm, 1, Arc::new(AtomicBool::new(true)), None);
+        let (ended, written) =
+            read_through_drops(dmm, 1, Arc::new(AtomicBool::new(true)), None, LIMIT);
+        ended.unwrap();
         assert_eq!(written, None);
     }
 
@@ -1872,7 +1891,8 @@ mod tests {
         let stop = Arc::new(AtomicBool::new(false));
         let device = registry::find_device("ut61eplus").expect("a registry device");
         let dmm = dmm_lib::Dmm::new(CutShort(Arc::clone(&stop)), (device.new_protocol)()).unwrap();
-        let written = read_through_drops(dmm, 1, stop, None);
+        let (ended, written) = read_through_drops(dmm, 1, stop, None, LIMIT);
+        ended.unwrap();
         assert!(written.is_some(), "the run opened its file and closed it");
     }
 
@@ -1902,8 +1922,10 @@ mod tests {
             }
         });
         let stop = Arc::new(AtomicBool::new(false));
-        let csv = read_through_drops(dmm, 2, stop, Some(reopen)).unwrap();
+        let (ended, csv) = read_through_drops(dmm, 2, stop, Some(reopen), LIMIT);
+        ended.unwrap();
         assert_eq!(reopens.get(), 1);
+        let csv = csv.unwrap();
         assert_eq!(readings_in(&csv), 2, "{csv}");
     }
 
@@ -1920,7 +1942,109 @@ mod tests {
                 Err(dmm_lib::error::Error::LinkLost)
             }
         });
-        let csv = read_through_drops(dmm, 2, stop, Some(reopen)).unwrap();
+        let (ended, csv) = read_through_drops(dmm, 2, stop, Some(reopen), LIMIT);
+        ended.unwrap();
+        let csv = csv.unwrap();
         assert_eq!(readings_in(&csv), 1, "{csv}");
+    }
+
+    /// Whether a run ended in a library error `is` accepts.
+    fn ended_in(
+        ended: &Result<(), crate::l10n::Failure>,
+        is: fn(&dmm_lib::error::Error) -> bool,
+    ) -> bool {
+        matches!(ended, Err(failure) if failure.lib().is_some_and(is))
+    }
+
+    /// With nothing to reconnect (`--no-reconnect`), a lost link ends the run
+    /// in that error, after the readings taken before it are in the file.
+    #[test]
+    fn a_lost_link_with_no_reconnect_ends_the_run_in_its_error() {
+        let dmm = unplugging_meter(1, &Arc::new(AtomicBool::new(false))).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (ended, csv) = read_through_drops(dmm, 2, stop, None, LIMIT);
+        assert!(
+            ended_in(&ended, |e| matches!(e, dmm_lib::error::Error::LinkLost)),
+            "{ended:?}"
+        );
+        let csv = csv.expect("the file is settled before the error");
+        assert_eq!(readings_in(&csv), 1, "{csv}");
+    }
+
+    /// A second cable plugged in while the link is down ends the run in the
+    /// drop's error, with nothing opened that could be the other meter.
+    #[test]
+    fn several_cables_at_the_reopen_end_the_run_in_the_drops_error() {
+        let dmm = unplugging_meter(1, &Arc::new(AtomicBool::new(false))).unwrap();
+        let mut reopen = reopen_with(|| -> dmm_lib::error::Result<dmm_lib::Dmm<Unplugs>> {
+            panic!("no open with several cables listed")
+        });
+        reopen.listed = Box::new(|| vec![cable("CP2110"), cable("CH9329")]);
+        let stop = Arc::new(AtomicBool::new(false));
+        let (ended, csv) = read_through_drops(dmm, 2, stop, Some(reopen), LIMIT);
+        assert!(
+            ended_in(&ended, |e| matches!(e, dmm_lib::error::Error::LinkLost)),
+            "{ended:?}"
+        );
+        assert_eq!(readings_in(&csv.unwrap()), 1);
+    }
+
+    /// A link down past the limit ends the run in the last attempt's error,
+    /// which says more than the drop's.
+    #[test]
+    fn a_reconnect_given_up_ends_the_run_in_the_last_attempts_error() {
+        let dmm = unplugging_meter(1, &Arc::new(AtomicBool::new(false))).unwrap();
+        let reopen = reopen_with(|| -> dmm_lib::error::Result<dmm_lib::Dmm<Unplugs>> {
+            Err(dmm_lib::error::Error::Timeout)
+        });
+        let stop = Arc::new(AtomicBool::new(false));
+        let limit = Duration::from_millis(50);
+        let (ended, _) = read_through_drops(dmm, 2, stop, Some(reopen), limit);
+        assert!(
+            ended_in(&ended, |e| matches!(e, dmm_lib::error::Error::Timeout)),
+            "{ended:?}"
+        );
+    }
+
+    /// A wait for its own cable that gives up ends the run in the drop's
+    /// error: no attempt was made to fail with another.
+    #[test]
+    fn a_wait_for_its_own_cable_given_up_ends_the_run_in_the_drops_error() {
+        let dmm = unplugging_meter(1, &Arc::new(AtomicBool::new(false))).unwrap();
+        let reopen = reopen_ours(
+            || vec![serial("CH9329", "OTHER")],
+            |_| -> dmm_lib::error::Result<dmm_lib::Dmm<Unplugs>> {
+                panic!("no open while its own cable is away")
+            },
+        );
+        let stop = Arc::new(AtomicBool::new(false));
+        let limit = Duration::from_millis(50);
+        let (ended, _) = read_through_drops(dmm, 2, stop, Some(reopen), limit);
+        assert!(
+            ended_in(&ended, |e| matches!(e, dmm_lib::error::Error::LinkLost)),
+            "{ended:?}"
+        );
+    }
+
+    /// An attempt that failed before its own cable went away again is not
+    /// what the give-up reports: each round starts with no failure.
+    #[test]
+    fn a_give_up_forgets_an_attempt_from_an_earlier_round() {
+        let listings = std::cell::Cell::new(0);
+        let mut reopen = reopen_ours(
+            move || {
+                listings.set(listings.get() + 1);
+                match listings.get() {
+                    1 => vec![serial("CP2110", "OURS")],
+                    _ => vec![serial("CH9329", "OTHER")],
+                }
+            },
+            |_| -> dmm_lib::error::Result<()> { Err(dmm_lib::error::Error::Timeout) },
+        );
+        let stop = AtomicBool::new(false);
+        // Well past one round, so the attempt on its own cable is made.
+        let limit = Duration::from_millis(300);
+        let ended = reconnect(&mut reopen, &stop, Duration::from_millis(1), limit);
+        assert!(matches!(ended, Reconnect::GaveUp(None)), "{ended:?}");
     }
 }
