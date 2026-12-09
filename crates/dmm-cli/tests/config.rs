@@ -208,9 +208,11 @@ fn the_rest_of_the_file_is_kept() {
     // `show` counts them, and `--all` prints them.
     let shown = s.ok(&["config", "show"]);
     assert!(shown.contains("device_family = ut181a"), "{shown}");
+    // The first line is the file's path, which may contain any word.
+    let mut settings = shown.lines().skip(1);
     assert!(
         shown.contains("# dmm-gui's own settings: 3 (--all shows them)")
-            && !shown.contains("theme"),
+            && settings.all(|line| !line.contains("theme")),
         "{shown}"
     );
     let all = s.ok(&["config", "show", "--all"]);
