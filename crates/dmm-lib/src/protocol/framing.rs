@@ -596,6 +596,61 @@ mod tests {
         assert_eq!(buf[0], 0x44);
     }
 
+    /// Data between two runs of empty reports starts the count again: a
+    /// short run after it doesn't end the discard early.
+    #[test]
+    fn data_restarts_the_count_of_empty_reports() {
+        let mut queued = vec![vec![0x11]];
+        queued.extend(std::iter::repeat_n(Vec::new(), HID_QUEUE_REPORTS));
+        queued.extend([vec![0x22], Vec::new(), vec![0x33]]);
+        let mock = MockTransport::new(queued);
+        discard_queued(&mock).unwrap();
+        assert_eq!(mock.read_timeout(&mut [0u8; 8], 0).unwrap(), 0);
+    }
+
+    /// A transport on a Bluetooth link that records each read's wait.
+    struct Bluetooth {
+        mock: MockTransport,
+        waits: std::cell::RefCell<Vec<i32>>,
+    }
+
+    impl Transport for Bluetooth {
+        fn write(&self, data: &[u8]) -> Result<()> {
+            self.mock.write(data)
+        }
+        fn read_timeout(&self, buf: &mut [u8], timeout_ms: i32) -> Result<usize> {
+            self.waits.borrow_mut().push(timeout_ms);
+            self.mock.read_timeout(buf, timeout_ms)
+        }
+        fn link(&self) -> Option<Link> {
+            Some(Link::Bluetooth)
+        }
+    }
+
+    /// Over Bluetooth a read that waits and brings nothing ends the discard:
+    /// notifications only move while a read waits, and none came.
+    #[test]
+    fn over_bluetooth_one_quiet_wait_ends_the_discard() {
+        let link = Bluetooth {
+            mock: MockTransport::new(vec![vec![0x11], Vec::new(), vec![0x22]]),
+            waits: Default::default(),
+        };
+        discard_queued(&link).unwrap();
+        assert_eq!(*link.waits.borrow(), [DRAIN_WAIT_MS; 2]);
+        let mut buf = [0u8; 8];
+        assert_eq!(link.mock.read_timeout(&mut buf, 0).unwrap(), 1);
+        assert_eq!(buf[0], 0x22);
+    }
+
+    /// A deadline already past reads nothing more, leaving what is queued.
+    #[test]
+    fn a_past_deadline_reads_nothing() {
+        let mock = MockTransport::new(vec![vec![0x11]]);
+        let mut buf = [0u8; 8];
+        assert_eq!(read_uart_bytes(&mock, &mut buf, Instant::now()).unwrap(), 0);
+        assert_eq!(mock.read_timeout(&mut buf, 0).unwrap(), 1);
+    }
+
     #[test]
     fn extract_valid_frame() {
         let payload = vec![0x01, 0x02, 0x03];
@@ -932,6 +987,42 @@ mod tests {
         assert_eq!(refused.get(), 64);
     }
 
+    /// The cap ends a stream of corrupt frames too, after 64 of them,
+    /// leaving the rest queued.
+    #[test]
+    fn read_frame_gives_up_on_a_stream_of_corrupt_frames() {
+        let frames = (0..70)
+            .map(|i| {
+                let mut frame = test_frame_be16(&[0x01, i]);
+                *frame.last_mut().unwrap() ^= 0xFF;
+                frame
+            })
+            .collect();
+        let mock = MockTransport::new(frames);
+        let mut rx_buf = Vec::new();
+        let corrupt = std::cell::Cell::new(0);
+
+        let result = read_frame(
+            &mut rx_buf,
+            &mock,
+            |buf| {
+                let extracted = extract_frame_abcd_be16(buf);
+                corrupt.set(corrupt.get() + usize::from(extracted.is_err()));
+                extracted
+            },
+            |_| true,
+            FrameErrorRecovery::SkipAndRetry { header: &HEADER },
+            "test",
+        );
+        assert!(matches!(result, Err(Error::Timeout)), "{result:?}");
+        assert_eq!(corrupt.get(), 64);
+        let left = std::iter::from_fn(|| match mock.read_timeout(&mut [0u8; 64], 0) {
+            Ok(0) => None,
+            n => Some(n),
+        });
+        assert_eq!(left.count(), 6);
+    }
+
     /// HID bridges answer a poll with an empty payload whenever the meter has
     /// sent nothing since the last one. Those must not end the frame read —
     /// a UT804 sends about 50 empty reports between its packets (issue #16).
@@ -990,6 +1081,19 @@ mod tests {
             "test",
         );
         assert!(matches!(result, Err(Error::ChecksumMismatch { .. })));
+        // The corrupt bytes go with the error, so the next request reads
+        // the next frame rather than the same error again.
+        assert!(rx_buf.is_empty());
+        mock.push_response(test_frame_be16(&[0x04]));
+        let next = read_frame(
+            &mut rx_buf,
+            &mock,
+            extract_frame_abcd_be16,
+            |_| true,
+            FrameErrorRecovery::Propagate,
+            "test",
+        );
+        assert_eq!(next.unwrap(), [0x04]);
     }
 
     #[test]

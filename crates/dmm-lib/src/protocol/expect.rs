@@ -565,6 +565,25 @@ mod tests {
             reason(Expect::new().at_least(1.0).check(&overload)),
             Err("value is OL, want at least 1 Ω either way".to_string())
         );
+        // A reading with no unit, such as a duty cycle's count, names none.
+        let unitless = Measurement {
+            value: MeasuredValue::Normal(3.0),
+            unit: "".into(),
+            display_raw: Some("3".to_string()),
+            ..noise.clone()
+        };
+        assert_eq!(
+            reason(Expect::new().at_least(5.0).check(&unitless)),
+            Err("value is 3, want at least 5 either way".to_string())
+        );
+        // A value that is no number is never big enough.
+        for v in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            let odd = Measurement {
+                value: MeasuredValue::Normal(v),
+                ..battery.clone()
+            };
+            assert!(Expect::new().at_least(1.0).check(&odd).is_err(), "{v}");
+        }
     }
 
     /// Each mismatch carries what the reading had, for an app to word it
