@@ -558,6 +558,18 @@ mod tests {
         shared::assert_status_bits::<Vc890Model>(0x02, base, &[(3, byte3)]);
     }
 
+    /// Only the low nibble of byte 6 is the battery gear: the high bits
+    /// the documented frames carry (0x30) don't hide an empty gear.
+    #[test]
+    fn the_battery_gear_is_the_low_nibble() {
+        for (byte, low) in [(0x30, true), (0x31, false), (0xF0, true)] {
+            let mut status = zero_status();
+            status[6] = byte;
+            let m = parse_measurement(&make_payload(0x02, 0x30, b"  1.234", status)).unwrap();
+            assert_eq!(m.flags.low_battery, low, "{byte:#04x}");
+        }
+    }
+
     #[test]
     fn parse_all_valid_functions() {
         shared::assert_all_functions_named::<Vc890Model>();

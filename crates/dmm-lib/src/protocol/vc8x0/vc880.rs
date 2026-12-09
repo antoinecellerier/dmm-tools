@@ -1001,6 +1001,59 @@ raw_payload=34"#
         assert!(transport.written.borrow().is_empty());
     }
 
+    /// A mode switch end to end: one SELECT press, its drain, then the
+    /// settle reads find the new function on the same position.
+    #[test]
+    fn selecting_a_mode_presses_once_and_reads_it_back() {
+        let (mut proto, _) = read_one(0x06);
+        let transport = MockTransport::new(vec![]);
+        // The drain finds the queue empty; then the meter shows diode.
+        transport.push_reply(Vec::new());
+        transport.push_reply(framing::test_frame_be16(&make_payload(
+            0x07,
+            0x30,
+            b"  0.512",
+            zero_status(),
+        )));
+        proto
+            .select(&transport, Setting::Mode, 0x07)
+            .expect("switched");
+        // AB CD | len 03 | 4C (SELECT, spec §5) | 01 | checksum.
+        assert_eq!(
+            *transport.written.borrow(),
+            vec![vec![0xAB, 0xCD, 0x03, 0x4C, 0x01, 0xC7]]
+        );
+        let m = proto.request_measurement(&MockTransport::new(vec![framing::test_frame_be16(
+            &make_payload(0x07, 0x30, b"  0.512", zero_status()),
+        )]));
+        let current: Vec<u16> = (proto.choices(Setting::Mode, &m.unwrap()).iter())
+            .filter(|c| c.current)
+            .map(|c| c.id)
+            .collect();
+        assert_eq!(current, vec![0x07]);
+    }
+
+    /// The settle budget is four reads after the drain: a new function in
+    /// the fourth is found, one in the fifth is not.
+    #[test]
+    fn a_switch_must_show_within_four_reads() {
+        let frame = |function| {
+            framing::test_frame_be16(&make_payload(function, 0x30, b"  0.512", zero_status()))
+        };
+        for (stale, found) in [(3, true), (4, false)] {
+            let (mut proto, _) = read_one(0x06);
+            let transport = MockTransport::new(vec![]);
+            transport.push_reply(Vec::new());
+            for _ in 0..stale {
+                transport.push_reply(frame(0x06));
+            }
+            transport.push_reply(frame(0x07));
+            let result = proto.select(&transport, Setting::Mode, 0x07);
+            assert_eq!(result.is_ok(), found, "{stale} stale: {result:?}");
+            assert_eq!(transport.written.borrow().len(), 1, "{stale} stale");
+        }
+    }
+
     /// Once a reading has named a position, 0x02 keeps it.
     #[test]
     fn a_dc_mv_reading_keeps_the_position_the_stream_established() {
