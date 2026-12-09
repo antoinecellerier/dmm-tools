@@ -323,28 +323,31 @@ pub fn read_csv(text: &str) -> Result<Imported, ReadError> {
 pub fn read_csv_from(mut input: impl BufRead, limit: Option<usize>) -> Result<Imported, ReadError> {
     let mut device = None;
     let mut first_row_line = 0;
-    let mut header = String::new();
-    loop {
+    let header = loop {
         let mut line = String::new();
         let read = input
             .read_line(&mut line)
             .map_err(|e| ReadError::whole(ReadReason::Io(e.to_string())))?;
         if read == 0 {
-            break;
+            // Nothing but comments: no export, which always has its header.
+            return Err(ReadError::whole(ReadReason::Empty));
         }
         first_row_line += 1;
         if first_row_line == 1 {
             // A spreadsheet saving as UTF-8 puts a byte-order mark first.
             line = line.trim_start_matches('\u{feff}').to_string();
         }
+        // Blank lines are passed over, as the JSON reader does.
+        if line.trim().is_empty() {
+            continue;
+        }
         let Some(comment) = line.trim_end().strip_prefix('#') else {
-            header = line;
-            break;
+            break line;
         };
         if let Some(model) = comment.trim().strip_prefix("device:") {
             device = device_name(model);
         }
-    }
+    };
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(true)
         .flexible(false)
@@ -1120,26 +1123,79 @@ mod tests {
         assert!(matches!(error.reason, ReadReason::Parse(_)), "{error}");
     }
 
+    /// Each way a file can be refused, with the line it is refused at:
+    /// counting from 1, or none when the file as a whole is wrong.
     #[test]
-    fn a_malformed_row_names_its_line() {
+    fn a_malformed_file_names_its_line() {
         let (readings, marks) = shapes();
-        let text = csv_of(&readings, &marks).replace("1.6109", "1.6.109");
-        let error = read_csv(&text).expect_err("a bad value");
-        assert_eq!(
-            error,
-            ReadError::at(3, ReadReason::NotAValue("1.6.109".to_string()))
-        );
+        let csv = csv_of(&readings, &marks);
+        let json = json_of(&readings, &marks);
+        let whole = ReadError::whole;
+        let exact = [
+            ("an empty CSV", read_csv(""), whole(ReadReason::Empty)),
+            (
+                "a byte-order mark alone",
+                read_csv("\u{feff}"),
+                whole(ReadReason::Empty),
+            ),
+            ("blank lines", read_csv("\n \n"), whole(ReadReason::Empty)),
+            (
+                "comments alone",
+                read_csv("# device: UT61E+\n"),
+                whole(ReadReason::Empty),
+            ),
+            (
+                "a bad value",
+                read_csv(&csv.replace("1.6109", "1.6.109")),
+                ReadError::at(3, ReadReason::NotAValue("1.6.109".to_string())),
+            ),
+            (
+                "a bad marker number",
+                read_csv(&csv.replacen(",2,", ",x,", 1)),
+                ReadError::at(4, ReadReason::NotAMarkerNumber("x".to_string())),
+            ),
+            (
+                "a bad NCV level",
+                read_csv(&csv.replace("NCV:3", "NCV:x")),
+                ReadError::at(5, ReadReason::NotAnNcvLevel("NCV:x".to_string())),
+            ),
+            (
+                "no flags column",
+                read_csv(&csv.replacen(",flags,", ",flagz,", 1)),
+                ReadError::at(2, ReadReason::NoColumn("flags")),
+            ),
+            ("an empty JSON", read_json(""), whole(ReadReason::Empty)),
+            (
+                "a JSON value in quotes",
+                read_json(&json.replacen("\"value\":1.6109", "\"value\":\"5\"", 1)),
+                ReadError::at(2, ReadReason::NotAValue("\"5\"".to_string())),
+            ),
+            (
+                "a JSON value that is a boolean",
+                read_json(&json.replacen("\"value\":1.6109", "\"value\":true", 1)),
+                ReadError::at(2, ReadReason::NotAValue("true".to_string())),
+            ),
+        ];
+        for (what, result, expected) in exact {
+            assert_eq!(result.expect_err(what), expected, "{what}");
+        }
 
-        let text = json_of(&readings, &marks).replace("\"mode\"", "\"mood\"");
-        let error = read_json(&text).expect_err("a missing key");
+        // The parsers' own words are theirs: the reason and the line.
+        let error = read_json(&json.replace("\"mode\"", "\"mood\"")).expect_err("a missing key");
         assert!(matches!(error.reason, ReadReason::Parse(_)), "{error}");
         assert_eq!(error.line, Some(2));
 
-        let text = csv_of(&readings, &marks).replace("HOLD", "HOLDS");
-        assert!(matches!(
-            read_csv(&text).expect_err("an unknown flag").reason,
-            ReadReason::NotAFlag(rest) if rest.contains("HOLDS")
-        ));
+        let no_metadata: String = json.lines().skip(1).map(|l| format!("{l}\n")).collect();
+        let error = read_json(&no_metadata).expect_err("no metadata line");
+        assert!(matches!(error.reason, ReadReason::NoMetadata(_)), "{error}");
+        assert_eq!(error.line, Some(1));
+
+        let error = read_csv(&csv.replace("HOLD", "HOLDS")).expect_err("an unknown flag");
+        assert!(
+            matches!(&error.reason, ReadReason::NotAFlag(rest) if rest.contains("HOLDS")),
+            "{error}"
+        );
+        assert_eq!(error.line, Some(4));
     }
 
     /// A file whose times step backwards — the clock was set back mid-run —

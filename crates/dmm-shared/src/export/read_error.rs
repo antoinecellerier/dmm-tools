@@ -30,7 +30,8 @@ pub struct ReadError {
 pub enum ReadReason {
     /// The system could not read it: its words.
     Io(String),
-    /// A JSON export without a single line.
+    /// An export with nothing to read: a JSON export without a single line,
+    /// or a CSV export with no line but comments, so without its header.
     Empty,
     /// A CSV export without its header row: the CSV reader's words.
     NoHeaderRow(String),
