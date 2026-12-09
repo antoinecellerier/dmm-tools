@@ -62,17 +62,23 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
         // No W position on a UT71D.
         "power",
     ];
+    // AC+DC on the current positions, which the UT804 manual's current
+    // procedures and the UT71 manual's ACA one give with the AC+DC
+    // button: added after both runs.
+    const NOT_RUN: &[&str] = &["acdcua", "acdcma", "acdca"];
     const ALL: &[Model] = &[Ut803, Ut804, Ut71A, Ut71B, Ut71Cde, Vc920];
     const BENCH: &[Model] = &[Ut803, Ut804];
     const HANDHELD: &[Model] = &[Ut71A, Ut71B, Ut71Cde, Vc920];
     const BUTTONS: &[Model] = &[Ut804, Ut71A, Ut71B, Ut71Cde, Vc920];
+    const AC_DC: &[Model] = BUTTONS;
     let on = |models: &[Model], step: CaptureStep| {
         models.contains(&model).then(|| {
-            let verified = match model {
-                Ut804 => true,
-                Ut71Cde => !UT71CDE_OPEN.contains(&step.id),
-                Ut803 | Ut71A | Ut71B | Vc920 => false,
-            };
+            let verified = !NOT_RUN.contains(&step.id)
+                && match model {
+                    Ut804 => true,
+                    Ut71Cde => !UT71CDE_OPEN.contains(&step.id),
+                    Ut803 | Ut71A | Ut71B | Vc920 => false,
+                };
             step.verified_if(verified)
         })
     };
@@ -252,6 +258,19 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             ),
         ),
         on(
+            AC_DC,
+            CaptureStep::basic(
+                "acdcua",
+                say(
+                    "AC µA: press the AC/AC+DC button so the display shows AC+DC (if the \
+                     meter has it)",
+                    "µA position, AC: press the yellow AC+DC button so the display \
+                     shows AC+DC (if the meter has it)",
+                ),
+            )
+            .expect(Expect::mode("AC+DC µA")),
+        ),
+        on(
             ALL,
             named(
                 CaptureStep::basic("dcma", "Set meter to DC mA"),
@@ -270,6 +289,19 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
                 ),
                 for_model(Some("AC mA"), Some("mA")),
             ),
+        ),
+        on(
+            AC_DC,
+            CaptureStep::basic(
+                "acdcma",
+                say(
+                    "AC mA: press the AC/AC+DC button so the display shows AC+DC (if the \
+                     meter has it)",
+                    "mA position, AC: press the yellow AC+DC button so the display \
+                     shows AC+DC (if the meter has it)",
+                ),
+            )
+            .expect(Expect::mode("AC+DC mA")),
         ),
         // The 4-20 mA loop reading in %, one more blue press on the mA
         // position. With nothing in the loop it reads LO, as the UT804's
@@ -302,6 +334,19 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
                 ),
                 for_model(Some("AC A"), Some("A")),
             ),
+        ),
+        on(
+            AC_DC,
+            CaptureStep::basic(
+                "acdca",
+                say(
+                    "AC A: press the AC/AC+DC button so the display shows AC+DC (if the \
+                     meter has it)",
+                    "A position, AC: press the yellow AC+DC button so the display \
+                     shows AC+DC (if the meter has it)",
+                ),
+            )
+            .expect(Expect::mode("AC+DC A")),
         ),
         // Mode 14 is hFE on the UT803 (spec §3.4), whose manual says hFE
         // is not sent to the computer: no response is a result too. The

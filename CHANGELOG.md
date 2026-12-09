@@ -29,6 +29,7 @@
 - **`dmm-cli info` and capture reports list the services a Bluetooth device advertises and offers**
 - **`dmm-cli list` names the other Bluetooth devices it heard when it knows none** — a meter under an unexpected name opens with `--device` and `--adapter`, by the address shown.
 - **`dmm-cli capture` retakes a step taken before the meter was set up** — by number in its closing review; a step whose samples stop matching what it expects asks at the step.
+- **`dmm-cli capture` asks the UT804, UT71 and VC920 for AC+DC current**
 
 ### Bug fixes
 

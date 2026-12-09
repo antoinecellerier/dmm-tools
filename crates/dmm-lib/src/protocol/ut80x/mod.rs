@@ -1576,10 +1576,13 @@ mod tests {
                 "temp",
                 "dcua",
                 "acua",
+                "acdcua",
                 "dcma",
                 "acma",
+                "acdcma",
                 "dca",
                 "aca",
+                "acdca",
                 "ma_percent",
                 "manual_range",
                 "max_min",
@@ -1605,12 +1608,16 @@ mod tests {
         );
         assert!(waits(Ut80xProtocol::new_ut803()).is_empty());
 
-        // #16's reporter walked every UT804 step; nobody has run a UT803.
+        // #16's UT804 ran every step but AC+DC current, added after; no
+        // UT803 has been run.
         let unverified = |proto: Ut80xProtocol| -> Vec<&'static str> {
             let steps = proto.capture_steps();
             steps.iter().filter(|s| !s.verified).map(|s| s.id).collect()
         };
-        assert!(unverified(Ut80xProtocol::new_ut804()).is_empty());
+        assert_eq!(
+            unverified(Ut80xProtocol::new_ut804()),
+            ["acdcua", "acdcma", "acdca"]
+        );
         assert_eq!(
             unverified(Ut80xProtocol::new_ut803()),
             ids(Ut80xProtocol::new_ut803())
@@ -1691,11 +1698,14 @@ mod tests {
             "temp_f",
             "dcua",
             "acua",
+            "acdcua",
             "dcma",
             "acma",
+            "acdcma",
             "ma_percent",
             "dca",
             "aca",
+            "acdca",
             "manual_range",
             "max_min",
             "auto_range",
@@ -1710,7 +1720,7 @@ mod tests {
             assert_eq!(ids, expected, "{name}");
             let open: Vec<&str> = steps.iter().filter(|s| !s.verified).map(|s| s.id).collect();
             if name == "ut71cde" {
-                assert_eq!(open, ["power"], "{name}");
+                assert_eq!(open, ["power", "acdcua", "acdcma", "acdca"], "{name}");
             } else {
                 assert_eq!(open, expected, "{name}");
             }

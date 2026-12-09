@@ -6,8 +6,8 @@ issues [#22](https://github.com/antoinecellerier/dmm-tools/issues/22) and
 What real meters have confirmed is tagged `[HARDWARE]` in the
 [spec](reverse-engineered-protocol.md); checks that span families are in the
 [verification backlog](../../verification-backlog.md). A UT71D has run
-every function and button it has (#22); no UT71A/B/C/E or VC9x0 has been
-read.
+every function and button it has but AC+DC current (#22); no UT71A/B/C/E or
+VC9x0 has been read.
 
 ## Cables
 
@@ -53,6 +53,9 @@ read.
 
 ## Capture steps
 
+- AC+DC on the µA, mA and A positions, which the UT71 manual's ACA procedure
+  gives with the yellow button (§3.3) — decides the steps' `AC+DC µA`, `AC+DC mA`
+  and `AC+DC A`. Needs `acdcua`, `acdcma`, `acdca`. (#22)
 - Whether a VC9x0 of the 2009 manual ranges manually on RANGE/SETUP, as the
   2005-2006 manuals say; the 2007 calibration calls it RANGE (§4.2) — decides
   the VC920's `manual_range`, `max_min`, `auto_range` steps. Needs a VC9x0. (#23)

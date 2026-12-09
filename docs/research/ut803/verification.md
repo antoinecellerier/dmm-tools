@@ -6,7 +6,7 @@ Open checks for the UT803 and UT804, issues
 What real meters have confirmed is tagged `[HARDWARE]` in the
 [spec](reverse-engineered-protocol.md); checks that span families are in the
 [verification backlog](../../verification-backlog.md). The UT804 has run
-every capture step; no UT803 has been read.
+every capture step but AC+DC current; no UT803 has been read.
 
 ## First UT803 report
 
@@ -53,6 +53,9 @@ every capture step; no UT803 has been read.
 - Whether AC/AC+DC, an AC-mode button by the manual, acts on mV: coupling 1
   or 3 on code 3 ([§3.5][s35]), or code 0, `AC_mV`, with no point in any
   source ([§3.4][s34]) — decides both. Needs mV with the button pressed. (#16)
+- AC+DC on the µA, mA and A positions, which the manual's AC current
+  procedures give with the AC/AC+DC button — decides the steps' `AC+DC µA`,
+  `AC+DC mA` and `AC+DC A`. Needs `acdcua`, `acdcma`, `acdca`. (#16)
 
 ## UT804 status and digits
 

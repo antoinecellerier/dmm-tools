@@ -91,7 +91,8 @@ off.
 | UT804 | 40000 | ✅ Verified ([#16](https://github.com/antoinecellerier/dmm-tools/issues/16)) | |
 
 A reporter's UT804 has confirmed every dial position, auto-detection and
-every capture step; low battery is still to confirm
+every capture step but AC+DC current; that and low battery are still to
+confirm
 ([open checks](research/ut803/verification.md#ut804-status-and-digits)). The UT803 has not been run on a meter
 yet, and auto-detection does not find it: select UT803 as the device.
 
@@ -113,8 +114,8 @@ turns it off.
 | VC920 / VC960 | 40000 | 🧪 Experimental ([#23](https://github.com/antoinecellerier/dmm-tools/issues/23)) | resistance 4000 counts; AC V to 750 V |
 | VC940 | 40000 | 🧪 Experimental ([#23](https://github.com/antoinecellerier/dmm-tools/issues/23)) | as VC920, adds power (W) |
 
-A reporter's UT71D has confirmed every function and button on it and
-auto-detection; no other model has been run yet
+A reporter's UT71D has confirmed every function and button on it but AC+DC
+current, and auto-detection; no other model has been run yet
 ([open checks](research/ut71/verification.md)). Auto-detection
 reports these meters as a UT804: pick UT71A, UT71B, UT71C/D/E or Voltcraft
 VC920 as the device once (`--device ut71a`, `ut71b`, `ut71cde` or `vc920`).
