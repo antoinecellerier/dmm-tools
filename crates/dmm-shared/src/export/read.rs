@@ -577,12 +577,12 @@ pub fn read_json_from(input: impl BufRead, limit: Option<usize>) -> Result<Impor
                 .map_err(|e| ReadError::whole(ReadReason::Io(e.to_string())))
         })
         .filter(|l| l.as_ref().map_or(true, |(_, l)| !l.trim().is_empty()));
-    let (_, first) = lines
+    let (i, first) = lines
         .next()
         .ok_or_else(|| ReadError::whole(ReadReason::Empty))??;
     let first = first.trim_start_matches('\u{feff}');
-    let metadata: JsonMetadataLine =
-        serde_json::from_str(first).map_err(|e| at(1, ReadReason::NoMetadata(e.to_string())))?;
+    let metadata: JsonMetadataLine = serde_json::from_str(first)
+        .map_err(|e| at(i + 1, ReadReason::NoMetadata(e.to_string())))?;
     let mut imported = Imported {
         device: metadata.metadata.device.as_deref().and_then(device_name),
         view: metadata.metadata.view.map(|v| v.get().to_string()),
@@ -1253,6 +1253,10 @@ mod tests {
         let error = read_json(&no_metadata).expect_err("no metadata line");
         assert!(matches!(error.reason, ReadReason::NoMetadata(_)), "{error}");
         assert_eq!(error.line, Some(1));
+        // Past the blank lines the reader passes over.
+        let error = read_json(&format!("\n \n{no_metadata}")).expect_err("no metadata line");
+        assert!(matches!(error.reason, ReadReason::NoMetadata(_)), "{error}");
+        assert_eq!(error.line, Some(3));
 
         // A row the CSV reader refuses, after a note over two lines.
         let mut lines: Vec<&str> = csv.lines().collect();
