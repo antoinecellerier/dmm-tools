@@ -400,6 +400,42 @@ mod tests {
         assert_eq!(h.cursors.a, Some(5.0));
     }
 
+    /// A file that starts after the graph's origin (the graph held readings
+    /// from before the recording) shifts times forward instead.
+    #[test]
+    fn times_shift_forward_for_a_file_that_starts_late() {
+        let t0 = Instant::now();
+        let first = t0 + Duration::from_secs(10);
+        let mut g = graph_from(t0, 30);
+        g.cursors.active = true;
+        g.cursors.a = Some(15.0);
+        let view = g.view_state(first);
+        assert_eq!(view.cursors.and_then(|c| c.a), Some(5.0));
+        let mut h = graph_from(t0, 30);
+        h.apply_view_state(&view, first);
+        assert_eq!(h.cursors.a, Some(15.0));
+    }
+
+    /// A saved Y range of no height, or upside down, fixes nothing: the
+    /// axis goes back to fitting the data.
+    #[test]
+    fn a_y_range_of_no_height_fits_the_data_again() {
+        let t0 = Instant::now();
+        for (min, max, fixed) in [(5.0, 5.0, false), (6.0, 5.0, false), (4.0, 5.0, true)] {
+            let mut g = graph_from(t0, 10);
+            g.y_axis.fixed = true;
+            g.y_axis.min.set(0.0);
+            g.y_axis.max.set(1.0);
+            let json = format!(r#"{{"unit":"V","mode":"DC V","y":{{"min":{min},"max":{max}}}}}"#);
+            let view: ViewState = serde_json::from_str(&json).unwrap();
+            g.apply_view_state(&view, t0);
+            assert_eq!(g.y_axis.fixed, fixed, "{min}..{max}");
+            if fixed {
+                assert_eq!((g.y_axis.min.value(), g.y_axis.max.value()), (min, max));
+            }
+        }
+    }
+
     /// A view from another version reads: unknown fields are skipped,
     /// missing ones leave the default; nonsense is left out.
     #[test]
