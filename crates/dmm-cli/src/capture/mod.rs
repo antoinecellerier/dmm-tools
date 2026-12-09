@@ -180,6 +180,7 @@ pub(crate) fn cmd_capture(
         input,
         trust,
         driver: drive::Driver::new(!no_drive).settling(settle),
+        command_timeout: step::COMMAND_TIMEOUT,
     };
     let passes = (|| {
         let pass = run.protocol_pass(&cli_steps, &step_filter, unverified_only)?;

@@ -255,7 +255,7 @@ const STEP_TIMEOUT: Duration = Duration::from_secs(45);
 
 /// How long a command step waits for the meter to react before calling the
 /// command a no-op. The meter answers a button in a frame or two.
-const COMMAND_TIMEOUT: Duration = Duration::from_secs(3);
+pub(super) const COMMAND_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// How long a command's wait may run in all, from the key, once a new state
 /// has appeared. A UT61+ in AC+DC V sends its AC and DC frames in turn, about
@@ -960,7 +960,7 @@ impl CaptureRun {
                     &mut self.dmm,
                     &self.input,
                     &mut watcher,
-                    COMMAND_TIMEOUT,
+                    self.command_timeout,
                     OnTimeout::GiveUp,
                     &mut errors,
                 )? {
@@ -2457,5 +2457,250 @@ mod tests {
             assert!(strayed_value(Some(&expect), &samples[..2]).is_none());
             assert!(strayed_value(Some(&expect), &samples[1..]).is_none());
         }
+    }
+
+    /// An Input with each of `lines` typed and then Enter, its keyboard
+    /// kept open.
+    fn lines(lines: &[&str]) -> Input {
+        let (tx, input) = Input::typed();
+        for line in lines {
+            for c in line.chars() {
+                tx.send(Key::Char(c)).unwrap();
+            }
+            tx.send(Key::Enter).unwrap();
+        }
+        std::mem::forget(tx);
+        input
+    }
+
+    /// `n` and what the meter showed is the answer that fails a gate; an
+    /// answer it does not know is asked again; `r` asks for a retake only
+    /// where one is offered.
+    #[test]
+    fn the_confirmation_takes_a_correction_a_retake_and_asks_again() {
+        let shown = ask_confirmation(&lines(&["n", "5.68 V"]), Retake::NotOffered).unwrap();
+        assert!(matches!(shown, Confirmed::Reading(Some(ref s)) if s == "5.68 V"));
+        let again = ask_confirmation(&lines(&["x", ""]), Retake::NotOffered).unwrap();
+        assert!(matches!(again, Confirmed::Reading(None)));
+        let retake = ask_confirmation(&lines(&["r"]), Retake::Offered).unwrap();
+        assert!(matches!(retake, Confirmed::Retake));
+    }
+
+    /// The answer at the step itself is filed with the step: a reading
+    /// called wrong keeps what the meter showed.
+    #[test]
+    fn a_reading_called_wrong_at_the_step_is_filed_with_the_screen_text() {
+        // Enter captures at the third frame; the answer is typed while the
+        // samples are read.
+        let mut keys = vec![(3, Key::Enter), (6, Key::Char('n')), (6, Key::Enter)];
+        keys.extend("5.68 V".chars().map(|c| (6, Key::Char(c))));
+        keys.push((6, Key::Enter));
+        let mut bench = BenchRun::new(ohms(20), Vec::new(), keys);
+        // A gate step: a trusted run asks about the others at the review.
+        bench.capture(&cli_step("ohm", false, true));
+        let step = &bench.run.report.steps[0];
+        assert_eq!(step.status, StepStatus::Captured);
+        assert_eq!(step.confirmed, Some(false));
+        assert_eq!(step.lcd.as_deref(), Some("5.68 V"));
+        assert_eq!(
+            step.confirmed_by,
+            Some(crate::capture::report::ConfirmedBy::Inline)
+        );
+    }
+
+    /// A REL step sent at once from DC V, the meter never lighting REL.
+    fn ignored_rel(keys: Vec<(usize, Key)>) -> BenchRun {
+        let mut bench = BenchRun::new(volts(3, false), volts(40, false), keys);
+        bench.run.command_timeout = Duration::ZERO;
+        bench.capture(&CaptureStep {
+            starts_from: None,
+            ..rel_from_dc_v()
+        });
+        bench
+    }
+
+    /// A command the meter ignored is filed as an error saying so, for a
+    /// maintainer to look at, with no samples.
+    #[test]
+    fn an_ignored_command_is_filed_as_an_error() {
+        let bench = ignored_rel(Vec::new());
+        assert_eq!(bench.commands(), [3]);
+        let [step] = &bench.run.report.steps[..] else {
+            panic!("one step")
+        };
+        assert_eq!(step.status, StepStatus::Error);
+        let error = step.error.as_deref().unwrap();
+        assert!(
+            error.starts_with("rel did nothing; the meter still shows"),
+            "{error}"
+        );
+        assert!(step.needs_attention);
+        assert!(step.samples.is_empty());
+    }
+
+    /// `s` or `q` during the wait for a command's effect skips the step, or
+    /// ends the run there.
+    #[test]
+    fn a_command_wait_can_be_skipped_or_quit() {
+        for (key, quits) in [('s', false), ('q', true)] {
+            let mut bench =
+                BenchRun::new(volts(3, false), volts(40, false), vec![(5, Key::Char(key))]);
+            let outcome = bench.capture(&CaptureStep {
+                starts_from: None,
+                ..rel_from_dc_v()
+            });
+            assert_eq!(bench.commands(), [3], "{key}");
+            assert_eq!(outcome.quit, quits, "{key}");
+            assert_eq!(bench.run.report.steps[0].status, StepStatus::Skipped);
+        }
+    }
+
+    /// A command the family refuses is no lost link: the step is filed as
+    /// an error and the run goes on.
+    #[test]
+    fn a_refused_command_files_the_step_as_an_error() {
+        let dmm = dmm_replaying(vec![measurement_frame(); STABLE_FRAMES + 2]);
+        let mut run = run_on(dmm);
+        let step = CaptureStep::with_command("odd", "press it", "no-such-key", 2);
+        let outcome = run
+            .capture_step(&step, false, &PrevState::default())
+            .unwrap();
+        assert!(!outcome.quit);
+        let [filed] = &run.report.steps[..] else {
+            panic!("one step")
+        };
+        assert_eq!(filed.status, StepStatus::Error);
+        assert!(filed.error.is_some());
+        assert!(filed.needs_attention);
+    }
+
+    /// A meter that sends nothing files the step as timed out; one that
+    /// sends fewer readings than asked for files what it got, for a
+    /// maintainer to look at.
+    #[test]
+    fn a_step_files_what_it_got() {
+        let mut silent = run_on(dmm_replaying(vec![]));
+        silent
+            .capture_step(&cli_step("dcv", false, false), false, &PrevState::default())
+            .unwrap();
+        let step = &silent.report.steps[0];
+        assert_eq!(step.status, StepStatus::Timeout);
+        assert!(step.samples.is_empty());
+
+        let mut short = run_on(dmm_replaying(vec![measurement_frame(); 2]));
+        let five = CaptureStep {
+            samples: 5,
+            ..cli_step("dcv", false, false)
+        };
+        short
+            .capture_step(&five, false, &PrevState::default())
+            .unwrap();
+        let step = &short.report.steps[0];
+        assert_eq!(step.status, StepStatus::Captured);
+        assert_eq!(step.samples.len(), 2);
+        assert!(step.needs_attention);
+    }
+
+    /// However often a step is taken over, the report keeps at most
+    /// `MAX_KEPT_TAKES` of its dropped attempts.
+    #[test]
+    fn a_step_keeps_a_bounded_number_of_takes() {
+        let mut run = run_on(dmm_replaying(vec![]));
+        let step = cli_step("dcv", false, false);
+        for _ in 0..MAX_KEPT_TAKES + 2 {
+            run.keep_attempt(&step, Vec::new());
+        }
+        assert_eq!(
+            crate::capture::report::takes_kept(&run.report, "dcv"),
+            MAX_KEPT_TAKES
+        );
+    }
+
+    /// A step the report does not hold has nothing to retake.
+    #[test]
+    fn a_retake_of_a_step_not_in_the_report_keeps_it() {
+        let mut run = run_on(dmm_replaying(vec![]));
+        let retaken = run.retake_step(&cli_step("dcv", false, false)).unwrap();
+        assert_eq!(retaken, Retaken::Kept);
+        assert!(run.report.steps.is_empty());
+    }
+
+    /// A frame the parser refuses is recorded and breaks the run of
+    /// matching readings: three fresh ones after it are needed.
+    #[test]
+    fn a_bad_frame_mid_watch_restarts_the_count() {
+        let good = || ut61eplus_frame(0x02, b"  5.678", NO_FLAGS);
+        let mut bad = good();
+        let last = bad.len() - 1;
+        bad[last] ^= 0xFF;
+        // A last Ω reading tells how far the watch read.
+        let frames = vec![
+            good(),
+            good(),
+            bad,
+            good(),
+            good(),
+            good(),
+            ohms(1).remove(0),
+        ];
+        let mut dmm = dmm_replaying(frames);
+        let mut errors = ErrorLog::default();
+        let expect = dmm_lib::protocol::Expect::mode("DC V");
+        let mut watcher = StateWatcher::for_step(Some(expect), None, true);
+        let watched = watch_for_state(
+            &mut dmm,
+            &Input::untouched(),
+            &mut watcher,
+            Duration::from_secs(5),
+            OnTimeout::GiveUp,
+            &mut errors,
+        )
+        .unwrap();
+        assert!(matches!(watched, Watched::Ready(Some(_))));
+        assert_eq!(dmm.request_measurement().unwrap().mode, "\u{03A9}");
+        let diagnostics = errors.into_diagnostics();
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    }
+
+    /// A Ctrl-C mid-read and a meter gone from the bus end the run, as a
+    /// pulled cable does.
+    #[test]
+    fn every_kind_of_lost_link_ends_the_run() {
+        let gone = [
+            Error::cable_pulled(),
+            Error::interrupted(),
+            Error::NoTransportFound {
+                cables: vec!["CP2110"],
+                bluetooth_searched: false,
+            },
+        ];
+        for e in gone {
+            let text = e.to_string();
+            assert!(link_gone(&e), "{text}");
+            assert!(triage(e, &mut ErrorLog::default()).is_err(), "{text}");
+        }
+        assert!(!link_gone(&Error::Timeout));
+    }
+
+    /// Reading past a blank display ends on a lost link; after a switch, a
+    /// first read that timed out still leaves the rest to be sampled.
+    #[test]
+    fn reads_after_a_switch_end_only_on_a_lost_link() {
+        let pulled = MockTransport::new(vec![]).fail_after(0, Error::interrupted);
+        let device = dmm_lib::protocol::registry::find_device("ut61eplus").unwrap();
+        let mut dmm = dmm_lib::Dmm::new(
+            Box::new(pulled) as Box<dyn dmm_lib::transport::Transport>,
+            (device.new_protocol)(),
+        )
+        .unwrap();
+        assert!(read_past_blank(&mut dmm).is_err_and(|e| link_gone(&e)));
+        let mut errors = ErrorLog::default();
+        assert!(samples_after_switch(&mut dmm, 2, &mut errors).is_err_and(|e| link_gone(&e)));
+
+        let mut quiet = dmm_replaying(vec![]);
+        let mut errors = ErrorLog::default();
+        let got = samples_after_switch(&mut quiet, 2, &mut errors).unwrap();
+        assert!(got.is_empty());
+        assert!(errors.into_diagnostics().is_empty());
     }
 }

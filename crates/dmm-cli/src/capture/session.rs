@@ -59,6 +59,9 @@ pub(super) struct CaptureRun {
     pub(super) input: Input,
     pub(super) trust: Trust,
     pub(super) driver: Driver,
+    /// How long a command step waits for the meter to react:
+    /// [`super::step::COMMAND_TIMEOUT`] on every run, shorter in a test.
+    pub(super) command_timeout: std::time::Duration,
 }
 
 #[cfg(test)]
@@ -74,6 +77,7 @@ impl CaptureRun {
             input: Input::piped(),
             trust: Trust::new(false, true, &[]),
             driver: Driver::new(false),
+            command_timeout: super::step::COMMAND_TIMEOUT,
         }
     }
 }
