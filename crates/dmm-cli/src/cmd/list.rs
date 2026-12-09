@@ -66,7 +66,44 @@ pub(crate) fn cmd_list(bluetooth: bool) -> bool {
     } else {
         dmm_lib::BluetoothListing::default()
     };
-    let adapters = listing.devices;
+    let listed = bluetooth_lines(l, cables.len(), cables_failed, &listing);
+    for line in &listed.devices {
+        println!("{line}");
+    }
+    for line in &listed.notes {
+        eprintln!("{line}");
+    }
+    if listed.setup_help {
+        print_setup_sections(links_searched(
+            bluetooth,
+            &crate::open::bluetooth_off_hint(l),
+        ));
+    }
+    listed.ok
+}
+
+/// What `list` prints after its cables, given how many there were.
+#[derive(Debug)]
+struct Listed {
+    /// The Bluetooth devices, numbered on from the cables, for stdout.
+    devices: Vec<String>,
+    /// What stderr says under them, a blank line as an empty one.
+    notes: Vec<String>,
+    /// Whether the setup help follows the notes: nothing was found.
+    setup_help: bool,
+    /// False when the cables could not be listed and nothing else turned up.
+    ok: bool,
+}
+
+/// [`Listed`] for `listing`, after `cables` cables, or none when
+/// `cables_failed`. In `l`'s language.
+fn bluetooth_lines(
+    l: &dmm_shared::l10n::Localizer,
+    cables: usize,
+    cables_failed: bool,
+    listing: &dmm_lib::BluetoothListing,
+) -> Listed {
+    let adapters = &listing.devices;
     // Shown only when the scan heard nothing we know: a meter going by a
     // name no entry lists is then among them, and whoever's meter was found
     // has no use for the neighbours' devices.
@@ -78,19 +115,24 @@ pub(crate) fn cmd_list(bluetooth: bool) -> bool {
     // Heard ones first, as the library sorts them; the known ones the scan
     // missed keep the numbering, since `--adapter` takes them too.
     let (heard, not_heard): (Vec<_>, Vec<_>) = adapters.iter().partition(|d| !d.not_heard);
+    let mut devices = Vec::new();
     for (i, dev) in heard.iter().enumerate() {
-        println!("{} {dev}", style(format!("[{}]", cables.len() + i)).cyan());
+        devices.push(format!(
+            "{} {dev}",
+            style(format!("[{}]", cables + i)).cyan()
+        ));
     }
-    let found = cables.len() + heard.len();
+    let found = cables + heard.len();
     // A paired adapter the scan missed is still a device the user may mean,
     // so it is listed with the rest, before any help.
     for (i, dev) in not_heard.iter().enumerate() {
-        println!(
+        devices.push(format!(
             "{} {}",
             style(format!("[{}]", found + i)).cyan(),
             style(tr!(l, "list-not-heard", device = dev.to_string())).dim()
-        );
+        ));
     }
+    let mut notes = Vec::new();
     // The doc-screenshot scenes match both headings whole, in English,
     // before picturing the app with no meter, so keep them in step with the
     // script.
@@ -100,31 +142,22 @@ pub(crate) fn cmd_list(bluetooth: bool) -> bool {
         } else {
             tr!(l, "list-none-heard")
         };
-        eprintln!("{}", style(heading).yellow());
-        print_unrecognised(&unrecognised);
-        print_setup_sections(links_searched(
-            bluetooth,
-            &crate::open::bluetooth_off_hint(l),
-        ));
+        notes.push(style(heading).yellow().to_string());
     }
-    if found == 0 {
-        return !cables_failed;
+    if !unrecognised.is_empty() {
+        notes.push(String::new());
+        notes.extend(unrecognised);
     }
-    print_unrecognised(&unrecognised);
-    if found + not_heard.len() > 1 {
+    if found > 0 && found + not_heard.len() > 1 {
         let tip = tr!(l, "list-select-tip", selector = ADAPTER_SELECTOR);
-        eprintln!("\n{}", style(tip).dim());
+        notes.push(String::new());
+        notes.push(style(tip).dim().to_string());
     }
-    true
-}
-
-/// Print [`unrecognised_lines`] under a blank line, or nothing.
-fn print_unrecognised(lines: &[String]) {
-    if !lines.is_empty() {
-        eprintln!();
-    }
-    for line in lines {
-        eprintln!("{line}");
+    Listed {
+        devices,
+        notes,
+        setup_help: found == 0,
+        ok: found > 0 || !cables_failed,
     }
 }
 
@@ -152,6 +185,143 @@ fn unrecognised_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A Bluetooth device as a scan reports it.
+    fn radio(path: &str, not_heard: bool) -> dmm_lib::DeviceInfo {
+        dmm_lib::DeviceInfo {
+            path: path.to_string(),
+            product: Some("UT61E+".to_string()),
+            serial: None,
+            transport: dmm_lib::BLUETOOTH,
+            not_heard,
+        }
+    }
+
+    /// What `list` prints after `cables` cables, unstyled.
+    fn listed(cables: usize, failed: bool, devices: Vec<dmm_lib::DeviceInfo>) -> Listed {
+        listed_with(cables, failed, devices, Vec::new())
+    }
+
+    fn listed_with(
+        cables: usize,
+        failed: bool,
+        devices: Vec<dmm_lib::DeviceInfo>,
+        unrecognised: Vec<dmm_lib::DeviceInfo>,
+    ) -> Listed {
+        let listing = dmm_lib::BluetoothListing {
+            devices,
+            unrecognised,
+        };
+        let plain = |lines: Vec<String>| {
+            lines
+                .iter()
+                .map(|line| console::strip_ansi_codes(line).into_owned())
+                .collect()
+        };
+        let listed = bluetooth_lines(crate::l10n::english(), cables, failed, &listing);
+        Listed {
+            devices: plain(listed.devices),
+            notes: plain(listed.notes),
+            ..listed
+        }
+    }
+
+    /// The Bluetooth devices number on from the cables, those heard first,
+    /// so `--adapter` takes each by the number shown; with more than one
+    /// device the tip says so.
+    #[test]
+    fn bluetooth_devices_number_on_from_the_cables() {
+        let l = crate::l10n::english();
+        let listed = listed(
+            2,
+            false,
+            vec![
+                radio("AA:00", false),
+                radio("BB:00", false),
+                radio("CC:00", true),
+            ],
+        );
+        let numbers: Vec<&str> = listed
+            .devices
+            .iter()
+            .map(|line| line.split_once(' ').unwrap().0)
+            .collect();
+        assert_eq!(numbers, ["[2]", "[3]", "[4]"]);
+        assert!(listed.devices[0].contains("AA:00"), "{:?}", listed.devices);
+        let not_heard = tr!(
+            l,
+            "list-not-heard",
+            device = radio("CC:00", true).to_string()
+        );
+        assert_eq!(listed.devices[2], format!("[4] {not_heard}"));
+        let tip = tr!(l, "list-select-tip", selector = ADAPTER_SELECTOR);
+        assert_eq!(listed.notes, ["", &*tip]);
+        assert!(!listed.setup_help);
+        assert!(listed.ok);
+    }
+
+    /// Two devices are a choice, a cable and a radio as much as two radios.
+    #[test]
+    fn two_devices_get_the_tip() {
+        let l = crate::l10n::english();
+        let tip = tr!(l, "list-select-tip", selector = ADAPTER_SELECTOR);
+        let heard = listed(1, false, vec![radio("AA:00", false)]);
+        assert_eq!(heard.notes, ["", &*tip]);
+        let missed = listed(1, false, vec![radio("AA:00", true)]);
+        assert_eq!(missed.notes, ["", &*tip]);
+    }
+
+    /// One device is no choice: no tip, whether a cable or a radio.
+    #[test]
+    fn one_device_gets_no_tip() {
+        let cable = listed(1, false, Vec::new());
+        assert!(
+            cable.devices.is_empty() && cable.notes.is_empty(),
+            "{cable:?}"
+        );
+        let radio = listed(0, true, vec![radio("AA:00", false)]);
+        assert_eq!(radio.devices.len(), 1);
+        assert!(radio.notes.is_empty(), "{radio:?}");
+        // A failed bus listing doesn't fail a run that found a device.
+        assert!(radio.ok && !radio.setup_help);
+    }
+
+    /// Nothing found heads the setup help: "none heard" when a known device
+    /// was missed by the scan, which is still listed, else "none found".
+    /// The run fails only when the cables could not be listed either.
+    #[test]
+    fn nothing_found_heads_the_setup_help() {
+        let l = crate::l10n::english();
+        let none = listed(0, false, Vec::new());
+        assert_eq!(none.notes, [tr!(l, "list-none-found")]);
+        assert!(none.devices.is_empty());
+        assert!(none.setup_help && none.ok);
+
+        let missed = listed(0, true, vec![radio("AA:00", true)]);
+        assert_eq!(missed.notes, [tr!(l, "list-none-heard")]);
+        assert!(missed.devices[0].starts_with("[0] "), "{missed:?}");
+        assert!(missed.setup_help);
+        assert!(!missed.ok, "the cables could not be listed and nothing was");
+    }
+
+    /// The devices no entry takes are shown only when nothing known was
+    /// heard: whoever's meter was found has no use for the neighbours'.
+    #[test]
+    fn unrecognised_devices_are_shown_only_when_nothing_known_was_heard() {
+        let l = crate::l10n::english();
+        let other = || vec![radio("EE:00", false)];
+        let lines = unrecognised_lines(l, &other());
+        let alone = listed_with(0, false, Vec::new(), other());
+        let mut expected = vec![tr!(l, "list-none-found").into_owned(), String::new()];
+        expected.extend(
+            lines
+                .iter()
+                .map(|line| console::strip_ansi_codes(line).into_owned()),
+        );
+        assert_eq!(alone.notes, expected);
+        let beside = listed_with(0, false, vec![radio("AA:00", false)], other());
+        assert!(beside.notes.is_empty(), "{beside:?}");
+    }
 
     /// The devices no entry's name takes are listed by what `--adapter`
     /// takes and their name, between a heading and the way to open one;
