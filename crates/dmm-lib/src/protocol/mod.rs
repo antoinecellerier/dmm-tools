@@ -1641,6 +1641,24 @@ mod tests {
         }
     }
 
+    /// A `.verified()` step claims a hardware run, and an Experimental device
+    /// has had none: a step copied from a sibling carries the sibling's mark
+    /// (`docs/adding-devices.md`). A PartlyVerified device may hold the
+    /// marks of the run that made it so.
+    #[test]
+    fn experimental_devices_claim_no_verified_step() {
+        for (id, stability, steps) in all_steps() {
+            if stability == Stability::Experimental {
+                let verified: Vec<&str> =
+                    steps.iter().filter(|s| s.verified).map(|s| s.id).collect();
+                assert!(
+                    verified.is_empty(),
+                    "{id} is Experimental but claims {verified:?} verified"
+                );
+            }
+        }
+    }
+
     /// The UT61+/UT161 step list is shared, so the siblings would inherit the
     /// UT61E+'s hardware history unless `verified_if` gates it.
     #[test]
