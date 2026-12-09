@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::dmm_cli;
+use common::{dmm_cli, p, test_dir};
 use std::time::Instant;
 
 fn run(args: &[&str]) -> (String, String) {
@@ -248,6 +248,14 @@ fn a_mock_only_flag_needs_the_mock() {
             &["read", "--mock-clock-preseed", "5"][..],
             "'--mock-clock-preseed <MOCK_CLOCK_PRESEED>'",
         ),
+        (
+            &["read", "--mock-clock-scale", "2"][..],
+            "'--mock-clock-scale <MOCK_CLOCK_SCALE>'",
+        ),
+        (
+            &["set", "hold", "on", "--mock-mode", "dcv"][..],
+            "'--mock-mode <MOCK_MODE>'",
+        ),
     ] {
         let out = dmm_cli()
             .args(["--lang", "en", "--no-bluetooth"])
@@ -322,4 +330,91 @@ fn read_ends_with_its_summary_when_the_pipe_closes() {
     let stderr = String::from_utf8(out.stderr).expect("utf-8 stderr");
     assert!(out.status.success(), "{:?}: {stderr}", out.status);
     assert!(stderr.contains("| Min:"), "got {stderr}");
+}
+
+/// `command` with no action lists the meter's commands on stdout, and says
+/// on stderr when it has none; neither opens the meter.
+#[test]
+fn a_bare_command_lists_the_meters_commands() {
+    let (stdout, stderr, ok) = common::run(&["--device", "mock", "command"]);
+    assert!(ok, "{stderr}");
+    assert!(
+        stdout.starts_with("Available commands for Mock UT61E+:\n"),
+        "{stdout}"
+    );
+    assert!(stdout.lines().any(|line| line == "  hold"), "{stdout}");
+
+    let (stdout, stderr, ok) = common::run(&["--device", "ut8803", "command"]);
+    assert!(ok, "{stderr}");
+    assert_eq!(stdout, "");
+    assert_eq!(
+        stderr,
+        "Note: No remote commands implemented yet for UNI-T UT8803.\n"
+    );
+}
+
+/// `info` and `debug` read a real meter's link, which a simulated one has
+/// none of: refused, naming the device, with a failing exit.
+#[test]
+fn info_and_debug_need_real_hardware() {
+    for (device, command) in [
+        ("mock", &["info"][..]),
+        ("mock-zt5b", &["debug", "--count", "1"]),
+    ] {
+        let out = dmm_cli()
+            .args(["--device", device])
+            .args(command)
+            .output()
+            .expect("run dmm-cli");
+        let stderr = String::from_utf8(out.stderr).expect("utf-8 stderr");
+        assert_eq!(out.status.code(), Some(1), "{stderr}");
+        assert_eq!(
+            stderr,
+            format!(
+                "Error: This command requires real hardware (not supported with --device {device}).\n"
+            )
+        );
+    }
+}
+
+/// `capture` lists its steps, or writes them out to translate, without
+/// opening the meter; each answers as asked, not the other.
+#[test]
+fn capture_lists_and_exports_its_steps_without_a_meter() {
+    let (stdout, stderr, ok) = common::run(&["--device", "ut61eplus", "capture", "--list-steps"]);
+    assert!(ok, "{stderr}");
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.starts_with("Available capture steps for UNI-T UT61E+\n"),
+        "{stderr}"
+    );
+    assert!(stderr.contains(" dcv "), "{stderr}");
+
+    let (stdout, stderr, ok) = common::run(&[
+        "--device",
+        "ut61eplus",
+        "capture",
+        "--list-steps",
+        "--format",
+        "md",
+    ]);
+    assert!(ok, "{stderr}");
+    assert!(stdout.contains("- [x] `dcv` — "), "{stdout}");
+
+    let dir = test_dir("capture-export");
+    let path = dir.join("steps.ftl");
+    let (_, stderr, ok) = common::run(&[
+        "--device",
+        "ut61eplus",
+        "capture",
+        "--export-instructions",
+        p(&path),
+    ]);
+    assert!(ok, "{stderr}");
+    assert!(stderr.starts_with("Wrote "), "{stderr}");
+    let written = std::fs::read_to_string(&path).expect("the instructions are written");
+    assert!(
+        written.starts_with("### Capture step instructions for UNI-T UT61E+"),
+        "{written}"
+    );
 }

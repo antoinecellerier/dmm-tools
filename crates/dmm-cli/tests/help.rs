@@ -32,6 +32,19 @@ fn completions_stay_english_under_the_pseudo_locale() {
     assert!(zsh.contains("Continuously read measurements"), "{zsh}");
 }
 
+/// `completions` with no shell explains itself, naming the shells and how
+/// to install a script, rather than writing one.
+#[test]
+fn completions_with_no_shell_print_its_help() {
+    let help = stdout(&["completions"], false);
+    assert!(help.contains("Usage: "), "{help}");
+    assert!(
+        help.contains("[possible values: bash, elvish, fish, powershell, zsh]"),
+        "{help}"
+    );
+    assert!(help.contains("dmm-cli completions bash > "), "{help}");
+}
+
 #[test]
 fn help_speaks_the_pseudo_locale() {
     let help = stdout(&["read", "--help"], true);

@@ -250,6 +250,29 @@ fn a_broken_file_is_left_as_it_is() {
     }
 }
 
+/// A broken file doesn't stop the other commands: each runs as if there
+/// were none, after one warning, and so does a run refused for its
+/// arguments.
+#[test]
+fn a_broken_file_is_warned_of_and_the_run_goes_on() {
+    let s = Settings::empty("dmm-cli-main-broken");
+    s.write("{}");
+    std::fs::write(s.path(), r#"{"device_family": "ut88"#).expect("settings file");
+    let warning = "Warning: saved settings ignored until the settings file is fixed or deleted";
+
+    let out = s.run(&["--device", "mock", "read", "--count", "1"]);
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert_eq!(stderr.matches(warning).count(), 1, "{stderr}");
+    assert_eq!(text(&out.stdout).lines().count(), 1);
+
+    let out = s.run(&["--bogus"]);
+    let stderr = text(&out.stderr);
+    assert_eq!(out.status.code(), Some(2), "{stderr}");
+    assert!(stderr.starts_with(warning), "{stderr}");
+    assert!(stderr.contains("unexpected argument '--bogus'"), "{stderr}");
+}
+
 /// A shared setting of the wrong kind stops a save of another, and is
 /// mended by setting it.
 #[test]

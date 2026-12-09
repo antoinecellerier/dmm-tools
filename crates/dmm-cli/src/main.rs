@@ -489,6 +489,38 @@ mod tests {
         assert!(requires_hardware(selection("auto")));
     }
 
+    /// The commands that open a meter take the pick, and its notes; a
+    /// replay or an import names its own meter, and the rest open none.
+    #[test]
+    fn only_a_command_that_opens_a_meter_takes_the_pick() {
+        let opens = |args: &[&str]| {
+            let cli = <cli::Cli as clap::Parser>::try_parse_from(["dmm-cli"].iter().chain(args))
+                .unwrap_or_else(|e| panic!("{args:?}: {e}"));
+            opens_the_pick(&cli.command)
+        };
+        for args in [
+            &["read"][..],
+            &["info"],
+            &["get"],
+            &["set", "hold", "on"],
+            &["command", "hold"],
+            &["debug"],
+            &["capture"],
+        ] {
+            assert!(opens(args), "{args:?}");
+        }
+        for args in [
+            &["read", "--replay", "bench.replay"][..],
+            &["read", "--import", "readings.csv"],
+            &["list"],
+            &["config", "show"],
+            &["completions", "bash"],
+            &["triage", "report.yaml"],
+        ] {
+            assert!(!opens(args), "{args:?}");
+        }
+    }
+
     /// A saved or flagged family still pins one, and skips detection.
     #[test]
     fn a_named_family_still_wins() {
