@@ -1067,6 +1067,51 @@ mod tests {
 
     /// The CH9325 window sends nothing at all, and the UT80x family is the
     /// only one it can identify.
+    /// A link lost while detection listens ends it in that error: a pulled
+    /// cable is not a meter that wasn't recognised.
+    #[test]
+    fn a_link_lost_during_detection_is_the_error() {
+        let mock = MockTransport::new(vec![])
+            .on_bridge("CH9325")
+            .fail_after(0, || Error::LinkLost);
+        assert!(matches!(detect_device(&mock), Err(Error::LinkLost)));
+    }
+
+    /// A CH9325 link that answers every read at once with nothing.
+    struct Empty {
+        reads: std::cell::Cell<usize>,
+    }
+
+    impl Transport for Empty {
+        fn transport_name(&self) -> &'static str {
+            "CH9325"
+        }
+
+        fn link(&self) -> Option<crate::transport::Link> {
+            None
+        }
+
+        fn write(&self, _data: &[u8]) -> Result<()> {
+            Ok(())
+        }
+
+        fn read_timeout(&self, _buf: &mut [u8], _timeout_ms: i32) -> Result<usize> {
+            self.reads.set(self.reads.get() + 1);
+            Ok(0)
+        }
+    }
+
+    /// A link that returns nothing at once ends its window after
+    /// [`MAX_EMPTY_READS`] reads, not at the deadline.
+    #[test]
+    fn a_window_of_empty_reads_ends_at_the_cap() {
+        let empty = Empty {
+            reads: std::cell::Cell::new(0),
+        };
+        assert!(detect_device(&empty).is_err());
+        assert_eq!(empty.reads.get(), MAX_EMPTY_READS);
+    }
+
     #[test]
     fn the_ch9325_window_writes_nothing() {
         // Two packets from issue #16's UT804, one byte per report with empty

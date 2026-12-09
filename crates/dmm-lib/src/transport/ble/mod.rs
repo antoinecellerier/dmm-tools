@@ -1401,6 +1401,50 @@ mod tests {
         ));
     }
 
+    /// A link that is down, or a device gone, is a lost link; anything else
+    /// the stack says is its own failure.
+    #[test]
+    fn a_link_failure_is_lost_only_when_the_link_or_device_is_gone() {
+        assert!(matches!(
+            link_error(btleplug::Error::NotConnected),
+            Error::LinkLost
+        ));
+        assert!(matches!(
+            link_error(btleplug::Error::DeviceNotFound),
+            Error::LinkLost
+        ));
+        assert!(matches!(
+            link_error(btleplug::Error::RuntimeError("failed".to_string())),
+            Error::Bluetooth(BluetoothIssue::Stack(_))
+        ));
+    }
+
+    /// A setup step the stack never answers is a lost link once its time is
+    /// up, and one it answers is that answer.
+    #[test]
+    fn a_setup_step_never_answered_is_a_lost_link() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let now = tokio::time::Instant::now();
+            assert!(matches!(
+                answered(std::future::pending(), now).await,
+                Err(Error::LinkLost)
+            ));
+            assert!(matches!(
+                answered(async { Err(btleplug::Error::PermissionDenied) }, now).await,
+                Err(Error::Bluetooth(BluetoothIssue::Stack(_)))
+            ));
+            assert!(
+                answered(async { Ok(()) }, now + std::time::Duration::from_secs(1))
+                    .await
+                    .is_ok()
+            );
+        });
+    }
+
     #[test]
     fn the_interval_request_waits_for_the_peers_long_interval() {
         use std::time::{Duration, Instant};

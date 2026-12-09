@@ -971,6 +971,29 @@ mod tests {
         }
     }
 
+    /// A lost link comes out as the error, not as one more timeout: the
+    /// caller reconnects on it, where a timeout only waits.
+    #[test]
+    fn a_lost_link_is_an_error_not_a_timeout() {
+        let mock = MockTransport::new(vec![]).fail_after(0, || Error::LinkLost);
+        let mut dmm = Dmm::new(mock, Box::new(Ut61PlusProtocol::new())).unwrap();
+        let mut stream = MeasurementStream::new(&mut dmm, Duration::ZERO);
+        assert!(matches!(stream.tick(), Err(Error::LinkLost)));
+        assert_eq!(stream.consecutive_timeouts(), 0);
+    }
+
+    /// With no tick to keep, every frame is reported, so a corrupt one comes
+    /// out as its error between the readings around it.
+    #[test]
+    fn a_corrupt_frame_at_a_zero_tick_is_reported() {
+        let (mut dmm, _clock) = timed_dmm(jittered(100, 5), vec![1]);
+        let mut stream = MeasurementStream::new(&mut dmm, Duration::ZERO);
+        assert!(matches!(stream.tick(), Ok(StreamEvent::Measurement(_))));
+        let err = stream.tick().unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::Protocol);
+        assert!(matches!(stream.tick(), Ok(StreamEvent::Measurement(_))));
+    }
+
     #[test]
     fn a_corrupt_frame_between_ticks_is_dropped() {
         let (mut dmm, _clock) = timed_dmm(jittered(100, 100), vec![3, 4, 12]);

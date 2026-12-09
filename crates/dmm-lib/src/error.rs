@@ -366,6 +366,20 @@ impl Error {
 mod tests {
     use super::*;
 
+    /// Ctrl+C during a hidapi read comes back as its message, which names
+    /// the interrupted call; any other hidapi failure is not an interrupt.
+    #[test]
+    fn an_interrupted_hidapi_read_is_an_interrupt() {
+        let interrupted = Error::Hid(HidError::HidApiError {
+            message: "hid_read_timeout: Interrupted system call".to_string(),
+        });
+        assert!(interrupted.is_interrupted());
+        assert!(Error::interrupted().is_interrupted());
+        assert!(!Error::cable_pulled().is_interrupted());
+        assert!(!Error::Cancelled.is_interrupted());
+        assert_eq!(Error::Cancelled.kind(), ErrorKind::Interrupted);
+    }
+
     #[test]
     fn kind_maps_timeout() {
         assert_eq!(Error::Timeout.kind(), ErrorKind::Timeout);

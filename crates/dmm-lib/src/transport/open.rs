@@ -620,6 +620,40 @@ mod tests {
         ));
     }
 
+    /// The radio gets its turn after no cable, a cable not allowed, or a HID
+    /// API that is missing or broken; not after a cable that was there and
+    /// failed otherwise.
+    #[test]
+    fn the_usb_failures_the_radio_may_answer() {
+        for err in [
+            no_cable(),
+            Error::CableNotAllowed,
+            would_not_open(),
+            Error::cable_pulled(),
+        ] {
+            assert!(usb_failure_falls_through(&err), "{err:?}");
+        }
+        for err in [
+            Error::LinkLost,
+            Error::Timeout,
+            Error::NotAnAdapter("CP2110".to_string()),
+            Error::AdapterNotFound("CP2110".to_string()),
+        ] {
+            assert!(!usb_failure_falls_through(&err), "{err:?}");
+        }
+    }
+
+    /// A stack that failed the chosen device, not a radio that is off, is
+    /// reported for that device.
+    #[test]
+    fn a_stack_failure_on_a_chosen_peer_is_reported_for_it() {
+        let stack = BluetoothIssue::Stack("Timed out".to_string()).into();
+        assert!(matches!(
+            no_cable_nor_peer(no_cable(), stack, false),
+            Error::Bluetooth(BluetoothIssue::Stack(_))
+        ));
+    }
+
     /// With no cable in, a chosen Bluetooth device that did not open is
     /// reported for itself; a cable that is the user's to act on, a radio
     /// that is off and an open called off are reported as for any open.
