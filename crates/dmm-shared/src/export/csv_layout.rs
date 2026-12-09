@@ -312,18 +312,16 @@ mod tests {
                 m.aux_values = (0..aux_count).map(|i| aux("Aux", i as f64, "Hz")).collect();
                 for extra_aux in [0usize, 1] {
                     for marker in [None, Some((3, "load on"))] {
-                        let row = l.row(
-                            &m,
-                            "2026-01-01T00:00:00+00:00",
-                            Some((1.5, "Vs")),
-                            extra_aux,
-                            marker,
-                        );
-                        assert_eq!(
-                            row.len(),
-                            l.header().len(),
-                            "{l:?} aux_count={aux_count} extra_aux={extra_aux} {marker:?}"
-                        );
+                        for integral in [None, Some((1.5, "Vs"))] {
+                            let row =
+                                l.row(&m, "2026-01-01T00:00:00+00:00", integral, extra_aux, marker);
+                            assert_eq!(
+                                row.len(),
+                                l.header().len(),
+                                "{l:?} aux_count={aux_count} extra_aux={extra_aux} {marker:?} \
+                                 {integral:?}"
+                            );
+                        }
                     }
                 }
             }
@@ -417,14 +415,14 @@ mod tests {
 
     #[test]
     fn integral_cells_follow_the_flags_column() {
-        let m = reading();
-        let l = layout(0, 0, true);
+        // With a sub-value, so the integral is seen ahead of its group.
+        let mut m = reading();
+        m.aux_values = vec![shown("Freq", "50.00", "Hz")];
+        let l = layout(1, 0, true);
         let row = l.row(&m, "ts", Some((0.5, "mAh")), 0, None);
-        assert_eq!(row[6], "0.500000");
-        assert_eq!(row[7], "mAh");
+        assert_eq!(&row[6..11], ["0.500000", "mAh", "Freq", "50.00", "Hz"]);
         let row = l.row(&m, "ts", None, 0, None);
-        assert_eq!(row[6], "");
-        assert_eq!(row[7], "");
+        assert_eq!(&row[6..11], ["", "", "Freq", "50.00", "Hz"]);
     }
 
     /// A sub-value as a meter sends it: parsed value and display digits.

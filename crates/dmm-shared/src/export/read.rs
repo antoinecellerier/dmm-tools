@@ -843,9 +843,20 @@ mod tests {
     }
 
     fn json_of(readings: &[Measurement], marks: &[Option<(u32, &str)>]) -> String {
+        json_flagged(readings, marks, |_| false)
+    }
+
+    /// [`json_of`], with each reading's `experimental` flag from
+    /// `experimental(index)`.
+    fn json_flagged(
+        readings: &[Measurement],
+        marks: &[Option<(u32, &str)>],
+        experimental: impl Fn(usize) -> bool,
+    ) -> String {
         let mut out = format!("{}\n", metadata_line("UT61E+", None)).into_bytes();
-        for (m, mark) in readings.iter().zip(marks) {
-            write_measurement_json(&mut out, m, &ts(m), false, None, *mark).expect("a line");
+        for (i, (m, mark)) in readings.iter().zip(marks).enumerate() {
+            write_measurement_json(&mut out, m, &ts(m), experimental(i), None, *mark)
+                .expect("a line");
             out.push(b'\n');
         }
         String::from_utf8(out).expect("UTF-8")
@@ -875,11 +886,15 @@ mod tests {
     /// with commas and quotes.
     #[test]
     fn a_csv_export_reads_back_to_the_same_file() {
-        let (readings, marks) = shapes();
+        let (mut readings, marks) = shapes();
+        // Digits a number would not write back: `1.61` would.
+        readings[0].value = MeasuredValue::Normal(1.61);
+        readings[0].display_raw = Some(" 1.6100".to_string());
         let text = csv_of(&readings, &marks);
         let imported = read_csv(&text).expect("a CSV export");
         assert_eq!(imported.device.as_deref(), Some("UT61E+"));
         assert_eq!(imported.readings.len(), 6);
+        assert_eq!(imported.readings[0].display_raw.as_deref(), Some("1.6100"));
         assert!(matches!(
             imported.readings[3].value,
             MeasuredValue::NoReading("")
@@ -899,13 +914,19 @@ mod tests {
         let (mut readings, marks) = shapes();
         readings[0].progress = Some(40);
         readings[5].aux_values[1].elapsed_secs = Some(12);
-        let text = json_of(&readings, &marks);
+        // One reading from a model not yet verified, the rest not.
+        let text = json_flagged(&readings, &marks, |i| i == 2);
         let imported = read_json(&text).expect("a JSON export");
         assert_eq!(imported.device.as_deref(), Some("UT61E+"));
         assert_eq!(imported.view, None);
         assert_eq!(imported.readings[0].progress, Some(40));
+        let experimental: Vec<bool> = imported.readings.iter().map(|r| r.experimental).collect();
+        assert_eq!(experimental, [false, false, true, false, false, false]);
         let (again, marks_again) = rebuilt(&imported);
-        assert_eq!(json_of(&again, &marks_again), text);
+        assert_eq!(
+            json_flagged(&again, &marks_again, |i| experimental[i]),
+            text
+        );
     }
 
     /// The view goes into the metadata as an object and comes back as its
@@ -932,6 +953,14 @@ mod tests {
             metadata_line("UT61E+", Some("not json")),
             metadata_line("UT61E+", None)
         );
+        // An object over two lines would break the one-object-per-line file.
+        for split in ["{\n\"a\":1}", "{\r\"a\":1}"] {
+            assert_eq!(
+                metadata_line("UT61E+", Some(split)),
+                metadata_line("UT61E+", None),
+                "{split:?}"
+            );
+        }
     }
 
     /// A CSV a spreadsheet saved as UTF-8 opens with a byte-order mark; it
@@ -961,9 +990,30 @@ mod tests {
             1,
             "the marker on the sixth is left out"
         );
+        assert!(matches!(
+            imported.readings[1].value,
+            MeasuredValue::Overload
+        ));
+        assert!(matches!(
+            imported.readings[3].value,
+            MeasuredValue::NoReading(_)
+        ));
         let json = json_of(&readings, &marks);
         let imported = read_json_from(json.as_bytes(), Some(4)).expect("reads");
         assert_eq!((imported.readings.len(), imported.left_out), (4, 2));
+        assert_eq!(
+            imported.markers.len(),
+            1,
+            "the marker on the sixth is left out"
+        );
+        assert!(matches!(
+            imported.readings[1].value,
+            MeasuredValue::Overload
+        ));
+        assert!(matches!(
+            imported.readings[3].value,
+            MeasuredValue::NoReading(_)
+        ));
     }
 
     /// A meter's name read from a file stays on one line, and file text
@@ -1009,6 +1059,9 @@ mod tests {
             ExportKind::Json
         );
         assert_eq!(kind("recording", "# device: UT61E+\n"), ExportKind::Csv);
+        // Blank space ahead of the content is looked past.
+        assert_eq!(kind("recording", "\n  {\"_metadata\""), ExportKind::Json);
+        assert_eq!(kind("recording", " \n# dmm-replay 1\n"), ExportKind::Replay);
     }
 
     /// A scale's `Raw` sits on every row, so it doesn't make a no-reading row
