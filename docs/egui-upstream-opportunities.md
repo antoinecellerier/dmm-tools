@@ -889,17 +889,13 @@ The handle is focusable (`Sense::click_and_drag → FOCUSABLE`) but:
   implementation detail that we have to replicate to attach a label
   and a keyboard handler.
 
-**Symptom.** Our left-panel resize handle is a Tab stop that arrow keys
+**Symptom.** A side panel's resize handle is a Tab stop that arrow keys
 do not move and that shows no sign of holding focus.
 
-**Workaround.** Replicate the internal id salt (`layout::reading_panel_resize_id`):
-```rust
-reading_panel_id(ui).with("__resize")
-```
-and use `egui::PanelState::load` + `data_mut().insert_persisted` to
-move the panel boundary in response to Left/Right arrow presses on
-that id. Brittle — any change to the salt internals breaks us
-silently.
+**Workaround.** The window's columns are no longer egui panels: it works
+out their rects and draws its own divider between them
+(`show_column_divider` in `app/layout.rs`), which takes a label, the arrow
+keys and a focus line like the recording divider.
 
 **Suggested fix.**
 - Expose the resize handle id via the `Panel` builder (make

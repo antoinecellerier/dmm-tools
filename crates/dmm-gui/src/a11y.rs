@@ -71,7 +71,7 @@ pub(crate) enum ResizeAxis {
 /// Returns the signed delta in points — `0.0` when `handle_id` does not hold
 /// keyboard focus or no arrow on `axis` was pressed. The caller applies it,
 /// since dividers keep their size in different places (a struct field, an
-/// [`egui::PanelState`], ...) and each has its own clamp.
+/// the settings, ...) and each has its own clamp.
 pub(crate) fn arrow_resize(
     ctx: &egui::Context,
     handle_id: egui::Id,

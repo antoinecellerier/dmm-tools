@@ -9,25 +9,50 @@ use dmm_shared::{tr, tr_keys};
 use eframe::egui::{self, RichText, Ui};
 
 use super::stats_panel::StatsPlace;
-use super::{App, BigMeterMode, Sizing};
+use super::{App, BigMeterMode, Sizing, frame_panel, on_frame};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
 use crate::settings::{DEFAULT_WINDOW_SIZE, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH};
 use crate::specs;
 
-/// The wide layout's resizable reading panel, as `Panel::left` names it.
-pub(super) const READING_PANEL: &str = "reading_panel";
+/// The least width left to the column that takes what the others leave:
+/// the others give way to it, down to their own least.
+const FLEXIBLE_MIN_WIDTH: f32 = 300.0;
 
-/// The id egui keeps the reading panel's state under when it is shown in
-/// `ui`: the panel's salt under `ui`'s scope, the way `Panel` derives it.
-pub(super) fn reading_panel_id(ui: &Ui) -> egui::Id {
-    ui.scope_id().with_salt(egui::IdSalt::new(READING_PANEL))
-}
-
-/// The id of the reading panel's resize handle: egui derives it from the
-/// panel's id in `resize_widget_id` (`containers/panel.rs`).
-fn reading_panel_resize_id(ui: &Ui) -> egui::Id {
-    reading_panel_id(ui).with("__resize")
+/// How wide each of a window's columns is drawn, `available` points to
+/// share and `wishes` the widths kept for them. The column at `flexible`
+/// has none: it takes the rest.
+///
+/// The others take their wish within the range a column may have, on whole
+/// points. Where that leaves the flexible column under its least, each
+/// gives up the same share of what it has over its own, so a window made
+/// narrower squeezes them and one made wider gives the widths back: the
+/// wishes are never written from here.
+pub(super) fn column_widths(available: f32, wishes: &[f32], flexible: usize) -> Vec<f32> {
+    let mut widths: Vec<f32> = wishes
+        .iter()
+        .map(|w| w.clamp(SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH))
+        .collect();
+    let Some(rest) = widths.get_mut(flexible) else {
+        return widths;
+    };
+    *rest = 0.0;
+    let taken: f32 = widths.iter().sum();
+    let fixed = (widths.len() - 1) as f32;
+    let spare = taken - fixed * SIDE_PANEL_MIN_WIDTH;
+    let over = (taken + FLEXIBLE_MIN_WIDTH - available).clamp(0.0, spare);
+    for (i, width) in widths.iter_mut().enumerate() {
+        if i == flexible {
+            continue;
+        }
+        if spare > 0.0 {
+            *width -= (*width - SIDE_PANEL_MIN_WIDTH) * over / spare;
+        }
+        *width = width.round();
+    }
+    let taken: f32 = widths.iter().sum();
+    widths[flexible] = (available - taken).max(0.0);
+    widths
 }
 
 /// One of the window's panels: what a column is a list of.
@@ -99,6 +124,153 @@ impl App {
         }
     }
 
+    /// The window's columns side by side, each a list of panels in its own
+    /// page scroller. The column at `flexible` takes the width the others
+    /// leave and sits on the background; the others sit on `frame_fill`, the
+    /// palette's Frame surface, at the widths in `wishes`, which a divider
+    /// dragged or moved from the keyboard rewrites.
+    ///
+    /// Drawn left to right, so Tab and a screen reader walk them in order,
+    /// from rects worked out here rather than as egui panels, which keep a
+    /// width of their own that a squeezed window would write over the kept
+    /// one.
+    ///
+    /// Returns each column's scroller.
+    pub(super) fn show_columns(
+        &mut self,
+        ui: &mut Ui,
+        frame_fill: egui::Color32,
+        columns: &[&[Panel]],
+        flexible: usize,
+        wishes: &mut [f32],
+    ) -> Vec<egui::scroll_area::ScrollAreaOutput<()>> {
+        let area = ui.available_rect_before_wrap();
+        let widths = column_widths(area.width(), wishes, flexible);
+        let line = ui.visuals().widgets.noninteractive.bg_stroke;
+        let mut left = area.left();
+        let mut scrollers = Vec::with_capacity(columns.len());
+        // Where two columns meet, and which of the two the line resizes.
+        let mut edges = Vec::new();
+        for (i, (panels, width)) in columns.iter().zip(&widths).enumerate() {
+            let rect = egui::Rect::from_min_size(
+                egui::pos2(left, area.top()),
+                egui::vec2(*width, area.height()),
+            );
+            left = rect.right();
+            let mut column = ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt(("column", i))
+                    .max_rect(rect)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            column.shrink_clip_rect(rect);
+            let frame = if i == flexible {
+                egui::Frame::central_panel(ui.style())
+            } else {
+                // Room for the line on the edge facing the flexible column,
+                // outside the frame, as egui's panels leave it.
+                let mut margin = egui::Margin::ZERO;
+                let room = line.width.round() as i8;
+                if i < flexible {
+                    margin.right = room;
+                } else {
+                    margin.left = room;
+                }
+                frame_panel(ui.style(), frame_fill).outer_margin(margin)
+            };
+            let shown = frame.show(&mut column, |ui| {
+                ui.expand_to_include_rect(ui.max_rect());
+                if i != flexible {
+                    on_frame(ui, frame_fill);
+                }
+                self.show_column_scrolled(ui, ("column", i), panels)
+            });
+            if i == flexible {
+                shown.response.a11y_role(egui::accesskit::Role::Main);
+            } else {
+                let x = if i < flexible {
+                    rect.right() - 0.5 * line.width
+                } else {
+                    rect.left() + 0.5 * line.width
+                };
+                ui.painter().vline(x, rect.y_range(), line);
+                edges.push((i, x));
+            }
+            scrollers.push(shown.inner);
+        }
+        ui.advance_cursor_after_rect(area);
+        // After every column, so the handles are over their contents and a
+        // lit line is not half covered by the next column.
+        for (i, x) in edges {
+            let grows = if i < flexible { 1.0 } else { -1.0 };
+            let most = widths[i] + (widths[flexible] - FLEXIBLE_MIN_WIDTH).max(0.0);
+            let fit = |width: f32| {
+                width
+                    .min(SIDE_PANEL_MAX_WIDTH)
+                    .min(most)
+                    .max(SIDE_PANEL_MIN_WIDTH)
+                    .round()
+            };
+            if let Some(moved) = self.show_column_divider(ui, i, x, area.y_range()) {
+                wishes[i] = fit(widths[i] + grows * moved);
+            }
+        }
+        scrollers
+    }
+
+    /// The handle on the line at `x` between column `column` and the next
+    /// one over: how far a drag or an arrow key moved it this frame, to the
+    /// right counted up.
+    fn show_column_divider(
+        &self,
+        ui: &Ui,
+        column: usize,
+        x: f32,
+        y_range: egui::Rangef,
+    ) -> Option<f32> {
+        let id = egui::Id::unique(("column_divider", column));
+        let reach = Sizing::of(ui.ctx()).grab(ui.style().interaction.resize_grab_radius_side);
+        let rect = egui::Rect::from_x_y_ranges(x - reach..=x + reach, y_range);
+        let response = ui
+            .interact(rect, id, egui::Sense::drag())
+            .a11y_label(&tr!(self.l10n, "recording-reading-resize.a11y"));
+        // To where the pointer is, not by how far it moved this frame: a
+        // press that arrives in the frame the pointer got there would count
+        // the way there as the drag. Less where on the handle it was
+        // pressed, so a press alone moves nothing.
+        let pointer = response.interact_pointer_pos().map(|p| p.x - x);
+        if let Some(held_at) = pointer.filter(|_| response.drag_started()) {
+            ui.data_mut(|d| d.insert_temp(id, held_at));
+        }
+        let held_at = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+        let mut moved = match pointer {
+            Some(pointer) if response.dragged() => pointer - held_at,
+            _ => 0.0,
+        };
+        moved += crate::a11y::arrow_resize(ui.ctx(), id, crate::a11y::ResizeAxis::Horizontal, 20.0);
+        if response.has_focus() {
+            // The standard ring around a handle this thin would be two
+            // lines a hair apart: one heavy line instead.
+            let color = crate::a11y::focus_ring_color(ui.visuals());
+            ui.painter()
+                .vline(x, y_range, egui::Stroke::new(3.0_f32, color));
+        }
+        // Lit while hovered or held, as the recording and histogram
+        // dividers are: under a finger, with no cursor to change, the line
+        // is the only sign it moves.
+        if response.hovered() || response.dragged() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+            // On whole pixels: a line centred between two columns of
+            // them blurs over both and reads heavier than the same stroke.
+            let stroke = ui.style().interact(&response).fg_stroke;
+            let ppp = ui.ctx().pixels_per_point();
+            let half = 0.5 * stroke.width * ppp;
+            let x = ((x * ppp - half).round() + half) / ppp;
+            ui.painter().vline(x, y_range, stroke);
+        }
+        (moved != 0.0).then_some(moved)
+    }
+
     /// A column inside its page scroller: in a window too short for it, what
     /// is at the bottom used to be cut off with no way to reach it.
     ///
@@ -106,7 +278,7 @@ impl App {
     pub(super) fn show_column_scrolled(
         &mut self,
         ui: &mut Ui,
-        salt: &'static str,
+        salt: impl egui::AsIdSalt,
         panels: &[Panel],
     ) -> egui::scroll_area::ScrollAreaOutput<()> {
         egui::ScrollArea::vertical()
@@ -305,8 +477,6 @@ impl App {
     ///   window would cramp the next launch's full layout;
     /// - the maximized state on macOS after launch, which winit only reports
     ///   when the window is created.
-    ///
-    /// `ui` is the one the reading panel is shown in, whose id it is under.
     pub(super) fn track_layout(&mut self, ui: &Ui) {
         let ctx = ui.ctx();
         let (maximized, fullscreen, minimized) = ctx.input(|i| {
@@ -331,79 +501,6 @@ impl App {
             {
                 self.settings.window_size = Some(size.into());
             }
-        }
-        // egui stores the panel's state when a drag ends, not during it.
-        if let Some(panel) = egui::PanelState::load(ctx, reading_panel_id(ui)) {
-            let width = panel.outer_rect.width().round();
-            if width.is_finite() && width != self.settings.reading_panel_width {
-                self.settings.reading_panel_width = width;
-            }
-        }
-    }
-
-    /// Keyboard access to the wide layout's reading-panel resize handle.
-    /// egui's `Panel::left(..).resizable(true)` allocates a drag-sense
-    /// handle at the panel's right edge, which is focusable but has no
-    /// visible focus indicator and no keyboard action. This labels it, wires
-    /// Left/Right to resize the panel and paints a focus ring, consistent
-    /// with the recording-panel divider.
-    ///
-    /// The reading panel's edge, lit again over the graph column while it is
-    /// hovered or held. egui lights it under the panels drawn after it
-    /// (its TODO on emilk/egui#1516), and the graph column covers half the
-    /// line: half as heavy as the recording and histogram dividers. Called
-    /// once the graph column is drawn; the stroke and place are egui's.
-    pub(super) fn reading_panel_edge_on_top(ui: &Ui, panel_rect: egui::Rect) {
-        let Some(edge) = ui.ctx().read_response(reading_panel_resize_id(ui)) else {
-            return;
-        };
-        let widgets = &ui.visuals().widgets;
-        let stroke = if edge.dragged() {
-            widgets.active.fg_stroke
-        } else if edge.hovered() {
-            widgets.hovered.fg_stroke
-        } else {
-            return;
-        };
-        let x = panel_rect.right() - 0.5 * stroke.width;
-        ui.painter().vline(x, panel_rect.y_range(), stroke);
-    }
-
-    /// `ui` is the one the reading panel is shown in, whose id it is under;
-    /// `panel_rect` is the panel's rect this frame.
-    pub(super) fn reading_panel_resize_a11y(&self, ui: &Ui, panel_rect: egui::Rect) {
-        let ctx = ui.ctx();
-        let reading_panel_id = reading_panel_id(ui);
-        let reading_panel_resize_id = reading_panel_resize_id(ui);
-        crate::a11y::set_accessible_label(
-            ui,
-            reading_panel_resize_id,
-            &tr!(self.l10n, "recording-reading-resize.a11y"),
-        );
-        if ctx.memory(|m| m.focused()) == Some(reading_panel_resize_id) {
-            let delta = crate::a11y::arrow_resize(
-                ctx,
-                reading_panel_resize_id,
-                crate::a11y::ResizeAxis::Horizontal,
-                20.0,
-            );
-            if delta != 0.0
-                && let Some(mut state) = egui::PanelState::load(ctx, reading_panel_id)
-            {
-                let new_width = (state.outer_rect.width() + delta)
-                    .clamp(SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH);
-                state.outer_rect.max.x = state.outer_rect.min.x + new_width;
-                ctx.data_mut(|d| d.insert_persisted(reading_panel_id, state));
-            }
-            // Paint a 3px focus indicator on the panel's right edge — the
-            // standard focus ring is invisible on the thin vline egui uses
-            // to draw the panel boundary.
-            let stroke_color = crate::a11y::focus_ring_color(ui.visuals());
-            ui.painter().vline(
-                panel_rect.right(),
-                panel_rect.y_range(),
-                egui::Stroke::new(3.0_f32, stroke_color),
-            );
         }
     }
 
@@ -874,35 +971,112 @@ mod tests {
         }
     }
 
-    /// The width is read from the state egui keeps under the panel's own id,
-    /// which nothing checks at compile time: egui 0.37 moved panel ids under
-    /// the parent ui's scope, and the width silently stopped being kept.
+    /// The side columns take their kept widths within the range a column
+    /// may have; a window too narrow for them and the flexible column's
+    /// least squeezes them, each by the same share of what it has to give.
     #[test]
-    fn the_reading_panel_width_is_kept() {
-        let mut app = test_app();
-        let ctx = crate::app::styled_context();
-        let width = app.settings.reading_panel_width + 40.0;
-        for _ in 0..2 {
-            let raw = egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(1200.0, 800.0),
-                )),
-                viewports: std::iter::once((egui::ViewportId::ROOT, normal())).collect(),
-                ..Default::default()
-            };
-            headless_run(&ctx, raw, |ui| {
-                egui::Panel::left(READING_PANEL)
-                    .default_size(width)
-                    .resizable(true)
-                    .frame(egui::Frame::NONE)
-                    // Filled, as the reading column fills it: an empty panel
-                    // shrinks to its minimum.
-                    .show(ui, |ui| ui.allocate_space(ui.available_size()));
-                app.track_layout(ui);
+    fn the_columns_share_the_window_width() {
+        assert_eq!(column_widths(1000.0, &[240.0, 0.0], 1), [240.0, 760.0]);
+        assert_eq!(column_widths(1000.0, &[0.0, 240.0], 0), [760.0, 240.0]);
+        assert_eq!(column_widths(700.0, &[0.0], 0), [700.0]);
+        // Out of range, as a hand-edited file can make them.
+        assert_eq!(column_widths(1000.0, &[50.0, 0.0], 1), [180.0, 820.0]);
+        assert_eq!(column_widths(1000.0, &[900.0, 0.0], 1), [480.0, 520.0]);
+        // Squeezed: the flexible column keeps 300 pt.
+        assert_eq!(column_widths(630.0, &[480.0, 0.0], 1), [330.0, 300.0]);
+        assert_eq!(
+            column_widths(1010.0, &[480.0, 0.0, 380.0], 1),
+            [390.0, 300.0, 320.0]
+        );
+        // Nothing left to give: the side columns keep their least.
+        assert_eq!(column_widths(400.0, &[480.0, 0.0], 1), [180.0, 220.0]);
+    }
+
+    /// `app`'s window at 1200 x 800 over `frames` frames of events; the
+    /// last frame's AccessKit tree.
+    fn wide_frames(
+        app: &mut App,
+        ctx: &egui::Context,
+        frames: Vec<Vec<egui::Event>>,
+    ) -> Vec<(egui::accesskit::NodeId, egui::accesskit::Node)> {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0));
+        let mut tree = Vec::new();
+        for events in frames {
+            let out = headless_frame(ctx, Some(screen), None, events, |ui| {
+                let ctx = ui.ctx().clone();
+                app.show_window(ui, &ctx);
             });
+            tree = crate::app::test_support::a11y(&out).0;
         }
-        assert_eq!(app.settings.reading_panel_width, width);
+        tree
+    }
+
+    /// The line between the columns is dragged to resize the side column,
+    /// within its range, and the width is the one the settings keep.
+    #[test]
+    fn dragging_the_column_edge_sets_the_kept_width() {
+        use crate::app::test_support::{primary_button, to_rect};
+        let mut app = session_app(Settings::default(), true, 0);
+        let ctx = crate::app::styled_context();
+        ctx.enable_accesskit();
+        let tree = wide_frames(&mut app, &ctx, vec![vec![], vec![]]);
+        let edge = tree
+            .iter()
+            .find(|(_, n)| {
+                n.label()
+                    .is_some_and(|l| l.starts_with("Resize reading panel"))
+            })
+            .and_then(|(_, n)| n.bounds())
+            .map(to_rect)
+            .expect("the divider is in the tree");
+        let before = app.settings.reading_panel_width;
+        assert!((edge.center().x - before).abs() < 2.0, "{edge:?}");
+
+        let from = edge.center();
+        let to = from + egui::vec2(60.0, 0.0);
+        wide_frames(
+            &mut app,
+            &ctx,
+            vec![
+                vec![egui::Event::PointerMoved(from)],
+                vec![primary_button(from, true)],
+                vec![egui::Event::PointerMoved(to)],
+                vec![primary_button(to, false)],
+                vec![],
+            ],
+        );
+        assert_eq!(app.settings.reading_panel_width, before + 60.0);
+
+        // Far past the most a side column takes.
+        let far = to + egui::vec2(600.0, 0.0);
+        wide_frames(
+            &mut app,
+            &ctx,
+            vec![
+                vec![egui::Event::PointerMoved(to)],
+                vec![primary_button(to, true)],
+                vec![egui::Event::PointerMoved(far)],
+                vec![primary_button(far, false)],
+                vec![],
+            ],
+        );
+        assert_eq!(app.settings.reading_panel_width, SIDE_PANEL_MAX_WIDTH);
+    }
+
+    /// A window too narrow for the kept width draws the column narrower and
+    /// leaves the kept width alone, so widening the window gives it back.
+    #[test]
+    fn a_squeezed_column_keeps_its_width_in_the_settings() {
+        let settings = Settings {
+            reading_panel_width: 480.0,
+            ..Settings::default()
+        };
+        let mut app = session_app(settings, true, 0);
+        let columns = run_layout_of(&mut app, 900.0, 640.0);
+        assert_eq!(app.settings.reading_panel_width, 480.0);
+        assert!(columns.graph.is_some());
+        let columns = run_layout_of(&mut app, 2000.0, 640.0);
+        assert!(columns.reading.inner_rect.width() > 440.0);
     }
 
     /// A resized window is kept in OS logical points whatever the UI zoom;

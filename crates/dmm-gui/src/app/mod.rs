@@ -55,10 +55,7 @@ use std::sync::{Arc, Mutex};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
 use crate::graph::Graph;
-use crate::settings::{
-    DeferredSave, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH, SaveDue, Settings, ThemeChoice,
-    ThemeMode,
-};
+use crate::settings::{DeferredSave, SaveDue, Settings, ThemeChoice, ThemeMode};
 pub(crate) use appearance::Sizing;
 use appearance::{UiColorKey, font_definitions, frame_panel, install_styles, on_frame};
 use capture::Capture;
@@ -1378,37 +1375,23 @@ impl App {
                 None
             }
             WindowContent::Panels if wide => {
-                // Left side panel for reading + stats (resizable)
-                let reading_panel = egui::Panel::left(layout::READING_PANEL)
-                    .default_size(self.settings.reading_panel_width)
-                    .size_range(SIDE_PANEL_MIN_WIDTH..=SIDE_PANEL_MAX_WIDTH)
-                    .resizable(true)
-                    .frame(frame_panel(ui.style(), frame_fill))
-                    .show(ui, |ui| {
-                        on_frame(ui, frame_fill);
-                        self.show_column_scrolled(ui, "reading_column", layout::SIDE_COLUMN)
-                    });
-                self.reading_panel_resize_a11y(ui, reading_panel.response.rect);
-
-                // Center panel for graph + recording
-                let graph = egui::CentralPanel::default().show(ui, |ui| {
-                    self.show_column_scrolled(ui, "graph_column", layout::GRAPH_COLUMN)
-                });
-                graph.response.a11y_role(egui::accesskit::Role::Main);
-                Self::reading_panel_edge_on_top(ui, reading_panel.response.rect);
-                Some(layout::Columns {
-                    reading: reading_panel.inner,
-                    graph: Some(graph.inner),
+                let mut wishes = [self.settings.reading_panel_width, 0.0];
+                let columns = [layout::SIDE_COLUMN, layout::GRAPH_COLUMN];
+                let mut scrollers = self
+                    .show_columns(ui, frame_fill, &columns, 1, &mut wishes)
+                    .into_iter();
+                self.settings.reading_panel_width = wishes[0];
+                scrollers.next().map(|reading| layout::Columns {
+                    reading,
+                    graph: scrollers.next(),
                 })
             }
             WindowContent::Panels => {
-                // Single column
-                let reading = egui::CentralPanel::default().show(ui, |ui| {
-                    self.show_column_scrolled(ui, "reading_column", layout::ONE_COLUMN)
-                });
-                reading.response.a11y_role(egui::accesskit::Role::Main);
-                Some(layout::Columns {
-                    reading: reading.inner,
+                let mut scrollers = self
+                    .show_columns(ui, frame_fill, &[layout::ONE_COLUMN], 0, &mut [0.0])
+                    .into_iter();
+                scrollers.next().map(|reading| layout::Columns {
+                    reading,
                     graph: None,
                 })
             }
