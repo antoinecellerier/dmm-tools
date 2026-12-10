@@ -428,8 +428,7 @@ unfolded.
 
 | Layout | Display style |
 |---|---|
-| In a column without the graph or the recording | Full panel |
-| In the recording's column | Full panel where the column is tall enough, else a single line |
+| In a column without the graph | Full panel where the column is tall enough, else a single line |
 | In the graph's column | Compact single line |
 | Big meter | Pipe-separated inline summary, scaled with the reading |
 
@@ -533,10 +532,11 @@ columns scroll and the top bar stays in place.
 | 3 columns | Reading, specifications and statistics on the left; graph in the middle; recording on the right |
 
 The reading, the statistics and the specifications each have a short form
-and a full one. In a column without the graph or the recording they are
-full. In the graph's or the recording's column they are full where the
-column is tall enough: the reading first, then the statistics, then the
-specifications, which stay on one line beside the graph.
+and a full one, and are full where their column is tall enough. In the
+graph's or the recording's column the reading is full first, then the
+statistics, then the specifications, which stay on one line beside the
+graph. In a column without either, the specifications fold first, then the
+statistics.
 
 Drag the line between two columns to resize them, and the handle between
 graph and recording to share their column.

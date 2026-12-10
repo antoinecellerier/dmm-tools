@@ -53,7 +53,9 @@ layout reaches everyone who had not changed that part. Hiding a panel is
 kept apart from the order, or one tick would hold a whole arrangement back.
 
 **A panel's form follows its column's room.** In a column of their own the
-reading, the statistics and the specifications draw in full. Sharing one
+reading, the statistics and the specifications draw in full while they fit,
+the specifications folding first, since nothing there gives way and what
+does not fit is cut off at the column's foot. Sharing one
 with the graph or the recording they start short and take their full forms
 one at a time, in that order, while the graph or the log keeps a comfortable
 height: the space is used without a setting per panel. The choice comes from

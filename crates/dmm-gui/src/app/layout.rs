@@ -143,9 +143,7 @@ impl Forms {
     ) -> Self {
         let has = |panel| panels.contains(&panel);
         let graph = has(Panel::Graph);
-        if !graph && !has(Panel::Recording) {
-            return Self::FULL;
-        }
+        let stretch = graph || has(Panel::Recording);
         // (short, full), in points at the Compact density. The reading's
         // sub-values are counted: they change with the mode alone, when
         // the whole reading changes.
@@ -161,6 +159,30 @@ impl Forms {
             _ => (60.0, 60.0),
         };
         let specs = (16.0, 110.0);
+        if !stretch {
+            // Nothing here gives way, so what does not fit is cut off at
+            // the column's foot: the specifications fold first, then the
+            // statistics, and only then does the column scroll. The
+            // specifications count for the tallest a range makes them,
+            // there being no graph or log to take the difference.
+            let specs_tall = 200.0;
+            let mut need: f32 = 0.0;
+            if has(Panel::Reading) {
+                need += reading.1 * scale;
+            }
+            if has(Panel::Statistics) {
+                need += f32::max(stats.0, stats.1) * scale;
+            }
+            let specs_full = need + specs_tall * scale <= height;
+            if has(Panel::Specifications) {
+                need += if specs_full { specs_tall } else { specs.0 } * scale;
+            }
+            return Self {
+                reading_full: true,
+                stats_full: stats.1 <= stats.0 || need <= height,
+                specs_full,
+            };
+        }
         let mut need = match (graph, has(Panel::Recording)) {
             (true, true) => GRAPH_COMFORT + recording_height,
             (true, false) => GRAPH_COMFORT,
@@ -441,17 +463,6 @@ impl App {
     /// changes.
     pub(super) fn show_column(&mut self, ui: &mut Ui, column: usize, panels: &[Panel]) {
         let shown: Vec<Panel> = panels.iter().copied().filter(|p| self.draws(*p)).collect();
-        let first = shown.iter().position(|p| p.stretches());
-        let last = shown.iter().rposition(|p| p.stretches());
-        let (Some(first), Some(last)) = (first, last) else {
-            self.forms = Forms::FULL;
-            let mut prev = None;
-            for panel in shown {
-                self.show_natural_panel(ui, panel, prev);
-                prev = Some(panel);
-            }
-            return;
-        };
         // The room as it is with the settings closed: opening them, where
         // the layouts are arranged, must not change what is being arranged.
         let room = egui::vec2(ui.available_width(), ui.available_height());
@@ -472,6 +483,16 @@ impl App {
                 .as_ref()
                 .map_or(0, |m| m.aux_values.len()),
         );
+        let first = shown.iter().position(|p| p.stretches());
+        let last = shown.iter().rposition(|p| p.stretches());
+        let (Some(first), Some(last)) = (first, last) else {
+            let mut prev = None;
+            for panel in shown {
+                self.show_natural_panel(ui, panel, prev);
+                prev = Some(panel);
+            }
+            return;
+        };
         let mut prev = None;
         for &panel in &shown[..first] {
             self.show_natural_panel(ui, panel, prev);
@@ -1284,10 +1305,12 @@ mod tests {
             let f = Forms::for_column(panels, width, height, 1.0, 120.0, 0);
             (f.reading_full, f.stats_full, f.specs_full)
         };
-        assert_eq!(
-            forms(&[Reading, Specs, Stats], 400.0, 100.0),
-            (true, true, true)
-        );
+        // A column of their own: full where they fit, the
+        // specifications folding first, then the statistics.
+        let alone = [Reading, Specs, Stats];
+        assert_eq!(forms(&alone, 500.0, 600.0), (true, true, true));
+        assert_eq!(forms(&alone, 500.0, 300.0), (true, true, false));
+        assert_eq!(forms(&alone, 500.0, 200.0), (true, false, false));
         let mut last = (false, false, false);
         let mut steps = Vec::new();
         for height in (300..=1200).step_by(10) {
