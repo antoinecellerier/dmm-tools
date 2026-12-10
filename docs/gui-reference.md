@@ -106,9 +106,9 @@ corner and expire on their own, pausing while the pointer is over them.
 - Unit shown adjacent (e.g. "V", "mV", "kΩ")
 - Sub-value rows under the reading for meters that send them (such as the
   UT181A, the UT171 and the UT61E+'s AC component in AC+DC V): label, value
-  and unit, plus `@Ns` for the MIN/MAX timestamps. The narrow layout condenses
-  them to one line; in a wide big-meter window they sit beside the reading. In
-  AC+DC V the reading itself is captioned **DC**.
+  and unit, plus `@Ns` for the MIN/MAX timestamps. The one-line reading
+  condenses them to one line; in a wide big-meter window they sit beside the
+  reading. In AC+DC V the reading itself is captioned **DC**.
 - Mode and range label below in smaller text
 - On meters the tool can switch (UT61+/UT161, UT60BT/UT202BT, UT171, UT181A,
   VC-880, VC650BT, VC-890, and the mock), the mode and range labels are
@@ -532,10 +532,12 @@ columns scroll and the top bar stays in place.
 | 2 columns | Reading, specifications and statistics on the left; graph over recording on the right |
 | 3 columns | Reading, specifications and statistics on the left; graph in the middle; recording on the right |
 
-A column without the graph or the recording draws its panels in full. In
-their column, the reading, the statistics and the specifications are short
-at first and take their full forms one at a time, in that order, as the
-column gets taller; beside the graph the specifications stay on one line.
+The reading, the statistics and the specifications each have a short form
+and a full one. In a column without the graph or the recording they are
+full. In the graph's or the recording's column they are full where the
+column is tall enough: the reading first, then the statistics, then the
+specifications, which stay on one line beside the graph.
+
 Drag the line between two columns to resize them, and the handle between
 graph and recording to share their column.
 

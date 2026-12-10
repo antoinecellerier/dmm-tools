@@ -57,11 +57,14 @@ reading, the statistics and the specifications draw in full. Sharing one
 with the graph or the recording they start short and take their full forms
 one at a time, in that order, while the graph or the log keeps a comfortable
 height: the space is used without a setting per panel. The choice comes from
-the column's size and fixed budgets, never from what the panels measure,
-which changes with the dial; the graph or the log absorbs the difference.
-Beside the graph the specifications stay a line, since their height changes
-with the range and the plot would jump at every auto-range step. A narrow
-column shrinks or folds what it holds rather than cutting it off.
+the column's size, the number of sub-values under the reading and fixed
+budgets, never from what the panels measure: a form changes when the window
+or the mode does, not as the readings do, and the graph or the log absorbs
+the difference. Statistics take the table wherever the column is too narrow
+for the strip to be the shorter of the two. Beside the graph the
+specifications stay a line, since their height changes with the range and
+the plot would jump at every auto-range step. A narrow column shrinks or
+folds what it holds rather than cutting it off.
 
 **Layouts are arranged in Settings, on a list.** Arrows move a panel and a
 tick shows it, on rows large enough for a finger; the window under the
