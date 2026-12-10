@@ -56,10 +56,10 @@ recording-copied = { $digits } をコピーしました。
 # keys.
 recording-resize =
     .a11y = 記録パネルのサイズを変更 (上下方向キーで調整)
-# At the right edge of the reading panel, on a wide window. Left and Right
-# are the arrow keys.
+# On the line between two columns of panels. Left and Right are the arrow
+# keys.
 recording-reading-resize =
-    .a11y = 測定値パネルのサイズを変更 (左右方向キーで調整)
+    .a11y = 列のサイズを変更 (左右方向キーで調整)
 
 ## The big meter toggle: a ⊞ or ⊟ button at the right end of the reading's
 ## last row of buttons. Its hover is also what screen readers read.

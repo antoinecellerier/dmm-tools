@@ -10,8 +10,8 @@ Code paths below are under `crates/dmm-gui/src/`.
 1. **Clean and modern** — minimal chrome, subtle separators, generous but efficient use of space
 2. **High information density** — no wasted space; every pixel earns its place
 3. **Readable** — large primary reading, clear hierarchy, good contrast in both themes
-4. **Configurable** — users choose which panels are visible via a settings gear menu
-5. **Responsive** — adapts between wide (side-by-side) and narrow (stacked) layouts
+4. **Configurable** — users choose which panels show and where, in Settings
+5. **Responsive** — one, two or three columns by the window's width, each with an arrangement of its own
 6. **One behaviour everywhere** — the layout adapts to the room it has, from the window's size and the Density setting, never to the platform it runs on; per-platform layouts drift apart over time
 
 ## Command line
@@ -31,15 +31,37 @@ Windows made for it, whose closing would end the app (`free_own_console` in
 
 ## GUI layout
 
-**One width decides the layout.** The reading column sits beside the graph in
-a wide window and stacks above it in a narrow one (Responsive). The
-threshold is `DEFAULT_TWO_FROM` in `settings/layouts.rs`: the least width
-at which the graph beside the reading keeps the axes of its right-hand traces.
-Side by side wins as soon as it fits: the plot is about twice as tall as in
-the stack, and a phone held sideways shows the reading and the graph at once,
-where the stack leaves the graph below the fold. A column dragged wide gives
-way to the graph in a window too narrow for both; the kept width comes back
-when the window grows.
+**One width decides the layout.** The window has one, two or three columns
+by its width (Responsive), and nothing else picks: not the height, not the
+platform. The defaults are in `settings/layouts.rs`. Two columns start at the
+least width at which the graph beside the reading keeps the axes of its
+right-hand traces: side by side wins as soon as it fits, the plot being about
+twice as tall as in the stack, and a phone held sideways shows the reading
+and the graph at once. A column dragged wide gives way to the graph in a
+window too narrow for both; the kept width comes back when the window grows.
+
+**A layout per number of columns.** Each is a whole arrangement: the panels'
+order and columns, which show, the column widths, the Specifications fold and
+the recording's height. What suits a phone upright rarely suits it sideways,
+and a shared arrangement would make every change a compromise between them.
+Three is fixed: a fourth column leaves each too narrow on any screen the app
+has been seen on.
+
+**A panel's form follows its column.** Beside the graph or the recording a
+panel has the column's height to itself and draws in full; in their column it
+takes a line or two and leaves the height to them. The rule is the same in
+every layout, so moving a panel never needs a second choice of how it looks.
+
+**Layouts are arranged in Settings, on a list.** Arrows move a panel and a
+tick shows it, on rows large enough for a finger; the window under the
+drawer is the preview, so there is no edit mode to enter or leave and no
+Apply. Rearranging on the live panels would put handles on every panel for a
+task done once. All three layouts are listed, the one in use marked: the
+list is where a user learns the window rearranges with its width, and the
+switch widths sit between the layouts they separate, movable to the window's
+own width, which is the one number a user can see. An unticked panel keeps
+its row, so hiding is undone where it was done. One **Reset layouts** is the
+way back to a known state.
 
 **Columns scroll like a page.** A short window scrolls each column rather than
 cropping it; the top bar stays pinned; the wheel scrolls and Ctrl+wheel zooms

@@ -1,6 +1,5 @@
 use crate::a11y::ResponseA11yExt;
 use crate::app::shortcuts::Shortcut;
-use crate::settings::Panel;
 use dmm_lib::mock::MockMode;
 use dmm_lib::protocol::registry;
 use dmm_lib::text::TextKind;
@@ -13,7 +12,7 @@ use crate::settings::{
     Density, GraphLines, SpecFields, buffer_memory_estimate, format_sample_count,
 };
 
-use crate::app::{App, BigMeterMode};
+use crate::app::App;
 
 use super::device_list::device_dropdown;
 use super::{Chip, chip_row};
@@ -57,32 +56,16 @@ fn setting_checkbox(ui: &mut Ui, value: &mut bool, label: &str, tooltip: &str) -
         .changed()
 }
 
-/// The **Specifications** checkbox and, while it is on, the fields the
-/// panel shows after it. The group is one unit, sized before it is
-/// placed so the wrapped row moves it to the next line whole, and it wraps
-/// within itself only when a whole line is too narrow for it (`color_edit`
-/// says why a `ui.horizontal` can't do this). Returns whether the panel
-/// checkbox changed.
-fn specs_checkboxes(
-    ui: &mut Ui,
-    l10n: &Localizer,
-    show: &mut bool,
-    fields: &mut SpecFields,
-) -> bool {
-    // Read before a click can flip it, so the frame draws what it measured.
-    let on = *show;
-    let panel_label = tr!(
-        l10n,
-        "settings-specs",
-        fields = if on { "shown" } else { "hidden" }
-    );
+/// The fields the Specifications panel shows, after a caption naming it.
+fn spec_field_checkboxes(ui: &mut Ui, l10n: &Localizer, fields: &mut SpecFields) {
     let SpecFields {
         resolution,
         accuracy,
         input_impedance,
         notes,
     } = fields;
-    let mut field_boxes = [
+    ui.label(tr!(l10n, "settings-specs", fields = "shown"));
+    for (value, label, tooltip) in [
         (
             resolution,
             tr!(l10n, "settings-specs-resolution"),
@@ -103,31 +86,9 @@ fn specs_checkboxes(
             tr!(l10n, "settings-specs-notes"),
             tr!(l10n, "settings-specs-notes.hover"),
         ),
-    ];
-    let shown = if on { field_boxes.len() } else { 0 };
-
-    let width = std::iter::once(&*panel_label)
-        .chain(field_boxes[..shown].iter().map(|(_, label, _)| &**label))
-        .map(|label| checkbox_width(ui, label))
-        .sum::<f32>()
-        + ui.spacing().item_spacing.x * shown as f32;
-    let size = egui::vec2(
-        width.min(ui.max_rect().width()),
-        ui.spacing().interact_size.y,
-    );
-    ui.allocate_ui_with_layout(
-        size,
-        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
-        |ui| {
-            let panel_changed =
-                setting_checkbox(ui, show, &panel_label, &tr!(l10n, "settings-specs.hover"));
-            for (value, label, tooltip) in &mut field_boxes[..shown] {
-                setting_checkbox(ui, value, label, tooltip);
-            }
-            panel_changed
-        },
-    )
-    .inner
+    ] {
+        setting_checkbox(ui, value, &label, &tooltip);
+    }
 }
 
 /// A **Sample interval** chip's label: what a 0 ms interval means, and whole
@@ -573,43 +534,13 @@ impl App {
         });
     }
 
-    /// Which panels show, and what the Specifications panel shows.
+    /// Where the panels are and which show (`layout_editor.rs`), then what
+    /// the Specifications panel shows.
     fn show_panel_rows(&mut self, ui: &mut Ui) {
+        self.show_layout_rows(ui);
         let l10n = self.l10n.clone();
-        let l10n = l10n.as_ref();
         ui.horizontal_wrapped(|ui| {
-            let mut changed = false;
-            for (panel, label, hover) in [
-                (
-                    Panel::Graph,
-                    tr!(l10n, "settings-graph"),
-                    tr!(l10n, "settings-graph.hover"),
-                ),
-                (
-                    Panel::Statistics,
-                    tr!(l10n, "settings-statistics"),
-                    tr!(l10n, "settings-statistics.hover"),
-                ),
-                (
-                    Panel::Recording,
-                    tr!(l10n, "settings-recording"),
-                    tr!(l10n, "settings-recording.hover"),
-                ),
-            ] {
-                let mut shown = self.settings.shows(panel);
-                if setting_checkbox(ui, &mut shown, &label, &hover) {
-                    self.settings.set_shown(panel, shown);
-                    changed = true;
-                }
-            }
-            let mut specs_shown = self.settings.shows(Panel::Specifications);
-            let specs_changed =
-                specs_checkboxes(ui, l10n, &mut specs_shown, &mut self.settings.spec_fields);
-            self.settings.set_shown(Panel::Specifications, specs_shown);
-            if changed || specs_changed {
-                // Manual settings change exits big meter toggle.
-                self.big_meter_mode = BigMeterMode::Off;
-            }
+            spec_field_checkboxes(ui, l10n.as_ref(), &mut self.settings.spec_fields);
         });
     }
 
@@ -1404,62 +1335,240 @@ mod tests {
         );
     }
 
-    /// The Specifications fields follow the panel checkbox on its row, the
-    /// word said once; and the group moves to the next line whole, wrapping
-    /// within itself only when a line is too narrow for it.
+    /// The Specifications fields follow their caption on a row of their
+    /// own, and fold within a window too narrow for the row.
     #[test]
-    fn the_specifications_fields_wrap_as_one_group() {
+    fn the_specifications_fields_follow_their_caption() {
         let mut run = SettingsRun::new(1200.0, 900.0);
         run.ctx.enable_accesskit();
         run.frame(vec![]);
         let wide = run.frame(vec![]);
-        let graph = node_bounds(&wide, "Graph");
-        let specs = node_bounds(&wide, "Specifications:");
+        let caption = node_bounds(&wide, "Specifications:");
         let notes = node_bounds(&wide, "Notes");
-        assert_eq!(notes.y0, graph.y0, "the fields left the panel row");
-        assert!(
-            !wide
-                .nodes
-                .iter()
-                .any(|(_, n)| n.label() == Some("Specifications")),
-            "\"Specifications\" is said twice"
-        );
-        // A window that just fits the row keeps it whole, so the group's
-        // measure isn't over; one a little narrower moves the group down
-        // whole; one narrower than the group splits it.
-        let right_gap = 1200.0 - wide.scrolled.inner_rect.right();
-        let group = (notes.x1 - specs.x0) as f32;
-        for (width, same_row, split) in [
-            ((notes.x1 as f32 + right_gap + 1.0).ceil(), true, false),
-            (notes.x1 as f32 + right_gap - 20.0, false, false),
-            (graph.x0 as f32 + group * 0.6 + right_gap, false, true),
-        ] {
-            run.screen = Rect::from_min_size(Pos2::ZERO, vec2(width, 900.0));
-            run.frame(vec![]);
-            let frame = run.frame(vec![]);
-            let graph = node_bounds(&frame, "Graph");
-            let specs = node_bounds(&frame, "Specifications:");
-            let notes = node_bounds(&frame, "Notes");
-            assert_eq!(specs.y0 == graph.y0, same_row, "at {width}: {specs:?}");
-            assert_eq!(notes.y0 > specs.y0, split, "at {width}: {notes:?}");
-            assert!(notes.x1 <= f64::from(width), "at {width}: {notes:?}");
-        }
+        assert!(caption.x1 < node_bounds(&wide, "Resolution").x0);
+        assert!(notes.y0 < caption.y1, "the fields left their caption's row");
+
+        run.screen = Rect::from_min_size(Pos2::ZERO, vec2(340.0, 900.0));
+        run.frame(vec![]);
+        let narrow = run.frame(vec![]);
+        let caption = node_bounds(&narrow, "Specifications:");
+        let notes = node_bounds(&narrow, "Notes");
+        assert!(notes.y0 >= caption.y1, "the row did not fold: {notes:?}");
+        assert!(notes.x1 <= 340.0, "{notes:?}");
     }
 
-    /// With the panel off, its fields are hidden and the checkbox loses the
-    /// colon that led into them.
-    #[test]
-    fn the_specifications_fields_hide_with_the_panel() {
+    /// The settings with the Layout section opened, in a window wide
+    /// enough for three columns: that layout is the one in use and open.
+    fn layout_editor_run() -> SettingsRun {
         let mut run = SettingsRun::new(1200.0, 900.0);
-        run.app.settings.set_shown(Panel::Specifications, false);
         run.ctx.enable_accesskit();
+        run.app.pick_layout(&run.ctx);
         run.frame(vec![]);
         let frame = run.frame(vec![]);
-        node_bounds(&frame, "Specifications");
+        run.click(to_rect(node_bounds(&frame, "Layout")).center());
+        run.frame(vec![]);
+        run
+    }
+
+    /// Click the widget labelled `label` in the settings.
+    fn click_label(run: &mut SettingsRun, label: &str) {
+        let frame = run.frame(vec![]);
+        run.click(to_rect(node_bounds(&frame, label)).center());
+        run.frame(vec![]);
+    }
+
+    /// The section is closed until asked for; opened, the layout in use
+    /// lists its panels and the others say what they show on one line.
+    #[test]
+    fn the_layout_in_use_is_the_one_open() {
+        let mut run = SettingsRun::new(1200.0, 900.0);
+        run.ctx.enable_accesskit();
+        run.frame(vec![]);
+        let closed = run.frame(vec![]);
+        let has = |frame: &SettingsFrame, text: &str| {
+            frame
+                .nodes
+                .iter()
+                .any(|(_, n)| n.label() == Some(text) || n.value() == Some(text))
+        };
+        assert!(!has(&closed, "Reset layouts"));
+
+        let mut run = layout_editor_run();
+        let open = run.frame(vec![]);
+        for text in [
+            "This window is 1200 pt wide.",
+            "1 column",
+            "2 columns",
+            "3 columns",
+            "Column 3",
+            "Move Statistics down",
+            "2 columns from 700 pt",
+            "3 columns from 1010 pt",
+            "Reset layouts",
+        ] {
+            assert!(has(&open, text), "no {text:?}");
+        }
+        assert!(!has(&open, "Column 4"));
+        // The other two are closed: one "Move Graph up", not three.
+        let arrows = open
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.label() == Some("Move Graph up"))
+            .count();
+        assert_eq!(arrows, 1);
+    }
+
+    /// An arrow moves its panel in the layout in use and in no other, a
+    /// tick hides it there, and Reset layouts puts everything back.
+    #[test]
+    fn the_layout_rows_arrange_the_layout_in_use() {
+        use crate::settings::Panel;
+        use crate::settings::layouts::Layouts;
+        let mut run = layout_editor_run();
+        let column_of = |run: &SettingsRun, layout: usize, panel| {
+            let layout = &run.app.settings.layouts.all()[layout];
+            layout
+                .panels
+                .iter()
+                .find(|p| p.panel == panel)
+                .map(|p| p.column)
+        };
+        assert_eq!(column_of(&run, 2, Panel::Recording), Some(2));
+        click_label(&mut run, "Move Recording up");
+        assert_eq!(column_of(&run, 2, Panel::Recording), Some(1));
+        // The emptied column keeps its heading: an arrow's way back.
+        let frame = run.frame(vec![]);
+        node_bounds(&frame, "Column 3");
         assert!(
-            !frame.nodes.iter().any(|(_, n)| n.label() == Some("Notes")),
-            "the fields show with the panel off"
+            frame
+                .nodes
+                .iter()
+                .any(|(_, n)| n.value() == Some("Empty") || n.label() == Some("Empty")),
+            "the empty column is not named"
         );
+        click_label(&mut run, "Move Statistics down");
+        assert_eq!(column_of(&run, 2, Panel::Statistics), Some(1));
+        assert_eq!(
+            column_of(&run, 1, Panel::Statistics),
+            Some(0),
+            "another layout"
+        );
+
+        click_label(&mut run, "Statistics");
+        let [_, two, three] = run.app.settings.layouts.all();
+        assert!(!three.shows(Panel::Statistics));
+        assert!(two.shows(Panel::Statistics), "another layout");
+
+        // The reading's tick is not one to change.
+        click_label(&mut run, "Reading");
+        assert!(run.app.settings.shows(Panel::Reading));
+
+        click_label(&mut run, "Reset layouts");
+        assert_eq!(run.app.settings.layouts, Layouts::default());
+    }
+
+    /// An arrow keeps the keyboard's focus as its row moves, so a second
+    /// press moves the panel again. And the closed section says which
+    /// layout the window has.
+    #[test]
+    fn an_arrow_keeps_focus_as_its_row_moves() {
+        use crate::settings::Panel;
+        let mut run = SettingsRun::new(1200.0, 900.0);
+        run.ctx.enable_accesskit();
+        run.app.pick_layout(&run.ctx);
+        run.frame(vec![]);
+        let closed = run.frame(vec![]);
+        let caption = "3 columns at this width: Reading \u{00B7} Specifications \u{00B7} \
+                       Statistics  |  Graph  |  Recording";
+        assert!(
+            closed
+                .nodes
+                .iter()
+                .any(|(_, n)| n.value() == Some(caption) || n.label() == Some(caption)),
+            "the closed section does not say what it holds"
+        );
+
+        let mut run = layout_editor_run();
+        let focused = |frame: &SettingsFrame| {
+            let id = frame.focus?;
+            let (_, node) = frame.nodes.iter().find(|(n, _)| *n == id)?;
+            node.label().map(str::to_owned)
+        };
+        let mut reached = false;
+        for _ in 0..200 {
+            let frame = run.frame(key_tap(egui::Key::Tab));
+            if focused(&frame).as_deref() == Some("Move Reading down") {
+                reached = true;
+                break;
+            }
+        }
+        assert!(reached, "Tab never reached the arrow");
+        for _ in 0..2 {
+            run.frame(key_tap(egui::Key::Space));
+            run.frame(vec![]);
+        }
+        let first: Vec<Panel> = run.app.settings.layouts.all()[2]
+            .column(0)
+            .map(|p| p.panel)
+            .collect();
+        assert_eq!(
+            first,
+            [Panel::Specifications, Panel::Statistics, Panel::Reading],
+            "the second press did not reach the arrow"
+        );
+    }
+
+    /// A switch width steps either way and takes the window's width; a
+    /// change that brings another layout into use shows it at once.
+    #[test]
+    fn the_switch_rows_move_where_the_layout_changes() {
+        let mut run = layout_editor_run();
+        assert_eq!(run.app.settings.layouts.columns_in_use(), 3);
+        click_label(&mut run, "3 columns from a wider window");
+        assert_eq!(run.app.settings.layouts.three_from, 1020.0);
+        click_label(&mut run, "2 columns from a narrower window");
+        assert_eq!(run.app.settings.layouts.two_from, 690.0);
+
+        // The window's own width for the two-column switch: capped a step
+        // under the three-column one.
+        let frame = run.frame(vec![]);
+        let here = frame
+            .nodes
+            .iter()
+            .filter(|(_, n)| n.label() == Some("Use this window's width"))
+            .filter_map(|(_, n)| n.bounds())
+            .map(to_rect)
+            .min_by(|a, b| a.top().total_cmp(&b.top()))
+            .expect("the button");
+        run.click(here.center());
+        run.frame(vec![]);
+        assert_eq!(run.app.settings.layouts.two_from, 1010.0);
+
+        // Past the window's width, the three-column layout is out of use.
+        for _ in 0..19 {
+            click_label(&mut run, "3 columns from a wider window");
+        }
+        assert_eq!(run.app.settings.layouts.three_from, 1210.0);
+        assert_eq!(run.app.settings.layouts.columns_in_use(), 2);
+    }
+
+    /// With neither the graph nor the recording ticked, the layout says it
+    /// is the big meter.
+    #[test]
+    fn a_layout_without_graph_or_recording_says_it_is_the_big_meter() {
+        let note = "Without the graph and the recording, the reading fills the window, \
+                    with the specifications and the statistics under it.";
+        let mut run = layout_editor_run();
+        let has = |frame: &SettingsFrame| {
+            frame
+                .nodes
+                .iter()
+                .any(|(_, n)| n.label() == Some(note) || n.value() == Some(note))
+        };
+        click_label(&mut run, "Graph");
+        assert!(!has(&run.frame(vec![])));
+        click_label(&mut run, "Recording");
+        assert!(has(&run.frame(vec![])));
     }
 
     /// A replay's frames come from the file whatever this row names — Connect
@@ -1527,7 +1636,8 @@ mod tests {
             // Not "Every reading", which Screen reader updates offers too.
             "100ms",
             "100K",
-            "Graph",
+            "Layout",
+            "Specifications:",
             "30%",
             "Always on top",
             "Check for new versions",
@@ -1700,7 +1810,7 @@ mod tests {
         assert_eq!(node.value(), Some("System (English)"));
         let row = node_bounds(&frame, "Language:").y0;
         assert!(
-            node_bounds(&frame, "Graph").y0 < row,
+            node_bounds(&frame, "Layout").y0 < row,
             "not in the window group"
         );
         assert!(row < node_bounds(&frame, "30%").y0, "not above Zoom");

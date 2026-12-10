@@ -3,6 +3,7 @@
 mod colors;
 mod device_list;
 mod language;
+mod layout_editor;
 pub(super) mod meter_buttons;
 pub(super) mod remote;
 mod settings_panel;

@@ -134,9 +134,44 @@ settings-buffer-size-chip =
 # memory it takes, e.g. ≈194 MB; $span how long it lasts, e.g. 14 h.
 settings-buffer-cost = ({ $memory }, about { $span })
 
-## Which panels show, and what the Specifications panel shows: checkboxes
-## on one row.
+## The Layout section: the window has one, two or three columns by its
+## width, and each number of columns has a layout of its own, a list of the
+## panels by column. A panel's row has an up and a down arrow, which move
+## it, and a checkbox with its name, which shows or hides it.
 
+# The section's heading, which opens it.
+layout-heading = Layout
+# After the heading while the section is closed. $count is how many
+# columns the window has now, 1 to 3; $panels lists the panels shown, a
+# " | " between columns, e.g. Reading · Statistics | Graph · Recording.
+layout-heading-caption =
+    { $count ->
+        [one] { $count } column at this width: { $panels }
+       *[other] { $count } columns at this width: { $panels }
+    }
+# Under the heading. $width is the window's width in points, e.g. 812: the
+# number to compare the two "columns from" rows with.
+layout-window-width = This window is { $width } pt wide.
+# A layout's heading, which opens its list. $count is its number of
+# columns, 1 to 3.
+layout-columns =
+    { $count ->
+        [one] { $count } column
+       *[other] { $count } columns
+    }
+# After the heading of the layout the window is drawn with now.
+layout-in-use = in use
+    .hover = The window is this wide now
+# Over a column's panels in a layout of two or three columns. $number
+# counts from the left, from 1.
+layout-column = Column { $number }
+# Under the heading of a column no panel is in. A down or up arrow on a
+# neighbouring column's panel moves it here.
+layout-column-empty = Empty
+# The reading panel's name, and the hover of its checkbox, which is ticked
+# and cannot be changed.
+layout-reading = Reading
+    .hover = The reading is always shown
 settings-graph = Graph
     .hover = Show the rolling time-series plot
 # σ is the standard deviation, as the Statistics panel writes it.
@@ -144,14 +179,48 @@ settings-statistics = Statistics
     .hover = Show Min / Max / Mean / σ / integral
 settings-recording = Recording
     .hover = Show the recording controls and sample log
-# The Specifications panel's checkbox. $fields is shown while the panel is
-# on and the checkboxes for its fields follow it, hidden otherwise.
+# $fields is hidden for the Specifications panel's name in a layout's
+# list, shown for the caption of the row of checkboxes for its fields,
+# which follow it.
 settings-specs =
     { $fields ->
         [shown] Specifications:
        *[hidden] Specifications
     }
     .hover = Show accuracy and resolution for the current mode
+# The hovers of a row's arrows, also what a screen reader says of them.
+# $panel is the panel's name, e.g. Statistics. At the top of a column, up
+# moves the panel to the bottom of the column on its left; at the bottom,
+# down moves it to the top of the column on its right.
+layout-move-up =
+    .hover = Move { $panel } up
+# $panel as in layout-move-up.
+layout-move-down =
+    .hover = Move { $panel } down
+# Under a layout that shows neither the graph nor the recording.
+layout-big-meter = Without the graph and the recording, the reading fills the window, with the specifications and the statistics under it.
+# Between two layouts: the window width from which the one below is used.
+# $count is 2 or 3; $width is in points, e.g. 700.
+layout-switch = { $count } columns from { $width } pt
+# The hovers of the − and + after it, also what a screen reader says of
+# them. $to is lower for −, raise for +; $count as in layout-switch.
+layout-switch-step =
+    .hover =
+        { $to ->
+            [lower] { $count } columns from a narrower window
+           *[raise] { $count } columns from a wider window
+        }
+# A button after them: sets the width to the window's own. $count and
+# $width as in layout-switch.
+layout-switch-here = Use this window's width
+    .hover = { $count } columns from { $width } pt, this window's width
+# At the foot of the section.
+layout-reset = Reset layouts
+    .hover = Put back the default panels, columns and widths
+
+## What the Specifications panel shows: a row of checkboxes after the
+## Layout section.
+
 # The Specifications fields, as that panel names them.
 settings-specs-resolution = Resolution
     .hover = Show the resolution in the specifications

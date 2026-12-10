@@ -1188,7 +1188,7 @@ mod tests {
     #[test]
     fn a_tall_recording_panel_in_the_narrow_layout_is_filled_by_its_log() {
         let mut settings = Settings::default();
-        settings.set_recording_height(500.0);
+        settings.set_recording_heights(500.0);
         let mut app = session_app(settings, true, 0);
         // A row a second, more than the panel holds.
         let mut m = app.last_measurement.clone().expect("a reading");
@@ -1355,10 +1355,7 @@ mod tests {
         let tree = wide_frames(&mut app, &ctx, vec![vec![], vec![]]);
         let edge = tree
             .iter()
-            .find(|(_, n)| {
-                n.label()
-                    .is_some_and(|l| l.starts_with("Resize reading panel"))
-            })
+            .find(|(_, n)| n.label().is_some_and(|l| l.starts_with("Resize column")))
             .and_then(|(_, n)| n.bounds())
             .map(to_rect)
             .expect("the divider is in the tree");

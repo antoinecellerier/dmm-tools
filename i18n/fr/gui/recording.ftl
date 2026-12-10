@@ -68,10 +68,10 @@ recording-copied = Copié : { $digits }
 # keys.
 recording-resize =
     .a11y = Redimensionner le panneau d’enregistrement (Haut/Bas pour ajuster)
-# At the right edge of the reading panel, on a wide window. Left and Right
-# are the arrow keys.
+# On the line between two columns of panels. Left and Right are the arrow
+# keys.
 recording-reading-resize =
-    .a11y = Redimensionner le panneau de mesure (Gauche/Droite pour ajuster)
+    .a11y = Redimensionner la colonne (Gauche/Droite pour ajuster)
 
 ## The big meter toggle: a ⊞ or ⊟ button at the right end of the reading's
 ## last row of buttons. Its hover is also what screen readers read.

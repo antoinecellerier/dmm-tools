@@ -656,22 +656,22 @@ impl Settings {
         self.layouts.current().shows(panel)
     }
 
-    /// Show or hide `panel`. The reading stays shown.
+    /// Show or hide `panel` in every layout. The reading stays shown.
+    #[cfg(test)]
     pub(crate) fn set_shown(&mut self, panel: Panel, shown: bool) {
         for layout in self.layouts.all_mut() {
             layout.set_shown(panel, shown);
         }
     }
 
-    /// Whether the Specifications panel is unfolded where it has a fold.
+    /// Whether the Specifications panel is unfolded where it has a fold,
+    /// in the layout in use.
     pub(crate) fn specs_expanded(&self) -> bool {
         self.layouts.current().specs_expanded
     }
 
     pub(crate) fn set_specs_expanded(&mut self, expanded: bool) {
-        for layout in self.layouts.all_mut() {
-            layout.specs_expanded = expanded;
-        }
+        self.layouts.current_mut().specs_expanded = expanded;
     }
 
     /// The width kept for the first column of the layout in use.
@@ -688,12 +688,19 @@ impl Settings {
         }
     }
 
-    /// The height kept for the recording panel under the graph.
+    /// The height kept for the recording panel where it shares a column
+    /// with the graph, in the layout in use.
     pub(crate) fn recording_height(&self) -> f32 {
         self.layouts.current().recording_height
     }
 
     pub(crate) fn set_recording_height(&mut self, height: f32) {
+        self.layouts.current_mut().recording_height = height;
+    }
+
+    /// Keep `height` for the recording panel in every layout.
+    #[cfg(test)]
+    pub(crate) fn set_recording_heights(&mut self, height: f32) {
         for layout in self.layouts.all_mut() {
             layout.recording_height = height;
         }
@@ -1465,7 +1472,7 @@ mod tests {
         }
         s.set_specs_expanded(false);
         s.set_side_column_width(300.0);
-        s.set_recording_height(200.0);
+        s.set_recording_heights(200.0);
         let json = serde_json::to_string(&s).unwrap();
         let deserialized: Settings = serde_json::from_str(&json).unwrap();
         // Every field this build writes is one it reads back as its own.

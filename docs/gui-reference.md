@@ -418,20 +418,21 @@ as the meter changes mode/range.
 - **Notes** — additional info like "True RMS", accuracy conditions or thermocouple type
 - **Manual** — hyperlink to the manufacturer's product page
 
-The **Specifications** checkbox in [Settings](#settings) shows the panel,
-and the checkboxes after it pick its fields. Clicking the **Specifications**
-heading folds the wide panel to the narrow layout's line and back; the fold
-persists across restarts. Default: unfolded.
+The **Specifications** checkbox of a [layout](#layout) shows the panel
+there, and the **Specifications:** row in [Settings](#settings) picks its
+fields. Clicking the **Specifications** heading folds the full panel to one
+line and back; each layout keeps its own fold across restarts. Default:
+unfolded.
 
 **Layout behavior:**
 
 | Layout | Display style |
 |---|---|
-| Wide | Full panel in the left sidebar, between controls and statistics |
+| In a column without graph or recording | Full panel |
 | Big meter | Pipe-separated inline summary, scaled with the reading |
-| Narrow | Compact single line below the reading |
+| In the graph's or the recording's column | Compact single line |
 
-The one-line layouts (big meter, narrow, folded) show Resolution and Accuracy
+The one-line forms (big meter, compact, folded) show Resolution and Accuracy
 only. A reading the manual gives no range row for shows its mode's Input Z and
 notes in the full panel. When no spec data is available (unsupported device or
 unrecognized mode), only the Manual link is shown (if configured).
@@ -516,38 +517,57 @@ same transform as `--scale`, `--offset` and `--unit`.
 
 ## Layout Modes
 
-The layout adapts to the window size and panel visibility. In a window too
-small for its content, the panels scroll and the top bar stays in place.
+The window has one, two or three columns of panels by its width: two from
+700 pt and three from 1010 pt unless [Settings](#layout) says otherwise. Each
+number of columns has a layout of its own, so a narrow window and a wide one
+can be arranged differently. In a window too small for its content, the
+columns scroll and the top bar stays in place.
+
+![One column — reading, controls, compact specifications, statistics, graph and recording stacked](../assets/gui-narrow-layout.webp)
+
+| Layout | As installed |
+|---|---|
+| 1 column | Reading, specifications, statistics, graph, recording, stacked |
+| 2 columns | Reading, specifications and statistics on the left; graph over recording on the right |
+| 3 columns | Reading, specifications and statistics on the left; graph in the middle; recording on the right |
+
+A panel beside the graph or the recording has room for its full form; in
+their column, the reading, the specifications and the statistics take a line
+or two each and leave the height to them. Drag the line between two columns
+to resize them, and the handle between graph and recording to share their
+column.
 
 The window reopens at the size it was left, maximized if it was, and the
-sidebar, the graph/recording divider and the histogram where they were
+columns, the graph/recording divider and the histogram where they were
 dragged. A size set in big meter mode or fullscreen is not kept. To start
-from the default layout again, remove `window_size`, `window_maximized`,
-`layouts`, `histogram_width` and `histogram_height` from
-[`settings.json`](#settings).
+from the default window again, remove `window_size`, `window_maximized`,
+`histogram_width` and `histogram_height` from
+[`settings.json`](#settings); **Reset layouts** in Settings puts the panels
+and columns back.
 
-### Wide Layout
+### Layout
 
-Two-column layout with a resizable left sidebar:
+**Layout** in [Settings](#settings) opens the three layouts. The one the
+window is using is marked **in use**; changes to it show at once.
 
-- **Left column:** reading display, remote controls, connection help,
-  specifications, statistics
-- **Right column:** graph (top) and recording (bottom), separated by a
-  draggable divider
+| Control | Description |
+|---|---|
+| **▲** **▼** | Move the panel up or down its column. At the end of a column, to the next column. |
+| Checkbox | Show or hide the panel in this layout. It keeps its place while hidden. The reading is always shown. |
+| **−** **+** | Move the width at which the next layout takes over, 10 pt at a time. |
+| **Use this window's width** | Set that width to the window's, so the next layout starts at this size. |
+| **Reset layouts** | Restore the three layouts, both widths and the column widths. |
 
-### Narrow Layout
-
-![Narrow layout — reading, controls, compact specifications, statistics, graph and recording stacked in one column](../assets/gui-narrow-layout.webp)
-
-Single-column stack: reading, controls, help, specifications (compact),
-statistics, graph, recording.
+Widths are in points: screen pixels divided by **Zoom** and the display's
+scale. A layout showing neither the graph nor the recording is the
+[big meter](#big-meter-mode).
 
 ### Big Meter Mode
 
 ![Big meter mode — a UT181A reading scaled to fill the window, with its frequency and period, the mode line and the remote-control buttons](../assets/gui-big-meter.webp)
 
-Activated when both graph and recording panels are hidden (via settings
-or the toggle). The reading display scales to fill the available space —
+Activated when both graph and recording panels are hidden (in the
+[layout](#layout) or by the toggle). The reading display scales to fill the available space —
 useful as a bench-mount display or for presentations. The mode line and
 sub-values move beside the reading or under it, whichever lets it grow larger.
 
@@ -592,11 +612,8 @@ Opened via the gear icon or `Ctrl+,`. Saved to `settings.json` in:
 | **Look for Bluetooth devices** | on | When off, nothing scans for adapters or meters and the connection help offers no Bluetooth steps. An address given to `--adapter` is still opened. Takes effect on the next connect. |
 | **Sample interval** | Every reading | **Every reading** the meter produces, at its own pace (on a UT61E+, about 10 a second over USB, 3 over Bluetooth), or at most one reading per 100, 200, 300 or 500 ms, 1 s or 2 s: the one nearest each tick. |
 | **Buffer size** | 500K | Samples kept by the graph and for export alike: 100K, 500K, 1M, 2M, 5M. Applies immediately; lowering it drops the oldest points and stops a recording already past the new size. Hover shows the memory and hours each size buys; a stopped recording kept beside the graph's readings can take as much memory again. `settings.json` accepts any size from 1K to 50M. |
-| **Graph** | on | Toggle graph panel visibility |
-| **Statistics** | on | Toggle statistics panel visibility |
-| **Recording** | on | Toggle recording panel visibility |
-| **Specifications** | on | Toggle [specifications](#specifications) panel visibility |
-| **Resolution**, **Accuracy**, **Input Z**, **Notes** | on | Shown while **Specifications** is on. Each shows or hides its field in the specifications. |
+| **Layout** | — | Where each panel sits and which show, for one, two and three columns. See [Layout](#layout). |
+| **Specifications:** **Resolution**, **Accuracy**, **Input Z**, **Notes** | on | Each shows or hides its field in the [specifications](#specifications). |
 | **Language** | System | **System** follows the computer's language ([how it is chosen](setup.md#language)); the other entries name each language in itself. Applies immediately. |
 | **Zoom** | 100% | UI scale (30%–300%). |
 | **Density** | Touch on Android, Compact elsewhere | **Touch** makes buttons, chips and drag handles finger-sized at any zoom; **Compact** fits more on screen. Text size stays Zoom's. |

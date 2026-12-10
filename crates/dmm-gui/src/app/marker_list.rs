@@ -2349,7 +2349,7 @@ mod tests {
             density: Some(crate::settings::Density::Touch),
             ..crate::settings::Settings::default()
         };
-        settings.set_recording_height(recording_height);
+        settings.set_recording_heights(recording_height);
         let mut app = App::from_settings(settings, dmm_lib::Clock::real());
         let ctx = crate::app::styled_context();
         app.apply_density(&ctx);

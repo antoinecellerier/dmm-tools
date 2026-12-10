@@ -454,7 +454,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/held_reading.rs` | Keeping a split reading whole on screen |
 | `app/top_bar.rs` | The top bar |
 | `app/toast.rs` | The status toasts and their stack |
-| `app/controls/` | The settings panel and its rows, the Device list, the colour rows with Save as theme, and the remote-command buttons with what a press of one sends |
+| `app/controls/` | The settings panel and its rows, the Device list, the layout editor, the colour rows with Save as theme, and the remote-command buttons with what a press of one sends |
 | `app/layout.rs` | The panels, the columns that stack them and the big meter toggle |
 | `app/meter_fit.rs` | Big-meter sizing arithmetic |
 | `app/stats_panel.rs` | The statistics panel |

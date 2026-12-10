@@ -529,15 +529,23 @@ Use cases: launching dmm-gui from Finder, Launchpad or the Dock like any other M
 
 **Complexity:** Low-medium
 
-Making room means opening Settings and unticking Statistics, Recording or Specifications, which hides the whole panel. A fold control on each panel's heading, as Specifications already has, would fold it to that one line and back with a tap, remembered across launches like the Settings boxes. The graph's toolbar could fold the same way, to its first row. On a phone, where the Touch density makes every row taller, this is the quickest way to give the plot more height.
+Making room means opening Settings and unticking Statistics, Recording or Specifications in the layout, which hides the whole panel. A fold control on each panel's heading, as Specifications already has, would fold it to that one line and back with a tap, remembered across launches, per layout, like the Specifications fold. The graph's toolbar could fold the same way, to its first row. On a phone, where the Touch density makes every row taller, this is the quickest way to give the plot more height.
 
 Use cases: a phone in landscape, a small window beside other apps, hiding the statistics while watching the trace.
+
+### Dragging a panel in the layout editor
+
+**Complexity:** Medium
+
+The Layout section of Settings moves a panel with its ▲ and ▼ buttons, a row at a time. Dragging a row to its place, within a column or across to another, would do a long move in one gesture. The arrows stay: they are the keyboard's and a screen reader's way, and a drag inside the Settings scroller has to be told from a scroll on a touch screen.
+
+Use cases: moving a panel from the first column to the third, rearranging a layout on a phone.
 
 ### Settings in a window of its own
 
 **Complexity:** Medium-high
 
-Settings unfolds under the top bar, capped short of the window's height, so a short window scrolls it. A separate window, as What's New has, could sit beside the main one or on a second monitor, with every row in view and the reading and graph changing as a setting does. A dialog over the main window is not the answer: it covers what Theme, Zoom, Density, the panel boxes and the colours change.
+Settings unfolds under the top bar, capped short of the window's height, so a short window scrolls it. A separate window, as What's New has, could sit beside the main one or on a second monitor, with every row in view and the reading and graph changing as a setting does. A dialog over the main window is not the answer: it covers what Theme, Zoom, Density, the layout and the colours change.
 
 It waits on egui: a window other than the main one is empty to a screen reader ([egui-upstream-opportunities.md](egui-upstream-opportunities.md#24-child-viewports-get-no-accesskit-adapter)), and What's New has that gap today. Past that, the work is:
 

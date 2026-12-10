@@ -36,6 +36,16 @@ pub(crate) const MIN_THREE_FROM: f32 = 660.0;
 /// distance kept between the two.
 pub(crate) const SWITCH_STEP: f32 = 10.0;
 
+/// The width the default three-column layout gives its third column,
+/// which holds the recording: a log row with its time, value and flags
+/// fits without an ellipsis.
+const RECORDING_COLUMN_DEFAULT_WIDTH: f32 = 300.0;
+
+/// The most the three-column switch can be set to: past any window, so
+/// "never three columns" is within reach, and short of a number the row
+/// cannot show.
+pub(crate) const MAX_THREE_FROM: f32 = 9990.0;
+
 impl Panel {
     /// Every panel, in the order the default layouts stack them.
     pub(crate) const ALL: [Panel; 5] = [
@@ -67,10 +77,31 @@ impl Panel {
     }
 
     /// The column the default layout of `columns` columns puts the panel
-    /// in: the graph and the recording in the second where there is one.
+    /// in: the graph and the recording in the second where there is one,
+    /// and the recording in a third, so the layout differs from the one
+    /// it takes over from and the third column is found.
     fn default_column(self, columns: usize) -> usize {
-        usize::from(columns > 1 && self.stretches())
+        match (self, columns) {
+            (Panel::Recording, 3..) => 2,
+            _ => usize::from(columns > 1 && self.stretches()),
+        }
     }
+}
+
+/// Which way an arrow in the layout editor moves a panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Move {
+    Up,
+    Down,
+}
+
+/// One of the two widths at which the window changes layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Switch {
+    /// From one column to two.
+    Two,
+    /// From two columns to three.
+    Three,
 }
 
 /// A panel's place in a layout. Its place among the panels of its column
@@ -111,7 +142,12 @@ impl Layout {
                     shown: true,
                 })
                 .collect(),
-            column_widths: vec![SIDE_PANEL_DEFAULT_WIDTH; columns],
+            column_widths: (0..columns)
+                .map(|c| match c {
+                    2 => RECORDING_COLUMN_DEFAULT_WIDTH,
+                    _ => SIDE_PANEL_DEFAULT_WIDTH,
+                })
+                .collect(),
             specs_expanded: true,
             recording_height: DEFAULT_RECORDING_HEIGHT,
         }
@@ -140,6 +176,44 @@ impl Layout {
             .iter()
             .copied()
             .filter(move |p| p.column == column)
+    }
+
+    /// Where `step` takes `panel`: over its neighbour in its column, or
+    /// from the end of its column to the near end of the next one, which
+    /// may be empty. `None` at the top of the first column and the bottom
+    /// of the last.
+    ///
+    /// The result is the panels in their new order, so asking whether a
+    /// panel can move and moving it cannot disagree.
+    pub(crate) fn moved(&self, panel: Panel, step: Move) -> Option<Vec<Placed>> {
+        let at = self.panels.iter().position(|p| p.panel == panel)?;
+        let column = self.panels[at].column;
+        let same_column = |p: &Placed| p.column == column;
+        let neighbour = match step {
+            Move::Up => self.panels[..at].iter().rposition(same_column),
+            Move::Down => self.panels[at + 1..]
+                .iter()
+                .position(same_column)
+                .map(|i| at + 1 + i),
+        };
+        let mut panels = self.panels.clone();
+        if let Some(neighbour) = neighbour {
+            panels.swap(at, neighbour);
+            return Some(panels);
+        }
+        let mut placed = panels.remove(at);
+        match step {
+            Move::Up => {
+                placed.column = column.checked_sub(1)?;
+                // Last in the list is last in its column.
+                panels.push(placed);
+            }
+            Move::Down => {
+                placed.column = Some(column + 1).filter(|c| *c < self.columns())?;
+                panels.insert(0, placed);
+            }
+        }
+        Some(panels)
     }
 
     /// Whether the layout shows the reading on its own, scaled to the
@@ -245,10 +319,6 @@ impl Layouts {
     }
 
     /// Every layout, the one-column one first.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "for drawing any arrangement and for the editor")
-    )]
     pub(crate) fn all(&self) -> &[Layout; MAX_COLUMNS] {
         &self.by_columns
     }
@@ -258,7 +328,6 @@ impl Layouts {
     }
 
     /// How many columns the layout in use has.
-    #[cfg(test)]
     pub(crate) fn columns_in_use(&self) -> usize {
         self.in_use + 1
     }
@@ -279,14 +348,44 @@ impl Layouts {
         self.in_use = self.columns_at(width) - 1;
     }
 
+    /// The width `switch` is at.
+    pub(crate) fn switch_width(&self, switch: Switch) -> f32 {
+        match switch {
+            Switch::Two => self.two_from,
+            Switch::Three => self.three_from,
+        }
+    }
+
+    /// The width `switch` takes when asked for `width`: on a whole point,
+    /// no lower than its least, and a step clear of the other switch, so
+    /// the two never cross.
+    pub(crate) fn switch_fit(&self, switch: Switch, width: f32) -> f32 {
+        let width = width.round();
+        match switch {
+            Switch::Two => width.min(self.three_from - SWITCH_STEP).max(MIN_TWO_FROM),
+            Switch::Three => width
+                .min(MAX_THREE_FROM)
+                .max(self.two_from + SWITCH_STEP)
+                .max(MIN_THREE_FROM),
+        }
+    }
+
+    /// Move `switch` to `width`, as far as [`Layouts::switch_fit`] lets it.
+    pub(crate) fn set_switch(&mut self, switch: Switch, width: f32) {
+        let width = self.switch_fit(switch, width);
+        match switch {
+            Switch::Two => self.two_from = width,
+            Switch::Three => self.three_from = width,
+        }
+    }
+
     /// Pull the switch widths and each layout back to what the window can
     /// draw.
     pub(super) fn sanitize(&mut self) {
-        self.two_from = self.two_from.max(MIN_TWO_FROM);
-        self.three_from = self
-            .three_from
-            .max(self.two_from + SWITCH_STEP)
-            .max(MIN_THREE_FROM);
+        self.two_from = self
+            .two_from
+            .clamp(MIN_TWO_FROM, MAX_THREE_FROM - SWITCH_STEP);
+        self.three_from = self.switch_fit(Switch::Three, self.three_from);
         for (i, layout) in self.by_columns.iter_mut().enumerate() {
             layout.sanitize(i + 1);
         }
@@ -413,20 +512,21 @@ mod tests {
         serde_json::from_str(json).unwrap()
     }
 
-    /// One column stacks everything; two and three put the graph and the
-    /// recording in the second, and the third starts empty.
+    /// One column stacks everything; two put the graph and the recording
+    /// in the second; three give the recording the third.
     #[test]
     fn the_defaults_are_the_stack_and_the_reading_beside_the_graph() {
         let layouts = Layouts::default();
         let [one, two, three] = layouts.all();
         assert!(one.panels.iter().all(|p| p.column == 0 && p.shown));
+        assert_eq!(by_column(two)[1..], [vec![Panel::Graph, Panel::Recording]]);
+        assert_eq!(
+            by_column(three)[1..],
+            [vec![Panel::Graph], vec![Panel::Recording]]
+        );
         for layout in [two, three] {
-            let graph_column: Vec<Panel> = layout.column(1).map(|p| p.panel).collect();
-            assert_eq!(graph_column, [Panel::Graph, Panel::Recording]);
             assert_eq!(layout.column(0).count(), 3);
         }
-        assert_eq!(three.columns(), 3);
-        assert_eq!(three.column(2).count(), 0);
     }
 
     #[test]
@@ -515,6 +615,82 @@ mod tests {
         let layouts = parse(r#"{"two_from": 900, "three_from": 800}"#);
         assert_eq!(layouts.two_from, 900.0);
         assert_eq!(layouts.three_from, 900.0 + SWITCH_STEP);
+    }
+
+    /// The panels of `layout` by column, top to bottom.
+    fn by_column(layout: &Layout) -> Vec<Vec<Panel>> {
+        (0..layout.columns())
+            .map(|c| layout.column(c).map(|p| p.panel).collect())
+            .collect()
+    }
+
+    /// Up and Down swap a panel with its neighbour, cross to the next
+    /// column at the end of one, an empty one included, and stop at the
+    /// first column's top and the last one's bottom.
+    #[test]
+    fn the_arrows_move_a_panel_through_the_columns() {
+        use Panel::{Graph, Reading, Recording, Specifications as Specs, Statistics as Stats};
+        // Three columns, the third empty.
+        let mut layout = Layout::default_for(3);
+        layout.panels = Layout::default_for(2).panels;
+        let step = |layout: &mut Layout, panel, step| match layout.moved(panel, step) {
+            Some(panels) => {
+                layout.panels = panels;
+                true
+            }
+            None => false,
+        };
+        assert!(!step(&mut layout, Reading, Move::Up), "the very top");
+        assert!(step(&mut layout, Reading, Move::Down));
+        assert_eq!(by_column(&layout)[0], [Specs, Reading, Stats]);
+        assert!(step(&mut layout, Stats, Move::Down));
+        assert_eq!(
+            by_column(&layout),
+            [vec![Specs, Reading], vec![Stats, Graph, Recording], vec![]]
+        );
+        assert!(step(&mut layout, Stats, Move::Up));
+        assert_eq!(by_column(&layout)[0], [Specs, Reading, Stats]);
+
+        assert!(step(&mut layout, Recording, Move::Down));
+        assert_eq!(by_column(&layout)[2], [Recording], "into the empty column");
+        assert!(!step(&mut layout, Recording, Move::Down), "the very bottom");
+        assert!(step(&mut layout, Graph, Move::Down));
+        assert_eq!(by_column(&layout)[2], [Graph, Recording]);
+        assert!(by_column(&layout)[1].is_empty());
+        assert!(step(&mut layout, Graph, Move::Up));
+        assert_eq!(by_column(&layout)[1], [Graph], "back into the emptied one");
+
+        // A hidden panel is a place like any other.
+        layout.set_shown(Specs, false);
+        assert!(step(&mut layout, Reading, Move::Up));
+        assert_eq!(by_column(&layout)[0], [Reading, Specs, Stats]);
+        let mut sane = layout.clone();
+        sane.sanitize(3);
+        assert_eq!(sane, layout, "still a layout");
+    }
+
+    /// A switch moves on whole points between its least and the other
+    /// switch, a step apart.
+    #[test]
+    fn the_switch_widths_stop_at_each_other() {
+        let mut layouts = Layouts::default();
+        layouts.set_switch(Switch::Two, 2000.0);
+        assert_eq!(layouts.two_from, DEFAULT_THREE_FROM - SWITCH_STEP);
+        layouts.set_switch(Switch::Two, 0.0);
+        assert_eq!(layouts.two_from, MIN_TWO_FROM);
+        layouts.set_switch(Switch::Three, 0.0);
+        assert_eq!(layouts.three_from, MIN_THREE_FROM);
+        layouts.set_switch(Switch::Two, 811.6);
+        assert_eq!(
+            layouts.two_from,
+            MIN_THREE_FROM - SWITCH_STEP,
+            "under the other"
+        );
+        layouts.set_switch(Switch::Three, 1e9);
+        assert_eq!(layouts.three_from, MAX_THREE_FROM);
+        layouts.set_switch(Switch::Two, 811.6);
+        assert_eq!(layouts.two_from, 812.0);
+        assert_eq!(layouts.switch_width(Switch::Two), 812.0);
     }
 
     #[test]

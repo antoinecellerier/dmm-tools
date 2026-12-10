@@ -65,10 +65,10 @@ recording-copied = 已复制 { $digits }
 # keys.
 recording-resize =
     .a11y = 调整记录面板大小 (使用向上键/向下键)
-# At the right edge of the reading panel, on a wide window. Left and Right
-# are the arrow keys.
+# On the line between two columns of panels. Left and Right are the arrow
+# keys.
 recording-reading-resize =
-    .a11y = 调整读数面板大小 (使用向左键/向右键)
+    .a11y = 调整列大小 (使用向左键/向右键)
 
 ## The big meter toggle: a ⊞ or ⊟ button at the right end of the reading's
 ## last row of buttons. Its hover is also what screen readers read.
