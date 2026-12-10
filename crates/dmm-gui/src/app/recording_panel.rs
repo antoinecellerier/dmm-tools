@@ -194,6 +194,29 @@ fn reading_digits(recording: &Recording, at: Instant, label: Option<&str>) -> Op
     })
 }
 
+/// A label that moves to the next line of a wrapped row whole. Left to
+/// itself, egui fills what is left of the line and breaks the text there,
+/// mid-sentence; sized before it is placed, the label moves down instead,
+/// and wraps only where a whole line is too narrow for it.
+fn whole_label(ui: &mut Ui, text: impl Into<egui::WidgetText>) {
+    let text = text.into();
+    let galley = text.clone().into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        egui::TextStyle::Body,
+    );
+    let size = egui::vec2(
+        galley.size().x.min(ui.max_rect().width()),
+        ui.spacing().interact_size.y,
+    );
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
+        |ui| ui.label(text),
+    );
+}
+
 impl App {
     /// Whether no discard prompt is waiting on the user.
     pub(super) fn recording_panel_idle(&self) -> bool {
@@ -470,12 +493,12 @@ impl App {
                         .theme_colors(ui.visuals().dark_mode)
                         .recording_full_warning();
                     let status = format!("{status} {}", tr!(l10n, "recording-buffer-full"));
-                    ui.label(RichText::new(status).color(warn));
+                    whole_label(ui, RichText::new(status).color(warn));
                 } else {
-                    ui.label(status);
+                    whole_label(ui, status);
                 }
             } else if recorded && count > 0 {
-                ui.label(tr!(l10n, "recording-count", count = count));
+                whole_label(ui, tr!(l10n, "recording-count", count = count));
             }
         });
 
@@ -935,6 +958,34 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The count moves under the buttons whole where it fits a line, and
+    /// folds within a column too narrow for it rather than running past
+    /// its edge.
+    #[test]
+    fn the_count_stays_whole_or_inside_its_column() {
+        let ctx = crate::app::styled_context();
+        let text = "500000 samples | 86400s (buffer full)";
+        for (width, lines) in [(400.0, 1), (140.0, 2)] {
+            let mut drawn = egui::Rect::NOTHING;
+            let mut row = 0.0;
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0));
+            crate::app::test_support::headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    row = ui.spacing().interact_size.y;
+                    let _ = ui.button("Export\u{2026}");
+                    whole_label(ui, text);
+                    drawn = ui.min_rect();
+                });
+            });
+            assert!(
+                drawn.right() <= width,
+                "at {width}: past the edge, {drawn:?}"
+            );
+            let rows = (drawn.height() / row).round() as i32;
+            assert!(rows >= lines, "at {width}: {rows} rows");
+        }
+    }
     use crate::app::test_support::{
         a11y, click_frames, finger_down, finger_up, focused_rect, headless_frame, key_tap,
         key_tap_with, node_rect, primary_button, test_app, to_rect,
