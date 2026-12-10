@@ -674,11 +674,14 @@ impl Settings {
         }
     }
 
-    /// The width kept for the column beside the graph.
+    /// The width kept for the first column of the layout in use.
+    #[cfg(test)]
     pub(crate) fn side_column_width(&self) -> f32 {
         self.layouts.current().column_widths[0]
     }
 
+    /// Keep `width` for every column of every layout.
+    #[cfg(test)]
     pub(crate) fn set_side_column_width(&mut self, width: f32) {
         for layout in self.layouts.all_mut() {
             layout.column_widths.fill(width);

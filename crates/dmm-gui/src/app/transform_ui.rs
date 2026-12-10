@@ -393,7 +393,7 @@ mod tests {
         for _ in 0..2 {
             let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    app.show_column(ui, crate::app::layout::ONE_COLUMN);
+                    app.show_column(ui, 0, crate::app::layout::ONE_COLUMN);
                 });
             });
             (nodes, _) = a11y(&out);

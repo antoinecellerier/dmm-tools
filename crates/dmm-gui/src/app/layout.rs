@@ -56,32 +56,38 @@ pub(super) fn column_widths(available: f32, wishes: &[f32], flexible: usize) -> 
     widths
 }
 
-/// The column beside the graph in a wide window.
+/// The column beside the graph in the default two-column layout, for tests
+/// that draw a column on its own.
+#[cfg(test)]
 pub(super) const SIDE_COLUMN: &[Panel] =
     &[Panel::Reading, Panel::Specifications, Panel::Statistics];
 
-/// The wide window's centre column.
-pub(super) const GRAPH_COLUMN: &[Panel] = &[Panel::Graph, Panel::Recording];
+/// The default one-column layout's column, for the same tests.
+#[cfg(test)]
+pub(super) const ONE_COLUMN: &[Panel] = &Panel::ALL;
 
-/// The narrow window's one column.
-pub(super) const ONE_COLUMN: &[Panel] = &[
-    Panel::Reading,
-    Panel::Specifications,
-    Panel::Statistics,
-    Panel::Graph,
-    Panel::Recording,
-];
-
-/// The page scrollers one multi-panel layout ends up with: the wide layout
-/// has one per column, the narrow layout only the reading column (the graph
-/// is stacked inside it).
+/// The page scrollers a window of panels ends up with, one a column.
 #[cfg_attr(
     not(test),
     expect(dead_code, reason = "tests read whether a column had to scroll")
 )]
 pub(super) struct Columns {
+    /// The column holding the reading.
     pub(super) reading: egui::scroll_area::ScrollAreaOutput<()>,
+    /// The column that takes the spare width, when it is another one.
     pub(super) graph: Option<egui::scroll_area::ScrollAreaOutput<()>>,
+    /// Any other column.
+    pub(super) rest: Vec<egui::scroll_area::ScrollAreaOutput<()>>,
+}
+
+/// What a column measured of itself last frame, for sizing the part of it
+/// that takes the height the rest leaves.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct ColumnHeights {
+    /// The panels under that part.
+    pub(super) tail: f32,
+    /// The panels between the graph and the recording inside it.
+    pub(super) middle: f32,
 }
 
 /// Draw `add`, one of the window's panels, under an id scope of its own.
@@ -106,8 +112,9 @@ impl App {
         self.settings.shows(panel)
     }
 
-    /// The window's columns side by side, each a list of panels in its own
-    /// page scroller. The column at `flexible` takes the width the others
+    /// The window's columns side by side, each its place in the layout and
+    /// the panels it draws, in its own page scroller. The column at
+    /// `flexible` takes the width the others
     /// leave and sits on the background; the others sit on `frame_fill`, the
     /// palette's Frame surface, at the widths in `wishes`, which a divider
     /// dragged or moved from the keyboard rewrites.
@@ -122,7 +129,7 @@ impl App {
         &mut self,
         ui: &mut Ui,
         frame_fill: egui::Color32,
-        columns: &[&[Panel]],
+        columns: &[(usize, Vec<Panel>)],
         flexible: usize,
         wishes: &mut [f32],
     ) -> Vec<egui::scroll_area::ScrollAreaOutput<()>> {
@@ -133,7 +140,7 @@ impl App {
         let mut scrollers = Vec::with_capacity(columns.len());
         // Where two columns meet, and which of the two the line resizes.
         let mut edges = Vec::new();
-        for (i, (panels, width)) in columns.iter().zip(&widths).enumerate() {
+        for (i, ((column_id, panels), width)) in columns.iter().zip(&widths).enumerate() {
             let rect = egui::Rect::from_min_size(
                 egui::pos2(left, area.top()),
                 egui::vec2(*width, area.height()),
@@ -141,7 +148,7 @@ impl App {
             left = rect.right();
             let mut column = ui.new_child(
                 egui::UiBuilder::new()
-                    .id_salt(("column", i))
+                    .id_salt(("column", column_id))
                     .max_rect(rect)
                     .layout(egui::Layout::top_down(egui::Align::Min)),
             );
@@ -165,7 +172,7 @@ impl App {
                 if i != flexible {
                     on_frame(ui, frame_fill);
                 }
-                self.show_column_scrolled(ui, ("column", i), panels)
+                self.show_column_scrolled(ui, *column_id, panels)
             });
             if i == flexible {
                 shown.response.a11y_role(egui::accesskit::Role::Main);
@@ -194,7 +201,14 @@ impl App {
                     .round()
             };
             if let Some(moved) = self.show_column_divider(ui, i, x, area.y_range()) {
-                wishes[i] = fit(widths[i] + grows * moved);
+                let width = fit(widths[i] + grows * moved);
+                // A column the window squeezes under its kept width has no
+                // room to grow: only a move that narrows it further is one
+                // to keep, or the squeezed width would replace the kept one.
+                let squeezed = wishes[i] > widths[i] + 0.5;
+                if !squeezed || width < widths[i] {
+                    wishes[i] = width;
+                }
             }
         }
         scrollers
@@ -255,24 +269,35 @@ impl App {
 
     /// A column inside its page scroller: in a window too short for it, what
     /// is at the bottom used to be cut off with no way to reach it.
+    /// `column` is its place in the layout.
     ///
     /// Returns the scroller's output so tests can see whether it had to scroll.
     pub(super) fn show_column_scrolled(
         &mut self,
         ui: &mut Ui,
-        salt: impl egui::AsIdSalt,
+        column: usize,
         panels: &[Panel],
     ) -> egui::scroll_area::ScrollAreaOutput<()> {
         egui::ScrollArea::vertical()
-            .id_salt(salt)
+            .id_salt(("column", column))
             .auto_shrink([false, true])
             .show(ui, |ui| {
-                self.show_column(ui, panels);
+                self.show_column(ui, column, panels);
                 crate::a11y::scroll_to_focus(ui);
             })
     }
 
-    /// The shown ones of `panels`, top to bottom.
+    /// Whether `panel` draws anything: shown, and for the specifications,
+    /// with something to say about the meter's mode.
+    pub(super) fn draws(&self, panel: Panel) -> bool {
+        match panel {
+            Panel::Specifications => self.specs_shown(),
+            _ => self.shows(panel),
+        }
+    }
+
+    /// The panels of `panels` that draw, top to bottom, as the layout's
+    /// column `column`.
     ///
     /// A panel's form follows what shares its column. Beside the graph or
     /// the recording, which take whatever height is left, the others are
@@ -281,62 +306,96 @@ impl App {
     /// height: the large reading, the specifications that fold and the
     /// statistics table.
     ///
-    /// A separator parts two panels, but not the short specifications line
-    /// from what is above it.
-    pub(super) fn show_column(&mut self, ui: &mut Ui, panels: &[Panel]) {
-        let stretches = |p: &Panel| matches!(p, Panel::Graph | Panel::Recording);
-        let with_stretch = panels.iter().any(|p| stretches(p) && self.shows(*p));
-        let mut drawn_any = false;
-        let mut split_drawn = false;
-        for &panel in panels {
-            let part = |ui: &mut Ui| {
-                if drawn_any {
-                    ui.separator();
-                }
-            };
-            match panel {
-                Panel::Reading => {
-                    part(ui);
-                    in_panel_scope(ui, "reading", |ui| {
-                        self.show_reading_panel(ui, with_stretch);
-                    });
-                    if !with_stretch {
-                        ui.add_space(8.0);
-                    }
-                }
-                Panel::Specifications if self.specs_shown() => {
-                    if !with_stretch {
-                        part(ui);
-                    }
-                    in_panel_scope(ui, "specifications", |ui| {
-                        if with_stretch {
-                            self.show_specs_section_compact(ui);
-                        } else {
-                            self.show_specs_section(ui, 1.0);
-                        }
-                    });
-                }
-                Panel::Statistics if self.shows(panel) => {
-                    part(ui);
-                    let place = if with_stretch {
-                        StatsPlace::Strip
-                    } else {
-                        StatsPlace::Column
-                    };
-                    in_panel_scope(ui, "statistics", |ui| {
-                        self.show_stats_section(ui, place, 1.0);
-                    });
-                }
-                // The two share the height left, split by a divider: drawn
-                // together where the first of them stands.
-                Panel::Graph | Panel::Recording if with_stretch && !split_drawn => {
-                    part(ui);
-                    self.show_split_in_scroller(ui);
-                    split_drawn = true;
-                }
-                _ => continue,
+    /// The graph, or the recording where the column has no graph, takes the
+    /// height the other panels leave. Those above it are drawn first and
+    /// have taken theirs; those under it are not drawn yet, so the column
+    /// keeps what they measured last frame, and draws again when it
+    /// changes.
+    pub(super) fn show_column(&mut self, ui: &mut Ui, column: usize, panels: &[Panel]) {
+        let shown: Vec<Panel> = panels.iter().copied().filter(|p| self.draws(*p)).collect();
+        let first = shown.iter().position(|p| p.stretches());
+        let last = shown.iter().rposition(|p| p.stretches());
+        let (Some(first), Some(last)) = (first, last) else {
+            let mut prev = None;
+            for panel in shown {
+                self.show_natural_panel(ui, panel, false, prev);
+                prev = Some(panel);
             }
-            drawn_any = true;
+            return;
+        };
+        let mut prev = None;
+        for &panel in &shown[..first] {
+            self.show_natural_panel(ui, panel, true, prev);
+            prev = Some(panel);
+        }
+        if prev.is_some() {
+            ui.separator();
+        }
+        let kept = self.column_heights.get(column).copied().unwrap_or_default();
+        let middle = self.show_stretch_part(ui, &shown[first..=last], kept);
+        let tail_top = ui.cursor().top();
+        prev = shown.get(last).copied();
+        for &panel in &shown[last + 1..] {
+            self.show_natural_panel(ui, panel, true, prev);
+            prev = Some(panel);
+        }
+        let now = ColumnHeights {
+            tail: ui.cursor().top() - tail_top,
+            middle,
+        };
+        if let Some(heights) = self.column_heights.get_mut(column) {
+            let moved =
+                (heights.tail - now.tail).abs() > 0.5 || (heights.middle - now.middle).abs() > 0.5;
+            *heights = now;
+            if moved {
+                ui.ctx().request_repaint();
+            }
+        }
+    }
+
+    /// One of the panels that take the height they need, with the
+    /// separator that parts it from `prev`, the panel above it. The short
+    /// specifications line has none under the reading: it reads as the
+    /// reading's last line.
+    pub(super) fn show_natural_panel(
+        &mut self,
+        ui: &mut Ui,
+        panel: Panel,
+        with_stretch: bool,
+        prev: Option<Panel>,
+    ) {
+        let joined = with_stretch && panel == Panel::Specifications && prev == Some(Panel::Reading);
+        if prev.is_some() && !joined {
+            ui.separator();
+        }
+        match panel {
+            Panel::Reading => {
+                in_panel_scope(ui, "reading", |ui| {
+                    self.show_reading_panel(ui, with_stretch);
+                });
+                if !with_stretch {
+                    ui.add_space(8.0);
+                }
+            }
+            Panel::Specifications => in_panel_scope(ui, "specifications", |ui| {
+                if with_stretch {
+                    self.show_specs_section_compact(ui);
+                } else {
+                    self.show_specs_section(ui, 1.0);
+                }
+            }),
+            Panel::Statistics => {
+                let place = if with_stretch {
+                    StatsPlace::Strip
+                } else {
+                    StatsPlace::Column
+                };
+                in_panel_scope(ui, "statistics", |ui| {
+                    self.show_stats_section(ui, place, 1.0);
+                });
+            }
+            // Drawn by `show_stretch_part`.
+            Panel::Graph | Panel::Recording => {}
         }
     }
 
@@ -767,7 +826,10 @@ mod tests {
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
         let mut columns = None;
 
-        for _ in 0..3 {
+        // Three frames because a scroll area sizes itself from the state
+        // the previous one left, and as many again for a column that sizes
+        // its graph from what the panels under it measured.
+        for _ in 0..6 {
             headless_frame(&ctx, Some(screen), None, vec![], |ui| {
                 let ctx = ui.ctx().clone();
                 columns = app.show_window(ui, &ctx).1;
@@ -775,6 +837,268 @@ mod tests {
         }
 
         columns.expect("the settings leave a panel beside the reading")
+    }
+
+    /// Settings whose layout of `columns` columns has `placed`, each panel
+    /// with its column, top to bottom, and `hidden` unticked.
+    fn arranged(columns: usize, placed: &[(Panel, usize)], hidden: &[Panel]) -> Settings {
+        use crate::settings::layouts::Placed;
+        let mut settings = Settings::default();
+        let layout = &mut settings.layouts.all_mut()[columns - 1];
+        layout.panels = placed
+            .iter()
+            .map(|&(panel, column)| Placed {
+                panel,
+                column,
+                shown: !hidden.contains(&panel),
+            })
+            .collect();
+        assert_eq!(layout.panels.len(), Panel::ALL.len(), "every panel placed");
+        settings
+    }
+
+    /// Every column of `columns` fits its viewport, and the one that takes
+    /// the spare height fills it: no scrollbar, and no gap under the last
+    /// panel.
+    fn assert_columns_fit(name: &str, columns: &Columns, graph_shown: bool) {
+        let all = std::iter::once(&columns.reading)
+            .chain(&columns.graph)
+            .chain(&columns.rest);
+        for (i, column) in all.enumerate() {
+            assert_no_scrollbar(&format!("{name}, column {i}"), column);
+        }
+        if !graph_shown {
+            // The recording's log is as tall as its rows, not as its column.
+            return;
+        }
+        let stretch = columns.graph.as_ref().unwrap_or(&columns.reading);
+        assert!(
+            stretch.content_size.y > stretch.inner_rect.height() - 1.5,
+            "{name}: content {} leaves a gap in the {} viewport",
+            stretch.content_size.y,
+            stretch.inner_rect.height(),
+        );
+    }
+
+    use Panel::{Graph, Reading, Recording, Specifications as Specs, Statistics as Stats};
+
+    /// A name, each panel with its column, top to bottom, and the panels
+    /// unticked.
+    type Arrangement = (&'static str, &'static [(Panel, usize)], &'static [Panel]);
+
+    /// The arrangements a user can make in the two-column layout, each in
+    /// a window with room for it: the graph fills what the panels around it
+    /// leave, wherever they are.
+    #[test]
+    fn two_column_arrangements_fit_without_a_scrollbar() {
+        let arrangements: [Arrangement; 7] = [
+            (
+                "the reading on the right",
+                &[
+                    (Graph, 0),
+                    (Recording, 0),
+                    (Reading, 1),
+                    (Specs, 1),
+                    (Stats, 1),
+                ],
+                &[],
+            ),
+            (
+                "statistics between the graph and the recording",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Graph, 1),
+                    (Stats, 1),
+                    (Recording, 1),
+                ],
+                &[],
+            ),
+            (
+                "statistics under the recording",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Graph, 1),
+                    (Recording, 1),
+                    (Stats, 1),
+                ],
+                &[],
+            ),
+            (
+                "the recording above the graph",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Recording, 1),
+                    (Graph, 1),
+                ],
+                &[],
+            ),
+            (
+                "the reading under the graph",
+                &[
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Graph, 1),
+                    (Reading, 1),
+                    (Recording, 1),
+                ],
+                &[],
+            ),
+            (
+                "the graph hidden",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Graph, 1),
+                    (Recording, 1),
+                ],
+                &[Graph],
+            ),
+            (
+                "the recording alone beside everything",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Graph, 0),
+                    (Recording, 1),
+                ],
+                &[],
+            ),
+        ];
+        for (name, placed, hidden) in arrangements {
+            for (width, height) in [(1000.0, 640.0), (760.0, 900.0)] {
+                let mut app = session_app(arranged(2, placed, hidden), true, 3);
+                let columns = run_layout_of(&mut app, width, height);
+                assert_columns_fit(
+                    &format!("{name} at {width} x {height}"),
+                    &columns,
+                    !hidden.contains(&Graph),
+                );
+            }
+        }
+    }
+
+    /// The one-column layout in any order, on a phone held upright.
+    #[test]
+    fn one_column_arrangements_fit_without_a_scrollbar() {
+        let arrangements: [Arrangement; 3] = [
+            (
+                "the graph on top",
+                &[
+                    (Graph, 0),
+                    (Reading, 0),
+                    (Stats, 0),
+                    (Recording, 0),
+                    (Specs, 0),
+                ],
+                &[],
+            ),
+            (
+                "the recording first",
+                &[
+                    (Recording, 0),
+                    (Reading, 0),
+                    (Graph, 0),
+                    (Stats, 0),
+                    (Specs, 0),
+                ],
+                &[],
+            ),
+            (
+                "the recording hidden",
+                &[
+                    (Reading, 0),
+                    (Graph, 0),
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Recording, 0),
+                ],
+                &[Recording],
+            ),
+        ];
+        for (name, placed, hidden) in arrangements {
+            for density in [
+                crate::settings::Density::Compact,
+                crate::settings::Density::Touch,
+            ] {
+                let settings = Settings {
+                    density: Some(density),
+                    ..arranged(1, placed, hidden)
+                };
+                let mut app = session_app(settings, true, 3);
+                let columns = run_layout_of(&mut app, 457.0, 940.0);
+                assert!(columns.graph.is_none() && columns.rest.is_empty());
+                assert_columns_fit(&format!("{name}, {density:?}"), &columns, true);
+            }
+        }
+    }
+
+    /// Three columns: the graph between the reading and a recording column
+    /// at its least width, in both densities; and everything stacked in
+    /// one column of the three, which draws as one.
+    #[test]
+    fn three_column_arrangements_fit_without_a_scrollbar() {
+        let apart: &[(Panel, usize)] = &[
+            (Reading, 0),
+            (Specs, 0),
+            (Stats, 0),
+            (Graph, 1),
+            (Recording, 2),
+        ];
+        for density in [
+            crate::settings::Density::Compact,
+            crate::settings::Density::Touch,
+        ] {
+            let mut settings = Settings {
+                density: Some(density),
+                ..arranged(3, apart, &[])
+            };
+            settings.layouts.all_mut()[2].column_widths[2] = SIDE_PANEL_MIN_WIDTH;
+            let mut app = session_app(settings, true, 3);
+            let columns = run_layout_of(&mut app, 1600.0, 900.0);
+            assert_eq!(columns.rest.len(), 1, "three columns drawn");
+            let recording = &columns.rest[0];
+            assert_eq!(recording.inner_rect.width().round(), 180.0 - 16.0 - 1.0);
+            assert_columns_fit(&format!("apart, {density:?}"), &columns, true);
+        }
+
+        let stacked: Vec<(Panel, usize)> = Panel::ALL.into_iter().map(|p| (p, 2)).collect();
+        let mut app = session_app(arranged(3, &stacked, &[]), true, 3);
+        let columns = run_layout_of(&mut app, 1600.0, 900.0);
+        assert!(columns.graph.is_none() && columns.rest.is_empty());
+        assert_eq!(columns.reading.inner_rect.width().round(), 1600.0 - 16.0);
+        assert_columns_fit("one column of three", &columns, true);
+    }
+
+    /// A window too short for an arrangement scrolls its columns, and the
+    /// frames settle: the heights a column keeps from one frame to size
+    /// the next stop changing.
+    #[test]
+    fn a_short_window_scrolls_and_the_frames_settle() {
+        let placed: &[(Panel, usize)] = &[
+            (Reading, 0),
+            (Specs, 0),
+            (Graph, 1),
+            (Stats, 1),
+            (Recording, 1),
+        ];
+        let settings = Settings {
+            density: Some(crate::settings::Density::Touch),
+            ..arranged(2, placed, &[])
+        };
+        let mut app = session_app(settings, true, 3);
+        let columns = run_layout_of(&mut app, 800.0, 360.0);
+        let graph = columns.graph.expect("two columns");
+        assert!(graph.content_size.y > graph.inner_rect.height() + 1.0);
+        let kept = app.column_heights;
+        assert!(kept[1].middle > 0.0, "{kept:?}");
+        run_layout_of(&mut app, 800.0, 360.0);
+        assert_eq!(app.column_heights, kept);
     }
 
     /// A column whose content is no taller than its viewport: egui raises a

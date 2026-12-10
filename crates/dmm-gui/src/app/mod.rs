@@ -591,6 +591,8 @@ pub struct App {
     /// The export waiting on its save dialog or its write, if any.
     export: Option<PendingExport>,
     meter_fit: MeterFit,
+    /// What each column of the layout measured of itself last frame.
+    column_heights: [layout::ColumnHeights; crate::settings::layouts::MAX_COLUMNS],
     /// How wide the Statistics columns have been drawn since its figures
     /// started over.
     stats_widths: stats_panel::StatsWidths,
@@ -810,6 +812,7 @@ impl App {
             theme_save: Default::default(),
             export: None,
             meter_fit: MeterFit::new(),
+            column_heights: Default::default(),
             stats_widths: stats_panel::StatsWidths::default(),
             big_meter_mode: BigMeterMode::Off,
             screen_corner_px: 0.0,
@@ -1370,7 +1373,6 @@ impl App {
         // Again here, for a caller that draws the window without the frame
         // around it.
         self.pick_layout(ctx);
-        let wide = self.settings.layouts.columns_in_use() > 1;
         // After the bar: its settings rows are where the panels are hidden.
         let content = if minimal {
             WindowContent::ReadingOnly
@@ -1386,29 +1388,64 @@ impl App {
                 self.show_meter_only(ui, ctx, minimal);
                 None
             }
-            WindowContent::Panels if wide => {
-                let mut wishes = [self.settings.side_column_width(), 0.0];
-                let columns = [layout::SIDE_COLUMN, layout::GRAPH_COLUMN];
-                let mut scrollers = self
-                    .show_columns(ui, frame_fill, &columns, 1, &mut wishes)
-                    .into_iter();
-                self.settings.set_side_column_width(wishes[0]);
-                scrollers.next().map(|reading| layout::Columns {
-                    reading,
-                    graph: scrollers.next(),
-                })
-            }
-            WindowContent::Panels => {
-                let mut scrollers = self
-                    .show_columns(ui, frame_fill, &[layout::ONE_COLUMN], 0, &mut [0.0])
-                    .into_iter();
-                scrollers.next().map(|reading| layout::Columns {
-                    reading,
-                    graph: None,
-                })
-            }
+            WindowContent::Panels => self.show_layout(ui, frame_fill),
         };
         (toast_top, columns)
+    }
+
+    /// Draw the layout in use: its columns that show a panel, left to
+    /// right. The one holding the graph, or the recording where no graph is
+    /// shown, takes the width the others leave; a column with nothing
+    /// shown takes none.
+    fn show_layout(
+        &mut self,
+        ui: &mut egui::Ui,
+        frame_fill: egui::Color32,
+    ) -> Option<layout::Columns> {
+        let layout = self.settings.layouts.current().clone();
+        let columns: Vec<(usize, Vec<Panel>)> = (0..layout.columns())
+            .map(|c| {
+                let shown = layout.column(c).filter(|p| p.shown).map(|p| p.panel);
+                (c, shown.collect())
+            })
+            // One that draws: the specifications alone, with nothing to
+            // say of the mode, are no column.
+            .filter(|(_, panels): &(usize, Vec<Panel>)| panels.iter().any(|p| self.draws(*p)))
+            .collect();
+        let holds = |panel| {
+            columns
+                .iter()
+                .position(|(_, panels)| panels.contains(&panel))
+        };
+        let flexible = holds(Panel::Graph).or_else(|| holds(Panel::Recording))?;
+        let reading = holds(Panel::Reading)?;
+        let mut wishes: Vec<f32> = columns
+            .iter()
+            .map(|(c, _)| layout.column_widths[*c])
+            .collect();
+        let kept = wishes.clone();
+        let scrollers = self.show_columns(ui, frame_fill, &columns, flexible, &mut wishes);
+        if wishes != kept {
+            let widths = &mut self.settings.layouts.current_mut().column_widths;
+            for ((c, _), wish) in columns.iter().zip(wishes) {
+                widths[*c] = wish;
+            }
+        }
+        let (mut in_reading, mut in_flexible, mut rest) = (None, None, Vec::new());
+        for (i, scroller) in scrollers.into_iter().enumerate() {
+            if i == reading {
+                in_reading = Some(scroller);
+            } else if i == flexible {
+                in_flexible = Some(scroller);
+            } else {
+                rest.push(scroller);
+            }
+        }
+        Some(layout::Columns {
+            reading: in_reading?,
+            graph: in_flexible,
+            rest,
+        })
     }
 
     /// Keep the window's minimum size, and its size, fitting what this frame
@@ -3767,7 +3804,7 @@ mod tests {
         let mut app = stalled_app(BigMeterMode::Off);
         let column = frame_nodes(&mut app, 1000.0, 700.0, |app, ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                app.show_column(ui, crate::app::layout::SIDE_COLUMN);
+                app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
             });
         });
 

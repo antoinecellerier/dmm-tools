@@ -118,10 +118,6 @@ impl Layout {
     }
 
     /// How many columns the layout has, empty ones counted.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "for drawing any arrangement and for the editor")
-    )]
     pub(crate) fn columns(&self) -> usize {
         self.column_widths.len()
     }
@@ -139,10 +135,6 @@ impl Layout {
     }
 
     /// The panels of column `column`, top to bottom, hidden ones included.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "for drawing any arrangement and for the editor")
-    )]
     pub(crate) fn column(&self, column: usize) -> impl Iterator<Item = Placed> + '_ {
         self.panels
             .iter()
@@ -248,10 +240,6 @@ impl Layouts {
         &self.by_columns[self.in_use]
     }
 
-    #[expect(
-        dead_code,
-        reason = "for the editor, which arranges one layout at a time"
-    )]
     pub(crate) fn current_mut(&mut self) -> &mut Layout {
         &mut self.by_columns[self.in_use]
     }
@@ -270,6 +258,7 @@ impl Layouts {
     }
 
     /// How many columns the layout in use has.
+    #[cfg(test)]
     pub(crate) fn columns_in_use(&self) -> usize {
         self.in_use + 1
     }
