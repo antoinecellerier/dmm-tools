@@ -1114,7 +1114,7 @@ dependencies = [
 
 [[package]]
 name = "dmm-android"
-version = "0.12.0"
+version = "0.13.0-dev"
 dependencies = [
  "android_logger",
  "android_system_properties",
@@ -1128,7 +1128,7 @@ dependencies = [
 
 [[package]]
 name = "dmm-cli"
-version = "0.12.0"
+version = "0.13.0-dev"
 dependencies = [
  "clap",
  "clap_complete",
@@ -1148,7 +1148,7 @@ dependencies = [
 
 [[package]]
 name = "dmm-gui"
-version = "0.12.0"
+version = "0.13.0-dev"
 dependencies = [
  "ashpd",
  "async-channel",
@@ -1190,7 +1190,7 @@ dependencies = [
 
 [[package]]
 name = "dmm-lib"
-version = "0.12.0"
+version = "0.13.0-dev"
 dependencies = [
  "btleplug",
  "env_logger",
@@ -1208,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "dmm-shared"
-version = "0.12.0"
+version = "0.13.0-dev"
 dependencies = [
  "clap",
  "csv",
