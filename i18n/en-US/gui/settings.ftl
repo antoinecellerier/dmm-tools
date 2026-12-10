@@ -204,6 +204,11 @@ settings-specs =
 layout-move =
     .hover = Drag to move, or use the arrow keys
     .a11y = Move { $panel } using arrow keys: column { $column }, row { $row } of { $rows }
+# The sizes on the Reading row, 100% to 300%: how large the reading is
+# drawn in this layout. $pct is the size in percent, e.g. 150.
+layout-reading-size =
+    .hover = The reading's size, as far as its column's width allows
+    .a11y = Reading size { $pct }%
 # What a screen reader says after a panel is moved. $panel, $column, $row
 # and $rows as in layout-move.
 layout-moved = { $panel }: column { $column }, row { $row } of { $rows }

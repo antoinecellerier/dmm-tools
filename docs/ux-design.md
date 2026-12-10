@@ -80,8 +80,14 @@ handles on every panel for a task done once. The three layouts are tabs, the
 one in use marked: that is where a user learns the window rearranges with
 its width. The number of columns is picked for the window's own width, the
 one width a user can see, in place of a number to type. An unticked panel
-keeps its row, so hiding is undone where it was done. One **Reset layouts**
-is the way back to a known state.
+keeps its row, so hiding is undone where it was done. The Reading row, which
+has no tick, carries the reading's size: fixed steps named in percent as
+Zoom's are, each an upper bound that the column's width holds back, so the
+size follows two things the user sets, the step and the column's divider,
+and never what the other panels or the meter are doing. A size that took
+the room nothing else wanted was tried on paper and dropped: it comes out
+the same as the width's limit almost everywhere, and moves when the
+statistics do. One **Reset layouts** is the way back to a known state.
 
 **Columns scroll like a page.** A short window scrolls each column rather than
 cropping it; the top bar stays pinned; the wheel scrolls and Ctrl+wheel zooms

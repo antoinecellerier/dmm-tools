@@ -694,6 +694,12 @@ impl Settings {
         self.layouts.current().recording_height
     }
 
+    /// The largest the reading is drawn in the layout in use, in percent
+    /// of its standard size.
+    pub(crate) fn reading_zoom_pct(&self) -> u32 {
+        self.layouts.current().reading_zoom_pct
+    }
+
     pub(crate) fn set_recording_height(&mut self, height: f32) {
         self.layouts.current_mut().recording_height = height;
     }

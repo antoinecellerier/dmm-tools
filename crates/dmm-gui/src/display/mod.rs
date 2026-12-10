@@ -320,6 +320,7 @@ fn show_reading_line_with_selector(
     m: &Measurement,
     draw_value: impl FnOnce(&mut Ui),
     mode_size: f32,
+    range: RangeAtRest,
 ) -> Option<ReadoutPick> {
     let ReadingCtx { l10n, state, .. } = *cx;
     ui.horizontal(|ui| {
@@ -328,9 +329,11 @@ fn show_reading_line_with_selector(
             draw_value(ui);
         });
         ui.separator();
-        // This line has never carried a range label, so a meter with no rung
-        // to pick keeps the line it has: mode, then the badges.
-        show_mode_line(ui, cx, m, mode_size, RangeAtRest::Nothing)
+        // The window-sized line has never carried a range label, so there
+        // a meter with no rung to pick keeps the line it has: mode, then
+        // the badges. A column's line stands in for the one under the
+        // value, which always named the range.
+        show_mode_line(ui, cx, m, mode_size, range)
     })
     .inner
 }
@@ -625,6 +628,20 @@ fn show_reading_sized(
     value_size: f32,
     no_reading: NoReadingText<'_>,
 ) -> Option<ReadoutPick> {
+    show_reading_sized_measured(ui, cx, measurement, value_size, 1.0, no_reading).0
+}
+
+/// As [`show_reading_sized`], with the mode line at `mode_fit` of its size
+/// beside this value, and the width the line took where it stayed on one
+/// row: what it would add beside the value.
+fn show_reading_sized_measured(
+    ui: &mut Ui,
+    cx: &ReadingCtx<'_>,
+    measurement: Option<&Measurement>,
+    value_size: f32,
+    mode_fit: f32,
+    no_reading: NoReadingText<'_>,
+) -> (Option<ReadoutPick>, Option<f32>) {
     let ReadingCtx {
         l10n, tc, state, ..
     } = *cx;
@@ -634,17 +651,21 @@ fn show_reading_sized(
         Some(m) => {
             spoken_measurement(ui, l10n, state, Some(m), "", |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                let fitted = value_size_within(ui, m, value_size);
-                show_value_and_unit(ui, cx, m, fitted);
+                show_value_and_unit(ui, cx, m, value_size);
             });
 
             let _ = show_aux_rows(ui, l10n, aux_grid_id(ui), m, mode_size, tc);
 
+            let mode_size = (mode_size * mode_fit).max(MIN_AUX_FONT_SIZE.min(mode_size));
+            let row = ui.fonts_mut(|f| f.row_height(&FontId::proportional(mode_size)));
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = (mode_size * 0.5).max(2.0);
                 // The range has always been a label on this line, so it stays
                 // one on a meter that lists no rung to pick.
-                show_mode_line(ui, cx, m, mode_size, RangeAtRest::Label)
+                let picked = show_mode_line(ui, cx, m, mode_size, RangeAtRest::Label);
+                let drawn = ui.min_rect();
+                let one_row = drawn.height() < 1.5 * row.max(ui.spacing().interact_size.y);
+                (picked, one_row.then_some(drawn.width()))
             })
             .inner
         }
@@ -660,7 +681,7 @@ fn show_reading_sized(
                     no_reading_bars_and_text(ui, l10n, &no_reading, value_size);
                 }
             });
-            None
+            (None, None)
         }
     }
 }
@@ -698,6 +719,7 @@ fn show_reading_inline(
     cx: &ReadingCtx<'_>,
     measurement: Option<&Measurement>,
     value_size: f32,
+    range: RangeAtRest,
     no_reading: NoReadingText<'_>,
 ) -> (Option<ReadoutPick>, Vec2) {
     let ReadingCtx {
@@ -711,13 +733,13 @@ fn show_reading_inline(
     match measurement {
         Some(m) => {
             let draw_value = |ui: &mut Ui| show_value_and_unit(ui, cx, m, value_size);
-            let picked = if !cx.choices.any_offered() {
+            let picked = if !cx.choices.any_offered() && range == RangeAtRest::Nothing {
                 show_reading_line_plain(ui, cx, m, draw_value, mode_size);
                 None
             } else {
                 ui.scope(|ui| {
                     ui.spacing_mut().item_spacing.x = one_row_spacing(mode_size);
-                    show_reading_line_with_selector(ui, cx, m, draw_value, mode_size)
+                    show_reading_line_with_selector(ui, cx, m, draw_value, mode_size, range)
                 })
                 .inner
             };
@@ -748,7 +770,7 @@ fn show_reading_inline(
 /// outgrow the value. A nested layout placed at its natural size would start
 /// `interact_size.y` tall and grow downwards from the top of the row.
 ///
-/// Returns the pick, as [`show_reading`] does, and the size of the line
+/// Returns the pick, as [`show_reading_scaled`] does, and the size of the line
 /// as the below layout would draw it — the row without the grid, its second
 /// separator and their spacing, and with the space under it — so either
 /// one-row layout measures the line for both.
@@ -829,25 +851,154 @@ fn show_reading_beside(
     )
 }
 
-/// Render the large primary reading display.
+/// The largest the reading is drawn in a column, in percent of
+/// [`BASE_READING_FONT_SIZE`].
+pub(crate) const MAX_READING_PCT: u32 = 300;
+
+/// How much narrower than the column the one-line reading has to measure
+/// before the reading goes onto one line: its width is an estimate until
+/// it has been drawn that way.
+const ONE_LINE_MARGIN: f32 = 16.0;
+
+/// What [`show_reading_scaled`] keeps from one frame to the next.
+#[derive(Clone, Copy)]
+struct ScaledReading {
+    /// What the line was measured for: the mode, range, unit, badges and
+    /// size.
+    key: u64,
+    /// The size the value was last drawn at.
+    size: f32,
+    /// The width the value and its mode line take on one line, per point
+    /// of the value's size; zero until known. An estimate from the two
+    /// drawn apart, until they have been drawn on one line.
+    line_per_size: f32,
+    /// Whether `line_per_size` was measured on one line.
+    measured: bool,
+    /// Whether they were last drawn on one line.
+    one_line: bool,
+    /// How much of its size the mode line under the value has: less than
+    /// all of it where the line would wrap in a narrow column.
+    mode_fit: f32,
+}
+
+/// Render the reading as a column draws it: the value at `pct` percent of
+/// its standard size, or the largest the column's width allows, and the
+/// mode line beside it where the column is wide enough for both, under it
+/// otherwise.
 ///
 /// `cx.state` is what the app adds to the reading — a software transform,
 /// the alarm's verdict — which its badges and the spoken label say.
 /// `cx.choices` are the modes and ranges the meter can be switched to; where
 /// there is more than one, that readout becomes a selector, and a pick comes
-/// back as its setting and id.
-pub fn show_reading(
+/// back as its setting and id, with the size the value was drawn at.
+pub fn show_reading_scaled(
     ui: &mut Ui,
     cx: &ReadingCtx<'_>,
     measurement: Option<&Measurement>,
-) -> Option<ReadoutPick> {
-    show_reading_sized(
-        ui,
-        cx,
-        measurement,
-        BASE_READING_FONT_SIZE,
-        NoReadingText::Plain,
-    )
+    pct: u32,
+) -> (Option<ReadoutPick>, f32) {
+    let want = BASE_READING_FONT_SIZE * pct.clamp(100, MAX_READING_PCT) as f32 / 100.0;
+    let id = ui.make_persistent_id("reading_scaled");
+    let kept: Option<ScaledReading> = ui.data(|d| d.get_temp(id));
+    let Some(m) = measurement else {
+        // The placeholder at the size the reading had, so a lost link
+        // leaves the panels under it where they were.
+        let size = kept.map_or(BASE_READING_FONT_SIZE, |k| k.size).min(want);
+        let picked = show_reading_sized(ui, cx, None, size, NoReadingText::Plain);
+        return (picked, size);
+    };
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (&m.mode, &m.range_label, &m.unit, pct).hash(&mut h);
+        (cx.choices.any_offered(), m.aux_values.len()).hash(&mut h);
+        // The badges are on the line too.
+        (format!("{:?}", m.flags), cx.state).hash(&mut h);
+        h.finish()
+    };
+    // The mode line's fit outlives a change of range: it would otherwise
+    // start again from its whole size at every auto-range step.
+    let mut mode_fit = kept.map_or(1.0, |k| k.mode_fit);
+    let kept = kept.filter(|k| k.key == key);
+    let room = ui.available_width();
+    // On one line while it fits; back onto it only with a margin to spare.
+    let fits = |line_per_size: f32, was_one_line: bool| {
+        let margin = if was_one_line { 0.0 } else { ONE_LINE_MARGIN };
+        line_per_size > 0.0 && line_per_size * want + margin <= room
+    };
+    let one_line = kept.is_some_and(|k| fits(k.line_per_size, k.one_line));
+    let (picked, size, line_per_size, measured) = if one_line {
+        let (picked, line) = show_reading_inline(
+            ui,
+            cx,
+            Some(m),
+            want,
+            RangeAtRest::Label,
+            NoReadingText::Plain,
+        );
+        (picked, want, line.x / want, true)
+    } else {
+        let size = value_size_within(ui, m, want);
+        let value_w = room.min(
+            ui.fonts_mut(|f| {
+                let text = format!("{}{}", format_value_display(m), m.unit);
+                f.layout_no_wrap(text, FontId::monospace(size), Color32::WHITE)
+            })
+            .size()
+            .x,
+        );
+        let (picked, mode_w) =
+            show_reading_sized_measured(ui, cx, Some(m), size, mode_fit, NoReadingText::Plain);
+        // The mode line under a large value in a narrow column: shrunk
+        // until it holds on one row, and back as the column widens. Its
+        // fit as drawn, which the smallest text size holds up.
+        let whole = size * MODE_SIZE_RATIO;
+        let least = MIN_AUX_FONT_SIZE.min(whole) / whole;
+        let drawn_fit = mode_fit.max(least);
+        mode_fit = match mode_w {
+            Some(mode_w) => (drawn_fit * (room - 2.0) / mode_w).clamp(least, 1.0),
+            None => (drawn_fit * 0.8).max(least),
+        };
+        if (mode_fit - drawn_fit).abs() < 0.02 {
+            mode_fit = drawn_fit;
+        } else {
+            ui.ctx().request_repaint();
+        }
+        let gap = divider_gap(whole, cx.choices.any_offered());
+        // The line at its whole size; one that wrapped under the value has
+        // no room beside it, for as long as it wraps.
+        let estimate = mode_w.map_or(f32::INFINITY, |mode_w| {
+            (value_w + mode_w / drawn_fit + SEPARATOR_WIDTH + 4.0 * gap) / size
+        });
+        // One line measured too wide for this column stays so while it is
+        // the same line: the estimate alone would put it back, and the two
+        // would alternate.
+        match kept.filter(|k| k.measured) {
+            Some(k) => (picked, size, k.line_per_size, true),
+            None => (picked, size, estimate, false),
+        }
+    };
+    // Drawn the other way from what its own measure asks for, on the
+    // frame a mode or a width changes it: that frame is drawn again
+    // rather than shown, so the panels under the reading do not jump.
+    if fits(line_per_size, one_line) != one_line {
+        ui.ctx()
+            .request_discard("the reading changed between one line and two");
+    }
+    ui.data_mut(|d| {
+        d.insert_temp(
+            id,
+            ScaledReading {
+                key,
+                size,
+                line_per_size,
+                measured,
+                one_line,
+                mode_fit,
+            },
+        );
+    });
+    (picked, size)
 }
 
 /// Render an extra-large reading that scales to fill available space.
@@ -856,7 +1007,7 @@ pub fn show_reading(
 /// only persist `measured_ratios` into the cached state when recalculating
 /// (e.g. on window resize) to avoid frame-to-frame oscillation; `picked` is
 /// the setting and value the user chose in a selector, as for
-/// [`show_reading`].
+/// [`show_reading_scaled`].
 ///
 /// `no_reading` is what takes the reading's place when there is none — the
 /// connection issue's title, where the caller has one.
@@ -927,7 +1078,8 @@ pub fn show_reading_large(
             picked
         }
         _ => {
-            let (picked, line) = show_reading_inline(ui, cx, measurement, size, no_reading);
+            let (picked, line) =
+                show_reading_inline(ui, cx, measurement, size, RangeAtRest::Nothing, no_reading);
             measured.row_w = line.x / size;
             measured.row_h = line.y / size;
             picked
@@ -940,7 +1092,7 @@ pub fn show_reading_large(
 /// Render the reading as a compact single line (for narrow layout).
 ///
 /// Returns the setting and value the user picked from a selector, as for
-/// [`show_reading`].
+/// [`show_reading_scaled`].
 pub fn show_reading_compact(
     ui: &mut Ui,
     cx: &ReadingCtx<'_>,
@@ -971,7 +1123,7 @@ pub fn show_reading_compact(
                 // The selectors and badges at the small text size, which is
                 // what `.small()` resolves to for the plain label.
                 let small = TextStyle::Small.resolve(ui.style()).size;
-                show_reading_line_with_selector(ui, cx, m, draw_value, small)
+                show_reading_line_with_selector(ui, cx, m, draw_value, small, RangeAtRest::Nothing)
             };
 
             // One summary line rather than the grid: the compact layout is
@@ -1533,6 +1685,7 @@ mod tests {
                                     &plain(&tc, choices),
                                     Some(&m),
                                     size,
+                                    RangeAtRest::Nothing,
                                     NoReadingText::Plain,
                                 )
                                 .1
@@ -1572,6 +1725,7 @@ mod tests {
                         &plain(&tc, Default::default()),
                         Some(&m),
                         130.0,
+                        RangeAtRest::Nothing,
                         NoReadingText::Plain,
                     );
                 }
@@ -1685,6 +1839,7 @@ mod tests {
                     &plain(&tc, choices),
                     Some(m),
                     BASE_READING_FONT_SIZE,
+                    RangeAtRest::Nothing,
                     NoReadingText::Plain,
                 )
                 .0

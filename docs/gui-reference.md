@@ -109,7 +109,10 @@ corner and expire on their own, pausing while the pointer is over them.
   and unit, plus `@Ns` for the MIN/MAX timestamps. The one-line reading
   condenses them to one line; in a wide big-meter window they sit beside the
   reading. In AC+DC V the reading itself is captioned **DC**.
-- Mode and range label below in smaller text
+- Mode and range label below in smaller text, or beside the value where
+  the reading's column is wide enough for both
+- The value's size is the layout's **Reading** size, 100% to 300%, as far as
+  its column's width allows. See [Layout](#layout).
 - On meters the tool can switch (UT61+/UT161, UT60BT/UT202BT, UT171, UT181A,
   VC-880, VC650BT, VC-890, and the mock), the mode and range labels are
   dropdowns of what the meter offers from the current dial position, with the
@@ -562,6 +565,7 @@ is using is marked **●**; changes to it show at once.
 | **1 column**, **2 columns**, **3 columns** | Show that layout. |
 | Grip (six dots) | Drag the panel to its place, in its column or another. With the keyboard focus on it, the arrow keys move the panel. |
 | Checkbox | Show or hide the panel in this layout. It keeps its place while hidden. The reading is always shown. |
+| **100%** **150%** **200%** **300%** | On the Reading row: how large the reading is drawn in this layout. A narrow column holds it to what fits its width. |
 | **Columns at this width:** | Give a window as wide as this one **1**, **2** or **3** columns. |
 | **Reset layouts** | Restore the three layouts, the widths at which they take over and the column widths. |
 

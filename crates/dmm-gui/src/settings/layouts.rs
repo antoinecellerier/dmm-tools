@@ -13,6 +13,7 @@ use super::{
     DEFAULT_RECORDING_HEIGHT, MIN_RECORDING_HEIGHT, Panel, SIDE_PANEL_DEFAULT_WIDTH,
     SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH,
 };
+use crate::display::MAX_READING_PCT;
 
 /// How many layouts there are: one for each number of columns up to this.
 pub(crate) const MAX_COLUMNS: usize = 3;
@@ -131,7 +132,14 @@ pub(crate) struct Layout {
     /// The recording panel's height where it shares a column with the
     /// graph, as dragged. The window fits it without changing it.
     pub(crate) recording_height: f32,
+    /// The largest the reading is drawn, in percent of its standard size;
+    /// the column's width holds it back where it would not fit. Any value
+    /// from 100 to [`MAX_READING_PCT`] is kept, the editor's steps or not.
+    pub(crate) reading_zoom_pct: u32,
 }
+
+/// The reading sizes the layout editor offers, in percent.
+pub(crate) const READING_STEPS: [u32; 4] = [100, 150, 200, MAX_READING_PCT];
 
 impl Layout {
     /// The layout of `columns` columns as a new install has it.
@@ -153,6 +161,7 @@ impl Layout {
                 .collect(),
             specs_expanded: true,
             recording_height: DEFAULT_RECORDING_HEIGHT,
+            reading_zoom_pct: 100,
         }
     }
 
@@ -298,6 +307,7 @@ impl Layout {
             *width = width.clamp(SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH);
         }
         self.recording_height = self.recording_height.max(MIN_RECORDING_HEIGHT);
+        self.reading_zoom_pct = self.reading_zoom_pct.clamp(100, MAX_READING_PCT);
     }
 }
 
@@ -514,6 +524,8 @@ struct RawLayout {
     specs_expanded: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     recording_height: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reading_zoom_pct: Option<u32>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -596,6 +608,7 @@ impl From<RawLayouts> for Layouts {
                     .collect(),
                 specs_expanded: raw.specs_expanded.unwrap_or(default.specs_expanded),
                 recording_height: raw.recording_height.unwrap_or(default.recording_height),
+                reading_zoom_pct: raw.reading_zoom_pct.unwrap_or(default.reading_zoom_pct),
             };
             layout.sanitize(i + 1);
             if let Some(hidden) = raw.hidden {
@@ -661,6 +674,8 @@ impl From<Layouts> for RawLayouts {
                         .then_some(layout.specs_expanded),
                     recording_height: (layout.recording_height != default.recording_height)
                         .then_some(layout.recording_height),
+                    reading_zoom_pct: (layout.reading_zoom_pct != default.reading_zoom_pct)
+                        .then_some(layout.reading_zoom_pct),
                 }
             })
             .collect();
@@ -829,6 +844,20 @@ mod tests {
             })
         );
         assert_eq!(parse(&written(&layouts).to_string()), layouts);
+
+        // The reading's size is written where it is not the standard,
+        // and any size in range is kept, the editor's steps or not.
+        let mut layouts = Layouts::default();
+        layouts.all_mut()[1].reading_zoom_pct = 250;
+        assert_eq!(
+            written(&layouts),
+            serde_json::json!({"columns": [{}, {"reading_zoom_pct": 250}, {}]})
+        );
+        assert_eq!(parse(&written(&layouts).to_string()), layouts);
+        let wild =
+            parse(r#"{"columns": [{"reading_zoom_pct": 20}, {"reading_zoom_pct": 900}, {}]}"#);
+        assert_eq!(wild.all()[0].reading_zoom_pct, 100);
+        assert_eq!(wild.all()[1].reading_zoom_pct, 300);
 
         // A kept arrangement brings every width along.
         let mut layouts = Layouts::default();

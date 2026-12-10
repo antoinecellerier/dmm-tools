@@ -5,6 +5,8 @@
 ### GUI
 
 - **Panels can be rearranged** — drag them into one, two or three columns under **Layout** in Settings, with a layout for each number of columns.
+- **The reading can be drawn larger** — 100% to 300% on the Reading row of **Layout** in Settings, for each layout, as far as its column's width allows.
+- **The mode and range sit beside the reading in a wide column** — they were always on a line under it.
 - **The reading sits beside the graph in narrower windows** — a phone held sideways shows both at once.
 - **A tall window shows the large reading and the statistics table** — a phone held upright showed the one-line reading and the statistics strip.
 - **⊞ switches to the reading alone when the graph and recording are hidden** — it turned every panel back on.

@@ -105,6 +105,38 @@ pub(super) struct Forms {
     pub(super) specs_full: bool,
 }
 
+/// What the reading asks of its column, for [`Forms::for_column`].
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct ReadingRoom {
+    /// How many sub-values the reading shows.
+    pub(super) sub_values: usize,
+    /// Whether the layout asks for the reading larger than standard: the
+    /// one-line form, which is smaller, is then not offered.
+    pub(super) enlarged: bool,
+    /// The size the value was last drawn at.
+    pub(super) size: f32,
+}
+
+impl ReadingRoom {
+    /// The reading at its standard size with `sub_values` sub-values.
+    #[cfg(test)]
+    pub(super) fn standard(sub_values: usize) -> Self {
+        Self {
+            sub_values,
+            enlarged: false,
+            size: display::BASE_READING_FONT_SIZE,
+        }
+    }
+
+    /// The height the reading takes over its standard form's, in points:
+    /// the value's row, the mode line under it and the sub-value rows all
+    /// grow with the value.
+    fn extra(self) -> f32 {
+        let over = (self.size - display::BASE_READING_FONT_SIZE).max(0.0);
+        over * (1.7 + 0.5 * self.sub_values as f32)
+    }
+}
+
 impl Forms {
     /// A column with neither the graph nor the recording: the panels have
     /// its height to themselves.
@@ -139,7 +171,7 @@ impl Forms {
         height: f32,
         scale: f32,
         recording_height: f32,
-        sub_values: usize,
+        reading_room: ReadingRoom,
     ) -> Self {
         let has = |panel| panels.contains(&panel);
         let graph = has(Panel::Graph);
@@ -147,8 +179,11 @@ impl Forms {
         // (short, full), in points at the Compact density. The reading's
         // sub-values are counted: they change with the mode alone, when
         // the whole reading changes.
-        let subs = sub_values as f32;
-        let reading = (90.0 + 16.0 * subs.min(1.0), 120.0 + 20.0 * subs);
+        let subs = reading_room.sub_values as f32;
+        // A larger reading is not a matter of density: its extra height
+        // is undone here for the `scale` every budget is multiplied by.
+        let extra = reading_room.extra() / scale;
+        let reading = (90.0 + 16.0 * subs.min(1.0), 120.0 + 20.0 * subs + extra);
         // The statistics by the shape each form takes at this width: the
         // strip folds onto more lines as it narrows, and under a few
         // hundred points the table is the shorter of the two.
@@ -218,7 +253,7 @@ impl Forms {
         let reading_full = grow(
             Panel::Reading,
             reading,
-            width < ONE_LINE_READING * scale,
+            reading_room.enlarged || width < ONE_LINE_READING * scale,
             true,
         );
         let stats_full = grow(Panel::Statistics, stats, false, true);
@@ -481,9 +516,19 @@ impl App {
             room.y,
             sizing.control / crate::app::appearance::ROW_HEIGHT,
             self.settings.recording_height(),
-            self.last_measurement
-                .as_ref()
-                .map_or(0, |m| m.aux_values.len()),
+            ReadingRoom {
+                sub_values: self
+                    .last_measurement
+                    .as_ref()
+                    .map_or(0, |m| m.aux_values.len()),
+                enlarged: self.settings.reading_zoom_pct() > 100,
+                // No more than the layout asks for: the size drawn under
+                // another layout, or before the size was turned down.
+                size: self.reading_size_drawn.min(
+                    display::BASE_READING_FONT_SIZE * self.settings.reading_zoom_pct() as f32
+                        / 100.0,
+                ),
+            },
         );
         let first = shown.iter().position(|p| p.stretches());
         let last = shown.iter().rposition(|p| p.stretches());
@@ -595,17 +640,29 @@ impl App {
         // In a scope, which counts as one widget whatever it holds: the two
         // forms draw different numbers of them, and the ids egui gives the
         // buttons below count from the panel's top.
+        let mut drawn = None;
         let picked = ui
             .scope(|ui| {
                 if compact {
                     display::show_reading_compact(ui, &cx, measurement)
                 } else {
-                    display::show_reading(ui, &cx, measurement)
+                    let pct = self.settings.reading_zoom_pct();
+                    let (picked, size) = display::show_reading_scaled(ui, &cx, measurement, pct);
+                    drawn = Some(size);
+                    picked
                 }
             })
             .inner;
         if let Some(pick) = picked {
             self.apply_pick(pick);
+        }
+        // The forms are picked from the size drawn: the frame after it
+        // changes picks them again.
+        if let Some(size) = drawn
+            && (size - self.reading_size_drawn).abs() > 0.5
+        {
+            self.reading_size_drawn = size;
+            ui.ctx().request_repaint();
         }
         let controls_top = ui.cursor().top();
         self.show_remote_controls(ui, 1.0, Self::big_meter_toggle_width(ui));
@@ -1036,6 +1093,57 @@ mod tests {
         settings
     }
 
+    /// The reading is drawn at the size its layout asks for, as far as
+    /// its column's width allows: twice the standard in a column with the
+    /// room, less in the 300 pt side column, and no smaller than standard
+    /// for asking.
+    #[test]
+    fn the_reading_takes_its_layouts_size_within_its_columns_width() {
+        let base = display::BASE_READING_FONT_SIZE;
+        let drawn = |settings: Settings, pct: u32, width: f32| {
+            let mut settings = settings;
+            for layout in settings.layouts.all_mut() {
+                layout.reading_zoom_pct = pct;
+            }
+            let mut app = session_app(settings, true, 0);
+            run_layout_of(&mut app, width, 800.0);
+            app.reading_size_drawn
+        };
+        let above_graph = || {
+            arranged(
+                3,
+                &[
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Reading, 1),
+                    (Graph, 1),
+                    (Recording, 2),
+                ],
+                &[],
+            )
+        };
+        assert_eq!(drawn(above_graph(), 100, 1400.0), base);
+        assert_eq!(drawn(above_graph(), 200, 1400.0), 2.0 * base);
+        // The default first column: the width decides.
+        let side = drawn(Settings::default(), 300, 1400.0);
+        assert!(base < side && side < 3.0 * base, "{side}");
+        assert_eq!(drawn(Settings::default(), 100, 1400.0), base);
+
+        // Turned back down, the reading has its standard form again: the
+        // size it was last drawn at counts for no more than is asked for.
+        let mut settings = above_graph();
+        settings.layouts.all_mut()[2].reading_zoom_pct = 300;
+        let mut app = session_app(settings, true, 0);
+        run_layout_of(&mut app, 1400.0, 520.0);
+        assert_eq!(app.reading_size_drawn, 3.0 * base);
+        app.settings.layouts.all_mut()[2].reading_zoom_pct = 100;
+        run_layout_of(&mut app, 1400.0, 520.0);
+        assert_eq!(
+            app.reading_size_drawn, base,
+            "the full form, at its standard size"
+        );
+    }
+
     /// Every column of `columns` fits its viewport, and the one that takes
     /// the spare height fills it: no scrollbar, and no gap under the last
     /// panel.
@@ -1278,8 +1386,14 @@ mod tests {
                                 // A form taken for its height, not forced by
                                 // the width or free: the stretch part keeps
                                 // most of its comfortable height.
-                                let lowest =
-                                    Forms::for_column(&panels, width, 0.0, 1.0, 120.0, subs);
+                                let lowest = Forms::for_column(
+                                    &panels,
+                                    width,
+                                    0.0,
+                                    1.0,
+                                    120.0,
+                                    ReadingRoom::standard(subs),
+                                );
                                 if forms != lowest {
                                     // The reading's column is the first here: a form
                                     // taken for the room does not make it scroll.
@@ -1322,7 +1436,7 @@ mod tests {
     fn a_columns_forms_follow_its_room() {
         let with_log = [Reading, Specs, Stats, Recording];
         let forms = |panels: &[Panel], width, height| {
-            let f = Forms::for_column(panels, width, height, 1.0, 120.0, 0);
+            let f = Forms::for_column(panels, width, height, 1.0, 120.0, ReadingRoom::standard(0));
             (f.reading_full, f.stats_full, f.specs_full)
         };
         // A column of their own: full where they fit, the
@@ -1358,7 +1472,17 @@ mod tests {
         // it is, whatever the room.
         assert_eq!(forms(&with_log, 300.0, 100.0), (true, true, false));
         // A reading with sub-values asks for more.
-        let tall = |subs| Forms::for_column(&with_log, 500.0, 400.0, 1.0, 120.0, subs).reading_full;
+        let tall = |subs| {
+            Forms::for_column(
+                &with_log,
+                500.0,
+                400.0,
+                1.0,
+                120.0,
+                ReadingRoom::standard(subs),
+            )
+            .reading_full
+        };
         assert!(tall(0) && !tall(3));
         // A statistics panel left out does not hold the specifications back.
         assert_eq!(

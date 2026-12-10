@@ -467,6 +467,87 @@ impl Cards {
     }
 }
 
+/// The reading's size in `layout`, between its name and its grip: the
+/// steps side by side where the row has the room, a dropdown of them where
+/// it has not. A size that is no step, written into the settings file by
+/// hand, lights none and is what the dropdown shows.
+///
+/// Drawn from the right, after the grip. Returns the width the row has
+/// to keep for it: the dropdown's.
+fn reading_size_choice(ui: &mut Ui, l10n: &Localizer, layout: &mut Layout) -> f32 {
+    use crate::listbox::{listbox_dropdown, navigate_choice_entries};
+    use crate::settings::layouts::READING_STEPS;
+    let text = |pct: u32| format!("{pct}%");
+    let hover = tr!(l10n, "layout-reading-size.hover");
+    let spoken = |pct: u32| tr!(l10n, "layout-reading-size.a11y", pct = pct).into_owned();
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let width = |ui: &Ui, pct: u32| {
+        ui.fonts_mut(|f| f.layout_no_wrap(text(pct), font.clone(), egui::Color32::WHITE))
+            .size()
+            .x
+            + 2.0 * ui.spacing().button_padding.x
+    };
+    let gap = ui.spacing().item_spacing.x;
+    let steps: f32 = READING_STEPS.iter().map(|pct| width(ui, *pct) + gap).sum();
+    let widest = READING_STEPS.iter().map(|pct| width(ui, *pct));
+    let dropdown = widest.fold(0.0, f32::max) + ui.spacing().icon_width + gap;
+    let now = layout.reading_zoom_pct;
+    let mut picked = None;
+    if steps <= ui.available_width() {
+        let size = egui::vec2(steps - gap, ui.spacing().interact_size.y);
+        let left_to_right = egui::Layout::left_to_right(egui::Align::Center);
+        ui.allocate_ui_with_layout(size, left_to_right, |ui| {
+            for pct in READING_STEPS {
+                let chip = ui
+                    .selectable_label(pct == now, text(pct))
+                    .on_hover_text(&*hover)
+                    .a11y_label(&spoken(pct));
+                if chip.clicked() {
+                    picked = Some(pct);
+                }
+            }
+        });
+    } else {
+        let shown = text(now);
+        let combo = |combo| egui::ComboBox::selected_text(combo, shown).width(dropdown);
+        let (response, pick) = listbox_dropdown(
+            ui,
+            "reading_size",
+            || 0,
+            combo,
+            |ui, was_open| {
+                let mut picked = None;
+                let mut entries = Vec::new();
+                for pct in READING_STEPS {
+                    let live = pct == now;
+                    let entry = ui
+                        .selectable_label(live, text(pct))
+                        .a11y_label(&spoken(pct));
+                    // Focus lands on the live entry as the list opens, or on
+                    // the first where the size is no step.
+                    if !was_open
+                        && (live || (pct == READING_STEPS[0] && !READING_STEPS.contains(&now)))
+                    {
+                        entry.request_focus();
+                    }
+                    if entry.clicked() {
+                        picked = Some(pct);
+                    }
+                    entries.push(entry);
+                }
+                navigate_choice_entries(ui.ctx(), &entries);
+                picked
+            },
+        );
+        response.on_hover_text(&*hover).a11y_label(&spoken(now));
+        picked = pick;
+    }
+    if let Some(pct) = picked {
+        layout.reading_zoom_pct = pct;
+    }
+    dropdown
+}
+
 /// `panel`'s place in `layout`: its column, its row there and how many
 /// rows the column has, all from 1.
 fn place_of(layout: &Layout, panel: Panel) -> (u32, u32, u32) {
@@ -658,6 +739,7 @@ fn panel_row(
         }
     }
     let named = ui.min_rect().right() - ui.max_rect().left();
+    let mut choice_width = 0.0;
     // The grip at the row's far end: a finger on it leaves the name in
     // view.
     let grip = ui
@@ -672,10 +754,14 @@ fn panel_row(
                 row = row,
                 rows = rows
             );
-            grip(ui, l10n, &label)
+            let grip = grip(ui, l10n, &label);
+            if panel == Panel::Reading {
+                choice_width = reading_size_choice(ui, l10n, layout) + ROW_PAD;
+            }
+            grip
         })
         .inner;
-    let needs = named + grip.rect.width() + 3.0 * ROW_PAD;
+    let needs = named + choice_width + grip.rect.width() + 3.0 * ROW_PAD;
     let mut dragged = None;
     if grip.dragged() || grip.drag_stopped() {
         dragged = Some(grip.drag_stopped());

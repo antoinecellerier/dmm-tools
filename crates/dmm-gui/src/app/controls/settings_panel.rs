@@ -1481,6 +1481,24 @@ mod tests {
         assert_eq!(arrows, 1);
     }
 
+    /// The Reading row's sizes set the reading's size in the layout shown
+    /// and in no other.
+    #[test]
+    fn the_reading_row_sets_the_readings_size() {
+        let mut run = layout_editor_run();
+        let sizes = |run: &SettingsRun| {
+            run.app
+                .settings
+                .layouts
+                .all()
+                .clone()
+                .map(|l| l.reading_zoom_pct)
+        };
+        assert_eq!(sizes(&run), [100, 100, 100]);
+        click_label(&mut run, "Reading size 200%");
+        assert_eq!(sizes(&run), [100, 100, 200]);
+    }
+
     /// An arrow moves its panel in the layout in use and in no other, a
     /// tick hides it there, and Reset layouts puts everything back.
     #[test]
