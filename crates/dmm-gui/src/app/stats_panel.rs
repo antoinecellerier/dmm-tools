@@ -1429,7 +1429,17 @@ impl App {
                         .map(|(s, w)| (Some(*s), *w)),
                 )
                 .collect();
-            let lines = break_lines(&items, first_room, available - m.indent, sep_w);
+            let room = available - m.indent;
+            // A column too narrow for the span and count after the name
+            // gives the name a line of its own: the two would run out of
+            // the column's edge.
+            let lines = if meta_w > first_room {
+                let mut lines = break_lines(&items, room, room, sep_w);
+                lines.insert(0, Vec::new());
+                lines
+            } else {
+                break_lines(&items, first_room, room, sep_w)
+            };
             for (i, line) in lines.iter().enumerate() {
                 let mut row = RowJob::new();
                 let mut said = Vec::new();
@@ -1787,6 +1797,26 @@ mod tests {
             (count_start - v_min).abs() < 1.0,
             "{count_start} vs {v_min}"
         );
+    }
+
+    /// In a column at its least width the strip keeps inside it: the
+    /// span and count go under the group's name where they do not fit
+    /// after it.
+    #[test]
+    fn the_strip_holds_inside_a_narrow_column() {
+        for width in [150.0, 180.0, 230.0] {
+            // Five minutes of it: a count of four digits.
+            let mut app = app_with(&sine(3000));
+            let (_, drawn) = draw(&mut app, StatsPlace::Strip, width, 2);
+            for d in &drawn {
+                assert!(
+                    d.rect.right() <= width + 0.5,
+                    "at {width}: {:?} ends at {}",
+                    d.text,
+                    d.rect.right()
+                );
+            }
+        }
     }
 
     /// Figures that tick wider and back never change the shape, move a
