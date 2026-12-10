@@ -16,9 +16,9 @@ checks that span families are in the
 
 ## Capture steps
 
-- `ohm_short`, `autov`, `autov_dc`, `autov_ac`, `acv` and `crest_max` with
-  the screen confirmed — the last unverified steps (`capture::UNCONFIRMED`).
-  Needs `capture --unverified`; `autov_ac` an AC source above 1 V. (#33)
+- `autov_ac` with the screen confirmed — the last unverified step
+  (`capture::UNCONFIRMED`). Needs `capture --unverified` and an AC source
+  above 1 V. (#33)
 
 ## Login
 

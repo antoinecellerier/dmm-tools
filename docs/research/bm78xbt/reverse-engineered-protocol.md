@@ -984,7 +984,8 @@ the ASCII codes outside r4.
 One BM788BT, connected from macOS over its own Bluetooth: a trace of the
 connection and a capture of 53 steps, 7261 reading packets
 ([#33](https://github.com/antoinecellerier/dmm-tools/issues/33), @AlexGT,
-2026-12-09). Everything in this section is [HARDWARE]; addresses are
+2026-12-09), then five of those steps taken again, the screen confirmed
+(2026-12-10). Everything in this section is [HARDWARE]; addresses are
 replaced by 12:34:56:78:9A:BC.
 
 ### 13.1 Connection

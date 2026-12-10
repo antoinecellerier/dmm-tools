@@ -1,0 +1,14 @@
+# Auto V/LoZ, leads open: Auto
+# Captured 2026-12-10 from a Brymen BM788BT over Bluetooth (issue #33, @AlexGT, 0.12.0-dev 7df7fc1 report, step autov).
+# The Bluetooth address in the information packet is a placeholder.
+raw_hex: "FF 01 18 04 01 02 BC 9A 78 56 34 12 00 00 00 00 04 00 00 01 78 67 FF 03 FF 02 20 05 01 00 00 01 7C 4F 00 00 48 2E 14 00 00 01 02 00 03 01 00 00 00 00 02 05 A4 53 FF 03"
+mode_byte: "0x203"
+mode: "Auto V"
+display_raw: ""
+value: "Auto"
+unit: "V"
+range_label: ""
+progress: 0
+flags:
+  auto_range: true
+  loz: true

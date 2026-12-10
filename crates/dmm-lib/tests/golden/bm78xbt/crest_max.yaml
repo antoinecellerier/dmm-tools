@@ -1,0 +1,14 @@
+# AC V in CREST with MAX lit, leads open
+# Captured 2026-12-10 from a Brymen BM788BT over Bluetooth (issue #33, @AlexGT, 0.12.0-dev 7df7fc1 report, step crest_max).
+# The Bluetooth address in the information packet is a placeholder.
+raw_hex: "FF 01 18 04 01 02 BC 9A 78 56 34 12 00 00 00 00 04 00 00 01 78 67 FF 03 FF 02 20 05 01 00 00 01 D7 8B 02 00 48 2E 90 08 00 01 03 00 00 3E 01 00 01 00 02 04 71 FB FF 03"
+mode_byte: "0x300"
+mode: "AC V"
+display_raw: "0.318"
+value: "0.318"
+unit: "V"
+range_label: ""
+progress: 0
+flags:
+  auto_range: true
+  peak_max: true

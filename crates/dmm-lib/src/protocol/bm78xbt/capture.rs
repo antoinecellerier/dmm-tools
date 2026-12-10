@@ -1,7 +1,7 @@
 //! The BM78xBT's capture steps, worded from the BM788BT manual.
 //!
-//! A BM788BT has run them all (#33); [`UNCONFIRMED`] lists the ones its
-//! report leaves open. Neither manual draws the BM788BT's or
+//! A BM788BT has run them all (#33); [`UNCONFIRMED`] lists the one its
+//! reports leave open. Neither manual draws the BM788BT's or
 //! the BM787BT's dial (spec §9: their figures show a representative model),
 //! so the steps follow the manual's sections in order — AutoV, ACV, DCV, mV,
 //! Ω, capacitance, temperature, A/mA, µA (BM788BT manual p.5-15) — with the
@@ -48,18 +48,9 @@ const REC_AVG: &[(Flag, bool)] = &[
 ];
 const INPUT_WARNING: &[(Flag, bool)] = &[(Flag::LeadError, true)];
 
-/// The steps a BM788BT's report (#33) does not confirm: the four taken
-/// before a restart with no answer on the screen (`autov_ac` and `acv` in
-/// "Auto" besides), the shorted Ω whose kept take lost contact, and a CREST
-/// MAX sampled before the key.
-const UNCONFIRMED: [&str; 6] = [
-    "ohm_short",
-    "autov",
-    "autov_dc",
-    "autov_ac",
-    "acv",
-    "crest_max",
-];
+/// The step a BM788BT's reports (#33) do not confirm: its take showed
+/// "Auto", with no AC source on the leads.
+const UNCONFIRMED: [&str; 1] = ["autov_ac"];
 
 pub(super) fn steps() -> Vec<CaptureStep> {
     let [dcv, dcv_short, dcv_negative, ohm_ol, ohm_body, ohm_short] = steps::gate_steps(

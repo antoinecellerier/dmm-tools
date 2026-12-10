@@ -206,8 +206,7 @@ dial to any function but Auto V/LoZ, and hold Δ for one second or more until
 A BM788BT has run every function, HOLD, AutoHold, Δ, RANGE, REC, CREST, EF
 and auto-detection, from a Mac
 ([#33](https://github.com/antoinecellerier/dmm-tools/issues/33)); AutoV
-with an AC source is unrun, five steps (AutoV, AC V, shorted Ω, CREST MAX)
-await a second take, and no BM787BT has run yet. Nothing the meter
+with an AC source is unrun, and no BM787BT has run yet. Nothing the meter
 sends tells the two models apart, so both open as one entry, `bm78xbt`
 ([open checks](research/bm78xbt/verification.md)).
 

@@ -895,8 +895,8 @@ mod tests {
     /// (issue #22, 2026-11-18 and 2026-11-22), and the OWON CM2100B from
     /// one reporter's captures, all but VFC and the backlight key (issue #44,
     /// 2026-12-06 and 2026-12-08), and the Brymen BM78xBT from one
-    /// reporter's BM788BT, all but six steps left unconfirmed (issue #33,
-    /// 2026-12-09). Everything else
+    /// reporter's BM788BT, all but Auto V on an AC source (issue #33,
+    /// 2026-12-09 and 2026-12-10). Everything else
     /// must stay flagged so the GUI shows the stability badge and links to the
     /// verification issue.
     #[test]
