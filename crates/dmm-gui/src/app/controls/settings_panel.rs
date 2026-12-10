@@ -1448,6 +1448,12 @@ mod tests {
         );
         click_label(&mut run, "Move Statistics down");
         assert_eq!(column_of(&run, 2, Panel::Statistics), Some(1));
+        // One row at a time: into the next column at its top.
+        let middle: Vec<Panel> = run.app.settings.layouts.all()[2]
+            .column(1)
+            .map(|p| p.panel)
+            .collect();
+        assert_eq!(middle[0], Panel::Statistics, "{middle:?}");
         assert_eq!(
             column_of(&run, 1, Panel::Statistics),
             Some(0),

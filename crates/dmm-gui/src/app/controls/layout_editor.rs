@@ -178,7 +178,10 @@ impl App {
             if columns > 1 {
                 note(ui, &tr!(l10n, "layout-column", number = column as u32 + 1));
             }
-            let placed: Vec<Panel> = layout.column(column).map(|p| p.panel).collect();
+            // The rows as the frame began: a panel an arrow has just sent
+            // to the next column is not drawn there too, where the same
+            // click would move it a second row.
+            let placed: Vec<Panel> = before.column(column).map(|p| p.panel).collect();
             if placed.is_empty() {
                 note(ui, &tr!(l10n, "layout-column-empty"));
             }
