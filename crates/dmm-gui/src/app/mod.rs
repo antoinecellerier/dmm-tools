@@ -2280,6 +2280,8 @@ mod tests {
             let mut app = App::from_settings(
                 Settings {
                     auto_connect: false,
+                    // On a release version, What's New would cover the ask.
+                    last_seen_version: Some(env!("CARGO_PKG_VERSION").to_string()),
                     theme,
                     show_graph: panels,
                     show_recording: panels,
@@ -3801,9 +3803,11 @@ mod tests {
     fn the_settings_row_opens_the_shortcut_editor_and_gets_focus_back() {
         const BUTTON: &str = "Customize keyboard shortcuts";
         // No connect attempt: its outcome would change the screen between
-        // the frame the click is aimed on and the click.
+        // the frame the click is aimed on and the click. On a release
+        // version, What's New would open over Settings and take the click.
         let settings = Settings {
             auto_connect: false,
+            last_seen_version: Some(env!("CARGO_PKG_VERSION").to_string()),
             ..Settings::default()
         };
         let mut app = App::from_settings(settings, dmm_lib::Clock::real());
