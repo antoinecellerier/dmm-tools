@@ -417,10 +417,17 @@ impl App {
         let keys = self
             .keymap
             .keys(Shortcut::CycleBigMeter, ui.ctx(), &self.l10n);
+        // What the next press does, as `cycle_big_meter` steps.
+        let meter_layout = self.settings.layouts.current().is_big_meter();
         let tooltip = match self.big_meter_mode {
-            BigMeterMode::Off => tr_keys!(self.l10n, "recording-big-meter-on.hover", keys = &keys),
-            BigMeterMode::Full => {
+            BigMeterMode::Off if !meter_layout => {
+                tr_keys!(self.l10n, "recording-big-meter-on.hover", keys = &keys)
+            }
+            BigMeterMode::Off | BigMeterMode::Full => {
                 tr_keys!(self.l10n, "recording-big-meter-minimal.hover", keys = &keys)
+            }
+            BigMeterMode::Minimal if meter_layout => {
+                tr_keys!(self.l10n, "recording-big-meter-buttons.hover", keys = &keys)
             }
             BigMeterMode::Minimal => {
                 tr_keys!(self.l10n, "recording-big-meter-off.hover", keys = &keys)
@@ -486,32 +493,18 @@ impl App {
         }
     }
 
+    /// Step the big meter round: the panels, the reading filling the
+    /// window, the reading alone, and back. A layout that shows neither the
+    /// graph nor the recording is the reading filling the window already,
+    /// so there the round is two steps, to the reading alone and back.
     pub(super) fn cycle_big_meter(&mut self) {
-        match self.big_meter_mode {
-            BigMeterMode::Off => {
-                let panels = [
-                    Panel::Graph,
-                    Panel::Recording,
-                    Panel::Statistics,
-                    Panel::Specifications,
-                ];
-                let already_big = panels.iter().all(|p| !self.settings.shows(*p));
-                if already_big {
-                    // All panels already hidden via settings — restore them all.
-                    for panel in panels {
-                        self.settings.set_shown(panel, true);
-                    }
-                } else {
-                    self.big_meter_mode = BigMeterMode::Full;
-                }
-            }
-            BigMeterMode::Full => {
-                self.big_meter_mode = BigMeterMode::Minimal;
-            }
-            BigMeterMode::Minimal => {
-                self.big_meter_mode = BigMeterMode::Off;
-            }
-        }
+        let meter_layout = self.settings.layouts.current().is_big_meter();
+        self.big_meter_mode = match self.big_meter_mode {
+            BigMeterMode::Off if meter_layout => BigMeterMode::Minimal,
+            BigMeterMode::Off => BigMeterMode::Full,
+            BigMeterMode::Full => BigMeterMode::Minimal,
+            BigMeterMode::Minimal => BigMeterMode::Off,
+        };
     }
 
     /// Render a specs section, calling `render_fn` when spec data is available
@@ -606,6 +599,32 @@ mod tests {
         assert!(app.specs_shown());
         app.settings.set_shown(Panel::Specifications, false);
         assert!(!app.specs_shown());
+    }
+
+    /// With panels to go back to, the big meter goes round three steps.
+    /// A layout showing neither the graph nor the recording is the big
+    /// meter already: the round is to the reading alone and back, and the
+    /// layout's panels stay as they were set.
+    #[test]
+    fn the_big_meter_round_follows_the_layout() {
+        let mut app = crate::app::test_support::test_app();
+        let round = |app: &mut App| {
+            app.cycle_big_meter();
+            app.big_meter_mode
+        };
+        assert_eq!(round(&mut app), BigMeterMode::Full);
+        assert_eq!(round(&mut app), BigMeterMode::Minimal);
+        assert_eq!(round(&mut app), BigMeterMode::Off);
+
+        for panel in [Panel::Graph, Panel::Recording, Panel::Statistics] {
+            app.settings.set_shown(panel, false);
+        }
+        assert!(app.meter_only());
+        assert_eq!(round(&mut app), BigMeterMode::Minimal);
+        assert_eq!(round(&mut app), BigMeterMode::Off);
+        assert!(!app.settings.shows(Panel::Graph), "nothing is shown again");
+        assert!(!app.settings.shows(Panel::Statistics));
+        assert!(app.settings.shows(Panel::Specifications));
     }
 
     /// A panel's scope is its own: what egui keeps under an id made in it is

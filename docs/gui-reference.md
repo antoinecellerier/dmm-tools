@@ -566,8 +566,8 @@ which has their fields.
 
 ![Minimal mode in a narrow window: the mode and range selectors under the reading](../assets/gui-minimal-meter-narrow.webp)
 
-If all panels are already hidden via settings, **⊞** restores all panels
-to their defaults.
+With the graph and the recording both hidden in Settings, **⊞** and
+**Ctrl+B** switch between that layout and minimal mode.
 
 ## Settings
 

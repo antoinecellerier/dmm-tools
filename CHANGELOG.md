@@ -5,6 +5,7 @@
 ### GUI
 
 - **The reading sits beside the graph in narrower windows** — a phone held sideways shows both at once.
+- **⊞ switches to the reading alone when the graph and recording are hidden** — it turned every panel back on.
 
 ## v0.12.0 — Touch Density, Custom Shortcuts, Bluetooth Device Choice
 
