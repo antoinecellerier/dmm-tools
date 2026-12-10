@@ -733,8 +733,11 @@ impl Settings {
             if let Some(expanded) = expanded {
                 layout.specs_expanded = expanded;
             }
-            if let Some(width) = width {
-                layout.column_widths.fill(width as f32);
+            // The reading's column, where it has one beside the graph.
+            if let Some(width) = width
+                && layout.columns() > 1
+            {
+                layout.column_widths[0] = width as f32;
             }
             if let Some(height) = height {
                 layout.recording_height = height as f32;
@@ -1574,7 +1577,7 @@ mod tests {
     #[test]
     fn an_older_files_panel_choices_seed_the_layouts() {
         let json = r#"{"show_graph": false, "show_stats": false, "specs_expanded": false,
-            "reading_panel_width": 300, "recording_height": 200}"#;
+            "reading_panel_width": 320, "recording_height": 200}"#;
         let mut s: Settings = serde_json::from_str(json).unwrap();
         s.sanitize();
         for layout in s.layouts.all() {
@@ -1582,13 +1585,22 @@ mod tests {
             assert!(!layout.shows(Panel::Statistics));
             assert!(layout.shows(Panel::Recording), "not in the file");
             assert!(!layout.specs_expanded);
-            assert!(layout.column_widths.iter().all(|w| *w == 300.0));
+            // The reading's column where it has one, and no other.
+            let default = layouts::Layout::default_for(layout.columns());
+            assert_eq!(layout.column_widths[1..], default.column_widths[1..]);
+            let reading = if layout.columns() > 1 {
+                320.0
+            } else {
+                default.column_widths[0]
+            };
+            assert_eq!(layout.column_widths[0], reading);
             assert_eq!(layout.recording_height, 200.0);
         }
         let written = serde_json::to_value(&s).unwrap();
         assert_eq!(written["show_graph"], false);
-        assert_eq!(written["reading_panel_width"], 300);
-        assert!(written["layouts"]["columns"].is_array());
+        assert_eq!(written["reading_panel_width"], 320);
+        assert_eq!(written["layouts"]["columns"][1]["hidden"][0], "statistics");
+        assert!(written["layouts"]["columns"][1].get("panels").is_none());
 
         // Once the file has layouts, the old keys beside them say nothing:
         // the panel shown again since stays shown.

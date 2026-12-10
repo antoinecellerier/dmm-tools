@@ -47,6 +47,11 @@ and a shared arrangement would make every change a compromise between them.
 Three is fixed: a fourth column leaves each too narrow on any screen the app
 has been seen on.
 
+**Only choices are kept.** The settings file holds what differs from the
+defaults and nothing else, part by part, so a release that improves a default
+layout reaches everyone who had not changed that part. Hiding a panel is
+kept apart from the order, or one tick would hold a whole arrangement back.
+
 **A panel's form follows its column.** Beside the graph or the recording a
 panel has the column's height to itself and draws in full; in their column it
 takes a line or two and leaves the height to them. The rule is the same in

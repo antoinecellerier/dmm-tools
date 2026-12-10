@@ -213,6 +213,9 @@ impl Layout {
                 panels.insert(0, placed);
             }
         }
+        // By column, as the default is listed: the same window is the
+        // same list, whichever moves led to it.
+        panels.sort_by_key(|p| p.column);
         Some(panels)
     }
 
@@ -247,7 +250,12 @@ impl Layout {
             placed.column = placed.column.min(columns - 1);
             placed.shown |= placed.panel == Panel::Reading;
         }
-        self.column_widths.resize(columns, SIDE_PANEL_DEFAULT_WIDTH);
+        // Stable: each column keeps its order.
+        self.panels.sort_by_key(|p| p.column);
+        let default = Self::default_for(columns).column_widths;
+        self.column_widths.truncate(columns);
+        let missing = self.column_widths.len()..;
+        self.column_widths.extend_from_slice(&default[missing]);
         for width in &mut self.column_widths {
             *width = width.clamp(SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH);
         }
@@ -392,39 +400,89 @@ impl Layouts {
     }
 }
 
-/// [`Layouts`] as the settings file has it: the panels by name, and every
-/// part optional, so a file written by hand or by another build is read as
-/// far as it goes rather than refused.
+/// [`Layouts`] as the settings file has it: only what differs from this
+/// build's defaults, so a later build's defaults reach whoever has not
+/// chosen otherwise. Every part is optional and the panels go by name, so
+/// a file written by hand or by another build is read as far as it goes
+/// rather than refused.
+///
+/// The key itself is always written, an empty object for the defaults:
+/// its absence is what reads an older build's panel choices in.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct RawLayouts {
+    #[serde(skip_serializing_if = "Option::is_none")]
     two_from: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     three_from: Option<f32>,
     /// The layouts by number of columns, the one-column one first. A list,
     /// so a build with more of them reads this one's file.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     columns: Vec<RawLayout>,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+/// One layout's choices. The hidden panels are apart from the order, so
+/// unticking a panel does not keep the arrangement from following the
+/// defaults; a kept arrangement brings its widths along, which were
+/// dragged for it.
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct RawLayout {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     panels: Vec<RawPlaced>,
-    column_widths: Vec<f32>,
+    /// Present, even empty, when it is not the default's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hidden: Option<Vec<String>>,
+    /// By column; `null` for a column left at its default.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    column_widths: Vec<Option<f32>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     specs_expanded: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     recording_height: Option<f32>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 struct RawPlaced {
     panel: String,
     #[serde(default)]
     column: usize,
-    #[serde(default = "shown_by_default")]
+    /// As builds before `hidden` wrote it; read, never written.
+    #[serde(default = "shown_by_default", skip_serializing)]
     shown: bool,
 }
 
 fn shown_by_default() -> bool {
     true
+}
+
+/// The three-column switch a file that does not set it gets beside
+/// `two_from`: the default, or just past a two-column switch set above it.
+fn three_from_beside(two_from: f32) -> f32 {
+    DEFAULT_THREE_FROM.max(two_from + SWITCH_STEP)
+}
+
+/// The two-column switch a file that does not set it gets beside
+/// `three_from`.
+fn two_from_beside(three_from: f32) -> f32 {
+    DEFAULT_TWO_FROM
+        .min(three_from - SWITCH_STEP)
+        .max(MIN_TWO_FROM)
+}
+
+/// The panels a layout hides, by name, in the order it lists them.
+fn hidden(layout: &Layout) -> Vec<String> {
+    layout
+        .panels
+        .iter()
+        .filter(|p| !p.shown)
+        .map(|p| p.panel.key().to_string())
+        .collect()
+}
+
+/// Where a layout has its panels, whether shown or not.
+fn places(layout: &Layout) -> Vec<(Panel, usize)> {
+    layout.panels.iter().map(|p| (p.panel, p.column)).collect()
 }
 
 impl From<RawLayouts> for Layouts {
@@ -435,9 +493,10 @@ impl From<RawLayouts> for Layouts {
             let Some(raw) = columns.next() else {
                 return default;
             };
-            Layout {
+            let mut layout = Layout {
                 // A name this build does not know is dropped: the panel a
-                // newer build added is not one this build can draw.
+                // newer build added is not one this build can draw. None
+                // listed is the default's order, which `sanitize` fills in.
                 panels: raw
                     .panels
                     .iter()
@@ -449,14 +508,38 @@ impl From<RawLayouts> for Layouts {
                         })
                     })
                     .collect(),
-                column_widths: raw.column_widths,
+                column_widths: default
+                    .column_widths
+                    .iter()
+                    .enumerate()
+                    .map(|(c, width)| {
+                        raw.column_widths
+                            .get(c)
+                            .copied()
+                            .flatten()
+                            .unwrap_or(*width)
+                    })
+                    .collect(),
                 specs_expanded: raw.specs_expanded.unwrap_or(default.specs_expanded),
                 recording_height: raw.recording_height.unwrap_or(default.recording_height),
+            };
+            layout.sanitize(i + 1);
+            if let Some(hidden) = raw.hidden {
+                for panel in Panel::ALL {
+                    layout.set_shown(panel, !hidden.iter().any(|h| h == panel.key()));
+                }
             }
+            layout
         });
+        let (two_from, three_from) = match (raw.two_from, raw.three_from) {
+            (Some(two), Some(three)) => (two, three),
+            (Some(two), None) => (two, three_from_beside(two)),
+            (None, Some(three)) => (two_from_beside(three), three),
+            (None, None) => (DEFAULT_TWO_FROM, DEFAULT_THREE_FROM),
+        };
         let mut layouts = Self {
-            two_from: raw.two_from.unwrap_or(DEFAULT_TWO_FROM),
-            three_from: raw.three_from.unwrap_or(DEFAULT_THREE_FROM),
+            two_from,
+            three_from,
             by_columns,
             ..Self::default()
         };
@@ -467,27 +550,55 @@ impl From<RawLayouts> for Layouts {
 
 impl From<Layouts> for RawLayouts {
     fn from(layouts: Layouts) -> Self {
+        let columns: Vec<RawLayout> = layouts
+            .by_columns
+            .iter()
+            .enumerate()
+            .map(|(i, layout)| {
+                let default = Layout::default_for(i + 1);
+                let arranged = places(layout) != places(&default);
+                let widths: Vec<Option<f32>> = layout
+                    .column_widths
+                    .iter()
+                    .zip(&default.column_widths)
+                    .map(|(width, default)| (arranged || width != default).then_some(*width))
+                    .collect();
+                RawLayout {
+                    panels: if arranged {
+                        layout
+                            .panels
+                            .iter()
+                            .map(|p| RawPlaced {
+                                panel: p.panel.key().to_string(),
+                                column: p.column,
+                                shown: true,
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    },
+                    hidden: (hidden(layout) != hidden(&default)).then(|| hidden(layout)),
+                    column_widths: if widths.iter().any(Option::is_some) {
+                        widths
+                    } else {
+                        Vec::new()
+                    },
+                    specs_expanded: (layout.specs_expanded != default.specs_expanded)
+                        .then_some(layout.specs_expanded),
+                    recording_height: (layout.recording_height != default.recording_height)
+                        .then_some(layout.recording_height),
+                }
+            })
+            .collect();
+        let untouched = columns.iter().all(|c| *c == RawLayout::default());
         Self {
-            two_from: Some(layouts.two_from),
-            three_from: Some(layouts.three_from),
-            columns: layouts
-                .by_columns
-                .into_iter()
-                .map(|layout| RawLayout {
-                    panels: layout
-                        .panels
-                        .iter()
-                        .map(|p| RawPlaced {
-                            panel: p.panel.key().to_string(),
-                            column: p.column,
-                            shown: p.shown,
-                        })
-                        .collect(),
-                    column_widths: layout.column_widths,
-                    specs_expanded: Some(layout.specs_expanded),
-                    recording_height: Some(layout.recording_height),
-                })
-                .collect(),
+            two_from: (layouts.two_from != two_from_beside(layouts.three_from))
+                .then_some(layouts.two_from),
+            three_from: (layouts.three_from != three_from_beside(layouts.two_from))
+                .then_some(layouts.three_from),
+            // Whole or not at all: a layout's place in the list is its
+            // number of columns.
+            columns: if untouched { Vec::new() } else { columns },
         }
     }
 }
@@ -594,10 +705,10 @@ mod tests {
         assert_eq!(
             placed,
             [
-                (Panel::Graph, 1, true),
                 (Panel::Reading, 0, true),
-                (Panel::Statistics, 1, false),
                 (Panel::Specifications, 0, true),
+                (Panel::Graph, 1, true),
+                (Panel::Statistics, 1, false),
                 (Panel::Recording, 1, true),
             ]
         );
@@ -615,6 +726,93 @@ mod tests {
         let layouts = parse(r#"{"two_from": 900, "three_from": 800}"#);
         assert_eq!(layouts.two_from, 900.0);
         assert_eq!(layouts.three_from, 900.0 + SWITCH_STEP);
+    }
+
+    fn written(layouts: &Layouts) -> serde_json::Value {
+        serde_json::to_value(layouts).unwrap()
+    }
+
+    /// The defaults are an empty object, and each choice is written alone:
+    /// the rest is left to follow the defaults of the build that reads it.
+    #[test]
+    fn only_what_differs_from_the_defaults_is_written() {
+        let mut layouts = Layouts::default();
+        assert_eq!(written(&layouts), serde_json::json!({}));
+
+        layouts.all_mut()[1].set_shown(Panel::Statistics, false);
+        layouts.all_mut()[2].column_widths[0] = 260.0;
+        layouts.all_mut()[2].specs_expanded = false;
+        layouts.set_switch(Switch::Two, 800.0);
+        assert_eq!(
+            written(&layouts),
+            serde_json::json!({
+                "two_from": 800.0,
+                "columns": [
+                    {},
+                    {"hidden": ["statistics"]},
+                    {"column_widths": [260.0, null, null], "specs_expanded": false},
+                ],
+            })
+        );
+        assert_eq!(parse(&written(&layouts).to_string()), layouts);
+
+        // A kept arrangement brings every width along.
+        let mut layouts = Layouts::default();
+        let two = &mut layouts.all_mut()[1];
+        two.panels = two.moved(Panel::Statistics, Move::Down).unwrap();
+        let file = written(&layouts);
+        assert_eq!(file["columns"][1]["panels"].as_array().unwrap().len(), 5);
+        assert_eq!(
+            file["columns"][1]["column_widths"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert!(file["columns"][1].get("hidden").is_none());
+        assert_eq!(parse(&file.to_string()), layouts);
+    }
+
+    /// A panel moved away and back is the default again, not a kept
+    /// arrangement that happens to draw the same.
+    #[test]
+    fn a_move_undone_is_the_default() {
+        let mut layouts = Layouts::default();
+        for step in [Move::Down, Move::Up] {
+            let two = &mut layouts.all_mut()[1];
+            two.panels = two.moved(Panel::Statistics, step).unwrap();
+        }
+        assert_eq!(layouts, Layouts::default());
+        assert_eq!(written(&layouts), serde_json::json!({}));
+    }
+
+    /// An empty hidden list is a choice: it shows what a default hides.
+    /// The ticks a build before the list wrote on the panels are read.
+    #[test]
+    fn the_hidden_list_overrides_the_panels_own_ticks() {
+        let layouts = parse(
+            r#"{"columns": [{"panels": [{"panel": "graph", "column": 0, "shown": false}]},
+                            {"panels": [{"panel": "graph", "column": 1, "shown": false}],
+                             "hidden": []},
+                            {"hidden": ["recording", "reading", "no-such-panel"]}]}"#,
+        );
+        let [one, two, three] = layouts.all();
+        assert!(!one.shows(Panel::Graph));
+        assert!(two.shows(Panel::Graph));
+        assert!(!three.shows(Panel::Recording));
+        assert!(three.shows(Panel::Reading), "the reading always shows");
+    }
+
+    /// A switch the file leaves out stands clear of the one it sets, and
+    /// is still left out when written back.
+    #[test]
+    fn a_switch_left_out_keeps_clear_of_the_one_set() {
+        let high = parse(r#"{"two_from": 1200}"#);
+        assert_eq!((high.two_from, high.three_from), (1200.0, 1210.0));
+        assert_eq!(written(&high), serde_json::json!({"two_from": 1200.0}));
+        let low = parse(r#"{"three_from": 680}"#);
+        assert_eq!((low.two_from, low.three_from), (670.0, 680.0));
+        assert_eq!(written(&low), serde_json::json!({"three_from": 680.0}));
     }
 
     /// The panels of `layout` by column, top to bottom.
