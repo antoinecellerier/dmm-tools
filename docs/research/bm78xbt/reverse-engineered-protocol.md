@@ -701,7 +701,11 @@ that line (r4 p.6) [KNOWN]. The app also knows 0x8000 "Invalid command"
 The manuals' figures show "representative model(s)" (BM788BT manual p.3
 (printed 2); BM787BT manual p.3 (printed 2)) with the BM789's dBm labels
 [KNOWN]. A BM788BT or BM787BT dial drawing: none found in either manual,
-2026-09-26.
+2026-09-26. A BM788BT's dial reads Auto V/LoZ, OFF, VFD V~, V, mV, Ω,
+capacitance, temperature, A/mA, µA: OFF lies between Auto V/LoZ and every
+other function, and a meter turned across it dropped its link
+([#33](https://github.com/antoinecellerier/dmm-tools/issues/33), @AlexGT)
+[HARDWARE].
 
 ### 9.1 Bluetooth on and off
 
@@ -711,8 +715,10 @@ disable it; the LCD's ((D)) annunciator shows it is on (BM788BT manual p.19
 says disabling will "extend battery power", the BM787BT manual "save battery
 power, if not in need" [KNOWN]. Enabling it adds "2mA typical" to the supply current
 (BM788BT manual p.23 (printed 22)) [KNOWN]. In AutoV "only HOLD, AutoHold, EF and Backlight" work
-(p.5 (printed 4)), which read literally excludes the Δ long press there
-[INFERRED]. Whether the Bluetooth state survives power-off is not stated in
+(p.5 (printed 4)) [KNOWN]; on a BM788BT the Δ long press works there too:
+((D)) showed and a scan found the meter
+([#33](https://github.com/antoinecellerier/dmm-tools/issues/33), @AlexGT)
+[HARDWARE]. Whether the Bluetooth state survives power-off is not stated in
 either manual [UNVERIFIED].
 
 ### 9.2 Factory reset of the password and name

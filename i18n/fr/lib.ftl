@@ -598,7 +598,7 @@ activation-vc650bt =
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. Déconnectez le multimètre de toute autre application
-    2. Tournez le commutateur rotatif sur n’importe quelle fonction sauf Auto V/LoZ
+    2. Allumez le multimètre
     3. Maintenez la touche Δ enfoncée pendant au moins une seconde, jusqu’à ce que ((D)) s’affiche à l’écran
     Remarque : le multimètre s’éteint après 15 à 30 minutes d’inactivité. Maintenez la touche SELECT enfoncée en allumant le multimètre pour désactiver l’arrêt automatique (dSAPO s’affiche).
     Si le multimètre est introuvable ou si son mot de passe de connexion a été modifié, maintenez la touche Hz enfoncée en tournant le commutateur de la position OFF à la position capacité en moins de 0.6 s : le multimètre affiche « Org », et son mot de passe de connexion et son nom Bluetooth reprennent leurs réglages d’usine.

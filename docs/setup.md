@@ -136,11 +136,11 @@ The EEVblog 121GW has Bluetooth built in and needs no pairing either: hold
 30 minutes; set APO.oF in its SETUP menu to disable that.
 
 The Brymen BM788BT and BM787BT have Bluetooth built in and need no pairing
-either: disconnect any other app, then, on any function but Auto V/LoZ, hold
-Δ for one second or more until ((D)) shows, and it shows up as "BM78xBT". It
-switches off after 15 to 30 minutes idle; hold SELECT while turning it on to
-disable that. A renamed meter opens with
-`--device bm78xbt --adapter <address>`, the address from the other devices
+either: disconnect any other app, then hold Δ for one second or more until
+((D)) shows, and it shows up as "BM78xBT". It switches off after 15 to 30
+minutes idle; hold SELECT while turning it on to disable that. A renamed
+meter opens with `--device bm78xbt --adapter <address>`, the address from the
+other devices
 `dmm-cli list` heard, or in dmm-gui from the **Bluetooth device** list in
 Settings.
 

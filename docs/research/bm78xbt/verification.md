@@ -100,9 +100,6 @@ checks that span families are in the
 - Auto power-off after 30 or 15 minutes, what a connection does to it, and
   whether Bluetooth stays on across power-off (§9.1, §9.3) — decides the
   activation text. Needs a connected meter left idle. (#33)
-- Whether the Δ long press works in AutoV (§9.1; an open link keeps
-  streaming there, §13.1) — decides the activation text's "any function but
-  Auto V/LoZ". Needs AutoV. (#33)
 - Any field that differs between a BM788BT and a BM787BT (§1) — decides
   whether both keep one entry, `bm78xbt`. Needs a trace from a BM787BT. (#33)
 

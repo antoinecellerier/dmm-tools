@@ -594,7 +594,7 @@ activation-vc650bt =
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. Disconnect the meter from any other app
-    2. Turn the dial to any function but Auto V/LoZ
+    2. Turn the meter on
     3. Hold Δ for one second or more, until ((D)) shows on the display
     Note: the meter switches off after 15 to 30 minutes idle; hold SELECT while turning it on to disable that (dSAPO shows).
     If the meter is not found or its connection password was changed, hold the Hz button while turning the dial from OFF to capacitance within 0.6 s: the meter shows "Org" and its connection password and Bluetooth name are back to the factory settings.

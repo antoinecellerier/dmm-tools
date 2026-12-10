@@ -594,7 +594,7 @@ activation-vc650bt =
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. Desconecte o multímetro de qualquer outro aplicativo
-    2. Gire a chave seletora para qualquer função, exceto Auto V/LoZ
+    2. Ligue o multímetro
     3. Mantenha a tecla Δ pressionada por um segundo ou mais, até ((D)) aparecer no display
     Observação: o multímetro desliga após 15 a 30 minutos de inatividade; para desativar o desligamento automático, mantenha a tecla SELECT pressionada ao ligar o multímetro (dSAPO aparece).
     Se o multímetro não for encontrado ou se a senha de conexão tiver sido alterada, mantenha a tecla Hz pressionada enquanto gira a chave seletora de OFF para capacitância em menos de 0.6 s: o multímetro exibe “Org”, e a senha de conexão e o nome Bluetooth voltam às configurações de fábrica.

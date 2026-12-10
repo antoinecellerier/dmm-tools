@@ -9,14 +9,15 @@ use super::{Bm78xbtProtocol, FINGERPRINT, ID};
 use crate::protocol::DeviceFamily;
 use crate::protocol::registry::{Brand, SelectableDevice};
 
-/// BM788BT manual p.19 (Bluetooth), p.5 (what works in AutoV), p.18-19
+/// BM788BT manual p.19 (Bluetooth; a BM788BT takes the Δ hold on every
+/// function, Auto V/LoZ included, #33), p.18-19
 /// and p.23 (auto power-off: 30 minutes in the text, 15 in the
 /// specifications), p.20 (the reset). Any phone app goes first: whether the
 /// meter takes a second connection is not stated (spec §2).
 const ACTIVATION: &str = concat!(
     "\
 1. Disconnect the meter from any other app
-2. Turn the dial to any function but Auto V/LoZ
+2. Turn the meter on
 3. Hold Δ for one second or more, until ((D)) shows on the display
 Note: the meter switches off after 15 to 30 minutes idle; hold SELECT while turning it on to disable that (dSAPO shows).
 If the meter is not found or its connection password was changed, ",

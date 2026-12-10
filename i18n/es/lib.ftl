@@ -595,7 +595,7 @@ activation-vc650bt =
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. Desconecta el multímetro de cualquier otra aplicación
-    2. Gira el selector a cualquier función excepto Auto V/LoZ
+    2. Enciende el multímetro
     3. Mantén presionado Δ durante un segundo o más, hasta que aparezca ((D)) en la pantalla
     Nota: el multímetro se apaga después de 15 a 30 minutos de inactividad. Mantén presionado SELECT mientras lo enciendes para desactivar el apagado automático (aparece dSAPO).
     Si no se encuentra el multímetro o se cambió su contraseña de conexión, mantén presionado el botón Hz mientras giras el selector de OFF a capacitancia en menos de 0.6 s: el multímetro muestra “Org”, y la contraseña de conexión y el nombre de Bluetooth vuelven a los valores de fábrica.

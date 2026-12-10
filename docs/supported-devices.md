@@ -194,9 +194,8 @@ Not run on a meter yet ([open checks](research/121gw/verification.md)).
 ## Brymen BM788BT / BM787BT
 
 Handheld. Bluetooth built in, no cable; the meter shows up as "BM78xBT"
-([setup](setup.md#bluetooth)). Switch on: disconnect any other app, turn the
-dial to any function but Auto V/LoZ, and hold Δ for one second or more until
-((D)) shows.
+([setup](setup.md#bluetooth)). Switch on: disconnect any other app and hold
+Δ for one second or more until ((D)) shows.
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
