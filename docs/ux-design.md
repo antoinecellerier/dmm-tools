@@ -33,7 +33,7 @@ Windows made for it, whose closing would end the app (`free_own_console` in
 
 **One width decides the layout.** The reading column sits beside the graph in
 a wide window and stacks above it in a narrow one (Responsive). The
-threshold is `WIDE_LAYOUT_MIN_WIDTH` in `app/meter_fit.rs`: the least width
+threshold is `DEFAULT_TWO_FROM` in `settings/layouts.rs`: the least width
 at which the graph beside the reading keeps the axes of its right-hand traces.
 Side by side wins as soon as it fits: the plot is about twice as tall as in
 the stack, and a phone held sideways shows the reading and the graph at once,

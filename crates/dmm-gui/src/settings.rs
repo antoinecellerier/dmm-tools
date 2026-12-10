@@ -1,3 +1,5 @@
+pub(crate) mod layouts;
+
 use crate::graph::histogram;
 use crate::theme::ThemeColors;
 use crate::theme::links;
@@ -431,13 +433,15 @@ pub struct Settings {
     /// file goes missing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub named_theme: Option<String>,
-    pub show_graph: bool,
-    pub show_stats: bool,
-    pub show_recording: bool,
-    pub show_specs: bool,
-    /// Whether the wide layout's Specifications panel is unfolded; folded by
-    /// its heading, it shows the narrow layout's one-line summary.
-    pub specs_expanded: bool,
+    /// Where each panel is and which are shown, for each number of columns
+    /// the window can have. A file without the key is one an older build
+    /// wrote: its panel choices are read from the keys that build kept
+    /// (`seed_layouts`).
+    #[serde(
+        default = "layouts::Layouts::unsaved",
+        deserialize_with = "layouts::lenient"
+    )]
+    pub(crate) layouts: layouts::Layouts,
     /// What the unfolded Specifications panel shows.
     #[serde(default)]
     pub spec_fields: SpecFields,
@@ -505,11 +509,6 @@ pub struct Settings {
     /// Whether the window was maximized; it reopens maximized.
     #[serde(default)]
     pub window_maximized: bool,
-    /// The reading panel's width in the wide layout.
-    pub reading_panel_width: f32,
-    /// The recording panel's height under the graph, as dragged. The layout
-    /// fits it to the window without changing it.
-    pub recording_height: f32,
     /// The graph's histogram strip width and band height, as dragged. The
     /// graph fits each to its room without changing it.
     pub histogram_width: f32,
@@ -605,11 +604,7 @@ impl Default for Settings {
             },
             theme: ThemeMode::Dark,
             named_theme: None,
-            show_graph: true,
-            show_stats: true,
-            show_recording: true,
-            show_specs: true,
-            specs_expanded: true,
+            layouts: layouts::Layouts::default(),
             spec_fields: SpecFields::default(),
             query_device_name: true,
             auto_connect: true,
@@ -630,8 +625,6 @@ impl Default for Settings {
             last_folder: None,
             window_size: None,
             window_maximized: false,
-            reading_panel_width: SIDE_PANEL_DEFAULT_WIDTH,
-            recording_height: DEFAULT_RECORDING_HEIGHT,
             histogram_width: histogram::STRIP_WIDTH,
             histogram_height: histogram::BAND_HEIGHT,
             hidden_series: BTreeSet::new(),
@@ -658,53 +651,85 @@ pub(crate) fn settings_file() -> Option<PathBuf> {
 }
 
 impl Settings {
-    /// Whether `panel` is shown. The reading always is.
+    /// Whether the layout in use shows `panel`. The reading always is.
     pub(crate) fn shows(&self, panel: Panel) -> bool {
-        match panel {
-            Panel::Reading => true,
-            Panel::Specifications => self.show_specs,
-            Panel::Statistics => self.show_stats,
-            Panel::Graph => self.show_graph,
-            Panel::Recording => self.show_recording,
-        }
+        self.layouts.current().shows(panel)
     }
 
     /// Show or hide `panel`. The reading stays shown.
     pub(crate) fn set_shown(&mut self, panel: Panel, shown: bool) {
-        match panel {
-            Panel::Reading => {}
-            Panel::Specifications => self.show_specs = shown,
-            Panel::Statistics => self.show_stats = shown,
-            Panel::Graph => self.show_graph = shown,
-            Panel::Recording => self.show_recording = shown,
+        for layout in self.layouts.all_mut() {
+            layout.set_shown(panel, shown);
         }
     }
 
     /// Whether the Specifications panel is unfolded where it has a fold.
     pub(crate) fn specs_expanded(&self) -> bool {
-        self.specs_expanded
+        self.layouts.current().specs_expanded
     }
 
     pub(crate) fn set_specs_expanded(&mut self, expanded: bool) {
-        self.specs_expanded = expanded;
+        for layout in self.layouts.all_mut() {
+            layout.specs_expanded = expanded;
+        }
     }
 
     /// The width kept for the column beside the graph.
     pub(crate) fn side_column_width(&self) -> f32 {
-        self.reading_panel_width
+        self.layouts.current().column_widths[0]
     }
 
     pub(crate) fn set_side_column_width(&mut self, width: f32) {
-        self.reading_panel_width = width;
+        for layout in self.layouts.all_mut() {
+            layout.column_widths.fill(width);
+        }
     }
 
     /// The height kept for the recording panel under the graph.
     pub(crate) fn recording_height(&self) -> f32 {
-        self.recording_height
+        self.layouts.current().recording_height
     }
 
     pub(crate) fn set_recording_height(&mut self, height: f32) {
-        self.recording_height = height;
+        for layout in self.layouts.all_mut() {
+            layout.recording_height = height;
+        }
+    }
+
+    /// Read the panel choices an older build kept into every layout: which
+    /// panels show, the Specifications fold, the reading panel's width and
+    /// the recording panel's height. The keys stay in the file as they
+    /// were, among the ones this build does not know, so that build still
+    /// finds them.
+    fn seed_layouts(&mut self) {
+        let old = &self.unknown;
+        let flag = |key: &str| old.get(key).and_then(serde_json::Value::as_bool);
+        let number = |key: &str| old.get(key).and_then(serde_json::Value::as_f64);
+        let shown = [
+            (Panel::Graph, flag("show_graph")),
+            (Panel::Statistics, flag("show_stats")),
+            (Panel::Recording, flag("show_recording")),
+            (Panel::Specifications, flag("show_specs")),
+        ];
+        let expanded = flag("specs_expanded");
+        let width = number("reading_panel_width");
+        let height = number("recording_height");
+        for layout in self.layouts.all_mut() {
+            for (panel, shown) in shown {
+                if let Some(shown) = shown {
+                    layout.set_shown(panel, shown);
+                }
+            }
+            if let Some(expanded) = expanded {
+                layout.specs_expanded = expanded;
+            }
+            if let Some(width) = width {
+                layout.column_widths.fill(width as f32);
+            }
+            if let Some(height) = height {
+                layout.recording_height = height as f32;
+            }
+        }
     }
 
     /// These settings with `panels` hidden.
@@ -844,10 +869,10 @@ impl Settings {
         self.window_size = self
             .window_size
             .filter(|&[w, h]| w >= MIN_WINDOW_SIZE[0] && h >= MIN_WINDOW_SIZE[1]);
-        self.reading_panel_width = self
-            .reading_panel_width
-            .clamp(SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH);
-        self.recording_height = self.recording_height.max(MIN_RECORDING_HEIGHT);
+        if self.layouts.take_unsaved() {
+            self.seed_layouts();
+        }
+        self.layouts.sanitize();
         self.histogram_width = self.histogram_width.max(histogram::MIN_STRIP_WIDTH);
         self.histogram_height = self.histogram_height.max(histogram::MIN_BAND_HEIGHT);
     }
@@ -1031,7 +1056,7 @@ mod tests {
                 "{name}"
             );
             assert_eq!(s.theme, ThemeMode::Dark, "{name}: not the defaults");
-            assert!(s.show_graph, "{name}: not the defaults");
+            assert!(s.shows(Panel::Graph), "{name}: not the defaults");
             assert_eq!(std::fs::read_to_string(&bad).unwrap(), contents, "{name}");
             assert_eq!(std::fs::read_to_string(&path).unwrap(), contents, "{name}");
         }
@@ -1175,7 +1200,7 @@ mod tests {
         };
         let mut s = Settings::default();
         let mut save = DeferredSave::new(&s);
-        s.show_stats = !s.show_stats;
+        s.set_shown(Panel::Statistics, false);
         assert!(owed(&mut save, &s), "a top-level field");
         s.shared.language = "fr".to_string();
         assert!(owed(&mut save, &s), "a shared field");
@@ -1277,11 +1302,8 @@ mod tests {
     #[test]
     fn default_settings() {
         let s = Settings::default();
-        assert!(s.show_graph);
-        assert!(s.show_stats);
-        assert!(s.show_recording);
-        assert!(s.show_specs);
-        assert!(s.specs_expanded);
+        assert!(Panel::ALL.into_iter().all(|p| s.shows(p)));
+        assert!(s.specs_expanded());
         assert!(s.query_device_name);
         assert_eq!(s.theme, ThemeMode::Dark);
     }
@@ -1377,7 +1399,7 @@ mod tests {
 
     #[test]
     fn settings_roundtrip() {
-        let s = Settings {
+        let mut s = Settings {
             shared: SharedSettings {
                 device_family: "ut8803".to_string(),
                 bluetooth: false,
@@ -1391,11 +1413,6 @@ mod tests {
             },
             theme: ThemeMode::Light,
             named_theme: Some("Desert".to_string()),
-            show_graph: false,
-            show_stats: true,
-            show_recording: false,
-            show_specs: false,
-            specs_expanded: false,
             spec_fields: SpecFields {
                 notes: false,
                 ..SpecFields::default()
@@ -1412,6 +1429,7 @@ mod tests {
             color_preset: ColorPreset::HighContrast,
             color_overrides: ColorOverrides::default(),
             graph_lines: GraphLines::Solid,
+            layouts: layouts::Layouts::default(),
             last_seen_version: Some("0.3.0".to_string()),
             check_for_updates: false,
             announce_interval_secs: None,
@@ -1419,8 +1437,6 @@ mod tests {
             last_folder: Some(PathBuf::from("/data/bench")),
             window_size: Some([1300.0, 900.0]),
             window_maximized: true,
-            reading_panel_width: 300.0,
-            recording_height: 200.0,
             histogram_width: 120.0,
             histogram_height: 70.0,
             hidden_series: BTreeSet::from(["Period".to_string()]),
@@ -1441,6 +1457,12 @@ mod tests {
             unknown_saved_device: None,
             unknown: serde_json::Map::from_iter([("future".to_string(), serde_json::json!(1))]),
         };
+        for panel in [Panel::Graph, Panel::Recording, Panel::Specifications] {
+            s.set_shown(panel, false);
+        }
+        s.set_specs_expanded(false);
+        s.set_side_column_width(300.0);
+        s.set_recording_height(200.0);
         let json = serde_json::to_string(&s).unwrap();
         let deserialized: Settings = serde_json::from_str(&json).unwrap();
         // Every field this build writes is one it reads back as its own.
@@ -1452,11 +1474,11 @@ mod tests {
         assert_eq!(deserialized.density, Some(Density::Touch));
         assert_eq!(deserialized.theme, ThemeMode::Light);
         assert_eq!(deserialized.named_theme.as_deref(), Some("Desert"));
-        assert!(!deserialized.show_graph);
-        assert!(deserialized.show_stats);
-        assert!(!deserialized.show_recording);
-        assert!(!deserialized.show_specs);
-        assert!(!deserialized.specs_expanded);
+        assert!(!deserialized.shows(Panel::Graph));
+        assert!(deserialized.shows(Panel::Statistics));
+        assert!(!deserialized.shows(Panel::Recording));
+        assert!(!deserialized.shows(Panel::Specifications));
+        assert!(!deserialized.specs_expanded());
         assert!(!deserialized.spec_fields.notes);
         assert!(deserialized.spec_fields.input_impedance);
         assert_eq!(
@@ -1488,8 +1510,9 @@ mod tests {
         );
         assert_eq!(deserialized.window_size, Some([1300.0, 900.0]));
         assert!(deserialized.window_maximized);
-        assert_eq!(deserialized.reading_panel_width, 300.0);
-        assert_eq!(deserialized.recording_height, 200.0);
+        assert_eq!(deserialized.side_column_width(), 300.0);
+        assert_eq!(deserialized.recording_height(), 200.0);
+        assert_eq!(deserialized.layouts, s.layouts);
         assert_eq!(deserialized.histogram_width, 120.0);
         assert_eq!(deserialized.histogram_height, 70.0);
     }
@@ -1501,11 +1524,11 @@ mod tests {
         let s: Settings = serde_json::from_str(json).unwrap();
         assert_eq!(s.theme, ThemeMode::Light);
         // All other fields should have default values
-        assert!(s.show_graph);
+        assert!(s.shows(Panel::Graph));
         assert!(s.auto_connect);
         // A config file written before the Specifications panel could fold
         // opens it unfolded, as it always showed.
-        assert!(s.specs_expanded);
+        assert!(s.specs_expanded());
         assert_eq!(s.spec_fields, SpecFields::default());
         assert_eq!(s.zoom_pct, 100);
         // One written before Density existed never picked one: the
@@ -1533,8 +1556,57 @@ mod tests {
         // default layout, not at zero-sized panels.
         assert_eq!(s.window_size, None);
         assert!(!s.window_maximized);
-        assert_eq!(s.reading_panel_width, SIDE_PANEL_DEFAULT_WIDTH);
-        assert_eq!(s.recording_height, DEFAULT_RECORDING_HEIGHT);
+        assert_eq!(s.layouts, layouts::Layouts::default());
+    }
+
+    /// A file an older build wrote has no layouts: its panel choices carry
+    /// over to every layout, and its keys stay in the file for that build.
+    #[test]
+    fn an_older_files_panel_choices_seed_the_layouts() {
+        let json = r#"{"show_graph": false, "show_stats": false, "specs_expanded": false,
+            "reading_panel_width": 300, "recording_height": 200}"#;
+        let mut s: Settings = serde_json::from_str(json).unwrap();
+        s.sanitize();
+        for layout in s.layouts.all() {
+            assert!(!layout.shows(Panel::Graph));
+            assert!(!layout.shows(Panel::Statistics));
+            assert!(layout.shows(Panel::Recording), "not in the file");
+            assert!(!layout.specs_expanded);
+            assert!(layout.column_widths.iter().all(|w| *w == 300.0));
+            assert_eq!(layout.recording_height, 200.0);
+        }
+        let written = serde_json::to_value(&s).unwrap();
+        assert_eq!(written["show_graph"], false);
+        assert_eq!(written["reading_panel_width"], 300);
+        assert!(written["layouts"]["columns"].is_array());
+
+        // Once the file has layouts, the old keys beside them say nothing:
+        // the panel shown again since stays shown.
+        s.set_shown(Panel::Graph, true);
+        let json = serde_json::to_string(&s).unwrap();
+        let mut again: Settings = serde_json::from_str(&json).unwrap();
+        again.sanitize();
+        assert!(again.shows(Panel::Graph));
+        assert_eq!(again.layouts, s.layouts);
+    }
+
+    /// Layouts that cannot be read at all cost the layouts, not the file.
+    #[test]
+    fn unreadable_layouts_fall_back_to_the_defaults() {
+        for layouts in [
+            r#""wide""#,
+            "7",
+            r#"{"columns": 3}"#,
+            r#"{"two_from": "x"}"#,
+        ] {
+            let json =
+                format!(r#"{{"theme": "Light", "show_stats": false, "layouts": {layouts}}}"#);
+            let mut s: Settings = serde_json::from_str(&json).unwrap();
+            s.sanitize();
+            assert_eq!(s.theme, ThemeMode::Light, "{layouts}");
+            assert!(!s.shows(Panel::Statistics), "{layouts}: from the old key");
+            assert!(s.shows(Panel::Graph), "{layouts}");
+        }
     }
 
     /// A hand-edited layout lands on sizes the window and panels can take.
@@ -1546,14 +1618,14 @@ mod tests {
         .unwrap();
         s.sanitize();
         assert_eq!(s.window_size, None, "below the smallest window");
-        assert_eq!(s.reading_panel_width, SIDE_PANEL_MAX_WIDTH);
-        assert_eq!(s.recording_height, MIN_RECORDING_HEIGHT);
+        assert_eq!(s.side_column_width(), SIDE_PANEL_MAX_WIDTH);
+        assert_eq!(s.recording_height(), MIN_RECORDING_HEIGHT);
         let mut s: Settings =
             serde_json::from_str(r#"{"window_size":[5000,3000],"reading_panel_width":10}"#)
                 .unwrap();
         s.sanitize();
         assert_eq!(s.window_size, Some([5000.0, 3000.0]), "eframe clamps it");
-        assert_eq!(s.reading_panel_width, SIDE_PANEL_MIN_WIDTH);
+        assert_eq!(s.side_column_width(), SIDE_PANEL_MIN_WIDTH);
         let mut s: Settings =
             serde_json::from_str(r#"{"histogram_width":0,"histogram_height":-5}"#).unwrap();
         s.sanitize();

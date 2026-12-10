@@ -959,7 +959,6 @@ mod tests {
         let columns = run_layout_of(&mut app, 800.0, 360.0);
         let graph = columns.graph.expect("two columns");
         assert!(graph.inner_rect.width() >= 500.0, "{:?}", graph.inner_rect);
-        assert!(!crate::app::meter_fit::is_wide(699.0));
     }
 
     /// The side columns take their kept widths within the range a column

@@ -905,17 +905,25 @@ impl App {
         }
     }
 
+    /// Draw with the layout the window's width takes. At the top of the
+    /// frame: the keys and the readings handled before the window is drawn
+    /// ask which panels are shown.
+    pub(super) fn pick_layout(&mut self, ctx: &egui::Context) {
+        self.settings
+            .layouts
+            .use_for_width(ctx.content_rect().width());
+    }
+
     /// Whether the window shows the meter alone, sized to fill it: the big
     /// meter, or the graph and recording both hidden in Settings.
     pub(super) fn meter_only(&self) -> bool {
-        self.big_meter_mode != BigMeterMode::Off
-            || (!self.settings.shows(Panel::Graph) && !self.settings.shows(Panel::Recording))
+        self.big_meter_mode != BigMeterMode::Off || self.settings.layouts.current().is_big_meter()
     }
 
     /// Where a Scale or Alarm chip greyed out in a meter-only view can be
     /// set up: the layout with a row for its fields.
     pub(super) fn chip_setup_hint(&self, ctx: &egui::Context) -> String {
-        if !self.settings.shows(Panel::Graph) && !self.settings.shows(Panel::Recording) {
+        if self.settings.layouts.current().is_big_meter() {
             dmm_shared::tr!(self.l10n, "alarm-scale-setup-in-settings").into_owned()
         } else {
             let keys = self
@@ -1359,7 +1367,10 @@ impl App {
             toast_top = top.response.rect.bottom();
         }
 
-        let wide = meter_fit::is_wide(ctx.content_rect().width());
+        // Again here, for a caller that draws the window without the frame
+        // around it.
+        self.pick_layout(ctx);
+        let wide = self.settings.layouts.columns_in_use() > 1;
         // After the bar: its settings rows are where the panels are hidden.
         let content = if minimal {
             WindowContent::ReadingOnly
@@ -1621,6 +1632,7 @@ impl eframe::App for App {
         self.apply_color_overrides(&ctx);
         self.apply_zoom(&ctx);
         self.apply_density(&ctx);
+        self.pick_layout(&ctx);
         self.handle_keys(&ctx);
         // Shortcuts first: `N` marks the reading the user saw, not one that
         // arrives with this frame.

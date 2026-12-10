@@ -523,8 +523,8 @@ The window reopens at the size it was left, maximized if it was, and the
 sidebar, the graph/recording divider and the histogram where they were
 dragged. A size set in big meter mode or fullscreen is not kept. To start
 from the default layout again, remove `window_size`, `window_maximized`,
-`reading_panel_width`, `recording_height`, `histogram_width` and
-`histogram_height` from [`settings.json`](#settings).
+`layouts`, `histogram_width` and `histogram_height` from
+[`settings.json`](#settings).
 
 ### Wide Layout
 

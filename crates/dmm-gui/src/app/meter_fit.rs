@@ -27,11 +27,6 @@ pub(super) const MAX_RECALC_PASSES: u8 = 4;
 /// that far out moves a measure by a twentieth of what a fit settles within.
 const SAME_SCALE: f32 = 0.001;
 
-/// Width at which the reading moves into its own column beside the graph:
-/// the least at which the graph, beside a side column of the default
-/// width, still has room for the axes of its right-hand traces.
-const WIDE_LAYOUT_MIN_WIDTH: f32 = 700.0;
-
 /// Window size below which the big meter starts giving up its panel margin,
 /// so the reading fills a small window tighter.
 const MARGIN_FULL_AT: f32 = 300.0;
@@ -298,12 +293,6 @@ impl FitInputs {
     }
 }
 
-/// Whether the window is wide enough for the reading to sit in its own
-/// column beside the graph.
-pub(super) fn is_wide(content_width: f32) -> bool {
-    content_width >= WIDE_LAYOUT_MIN_WIDTH
-}
-
 /// Fraction of the panel's normal margin the big meter keeps.
 pub(super) fn margin_scale(screen: egui::Vec2) -> f32 {
     (screen.x.min(screen.y) / MARGIN_FULL_AT).clamp(0.1, 1.0)
@@ -450,16 +439,6 @@ mod tests {
         assert_eq!(margin_scale(egui::vec2(640.0, 400.0)), 1.0);
         assert_eq!(margin_scale(egui::vec2(320.0, 200.0)), 200.0 / 300.0);
         assert_eq!(margin_scale(egui::vec2(2000.0, 20.0)), 0.1, "a sliver");
-    }
-
-    /// The reading only gets its own column past the threshold; a very
-    /// narrow window keeps the single column however tall it is.
-    #[test]
-    fn the_layout_splits_into_columns_only_past_the_threshold() {
-        assert!(is_wide(3840.0), "very wide");
-        assert!(is_wide(700.0), "exactly at the threshold");
-        assert!(!is_wide(699.0));
-        assert!(!is_wide(320.0), "very narrow");
     }
 
     #[test]

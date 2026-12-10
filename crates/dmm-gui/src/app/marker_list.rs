@@ -2344,12 +2344,12 @@ mod tests {
         live: bool,
     ) -> Result<(), String> {
         const KEYBOARD: f32 = 371.0;
-        let settings = crate::settings::Settings {
+        let mut settings = crate::settings::Settings {
             auto_connect: false,
             density: Some(crate::settings::Density::Touch),
-            recording_height,
             ..crate::settings::Settings::default()
         };
+        settings.set_recording_height(recording_height);
         let mut app = App::from_settings(settings, dmm_lib::Clock::real());
         let ctx = crate::app::styled_context();
         app.apply_density(&ctx);
