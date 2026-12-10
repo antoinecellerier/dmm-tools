@@ -171,6 +171,12 @@ impl Input {
 }
 
 fn read_stdin_line() -> Result<String, crate::l10n::Failure> {
+    // A test has no operator: its binary's stdin may be a terminal or a pipe
+    // left open, where a read waits forever. It reads the end of input, as a
+    // run with stdin closed does.
+    if cfg!(test) {
+        return Ok(String::new());
+    }
     let mut input = String::new();
     std::io::stdin().read_line(&mut input)?;
     Ok(input.trim().to_string())
