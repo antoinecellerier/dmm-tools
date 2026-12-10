@@ -37,7 +37,7 @@ De plus, l’application de bureau :
 - Trace les mesures en direct, avec des curseurs, des lignes de référence, une enveloppe min/max et un histogramme
 - Enregistre de longues sessions, avec des marqueurs et des notes sur n’importe quelle mesure
 - Affiche la mesure sur toute la fenêtre en mode grand affichage
-- Change d’apparence avec un thème ou des couleurs à contraste élevé ou adaptées aux daltoniens, redéfinit les raccourcis clavier et dispose les panneaux de votre choix
+- Permet de choisir un thème ou des couleurs à contraste élevé ou adaptées aux daltoniens, de redéfinir les raccourcis clavier et de personnaliser la disposition
 
 [Aide de l’interface graphique](docs/gui-reference.md) (en anglais) : le guide complet de l’application de bureau.
 

@@ -37,7 +37,7 @@ La aplicación de escritorio además:
 - Traza las lecturas en un gráfico en vivo, con cursores, líneas de referencia, una envolvente de mínimos y máximos y un histograma
 - Graba sesiones largas, con marcadores y notas en cualquier lectura
 - Muestra la lectura ocupando toda la ventana en el modo de lectura grande
-- Cambia su aspecto con un tema o con colores de contraste alto o adaptados al daltonismo, reasigna los métodos abreviados de teclado y organiza los paneles que elijas
+- Permite elegir un tema o colores de contraste alto o adaptados al daltonismo, reasignar los métodos abreviados de teclado y personalizar la disposición
 
 [Ayuda de dmm-gui](docs/gui-reference.md) (en inglés): la guía completa de la aplicación de escritorio.
 

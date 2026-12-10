@@ -37,7 +37,7 @@ O aplicativo de desktop também:
 - Plota as leituras ao vivo, com cursores, linhas de referência, um envelope de mínimo/máximo e um histograma
 - Grava sessões longas, com marcadores e notas em qualquer leitura
 - No modo de leitura ampliada, mostra a leitura ocupando a janela inteira
-- Muda a aparência com um tema ou com cores de alto contraste ou adaptadas ao daltonismo, redefine os atalhos de teclado e organiza os painéis que você escolher
+- Permite escolher um tema ou cores de alto contraste ou adaptadas ao daltonismo, redefinir os atalhos de teclado e personalizar o layout
 
 [Ajuda da GUI](docs/gui-reference.md) (em inglês): o guia completo do aplicativo de desktop.
 
