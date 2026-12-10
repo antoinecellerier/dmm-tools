@@ -217,6 +217,7 @@ layout-switch-here = Use this window's width
 # At the foot of the section.
 layout-reset = Reset layouts
     .hover = Put back the default panels, columns and widths
+layout-reset-toast = Layouts reset
 
 ## What the Specifications panel shows: a row of checkboxes after the
 ## Layout section.

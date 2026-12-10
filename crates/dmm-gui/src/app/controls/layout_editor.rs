@@ -8,7 +8,7 @@
 //! apply and nothing to cancel, and **Reset layouts** is the way back.
 
 use crate::a11y::ResponseA11yExt;
-use crate::app::{App, BigMeterMode, Sizing};
+use crate::app::{App, BigMeterMode, Sizing, Toast};
 use crate::settings::Panel;
 use crate::settings::layouts::{Layout, Layouts, MAX_COLUMNS, Move, SWITCH_STEP, Switch};
 use dmm_shared::l10n::Localizer;
@@ -80,7 +80,9 @@ impl App {
         let mut state =
             egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
         let title = tr!(l10n, "layout-heading");
+        let row = ui.spacing().interact_size.y;
         let header = ui.horizontal(|ui| {
+            ui.set_min_height(row);
             state
                 .show_toggle_button(ui, egui::collapsing_header::paint_default_icon)
                 .a11y_label(&title);
@@ -99,7 +101,14 @@ impl App {
                     panels = summary(l10n, layouts.current())
                 );
                 let weak = ui.visuals().weak_text_color();
-                ui.add(egui::Label::new(RichText::new(caption).small().color(weak)).truncate());
+                let caption = RichText::new(caption).small().color(weak);
+                // The whole line opens it, the caption included.
+                let caption = egui::Label::new(caption)
+                    .truncate()
+                    .sense(egui::Sense::CLICK);
+                if ui.add(caption).clicked() {
+                    state.toggle(ui);
+                }
             }
         });
         state.show_body_indented(&header.response, ui, |ui| {
@@ -108,6 +117,7 @@ impl App {
             // window has reached.
             let window = ui.ctx().content_rect().width().floor();
             note(ui, &tr!(l10n, "layout-window-width", width = window as u32));
+            self.open_the_layout_in_use(ui);
             for columns in 1..=MAX_COLUMNS {
                 self.show_layout_section(ui, l10n, columns);
                 match columns {
@@ -124,6 +134,8 @@ impl App {
                 .on_hover_text(tr!(l10n, "layout-reset.hover"));
             if reset.clicked() {
                 self.settings.layouts = Layouts::default();
+                self.toasts
+                    .push(Toast::info(tr!(l10n, "layout-reset-toast")));
             }
             if self.settings.layouts != before {
                 // The window shows what was just arranged, not the big
@@ -135,6 +147,29 @@ impl App {
         });
     }
 
+    /// Opens the list of the layout in use and closes the others when the
+    /// window takes another layout, by its width or by a switch width
+    /// moved here: the open list is the one whose changes show.
+    fn open_the_layout_in_use(&self, ui: &Ui) {
+        let now = self.settings.layouts.columns_in_use();
+        let seen = ui.make_persistent_id("layout_in_use_seen");
+        let before = ui.data_mut(|d| d.get_temp::<usize>(seen));
+        ui.data_mut(|d| d.insert_temp(seen, now));
+        if before.is_none_or(|before| before == now) {
+            return;
+        }
+        for columns in 1..=MAX_COLUMNS {
+            let id = ui.make_persistent_id(("layout_section", columns));
+            let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
+                ui.ctx(),
+                id,
+                columns == now,
+            );
+            state.set_open(columns == now);
+            state.store(ui.ctx());
+        }
+    }
+
     /// One layout: a line that opens on its list. The layout in use starts
     /// open and is marked; the others say what they show on their line.
     fn show_layout_section(&mut self, ui: &mut Ui, l10n: &Localizer, columns: usize) {
@@ -144,7 +179,9 @@ impl App {
             egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, in_use);
         let title = tr!(l10n, "layout-columns", count = columns as u32);
         let layout = &self.settings.layouts.all()[columns - 1];
+        let row = ui.spacing().interact_size.y;
         let header = ui.horizontal(|ui| {
+            ui.set_min_height(row);
             state
                 .show_toggle_button(ui, egui::collapsing_header::paint_default_icon)
                 .a11y_label(&title);
@@ -160,7 +197,10 @@ impl App {
             if !state.is_open() {
                 let weak = ui.visuals().weak_text_color();
                 let text = RichText::new(summary(l10n, layout)).small().color(weak);
-                ui.add(egui::Label::new(text).truncate());
+                let text = egui::Label::new(text).truncate().sense(egui::Sense::CLICK);
+                if ui.add(text).clicked() {
+                    state.toggle(ui);
+                }
             }
         });
         state.show_body_indented(&header.response, ui, |ui| {

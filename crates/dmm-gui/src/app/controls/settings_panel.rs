@@ -1556,6 +1556,19 @@ mod tests {
         }
         assert_eq!(run.app.settings.layouts.three_from, 1500.0);
         assert_eq!(run.app.settings.layouts.columns_in_use(), 2);
+        // The open list follows: the two-column one, whose changes show.
+        // A few frames: the lists fold and unfold over egui's animation.
+        for _ in 0..5 {
+            run.frame(vec![]);
+        }
+        let frame = run.frame(vec![]);
+        let labelled = |text: &str| {
+            frame
+                .nodes
+                .iter()
+                .any(|(_, n)| n.label() == Some(text) || n.value() == Some(text))
+        };
+        assert!(labelled("Column 2") && !labelled("Column 3"));
     }
 
     /// With neither the graph nor the recording ticked, the layout says it
