@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use super::capture::CaptureLayout;
 use super::export::{ExportError, ExportFormat};
+use super::layout::in_panel_scope;
 use super::toast::Toast;
 use super::{App, ConnectionState};
 use crate::a11y::ResponseA11yExt;
@@ -805,11 +806,12 @@ impl App {
             let graph_height = (total - self.settings.recording_height).max(MIN_GRAPH_HEIGHT);
 
             let graph = ui.allocate_ui(egui::vec2(ui.available_width(), graph_height), |ui| {
-                self.show_graph(ui, &tc);
+                in_panel_scope(ui, "graph", |ui| self.show_graph(ui, &tc));
             });
 
             let sep = ui.separator();
-            let sep_id = ui.scope_id().with("rec_resize");
+            // Neither panel's: an id of its own, whichever column holds them.
+            let sep_id = egui::Id::unique("rec_resize");
             // A finger's reach goes below the line only: above it is the
             // minimap, which a drag pans.
             let below = crate::app::Sizing::of(ui.ctx()).grab(4.0);
@@ -861,14 +863,14 @@ impl App {
                 ui.painter().hline(sep.rect.x_range(), y, stroke);
             }
 
-            self.show_recording_section(ui);
+            in_panel_scope(ui, "recording", |ui| self.show_recording_section(ui));
             graph.response.rect.height() > graph_height + 0.5
         } else if self.settings.show_graph {
-            self.show_graph(ui, &tc);
+            in_panel_scope(ui, "graph", |ui| self.show_graph(ui, &tc));
             false
         } else if self.settings.show_recording {
             // The panel alone: the split is all it has.
-            self.show_recording_section(ui);
+            in_panel_scope(ui, "recording", |ui| self.show_recording_section(ui));
             true
         } else {
             false

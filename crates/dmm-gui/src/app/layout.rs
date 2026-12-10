@@ -51,6 +51,22 @@ pub(super) struct Columns {
     pub(super) graph: Option<egui::scroll_area::ScrollAreaOutput<()>>,
 }
 
+/// Draw `add`, one of the window's panels, under an id scope of its own.
+///
+/// What egui keeps under ids derived from the scope — a scroll offset, an
+/// open dropdown or fold, the focus on a button — then stays with the panel
+/// whichever column or scroller holds it, where a scope inherited from the
+/// column would lose it each time the window changes layout. Only called
+/// for a panel that draws: an empty scope still takes a line's spacing.
+pub(super) fn in_panel_scope<R>(
+    ui: &mut Ui,
+    panel: &'static str,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let scope = egui::UiBuilder::new().scope_id(egui::Id::unique(("panel", panel)));
+    ui.scope_builder(scope, add).inner
+}
+
 impl App {
     /// The reading column inside the page scroller both multi-panel layouts
     /// wrap it in: in a window too short for the column, the stats — and in
@@ -78,6 +94,52 @@ impl App {
     /// graph/recording split is stacked below (narrow) or lives in its own
     /// centre panel (wide).
     pub(super) fn show_reading_column(&mut self, ui: &mut Ui, layout: ContentLayout) {
+        in_panel_scope(ui, "reading", |ui| self.show_reading_panel(ui, layout));
+
+        match layout {
+            ContentLayout::Wide => {
+                ui.add_space(8.0);
+
+                if self.specs_shown() {
+                    ui.separator();
+                    in_panel_scope(ui, "specifications", |ui| {
+                        self.show_specs_section(ui, 1.0);
+                    });
+                }
+            }
+            ContentLayout::Narrow => {
+                if self.specs_shown() {
+                    in_panel_scope(ui, "specifications", |ui| {
+                        self.show_specs_section_compact(ui);
+                    });
+                }
+            }
+        }
+
+        if self.settings.show_stats {
+            ui.separator();
+            let place = match layout {
+                ContentLayout::Wide => StatsPlace::Column,
+                ContentLayout::Narrow => StatsPlace::Strip,
+            };
+            in_panel_scope(ui, "statistics", |ui| {
+                self.show_stats_section(ui, place, 1.0);
+            });
+        }
+
+        // Wide keeps the graph in its own centre panel next to this column.
+        if let ContentLayout::Narrow = layout
+            && (self.settings.show_graph || self.settings.show_recording)
+        {
+            ui.separator();
+            self.show_split_in_scroller(ui);
+        }
+    }
+
+    /// The reading with what belongs to it: the meter's buttons and the
+    /// Scale and Alarm chips, their editors, and the notices about the
+    /// connection.
+    fn show_reading_panel(&mut self, ui: &mut Ui, layout: ContentLayout) {
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
         let cx = display::ReadingCtx {
             l10n: &self.l10n,
@@ -86,10 +148,15 @@ impl App {
             choices: self.readouts(),
         };
         let measurement = self.last_measurement.as_ref();
-        let picked = match layout {
-            ContentLayout::Wide => display::show_reading(ui, &cx, measurement),
-            ContentLayout::Narrow => display::show_reading_compact(ui, &cx, measurement),
-        };
+        // In a scope, which counts as one widget whatever it holds: the two
+        // forms draw different numbers of them, and the ids egui gives the
+        // buttons below count from the panel's top.
+        let picked = ui
+            .scope(|ui| match layout {
+                ContentLayout::Wide => display::show_reading(ui, &cx, measurement),
+                ContentLayout::Narrow => display::show_reading_compact(ui, &cx, measurement),
+            })
+            .inner;
         if let Some(pick) = picked {
             self.apply_pick(pick);
         }
@@ -109,35 +176,6 @@ impl App {
         self.show_screen_only_note(ui);
         self.show_late_readings(ui);
         self.show_capture_ask(ui);
-
-        match layout {
-            ContentLayout::Wide => {
-                ui.add_space(8.0);
-
-                if self.specs_shown() {
-                    ui.separator();
-                    self.show_specs_section(ui, 1.0);
-                }
-            }
-            ContentLayout::Narrow => self.show_specs_section_compact(ui),
-        }
-
-        if self.settings.show_stats {
-            ui.separator();
-            let place = match layout {
-                ContentLayout::Wide => StatsPlace::Column,
-                ContentLayout::Narrow => StatsPlace::Strip,
-            };
-            self.show_stats_section(ui, place, 1.0);
-        }
-
-        // Wide keeps the graph in its own centre panel next to this column.
-        if let ContentLayout::Narrow = layout
-            && (self.settings.show_graph || self.settings.show_recording)
-        {
-            ui.separator();
-            self.show_split_in_scroller(ui);
-        }
     }
 
     /// Width the toggle drawn by
@@ -432,6 +470,67 @@ mod tests {
         assert!(app.specs_shown());
         app.settings.show_specs = false;
         assert!(!app.specs_shown());
+    }
+
+    /// A panel's scope is its own: what egui keeps under an id made in it is
+    /// found again when the panel is drawn under another parent, as it is
+    /// each time the window changes layout.
+    #[test]
+    fn a_panel_keeps_its_ids_under_another_parent() {
+        let ctx = crate::app::styled_context();
+        let mut ids = Vec::new();
+        headless_frame(&ctx, None, None, vec![], |ui| {
+            let id = |ui: &mut Ui| ui.make_persistent_id("fold");
+            ids.push(in_panel_scope(ui, "reading", id));
+            ui.push_id("another column", |ui| {
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    ids.push(in_panel_scope(ui, "reading", id));
+                    ids.push(in_panel_scope(ui, "statistics", id));
+                });
+            });
+        });
+        assert_eq!(ids[0], ids[1], "the same panel under two parents");
+        assert_ne!(ids[1], ids[2], "two panels in one column");
+    }
+
+    /// The ids of the buttons named `labels`, in `app`'s window at `width`.
+    fn button_ids(
+        app: &mut App,
+        width: f32,
+        labels: &[&str],
+    ) -> Vec<Option<egui::accesskit::NodeId>> {
+        let ctx = crate::app::styled_context();
+        ctx.enable_accesskit();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 640.0));
+        let mut tree = Vec::new();
+        for _ in 0..3 {
+            let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                let ctx = ui.ctx().clone();
+                app.show_window(ui, &ctx);
+            });
+            tree = crate::app::test_support::a11y(&out).0;
+        }
+        labels
+            .iter()
+            .map(|label| {
+                tree.iter()
+                    .find(|(_, n)| n.label() == Some(label))
+                    .map(|(id, _)| *id)
+            })
+            .collect()
+    }
+
+    /// Each panel's buttons are the same widgets to
+    /// egui on either side of the width that restacks the window, so a focus
+    /// or an open menu on one stays where it was.
+    #[test]
+    fn the_panels_keep_their_ids_across_the_layouts() {
+        let labels = ["Scale", "Mean", "Mark"];
+        let mut app = session_app(Settings::default(), true, 0);
+        let narrow = button_ids(&mut app, 899.0, &labels);
+        let wide = button_ids(&mut app, 900.0, &labels);
+        assert!(narrow.iter().all(Option::is_some), "drawn: {narrow:?}");
+        assert_eq!(narrow, wide);
     }
 
     /// Lay the window out at `width` x `height` as a frame does — top bar
