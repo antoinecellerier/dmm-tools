@@ -1,5 +1,5 @@
-//! The reading column shared by the wide and narrow layouts — reading,
-//! remote controls, specs and stats — plus the specs section variants, the
+//! The window's panels and the columns that stack them — the reading with
+//! its remote controls, the specs and the stats — plus the specs section variants, the
 //! big meter toggle that cycles the reading to full screen and back, and the
 //! window and panel sizes kept for the next launch.
 
@@ -30,14 +30,34 @@ fn reading_panel_resize_id(ui: &Ui) -> egui::Id {
     reading_panel_id(ui).with("__resize")
 }
 
-/// Which of the two multi-panel layouts the reading column is rendered in.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum ContentLayout {
-    /// Reading column is a left side panel; the graph lives beside it.
-    Wide,
-    /// Reading column is the whole window and stacks the graph below it.
-    Narrow,
+/// One of the window's panels: what a column is a list of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum Panel {
+    /// The reading with the meter's buttons, the Scale and Alarm chips and
+    /// their editors, and the notices about the connection.
+    Reading,
+    Specifications,
+    Statistics,
+    /// The toolbar, the plot, the minimap and the histogram.
+    Graph,
+    Recording,
 }
+
+/// The column beside the graph in a wide window.
+pub(super) const SIDE_COLUMN: &[Panel] =
+    &[Panel::Reading, Panel::Specifications, Panel::Statistics];
+
+/// The wide window's centre column.
+pub(super) const GRAPH_COLUMN: &[Panel] = &[Panel::Graph, Panel::Recording];
+
+/// The narrow window's one column.
+pub(super) const ONE_COLUMN: &[Panel] = &[
+    Panel::Reading,
+    Panel::Specifications,
+    Panel::Statistics,
+    Panel::Graph,
+    Panel::Recording,
+];
 
 /// The page scrollers one multi-panel layout ends up with: the wide layout
 /// has one per column, the narrow layout only the reading column (the graph
@@ -68,78 +88,110 @@ pub(super) fn in_panel_scope<R>(
 }
 
 impl App {
-    /// The reading column inside the page scroller both multi-panel layouts
-    /// wrap it in: in a window too short for the column, the stats — and in
-    /// the narrow layout the graph and recording below them — used to be cut
-    /// off at the bottom with no way to reach them.
+    /// Whether the settings show `panel`. The reading always is.
+    pub(super) fn shows(&self, panel: Panel) -> bool {
+        match panel {
+            Panel::Reading => true,
+            Panel::Specifications => self.settings.show_specs,
+            Panel::Statistics => self.settings.show_stats,
+            Panel::Graph => self.settings.show_graph,
+            Panel::Recording => self.settings.show_recording,
+        }
+    }
+
+    /// A column inside its page scroller: in a window too short for it, what
+    /// is at the bottom used to be cut off with no way to reach it.
     ///
     /// Returns the scroller's output so tests can see whether it had to scroll.
-    pub(super) fn show_reading_column_scrolled(
+    pub(super) fn show_column_scrolled(
         &mut self,
         ui: &mut Ui,
-        layout: ContentLayout,
+        salt: &'static str,
+        panels: &[Panel],
     ) -> egui::scroll_area::ScrollAreaOutput<()> {
         egui::ScrollArea::vertical()
-            .id_salt("reading_column")
+            .id_salt(salt)
             .auto_shrink([false, true])
             .show(ui, |ui| {
-                self.show_reading_column(ui, layout);
+                self.show_column(ui, panels);
                 crate::a11y::scroll_to_focus(ui);
             })
     }
 
-    /// Reading, controls, specs and stats — the column shared by the wide and
-    /// narrow multi-panel layouts. The two differ only in the reading widget,
-    /// the specs section, the stats section's compact flag, and whether the
-    /// graph/recording split is stacked below (narrow) or lives in its own
-    /// centre panel (wide).
-    pub(super) fn show_reading_column(&mut self, ui: &mut Ui, layout: ContentLayout) {
-        in_panel_scope(ui, "reading", |ui| self.show_reading_panel(ui, layout));
-
-        match layout {
-            ContentLayout::Wide => {
-                ui.add_space(8.0);
-
-                if self.specs_shown() {
+    /// The shown ones of `panels`, top to bottom.
+    ///
+    /// A panel's form follows what shares its column. Beside the graph or
+    /// the recording, which take whatever height is left, the others are
+    /// drawn short: the reading on one line, the specifications as a line
+    /// and the statistics as a strip. In a column of their own they have its
+    /// height: the large reading, the specifications that fold and the
+    /// statistics table.
+    ///
+    /// A separator parts two panels, but not the short specifications line
+    /// from what is above it.
+    pub(super) fn show_column(&mut self, ui: &mut Ui, panels: &[Panel]) {
+        let stretches = |p: &Panel| matches!(p, Panel::Graph | Panel::Recording);
+        let with_stretch = panels.iter().any(|p| stretches(p) && self.shows(*p));
+        let mut drawn_any = false;
+        let mut split_drawn = false;
+        for &panel in panels {
+            let part = |ui: &mut Ui| {
+                if drawn_any {
                     ui.separator();
-                    in_panel_scope(ui, "specifications", |ui| {
-                        self.show_specs_section(ui, 1.0);
-                    });
                 }
-            }
-            ContentLayout::Narrow => {
-                if self.specs_shown() {
-                    in_panel_scope(ui, "specifications", |ui| {
-                        self.show_specs_section_compact(ui);
-                    });
-                }
-            }
-        }
-
-        if self.settings.show_stats {
-            ui.separator();
-            let place = match layout {
-                ContentLayout::Wide => StatsPlace::Column,
-                ContentLayout::Narrow => StatsPlace::Strip,
             };
-            in_panel_scope(ui, "statistics", |ui| {
-                self.show_stats_section(ui, place, 1.0);
-            });
-        }
-
-        // Wide keeps the graph in its own centre panel next to this column.
-        if let ContentLayout::Narrow = layout
-            && (self.settings.show_graph || self.settings.show_recording)
-        {
-            ui.separator();
-            self.show_split_in_scroller(ui);
+            match panel {
+                Panel::Reading => {
+                    part(ui);
+                    in_panel_scope(ui, "reading", |ui| {
+                        self.show_reading_panel(ui, with_stretch);
+                    });
+                    if !with_stretch {
+                        ui.add_space(8.0);
+                    }
+                }
+                Panel::Specifications if self.specs_shown() => {
+                    if !with_stretch {
+                        part(ui);
+                    }
+                    in_panel_scope(ui, "specifications", |ui| {
+                        if with_stretch {
+                            self.show_specs_section_compact(ui);
+                        } else {
+                            self.show_specs_section(ui, 1.0);
+                        }
+                    });
+                }
+                Panel::Statistics if self.shows(panel) => {
+                    part(ui);
+                    let place = if with_stretch {
+                        StatsPlace::Strip
+                    } else {
+                        StatsPlace::Column
+                    };
+                    in_panel_scope(ui, "statistics", |ui| {
+                        self.show_stats_section(ui, place, 1.0);
+                    });
+                }
+                // The two share the height left, split by a divider: drawn
+                // together where the first of them stands.
+                Panel::Graph | Panel::Recording if with_stretch && !split_drawn => {
+                    part(ui);
+                    self.show_split_in_scroller(ui);
+                    split_drawn = true;
+                }
+                _ => continue,
+            }
+            drawn_any = true;
         }
     }
 
     /// The reading with what belongs to it: the meter's buttons and the
     /// Scale and Alarm chips, their editors, and the notices about the
     /// connection.
-    fn show_reading_panel(&mut self, ui: &mut Ui, layout: ContentLayout) {
+    ///
+    /// `compact` draws the reading on one line.
+    fn show_reading_panel(&mut self, ui: &mut Ui, compact: bool) {
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
         let cx = display::ReadingCtx {
             l10n: &self.l10n,
@@ -152,9 +204,12 @@ impl App {
         // forms draw different numbers of them, and the ids egui gives the
         // buttons below count from the panel's top.
         let picked = ui
-            .scope(|ui| match layout {
-                ContentLayout::Wide => display::show_reading(ui, &cx, measurement),
-                ContentLayout::Narrow => display::show_reading_compact(ui, &cx, measurement),
+            .scope(|ui| {
+                if compact {
+                    display::show_reading_compact(ui, &cx, measurement)
+                } else {
+                    display::show_reading(ui, &cx, measurement)
+                }
             })
             .inner;
         if let Some(pick) = picked {

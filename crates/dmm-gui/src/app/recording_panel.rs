@@ -661,23 +661,6 @@ impl App {
         }
     }
 
-    /// The graph + recording split as the wide layout's centre column, inside
-    /// the page scroller that keeps a short window from cropping it.
-    ///
-    /// Returns the scroller's output so tests can see whether it had to scroll.
-    pub(super) fn show_graph_column(
-        &mut self,
-        ui: &mut Ui,
-    ) -> egui::scroll_area::ScrollAreaOutput<()> {
-        egui::ScrollArea::vertical()
-            .id_salt("graph_column")
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                self.show_split_in_scroller(ui);
-                crate::a11y::scroll_to_focus(ui);
-            })
-    }
-
     /// The graph + recording split as the last thing in a column that
     /// scrolls.
     ///

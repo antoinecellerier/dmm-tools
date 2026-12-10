@@ -6,7 +6,7 @@
 //! [`connection_issue`] (why there is nothing to read, as text),
 //! [`capture`] (the reading pipeline and the stores it fills),
 //! [`held_reading`], [`plot_input`], [`top_bar`], [`toast`], [`controls`],
-//! [`layout`] (the reading column), [`meter_fit`] (the big meter's sizing
+//! [`layout`] (the panels and their columns), [`meter_fit`] (the big meter's sizing
 //! arithmetic), [`stats_panel`], [`recording_panel`], [`marker_list`],
 //! [`export`], [`import`], [`transform_ui`], [`shortcuts`] (the help and
 //! its editor among them), [`update_check`] and [`whats_new`] — all of
@@ -65,7 +65,6 @@ use capture::Capture;
 use connection::RemoteCommand;
 use connection_issue::ConnectionIssue;
 use export::PendingExport;
-use layout::ContentLayout;
 use meter_fit::{FitInputs, MeterFit, WindowContent};
 use recording_panel::RecordingPanel;
 use toast::{Toast, Toasts};
@@ -1387,12 +1386,14 @@ impl App {
                     .frame(frame_panel(ui.style(), frame_fill))
                     .show(ui, |ui| {
                         on_frame(ui, frame_fill);
-                        self.show_reading_column_scrolled(ui, ContentLayout::Wide)
+                        self.show_column_scrolled(ui, "reading_column", layout::SIDE_COLUMN)
                     });
                 self.reading_panel_resize_a11y(ui, reading_panel.response.rect);
 
                 // Center panel for graph + recording
-                let graph = egui::CentralPanel::default().show(ui, |ui| self.show_graph_column(ui));
+                let graph = egui::CentralPanel::default().show(ui, |ui| {
+                    self.show_column_scrolled(ui, "graph_column", layout::GRAPH_COLUMN)
+                });
                 graph.response.a11y_role(egui::accesskit::Role::Main);
                 Self::reading_panel_edge_on_top(ui, reading_panel.response.rect);
                 Some(layout::Columns {
@@ -1403,7 +1404,7 @@ impl App {
             WindowContent::Panels => {
                 // Single column
                 let reading = egui::CentralPanel::default().show(ui, |ui| {
-                    self.show_reading_column_scrolled(ui, ContentLayout::Narrow)
+                    self.show_column_scrolled(ui, "reading_column", layout::ONE_COLUMN)
                 });
                 reading.response.a11y_role(egui::accesskit::Role::Main);
                 Some(layout::Columns {
@@ -3772,7 +3773,7 @@ mod tests {
         let mut app = stalled_app(BigMeterMode::Off);
         let column = frame_nodes(&mut app, 1000.0, 700.0, |app, ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                app.show_reading_column(ui, ContentLayout::Wide);
+                app.show_column(ui, crate::app::layout::SIDE_COLUMN);
             });
         });
 
