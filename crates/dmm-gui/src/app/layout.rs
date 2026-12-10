@@ -12,6 +12,7 @@ use super::stats_panel::StatsPlace;
 use super::{App, BigMeterMode, Sizing, frame_panel, on_frame};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
+pub(super) use crate::settings::Panel;
 use crate::settings::{DEFAULT_WINDOW_SIZE, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH};
 use crate::specs;
 
@@ -53,19 +54,6 @@ pub(super) fn column_widths(available: f32, wishes: &[f32], flexible: usize) -> 
     let taken: f32 = widths.iter().sum();
     widths[flexible] = (available - taken).max(0.0);
     widths
-}
-
-/// One of the window's panels: what a column is a list of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum Panel {
-    /// The reading with the meter's buttons, the Scale and Alarm chips and
-    /// their editors, and the notices about the connection.
-    Reading,
-    Specifications,
-    Statistics,
-    /// The toolbar, the plot, the minimap and the histogram.
-    Graph,
-    Recording,
 }
 
 /// The column beside the graph in a wide window.
@@ -115,13 +103,7 @@ pub(super) fn in_panel_scope<R>(
 impl App {
     /// Whether the settings show `panel`. The reading always is.
     pub(super) fn shows(&self, panel: Panel) -> bool {
-        match panel {
-            Panel::Reading => true,
-            Panel::Specifications => self.settings.show_specs,
-            Panel::Statistics => self.settings.show_stats,
-            Panel::Graph => self.settings.show_graph,
-            Panel::Recording => self.settings.show_recording,
-        }
+        self.settings.shows(panel)
     }
 
     /// The window's columns side by side, each a list of panels in its own
@@ -507,16 +489,18 @@ impl App {
     pub(super) fn cycle_big_meter(&mut self) {
         match self.big_meter_mode {
             BigMeterMode::Off => {
-                let already_big = !self.settings.show_graph
-                    && !self.settings.show_recording
-                    && !self.settings.show_stats
-                    && !self.settings.show_specs;
+                let panels = [
+                    Panel::Graph,
+                    Panel::Recording,
+                    Panel::Statistics,
+                    Panel::Specifications,
+                ];
+                let already_big = panels.iter().all(|p| !self.settings.shows(*p));
                 if already_big {
                     // All panels already hidden via settings — restore them all.
-                    self.settings.show_graph = true;
-                    self.settings.show_recording = true;
-                    self.settings.show_stats = true;
-                    self.settings.show_specs = true;
+                    for panel in panels {
+                        self.settings.set_shown(panel, true);
+                    }
                 } else {
                     self.big_meter_mode = BigMeterMode::Full;
                 }
@@ -561,7 +545,7 @@ impl App {
     /// Whether the Specifications section draws anything: it is switched
     /// on, and the reading has spec data or the meter a manual to link.
     fn specs_shown(&self) -> bool {
-        self.settings.show_specs
+        self.settings.shows(Panel::Specifications)
             && (self
                 .last_measurement
                 .as_ref()
@@ -572,7 +556,7 @@ impl App {
     /// Render specs for the wide (side panel) layout, folded or not as the
     /// user last left its heading, with the fields picked in Settings.
     fn show_specs_section(&mut self, ui: &mut Ui, scale: f32) {
-        let expanded = self.settings.specs_expanded;
+        let expanded = self.settings.specs_expanded();
         let fields = self.settings.spec_fields;
         let heading = self.settings.theme_colors(ui.visuals().dark_mode).heading();
         let mut toggled = false;
@@ -583,7 +567,7 @@ impl App {
             );
         });
         if toggled {
-            self.settings.specs_expanded = !expanded;
+            self.settings.set_specs_expanded(!expanded);
         }
     }
 
@@ -620,7 +604,7 @@ mod tests {
         app.settings.shared.device_family = "ut61eplus".to_string();
         assert!(app.manual_url().is_some(), "the UT61E+ links its manual");
         assert!(app.specs_shown());
-        app.settings.show_specs = false;
+        app.settings.set_shown(Panel::Specifications, false);
         assert!(!app.specs_shown());
     }
 
@@ -823,10 +807,7 @@ mod tests {
         let columns = run_layout_with(
             1000.0,
             640.0,
-            Settings {
-                show_recording: false,
-                ..Settings::default()
-            },
+            Settings::default().hiding(&[Panel::Recording]),
         );
         assert_no_scrollbar(
             "the graph column",
@@ -839,10 +820,7 @@ mod tests {
     /// absorb what it overshoots.
     #[test]
     fn a_histogram_band_without_the_recording_panel_shows_no_scrollbar() {
-        let settings = Settings {
-            show_recording: false,
-            ..Settings::default()
-        };
+        let settings = Settings::default().hiding(&[Panel::Recording]);
         let mut app = session_app(settings, true, 0);
         app.graph.show_histogram = true;
         let columns = run_layout_of(&mut app, 454.0, 800.0);
@@ -866,10 +844,8 @@ mod tests {
     /// down to the bottom of the window, and the column still fits.
     #[test]
     fn a_tall_recording_panel_in_the_narrow_layout_is_filled_by_its_log() {
-        let settings = Settings {
-            recording_height: 500.0,
-            ..Settings::default()
-        };
+        let mut settings = Settings::default();
+        settings.set_recording_height(500.0);
         let mut app = session_app(settings, true, 0);
         // A row a second, more than the panel holds.
         let mut m = app.last_measurement.clone().expect("a reading");
@@ -1044,7 +1020,7 @@ mod tests {
             .and_then(|(_, n)| n.bounds())
             .map(to_rect)
             .expect("the divider is in the tree");
-        let before = app.settings.reading_panel_width;
+        let before = app.settings.side_column_width();
         assert!((edge.center().x - before).abs() < 2.0, "{edge:?}");
 
         let from = edge.center();
@@ -1060,7 +1036,7 @@ mod tests {
                 vec![],
             ],
         );
-        assert_eq!(app.settings.reading_panel_width, before + 60.0);
+        assert_eq!(app.settings.side_column_width(), before + 60.0);
 
         // Far past the most a side column takes.
         let far = to + egui::vec2(600.0, 0.0);
@@ -1075,20 +1051,18 @@ mod tests {
                 vec![],
             ],
         );
-        assert_eq!(app.settings.reading_panel_width, SIDE_PANEL_MAX_WIDTH);
+        assert_eq!(app.settings.side_column_width(), SIDE_PANEL_MAX_WIDTH);
     }
 
     /// A window too narrow for the kept width draws the column narrower and
     /// leaves the kept width alone, so widening the window gives it back.
     #[test]
     fn a_squeezed_column_keeps_its_width_in_the_settings() {
-        let settings = Settings {
-            reading_panel_width: 480.0,
-            ..Settings::default()
-        };
+        let mut settings = Settings::default();
+        settings.set_side_column_width(480.0);
         let mut app = session_app(settings, true, 0);
         let columns = run_layout_of(&mut app, 700.0, 640.0);
-        assert_eq!(app.settings.reading_panel_width, 480.0);
+        assert_eq!(app.settings.side_column_width(), 480.0);
         assert!(columns.graph.is_some());
         let columns = run_layout_of(&mut app, 2000.0, 640.0);
         assert!(columns.reading.inner_rect.width() > 440.0);

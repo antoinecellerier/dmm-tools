@@ -2,6 +2,7 @@
 //! and the Recording panel's log, where each marker sits among the samples
 //! at its reading and its note is written.
 
+use crate::settings::Panel;
 use dmm_shared::tr;
 use eframe::egui::{self, Key, RichText, Ui};
 use std::borrow::Cow;
@@ -562,7 +563,7 @@ impl App {
     fn where_notes_are_written(&self) -> Option<NotesHidden> {
         if self.big_meter_mode != BigMeterMode::Off {
             Some(NotesHidden::BigMeter)
-        } else if !self.settings.show_recording {
+        } else if !self.settings.shows(Panel::Recording) {
             Some(NotesHidden::Recording)
         } else {
             None
@@ -1788,7 +1789,7 @@ mod tests {
         let mut app = test_app();
         let t0 = Instant::now();
         send(&mut app, "DC V", t0);
-        app.settings.show_recording = false;
+        app.settings.set_shown(Panel::Recording, false);
         app.add_marker(true);
         assert_eq!(
             toast(&app),
@@ -1937,7 +1938,7 @@ mod tests {
         assert_eq!(app.marker_list.focus, Some(1));
 
         app.marker_list.focus = None;
-        app.settings.show_recording = false;
+        app.settings.set_shown(Panel::Recording, false);
         app.open_marker_note(1);
         assert_eq!(app.marker_list.focus, None);
         assert_eq!(

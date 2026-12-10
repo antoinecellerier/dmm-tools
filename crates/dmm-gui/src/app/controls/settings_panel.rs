@@ -1,5 +1,6 @@
 use crate::a11y::ResponseA11yExt;
 use crate::app::shortcuts::Shortcut;
+use crate::settings::Panel;
 use dmm_lib::mock::MockMode;
 use dmm_lib::protocol::registry;
 use dmm_lib::text::TextKind;
@@ -577,28 +578,34 @@ impl App {
         let l10n = self.l10n.clone();
         let l10n = l10n.as_ref();
         ui.horizontal_wrapped(|ui| {
-            let changed = setting_checkbox(
-                ui,
-                &mut self.settings.show_graph,
-                &tr!(l10n, "settings-graph"),
-                &tr!(l10n, "settings-graph.hover"),
-            ) | setting_checkbox(
-                ui,
-                &mut self.settings.show_stats,
-                &tr!(l10n, "settings-statistics"),
-                &tr!(l10n, "settings-statistics.hover"),
-            ) | setting_checkbox(
-                ui,
-                &mut self.settings.show_recording,
-                &tr!(l10n, "settings-recording"),
-                &tr!(l10n, "settings-recording.hover"),
-            );
-            let specs_changed = specs_checkboxes(
-                ui,
-                l10n,
-                &mut self.settings.show_specs,
-                &mut self.settings.spec_fields,
-            );
+            let mut changed = false;
+            for (panel, label, hover) in [
+                (
+                    Panel::Graph,
+                    tr!(l10n, "settings-graph"),
+                    tr!(l10n, "settings-graph.hover"),
+                ),
+                (
+                    Panel::Statistics,
+                    tr!(l10n, "settings-statistics"),
+                    tr!(l10n, "settings-statistics.hover"),
+                ),
+                (
+                    Panel::Recording,
+                    tr!(l10n, "settings-recording"),
+                    tr!(l10n, "settings-recording.hover"),
+                ),
+            ] {
+                let mut shown = self.settings.shows(panel);
+                if setting_checkbox(ui, &mut shown, &label, &hover) {
+                    self.settings.set_shown(panel, shown);
+                    changed = true;
+                }
+            }
+            let mut specs_shown = self.settings.shows(Panel::Specifications);
+            let specs_changed =
+                specs_checkboxes(ui, l10n, &mut specs_shown, &mut self.settings.spec_fields);
+            self.settings.set_shown(Panel::Specifications, specs_shown);
             if changed || specs_changed {
                 // Manual settings change exits big meter toggle.
                 self.big_meter_mode = BigMeterMode::Off;
@@ -1444,7 +1451,7 @@ mod tests {
     #[test]
     fn the_specifications_fields_hide_with_the_panel() {
         let mut run = SettingsRun::new(1200.0, 900.0);
-        run.app.settings.show_specs = false;
+        run.app.settings.set_shown(Panel::Specifications, false);
         run.ctx.enable_accesskit();
         run.frame(vec![]);
         let frame = run.frame(vec![]);

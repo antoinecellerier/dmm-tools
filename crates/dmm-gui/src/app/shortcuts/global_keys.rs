@@ -1166,10 +1166,10 @@ mod tests {
         window_frame(&ctx, &mut app);
         assert!(app.graph.show_mean, "the press never reached the graph");
 
-        app.settings.show_graph = false;
+        app.settings.set_shown(crate::settings::Panel::Graph, false);
         assert!(system.press(bare(Key::F13)));
         window_frame(&ctx, &mut app);
-        app.settings.show_graph = true;
+        app.settings.set_shown(crate::settings::Panel::Graph, true);
         window_frame(&ctx, &mut app);
         assert!(app.graph.show_mean, "the press waited for the graph");
 

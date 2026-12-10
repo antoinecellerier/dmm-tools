@@ -2619,10 +2619,10 @@ mod tests {
     fn a_graph_key_does_nothing_while_the_graph_is_not_drawn() {
         let ctx = crate::app::styled_context();
         let mut app = crate::app::test_support::test_app();
-        app.settings.show_graph = false;
+        app.settings.set_shown(crate::settings::Panel::Graph, false);
         window_frame(&ctx, &mut app, tap(Key::M));
         assert!(!app.graph.show_mean, "M reached a hidden graph");
-        app.settings.show_graph = true;
+        app.settings.set_shown(crate::settings::Panel::Graph, true);
         window_frame(&ctx, &mut app, vec![]);
         assert!(!app.graph.show_mean, "the press waited for the graph");
         window_frame(&ctx, &mut app, tap(Key::M));

@@ -42,6 +42,7 @@ mod transform_ui;
 pub(crate) mod update_check;
 mod whats_new;
 
+use crate::settings::Panel;
 use dmm_lib::measurement::Measurement;
 use dmm_lib::mock::MockMode;
 use dmm_lib::protocol::{Choice, MeterKeys, Setting, registry};
@@ -908,13 +909,13 @@ impl App {
     /// meter, or the graph and recording both hidden in Settings.
     pub(super) fn meter_only(&self) -> bool {
         self.big_meter_mode != BigMeterMode::Off
-            || (!self.settings.show_graph && !self.settings.show_recording)
+            || (!self.settings.shows(Panel::Graph) && !self.settings.shows(Panel::Recording))
     }
 
     /// Where a Scale or Alarm chip greyed out in a meter-only view can be
     /// set up: the layout with a row for its fields.
     pub(super) fn chip_setup_hint(&self, ctx: &egui::Context) -> String {
-        if !self.settings.show_graph && !self.settings.show_recording {
+        if !self.settings.shows(Panel::Graph) && !self.settings.shows(Panel::Recording) {
             dmm_shared::tr!(self.l10n, "alarm-scale-setup-in-settings").into_owned()
         } else {
             let keys = self
@@ -1116,8 +1117,8 @@ impl App {
                     .unwrap_or_default(),
                 mode_offered: self.connection.readouts().mode_offered(),
                 range_offered: self.connection.choices.range_offered(),
-                show_stats: self.settings.show_stats,
-                show_specs: self.settings.show_specs,
+                show_stats: self.settings.shows(Panel::Statistics),
+                show_specs: self.settings.shows(Panel::Specifications),
                 spec_fields: self.settings.spec_fields,
                 big_meter_mode: self.big_meter_mode,
                 transform_is_identity: self.transform.is_identity(),
@@ -1205,7 +1206,7 @@ impl App {
                         self.show_capture_ask(ui);
                         self.show_specs_section_inline(ui, scale);
 
-                        if self.settings.show_stats {
+                        if self.settings.shows(Panel::Statistics) {
                             ui.add_space(12.0 * scale);
                             ui.separator();
                             self.show_stats_section(ui, stats_panel::StatsPlace::Column, scale);
@@ -1375,12 +1376,12 @@ impl App {
                 None
             }
             WindowContent::Panels if wide => {
-                let mut wishes = [self.settings.reading_panel_width, 0.0];
+                let mut wishes = [self.settings.side_column_width(), 0.0];
                 let columns = [layout::SIDE_COLUMN, layout::GRAPH_COLUMN];
                 let mut scrollers = self
                     .show_columns(ui, frame_fill, &columns, 1, &mut wishes)
                     .into_iter();
-                self.settings.reading_panel_width = wishes[0];
+                self.settings.set_side_column_width(wishes[0]);
                 scrollers.next().map(|reading| layout::Columns {
                     reading,
                     graph: scrollers.next(),
@@ -2261,18 +2262,16 @@ mod tests {
             (ThemeMode::Light, true),
             (ThemeMode::Dark, false),
         ] {
-            let mut app = App::from_settings(
-                Settings {
-                    auto_connect: false,
-                    // On a release version, What's New would cover the ask.
-                    last_seen_version: Some(env!("CARGO_PKG_VERSION").to_string()),
-                    theme,
-                    show_graph: panels,
-                    show_recording: panels,
-                    ..Settings::default()
-                },
-                dmm_lib::Clock::real(),
-            );
+            let mut settings = Settings {
+                auto_connect: false,
+                // On a release version, What's New would cover the ask.
+                last_seen_version: Some(env!("CARGO_PKG_VERSION").to_string()),
+                theme,
+                ..Settings::default()
+            };
+            settings.set_shown(Panel::Graph, panels);
+            settings.set_shown(Panel::Recording, panels);
+            let mut app = App::from_settings(settings, dmm_lib::Clock::real());
             with_readings(&mut app);
             app.settings.capture_asks.insert(
                 ut8803.id.to_string(),
@@ -3168,8 +3167,8 @@ mod tests {
     fn the_frame_after_a_capped_fit_does_not_raise_it() {
         let mut app = ac_volts_with(["59.951", "Hz"], ["16.680", "ms"]);
         app.big_meter_mode = BigMeterMode::Off;
-        app.settings.show_graph = false;
-        app.settings.show_recording = false;
+        app.settings.set_shown(Panel::Graph, false);
+        app.settings.set_shown(Panel::Recording, false);
         let ctx = crate::app::styled_context();
         ctx.enable_accesskit();
         let mut raised = Vec::new();
@@ -3217,8 +3216,8 @@ mod tests {
         let reading = [" 15.070", "\u{00B5}F", "Capacitance", "22\u{00B5}F"];
         let mut app = crate::app::test_support::connected_to("ut61eplus");
         app.settings.shared.device_family = "ut61eplus".to_string();
-        app.settings.show_graph = false;
-        app.settings.show_recording = false;
+        app.settings.set_shown(Panel::Graph, false);
+        app.settings.set_shown(Panel::Recording, false);
         show_reading(&mut app, reading);
         let ctx = crate::app::styled_context();
         ctx.enable_accesskit();
@@ -3466,8 +3465,8 @@ mod tests {
         for mode in [BigMeterMode::Full, BigMeterMode::Minimal, BigMeterMode::Off] {
             let mut app = big_meter_app([" 15.070", "\u{00B5}F", "Capacitance", "22\u{00B5}F"]);
             app.big_meter_mode = mode;
-            app.settings.show_graph = false;
-            app.settings.show_recording = false;
+            app.settings.set_shown(Panel::Graph, false);
+            app.settings.set_shown(Panel::Recording, false);
             app.connection.has_read = true;
             app.clear_session();
             assert!(app.connection.has_read, "Clear forgot the meter answered");
@@ -3529,8 +3528,8 @@ mod tests {
     fn one_missed_read_leaves_the_reading_alone_at_its_size() {
         for (w, h) in [(1000.0, 540.0), (600.0, 400.0)] {
             let mut app = crate::app::test_support::connected_to("ut61eplus");
-            app.settings.show_graph = false;
-            app.settings.show_recording = false;
+            app.settings.set_shown(Panel::Graph, false);
+            app.settings.set_shown(Panel::Recording, false);
             app.connection.has_read = true;
             show_reading(
                 &mut app,
@@ -3594,8 +3593,8 @@ mod tests {
     fn the_waiting_dots_leave_a_closed_fit_alone() {
         let (w, h) = (1000.0, 540.0);
         let mut app = crate::app::test_support::connected_to("ut61eplus");
-        app.settings.show_graph = false;
-        app.settings.show_recording = false;
+        app.settings.set_shown(Panel::Graph, false);
+        app.settings.set_shown(Panel::Recording, false);
         show_reading(&mut app, [" 118.26", "\u{03A9}", "\u{03A9}", "220\u{03A9}"]);
         let ctx = crate::app::styled_context();
         ctx.enable_accesskit();
@@ -3761,8 +3760,8 @@ mod tests {
         });
 
         // The case the meter-only branch also serves: both panels hidden.
-        app.settings.show_graph = false;
-        app.settings.show_recording = false;
+        app.settings.set_shown(Panel::Graph, false);
+        app.settings.set_shown(Panel::Recording, false);
         let meter = meter_nodes(&mut app, 1000.0, 700.0);
 
         for (name, nodes) in [("the reading column", column), ("the big meter off", meter)] {

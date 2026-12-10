@@ -727,8 +727,9 @@ mod tests {
             chip.unready_hover
         );
         app.big_meter_mode = crate::app::BigMeterMode::Off;
-        app.settings.show_graph = false;
-        app.settings.show_recording = false;
+        app.settings.set_shown(crate::settings::Panel::Graph, false);
+        app.settings
+            .set_shown(crate::settings::Panel::Recording, false);
         let chip = app.scale_chip(&ctx);
         assert_eq!(chip.open, None);
         assert!(

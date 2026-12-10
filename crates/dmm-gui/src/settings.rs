@@ -144,6 +144,19 @@ pub enum GraphLines {
     Solid,
 }
 
+/// One of the window's panels: what a column is a list of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Panel {
+    /// The reading with the meter's buttons, the Scale and Alarm chips and
+    /// their editors, and the notices about the connection.
+    Reading,
+    Specifications,
+    Statistics,
+    /// The toolbar, the plot, the minimap and the histogram.
+    Graph,
+    Recording,
+}
+
 /// How roomy the controls are: Compact fits more on screen, Touch gives
 /// bigger targets for fingers. Text stays as Zoom sets it either way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -645,6 +658,64 @@ pub(crate) fn settings_file() -> Option<PathBuf> {
 }
 
 impl Settings {
+    /// Whether `panel` is shown. The reading always is.
+    pub(crate) fn shows(&self, panel: Panel) -> bool {
+        match panel {
+            Panel::Reading => true,
+            Panel::Specifications => self.show_specs,
+            Panel::Statistics => self.show_stats,
+            Panel::Graph => self.show_graph,
+            Panel::Recording => self.show_recording,
+        }
+    }
+
+    /// Show or hide `panel`. The reading stays shown.
+    pub(crate) fn set_shown(&mut self, panel: Panel, shown: bool) {
+        match panel {
+            Panel::Reading => {}
+            Panel::Specifications => self.show_specs = shown,
+            Panel::Statistics => self.show_stats = shown,
+            Panel::Graph => self.show_graph = shown,
+            Panel::Recording => self.show_recording = shown,
+        }
+    }
+
+    /// Whether the Specifications panel is unfolded where it has a fold.
+    pub(crate) fn specs_expanded(&self) -> bool {
+        self.specs_expanded
+    }
+
+    pub(crate) fn set_specs_expanded(&mut self, expanded: bool) {
+        self.specs_expanded = expanded;
+    }
+
+    /// The width kept for the column beside the graph.
+    pub(crate) fn side_column_width(&self) -> f32 {
+        self.reading_panel_width
+    }
+
+    pub(crate) fn set_side_column_width(&mut self, width: f32) {
+        self.reading_panel_width = width;
+    }
+
+    /// The height kept for the recording panel under the graph.
+    pub(crate) fn recording_height(&self) -> f32 {
+        self.recording_height
+    }
+
+    pub(crate) fn set_recording_height(&mut self, height: f32) {
+        self.recording_height = height;
+    }
+
+    /// These settings with `panels` hidden.
+    #[cfg(test)]
+    pub(crate) fn hiding(mut self, panels: &[Panel]) -> Self {
+        for panel in panels {
+            self.set_shown(*panel, false);
+        }
+        self
+    }
+
     /// The density in effect: the user's pick, else Touch on Android, where
     /// a finger is the pointer, and Compact elsewhere.
     pub(crate) fn density(&self) -> Density {

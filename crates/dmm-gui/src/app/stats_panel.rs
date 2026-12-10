@@ -13,6 +13,7 @@
 //! so a figure ticking from 9.99 to 10.00 never moves a column or changes the
 //! shape.
 
+use crate::settings::Panel;
 use std::borrow::Cow;
 
 use dmm_lib::stats::{self, RunningStats, ShownDigits};
@@ -921,7 +922,7 @@ impl App {
         // The visible group reports what the graph draws, which is not the
         // main reading's unit when a sub-value is plotted; there whenever the
         // graph is, so panning over an empty stretch leaves the table as it is.
-        if self.settings.show_graph && self.big_meter_mode == super::BigMeterMode::Off {
+        if self.settings.shows(Panel::Graph) && self.big_meter_mode == super::BigMeterMode::Off {
             let (visible_stats, visible_raw) = self.graph.visible_figures();
             let visible_unit = self.graph.plotted_unit();
             let visible_integral =
@@ -945,7 +946,7 @@ impl App {
     /// it is hidden, written as that group writes them.
     pub(super) fn update_cursor_readout(&mut self) {
         let group = cursor_group(&mut self.graph, self.capture.session.shown());
-        let full = !self.settings.show_stats;
+        let full = !self.settings.shows(Panel::Statistics);
         self.graph.cursor_readout = group
             .map(|g| cursor_readout(&self.l10n, &g, full))
             .unwrap_or_default();
@@ -2222,7 +2223,7 @@ mod tests {
         assert_eq!(short.len(), 2, "{short:?}");
         assert_eq!(short[0], "\u{394}T 2.00 s \u{b7}");
         assert!(short[1].starts_with("\u{394} "), "{short:?}");
-        app.settings.show_stats = false;
+        app.settings.set_shown(Panel::Statistics, false);
         app.update_cursor_readout();
         let full = &app.graph.cursor_readout;
         assert_eq!(full[0], short[0]);
@@ -2244,7 +2245,7 @@ mod tests {
         push_in(&mut app, &[0.001, 0.001], "DC A", "mA");
         app.graph.cursors.active = true;
         app.graph.cursors.place_both(0.0, 0.1);
-        app.settings.show_stats = false;
+        app.settings.set_shown(Panel::Statistics, false);
         app.update_cursor_readout();
         let readout = &app.graph.cursor_readout;
         assert!(

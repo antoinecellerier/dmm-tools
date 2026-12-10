@@ -4,6 +4,7 @@
 //! the drag-resizable split between the graph and the recording panel.
 
 use crate::app::shortcuts::{Keymap, Shortcut};
+use crate::settings::Panel;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::{tr, tr_keys};
 use eframe::egui::{self, FocusDirection, Key, Modifiers, RichText, Ui};
@@ -695,7 +696,7 @@ impl App {
     /// least when the graph shows one, so a short window scrolls the column rather than
     /// squash the graph.
     pub(super) fn min_split_height(&self, width: f32) -> f32 {
-        let band = if self.settings.show_graph {
+        let band = if self.settings.shows(Panel::Graph) {
             self.graph.histogram_band_height(width)
         } else {
             0.0
@@ -784,9 +785,9 @@ impl App {
         // see as overlapping.
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
         self.graph.solid_lines = self.settings.graph_lines == GraphLines::Solid;
-        if self.settings.show_graph && self.settings.show_recording {
+        if self.settings.shows(Panel::Graph) && self.settings.shows(Panel::Recording) {
             let total = ui.available_height();
-            let graph_height = (total - self.settings.recording_height).max(MIN_GRAPH_HEIGHT);
+            let graph_height = (total - self.settings.recording_height()).max(MIN_GRAPH_HEIGHT);
 
             let graph = ui.allocate_ui(egui::vec2(ui.available_width(), graph_height), |ui| {
                 in_panel_scope(ui, "graph", |ui| self.show_graph(ui, &tc));
@@ -814,9 +815,10 @@ impl App {
                     (total - MIN_GRAPH_HEIGHT).max(MIN_RECORDING_HEIGHT),
                 )
             };
-            let before = self.settings.recording_height;
+            let before = self.settings.recording_height();
             if sep_response.dragged() {
-                self.settings.recording_height = fit(before - sep_response.drag_delta().y);
+                self.settings
+                    .set_recording_height(fit(before - sep_response.drag_delta().y));
             }
             // Keyboard resize when focused: Up moves the divider up
             // (grows the recording panel), Down moves it down. Matches
@@ -828,7 +830,8 @@ impl App {
                 20.0,
             );
             if delta != 0.0 {
-                self.settings.recording_height = fit(self.settings.recording_height + delta);
+                self.settings
+                    .set_recording_height(fit(self.settings.recording_height() + delta));
             }
             crate::a11y::paint_focus_ring(ui, &sep_response);
             // Lit while hovered or held, as egui lights the reading panel's
@@ -848,10 +851,10 @@ impl App {
 
             in_panel_scope(ui, "recording", |ui| self.show_recording_section(ui));
             graph.response.rect.height() > graph_height + 0.5
-        } else if self.settings.show_graph {
+        } else if self.settings.shows(Panel::Graph) {
             in_panel_scope(ui, "graph", |ui| self.show_graph(ui, &tc));
             false
-        } else if self.settings.show_recording {
+        } else if self.settings.shows(Panel::Recording) {
             // The panel alone: the split is all it has.
             in_panel_scope(ui, "recording", |ui| self.show_recording_section(ui));
             true
