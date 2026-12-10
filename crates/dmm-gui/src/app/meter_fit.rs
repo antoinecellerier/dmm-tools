@@ -27,8 +27,10 @@ pub(super) const MAX_RECALC_PASSES: u8 = 4;
 /// that far out moves a measure by a twentieth of what a fit settles within.
 const SAME_SCALE: f32 = 0.001;
 
-/// Width at which the reading moves into its own column beside the graph.
-const WIDE_LAYOUT_MIN_WIDTH: f32 = 900.0;
+/// Width at which the reading moves into its own column beside the graph:
+/// the least at which the graph, beside a side column of the default
+/// width, still has room for the axes of its right-hand traces.
+const WIDE_LAYOUT_MIN_WIDTH: f32 = 700.0;
 
 /// Window size below which the big meter starts giving up its panel margin,
 /// so the reading fills a small window tighter.
@@ -455,8 +457,8 @@ mod tests {
     #[test]
     fn the_layout_splits_into_columns_only_past_the_threshold() {
         assert!(is_wide(3840.0), "very wide");
-        assert!(is_wide(900.0), "exactly at the threshold");
-        assert!(!is_wide(899.0));
+        assert!(is_wide(700.0), "exactly at the threshold");
+        assert!(!is_wide(699.0));
         assert!(!is_wide(320.0), "very narrow");
     }
 

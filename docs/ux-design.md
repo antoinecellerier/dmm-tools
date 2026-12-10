@@ -33,7 +33,13 @@ Windows made for it, whose closing would end the app (`free_own_console` in
 
 **One width decides the layout.** The reading column sits beside the graph in
 a wide window and stacks above it in a narrow one (Responsive). The
-threshold is `WIDE_LAYOUT_MIN_WIDTH` in `app/meter_fit.rs`.
+threshold is `WIDE_LAYOUT_MIN_WIDTH` in `app/meter_fit.rs`: the least width
+at which the graph beside the reading keeps the axes of its right-hand traces.
+Side by side wins as soon as it fits: the plot is about twice as tall as in
+the stack, and a phone held sideways shows the reading and the graph at once,
+where the stack leaves the graph below the fold. A column dragged wide gives
+way to the graph in a window too narrow for both; the kept width comes back
+when the window grows.
 
 **Columns scroll like a page.** A short window scrolls each column rather than
 cropping it; the top bar stays pinned; the wheel scrolls and Ctrl+wheel zooms

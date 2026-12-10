@@ -679,8 +679,8 @@ mod tests {
     fn the_panels_keep_their_ids_across_the_layouts() {
         let labels = ["Scale", "Mean", "Mark"];
         let mut app = session_app(Settings::default(), true, 0);
-        let narrow = button_ids(&mut app, 899.0, &labels);
-        let wide = button_ids(&mut app, 900.0, &labels);
+        let narrow = button_ids(&mut app, 699.0, &labels);
+        let wide = button_ids(&mut app, 700.0, &labels);
         assert!(narrow.iter().all(Option::is_some), "drawn: {narrow:?}");
         assert_eq!(narrow, wide);
     }
@@ -795,7 +795,7 @@ mod tests {
     #[test]
     fn markers_fit_the_recording_panel_without_a_scrollbar() {
         for record in [false, true] {
-            for (width, name) in [(1000.0, "wide"), (700.0, "narrow")] {
+            for (width, name) in [(1000.0, "wide"), (640.0, "narrow")] {
                 let columns = run_layout_marked(width, 640.0, Settings::default(), record, 5);
                 let column = columns.graph.as_ref().unwrap_or(&columns.reading);
                 assert_no_scrollbar(&format!("{name}, record = {record}"), column);
@@ -856,7 +856,7 @@ mod tests {
     /// handed the height that is left rather than reading the viewport itself.
     #[test]
     fn a_narrow_window_that_fits_shows_no_scrollbar() {
-        let columns = run_layout(700.0, 640.0);
+        let columns = run_layout(640.0, 640.0);
         assert_no_scrollbar("the narrow column", &columns.reading);
         assert!(columns.graph.is_none(), "narrow has one column");
     }
@@ -925,7 +925,7 @@ mod tests {
             "the graph column",
             wide.graph.as_ref().expect("wide has a graph column"),
         );
-        let narrow = run_layout_as(700.0, 640.0, Settings::default(), false);
+        let narrow = run_layout_as(640.0, 640.0, Settings::default(), false);
         assert_no_scrollbar("the narrow column", &narrow.reading);
     }
 
@@ -934,7 +934,7 @@ mod tests {
     /// wheel instead of cropping the graph.
     #[test]
     fn a_window_too_short_for_the_stack_scrolls_the_column() {
-        let columns = run_layout(700.0, 300.0);
+        let columns = run_layout(640.0, 300.0);
         assert!(
             columns.reading.content_size.y > columns.reading.inner_rect.height() + 1.0,
             "content {} fits the {} viewport, so nothing would scroll",
@@ -969,6 +969,21 @@ mod tests {
             minimized: Some(false),
             ..Default::default()
         }
+    }
+
+    /// A phone held sideways has the width for two columns: the reading
+    /// beside the graph, not above a graph that is under the bottom edge.
+    #[test]
+    fn a_landscape_phone_puts_the_reading_beside_the_graph() {
+        let settings = Settings {
+            density: Some(crate::settings::Density::Touch),
+            ..Settings::default()
+        };
+        let mut app = session_app(settings, true, 0);
+        let columns = run_layout_of(&mut app, 800.0, 360.0);
+        let graph = columns.graph.expect("two columns");
+        assert!(graph.inner_rect.width() >= 500.0, "{:?}", graph.inner_rect);
+        assert!(!crate::app::meter_fit::is_wide(699.0));
     }
 
     /// The side columns take their kept widths within the range a column
@@ -1072,7 +1087,7 @@ mod tests {
             ..Settings::default()
         };
         let mut app = session_app(settings, true, 0);
-        let columns = run_layout_of(&mut app, 900.0, 640.0);
+        let columns = run_layout_of(&mut app, 700.0, 640.0);
         assert_eq!(app.settings.reading_panel_width, 480.0);
         assert!(columns.graph.is_some());
         let columns = run_layout_of(&mut app, 2000.0, 640.0);
