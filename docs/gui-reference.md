@@ -518,7 +518,7 @@ same transform as `--scale`, `--offset` and `--unit`.
 ## Layout Modes
 
 The window has one, two or three columns of panels by its width: two from
-700 pt and three from 1010 pt unless [Settings](#layout) says otherwise. Each
+700 pt and three from 1300 pt unless [Settings](#layout) says otherwise. Each
 number of columns has a layout of its own, so a narrow window and a wide one
 can be arranged differently. In a window too small for its content, the
 columns scroll and the top bar stays in place.

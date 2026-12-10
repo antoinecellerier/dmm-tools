@@ -1360,7 +1360,7 @@ mod tests {
     /// The settings with the Layout section opened, in a window wide
     /// enough for three columns: that layout is the one in use and open.
     fn layout_editor_run() -> SettingsRun {
-        let mut run = SettingsRun::new(1200.0, 900.0);
+        let mut run = SettingsRun::new(1400.0, 900.0);
         run.ctx.enable_accesskit();
         run.app.pick_layout(&run.ctx);
         run.frame(vec![]);
@@ -1396,14 +1396,14 @@ mod tests {
         let mut run = layout_editor_run();
         let open = run.frame(vec![]);
         for text in [
-            "This window is 1200 pt wide.",
+            "This window is 1400 pt wide.",
             "1 column",
             "2 columns",
             "3 columns",
             "Column 3",
             "Move Statistics down",
             "2 columns from 700 pt",
-            "3 columns from 1010 pt",
+            "3 columns from 1300 pt",
             "Reset layouts",
         ] {
             assert!(has(&open, text), "no {text:?}");
@@ -1531,7 +1531,7 @@ mod tests {
         let mut run = layout_editor_run();
         assert_eq!(run.app.settings.layouts.columns_in_use(), 3);
         click_label(&mut run, "3 columns from a wider window");
-        assert_eq!(run.app.settings.layouts.three_from, 1020.0);
+        assert_eq!(run.app.settings.layouts.three_from, 1310.0);
         click_label(&mut run, "2 columns from a narrower window");
         assert_eq!(run.app.settings.layouts.two_from, 690.0);
 
@@ -1548,13 +1548,13 @@ mod tests {
             .expect("the button");
         run.click(here.center());
         run.frame(vec![]);
-        assert_eq!(run.app.settings.layouts.two_from, 1010.0);
+        assert_eq!(run.app.settings.layouts.two_from, 1300.0);
 
         // Past the window's width, the three-column layout is out of use.
         for _ in 0..19 {
             click_label(&mut run, "3 columns from a wider window");
         }
-        assert_eq!(run.app.settings.layouts.three_from, 1210.0);
+        assert_eq!(run.app.settings.layouts.three_from, 1500.0);
         assert_eq!(run.app.settings.layouts.columns_in_use(), 2);
     }
 

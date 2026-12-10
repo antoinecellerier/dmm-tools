@@ -22,10 +22,11 @@ pub(crate) const MAX_COLUMNS: usize = 3;
 /// room for the axes of its right-hand traces.
 pub(crate) const DEFAULT_TWO_FROM: f32 = 700.0;
 
-/// The window width from which the three-column layout is used: two side
-/// columns of the default width beside a graph as wide as the two-column
-/// layout's is at its least.
-pub(crate) const DEFAULT_THREE_FROM: f32 = 1010.0;
+/// The window width from which the three-column layout is used: the
+/// graph, between the reading's column and the recording's at their
+/// default widths, is then no narrower than it was in two columns a
+/// little under this width, so a third column is not a step back.
+pub(crate) const DEFAULT_THREE_FROM: f32 = 1300.0;
 
 /// The least the two switch widths can be set to: under these a second or
 /// a third column leaves the others less than their least widths.
@@ -38,8 +39,8 @@ pub(crate) const SWITCH_STEP: f32 = 10.0;
 
 /// The width the default three-column layout gives its third column,
 /// which holds the recording: a log row with its time, value and flags
-/// fits without an ellipsis.
-const RECORDING_COLUMN_DEFAULT_WIDTH: f32 = 300.0;
+/// fits, and most of a row with sub-values.
+const RECORDING_COLUMN_DEFAULT_WIDTH: f32 = 420.0;
 
 /// The most the three-column switch can be set to: past any window, so
 /// "never three columns" is within reach, and short of a number the row
@@ -808,7 +809,7 @@ mod tests {
     #[test]
     fn a_switch_left_out_keeps_clear_of_the_one_set() {
         let high = parse(r#"{"two_from": 1200}"#);
-        assert_eq!((high.two_from, high.three_from), (1200.0, 1210.0));
+        assert_eq!((high.two_from, high.three_from), (1200.0, 1300.0));
         assert_eq!(written(&high), serde_json::json!({"two_from": 1200.0}));
         let low = parse(r#"{"three_from": 680}"#);
         assert_eq!((low.two_from, low.three_from), (670.0, 680.0));
