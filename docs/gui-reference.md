@@ -600,7 +600,7 @@ Opened via the gear icon or `Ctrl+,`. Saved to `settings.json` in:
 
 [`dmm-cli config`](cli-reference.md#dmm-cli-config) shows the file and sets the settings `dmm-cli` shares: the device, the Bluetooth device, whether Bluetooth is searched, the mock mode and the language.
 
-![The settings panel open above the reading and graph, with the device, Bluetooth device, connection, interval, buffer, panel, language, zoom, density, window, shortcuts, screen reader, theme, colour and graph-line rows](../assets/gui-settings.webp)
+![The settings panel open above the reading and graph, with the device, Bluetooth device, connection, interval, buffer, layout, specifications, language, zoom, density, window, shortcuts, screen reader, theme, colour and graph-line rows](../assets/gui-settings.webp)
 
 | Setting | Default | Description |
 |---|---|---|
