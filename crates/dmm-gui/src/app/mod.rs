@@ -593,9 +593,9 @@ pub struct App {
     meter_fit: MeterFit,
     /// What each column of the layout measured of itself last frame.
     column_heights: [layout::ColumnHeights; crate::settings::layouts::MAX_COLUMNS],
-    /// Each column's width and height as last seen with the settings
-    /// closed, which its panels' forms are picked from.
-    column_room: [egui::Vec2; crate::settings::layouts::MAX_COLUMNS],
+    /// What the window's height keeps from the columns with the settings
+    /// closed, which the forms of their panels are picked from.
+    columns_under_window: Option<f32>,
     /// The forms of the column being drawn.
     forms: layout::Forms,
     /// Each column's forms and the height it left its graph or recording,
@@ -822,7 +822,7 @@ impl App {
             export: None,
             meter_fit: MeterFit::new(),
             column_heights: Default::default(),
-            column_room: Default::default(),
+            columns_under_window: None,
             forms: layout::Forms::FULL,
             #[cfg(test)]
             column_seen: Default::default(),

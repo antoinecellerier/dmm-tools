@@ -463,15 +463,17 @@ impl App {
     /// changes.
     pub(super) fn show_column(&mut self, ui: &mut Ui, column: usize, panels: &[Panel]) {
         let shown: Vec<Panel> = panels.iter().copied().filter(|p| self.draws(*p)).collect();
-        // The room as it is with the settings closed: opening them, where
-        // the layouts are arranged, must not change what is being arranged.
-        let room = egui::vec2(ui.available_width(), ui.available_height());
-        if let Some(kept) = self.column_room.get_mut(column)
-            && (!self.settings_open || *kept == egui::Vec2::ZERO)
-        {
-            *kept = room;
+        // The height as it is with the settings closed: opening them,
+        // where the layouts are arranged, must not change what is being
+        // arranged. Kept as what the window's height leaves the columns,
+        // so a window resized under the open settings is followed; the
+        // width is the column's own, which the settings do not take from.
+        let window = ui.ctx().content_rect().height();
+        if !self.settings_open || self.columns_under_window.is_none() {
+            self.columns_under_window = Some(window - ui.available_height());
         }
-        let room = self.column_room.get(column).copied().unwrap_or(room);
+        let taken = self.columns_under_window.unwrap_or_default();
+        let room = egui::vec2(ui.available_width(), window - taken);
         let sizing = Sizing::of(ui.ctx());
         self.forms = Forms::for_column(
             &shown,
@@ -1131,6 +1133,24 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Under the open settings the forms keep the height the columns have
+    /// with them closed, and still follow the window: one narrowed there
+    /// gets the forms of its new width.
+    #[test]
+    fn the_forms_follow_the_window_under_the_open_settings() {
+        let mut app = session_app(Settings::default(), true, 0);
+        app.settings_open = true;
+        let reading_full = |app: &mut App, width| {
+            run_layout_of(app, width, 480.0);
+            app.column_seen[0]
+                .expect("the column was drawn")
+                .0
+                .reading_full
+        };
+        assert!(!reading_full(&mut app, 650.0));
+        assert!(reading_full(&mut app, 320.0), "too narrow for the one line");
     }
 
     /// Whatever the arrangement, the column's width and height, the
