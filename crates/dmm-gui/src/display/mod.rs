@@ -233,6 +233,25 @@ fn value_and_unit_labels(
     );
 }
 
+/// `size`, or the largest size under it at which the value and its unit
+/// fit the width `ui` has left: a column dragged narrow shrinks the
+/// reading rather than cutting its unit off. The value's text keeps its
+/// length from one reading to the next, so the size holds still.
+fn value_size_within(ui: &Ui, m: &Measurement, size: f32) -> f32 {
+    let text = format!("{}{}", format_value_display(m), m.unit);
+    let width = ui
+        .fonts_mut(|f| f.layout_no_wrap(text, FontId::monospace(size), Color32::WHITE))
+        .size()
+        .x
+        + ui.spacing().item_spacing.x;
+    let room = ui.available_width();
+    if width <= room || room <= 0.0 {
+        size
+    } else {
+        (size * room / width).max(MIN_AUX_FONT_SIZE)
+    }
+}
+
 /// The value and its unit as the layouts that size the reading draw them:
 /// the value in [`value_color`], the unit in the plain reading colour.
 fn show_value_and_unit(ui: &mut Ui, cx: &ReadingCtx<'_>, m: &Measurement, value_size: f32) {
@@ -615,7 +634,8 @@ fn show_reading_sized(
         Some(m) => {
             spoken_measurement(ui, l10n, state, Some(m), "", |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                show_value_and_unit(ui, cx, m, value_size);
+                let fitted = value_size_within(ui, m, value_size);
+                show_value_and_unit(ui, cx, m, fitted);
             });
 
             let _ = show_aux_rows(ui, l10n, aux_grid_id(ui), m, mode_size, tc);
