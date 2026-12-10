@@ -5,6 +5,7 @@
 ### GUI
 
 - **Panels can be rearranged** — **Layout** in Settings orders the panels into one, two or three columns, with a layout for each and the window widths at which they switch.
+- **Panels use the height their column has** — the large reading, the statistics table and the full specifications show wherever the graph or the log keeps a comfortable height, a tall phone or narrow window included.
 - **The reading sits beside the graph in narrower windows** — a phone held sideways shows both at once.
 - **⊞ switches to the reading alone when the graph and recording are hidden** — it turned every panel back on.
 

@@ -90,6 +90,134 @@ pub(super) struct ColumnHeights {
     pub(super) middle: f32,
 }
 
+/// Which of its two forms each panel of a column takes: the full one, or
+/// the short one that leaves the height to the graph or the recording.
+///
+/// The choice is made from the column's size and from fixed budgets, never
+/// from what the panels measure: a reading's sub-values and a range's
+/// specifications come and go with the dial, and a form that followed them
+/// would change under the user's eyes. What a panel draws past its budget
+/// comes off the graph or the log, which take what is left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Forms {
+    pub(super) reading_full: bool,
+    pub(super) stats_full: bool,
+    pub(super) specs_full: bool,
+}
+
+impl Forms {
+    /// A column with neither the graph nor the recording: the panels have
+    /// its height to themselves.
+    pub(super) const FULL: Self = Self {
+        reading_full: true,
+        stats_full: true,
+        specs_full: true,
+    };
+
+    fn full(self, panel: Panel) -> bool {
+        match panel {
+            Panel::Reading => self.reading_full,
+            Panel::Statistics => self.stats_full,
+            Panel::Specifications => self.specs_full,
+            Panel::Graph | Panel::Recording => true,
+        }
+    }
+
+    /// The forms for a column `width` by `height` that holds `panels`,
+    /// with controls `scale` times the Compact density's height.
+    ///
+    /// The panels start short and take their full form one at a time, the
+    /// reading first, then the statistics, then the specifications, while
+    /// the graph or the log keeps a comfortable height. Beside the graph
+    /// the specifications stay a line: their height changes with the range,
+    /// and the plot would jump at every auto-range step. A column too
+    /// narrow for the reading's one line has the full reading whatever its
+    /// height: that form is the one built for a narrow column.
+    pub(super) fn for_column(
+        panels: &[Panel],
+        width: f32,
+        height: f32,
+        scale: f32,
+        recording_height: f32,
+        sub_values: usize,
+    ) -> Self {
+        let has = |panel| panels.contains(&panel);
+        let graph = has(Panel::Graph);
+        if !graph && !has(Panel::Recording) {
+            return Self::FULL;
+        }
+        // (short, full), in points at the Compact density. The reading's
+        // sub-values are counted: they change with the mode alone, when
+        // the whole reading changes.
+        let subs = sub_values as f32;
+        let reading = (90.0 + 16.0 * subs.min(1.0), 120.0 + 20.0 * subs);
+        // The statistics by the shape each form takes at this width: the
+        // strip folds onto more lines as it narrows, and under a few
+        // hundred points the table is the shorter of the two.
+        let stats = match width {
+            w if w < 230.0 => (160.0, 270.0),
+            w if w < 420.0 => (140.0, 130.0),
+            w if w < 700.0 => (75.0, 130.0),
+            _ => (60.0, 60.0),
+        };
+        let specs = (16.0, 110.0);
+        let mut need = match (graph, has(Panel::Recording)) {
+            (true, true) => GRAPH_COMFORT + recording_height,
+            (true, false) => GRAPH_COMFORT,
+            (false, _) => RECORDING_COMFORT,
+        };
+        for (panel, (short, _)) in [
+            (Panel::Reading, reading),
+            (Panel::Statistics, stats),
+            (Panel::Specifications, specs),
+        ] {
+            if has(panel) {
+                need += short * scale;
+            }
+        }
+        // One at a time, and none past the first that does not fit: a
+        // later panel never takes the room an earlier one was refused.
+        let mut room_left = true;
+        let mut grow = |panel, (short, full): (f32, f32), forced: bool, allowed: bool| {
+            if !has(panel) {
+                return false;
+            }
+            let more = (full - short) * scale;
+            // A full form no taller than the short one costs nothing.
+            let free = allowed && more <= 0.0;
+            let fits = forced || free || (allowed && room_left && need + more <= height);
+            if fits {
+                need += more;
+            } else if allowed {
+                room_left = false;
+            }
+            fits
+        };
+        let reading_full = grow(
+            Panel::Reading,
+            reading,
+            width < ONE_LINE_READING * scale,
+            true,
+        );
+        let stats_full = grow(Panel::Statistics, stats, false, true);
+        let specs_full = grow(Panel::Specifications, specs, false, !graph);
+        Self {
+            reading_full,
+            stats_full,
+            specs_full,
+        }
+    }
+}
+
+/// The plot's comfortable height with its toolbar, axis and minimap, and
+/// the log's: what a column keeps for them before its other panels take
+/// their full forms.
+const GRAPH_COMFORT: f32 = 320.0;
+const RECORDING_COMFORT: f32 = 140.0;
+/// The least column width, at the Compact density, for the reading on one
+/// line with its mode, range and badges.
+const ONE_LINE_READING: f32 = 340.0;
+
 /// Draw `add`, one of the window's panels, under an id scope of its own.
 ///
 /// What egui keeps under ids derived from the scope — a scroll offset, an
@@ -316,27 +444,56 @@ impl App {
         let first = shown.iter().position(|p| p.stretches());
         let last = shown.iter().rposition(|p| p.stretches());
         let (Some(first), Some(last)) = (first, last) else {
+            self.forms = Forms::FULL;
             let mut prev = None;
             for panel in shown {
-                self.show_natural_panel(ui, panel, false, prev);
+                self.show_natural_panel(ui, panel, prev);
                 prev = Some(panel);
             }
             return;
         };
+        // The room as it is with the settings closed: opening them, where
+        // the layouts are arranged, must not change what is being arranged.
+        let room = egui::vec2(ui.available_width(), ui.available_height());
+        if let Some(kept) = self.column_room.get_mut(column)
+            && (!self.settings_open || *kept == egui::Vec2::ZERO)
+        {
+            *kept = room;
+        }
+        let room = self.column_room.get(column).copied().unwrap_or(room);
+        let sizing = Sizing::of(ui.ctx());
+        self.forms = Forms::for_column(
+            &shown,
+            room.x,
+            room.y,
+            sizing.control / crate::app::appearance::ROW_HEIGHT,
+            self.settings.recording_height(),
+            self.last_measurement
+                .as_ref()
+                .map_or(0, |m| m.aux_values.len()),
+        );
         let mut prev = None;
         for &panel in &shown[..first] {
-            self.show_natural_panel(ui, panel, true, prev);
+            self.show_natural_panel(ui, panel, prev);
             prev = Some(panel);
         }
         if prev.is_some() {
             ui.separator();
         }
         let kept = self.column_heights.get(column).copied().unwrap_or_default();
+        #[cfg(test)]
+        if let Some(seen) = self.column_seen.get_mut(column) {
+            *seen = Some((
+                self.forms,
+                ui.available_height() - kept.tail - kept.middle,
+                room.x,
+            ));
+        }
         let middle = self.show_stretch_part(ui, &shown[first..=last], kept);
         let tail_top = ui.cursor().top();
         prev = shown.get(last).copied();
         for &panel in &shown[last + 1..] {
-            self.show_natural_panel(ui, panel, true, prev);
+            self.show_natural_panel(ui, panel, prev);
             prev = Some(panel);
         }
         let now = ColumnHeights {
@@ -357,35 +514,34 @@ impl App {
     /// separator that parts it from `prev`, the panel above it. The short
     /// specifications line has none under the reading: it reads as the
     /// reading's last line.
-    pub(super) fn show_natural_panel(
-        &mut self,
-        ui: &mut Ui,
-        panel: Panel,
-        with_stretch: bool,
-        prev: Option<Panel>,
-    ) {
-        let joined = with_stretch && panel == Panel::Specifications && prev == Some(Panel::Reading);
+    pub(super) fn show_natural_panel(&mut self, ui: &mut Ui, panel: Panel, prev: Option<Panel>) {
+        let forms = self.forms;
+        let full = forms.full(panel);
+        let joined = !full
+            && panel == Panel::Specifications
+            && prev == Some(Panel::Reading)
+            && !forms.reading_full;
         if prev.is_some() && !joined {
             ui.separator();
         }
         match panel {
             Panel::Reading => {
                 in_panel_scope(ui, "reading", |ui| {
-                    self.show_reading_panel(ui, with_stretch);
+                    self.show_reading_panel(ui, !full);
                 });
-                if !with_stretch {
+                if full {
                     ui.add_space(8.0);
                 }
             }
             Panel::Specifications => in_panel_scope(ui, "specifications", |ui| {
-                if with_stretch {
+                if !full {
                     self.show_specs_section_compact(ui);
                 } else {
                     self.show_specs_section(ui, 1.0);
                 }
             }),
             Panel::Statistics => {
-                let place = if with_stretch {
+                let place = if !full {
                     StatsPlace::Strip
                 } else {
                     StatsPlace::Column
@@ -885,6 +1041,288 @@ mod tests {
     /// A name, each panel with its column, top to bottom, and the panels
     /// unticked.
     type Arrangement = (&'static str, &'static [(Panel, usize)], &'static [Panel]);
+
+    /// A column dragged to its least width still holds what it draws:
+    /// nothing runs past its edge, whichever panels it has and whichever
+    /// forms they take at that height.
+    #[test]
+    fn a_column_at_its_least_width_holds_its_content() {
+        let arrangements: [Arrangement; 3] = [
+            (
+                "the recording under the reading",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Recording, 0),
+                    (Graph, 1),
+                ],
+                &[],
+            ),
+            (
+                "the defaults",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Graph, 1),
+                    (Recording, 1),
+                ],
+                &[],
+            ),
+            (
+                "the graph under the reading",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Graph, 0),
+                    (Recording, 1),
+                ],
+                &[],
+            ),
+        ];
+        for (name, placed, hidden) in arrangements {
+            for density in [
+                crate::settings::Density::Compact,
+                crate::settings::Density::Touch,
+            ] {
+                for height in [1000.0, 480.0] {
+                    let mut settings = Settings {
+                        density: Some(density),
+                        ..arranged(2, placed, hidden)
+                    };
+                    settings.layouts.all_mut()[1].column_widths = vec![180.0, 180.0];
+                    let mut app = session_app(settings, true, 3);
+                    let columns = run_layout_of(&mut app, 900.0, height);
+                    let all = std::iter::once(&columns.reading)
+                        .chain(&columns.graph)
+                        .chain(&columns.rest);
+                    for (i, column) in all.enumerate() {
+                        assert!(
+                            column.content_size.x <= column.inner_rect.width() + 0.5,
+                            "{name}, {density:?}, {height} high, column {i}: content {} wide \
+                             in {}",
+                            column.content_size.x,
+                            column.inner_rect.width()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whatever the arrangement, the column's width and height, the
+    /// density and the reading's sub-values, the forms are a fair use of
+    /// the column: nothing past its edge, no full form taken out of a log
+    /// or a graph left a sliver, and no panel kept short beside a log or
+    /// a graph with room to give.
+    #[test]
+    fn the_forms_are_reasonable_at_any_size() {
+        let arrangements: [Arrangement; 5] = [
+            (
+                "the specifications under the recording",
+                &[
+                    (Reading, 0),
+                    (Stats, 0),
+                    (Recording, 0),
+                    (Specs, 0),
+                    (Graph, 1),
+                ],
+                &[],
+            ),
+            (
+                "the recording under the reading",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Recording, 0),
+                    (Graph, 1),
+                ],
+                &[],
+            ),
+            (
+                "the graph under the reading",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Stats, 0),
+                    (Graph, 0),
+                    (Recording, 1),
+                ],
+                &[],
+            ),
+            (
+                "everything but the reading on the right",
+                &[
+                    (Reading, 0),
+                    (Specs, 1),
+                    (Stats, 1),
+                    (Graph, 1),
+                    (Recording, 1),
+                ],
+                &[],
+            ),
+            (
+                "the statistics with the recording",
+                &[
+                    (Reading, 0),
+                    (Specs, 0),
+                    (Graph, 0),
+                    (Stats, 1),
+                    (Recording, 1),
+                ],
+                &[],
+            ),
+        ];
+        let mut checked = 0;
+        for (name, placed, hidden) in arrangements {
+            for density in [
+                crate::settings::Density::Compact,
+                crate::settings::Density::Touch,
+            ] {
+                for side in [180.0, 240.0, 300.0, 420.0] {
+                    for height in [360.0, 480.0, 600.0, 760.0, 940.0, 1200.0] {
+                        for subs in [0, 3] {
+                            let mut settings = Settings {
+                                density: Some(density),
+                                ..arranged(2, placed, hidden)
+                            };
+                            settings.layouts.all_mut()[1].column_widths = vec![side, side];
+                            let mut app = session_app(settings, true, 0);
+                            if let Some(m) = app.last_measurement.as_mut() {
+                                m.aux_values = (0..subs)
+                                    .map(|i| dmm_lib::measurement::AuxValue {
+                                        label: format!("Sub {i}").into(),
+                                        value: dmm_lib::measurement::MeasuredValue::Normal(59.962),
+                                        unit: "Hz".into(),
+                                        display_raw: Some("59.962".to_string()),
+                                        elapsed_secs: None,
+                                    })
+                                    .collect();
+                            }
+                            let columns = run_layout_of(&mut app, 1000.0, height);
+                            let at = format!(
+                                "{name}, {density:?}, {side} wide side column, {height} high, \
+                                 {subs} sub-values"
+                            );
+                            let all = std::iter::once(&columns.reading)
+                                .chain(&columns.graph)
+                                .chain(&columns.rest);
+                            for (i, column) in all.enumerate() {
+                                assert!(
+                                    column.content_size.x <= column.inner_rect.width() + 0.5,
+                                    "{at}, column {i}: content {} wide in {}",
+                                    column.content_size.x,
+                                    column.inner_rect.width()
+                                );
+                            }
+                            for (c, seen) in app.column_seen.iter().enumerate() {
+                                let Some((forms, room, width)) = *seen else {
+                                    continue;
+                                };
+                                let panels: Vec<Panel> = placed
+                                    .iter()
+                                    .filter(|(_, column)| *column == c)
+                                    .map(|(panel, _)| *panel)
+                                    .filter(|panel| app.draws(*panel))
+                                    .collect();
+                                let graph = panels.contains(&Graph);
+                                let comfort = match (graph, panels.contains(&Recording)) {
+                                    (true, true) => GRAPH_COMFORT + 120.0,
+                                    (true, false) => GRAPH_COMFORT,
+                                    (false, _) => RECORDING_COMFORT,
+                                };
+                                // A form taken for its height, not forced by
+                                // the width or free: the stretch part keeps
+                                // most of its comfortable height.
+                                let lowest =
+                                    Forms::for_column(&panels, width, 0.0, 1.0, 120.0, subs);
+                                if forms != lowest {
+                                    // The reading's column is the first here: a form
+                                    // taken for the room does not make it scroll.
+                                    if c == 0 {
+                                        assert_no_scrollbar(&at, &columns.reading);
+                                    }
+                                    assert!(
+                                        room >= 0.5 * comfort,
+                                        "{at}, column {c}: {forms:?} leaves the stretch part {room}"
+                                    );
+                                }
+                                // A panel kept short: the stretch part has
+                                // no more than its comfort and that panel's
+                                // full form to give.
+                                let short = (panels.contains(&Reading) && !forms.reading_full)
+                                    || (panels.contains(&Stats) && !forms.stats_full)
+                                    || (panels.contains(&Specs) && !graph && !forms.specs_full);
+                                if short {
+                                    assert!(
+                                        room <= comfort + 260.0,
+                                        "{at}, column {c}: {forms:?} with {room} left to the \
+                                         stretch part"
+                                    );
+                                }
+                                checked += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 500, "{checked}");
+    }
+
+    /// The panels of a column take their full forms one at a time as it
+    /// gets taller, the reading first; beside the graph the specifications
+    /// stay a line; and a column too narrow for the one-line reading has
+    /// the full one at any height.
+    #[test]
+    fn a_columns_forms_follow_its_room() {
+        let with_log = [Reading, Specs, Stats, Recording];
+        let forms = |panels: &[Panel], width, height| {
+            let f = Forms::for_column(panels, width, height, 1.0, 120.0, 0);
+            (f.reading_full, f.stats_full, f.specs_full)
+        };
+        assert_eq!(
+            forms(&[Reading, Specs, Stats], 400.0, 100.0),
+            (true, true, true)
+        );
+        let mut last = (false, false, false);
+        let mut steps = Vec::new();
+        for height in (300..=1200).step_by(10) {
+            let now = forms(&with_log, 500.0, height as f32);
+            if now != last {
+                steps.push(now);
+                last = now;
+            }
+        }
+        assert_eq!(
+            steps,
+            [
+                (true, false, false),
+                (true, true, false),
+                (true, true, true)
+            ]
+        );
+        // Beside the graph: never the specifications.
+        let with_graph = [Reading, Specs, Stats, Graph, Recording];
+        assert_eq!(forms(&with_graph, 500.0, 400.0), (false, false, false));
+        assert_eq!(forms(&with_graph, 500.0, 5000.0), (true, true, false));
+        // Too narrow for the one line.
+        assert_eq!(forms(&with_log, 200.0, 300.0), (true, false, false));
+        // Where the strip has folded past the table's height, the table
+        // it is, whatever the room.
+        assert_eq!(forms(&with_log, 300.0, 100.0), (true, true, false));
+        // A reading with sub-values asks for more.
+        let tall = |subs| Forms::for_column(&with_log, 500.0, 400.0, 1.0, 120.0, subs).reading_full;
+        assert!(tall(0) && !tall(3));
+        // A statistics panel left out does not hold the specifications back.
+        assert_eq!(
+            forms(&[Reading, Specs, Recording], 400.0, 5000.0),
+            (true, false, true)
+        );
+    }
 
     /// The arrangements a user can make in the two-column layout, each in
     /// a window with room for it: the graph fills what the panels around it

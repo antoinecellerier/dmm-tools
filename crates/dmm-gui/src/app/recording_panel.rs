@@ -128,6 +128,11 @@ fn discard_prompt(
 /// it is drawn.
 const MIN_SPLIT_HEIGHT: f32 = 240.0;
 
+/// The least height of the recording in a column without the graph: its
+/// buttons, the count and a few rows of the log. Under it the column
+/// scrolls.
+const MIN_LOG_PART_HEIGHT: f32 = 100.0;
+
 /// The least height the split hands the graph, however tall the recording
 /// panel was dragged. The graph's own floors take more than this, and what
 /// it draws past it pushes the recording panel down.
@@ -728,16 +733,17 @@ impl App {
         middle
     }
 
-    /// [`MIN_SPLIT_HEIGHT`], and the histogram's band at its least when
-    /// the part holds a graph that shows one, so a short window scrolls the
-    /// column rather than squash the graph.
+    /// The least height of a part with the graph, with or without the
+    /// recording under it: [`MIN_SPLIT_HEIGHT`], and the histogram's band
+    /// at its least when the graph shows one, so a short window scrolls
+    /// the column rather than squash the graph. The recording on its own
+    /// gives way much further: its buttons and a few rows of the log.
     fn part_least_height(&self, width: f32, has_graph: bool) -> f32 {
-        let band = if has_graph {
-            self.graph.histogram_band_height(width)
+        if has_graph {
+            MIN_SPLIT_HEIGHT + self.graph.histogram_band_height(width)
         } else {
-            0.0
-        };
-        MIN_SPLIT_HEIGHT + band
+            MIN_LOG_PART_HEIGHT
+        }
     }
 
     /// What the graph asked of the app this frame: its marker actions, and a
@@ -886,7 +892,7 @@ impl App {
                         prev = None;
                     }
                     let top = ui.cursor().top();
-                    self.show_natural_panel(ui, panel, true, prev);
+                    self.show_natural_panel(ui, panel, prev);
                     between += ui.cursor().top() - top;
                 }
             }

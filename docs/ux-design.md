@@ -52,10 +52,16 @@ defaults and nothing else, part by part, so a release that improves a default
 layout reaches everyone who had not changed that part. Hiding a panel is
 kept apart from the order, or one tick would hold a whole arrangement back.
 
-**A panel's form follows its column.** Beside the graph or the recording a
-panel has the column's height to itself and draws in full; in their column it
-takes a line or two and leaves the height to them. The rule is the same in
-every layout, so moving a panel never needs a second choice of how it looks.
+**A panel's form follows its column's room.** In a column of their own the
+reading, the statistics and the specifications draw in full. Sharing one
+with the graph or the recording they start short and take their full forms
+one at a time, in that order, while the graph or the log keeps a comfortable
+height: the space is used without a setting per panel. The choice comes from
+the column's size and fixed budgets, never from what the panels measure,
+which changes with the dial; the graph or the log absorbs the difference.
+Beside the graph the specifications stay a line, since their height changes
+with the range and the plot would jump at every auto-range step. A narrow
+column shrinks or folds what it holds rather than cutting it off.
 
 **Layouts are arranged in Settings, on a list.** Arrows move a panel and a
 tick shows it, on rows large enough for a finger; the window under the

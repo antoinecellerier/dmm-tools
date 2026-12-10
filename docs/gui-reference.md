@@ -428,9 +428,10 @@ unfolded.
 
 | Layout | Display style |
 |---|---|
-| In a column without graph or recording | Full panel |
+| In a column without the graph or the recording | Full panel |
+| In the recording's column | Full panel where the column is tall enough, else a single line |
+| In the graph's column | Compact single line |
 | Big meter | Pipe-separated inline summary, scaled with the reading |
-| In the graph's or the recording's column | Compact single line |
 
 The one-line forms (big meter, compact, folded) show Resolution and Accuracy
 only. A reading the manual gives no range row for shows its mode's Input Z and
@@ -531,11 +532,12 @@ columns scroll and the top bar stays in place.
 | 2 columns | Reading, specifications and statistics on the left; graph over recording on the right |
 | 3 columns | Reading, specifications and statistics on the left; graph in the middle; recording on the right |
 
-A panel beside the graph or the recording has room for its full form; in
-their column, the reading, the specifications and the statistics take a line
-or two each and leave the height to them. Drag the line between two columns
-to resize them, and the handle between graph and recording to share their
-column.
+A column without the graph or the recording draws its panels in full. In
+their column, the reading, the statistics and the specifications are short
+at first and take their full forms one at a time, in that order, as the
+column gets taller; beside the graph the specifications stay on one line.
+Drag the line between two columns to resize them, and the handle between
+graph and recording to share their column.
 
 The window reopens at the size it was left, maximized if it was, and the
 columns, the graph/recording divider and the histogram where they were

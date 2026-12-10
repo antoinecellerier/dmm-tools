@@ -56,7 +56,7 @@ pub(super) const SMALL_TEXT_SIZE: f32 = 11.0;
 /// padding: the meter's buttons stay four to a line in the side panel and
 /// the graph toolbar fits a narrow window.
 const BUTTON_PADDING: egui::Vec2 = egui::vec2(4.0, 1.0);
-const ROW_HEIGHT: f32 = 18.0;
+pub(crate) const ROW_HEIGHT: f32 = 18.0;
 
 /// The gap between rows, as egui had it before 0.38 raised it to 4: a point
 /// on every line of the reading column adds up to a few lines.

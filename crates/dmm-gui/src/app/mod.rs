@@ -593,6 +593,15 @@ pub struct App {
     meter_fit: MeterFit,
     /// What each column of the layout measured of itself last frame.
     column_heights: [layout::ColumnHeights; crate::settings::layouts::MAX_COLUMNS],
+    /// Each column's width and height as last seen with the settings
+    /// closed, which its panels' forms are picked from.
+    column_room: [egui::Vec2; crate::settings::layouts::MAX_COLUMNS],
+    /// The forms of the column being drawn.
+    forms: layout::Forms,
+    /// Each column's forms and the height it left its graph or recording,
+    /// for the tests of the forms.
+    #[cfg(test)]
+    column_seen: [Option<(layout::Forms, f32, f32)>; crate::settings::layouts::MAX_COLUMNS],
     /// How wide the Statistics columns have been drawn since its figures
     /// started over.
     stats_widths: stats_panel::StatsWidths,
@@ -813,6 +822,10 @@ impl App {
             export: None,
             meter_fit: MeterFit::new(),
             column_heights: Default::default(),
+            column_room: Default::default(),
+            forms: layout::Forms::FULL,
+            #[cfg(test)]
+            column_seen: Default::default(),
             stats_widths: stats_panel::StatsWidths::default(),
             big_meter_mode: BigMeterMode::Off,
             screen_corner_px: 0.0,
