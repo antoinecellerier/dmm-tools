@@ -1360,7 +1360,12 @@ mod tests {
     /// The settings with the Layout section opened, in a window wide
     /// enough for three columns: that layout is the one in use and open.
     fn layout_editor_run() -> SettingsRun {
-        let mut run = SettingsRun::new(1400.0, 900.0);
+        layout_editor_run_at(1400.0)
+    }
+
+    /// The same in a window `width` points wide.
+    fn layout_editor_run_at(width: f32) -> SettingsRun {
+        let mut run = SettingsRun::new(width, 900.0);
         run.ctx.enable_accesskit();
         run.app.pick_layout(&run.ctx);
         run.frame(vec![]);
@@ -1377,10 +1382,65 @@ mod tests {
         run.frame(vec![]);
     }
 
-    /// The section is closed until asked for; opened, the layout in use
-    /// lists its panels and the others say what they show on one line.
+    /// Tab to the widget labelled `label`, then tap `key` on it.
+    /// The bounds of the grip whose name starts with `name`.
+    fn grip_bounds(frame: &SettingsFrame, name: &str) -> egui::accesskit::Rect {
+        frame
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label().is_some_and(|l| l.starts_with(name)))
+            .and_then(|(_, n)| n.bounds())
+            .unwrap_or_else(|| panic!("no {name:?} grip in the settings"))
+    }
+
+    fn key_on(run: &mut SettingsRun, label: &str, key: egui::Key) {
+        let focused = |frame: &SettingsFrame| {
+            let id = frame.focus?;
+            let (_, node) = frame.nodes.iter().find(|(n, _)| *n == id)?;
+            node.label().map(str::to_owned)
+        };
+        // A grip's name goes on to say where its panel is.
+        let at = |focused: Option<String>| focused.is_some_and(|l| l.starts_with(label));
+        let mut reached = at(focused(&run.frame(vec![])));
+        for _ in 0..200 {
+            if reached {
+                break;
+            }
+            reached = at(focused(&run.frame(key_tap(egui::Key::Tab))));
+        }
+        assert!(reached, "Tab never reached {label:?}");
+        run.frame(key_tap(key));
+        run.frame(vec![]);
+    }
+
+    /// The cards take the window's proportions: with the graph hidden the
+    /// recording's column is the one that takes the spare width, so its
+    /// card is the wide one, not the hidden graph's.
     #[test]
-    fn the_layout_in_use_is_the_one_open() {
+    fn a_hidden_graph_leaves_the_wide_card_to_the_recording() {
+        let mut run = layout_editor_run();
+        run.app.settings.layouts.all_mut()[2].set_shown(crate::settings::Panel::Graph, false);
+        for _ in 0..4 {
+            run.frame(vec![]);
+        }
+        let frame = run.frame(vec![]);
+        // A grip sits at its card's right end.
+        let end = |name: &str| to_rect(grip_bounds(&frame, name)).right();
+        let (reading, graph, recording) = (
+            end("Move Reading"),
+            end("Move Graph"),
+            end("Move Recording"),
+        );
+        assert!(
+            recording - graph > graph - reading,
+            "the hidden graph's card is the wide one: {reading} {graph} {recording}"
+        );
+    }
+
+    /// The section is closed until asked for; opened, it shows the layout
+    /// in use, its tab marked, with the other two a tab away.
+    #[test]
+    fn the_layout_in_use_is_the_tab_shown() {
         let mut run = SettingsRun::new(1200.0, 900.0);
         run.ctx.enable_accesskit();
         run.frame(vec![]);
@@ -1396,24 +1456,27 @@ mod tests {
         let mut run = layout_editor_run();
         let open = run.frame(vec![]);
         for text in [
-            "This window is 1400 pt wide.",
+            "This window is 1400 pt wide: 2 columns from 700 pt, 3 from 1300 pt.",
             "1 column",
             "2 columns",
-            "3 columns",
+            "3 columns, in use",
             "Column 3",
-            "Move Statistics down",
-            "2 columns from 700 pt",
-            "3 columns from 1300 pt",
+            "Move Statistics using arrow keys: column 1, row 3 of 3",
+            "Columns at this width:",
             "Reset layouts",
         ] {
             assert!(has(&open, text), "no {text:?}");
         }
         assert!(!has(&open, "Column 4"));
-        // The other two are closed: one "Move Graph up", not three.
+        // The other two are behind their tabs: one grip for the graph,
+        // not three.
         let arrows = open
             .nodes
             .iter()
-            .filter(|(_, n)| n.label() == Some("Move Graph up"))
+            .filter(|(_, n)| {
+                n.label()
+                    .is_some_and(|l| l.starts_with("Move Graph using arrow keys"))
+            })
             .count();
         assert_eq!(arrows, 1);
     }
@@ -1434,7 +1497,11 @@ mod tests {
                 .map(|p| p.column)
         };
         assert_eq!(column_of(&run, 2, Panel::Recording), Some(2));
-        click_label(&mut run, "Move Recording up");
+        key_on(
+            &mut run,
+            "Move Recording using arrow keys",
+            egui::Key::ArrowLeft,
+        );
         assert_eq!(column_of(&run, 2, Panel::Recording), Some(1));
         // The emptied column keeps its heading: an arrow's way back.
         let frame = run.frame(vec![]);
@@ -1446,14 +1513,17 @@ mod tests {
                 .any(|(_, n)| n.value() == Some("Empty") || n.label() == Some("Empty")),
             "the empty column is not named"
         );
-        click_label(&mut run, "Move Statistics down");
-        assert_eq!(column_of(&run, 2, Panel::Statistics), Some(1));
-        // One row at a time: into the next column at its top.
+        // Side by side, right is to the foot of the next column.
+        key_on(
+            &mut run,
+            "Move Statistics using arrow keys",
+            egui::Key::ArrowRight,
+        );
         let middle: Vec<Panel> = run.app.settings.layouts.all()[2]
             .column(1)
             .map(|p| p.panel)
             .collect();
-        assert_eq!(middle[0], Panel::Statistics, "{middle:?}");
+        assert_eq!(middle, [Panel::Graph, Panel::Recording, Panel::Statistics]);
         assert_eq!(
             column_of(&run, 1, Panel::Statistics),
             Some(0),
@@ -1495,24 +1565,42 @@ mod tests {
         );
 
         let mut run = layout_editor_run();
-        let focused = |frame: &SettingsFrame| {
-            let id = frame.focus?;
-            let (_, node) = frame.nodes.iter().find(|(n, _)| *n == id)?;
-            node.label().map(str::to_owned)
-        };
-        let mut reached = false;
-        for _ in 0..200 {
-            let frame = run.frame(key_tap(egui::Key::Tab));
-            if focused(&frame).as_deref() == Some("Move Reading down") {
-                reached = true;
-                break;
-            }
-        }
-        assert!(reached, "Tab never reached the arrow");
-        for _ in 0..2 {
-            run.frame(key_tap(egui::Key::Space));
-            run.frame(vec![]);
-        }
+        key_on(
+            &mut run,
+            "Move Reading using arrow keys",
+            egui::Key::ArrowDown,
+        );
+        key_on(
+            &mut run,
+            "Move Reading using arrow keys",
+            egui::Key::ArrowDown,
+        );
+        // At the column's foot, down goes no further: not into the next.
+        key_on(
+            &mut run,
+            "Move Reading using arrow keys",
+            egui::Key::ArrowDown,
+        );
+        // Its grip says where it is now, for a screen reader to say.
+        let frame = run.frame(vec![]);
+        let place = frame
+            .nodes
+            .iter()
+            .find_map(|(_, n)| n.label().filter(|l| l.starts_with("Move Reading")))
+            .map(str::to_owned);
+        assert_eq!(
+            place.as_deref(),
+            Some("Move Reading using arrow keys: column 1, row 3 of 3")
+        );
+        // And the move itself was said, in a live region.
+        assert!(
+            frame
+                .nodes
+                .iter()
+                .any(|(_, n)| n.value() == Some("Reading: column 1, row 3 of 3")
+                    && n.live() == Some(egui::accesskit::Live::Polite)),
+            "the move is not announced"
+        );
         let first: Vec<Panel> = run.app.settings.layouts.all()[2]
             .column(0)
             .map(|p| p.panel)
@@ -1520,47 +1608,97 @@ mod tests {
         assert_eq!(
             first,
             [Panel::Specifications, Panel::Statistics, Panel::Reading],
-            "the second press did not reach the arrow"
+            "the second press did not reach the grip"
         );
+
+        // Dragged by its grip onto the graph's card, above the graph.
+        let frame = run.frame(vec![]);
+        let from = to_rect(grip_bounds(&frame, "Move Reading using arrow keys")).center();
+        let graph = to_rect(grip_bounds(&frame, "Move Graph using arrow keys"));
+        let to = egui::pos2(graph.center().x - 40.0, graph.top());
+        let [moved, pressed, _] = click_frames(from, egui::PointerButton::Primary);
+        let [over, _, released] = click_frames(to, egui::PointerButton::Primary);
+        run.frame(moved);
+        run.frame(pressed);
+        run.frame(vec![egui::Event::PointerMoved(from.lerp(to, 0.5))]);
+        run.frame(over);
+        run.frame_after(0.1, released);
+        run.frame(vec![]);
+        let middle: Vec<Panel> = run.app.settings.layouts.all()[2]
+            .column(1)
+            .map(|p| p.panel)
+            .collect();
+        assert_eq!(middle, [Panel::Reading, Panel::Graph]);
     }
 
-    /// A switch width steps either way and takes the window's width; a
-    /// change that brings another layout into use shows it at once.
+    /// Too narrow for the columns side by side, the editor lists them one
+    /// under another with the same grips, and down at a column's foot
+    /// moves a panel to the top of the next: one row, not two.
     #[test]
-    fn the_switch_rows_move_where_the_layout_changes() {
-        let mut run = layout_editor_run();
+    fn a_listed_column_hands_a_panel_to_the_next_ones_top() {
+        use crate::settings::Panel;
+        let mut run = layout_editor_run_at(420.0);
+        // The harness picks the layout before its first frame has a size:
+        // the three-column one, whose tab is then the one shown.
         assert_eq!(run.app.settings.layouts.columns_in_use(), 3);
-        click_label(&mut run, "3 columns from a wider window");
-        assert_eq!(run.app.settings.layouts.three_from, 1310.0);
-        click_label(&mut run, "2 columns from a narrower window");
-        assert_eq!(run.app.settings.layouts.two_from, 690.0);
-
-        // The window's own width for the two-column switch: capped a step
-        // under the three-column one.
-        let frame = run.frame(vec![]);
-        let here = frame
-            .nodes
-            .iter()
-            .filter(|(_, n)| n.label() == Some("Use this window's width"))
-            .filter_map(|(_, n)| n.bounds())
-            .map(to_rect)
-            .min_by(|a, b| a.top().total_cmp(&b.top()))
-            .expect("the button");
-        run.click(here.center());
-        run.frame(vec![]);
-        assert_eq!(run.app.settings.layouts.two_from, 1300.0);
-
-        // Past the window's width, the three-column layout is out of use.
-        for _ in 0..19 {
-            click_label(&mut run, "3 columns from a wider window");
-        }
-        assert_eq!(run.app.settings.layouts.three_from, 1500.0);
-        assert_eq!(run.app.settings.layouts.columns_in_use(), 2);
-        // The open list follows: the two-column one, whose changes show.
-        // A few frames: the lists fold and unfold over egui's animation.
-        for _ in 0..5 {
+        // One under another: the graph's row is under the statistics',
+        // not beside it.
+        for _ in 0..3 {
             run.frame(vec![]);
         }
+        let frame = run.frame(vec![]);
+        let row = |label: &str| to_rect(grip_bounds(&frame, label));
+        let (statistics, graph) = (
+            row("Move Statistics using arrow keys"),
+            row("Move Graph using arrow keys"),
+        );
+        assert!(graph.top() > statistics.bottom() && graph.left() < statistics.right());
+        key_on(
+            &mut run,
+            "Move Statistics using arrow keys",
+            egui::Key::ArrowDown,
+        );
+        let middle: Vec<Panel> = run.app.settings.layouts.all()[2]
+            .column(1)
+            .map(|p| p.panel)
+            .collect();
+        assert_eq!(middle, [Panel::Statistics, Panel::Graph]);
+
+        // Two columns, as cards or as a list: whichever it is, nothing
+        // runs past the window's edge.
+        click_label(&mut run, "2 columns");
+        for _ in 0..3 {
+            run.frame(vec![]);
+        }
+        let frame = run.frame(vec![]);
+        let wide = frame
+            .nodes
+            .iter()
+            .filter_map(|(_, n)| n.bounds())
+            .map(to_rect)
+            .filter(|rect| rect.right() > 420.5)
+            .count();
+        assert_eq!(wide, 0, "widgets run past the window's edge");
+    }
+
+    /// Picking a number of columns for this width moves the switch widths
+    /// just far enough, the window takes that layout at once, and the tab
+    /// shown follows it.
+    #[test]
+    fn the_columns_at_this_width_are_the_ones_picked() {
+        let mut run = layout_editor_run();
+        let switches = |run: &SettingsRun| {
+            let layouts = &run.app.settings.layouts;
+            (
+                layouts.two_from,
+                layouts.three_from,
+                layouts.columns_in_use(),
+            )
+        };
+        assert_eq!(switches(&run), (700.0, 1300.0, 3));
+        click_label(&mut run, "2 columns in a window this wide");
+        assert_eq!(switches(&run), (700.0, 1410.0, 2));
+        // The tab shown follows: the two-column layout, whose changes show.
         let frame = run.frame(vec![]);
         let labelled = |text: &str| {
             frame
@@ -1569,6 +1707,11 @@ mod tests {
                 .any(|(_, n)| n.label() == Some(text) || n.value() == Some(text))
         };
         assert!(labelled("Column 2") && !labelled("Column 3"));
+
+        click_label(&mut run, "1 column in a window this wide");
+        assert_eq!(switches(&run), (1410.0, 1420.0, 1));
+        click_label(&mut run, "3 columns in a window this wide");
+        assert_eq!(switches(&run), (1390.0, 1400.0, 3));
     }
 
     /// With neither the graph nor the recording ticked, the layout says it

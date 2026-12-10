@@ -149,23 +149,31 @@ layout-heading-caption =
         [one] { $count } column at this width: { $panels }
        *[other] { $count } columns at this width: { $panels }
     }
-# Under the heading. $width is the window's width in points, e.g. 812: the
-# number to compare the two "columns from" rows with.
-layout-window-width = This window is { $width } pt wide.
-# A layout's heading, which opens its list. $count is its number of
+# Under the three layouts' tabs. $window is the window's width, $two and
+# $three the widths from which it has two and three columns, all in
+# points, e.g. 812.
+layout-widths = This window is { $window } pt wide: 2 columns from { $two } pt, 3 from { $three } pt.
+# A layout's tab, which shows its panels. $count is its number of
 # columns, 1 to 3.
 layout-columns =
     { $count ->
         [one] { $count } column
        *[other] { $count } columns
     }
-# After the heading of the layout the window is drawn with now.
-layout-in-use = in use
+# What a screen reader says of the tab of the layout the window is drawn
+# with now, which shows a dot after its name. $count as in layout-columns.
+layout-columns-in-use =
+    { $count ->
+        [one] { $count } column, in use
+       *[other] { $count } columns, in use
+    }
+# The hover of that tab.
+layout-in-use =
     .hover = The window is this wide now
 # Over a column's panels in a layout of two or three columns. $number
 # counts from the left, from 1.
 layout-column = Column { $number }
-# Under the heading of a column no panel is in. A down or up arrow on a
+# Under the heading of a column no panel is in. An arrow on a
 # neighbouring column's panel moves it here.
 layout-column-empty = Empty
 # The reading panel's name, and the hover of its checkbox, which is ticked
@@ -188,32 +196,27 @@ settings-specs =
        *[hidden] Specifications
     }
     .hover = Show accuracy and resolution for the current mode
-# The hovers of a row's arrows, also what a screen reader says of them.
-# $panel is the panel's name, e.g. Statistics. At the top of a column, up
-# moves the panel to the bottom of the column on its left; at the bottom,
-# down moves it to the top of the column on its right.
-layout-move-up =
-    .hover = Move { $panel } up
-# $panel as in layout-move-up.
-layout-move-down =
-    .hover = Move { $panel } down
+# The six-dot handle at the end of a panel's row: dragged to move the
+# panel, or moved by the arrow keys while it has the focus. What a screen
+# reader says of it names the panel and its place: $panel is the panel's
+# name, e.g. Statistics, $column counts the columns from the left, $row
+# the panels down the column and $rows is how many the column holds.
+layout-move =
+    .hover = Drag to move, or use the arrow keys
+    .a11y = Move { $panel } using arrow keys: column { $column }, row { $row } of { $rows }
+# What a screen reader says after a panel is moved. $panel, $column, $row
+# and $rows as in layout-move.
+layout-moved = { $panel }: column { $column }, row { $row } of { $rows }
 # Under a layout that shows neither the graph nor the recording.
 layout-big-meter = Without the graph and the recording, the reading fills the window, with the specifications and the statistics under it.
-# Between two layouts: the window width from which the one below is used.
-# $count is 2 or 3; $width is in points, e.g. 700.
-layout-switch = { $count } columns from { $width } pt
-# The hovers of the − and + after it, also what a screen reader says of
-# them. $to is lower for −, raise for +; $count as in layout-switch.
-layout-switch-step =
+# Before three buttons, 1, 2 and 3: how many columns a window as wide as
+# this one has. $count is the button's number.
+layout-use-here = Columns at this width:
     .hover =
-        { $to ->
-            [lower] { $count } columns from a narrower window
-           *[raise] { $count } columns from a wider window
+        { $count ->
+            [one] { $count } column in a window this wide
+           *[other] { $count } columns in a window this wide
         }
-# A button after them: sets the width to the window's own. $count and
-# $width as in layout-switch.
-layout-switch-here = Use this window's width
-    .hover = { $count } columns from { $width } pt, this window's width
 # At the foot of the section.
 layout-reset = Reset layouts
     .hover = Put back the default panels, columns and widths

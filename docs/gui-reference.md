@@ -551,16 +551,19 @@ and columns back.
 
 ### Layout
 
-**Layout** in [Settings](#settings) opens the three layouts. The one the
-window is using is marked **in use**; changes to it show at once.
+**Layout** in [Settings](#settings) shows one layout at a time, its
+columns side by side where there is room. The tab of the layout the window
+is using is marked **●**; changes to it show at once.
+
+![The Layout section of Settings on the two-column layout: the reading, specifications and statistics in the first column's card and the graph and recording in the second's, each row with a tick and a grip](../assets/gui-layout-editor.webp)
 
 | Control | Description |
 |---|---|
-| **▲** **▼** | Move the panel up or down its column. At the end of a column, to the next column. |
+| **1 column**, **2 columns**, **3 columns** | Show that layout. |
+| Grip (six dots) | Drag the panel to its place, in its column or another. With the keyboard focus on it, the arrow keys move the panel. |
 | Checkbox | Show or hide the panel in this layout. It keeps its place while hidden. The reading is always shown. |
-| **−** **+** | Move the width at which the next layout takes over, 10 pt at a time. |
-| **Use this window's width** | Set that width to the window's, so the next layout starts at this size. |
-| **Reset layouts** | Restore the three layouts, both widths and the column widths. |
+| **Columns at this width:** | Give a window as wide as this one **1**, **2** or **3** columns. |
+| **Reset layouts** | Restore the three layouts, the widths at which they take over and the column widths. |
 
 Widths are in points: screen pixels divided by **Zoom** and the display's
 scale. A layout showing neither the graph nor the recording is the
@@ -828,7 +831,7 @@ When started from a terminal, dmm-gui logs there as [dmm-cli](cli-reference.md#e
 
 - Every feature is reachable from the keyboard. See [Keyboard Shortcuts](#keyboard-shortcuts) for the full list.
 - Tab and Shift+Tab cycle through every control in visual order, with a visible focus outline.
-- Custom widgets respond to arrow keys when focused: **Left/Right** pans the graph minimap, **Up/Down** resizes the recording-panel divider, and **Left/Right** resizes the left side-panel handle. Inside the Customize colors popup, the saturation/value square and the hue gradient also accept arrow keys.
+- Custom widgets respond to arrow keys when focused: **Left/Right** pans the graph minimap, **Up/Down** resizes the recording-panel divider, and **Left/Right** resizes a column by the line beside it, and the arrow keys move a panel by its grip in the [Layout](#layout) settings. Inside the Customize colors popup, the saturation/value square and the hue gradient also accept arrow keys.
 - The mode and range dropdowns under the reading, and the Settings **Device**, **Bluetooth device** and **Language** lists, open on Enter or Space; Up/Down move, Enter picks, Esc or Tab closes. In the **Device** list, Left/Right move to the next column.
 - Text inputs (Y axis min/max, envelope window seconds, reference values) carry hint text that screen readers announce as the field name.
 - The `?` help overlay and the **What's New** window keep focus inside while open and return it to the control that opened them when closed.

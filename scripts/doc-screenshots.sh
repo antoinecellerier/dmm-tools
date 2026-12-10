@@ -111,6 +111,10 @@ GEAR_X=1884; GEAR_Y=22              # the settings gear, right end of the top ba
 VERSION_RIGHT=318; VERSION_BAND_W=300
 VERSION_ROW_WIDE="0 43"
 VERSION_ROW_WRAPPED="44 85"
+# The Layout row's heading in the open settings, and the section it opens:
+# from the rule above it to the gap under "Columns at this width".
+LAYOUT_X=110; LAYOUT_Y=328
+LAYOUT_CROP="1920x380+0+302"
 CUSTOMIZE_X=150; CUSTOMIZE_Y=802    # the "Customize colors" collapsing header
 # The Text family's last swatch, Crosshair: its picker opens below it, over
 # the end of the graph rows and the plot under the panel.
@@ -195,6 +199,7 @@ SCENES=(
 	"gui-minimal-meter-wide scene_minimal_meter"
 	"gui-minimal-meter-narrow scene_minimal_meter"
 	"gui-settings scene_settings"
+	"gui-layout-editor scene_layout_editor"
 	"gui-theme-dark scene_themes"
 	"gui-theme-light scene_themes"
 	"gui-theme-high-contrast scene_themes"
@@ -660,6 +665,17 @@ scene_settings() {
 	click "$GEAR_X" "$GEAR_Y"
 	park
 	capture gui-settings "$SETTINGS_CROP" "$VERSION_ROW_WIDE"
+}
+
+# The Layout section open over a session, on the two-column layout the
+# default window uses.
+scene_layout_editor() {
+	write_settings
+	launch_hero en-US
+	click "$GEAR_X" "$GEAR_Y"
+	click "$LAYOUT_X" "$LAYOUT_Y"
+	park
+	capture gui-layout-editor "$LAYOUT_CROP"
 }
 
 # One graph picture per colour preset and per named theme, with THEMES_VIEW's

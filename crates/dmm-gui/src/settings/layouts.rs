@@ -94,6 +94,8 @@ impl Panel {
 pub(crate) enum Move {
     Up,
     Down,
+    Left,
+    Right,
 }
 
 /// One of the two widths at which the window changes layout.
@@ -196,6 +198,7 @@ impl Layout {
                 .iter()
                 .position(same_column)
                 .map(|i| at + 1 + i),
+            Move::Left | Move::Right => None,
         };
         let mut panels = self.panels.clone();
         if let Some(neighbour) = neighbour {
@@ -204,9 +207,13 @@ impl Layout {
         }
         let mut placed = panels.remove(at);
         match step {
-            Move::Up => {
+            // Last in the list is last in its column.
+            Move::Up | Move::Left => {
                 placed.column = column.checked_sub(1)?;
-                // Last in the list is last in its column.
+                panels.push(placed);
+            }
+            Move::Right => {
+                placed.column = Some(column + 1).filter(|c| *c < self.columns())?;
                 panels.push(placed);
             }
             Move::Down => {
@@ -216,6 +223,36 @@ impl Layout {
         }
         // By column, as the default is listed: the same window is the
         // same list, whichever moves led to it.
+        panels.sort_by_key(|p| p.column);
+        Some(panels)
+    }
+
+    /// The panels with `panel` dropped in `column` before the panel now
+    /// `index` rows down it, `panel` itself not counted; past the last, at
+    /// the column's foot. `None` for a column the layout does not have.
+    pub(crate) fn placed_at(
+        &self,
+        panel: Panel,
+        column: usize,
+        index: usize,
+    ) -> Option<Vec<Placed>> {
+        let at = self.panels.iter().position(|p| p.panel == panel)?;
+        if column >= self.columns() {
+            return None;
+        }
+        let mut panels = self.panels.clone();
+        let mut placed = panels.remove(at);
+        placed.column = column;
+        let before = panels
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.column == column)
+            .nth(index)
+            .map(|(i, _)| i);
+        match before {
+            Some(i) => panels.insert(i, placed),
+            None => panels.push(placed),
+        }
         panels.sort_by_key(|p| p.column);
         Some(panels)
     }
@@ -380,12 +417,48 @@ impl Layouts {
     }
 
     /// Move `switch` to `width`, as far as [`Layouts::switch_fit`] lets it.
+    #[cfg(test)]
     pub(crate) fn set_switch(&mut self, switch: Switch, width: f32) {
         let width = self.switch_fit(switch, width);
         match switch {
             Switch::Two => self.two_from = width,
             Switch::Three => self.three_from = width,
         }
+    }
+
+    /// Whether a window `width` points wide can be given `columns`
+    /// columns: the switch widths have their least.
+    pub(crate) fn can_use_at(width: f32, columns: usize) -> bool {
+        match columns {
+            2 => width >= MIN_TWO_FROM,
+            3 => width >= MIN_THREE_FROM,
+            _ => true,
+        }
+    }
+
+    /// Move the switch widths so that a window `width` points wide has
+    /// `columns` columns, and no further than that takes: a switch already
+    /// on the right side of the window stays where it is.
+    pub(crate) fn use_columns_at(&mut self, width: f32, columns: usize) {
+        if !Self::can_use_at(width, columns) {
+            return;
+        }
+        // The next step past the window: it has not reached that one.
+        let past = ((width / SWITCH_STEP).floor() + 1.0) * SWITCH_STEP;
+        match columns {
+            1 => self.two_from = self.two_from.max(past),
+            2 => {
+                self.two_from = self.two_from.min(width);
+                self.three_from = self.three_from.max(past);
+            }
+            _ => {
+                self.three_from = self.three_from.min(width);
+                self.two_from = self.two_from.min(self.three_from - SWITCH_STEP);
+            }
+        }
+        // The other switch keeps clear of the one moved.
+        self.three_from = self.three_from.max(self.two_from + SWITCH_STEP);
+        self.sanitize();
     }
 
     /// Pull the switch widths and each layout back to what the window can
@@ -802,6 +875,43 @@ mod tests {
         assert!(two.shows(Panel::Graph));
         assert!(!three.shows(Panel::Recording));
         assert!(three.shows(Panel::Reading), "the reading always shows");
+    }
+
+    /// A panel dropped on a column takes the row it was dropped on, in
+    /// its own column or another, and the foot past the last.
+    #[test]
+    fn a_dropped_panel_takes_the_row_it_was_dropped_on() {
+        let layout = Layout::default_for(3);
+        let names = |panels: &[Placed], column: usize| -> Vec<Panel> {
+            panels
+                .iter()
+                .filter(|p| p.column == column)
+                .map(|p| p.panel)
+                .collect()
+        };
+        let to = layout.placed_at(Panel::Recording, 0, 1).unwrap();
+        assert_eq!(
+            names(&to, 0),
+            [
+                Panel::Reading,
+                Panel::Recording,
+                Panel::Specifications,
+                Panel::Statistics
+            ]
+        );
+        assert!(names(&to, 2).is_empty());
+        let to = layout.placed_at(Panel::Reading, 0, 2).unwrap();
+        assert_eq!(
+            names(&to, 0),
+            [Panel::Specifications, Panel::Statistics, Panel::Reading]
+        );
+        let to = layout.placed_at(Panel::Statistics, 1, 9).unwrap();
+        assert_eq!(names(&to, 1), [Panel::Graph, Panel::Statistics]);
+        assert_eq!(
+            layout.placed_at(Panel::Reading, 0, 0).unwrap(),
+            layout.panels
+        );
+        assert!(layout.placed_at(Panel::Reading, 3, 0).is_none());
     }
 
     /// A switch the file leaves out stands clear of the one it sets, and

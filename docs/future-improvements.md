@@ -533,14 +533,6 @@ Making room means opening Settings and unticking Statistics, Recording or Specif
 
 Use cases: a phone in landscape, a small window beside other apps, hiding the statistics while watching the trace.
 
-### Dragging a panel in the layout editor
-
-**Complexity:** Medium
-
-The Layout section of Settings moves a panel with its ▲ and ▼ buttons, a row at a time. Dragging a row to its place, within a column or across to another, would do a long move in one gesture. The arrows stay: they are the keyboard's and a screen reader's way, and a drag inside the Settings scroller has to be told from a scroll on a touch screen.
-
-Use cases: moving a panel from the first column to the third, rearranging a layout on a phone.
-
 ### Settings in a window of its own
 
 **Complexity:** Medium-high

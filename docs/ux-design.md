@@ -68,16 +68,20 @@ specifications stay a line, since their height changes with the range and
 the plot would jump at every auto-range step. A narrow column shrinks or
 folds what it holds rather than cutting it off.
 
-**Layouts are arranged in Settings, on a list.** Arrows move a panel and a
-tick shows it, on rows large enough for a finger; the window under the
-drawer is the preview, so there is no edit mode to enter or leave and no
-Apply. Rearranging on the live panels would put handles on every panel for a
-task done once. All three layouts are listed, the one in use marked: the
-list is where a user learns the window rearranges with its width, and the
-switch widths sit between the layouts they separate, movable to the window's
-own width, which is the one number a user can see. An unticked panel keeps
-its row, so hiding is undone where it was done. One **Reset layouts** is the
-way back to a known state.
+**Layouts are arranged in Settings, in the window's shape.** One layout
+shows at a time, its columns side by side in the proportions the window
+gives them, so the editor looks like what it arranges; settings too narrow
+for that stack them. A panel is dragged by a grip at the far end of its row,
+where a finger leaves the name in view, and the same grip takes the arrow
+keys: one motion in both forms, and no row of buttons per panel. The window
+under the drawer shows each change at once, so there is no edit mode to
+enter or leave and no Apply. Rearranging on the live panels would put
+handles on every panel for a task done once. The three layouts are tabs, the
+one in use marked: that is where a user learns the window rearranges with
+its width. The number of columns is picked for the window's own width, the
+one width a user can see, in place of a number to type. An unticked panel
+keeps its row, so hiding is undone where it was done. One **Reset layouts**
+is the way back to a known state.
 
 **Columns scroll like a page.** A short window scrolls each column rather than
 cropping it; the top bar stays pinned; the wheel scrolls and Ctrl+wheel zooms
