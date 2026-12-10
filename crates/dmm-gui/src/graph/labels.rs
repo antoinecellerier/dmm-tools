@@ -7,7 +7,8 @@ use dmm_shared::tr;
 use eframe::egui::{self, Ui};
 use egui_plot::PlotTransform;
 
-use super::{Graph, MeasureCursors};
+use super::menu::LabelTarget;
+use super::{Cursor, Graph, MeasureCursors};
 
 /// Widest a marker's flag grows, its note included.
 const FLAG_MAX_WIDTH: f32 = 170.0;
@@ -558,6 +559,9 @@ impl Graph {
     /// the labels placed before it. The cursor readouts go first, as they
     /// have only four corners to choose from; the mean and reference labels
     /// then form one column around them (see [`level_label_rects`]).
+    ///
+    /// Returns where each label went with what it labels, for the plot's
+    /// menu: a label left out for want of room is not among them.
     pub(super) fn paint_overlay_labels(
         ui: &Ui,
         l10n: &Localizer,
@@ -566,7 +570,8 @@ impl Graph {
         data: &OverlayLabelData,
         trace: &[Vec<[f64; 2]>],
         mut taken: Vec<egui::Rect>,
-    ) {
+    ) -> Vec<(egui::Rect, LabelTarget)> {
+        let mut painted = Vec::new();
         let painter = ui.painter();
         let label_font = egui::FontId::proportional(12.0);
         let screen =
@@ -638,10 +643,21 @@ impl Graph {
         };
         // Cursor labels
         if data.cursors.active {
-            for (name, t, value, text) in [
-                ("A", data.cursors.a, data.cursor_va, &data.cursor_texts[0]),
-                ("B", data.cursors.b, data.cursor_vb, &data.cursor_texts[1]),
+            for (which, t, value, text) in [
+                (
+                    Cursor::A,
+                    data.cursors.a,
+                    data.cursor_va,
+                    &data.cursor_texts[0],
+                ),
+                (
+                    Cursor::B,
+                    data.cursors.b,
+                    data.cursor_vb,
+                    &data.cursor_texts[1],
+                ),
             ] {
+                let name = which.name();
                 let Some(t) = t else { continue };
                 let y_val = value.unwrap_or(0.0);
                 let pos = screen(t, y_val);
@@ -659,18 +675,19 @@ impl Graph {
                 {
                     paint(rect, galley, data.cursor_color);
                     taken.push(rect);
+                    painted.push((rect, LabelTarget::Cursor(which)));
                 }
             }
         }
 
         // The mean and reference labels, one column in their lines' order:
         // the mean first among equals, one label for a value entered twice.
-        let mut levels: Vec<(f64, String, egui::Color32)> = Vec::new();
+        let mut levels: Vec<(f64, String, egui::Color32, LabelTarget)> = Vec::new();
         if data.show_mean
             && let Some(avg) = data.mean_value
         {
             let label = tr!(l10n, "graph-mean-line", value = figure_text(avg));
-            levels.push((avg, label.into_owned(), data.mean_color));
+            levels.push((avg, label.into_owned(), data.mean_color, LabelTarget::Mean));
         }
         if data.show_ref {
             let mut refs: Vec<(f64, &String)> = data
@@ -683,27 +700,46 @@ impl Graph {
             refs.dedup_by(|a, b| a.0 == b.0);
             levels.extend(
                 refs.into_iter()
-                    .map(|(v, label)| (v, label.clone(), data.ref_color)),
+                    .map(|(v, label)| (v, label.clone(), data.ref_color, LabelTarget::Ref(v))),
             );
         }
         levels.extend(data.limit_lines.iter().map(|&(v, side)| {
-            let side = super::menu::side_arg(side);
-            let label = tr!(l10n, "alarm-limit-line", side = side, value = level_text(v));
-            (v, label.into_owned(), data.limit_color)
+            let side_arg = super::menu::side_arg(side);
+            let label = tr!(
+                l10n,
+                "alarm-limit-line",
+                side = side_arg,
+                value = level_text(v)
+            );
+            (
+                v,
+                label.into_owned(),
+                data.limit_color,
+                LabelTarget::Limit(side),
+            )
         }));
         let mut levels: Vec<_> = levels
             .into_iter()
-            .map(|(v, text, color)| (screen(data.view_max, v).y, layout(text, color), color))
+            .map(|(v, text, color, target)| {
+                (
+                    screen(data.view_max, v).y,
+                    layout(text, color),
+                    color,
+                    target,
+                )
+            })
             .collect();
         levels.sort_by(|a, b| a.0.total_cmp(&b.0));
         let ys: Vec<f32> = levels.iter().map(|l| l.0).collect();
         let sizes: Vec<egui::Vec2> = levels.iter().map(|l| l.1.size()).collect();
         let rects = level_label_rects(&ys, &sizes, plot_rect, &taken, &line_xs, hits_trace);
-        for ((_, galley, color), rect) in levels.into_iter().zip(rects) {
+        for ((_, galley, color, target), rect) in levels.into_iter().zip(rects) {
             if let Some(rect) = rect {
                 paint(rect, galley, color);
+                painted.push((rect, target));
             }
         }
+        painted
     }
 }
 

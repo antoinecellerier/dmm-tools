@@ -220,8 +220,9 @@ they become one list.
   numbered flag on the time axis; click a flag to write its note
 - Right-click the plot to mark or copy the reading nearest the click, put or
   move a cursor on it, or draw a reference line or set an [alarm](#alarm)
-  limit at the Y value clicked; over a marker, a cursor, a reference line or a
-  limit the menu also removes it
+  limit at the Y value clicked; over the line or the label of a marker, a
+  cursor, a reference line or a limit the menu also removes it, and over the
+  mean's hides it
 - Timeline is continuous across reconnects to the same meter
 - History buffer holds up to the configured [buffer size](#settings) (oldest
   dropped). A change of mode or quantity clears the graph; auto-range crossing

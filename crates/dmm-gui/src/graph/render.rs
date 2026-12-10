@@ -1200,7 +1200,8 @@ impl Graph {
             .filter(|&(_, button)| button == egui::PointerButton::Secondary)
             .map(|(number, _)| number);
         // The flags first: the labels lay themselves out around them.
-        Self::paint_overlay_labels(ui, l10n, body, &transform, &overlay, &inner, flags);
+        let labels =
+            Self::paint_overlay_labels(ui, l10n, body, &transform, &overlay, &inner, flags);
         let rows = hover.as_ref().map(|hover| {
             let rows = hover_lines(l10n, &hover.series, hover.t, hover.overload, &|s, point| {
                 self.hover_value(s, point, digits)
@@ -1287,7 +1288,8 @@ impl Graph {
             &openers,
             &transform,
             &frame.in_view,
-            &overlay.limit_lines,
+            &overlay,
+            &labels,
             digits,
         );
         self.update_plot_a11y_label(ui, l10n, response.id, y_min, y_max, frame.in_view.len());

@@ -16,22 +16,45 @@ thread_local! {
     static MENU_SCENE: std::cell::RefCell<MenuScene> = std::cell::RefCell::default();
 }
 
-/// One frame of the main graph with AccessKit on; the tree it produced.
-fn menu_frame(
-    g: &mut Graph,
-    ctx: &egui::Context,
-    events: Vec<egui::Event>,
-) -> Vec<(egui::accesskit::NodeId, egui::accesskit::Node)> {
+/// One frame of the main graph, with the menu tests' scene.
+fn menu_output(g: &mut Graph, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
     let tc = dark_colors();
-    let out = MENU_SCENE.with_borrow(|(markers, limits, shown)| {
+    MENU_SCENE.with_borrow(|(markers, limits, shown)| {
         // The meter's digits for its main reading; none for a sub-value.
         let digits = |_, series: Option<&str>| series.is_none().then(|| shown.clone()).flatten();
         let digits: ReadingDigits = &digits;
         headless_frame(ctx, Some(gesture_screen()), None, events, |ui| {
             g.show_main(ui, &crate::l10n::english(), &tc, markers, *limits, digits)
         })
-    });
-    a11y(&out).0
+    })
+}
+
+/// One frame of the main graph with AccessKit on; the tree it produced.
+fn menu_frame(
+    g: &mut Graph,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+) -> Vec<(egui::accesskit::NodeId, egui::accesskit::Node)> {
+    a11y(&menu_output(g, ctx, events)).0
+}
+
+/// Where the plot painted the label whose text `text` accepts: the last of
+/// that text, over its halo's copies.
+fn label_rect(g: &mut Graph, text: impl Fn(&str) -> bool) -> egui::Rect {
+    let ctx = crate::app::styled_context();
+    menu_output(g, &ctx, vec![]);
+    let out = menu_output(g, &ctx, vec![]);
+    crate::app::test_support::drawn_texts(&out)
+        .into_iter()
+        .rfind(|t| text(t.galley.text()))
+        .map(|t| egui::Rect::from_min_size(t.pos, t.galley.size()))
+        .expect("the label")
+}
+
+/// The entries the menu opened at `at` offers.
+fn entries_at(g: &mut Graph, at: egui::Pos2) -> Vec<String> {
+    let ctx = open_menu(g, |_| at);
+    menu_entries(g, &ctx)
 }
 
 /// Where the first node whose label `label` accepts was drawn.
@@ -329,8 +352,11 @@ fn the_menu_removes_the_reference_line_under_the_pointer() {
 #[test]
 fn the_menus_cursor_entries_follow_the_cursors_placed() {
     let (mut g, _) = graph_over(30);
-    let right = |plot: egui::Rect| egui::pos2(plot.left() + 0.98 * plot.width(), plot.center().y);
-    let left = |plot: egui::Rect| egui::pos2(plot.left() + 0.02 * plot.width(), plot.center().y);
+    // Above the trace, where a placed cursor's level line runs.
+    let right =
+        |plot: egui::Rect| egui::pos2(plot.left() + 0.98 * plot.width(), plot.center().y - 60.0);
+    let left =
+        |plot: egui::Rect| egui::pos2(plot.left() + 0.02 * plot.width(), plot.center().y - 60.0);
     let cursor_entries = |g: &mut Graph, at: fn(egui::Rect) -> egui::Pos2| {
         let ctx = open_menu(g, at);
         let entries = menu_entries(g, &ctx)
@@ -359,7 +385,7 @@ fn the_menus_cursor_entries_follow_the_cursors_placed() {
     assert_eq!((g.cursors.a, g.cursors.b), (Some(30.0), Some(20.0)));
     assert!(!g.cursors.next_is_b, "a click moves the other one, A");
 
-    let (ctx, entries) = cursor_entries(&mut g, |plot| plot.center());
+    let (ctx, entries) = cursor_entries(&mut g, |plot| plot.center() - egui::vec2(0.0, 60.0));
     assert_eq!(
         entries,
         [
@@ -399,7 +425,7 @@ fn the_menu_removes_the_cursor_under_the_pointer() {
     assert_eq!((g.cursors.a, g.cursors.b), (None, Some(22.0)));
     assert!(!g.cursors.next_is_b, "a click puts A back");
 
-    let ctx = open_menu(&mut g, |plot| plot.center());
+    let ctx = open_menu(&mut g, |plot| plot.center() - egui::vec2(0.0, 60.0));
     assert!(
         !menu_entries(&mut g, &ctx)
             .iter()
@@ -408,6 +434,120 @@ fn the_menu_removes_the_cursor_under_the_pointer() {
     );
     g.cursors.remove(crate::graph::Cursor::B);
     assert!(!g.cursors.active, "the last one gone");
+}
+
+/// A cursor's readout offers its removal, and so does the dashed line at
+/// its reading's height, away from its own line.
+#[test]
+fn a_cursors_readout_and_level_line_remove_it() {
+    let (mut g, _) = graph_over(30);
+    g.cursors.set(crate::graph::Cursor::B, 22.0);
+    let readout = label_rect(&mut g, |t| t.starts_with("B: "));
+    let entries = entries_at(&mut g, readout.center());
+    assert!(
+        entries.contains(&"Remove cursor B".to_string()),
+        "{entries:?}"
+    );
+
+    // The flat trace's height, most of the plot away from the cursor.
+    let ctx = open_menu(&mut g, |plot| {
+        egui::pos2(plot.left() + 0.9 * plot.width(), plot.center().y + 2.0)
+    });
+    pick_entry(&mut g, &ctx, |l| l == "Remove cursor B");
+    assert_eq!(g.cursors.at(crate::graph::Cursor::B), None);
+}
+
+/// A reference line's label offers that line's removal, wherever the
+/// column put it: with lines too close for a label above each, a label
+/// stacked away from its line has its edge on a neighbour's.
+#[test]
+fn a_reference_lines_label_removes_its_own_line() {
+    let (mut g, _) = graph_over(30);
+    g.show_ref_line = true;
+    let ctx = crate::app::styled_context();
+    menu_frame(&mut g, &ctx, vec![]);
+    let values: Vec<f64> = [250.0, 240.0, 230.0]
+        .into_iter()
+        .map(|y| height_at(&g, egui::pos2(400.0, y)))
+        .collect();
+    g.ref_lines.set(&values, &g.current_unit.clone());
+    // As the field read them back from its text.
+    let values = g.ref_lines.values().to_vec();
+    assert_eq!(values.len(), 3, "{values:?}");
+    let mut by_a_neighbour = false;
+    for &v in &values {
+        let label = g.ref_lines.label_of(v).expect("its entry").to_string();
+        let rect = label_rect(&mut g, |t| t == label);
+        by_a_neighbour |= (rect.top() - 250.0).abs() <= 3.0 && v != values[0];
+        for y in [rect.top() + 1.0, rect.center().y, rect.bottom() - 1.0] {
+            let remove: Vec<String> = entries_at(&mut g, egui::pos2(rect.center().x, y))
+                .into_iter()
+                .filter(|l| l.starts_with("Remove reference line"))
+                .collect();
+            assert_eq!(remove, [format!("Remove reference line {label}")]);
+        }
+    }
+    assert!(
+        by_a_neighbour,
+        "a label's edge within reach of another line"
+    );
+}
+
+/// An alarm limit's label offers its removal: the low one's beside its
+/// line, and the label at the plot's edge of a limit out of view.
+#[test]
+fn an_alarm_limits_label_removes_it() {
+    let (mut g, _) = graph_over(30);
+    let ctx = crate::app::styled_context();
+    menu_frame(&mut g, &ctx, vec![]);
+    let low = height_at(&g, egui::pos2(400.0, 350.0));
+    let watched = crate::graph::WatchedLimits {
+        limits: dmm_lib::alarm::Limits::check(Some(low), Some(5.0)).unwrap(),
+        unit: dmm_lib::alarm::LimitUnit::Base,
+    };
+    MENU_SCENE.set((crate::markers::Markers::default(), Some(watched), None));
+    for (text, entry, side) in [
+        ("Low: ", "Remove alarm low", crate::graph::LimitSide::Low),
+        ("High: ", "Remove alarm high", crate::graph::LimitSide::High),
+    ] {
+        let rect = label_rect(&mut g, |t| t.starts_with(text));
+        let ctx = open_menu(&mut g, |_| rect.center());
+        let removals: Vec<String> = menu_entries(&mut g, &ctx)
+            .into_iter()
+            .filter(|l| l.starts_with("Remove alarm"))
+            .collect();
+        assert_eq!(removals, [entry]);
+        pick_entry(&mut g, &ctx, |l| l == entry);
+        assert_eq!(
+            g.take_menu_action(),
+            Some(crate::graph::MenuAction::ClearLimit(side))
+        );
+    }
+}
+
+/// The mean's line and its label offer to hide it, as does the value axis
+/// at its height; hidden, nothing does.
+#[test]
+fn the_menu_hides_the_mean_under_the_pointer() {
+    let (mut g, _) = graph_over(30);
+    let on_line = |plot: egui::Rect| egui::pos2(plot.left() + 0.3 * plot.width(), plot.center().y);
+    let on_axis = |plot: egui::Rect| egui::pos2(plot.left() - 20.0, plot.center().y);
+    let hides = |g: &mut Graph, at: fn(egui::Rect) -> egui::Pos2| {
+        let ctx = open_menu(g, at);
+        menu_entries(g, &ctx).contains(&"Hide mean".to_string())
+    };
+    assert!(!hides(&mut g, on_line), "no mean drawn");
+
+    g.show_mean = true;
+    assert!(hides(&mut g, on_line));
+    assert!(hides(&mut g, on_axis));
+    let above = |plot: egui::Rect| plot.center() - egui::vec2(0.0, 60.0);
+    assert!(!hides(&mut g, above), "off the line");
+
+    let label = label_rect(&mut g, |t| t.starts_with("Mean: "));
+    let ctx = open_menu(&mut g, |_| label.center());
+    pick_entry(&mut g, &ctx, |l| l == "Hide mean");
+    assert!(!g.show_mean);
 }
 
 /// "Delete marker" is offered over a marker's line, and only there.

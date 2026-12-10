@@ -327,7 +327,8 @@ graph-minimap =
 ## naming that. Each entry's .a11y is its name for a screen reader, which
 ## does not read the headings. A cursor is one of the two vertical lines
 ## Cursors places, A and B ($cursor); a reference line is one the Ref chip
-## draws; a marker is a numbered flag on a reading, with a note.
+## draws; a marker is a numbered flag on a reading, with a note; the mean
+## is the line the Mean chip draws at the readings' average.
 
 # The heading when no reading is in view, and the hover of the entries
 # greyed out then.
@@ -390,6 +391,8 @@ graph-menu-add-ref = Add reference line
 # Removes the reference line under the pointer, at $height, a number with
 # its unit.
 graph-menu-remove-ref = Remove reference line { $height }
+# Hides the mean's line, under the pointer, as its chip does.
+graph-menu-hide-mean = Hide mean
 # Sets one of the alarm's two limits at the height clicked: $side is high
 # for the upper limit, low for the lower. The alarm, set up beside the
 # reading, warns when a reading goes past a limit. $height as above.

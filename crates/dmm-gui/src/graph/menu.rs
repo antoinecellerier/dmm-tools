@@ -1,7 +1,8 @@
 //! The plot's right-click menu: what can be done at the point clicked —
 //! mark or copy its reading, draw a reference line or set an alarm limit at
 //! its height, put a cursor on it — and the removal of what lies under the
-//! pointer: a marker, a reference line, a limit.
+//! pointer, its line or its label: a marker, a cursor, a reference line, a
+//! limit, the mean.
 
 use dmm_lib::transform::PrefixRatio;
 use dmm_shared::l10n::Localizer;
@@ -10,6 +11,7 @@ use eframe::egui;
 use egui_plot::{PlotPoint, PlotTransform};
 use std::time::Instant;
 
+use super::labels::OverlayLabelData;
 use super::time::format_pointer_time;
 use super::{Cursor, Graph, LimitSide};
 use crate::a11y::ResponseA11yExt;
@@ -20,8 +22,23 @@ use crate::markers::Marker;
 const FOCUS_RING_REACH: f32 = 4.0;
 
 /// How near the pointer, in screen pixels, a line must pass for the menu to
-/// offer its removal.
+/// offer its removal. A line's label offers it too, wherever it was put.
 const NEAR_PX: f32 = 6.0;
+
+/// How far a label reaches past its text: the halo around its letters.
+const LABEL_REACH_PX: f32 = 1.0;
+
+/// What a label painted on the plot labels, which the menu opened on it
+/// removes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum LabelTarget {
+    Mean,
+    /// The reference line at that value.
+    Ref(f64),
+    Limit(LimitSide),
+    /// That cursor's readout.
+    Cursor(Cursor),
+}
 
 /// The plot's right-click menu. One plot, so one id, known before the plot
 /// is drawn.
@@ -78,6 +95,8 @@ pub(super) struct MenuPoint {
     limits_apply: bool,
     /// The alarm limit whose line is under the pointer.
     limit: Option<LimitSide>,
+    /// Whether the mean's line is under the pointer.
+    mean: bool,
     /// The prefix the value axis wrote its ticks in, which the entries name
     /// a height in (see `axes::axis_prefix`).
     prefix: Option<(String, PrefixRatio)>,
@@ -148,6 +167,7 @@ enum Pick {
     RemoveCursors,
     SetLimit(LimitSide),
     ClearLimit(LimitSide),
+    HideMean,
 }
 
 /// `y` rounded to the coarsest decimal step finer than `units_per_px`, the
@@ -306,6 +326,10 @@ fn add_entries(
                     .unwrap_or_else(|| super::axes::set_value_text(v, unit))
             ));
             entry(ui, true, short, spoken, Pick::RemoveRefLine(v));
+        }
+        if menu.mean {
+            let (short, spoken) = plain(tr!(l10n, "graph-menu-hide-mean"));
+            entry(ui, true, short, spoken, Pick::HideMean);
         }
         if menu.limits_apply {
             for side in [LimitSide::High, LimitSide::Low] {
@@ -471,17 +495,35 @@ fn with_unit(v: f64, unit: &str, prefix: Option<&(String, PrefixRatio)>) -> Stri
 }
 
 impl Graph {
-    /// What the menu opened at `pos` offers, over the markers `in_view` and
-    /// the alarm's `limit_lines`, naming its reading with `digits`.
+    /// What the menu opened at `pos` offers, over the markers `in_view`, the
+    /// lines of `overlay` and the `labels` painted for them, naming its
+    /// reading with `digits`.
+    ///
+    /// The label under the pointer decides for its kind of line: stacked
+    /// away from its own line, it can lie on a neighbour's.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the menu reads separate graph and app state"
+    )]
     fn menu_point(
         &self,
         pos: egui::Pos2,
+        plot: egui::Rect,
         transform: &PlotTransform,
         in_view: &[(f64, &Marker)],
-        limit_lines: &[(f64, LimitSide)],
+        overlay: &OverlayLabelData,
+        labels: &[(egui::Rect, LabelTarget)],
         digits: ReadingDigits,
         near: f32,
     ) -> MenuPoint {
+        let limit_lines = &overlay.limit_lines;
+        // A finger's wider reach, past the label as past a line.
+        let label = under_pointer(
+            labels
+                .iter()
+                .map(|&(rect, target)| (target, rect.distance_to_pos(pos))),
+            LABEL_REACH_PX + near - NEAR_PX,
+        );
         let at = transform.value_from_position(pos);
         let units_per_px =
             (at.y - transform.value_from_position(pos + egui::vec2(0.0, 1.0)).y).abs();
@@ -494,12 +536,25 @@ impl Graph {
                 .map(|&v| (v, (screen_y(v) - pos.y).abs())),
             near,
         );
+        let ref_line = match label {
+            Some(LabelTarget::Ref(v)) => Some(v),
+            _ => ref_line,
+        };
         let limit = under_pointer(
             limit_lines
                 .iter()
                 .map(|&(v, side)| (side, (screen_y(v) - pos.y).abs())),
             near,
         );
+        let limit = match label {
+            Some(LabelTarget::Limit(side)) => Some(side),
+            _ => limit,
+        };
+        let mean = label == Some(LabelTarget::Mean)
+            || overlay.show_mean
+                && overlay
+                    .mean_value
+                    .is_some_and(|v| (screen_y(v) - pos.y).abs() <= near);
         let screen_x = |t: f64| transform.position_from_point(&PlotPoint::new(t, at.y)).x;
         let marker = under_pointer(
             in_view
@@ -514,6 +569,27 @@ impl Graph {
             }),
             near,
         );
+        // Its readout first, then its own line; the dashed line at its
+        // reading's height last, and in the plot only: that one runs the
+        // plot's width, under the other cursor's line too, and on past the
+        // time axis's strip.
+        let level_values = [
+            (Cursor::A, overlay.cursor_va),
+            (Cursor::B, overlay.cursor_vb),
+        ];
+        let cursor = match label {
+            Some(LabelTarget::Cursor(c)) => Some(c),
+            _ => cursor,
+        }
+        .or_else(|| {
+            under_pointer(
+                level_values
+                    .into_iter()
+                    .filter(|&(c, _)| plot.contains(pos) && self.cursors.at(c).is_some())
+                    .filter_map(|(c, v)| Some((c, (screen_y(v?) - pos.y).abs()))),
+                near,
+            )
+        });
         // The series the history holds, which a sub-value just chosen
         // becomes only with its first reading.
         let plotted = self.current_series.as_deref();
@@ -551,6 +627,7 @@ impl Graph {
             scope: MenuScope::Plot,
             limits_apply: !self.levels && self.current_series.is_none(),
             limit,
+            mean,
             prefix: {
                 let bounds = transform.bounds();
                 super::axes::axis_prefix(&self.current_unit, bounds.min()[1], bounds.max()[1])
@@ -578,7 +655,8 @@ impl Graph {
         openers: &MenuOpeners,
         transform: &PlotTransform,
         in_view: &[(f64, &Marker)],
-        limit_lines: &[(f64, LimitSide)],
+        overlay: &OverlayLabelData,
+        labels: &[(egui::Rect, LabelTarget)],
         digits: ReadingDigits,
     ) {
         let ctx = plot.ctx.clone();
@@ -596,7 +674,9 @@ impl Graph {
             && let Some(pos) = ctx.pointer_interact_pos()
         {
             let near = crate::app::Sizing::of(&ctx).grab(NEAR_PX);
-            let point = self.menu_point(pos, transform, in_view, limit_lines, digits, near);
+            let point = self.menu_point(
+                pos, plot.rect, transform, in_view, overlay, labels, digits, near,
+            );
             self.menu = Some(MenuPoint { scope, ..point });
         }
         if opened {
@@ -723,6 +803,7 @@ impl Graph {
             Pick::RemoveCursors => self.cursors.toggle(),
             Pick::SetLimit(side) => self.menu_action = Some(MenuAction::SetLimit(side, menu.y)),
             Pick::ClearLimit(side) => self.menu_action = Some(MenuAction::ClearLimit(side)),
+            Pick::HideMean => self.show_mean = false,
         }
     }
 }
