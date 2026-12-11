@@ -1,6 +1,6 @@
 # Verification issues
 
-The template is the newest one: `gh issue view 28` (ZOTEK). Copy its sections, not an older issue's. How many issues and what they link: `docs/adding-devices.md`, Phase 7.
+The template is the newest verification issue: `gh issue list --label "help wanted" --search "verification in:title" --limit 1` names it. Copy its sections, not an older issue's. How many issues and what they link: `docs/adding-devices.md`, Phase 7.
 
 - **Title:** "Help wanted: <brand> <models> verification (real hardware needed)", naming every model a reader might search for — "and other meters" tells a first-time reader nothing. Label `help wanted`.
 - **"What needs verification"** is the `--list-steps --format md` output, pasted. The "Not covered by a capture step" list below it holds `list` output. Auto-detection needs no ask of its own: every capture ends by checking it, after the reporter restarts the meter.
