@@ -20,7 +20,8 @@ const LINKS: &[&str] = &[cp2110::NAME, ch9329::NAME, crate::BLUETOOTH];
 const ACTIVATION: &str = "\
 1. Connect the USB cable to the meter
 2. Turn the meter on
-3. Go to SETUP -> Communication -> ON";
+3. Hold Hz% to open Setup, pick Usb with ◁ or ▷ and switch it on with RANGE or MAX MIN
+4. Press HOLD to leave Setup";
 
 pub(crate) static UT171: SelectableDevice = SelectableDevice {
     id: "ut171",

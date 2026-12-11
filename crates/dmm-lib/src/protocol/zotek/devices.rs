@@ -21,7 +21,7 @@ const ZOTEK_SUPPORT_URL: &str = "https://zotektools.com/?support/";
 /// ZT-300AB manual p.10 and p.28 (Bluetooth), p.11 (auto power-off).
 const ACTIVATION_ZT300AB: &str = "\
 1. Turn the meter on
-2. Hold the Hz% button for 2 seconds; the Bluetooth symbol shows
+2. Hold the Hz % button for 2 seconds; the Bluetooth symbol shows
 Note: the meter switches off after 15 minutes idle; hold SEL while turning it on to disable that.";
 
 /// ZT-5566SE manual p.22: POWER switches Bluetooth on for the speaker; the

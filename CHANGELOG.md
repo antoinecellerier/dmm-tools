@@ -11,6 +11,11 @@
 - **A tall window shows the large reading and the statistics table** — a phone held upright showed the one-line reading and the statistics strip.
 - **⊞ switches to the reading alone when the graph and recording are hidden** — it turned every panel back on.
 
+### Bug fixes
+
+- **The UT171's switch-on steps name its own menu** — hold Hz% for Setup, then turn Usb on; they gave the UT181A's path.
+- **The Voltcraft VC-880, VC650BT and VC-890 switch-on steps say to hold REL/PC for 2 seconds** — they said to press a PC button.
+
 ## v0.12.0 — Touch Density, Custom Shortcuts, Bluetooth Device Choice
 
 Four more meters are verified: the UNI-T UT71D and UT161D, the OWON CM2100B and the Brymen BM788BT. Bluetooth is confirmed on macOS. A Bluetooth device setting opens a meter or adapter picked from a scan, keyboard shortcuts can be changed, and a Density setting sizes the controls for a finger. Fixes end needless report requests and make narrow windows and short graphs more dependable.

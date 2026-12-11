@@ -559,11 +559,6 @@ activation-bm52x =
 activation-ut8802 =
     1. Conecta el cable USB al multímetro
     2. Enciende el multímetro
-# Used by: UT171A/B/C
-activation-ut171 =
-    1. Conecta el cable USB al multímetro
-    2. Enciende el multímetro
-    3. Ve a SETUP -> Communication -> ON
 # Used by: UT181A
 activation-ut181a =
     1. Conecta el cable USB al multímetro
@@ -587,11 +582,6 @@ activation-ut804 =
     2. Enciende el multímetro
     3. Presiona SEND; la pantalla muestra SEND
     Nota: HOLD pausa el envío de datos y EXIT desactiva SEND.
-# Used by: VC-880, VC-890, VC650BT
-activation-vc650bt =
-    1. Conecta el cable USB al multímetro
-    2. Enciende el multímetro
-    3. Presiona el botón PC del multímetro
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. Desconecta el multímetro de cualquier otra aplicación
@@ -676,7 +666,7 @@ activation-121gw =
 # Used by: ZT-300AB
 activation-zt300ab =
     1. Enciende el multímetro
-    2. Mantén presionado el botón Hz% durante 2 segundos; aparece el símbolo de Bluetooth
+    2. Mantén presionado el botón Hz % durante 2 segundos; aparece el símbolo de Bluetooth
     Nota: el multímetro se apaga después de 15 minutos de inactividad. Mantén presionado SEL mientras lo enciendes para desactivar el apagado automático.
 # Used by: UT60BT
 activation-ut60bt =

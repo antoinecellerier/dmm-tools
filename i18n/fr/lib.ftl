@@ -562,11 +562,6 @@ activation-bm52x =
 activation-ut8802 =
     1. Branchez le câble USB sur le multimètre
     2. Allumez le multimètre
-# Used by: UT171A/B/C
-activation-ut171 =
-    1. Branchez le câble USB sur le multimètre
-    2. Allumez le multimètre
-    3. Allez dans SETUP -> Communication -> ON
 # Used by: UT181A
 activation-ut181a =
     1. Branchez le câble USB sur le multimètre
@@ -590,11 +585,6 @@ activation-ut804 =
     2. Allumez le multimètre
     3. Appuyez sur SEND : l’écran affiche SEND
     Remarque : HOLD suspend l’envoi des données et EXIT désactive SEND.
-# Used by: VC-880, VC-890, VC650BT
-activation-vc650bt =
-    1. Branchez le câble USB sur le multimètre
-    2. Allumez le multimètre
-    3. Appuyez sur le bouton PC du multimètre
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. Déconnectez le multimètre de toute autre application
@@ -679,7 +669,7 @@ activation-121gw =
 # Used by: ZT-300AB
 activation-zt300ab =
     1. Allumez le multimètre
-    2. Maintenez le bouton Hz% enfoncé pendant 2 secondes : le symbole Bluetooth s’affiche
+    2. Maintenez le bouton Hz % enfoncé pendant 2 secondes : le symbole Bluetooth s’affiche
     Remarque : le multimètre s’éteint après 15 minutes d’inactivité. Maintenez la touche SEL enfoncée en allumant le multimètre pour désactiver l’arrêt automatique.
 # Used by: UT60BT
 activation-ut60bt =

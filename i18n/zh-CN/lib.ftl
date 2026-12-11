@@ -558,11 +558,6 @@ activation-bm52x =
 activation-ut8802 =
     1. 将 USB 连接线插入万用表
     2. 打开万用表
-# Used by: UT171A/B/C
-activation-ut171 =
-    1. 将 USB 连接线插入万用表
-    2. 打开万用表
-    3. 进入 SETUP -> Communication -> ON
 # Used by: UT181A
 activation-ut181a =
     1. 将 USB 连接线插入万用表
@@ -586,11 +581,6 @@ activation-ut804 =
     2. 打开万用表
     3. 按 SEND 键，显示屏上显示 SEND
     注意: 按 HOLD 键可暂停数据发送，按 EXIT 键可关闭 SEND。
-# Used by: VC-880, VC-890, VC650BT
-activation-vc650bt =
-    1. 将 USB 连接线插入万用表
-    2. 打开万用表
-    3. 按万用表上的 PC 键
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. 断开万用表与其他应用的连接
@@ -675,7 +665,7 @@ activation-121gw =
 # Used by: ZT-300AB
 activation-zt300ab =
     1. 打开万用表
-    2. 按住 Hz% 键 2 秒，显示蓝牙符号
+    2. 按住 Hz % 键 2 秒，显示蓝牙符号
     注意: 万用表空闲 15 分钟后自动关机；按住 SEL 键的同时开机可禁用自动关机。
 # Used by: UT60BT
 activation-ut60bt =

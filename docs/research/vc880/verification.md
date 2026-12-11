@@ -9,7 +9,7 @@ has been read yet: every item waits on a first report.
 
 ## First report
 
-- `dmm-cli --device vc880 capture --unverified`, PC pressed first — settles
+- `dmm-cli --device vc880 capture --unverified`, REL/PC held first — settles
   most items below; report sub-steps with `status: error` and any `remote
   control unreliable` line. Needs a VC-880 on its CP2110 cable. (#13)
 

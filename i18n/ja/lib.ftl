@@ -558,11 +558,6 @@ activation-bm52x =
 activation-ut8802 =
     1. USB ケーブルをマルチメーターに接続します。
     2. マルチメーターの電源を入れます。
-# Used by: UT171A/B/C
-activation-ut171 =
-    1. USB ケーブルをマルチメーターに接続します。
-    2. マルチメーターの電源を入れます。
-    3. SETUP -> Communication -> ON の順に選択します。
 # Used by: UT181A
 activation-ut181a =
     1. USB ケーブルをマルチメーターに接続します。
@@ -586,11 +581,6 @@ activation-ut804 =
     2. マルチメーターの電源を入れます。
     3. SEND を押します。ディスプレイに SEND が表示されます。
     注意: HOLD を押すとデータ送信が一時停止し、EXIT を押すと SEND がオフになります。
-# Used by: VC-880, VC-890, VC650BT
-activation-vc650bt =
-    1. USB ケーブルをマルチメーターに接続します。
-    2. マルチメーターの電源を入れます。
-    3. マルチメーターの PC ボタンを押します。
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. ほかのアプリとマルチメーターの接続をすべて切断します。
@@ -675,7 +665,7 @@ activation-121gw =
 # Used by: ZT-300AB
 activation-zt300ab =
     1. マルチメーターの電源を入れます。
-    2. Hz% ボタンを 2 秒間押し続けます。Bluetooth マークが表示されます。
+    2. Hz % ボタンを 2 秒間押し続けます。Bluetooth マークが表示されます。
     注意: 15 分間操作しないと、マルチメーターの電源が切れます。オートパワーオフを無効にするには、SEL を押しながら電源を入れます。
 # Used by: UT60BT
 activation-ut60bt =

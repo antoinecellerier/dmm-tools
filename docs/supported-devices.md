@@ -129,8 +129,9 @@ report the result on
 ## UT171 / UT181A
 
 Handheld. Cable: UT-D09 (either chip), or the UT-D07B or UT-D07A (untested)
-Bluetooth adapter ([setup](setup.md#bluetooth)). Switch on: SETUP →
-Communication → ON; the UT181A forgets this at power-off.
+Bluetooth adapter ([setup](setup.md#bluetooth)). Switch on: on a UT171, hold
+Hz% for Setup and turn Usb on; on the UT181A, SETUP → Communication → ON,
+which it forgets at power-off.
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
@@ -147,7 +148,7 @@ on a meter yet ([open checks](research/ut171/verification.md)).
 ## Voltcraft VC-880 / VC650BT / VC-890
 
 Handheld (VC-880, VC-890) and bench (VC650BT). Cable: UT-D09 (CP2110).
-Switch on: press the PC button on the meter.
+Switch on: hold REL/PC for about 2 s, until the interface symbol shows.
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
@@ -163,7 +164,7 @@ No Voltcraft meter has been run on hardware yet (open checks:
 
 Handheld (ZT-300AB, ZT-5B), desktop (ZT-5566SE) and clamp meter (ZT-5BQ).
 Bluetooth built in, no cable; the meter shows up as "Bluetooth DMM"
-([setup](setup.md#bluetooth)). Switch on: hold Hz% for 2 s on the ZT-300AB,
+([setup](setup.md#bluetooth)). Switch on: hold Hz % for 2 s on the ZT-300AB,
 press POWER on the ZT-5566SE, press Power and Hz together on the ZT-5BQ, or
 short-press the red button on the ZT-5B, until the Bluetooth symbol shows.
 

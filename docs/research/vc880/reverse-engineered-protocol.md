@@ -45,7 +45,7 @@ CP2110 DLL's decompile, and we have no copy of its header, 2026-11-07, so
 why Voltsoft passes 2 is unexplained. Its VC-890 class passes 0
 (line 3755).
 
-**Activation**: User must press the PC button on the meter to enable USB
+**Activation**: User must hold REL/PC for about 2 s (manuals: VC-880 §17, VC650BT §21, VC-890 §20) to enable USB
 communication. There is no software command for this — it is meter-side
 only. [KNOWN from manual, INFERRED from absence of activation command]
 

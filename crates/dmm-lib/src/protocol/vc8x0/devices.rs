@@ -17,7 +17,7 @@ const LINKS: &[&str] = &[cp2110::NAME];
 const ACTIVATION: &str = "\
 1. Connect the USB cable to the meter
 2. Turn the meter on
-3. Press the PC button on the meter";
+3. Hold REL/PC for about 2 seconds, until the interface symbol shows";
 
 pub(crate) static VC880: SelectableDevice = SelectableDevice {
     id: "vc880",

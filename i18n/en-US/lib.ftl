@@ -562,7 +562,8 @@ activation-ut8802 =
 activation-ut171 =
     1. Connect the USB cable to the meter
     2. Turn the meter on
-    3. Go to SETUP -> Communication -> ON
+    3. Hold Hz% to open Setup, pick Usb with ◁ or ▷ and switch it on with RANGE or MAX MIN
+    4. Press HOLD to leave Setup
 # Used by: UT181A
 activation-ut181a =
     1. Connect the USB cable to the meter
@@ -590,7 +591,7 @@ activation-ut804 =
 activation-vc650bt =
     1. Connect the USB cable to the meter
     2. Turn the meter on
-    3. Press the PC button on the meter
+    3. Hold REL/PC for about 2 seconds, until the interface symbol shows
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. Disconnect the meter from any other app
@@ -675,7 +676,7 @@ activation-121gw =
 # Used by: ZT-300AB
 activation-zt300ab =
     1. Turn the meter on
-    2. Hold the Hz% button for 2 seconds; the Bluetooth symbol shows
+    2. Hold the Hz % button for 2 seconds; the Bluetooth symbol shows
     Note: the meter switches off after 15 minutes idle; hold SEL while turning it on to disable that.
 # Used by: UT60BT
 activation-ut60bt =
