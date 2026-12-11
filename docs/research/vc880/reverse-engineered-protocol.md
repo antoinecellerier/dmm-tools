@@ -402,7 +402,9 @@ manual, whose layout gives each position its symbols; §3 of the same manual
 ("SHIFT/SETUP-Taste zur Funktionsumschaltung (rote Symbole)"), which says the
 red symbols beside a position are what SHIFT/SETUP reaches; and the §8
 measurement procedures, which say the same in words. Function codes are from
-§4.1.
+§4.1. The figure is printed in one tone in the PDF we hold, so "red" below
+is the second legend at a position, told apart by its place and by the
+procedures, not by colour.
 
 | Position | Functions (primary first) | Codes | Manual |
 |----------|---------------------------|-------|--------|
@@ -438,7 +440,10 @@ AC V is a SHIFT/SETUP sub-function of a voltage position. The figure instead
 gives V~ a position of its own and puts AC+DC on V⎓. One guess at the mismatch
 — not a finding — is that the text is written for the series rather than this
 model: §7 introduces its symbol list as „alle möglichen Symbole und Angaben der
-Serie VC800“. We follow the figure. A meter would settle it: see the
+Serie VC800“. The manual has no AC+DC procedure in either language, and the
+one figure beside the DC and AC procedures has its pointer on the AC+DC V⎓
+position, so what SHIFT/SETUP reaches there, AC+DC or AC V, rests on the
+legend alone [UNVERIFIED]. We follow the figure. A meter would settle it: see the
 [verification list](verification.md#dial-and-modes).
 
 **The VC650BT's dial differs** [MANUAL]. Its figure (manual printed page 3)

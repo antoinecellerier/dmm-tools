@@ -60,6 +60,9 @@ frames is what UNI-T's software reads.
 - The range byte per row of [§5.4](reverse-engineered-protocol.md#54-range-byte-offset-8),
   1-based, AUTO in byte 6 bit 0 — decides the range labels. Needs
   `manual_range` and RANGE presses in Ω, capacitance, Hz and the current modes. (#4)
+- LoZ's ranges: four rows in the app (6/60/600/1000 V), one in the manual
+  ("LoZ /1000~V", 0.1 V) (§5.4) — decides `range_rows` for mode 0x01. Needs
+  RANGE presses on the LoZ position. (#4)
 - A UT171A's range bytes: the app's rows and our labels are the 60,000-count
   B/C's (6/60/600), the A's manual column 4/40/400 (§5.4) — decides the A's
   labels. Needs a UT171A across ranges. (#4)
@@ -131,9 +134,3 @@ None of these has been sent to a meter. Each decides whether its button stays.
   [Device auto-detection](../../verification-backlog.md#device-auto-detection).
 - A UT171 behind the UT-D07A or UT-D07B: in the
   [UT-D07B checks](../ut-d07b/verification.md#meters-behind-the-adapter).
-
-## Vendor sources
-
-- The UT171 series PC software UNI-T uploaded 2023-02-03 ([candidates](../new-device-candidates.md#uni-t-chinese-sites))
-  — hash-compare it with the UT171C setup the approach doc traced; decides
-  whether the spec covers the current app.

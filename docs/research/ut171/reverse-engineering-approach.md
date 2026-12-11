@@ -159,6 +159,24 @@ commands, replies and status bits.
 - The manual's keys, dial, display words, NCV and square wave, read from
   page renders (2026-11-07).
 
+The manual had a second read on 2026-12-11, blind to the first and from
+page renders only (the PDF has no text layer): it agrees on the dial, the
+keys, the switch-on path and the range tables, and found the manual's
+disagreements with itself that spec §6 lists. UNI-T's 2023 package for the
+UT171A/B/C was fetched the same day (`references/ut171/vendor-software-2023/`):
+its setup is version 2.00 against the 1.00 traced here. Installed
+2026-12-12 in a scratch Wine prefix with no network, its `UT171C.exe`
+(built 2022-03-21, against 2015-01-27) was compared with the traced one by
+strings and byte patterns, not traced:
+
+- the same 44 complete command frames and the same 28 function-command
+  mode bytes;
+- the same range rows, but for conductance, labelled "0 to 6" where the
+  first build and the manual have 60 nS; the clamp rows are captioned "ADC"
+  and "AAC" for "ADC600A" and "AAC600A", and temperature "oC" and "oF";
+- a second cable library beside the CP2110 one: it ships `CH9329DLL.dll`
+  and imports its open, configure, read and write calls.
+
 The reports are in `references/review-2026-11-04/arch/vendor-audit-2026-11-06/`
 (`ut171.md`, `second-read/ut171.md`) and
 `references/ut171/manual-keys-2026-11-07.md`.

@@ -34,19 +34,22 @@ Confidence levels:
 | Feature | UT171A | UT171B | UT171C |
 |---------|--------|--------|--------|
 | Display count | 40,000 (39,999) | 60,000 (59,999) | 60,000 (59,999) |
-| Display type | LCD | VT-WLCD | OLED |
+| Display type | LCD | VT-WLCD | OLED ("TFT" in the display figure's caption) |
 | Battery | AAA x6 | Li-Ion 7.4V/1800mAh | Li-Ion 7.4V/1800mAh |
 | Operating temp | 0-40C | 0-40C | -30C to 40C |
 | Safety | CAT III 1000V / CAT IV 600V | Same | Same |
 | IP rating | IP67 | IP67 | IP67 |
 | Data logging | Yes | Yes | Yes |
 | USB | CP2110 | CP2110 | CP2110 |
-| Bluetooth | No | Yes (UT-D07A/B) | Yes (UT-D07A/B) |
+| Bluetooth | optional (UT-D07A/B) | optional (UT-D07A/B) | optional (UT-D07A/B) |
 | Conductance (nS) | No | Yes | Yes |
 | Temperature | No | Yes (K-type) | Yes (K-type) |
 | Square wave out | No | No | Yes |
 | 600A clamp | No | No | Yes |
 | Bar graph | 21 segments | 31 segments | 31 segments |
+
+Bluetooth is "optional" in the manual's accessory list, with no model
+named; UNI-T's accessory page gives the adapters to the UT171 series.
 
 The record capacity: none found in the manual's storage section or its
 page-4 specification list (page renders, 2026-11-07); the 9,999 records an
@@ -747,8 +750,13 @@ key or a long press reaches the grouped functions:
 
 The square-wave button sits on the µA bar but is grouped with the clamp.
 The manual gives the clamp, the square wave and the 600 A rows to the
-UT171C only, and temperature, nS, % (4-20 mA), AC+DC and LoZ to the
-UT171B/C.
+UT171C only, and temperature, nS, % (4-20 mA) and AC+DC to the UT171B/C.
+It disagrees with itself on three points: LoZ is "UT171B/C only" in the
+voltage figure alone, its symbol table, knob table and range table giving
+it to all three; NCV is unrestricted in the overview and knob table, while
+its figure is labelled "UT171A/B"; and the UT171C's dial is never
+pictured, so the square wave is a long SELECT in µA in the key list and a
+knob position of its own in the knob table.
 
 The table this section held before mapped 26 bytes from `FUN_0064081c`,
 `FUN_006405b1`, `FUN_00630c1e`, `FUN_00630d5c` and `FUN_00630dd4`. All five

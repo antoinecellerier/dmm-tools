@@ -62,10 +62,19 @@ English section pages 35-65. Provides:
   low-pass filter ACV
 - Input impedance: >10MΩ (V range)
 
+The German and English sections had a second, blind read from rendered
+pages on 2026-12-11 (dial, keys, procedures, range tables): it agrees with
+the spec's dial table and adds the notes on the figure's single tone and
+the missing AC+DC procedure in §4.4.
+
 ### 4. VC890 Installer (Conrad item 124600)
 
-Also downloaded. Different MD5 (`52891ed3c724f430c74fdb0a0ad50a8e`); not
-unpacked, so whether its own `DMSShare.dll` differs is unknown. The
+Also downloaded. Different MD5 (`52891ed3c724f430c74fdb0a0ad50a8e`).
+Unpacked 2026-12-11 (`references/vc890/vendor-software/`): its
+`DMSShare.dll` is an older build (PE date 2016-11-02, against 2020-08-25),
+whose VC-890 reading class is identical and whose VC-890 device class
+differs only by a delay after closing the port and a console print before
+each acknowledge. The
 decompiled `DMSShare.dll`, from the VC-880 installer, contains a separate
 `VC890Obj`/`VC890Reading` class hierarchy, confirming VC-890 has a
 different protocol from VC-880/VC650BT.

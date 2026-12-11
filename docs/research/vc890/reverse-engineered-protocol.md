@@ -249,7 +249,8 @@ dial, so this table is the boundary of what remote mode selection can reach.
 
 Sources: Fig. 1 on printed page 54 (PDF page 11) of the English VC-890
 operating instructions, whose layout gives each position its symbols — the
-red ones are the SHIFT/SETUP sub-functions — and the §11 measurement
+red ones, printed grey in the PDF we hold, are the SHIFT/SETUP
+sub-functions — and the §11 measurement
 procedures, which say the same in words. In the quotes below, `[…]` marks a
 range symbol that the PDF renders as a glyph the text layer drops; it is read
 off the figure, not off the sentence.

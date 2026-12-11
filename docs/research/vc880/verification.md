@@ -88,9 +88,9 @@ has been read yet: every item waits on a first report.
 - The order SHIFT/SETUP walks a position's functions (§4.4) — decides the
   table's order. Needs `set mode` under `RUST_LOG=dmm_lib=debug` (its
   `cycle: pressing` lines), or `command select` then `read --count 3`. (#13)
-- Whether SHIFT/SETUP on V~ switches anything, the manual's §8b text
-  against its figure (§4.4) — decides whether AC V keeps its own position
-  in `DIAL`. Needs the V~ position. (#13)
+- What SHIFT/SETUP reaches on V⎓ (AC+DC by the figure, AC V by the §8b
+  text) and whether it switches anything on V~ (§4.4) — decides those two
+  positions in `DIAL`. Needs `get mode` on both. (#13)
 - Whether V⎓ below 400 mV reports 0x02, DC mV, which no source says (§4.4)
   — decides the 0x02 overlap between two positions. Needs V⎓ with a small DC input and
   `read --count 1` or `debug`. (#13)
@@ -128,7 +128,8 @@ has been read yet: every item waits on a first report.
 
 ## Commands
 
-- Whether `light` (0x4B) toggles the backlight (§5) — decides the command.
+- Whether `light` (0x4B) toggles the backlight (§5), on a VC650BT too, whose
+  manual says the light stays on under mains power — decides the command.
   Needs `dmm-cli --device vc880 command light`. (#13)
 - Whether `command range`, `auto`, `minmax` and `exit_minmax` (dmm-gui's RANGE,
   AUTO, MAX/MIN/AVG and ×) act as the meter's own keys do — decides those

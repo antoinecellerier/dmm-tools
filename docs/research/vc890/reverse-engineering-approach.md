@@ -27,9 +27,17 @@ Voltsoft's `DeviceClient.exe` and `DeviceServer.exe` (decompiled with
 shipped as source): the display fields, status-byte names, range-table
 conflicts, full command list, command confirmation and battery icons in the
 spec come from them. `VoltSoft System.exe` holds no VC model strings and was
-not decompiled. Every Voltsoft source here comes from the VC-880 installer;
-whether the VC-890's own installer (item 124600) ships a different
-`DMSShare.dll` is unknown, as it was not unpacked.
+not decompiled. Every Voltsoft source here comes from the VC-880 installer.
+The VC-890's own installer (item 124600) was unpacked on 2026-12-11: its
+`DMSShare.dll` is an older build with the same VC-890 reading class and no
+protocol difference ([VC-880 approach §4](../vc880/reverse-engineering-approach.md#4-vc890-installer-conrad-item-124600)).
+
+The manual read so far is a retailer-hosted English copy, version 05/15.
+It had a second, blind read from rendered pages on 2026-12-11, which
+agrees with the spec's dial table. Conrad's own copy
+(`references/vc890/manuals/conrad/`, fetched 2026-12-11) is version 08/16,
+in four languages, with the same English page span; its dial and range
+pages have not been compared with the 05/15 ones.
 
 No VC-890 hardware has been available; everything else is
 decompile-derived, and its open checks are in
