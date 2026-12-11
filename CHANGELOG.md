@@ -24,6 +24,11 @@
 - **`capture --steps` on a verified meter ends without "Covered 0 of 0 unverified steps"**
 - **`capture --list-steps` gives its `--steps` example from the meter's own steps** — it named `temp`, which some meters lack.
 
+### Documentation
+
+- **The device catalog names the UT8802, UT8803 and Voltcraft meters' own USB cables** — it gave them the UT-D09.
+- **The setup guide says which cables have run on a Mac** — only the CH9329 UT-D09 so far.
+
 ## v0.12.0 — Touch Density, Custom Shortcuts, Bluetooth Device Choice
 
 Four more meters are verified: the UNI-T UT71D and UT161D, the OWON CM2100B and the Brymen BM788BT. Bluetooth is confirmed on macOS. A Bluetooth device setting opens a meter or adapter picked from a scan, keyboard shortcuts can be changed, and a Density setting sizes the controls for a finger. Fixes end needless report requests and make narrow windows and short graphs more dependable.

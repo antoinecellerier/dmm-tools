@@ -24,7 +24,8 @@ backlog](verification-backlog.md).
 
 | Cable | Chip | VID:PID | Direction | Meters | Confirmed with |
 |---|---|---|---|---|---|
-| UT-D09 | CP2110 | `10C4:EA80` | both ways | UT61+/UT161, UT171, UT8802/UT8803, Voltcraft VC-880/VC650BT/VC-890, older UT181A units | UT61E+ |
+| UT-D09 | CP2110 | `10C4:EA80` | both ways | UT61+/UT161, UT171, older UT181A units | UT61E+ |
+| The meter's own USB cable or adaptor | CP2110 (unconfirmed on the VC-890) | `10C4:EA80` | both ways | UT8802/UT8803, Voltcraft VC-880/VC650BT/VC-890 | — |
 | UT-D09 | CH9329 | `1A86:E429` | both ways | UT181A, UT171, UT243 per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series-2/) | UT181A (two units, [#5](https://github.com/antoinecellerier/dmm-tools/issues/5)), UT61B+ ([#19](https://github.com/antoinecellerier/dmm-tools/issues/19)), UT161E ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) |
 | UT-D04 | CH9325 / HE2325U | `1A86:E008` | meter to PC (these meters take no commands) | UT803, UT804, and the UT71A–E per [UNI-T's accessory page](https://meters.uni-trend.com.cn/content/4381.html) | UT804 on Linux and Windows ([#16](https://github.com/antoinecellerier/dmm-tools/issues/16)), UT71D on Linux ([#22](https://github.com/antoinecellerier/dmm-tools/issues/22)) |
 | BU-86X kit (BC-86X cable) | — | `0820:0001` | both ways | Brymen BM869s, BM867s, BM829s, BM827s, BM822s, BM821s, BM525s, BM521s per Brymen's manuals; Minipa ET-2517A and ET-2615A per Minipa's manual | BM827s (Minipa ET-2517A) and BM525s (Minipa ET-2615A) on Windows ([#35](https://github.com/antoinecellerier/dmm-tools/issues/35), [#36](https://github.com/antoinecellerier/dmm-tools/issues/36)) |
@@ -63,12 +64,16 @@ shows.
 | UT60BT | 9999 | 🧪 Experimental ([#26](https://github.com/antoinecellerier/dmm-tools/issues/26)) | |
 | UT202BT | 9999 | 🧪 Experimental ([#27](https://github.com/antoinecellerier/dmm-tools/issues/27)) | clamp: 600 A AC, inrush, LPF; second display as a sub-value |
 
-Neither has been run on a meter yet ([open checks](research/ut61-family/verification.md#ut60bt-and-ut202bt)).
+A UT60BT has been reported working on Windows, with no capture yet
+([#26](https://github.com/antoinecellerier/dmm-tools/issues/26)); no
+UT202BT has been run on a meter yet
+([open checks](research/ut61-family/verification.md#ut60bt-and-ut202bt)).
 
 ## UT8802 / UT8803
 
-Bench. Cable: UT-D09 (CP2110). Switch on: connect the cable and turn the
-meter on.
+Bench. Cable: the USB cable supplied with the UT8803E, into its rear USB
+port, per UNI-T's datasheet; the UT8802's is unconfirmed. Switch on: connect
+the cable and turn the meter on.
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
@@ -114,8 +119,9 @@ turns it off.
 | VC920 / VC960 | 40000 | 🧪 Experimental ([#23](https://github.com/antoinecellerier/dmm-tools/issues/23)) | resistance 4000 counts; AC V to 750 V |
 | VC940 | 40000 | 🧪 Experimental ([#23](https://github.com/antoinecellerier/dmm-tools/issues/23)) | as VC920, adds power (W) |
 
-A reporter's UT71D has confirmed every function and button on it but AC+DC
-current, and auto-detection; no other model has been run yet
+A reporter's UT71D has confirmed auto-detection, every function on it but
+AC+DC on the current positions, and every button but PEAK HOLD and RANGE
+held at power-on; no other model has been run yet
 ([open checks](research/ut71/verification.md)). Auto-detection
 reports these meters as a UT804: pick UT71A, UT71B, UT71C/D/E or Voltcraft
 VC920 as the device once (`--device ut71a`, `ut71b`, `ut71cde` or `vc920`).
@@ -141,13 +147,16 @@ which it forgets at power-off.
 Two reporters have run the UT181A over the CH9329 cable, one through every
 dial position: readings in every mode, MIN/MAX, REL, Peak, COMP and remote
 mode, range, HOLD and MIN/MAX control are confirmed. REL on most dial
-positions and the CP2110 cable are pending
+positions, the V AC, mV, Ω, mA AC and plain V DC range ladders, and the
+CP2110 cable are pending
 ([open checks](research/ut181/verification.md)). The UT171 has not been run
 on a meter yet ([open checks](research/ut171/verification.md)).
 
 ## Voltcraft VC-880 / VC650BT / VC-890
 
-Handheld (VC-880, VC-890) and bench (VC650BT). Cable: UT-D09 (CP2110).
+Handheld (VC-880, VC-890) and bench (VC650BT). Cable, per Voltcraft's
+manuals: the optional USB data cable 124612 on the VC-880, the supplied USB
+cable on the VC650BT, the supplied USB interface adaptor on the VC-890.
 Switch on: hold REL/PC for about 2 s, until the interface symbol shows.
 
 | Model | Counts | Status | Notes |
@@ -183,8 +192,9 @@ layout, so auto-detection picks the row above that sends it
 
 ## EEVblog
 
-Handheld. Bluetooth built in, no cable; the meter shows up as "121GW"
-([setup](setup.md#bluetooth)). Switch on: hold 1ms PEAK until BT shows.
+Handheld. Bluetooth built in, no cable; the meter should show up as
+"121GW", or possibly "Bluegiga" ([setup](setup.md#bluetooth)). Switch on:
+hold 1ms PEAK until BT shows.
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
@@ -220,7 +230,7 @@ function.
 |---|---|---|---|
 | BM869s | 50000 (500000 DC V) | 🧪 Experimental ([#34](https://github.com/antoinecellerier/dmm-tools/issues/34)) | VFD V and Hz; T1, T2 and T1-T2 temperature |
 | BM867s | 50000 (500000 DC V) | 🧪 Experimental ([#34](https://github.com/antoinecellerier/dmm-tools/issues/34)) | no VFD or temperature |
-| BM829s | 9999 (6000 in some functions) | 🧪 Experimental ([#35](https://github.com/antoinecellerier/dmm-tools/issues/35)) | AutoCheck, dBm, EF; T1, T2 and T1-T2 temperature; also sold as [Elma BM829s](https://www.hitma-handmeters.nl/media/4995/catalog/mw/leveranciersdoc%20%28hitma%20stempel%29/Datasheet%20Elma%20BM%20829S.pdf) |
+| BM829s | 9999 (6000 in some functions) | 🧪 Experimental ([#35](https://github.com/antoinecellerier/dmm-tools/issues/35)) | AutoCheck, dBm, EF; T1, T2 and T1-T2 temperature; also sold as [Elma BM829s](https://elma.dk/produkter?productID=5706445410323) |
 | BM827s / Minipa ET-2517A | 9999 (6000 in some functions) | 🟡 Partly verified ([#35](https://github.com/antoinecellerier/dmm-tools/issues/35)) | EF and T1; no AutoCheck or dBm |
 | BM822s | 9999 (6000 in some functions) | 🧪 Experimental ([#35](https://github.com/antoinecellerier/dmm-tools/issues/35)) | no REC, CREST, nS, EF or temperature |
 | BM821s | 9999 (6000 in some functions) | 🧪 Experimental ([#35](https://github.com/antoinecellerier/dmm-tools/issues/35)) | as the BM822s, with average-sensing AC |
@@ -275,13 +285,13 @@ Voltcraft meters, until the Bluetooth symbol shows.
 A UT217A has run the CMS061's modes, NCV, negative DC V, every remote key and
 auto-detection ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45));
 oscilloscope mode shows no reading, as the meter sends none. A CM2100B has
-run every function but DC A on 20A≃ and VFC, NCV, SELECT, HOLD, ZERO and
-auto-detection
-([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)); while
-HOLD shows, it sends no readings. No other model has run yet. The meter
-reports its model when it connects, which picks its entry; the OW16B opens as the
-OW18B's, `ow18b`, the UT217A as `cms061`, and the UT217B is expected to
-open as `cms101` ([open checks](research/owon/verification.md)).
+run auto-detection, the SELECT, HOLD and ZERO keys and every function but
+VFC ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)); its
+backlight key is unrun, and while HOLD shows, it sends no readings. No
+other model has run yet. The meter reports its model when it connects, which
+picks its entry; the OW16B opens as the OW18B's, `ow18b`, the UT217A as
+`cms061`, and the UT217B is expected to open as `cms101`
+([open checks](research/owon/verification.md)).
 
 ## Not supported yet
 

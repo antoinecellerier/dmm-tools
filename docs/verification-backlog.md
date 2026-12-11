@@ -137,6 +137,9 @@ each step settles is in the family's file.
 - The CP2110, CH9325 and BU-86X on macOS: only the CH9329 has run there (a
   UT181A on its UT-D09, [PR #8](https://github.com/antoinecellerier/dmm-tools/pull/8), [#2](https://github.com/antoinecellerier/dmm-tools/issues/2)).
   Plain HID or not decides `docs/setup.md`. Needs any meter on one of them.
+- The macOS x86_64 build on an Intel Mac: only Apple Silicon has run it.
+  Decides `docs/setup.md`'s Intel note. Needs any meter, over a cable or
+  Bluetooth. (#2)
 - Cable serial numbers, which decide whether a reopen can pin to one
   (`dmm_shared::reopen`). Open: whether CP2110 cables differ (our one has a serial a
   replug on another port keeps; the datasheet's default is unique, and a vendor can

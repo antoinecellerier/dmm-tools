@@ -99,7 +99,7 @@ Open Device Manager with the cable plugged in. A CP2110 cable shown with a yello
 
 ### macOS — no driver needed
 
-macOS recognizes every supported cable as a standard HID device — plug the cable in and it appears automatically.
+Plug the cable in; it should appear automatically, as a standard HID device. Only the CH9329 UT-D09 has run on a Mac yet — please [report your experience](https://github.com/antoinecellerier/dmm-tools/issues/2) with another cable.
 
 If the device is not detected, check **System Settings > Privacy & Security > Input Monitoring** and ensure your terminal app (or the GUI binary) has permission to access input devices.
 
@@ -132,8 +132,9 @@ pairing: switch Bluetooth on at the meter as
 "Bluetooth DMM".
 
 The EEVblog 121GW has Bluetooth built in and needs no pairing either: hold
-1ms PEAK until BT shows, and it shows up as "121GW". It switches off after
-30 minutes; set APO.oF in its SETUP menu to disable that.
+1ms PEAK until BT shows, and it should show up as "121GW", or possibly
+"Bluegiga". It switches off after 30 minutes; set APO.oF in its SETUP menu
+to disable that.
 
 The Brymen BM788BT and BM787BT have Bluetooth built in and need no pairing
 either: disconnect any other app, then hold Δ for one second or more until
@@ -272,7 +273,10 @@ A UT-D07A that is listed and connects but fails with "the Bluetooth device
 has no data … characteristic we recognise" carries a different service
 layout — please report it on
 [#25](https://github.com/antoinecellerier/dmm-tools/issues/25) with
-the output of `bluetoothctl info <address>`.
+the output of `bluetoothctl info <address>` on Linux, or on Windows the
+services Microsoft's
+[Bluetooth LE Explorer](https://apps.microsoft.com/detail/9N0ZTKF1QD98)
+lists for it.
 
 ### "Some Bluetooth readings arrive late"
 

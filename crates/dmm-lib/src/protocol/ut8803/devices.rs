@@ -7,8 +7,8 @@ use crate::protocol::DeviceFamily;
 use crate::protocol::registry::{Brand, SelectableDevice, factory};
 use crate::transport::cp2110;
 
-/// The link the UT8803 is found on: the CP2110 UT-D09 covers the UT880x
-/// (the cable table in `docs/supported-devices.md`).
+/// The link the UT8803 is found on: its own USB cable, a CP2110 per UNI-T's
+/// programming manual (the cable table in `docs/supported-devices.md`).
 const LINKS: &[&str] = &[cp2110::NAME];
 
 pub(crate) const ACTIVATION: &str = "\
