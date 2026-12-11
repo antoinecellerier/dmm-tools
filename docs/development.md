@@ -522,8 +522,8 @@ reading the same file.
 
 `CLAUDE.md` holds the project context and rules an assistant works by.
 `.claude/rules/` holds the path-scoped rules that load when their files are
-touched, and `.claude/skills/` the on-demand workflows; `CLAUDE.md` lists
-both. Before changing a family's protocol code, read its
+touched, listed in `CLAUDE.md`, and `.claude/skills/` the on-demand
+workflows. Before changing a family's protocol code, read its
 `docs/research/<family>/reverse-engineered-protocol.md`.
 
 ## Maintaining
