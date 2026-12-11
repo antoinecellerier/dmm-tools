@@ -16,7 +16,8 @@
 //! See docs/research/vc880/reverse-engineered-protocol.md
 
 use super::{
-    BUTTON_LABELS, COMMANDS, RangeEntry, Vc8x0Model, Vc8x0Protocol, build_command, re, read_live,
+    BUTTON_LABELS, COMMANDS, RangeEntry, StepText, Vc8x0Model, Vc8x0Protocol, build_command, re,
+    read_live,
 };
 use crate::error::Result;
 use crate::flags::StatusFlags;
@@ -229,6 +230,75 @@ const SETTLE: Settle = Settle {
     reads: 4,
 };
 
+/// The capture steps in the VC-880's words, from the English part of its
+/// manual: the dial figure (p.41), the jacks and SHIFT/SETUP (§3, p.38) and
+/// the §8 procedures (pp.44-50), which say what the display shows. AC V is
+/// on its own position as the figure has it, not reached by SHIFT/SETUP from
+/// V as the §8b text says (spec §4.4). The manual says nothing of what shows
+/// for AC+DC or the low-pass filter.
+const VC880_STEPS: StepText = StepText {
+    dcv: "Turn the dial to V\u{2393}, red lead in the °CHzVΩ jack, black in COM. \
+          Leave leads open.",
+    acv: "Turn the dial to V~. The display shows AC and TrueRMS.",
+    acdcv: "Turn the dial to V\u{2393} and press SHIFT/SETUP for AC+DC.",
+    dcmv: "Turn the dial to mV\u{2393} Hz %.",
+    dcua: "Turn the dial to µA\u{2242} and move the red lead to the mAµA jack.",
+    acua: "µA\u{2242} position: press SHIFT/SETUP for AC. The display shows AC.",
+    dcma: "Turn the dial to mA\u{2242}, red lead still in the mAµA jack.",
+    acma: "mA\u{2242} position: press SHIFT/SETUP for AC. The display shows AC.",
+    dca: "Turn the dial to A\u{2242} and move the red lead to the 10 A jack.",
+    aca: "A\u{2242} position: press SHIFT/SETUP for AC. The display shows AC.",
+    ohm: "Turn the dial to Ω and move the red lead back to the °CHzVΩ jack. \
+          Leave leads open (should show OL).",
+    cont: "Ω position: press SHIFT/SETUP until the •))) symbol shows.",
+    diode: "Ω position: press SHIFT/SETUP until the diode symbol shows.",
+    cap: "Turn the dial to ⊣⊢. The display shows nF.",
+    hz: "Turn the dial to mV\u{2393} Hz % and press SHIFT/SETUP until the display shows Hz.",
+    duty: "mV\u{2393} Hz % position: press SHIFT/SETUP again until the display shows %.",
+    tempc: "Turn the dial to °C°F and swap the leads for a K-type thermocouple: plus in \
+            the °CHzVΩ jack, minus in COM. The display shows the temperature in °C.",
+    tempf: "°C°F position: press SHIFT/SETUP. The display shows the temperature in °F.",
+    lpf: "Unplug the thermocouple, red lead in the °CHzVΩ jack, black in COM. \
+          Turn the dial to Lo.",
+};
+
+/// The capture steps in the VC650BT's words, from the English part of its
+/// operating instructions: the front-panel figure (p.3), the controls and
+/// dial list (pp.48-49), the SHIFT/SLEEP button (p.53) and the measuring
+/// procedures (pp.53-58). Holding SHIFT/SLEEP puts the meter to sleep
+/// (p.63), hence "briefly". The manual says nothing of what shows for
+/// AC+DC, frequency or the low-pass filter.
+const VC650BT_STEPS: StepText = StepText {
+    dcv: "Turn the dial to V\u{2393}, red lead in the →|⊣⊢VΩLo°CHz jack, black in COM. \
+          Leave leads open. The display shows DC.",
+    acv: "Turn the dial to V~. The display shows AC and TrueRMS.",
+    acdcv: "Turn the dial to V\u{2393} and press SHIFT/SLEEP briefly for AC+DC.",
+    dcmv: "Turn the dial to mV\u{2393}.",
+    dcua: "Turn the dial to µA\u{2242} and move the red lead to the mAµA jack.",
+    acua: "µA\u{2242} position: press SHIFT/SLEEP briefly for AC. \
+           The display shows AC and TrueRMS.",
+    dcma: "Turn the dial to mA\u{2242}, red lead still in the mAµA jack.",
+    acma: "mA\u{2242} position: press SHIFT/SLEEP briefly for AC. \
+           The display shows AC and TrueRMS.",
+    dca: "Turn the dial to A\u{2242} and move the red lead to the 10 A jack.",
+    aca: "A\u{2242} position: press SHIFT/SLEEP briefly for AC. \
+          The display shows AC and TrueRMS.",
+    ohm: "Turn the dial to Ω and move the red lead back to the →|⊣⊢VΩLo°CHz jack. \
+          Leave leads open (should show OL).",
+    cont: "Ω position: press SHIFT/SLEEP briefly until the •))) symbol shows.",
+    diode: "Ω position: press SHIFT/SLEEP briefly until the diode symbol shows.",
+    cap: "Turn the dial to ⊣⊢. The display shows nF.",
+    hz: "Turn the dial to Hz %.",
+    duty: "Hz % position: press SHIFT/SLEEP briefly until the display shows %.",
+    tempc: "Turn the dial to mV\u{2393} and swap the leads for a K-type thermocouple: plus \
+            in the →|⊣⊢VΩLo°CHz jack, minus in COM. Press SHIFT/SLEEP briefly for °C: \
+            the display shows the temperature in °C.",
+    tempf: "mV\u{2393} position: press SHIFT/SLEEP briefly again. \
+            The display shows the temperature in °F.",
+    lpf: "Unplug the thermocouple, red lead in the →|⊣⊢VΩLo°CHz jack, black in COM. \
+          Turn the dial to V~ and press SHIFT/SLEEP briefly for Lo.",
+};
+
 /// The drain after a press: reads of up to this timeout, until one comes
 /// back empty or the count runs out. A gap of 50 ms never occurs inside a
 /// frame at 9600 baud, so an empty read means the queue is clear; the count
@@ -309,6 +379,15 @@ impl Vc8x0Model for Vc880Model {
 
     fn range_table(function: u8) -> &'static [RangeEntry] {
         range_table(function)
+    }
+
+    /// The VC650BT shares this protocol but not the VC-880's dial or keys.
+    fn step_text(id: &str) -> &'static StepText {
+        if id == super::devices::VC650BT.id {
+            &VC650BT_STEPS
+        } else {
+            &VC880_STEPS
+        }
     }
 
     fn extra_flags(flags: &mut StatusFlags, status: &[u8]) {

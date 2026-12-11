@@ -207,54 +207,81 @@ pub(crate) const COMMANDS: &[&str] = &[
     cmd::SELECT,
 ];
 
-/// Capture steps shared by the VC-880 and VC-890.
+/// What the steps of [`capture_steps`] tell the operator on one model: its
+/// dial legends, the name printed on its SHIFT key, its jacks, and what its
+/// manual says the display then shows. One field per step, named by step id.
 ///
-/// Both meters expose the same dial positions, so the list lived as ~120
+/// The three dials differ (VC-880 spec §4.4, which also gives the VC650BT's;
+/// VC-890 spec "Rotary positions"): the low-pass filter is its own position
+/// on the VC-880 but a SHIFT function of V~ on the other two, °C/°F sits on
+/// mV⎓ on the VC650BT, and Hz % has its own position there. So each model
+/// words the shared list from its own manual.
+pub(crate) struct StepText {
+    pub(crate) dcv: &'static str,
+    pub(crate) acv: &'static str,
+    pub(crate) acdcv: &'static str,
+    pub(crate) dcmv: &'static str,
+    pub(crate) dcua: &'static str,
+    pub(crate) acua: &'static str,
+    pub(crate) dcma: &'static str,
+    pub(crate) acma: &'static str,
+    pub(crate) dca: &'static str,
+    pub(crate) aca: &'static str,
+    pub(crate) ohm: &'static str,
+    pub(crate) cont: &'static str,
+    pub(crate) diode: &'static str,
+    pub(crate) cap: &'static str,
+    pub(crate) hz: &'static str,
+    pub(crate) duty: &'static str,
+    pub(crate) tempc: &'static str,
+    pub(crate) tempf: &'static str,
+    pub(crate) lpf: &'static str,
+}
+
+/// Capture steps shared by the VC-880, VC650BT and VC-890, worded by `text`.
+///
+/// The meters offer the same functions, so the list lived as ~120
 /// duplicated lines in each protocol. Device-specific steps are appended by
 /// the caller.
-pub(crate) fn capture_steps() -> Vec<CaptureStep> {
+pub(crate) fn capture_steps(text: &StepText) -> Vec<CaptureStep> {
     use crate::protocol::steps::{self, Ohms, Volts};
     use crate::protocol::{Expect, Need};
 
     let [dcv, dcv_short, dcv_negative, ohm, ohm_body, ohm_short] = steps::gate_steps(
         Volts::DcV,
-        CaptureStep::basic("dcv", "Set meter to DC V"),
-        Ohms::Word,
-        CaptureStep::basic(
-            "ohm",
-            "Set meter to Resistance (Ω). Leave leads open (should show OL).",
-        ),
+        CaptureStep::basic("dcv", text.dcv),
+        Ohms::Symbol,
+        CaptureStep::basic("ohm", text.ohm),
     );
 
     vec![
         dcv,
         dcv_short,
         dcv_negative,
-        CaptureStep::basic("acv", "Set meter to AC V").expect(Expect::mode("AC V")),
-        CaptureStep::basic("acdcv", "Set meter to AC+DC V").expect(Expect::mode("AC+DC V")),
-        CaptureStep::basic("dcmv", "Set meter to DC mV").expect(Expect::mode("DC mV")),
-        CaptureStep::basic("dcua", "Set meter to DC µA").expect(Expect::mode("DC µA")),
-        CaptureStep::basic("acua", "Set meter to AC µA").expect(Expect::mode("AC µA")),
-        CaptureStep::basic("dcma", "Set meter to DC mA").expect(Expect::mode("DC mA")),
-        CaptureStep::basic("acma", "Set meter to AC mA").expect(Expect::mode("AC mA")),
-        CaptureStep::basic("dca", "Set meter to DC A").expect(Expect::mode("DC A")),
-        CaptureStep::basic("aca", "Set meter to AC A").expect(Expect::mode("AC A")),
+        CaptureStep::basic("acv", text.acv).expect(Expect::mode("AC V")),
+        CaptureStep::basic("acdcv", text.acdcv).expect(Expect::mode("AC+DC V")),
+        CaptureStep::basic("dcmv", text.dcmv).expect(Expect::mode("DC mV")),
+        CaptureStep::basic("dcua", text.dcua).expect(Expect::mode("DC µA")),
+        CaptureStep::basic("acua", text.acua).expect(Expect::mode("AC µA")),
+        CaptureStep::basic("dcma", text.dcma).expect(Expect::mode("DC mA")),
+        CaptureStep::basic("acma", text.acma).expect(Expect::mode("AC mA")),
+        CaptureStep::basic("dca", text.dca).expect(Expect::mode("DC A")),
+        CaptureStep::basic("aca", text.aca).expect(Expect::mode("AC A")),
         ohm,
         ohm_body,
         ohm_short,
-        CaptureStep::basic("cont", "Set meter to Continuity").expect(Expect::mode("Continuity")),
-        CaptureStep::basic("diode", "Set meter to Diode").expect(Expect::mode("Diode")),
-        CaptureStep::basic("cap", "Set meter to Capacitance").expect(Expect::mode("Capacitance")),
-        CaptureStep::basic("hz", "Set meter to Frequency (Hz)").expect(Expect::mode("Frequency")),
-        CaptureStep::basic("duty", "Set meter to Duty Cycle (%)").expect(Expect::mode("Duty %")),
-        CaptureStep::basic("tempc", "Set meter to Temperature °C")
+        CaptureStep::basic("cont", text.cont).expect(Expect::mode("Continuity")),
+        CaptureStep::basic("diode", text.diode).expect(Expect::mode("Diode")),
+        CaptureStep::basic("cap", text.cap).expect(Expect::mode("Capacitance")),
+        CaptureStep::basic("hz", text.hz).expect(Expect::mode("Frequency")),
+        CaptureStep::basic("duty", text.duty).expect(Expect::mode("Duty %")),
+        CaptureStep::basic("tempc", text.tempc)
             .needs(&[Need::Thermocouple])
             .expect(Expect::mode("°C")),
-        CaptureStep::basic("tempf", "Set meter to Temperature °F")
+        CaptureStep::basic("tempf", text.tempf)
             .needs(&[Need::Thermocouple])
             .expect(Expect::mode("°F")),
-        CaptureStep::basic("lpf", "Set meter to ACV Low-Pass Filter")
-            .expect(Expect::mode("ACV LPF")),
+        CaptureStep::basic("lpf", text.lpf).expect(Expect::mode("ACV LPF")),
     ]
 }
 
@@ -562,6 +589,9 @@ pub(crate) trait Vc8x0Model: Send + 'static {
     /// does not document. Nothing to check by default.
     fn report_unrecognised_status(_id: &'static str, _status: &[u8]) {}
 
+    /// How [`capture_steps`] words its steps for the registry entry `id`.
+    fn step_text(id: &str) -> &'static StepText;
+
     /// Capture steps this meter needs on top of [`capture_steps`].
     fn extra_capture_steps() -> Vec<CaptureStep> {
         Vec::new()
@@ -682,7 +712,7 @@ impl<M: Vc8x0Model> Protocol for Vc8x0Protocol<M> {
     }
 
     fn capture_steps(&self) -> Vec<CaptureStep> {
-        let mut steps = capture_steps();
+        let mut steps = capture_steps(M::step_text(self.profile.id));
         steps.extend(M::extra_capture_steps());
         steps
     }

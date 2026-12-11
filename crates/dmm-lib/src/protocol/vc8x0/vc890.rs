@@ -17,8 +17,8 @@
 
 use super::{
     BUTTON_LABELS, CMD_EXIT_MAX_MIN_AVG, CMD_HOLD, CMD_LIGHT, CMD_MAX_MIN_AVG, CMD_RANGE_AUTO,
-    CMD_RANGE_MANUAL, CMD_REL, CMD_SELECT, COMMANDS, RangeEntry, Vc8x0Model, Vc8x0Protocol,
-    build_command, re, read_live, resolve_range,
+    CMD_RANGE_MANUAL, CMD_REL, CMD_SELECT, COMMANDS, RangeEntry, StepText, Vc8x0Model,
+    Vc8x0Protocol, build_command, re, read_live, resolve_range,
 };
 use crate::error::Result;
 use crate::flags::StatusFlags;
@@ -275,6 +275,39 @@ const SETTLE: Settle = Settle {
     reads: 2,
 };
 
+/// The capture steps in the VC-890's words, from its English operating
+/// instructions: the operating elements (§3, p.48), Fig. 1's dial (p.54)
+/// and the §11 procedures (pp.59-66), which say what the display shows.
+/// The manual says nothing of what shows for the low-pass filter.
+const STEPS: StepText = StepText {
+    dcv: "Turn the dial to V\u{2393}, red lead in the °CHzVΩ jack, black in COM. \
+          Leave leads open.",
+    acv: "Turn the dial to V~. The display shows V with ~ above it.",
+    acdcv: "Turn the dial to V\u{2393} and press SHIFT/SETUP for AC+DC. \
+            The display shows V with ~ and a bar above it.",
+    dcmv: "Turn the dial to mV\u{2393}.",
+    dcua: "Turn the dial to µA\u{2242} and move the red lead to the mAµA jack.",
+    acua: "µA\u{2242} position: press SHIFT/SETUP for AC. \
+           The display shows µA with ~ above the A.",
+    dcma: "Turn the dial to mA\u{2242}, red lead still in the mAµA jack.",
+    acma: "mA\u{2242} position: press SHIFT/SETUP for AC. \
+           The display shows mA with ~ above the A.",
+    dca: "Turn the dial to A\u{2242} and move the red lead to the 10 A jack.",
+    aca: "A\u{2242} position: press SHIFT/SETUP for AC. The display shows A with ~ above it.",
+    ohm: "Turn the dial to Ω and move the red lead back to the °CHzVΩ jack. \
+          Leave leads open (should show OL).",
+    cont: "Ω position: press SHIFT/SETUP until the •))) symbol shows.",
+    diode: "Ω position: press SHIFT/SETUP until the diode symbol shows.",
+    cap: "Turn the dial to ⊣⊢. The display shows nF.",
+    hz: "Turn the dial to mV\u{2393} Hz % and press SHIFT/SETUP until the display shows Hz.",
+    duty: "mV\u{2393} Hz % position: press SHIFT/SETUP again until the display shows %.",
+    tempc: "Turn the dial to °C°F and swap the leads for a K-type thermocouple: plus in \
+            the °CHzVΩ jack, minus in COM. The display shows the temperature in °C.",
+    tempf: "°C°F position: press SHIFT/SETUP. The display shows the temperature in °F.",
+    lpf: "Unplug the thermocouple, red lead in the °CHzVΩ jack, black in COM. \
+          Turn the dial to V~ and press SHIFT/SETUP for Lo.",
+};
+
 /// What the shared Voltcraft driver needs to speak VC-890.
 ///
 /// Live data payload (spec, Live Data Frame):
@@ -345,6 +378,10 @@ impl Vc8x0Model for Vc890Model {
         range_table(function)
     }
 
+    fn step_text(_id: &str) -> &'static StepText {
+        &STEPS
+    }
+
     fn lookup_range(function: u8, range_idx: u8) -> Option<(&'static str, &'static str)> {
         // ACV LPF: vendor never reads the range byte and fixes the range at
         // 1000V (spec, Range Tables), unlike the other
@@ -391,13 +428,15 @@ impl Vc8x0Model for Vc890Model {
         // showing, so the values can't be interpreted. Ask for that here:
         // the step's screen-confirmation prompt is where the answer lands.
         // We currently treat 0 as "empty", which is a guess — see "Status
-        // bytes" in docs/research/vc890/verification.md.
+        // bytes" in docs/research/vc890/verification.md. The manual names
+        // a battery status symbol that shows flat when the pack is low
+        // (§9a, p.56) but never draws its levels, so the step gives no
+        // example of them.
         vec![
             CaptureStep::basic(
                 "battery",
-                "Any mode. When prompted, type the battery indicator \
-                 shown on the meter (e.g. \"full\", \"2 of 3 bars\", \
-                 \"low-battery symbol lit\").",
+                "Any mode. When prompted, describe the battery symbol on the \
+                 display: how much charge it shows, or that it shows flat.",
             )
             .samples(3),
         ]
