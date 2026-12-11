@@ -11,7 +11,8 @@ export const meta = {
 
 // args: {repo, langs: [{lang, name}], writeModel?, optional?} — see the translate skill.
 const REPO = args.repo
-const WRITE = args.writeModel ? { model: args.writeModel } : {}
+// Every agent names its model: left out, it would inherit the session's.
+const WRITE = { model: args.writeModel || 'opus' }
 // With optional, the optional text too (spec notes, capture's own text).
 const GAPS = args.optional ? 'shipped_languages_have_the_optional_text' : 'shipped_languages_are_complete'
 
@@ -59,7 +60,7 @@ You review, without editing anything, the ${name} (${lang}) messages just added 
 
 Drafter's report:
 ${draft ?? '(the drafter failed: report that in notes)'}`,
-    { label: `review:${lang}`, phase: 'Review', schema: FINDINGS }),
+    { label: `review:${lang}`, phase: 'Review', model: 'opus', schema: FINDINGS }),
   (review, { lang, name }) => !review || review.findings.length === 0
     ? { lang, fixed: 0, notes: review ? review.notes : '(review failed)' }
     : agent(`${common(lang, name)}

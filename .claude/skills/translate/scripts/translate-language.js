@@ -14,8 +14,9 @@ const LANG = args.lang
 const NAME = args.name
 // The glossary and style sheet: committed under i18n/<lang>/ by default.
 const G = args.glossary || `${REPO}/i18n/${LANG}`
-// Drafting and fixing may run on a lighter model; the reviewers inherit the session's.
-const WRITE = args.writeModel ? { model: args.writeModel } : {}
+// Every agent names its model: left out, it would inherit the session's.
+// Drafting and fixing may run on a lighter one.
+const WRITE = { model: args.writeModel || 'opus' }
 
 const COMMON = `
 You are translating the dmm-tools apps (a Rust desktop app dmm-gui and CLI dmm-cli for digital multimeters) into ${NAME} (locale id \`${LANG}\`). The repo is ${REPO}. Work only inside the files you are given; never edit Rust code, en-US files, docs, other languages, or anything else, and never commit, stash or push (the orchestrator commits). Scratch files go under ${REPO}/references/l10n/${LANG}/work/ (gitignored), never only in /tmp.
@@ -92,11 +93,11 @@ const reviews = await parallel([
 
 Your part: the GUI, on screen. Use the verify-gui skill (${REPO}/.claude/skills/verify-gui/SKILL.md) — read it fully; launch dmm-gui ONLY through its gui-display.sh and run \`stop\` at the end, even after a failure. Load the files under review over the built-in ones: write a wrapper script under ${REPO}/references/l10n/${LANG}/review/ that exports DMM_TOOLS_L10N_DIR=${REPO}/i18n and VERIFY_GUI_STATE=$XDG_RUNTIME_DIR/verify-gui-${LANG}-review, then calls gui-display.sh with its arguments (an env prefix on the command would prompt; the script avoids that). Put {"language": "${LANG}"} in config/dmm-tools/settings.json under that state directory before \`run\`, and delete that private state directory at the end. Confirm the window is in ${NAME} in the first shot.${LANG.startsWith('zh') ? ' Chinese draws with a system font (`fc-list :lang=zh` names the one installed; with none, stop and say so): check that no character shows as a box or the replacement glyph, and that glyphs arrive (they may take a few frames after start).' : ''}
 Cover, dark and light themes, at 1600 px wide and at 700 px wide (resize): the main window with a live mock (--device mock, try --mock-mode dcv and ohm), the settings panel (open it, scroll; the Language row and its notice), the colours/themes section, the shortcut list (key question), the graph with its toolbar and right-click menu, statistics and markers, alarm and scale fields, recording panel, export/import, the specifications and remote-key panels (--device mock-zt5b; golden fixtures in crates/dmm-lib/tests/golden/ pass with --replay --replay-draws-keys), connection notices only if no real hardware is attached: real cables and meters may be plugged into this machine, and picking a real meter in the device dropdown makes the app open it. So never pick anything but the Simulated meters in the dropdown and never pass a real --device, unless \`cd ${REPO} && cargo run -q -p dmm-cli -- --lang en-US --no-bluetooth list\` shows no cable at all — then you may pick a USB meter (with "Look for Bluetooth devices" off) to see the no-cable notice; otherwise skip that notice and say so in notes. Look for: truncated or overflowing text, a wrapped top bar, wrong or awkward wording, English left over (text that isn't in the ${LANG} files), wrong terms. Look up each message you flag in i18n/${LANG}/ to give its file and id. List the important screenshots in notes.`,
-    { label: `review:${LANG}:gui`, phase: 'Review', schema: FINDINGS }),
+    { label: `review:${LANG}:gui`, phase: 'Review', model: 'opus', schema: FINDINGS }),
   () => agent(`${REVIEW_COMMON}
 
 Your part: the text that isn't on the GUI's main screens — dmm-cli output, help and errors, the shared help/setup text, library errors, lib.ftl and lib-specs.ftl (modes, ranges, activation steps, spec notes), and a read-through of every ${LANG} file for accuracy against its English. Run the CLI in ${NAME} by loading the files: \`cd ${REPO} && DMM_TOOLS_L10N_DIR=${REPO}/i18n cargo run -q -p dmm-cli -- --lang ${LANG} <args>\` with e.g. \`--help\`, \`-h\`, \`read --help\`, \`list\`, \`read --device mock --count 5\`, \`info --device mock\`, \`get\`/\`set\` help and errors, a missing command, an unknown option (\`read --fromat csv\`), a bad value (\`read --format xml\`), \`read --device mock-zt5b --count 3\`. Never pass a real device id (only mock*). Also run \`cargo test -q -p dmm-shared translations\` and \`cargo test -q -p dmm-shared long_labels -- --ignored --nocapture\` and report any ${LANG} problem. Read lib.ftl and lib-specs.ftl fully: modes stay short, qualifiers place { $mode } naturally, activation steps are correct with the meter's key names kept, spec notes keep every number. Judge the drafters' own doubts too:\n\n${draftReports}`,
-    { label: `review:${LANG}:text`, phase: 'Review', schema: FINDINGS }),
+    { label: `review:${LANG}:text`, phase: 'Review', model: 'opus', schema: FINDINGS }),
 ])
 const findings = reviews.filter(Boolean).flatMap(r => r.findings)
 const reviewNotes = reviews.map((r, i) => `${i === 0 ? 'GUI' : 'text'} reviewer notes: ${r ? r.notes : '(failed)'}`).join('\n')

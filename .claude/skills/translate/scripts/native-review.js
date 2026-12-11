@@ -13,7 +13,7 @@ const REPO = args.repo
 const TARGET = args.target || 'app'
 const ACCURACY = args.accuracy !== false
 const READ = new Set(args.readLangs || [])
-const WRITE = args.writeModel ? { model: args.writeModel } : {}
+const WRITE = { model: args.writeModel || 'opus' }
 
 // What one reviewer reads: the language's files of one group, beside their English.
 const GROUPS = TARGET === 'readme'

@@ -54,7 +54,7 @@ Language: <lang>
    - For any other language, the drafter's choices stand as provisional, and `SUMMARY.md` stays with them for a future reviewer.
 
    Then copy the three files into `i18n/<lang>/` and commit them as `docs: add the <Name> glossary and style sheet`.
-3. **Workflow.** It runs about nine agents, so get the user's go-ahead first. Ask too whether the drafters and fixer may use a lighter model (`writeModel: "sonnet"`); the reviewers keep the session's model. Then run:
+3. **Workflow.** It runs about nine agents, so get the user's go-ahead first. Every agent runs on Opus; ask too whether the drafters and fixer may use a lighter model (`writeModel: "sonnet"`). Then run:
 
    `Workflow({scriptPath: ".claude/skills/translate/scripts/translate-language.js", args: {repo: "<absolute repo path>", lang: "<lang>", name: "<English name>", writeModel?}})`
 
