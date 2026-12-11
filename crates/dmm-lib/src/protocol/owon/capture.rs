@@ -204,8 +204,7 @@ fn b41t_plus() -> Vec<CaptureStep> {
         CaptureStep::basic(
             "cap",
             "Set the dial to ⊣⊢, leads open (F shows; if the meter has no ⊣⊢ position, set it \
-             to ∘)))→|Ω and press Select until F shows; the manual disagrees with itself \
-             here)",
+             to ∘)))→|Ω and press Select until F shows)",
         )
         .expect(Expect::mode("Capacitance")),
         CaptureStep::basic(
@@ -524,7 +523,7 @@ fn b33() -> Vec<CaptureStep> {
         CaptureStep::basic(
             "temp_c",
             "Remove the test leads, set the dial to ℃ with a K-type thermocouple's red \
-             connection in mA µA TEMP and its black one in COM (temperature)",
+             connection in mA µA TEMP and its black one in COM (temperature; ℃ shows)",
         )
         .needs(&[Need::Thermocouple])
         .expect(Expect::mode("°C")),
@@ -856,8 +855,8 @@ fn ow_middle() -> Vec<CaptureStep> {
         .needs(&[Need::Thermocouple]),
         CaptureStep::basic(
             "temp_unit",
-            "Temperature: if the meter offers a way to show the other unit (the manual names \
-             none), switch to it, then Enter. Skip if it offers none.",
+            "Temperature: if the meter offers a way to show the other unit, switch to it, then \
+             Enter. Skip if it offers none.",
         )
         .needs(&[Need::Thermocouple])
         .wait_for_enter(),
@@ -960,8 +959,9 @@ fn ow_keys(hold: &'static str) -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(AUTO_RANGE)),
         key(
             "key_light",
-            "DC V: the tool will send a long ☀/H (the backlight, and the flashlight on an OW18). \
-             Hold ☀/H for more than 2 seconds afterwards to switch them off.",
+            "DC V: the tool will send a long ☀/H (the backlight should come on for one minute, \
+             and the flashlight with it on an OW18B or OW18E). Hold ☀/H for more than 2 seconds \
+             afterwards to switch them off.",
             command::LIGHT,
         )
         .starts_from(Expect::mode("DC V")),
@@ -1032,7 +1032,7 @@ fn cm2100b() -> Vec<CaptureStep> {
         CaptureStep::basic(
             "zero",
             "2A≃ position, DC, nothing in the jaws: press ZERO briefly (holding it switches \
-             Bluetooth off), then Enter.",
+             Bluetooth off; ZERO should show and the reading go to zero), then Enter.",
         )
         .wait_for_enter()
         .expect(Expect::mode("DC A")),
@@ -1140,7 +1140,8 @@ fn cm2100b_keys() -> Vec<CaptureStep> {
         key(
             "key_zero",
             "Remove the test leads, set the dial to 2A≃ and press SELECT until DC shows, \
-             nothing in the jaws: the tool will send a short ZERO press.",
+             nothing in the jaws: the tool will send a short ZERO press (ZERO should show and the \
+             reading go to zero).",
             "zero",
         )
         .starts_from(Expect::mode("DC A"))
@@ -1504,8 +1505,7 @@ fn ow65b() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(MANUAL_RANGE)),
         CaptureStep::basic(
             "range_auto",
-            "DC V: turn the dial to mV≅ and back to V≅ (the manual names no key back to auto \
-             range), then Enter.",
+            "DC V: to get back to auto range, turn the dial to mV≅ and back to V≅, then Enter.",
         )
         .wait_for_enter()
         .expect(Expect::mode("DC V")),
@@ -1528,8 +1528,7 @@ fn ow65b() -> Vec<CaptureStep> {
             .expect(Expect::mode("DC V").flags(MIN_ON)),
         CaptureStep::basic(
             "minmax_exit",
-            "DC V: turn the dial to mV≅ and back to V≅ to leave MAX/MIN (the manual names no \
-             other way), then Enter.",
+            "DC V: turn the dial to mV≅ and back to V≅ to leave MAX/MIN, then Enter.",
         )
         .wait_for_enter()
         .expect(Expect::mode("DC V").flags(MAX_MIN_OFF)),
@@ -1573,8 +1572,7 @@ fn ow65b() -> Vec<CaptureStep> {
         CaptureStep::basic(
             "loop",
             "mA≅ position, leads open: press SELECT for DC, then switch to 4-20 mA if the \
-             meter offers a way (the manual says < or >, keys the OW65 lacks), then Enter. \
-             Skip if it offers none.",
+             meter offers a way, then Enter. Skip if it offers none.",
         )
         .wait_for_enter()
         .expect(Expect::mode("4-20mA")),
@@ -1621,8 +1619,8 @@ fn ow6x_middle(temp: &'static str) -> Vec<CaptureStep> {
         CaptureStep::basic("temp", temp).needs(&[Need::Thermocouple]),
         CaptureStep::basic(
             "temp_unit",
-            "Temperature: if the meter offers a way to show the other unit (the manual names \
-             none), switch to it, then Enter. Skip if it offers none.",
+            "Temperature: if the meter offers a way to show the other unit, switch to it, then \
+             Enter. Skip if it offers none.",
         )
         .needs(&[Need::Thermocouple])
         .wait_for_enter(),
@@ -1704,8 +1702,8 @@ fn ow67b() -> Vec<CaptureStep> {
             .expect(Expect::mode("Peak AC V")),
         CaptureStep::basic(
             "acv_lpf",
-            "AC V, Lo, PEAK and FREQ over F1-F3: press F1 (Lo; the VC871's manual calls it a \
-             1 kHz low-pass filter), then Enter. Press F1 again afterwards.",
+            "AC V, Lo, PEAK and FREQ over F1-F3: press F1 (Lo), then Enter. Press F1 again \
+             afterwards.",
         )
         .wait_for_enter()
         .expect(Expect::mode("LPF AC V")),
@@ -1791,8 +1789,7 @@ fn ow6x_volts(hold: &'static str) -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(MANUAL_RANGE)),
         CaptureStep::basic(
             "range_auto",
-            "DC V: turn the dial to mV≅ and back to V≅ (the manual names no key back to auto \
-             range), then Enter.",
+            "DC V: to get back to auto range, turn the dial to mV≅ and back to V≅, then Enter.",
         )
         .wait_for_enter()
         .expect(Expect::mode("DC V")),
@@ -1815,8 +1812,7 @@ fn ow6x_volts(hold: &'static str) -> Vec<CaptureStep> {
             .expect(Expect::mode("DC V").flags(MIN_ON)),
         CaptureStep::basic(
             "minmax_exit",
-            "DC V: turn the dial to mV≅ and back to V≅ to leave MAX/MIN (the manual names no \
-             other way), then Enter.",
+            "DC V: turn the dial to mV≅ and back to V≅ to leave MAX/MIN, then Enter.",
         )
         .wait_for_enter()
         .expect(Expect::mode("DC V").flags(MAX_MIN_OFF)),
@@ -1921,14 +1917,17 @@ fn power_steps(
 
 /// The OW67B entry's keys: Select, Range, Hold, Rel, Max/Min, Peak, 4~20mA
 /// and Display, all taps (spec §10.8). What Peak, 4~20mA and Display do as
-/// remote keys is not stated, so they expect nothing.
+/// remote keys is not stated, so they expect nothing; Peak's and Display's
+/// steps name what the panel's PEAK and Display show (OW67-UM p.32/27,
+/// p.27/22). The manual names nothing 4-20 mA shows (p.26/21).
 fn ow67b_keys() -> Vec<CaptureStep> {
     let mut steps = ow6x_keys();
     steps.extend([
         key(
             "key_peak",
-            "V≅ position, ~ showing (press SELECT if ⎓ shows): the tool will send Peak. Afterwards \
-             press < or > briefly until the first menu page shows, and hold F2 if PEAK is on.",
+            "V≅ position, ~ showing (press SELECT if ⎓ shows): the tool will send Peak (MAX and \
+             the live reading should show at the top left). Afterwards press < or > briefly \
+             until the first menu page shows, and hold F2 if PEAK is on.",
             command::PEAK,
         )
         .starts_from(Expect::mode("AC V")),
@@ -1942,7 +1941,8 @@ fn ow67b_keys() -> Vec<CaptureStep> {
         key(
             "key_display",
             "Remove the test leads and set the dial to W cosφ, nothing in the input jacks, AC \
-             power showing: the tool will send Display.",
+             power showing: the tool will send Display (V and A should show in place of W and \
+             VA).",
             "display",
         )
         .starts_from(Expect::mode("AC power W")),
@@ -2045,29 +2045,32 @@ fn ow69b() -> Vec<CaptureStep> {
 
 /// The OW69B entry's keys: Select, Range, Hold, Rel, Hz/Duty, Max/Min, LPF,
 /// Peak and 4~20mA, all taps (spec §10.8). Hz/Duty, LPF, Peak and 4~20mA
-/// expect nothing: what they do as remote keys is not stated.
+/// expect nothing: what they do as remote keys is not stated. The steps name
+/// what the panel's SELECT on Hz%, Lo and PEAK show (OW69-UM p.24/19,
+/// p.29/24); the manual names nothing 4-20 mA shows.
 fn ow69b_keys() -> Vec<CaptureStep> {
     let mut steps = ow6x_keys();
     steps.extend([
         key(
             "key_hz_duty",
-            "Set the dial to Hz%, leads open, Hz showing: the tool will send Hz/Duty. Afterwards \
-             press SELECT if % shows.",
+            "Set the dial to Hz%, leads open, Hz showing: the tool will send Hz/Duty (the duty \
+             cycle should show). Afterwards press SELECT if % shows.",
             "hz_duty",
         )
         .starts_from(Expect::mode("Hz")),
         key(
             "key_lpf",
             "Set the dial to V≅, ~ showing (press SELECT until it does), leads open: the tool will \
-             send LPF. Afterwards press < or > briefly until the first menu page shows, and F1 \
-             if Lo shows.",
+             send LPF (Lo should show at the bottom left). Afterwards press < or > briefly until \
+             the first menu page shows, and F1 if Lo shows.",
             "lpf",
         )
         .starts_from(Expect::mode("AC V")),
         key(
             "key_peak",
-            "AC V: the tool will send Peak. Afterwards press < or > briefly until the first menu page \
-             shows, and hold F2 if PEAK is on.",
+            "AC V: the tool will send Peak (MAX and the live reading should show at the top \
+             left). Afterwards press < or > briefly until the first menu page shows, and hold F2 \
+             if PEAK is on.",
             command::PEAK,
         )
         .starts_from(Expect::mode("AC V")),
@@ -2156,8 +2159,8 @@ enum Vc {
 const VC8X1_ACV_FREQ: &str = "AC V: press < or > briefly until FREQ shows over an F key, press \
      that key, then Enter. Press it again afterwards.";
 const VC8X1_ACV_PEAK: &str = "AC V: press < or > briefly until PEAK shows over an F key, press \
-     that key, then Enter. Afterwards leave PEAK (the manual gives no way: try holding its key, \
-     else turn the dial to mV≅ and back to V≅).";
+     that key, then Enter. Afterwards hold that key to leave PEAK, and if PEAK stays on, turn \
+     the dial to mV≅ and back to V≅.";
 const VC8X1_ACV_LPF: &str = "AC V: press < or > briefly until Lo shows over an F key, press that \
      key (the 1 kHz low-pass filter), then Enter. Press it again afterwards.";
 
@@ -2221,15 +2224,15 @@ fn vc_volts(vc: Vc) -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(MAX_MIN_OFF)),
         Vc::Vc915 => CaptureStep::basic(
             "minmax_hold",
-            "DC V: hold MAX/MIN for about 1 second, then Enter (the manual says AUTO shows). \
-             Afterwards, if MAX or MIN still shows, turn the dial to mV≅ and back to V≅%.",
+            "DC V: hold MAX/MIN for about 1 second (AUTO should show), then Enter. Afterwards, \
+             if MAX or MIN still shows, turn the dial to mV≅ and back to V≅%.",
         )
         .wait_for_enter()
         .expect(Expect::mode("DC V")),
         Vc::Vc871 | Vc::Vc891 => CaptureStep::basic(
             "minmax_hold",
-            "DC V: hold MAX/MIN for about 1 second, then Enter (the manual says AUTO shows). \
-             Afterwards, if MAX or MIN still shows, turn the dial to mV≅ and back to V≅.",
+            "DC V: hold MAX/MIN for about 1 second (AUTO should show), then Enter. Afterwards, \
+             if MAX or MIN still shows, turn the dial to mV≅ and back to V≅.",
         )
         .wait_for_enter()
         .expect(Expect::mode("DC V")),
@@ -2452,16 +2455,16 @@ fn vc_keys(vc: Vc) -> Vec<CaptureStep> {
 
 /// The VC871 entry's keys: the Voltcraft ones, then Peak, 4~20mA and
 /// Display (spec §10.8), which expect nothing: what they do as remote keys
-/// is not stated.
+/// is not stated. Display's step names what F1 Display shows on AC power
+/// (VC871-UM p.85); the manual names nothing PEAK or 4-20mA shows (p.71).
 fn vc871_keys() -> Vec<CaptureStep> {
     let mut steps = vc_keys(Vc::Vc871);
     steps.extend([
         key(
             "key_peak",
             "V≅ position, ~ showing (press SELECT if ⎓ shows): the tool will send Peak. Afterwards, \
-             if PEAK is on, leave it (the manual gives no way: press < or > briefly until PEAK \
-             shows over an F key and try holding that key, else turn the dial to mV≅ and back \
-             to V≅).",
+             if PEAK is on, press < or > briefly until PEAK shows over an F key and try holding \
+             that key to leave it; if PEAK stays on, turn the dial to mV≅ and back to V≅.",
             command::PEAK,
         )
         .starts_from(Expect::mode("AC V").flags(MAX_MIN_OFF)),
@@ -2475,7 +2478,8 @@ fn vc871_keys() -> Vec<CaptureStep> {
         key(
             "key_display",
             "Remove the test leads and set the dial to W cosφ, nothing in the input sockets, AC \
-             power showing: the tool will send Display.",
+             power showing: the tool will send Display (V and A should show in place of W and \
+             VA).",
             "display",
         )
         .starts_from(Expect::mode("AC power W")),
@@ -2506,8 +2510,7 @@ fn vc891() -> Vec<CaptureStep> {
             .expect(Expect::mode("LPF AC V")),
         CaptureStep::basic(
             "acdcv",
-            "V≅ position: press SELECT until the AC+DC icon shows (the manual says \"press the \
-             dial\"), leads open",
+            "V≅ position: press SELECT until the AC+DC icon shows, leads open",
         )
         .expect(Expect::mode("AC+DC V")),
         CaptureStep::basic("dcmv", "Set the dial to mV≅, leads open (⎓ shows)")
@@ -2525,14 +2528,16 @@ fn vc891() -> Vec<CaptureStep> {
 }
 
 /// The VC891 entry's keys: the Voltcraft ones, then Hz/Duty, LPF, Peak and
-/// 4~20mA (spec §10.8), which expect nothing.
+/// 4~20mA (spec §10.8), which expect nothing. Hz/Duty's step names what
+/// SELECT on Hz% shows (VC891-UM p.73); the manual names nothing Lo, PEAK
+/// or 4-20mA shows (p.65).
 fn vc891_keys() -> Vec<CaptureStep> {
     let mut steps = vc_keys(Vc::Vc891);
     steps.extend([
         key(
             "key_hz_duty",
-            "Set the dial to Hz%, leads open, Hz showing: the tool will send Hz/Duty. Afterwards \
-             press SELECT if % is on the main display.",
+            "Set the dial to Hz%, leads open, Hz showing: the tool will send Hz/Duty (% should \
+             move to the main display). Afterwards press SELECT if % is on the main display.",
             "hz_duty",
         )
         .starts_from(Expect::mode("Hz")),
@@ -2546,9 +2551,9 @@ fn vc891_keys() -> Vec<CaptureStep> {
         .starts_from(Expect::mode("AC V")),
         key(
             "key_peak",
-            "AC V: the tool will send Peak. Afterwards, if PEAK is on, leave it (the manual gives no \
-             way: press < or > briefly until PEAK shows over an F key and try holding that key, \
-             else turn the dial to mV≅ and back to V≅).",
+            "AC V: the tool will send Peak. Afterwards, if PEAK is on, press < or > briefly until \
+             PEAK shows over an F key and try holding that key to leave it; if PEAK stays on, \
+             turn the dial to mV≅ and back to V≅.",
             command::PEAK,
         )
         .starts_from(Expect::mode("AC V")),
@@ -2681,35 +2686,38 @@ fn vc9x5_loop(open: &'static str, live: &'static str) -> Vec<CaptureStep> {
 }
 
 /// The VC915 entry's keys: the Voltcraft ones, then LPF, Compare, AC/DC,
-/// Motor, 4~20mA and Display (spec §10.8), which expect nothing.
+/// Motor, 4~20mA and Display (spec §10.8), which expect nothing. The steps
+/// name what the menu's DISPLAY, AC/DC, LPF and MOTOR show (VC915-UM
+/// p.72-75); the manual names nothing COMP shows (p.89).
 fn vc915_keys() -> Vec<CaptureStep> {
     let mut steps = vc_keys(Vc::Vc915);
     steps.extend([
         key(
             "key_display",
             "V≅% position, ~ showing (press SELECT until it does), leads open: the tool will send \
-             Display. Afterwards press F3 on the DISPLAY menu page if Hz/% is on the main \
-             display.",
+             Display (Hz/% and V should swap between the main and sub-display). Afterwards press \
+             F3 on the DISPLAY menu page if Hz/% is on the main display.",
             "display",
         )
         .starts_from(Expect::mode("AC V").flags(MAX_MIN_OFF)),
         key(
             "key_lpf",
-            "AC V: the tool will send LPF. Afterwards, if the LPF icon shows, press < briefly until \
-             LPF shows in the menu and press the F key under it.",
+            "AC V: the tool will send LPF (the LPF icon should show). Afterwards, if it shows, \
+             press < briefly until LPF shows in the menu and press the F key under it.",
             "lpf",
         )
         .starts_from(Expect::mode("AC V")),
         key(
             "key_motor",
-            "AC V, leads open: the tool will send Motor. Afterwards, if the motor screen shows, press \
-             < briefly until MOTOR shows in the menu and press the F key under it.",
+            "AC V, leads open: the tool will send Motor (L3 and L1 should flash). Afterwards, if \
+             they do, press < briefly until MOTOR shows in the menu and press the F key under it.",
             "motor",
         )
         .starts_from(Expect::mode("AC V")),
         key(
             "key_ac_dc",
-            "V≅% position: press SELECT until the AC+DC symbol shows: the tool will send AC/DC.",
+            "V≅% position: press SELECT until the AC+DC symbol shows: the tool will send AC/DC \
+             (the sub-display should switch between VAC and VDC).",
             "ac_dc",
         )
         .starts_from(Expect::mode("AC+DC V")),
@@ -2847,8 +2855,9 @@ fn vc925pv() -> Vec<CaptureStep> {
             "Switch the LX-925 on (POWER) and its Bluetooth on with its own BLE button (Status \
              LED red). Remove the test leads, set the dial to PV and link the LX-925: press < \
              briefly to the first page, F1 Find, F1 Find again, pick \"PV adaptor VC92\" and \
-             press F4 CONNECT (VC92 shows), then Enter. This step records whether readings keep \
-             coming.",
+             press F4 CONNECT (the measurement display and VC92 show, and the LX-925's Status \
+             LED turns green), then Enter. This step records whether readings keep coming; \
+             readings stopping here is a valid result.",
         )
         .needs(&[Need::PvAdapter])
         .wait_for_enter(),
@@ -2871,7 +2880,8 @@ fn vc925pv() -> Vec<CaptureStep> {
 
 /// The VC925 PV entry's keys: the Voltcraft ones, a long MAX/MIN (leave
 /// MAX/MIN, VC925-UM p.87), then Compare, 4~20mA and Display (spec §10.8),
-/// which expect nothing.
+/// which expect nothing. Display's step names what DISPLAY swaps (p.75);
+/// the manual names nothing COMP shows (p.88).
 fn vc925pv_keys() -> Vec<CaptureStep> {
     let mut steps = vc_keys(Vc::Vc925);
     steps.extend([
@@ -2885,8 +2895,8 @@ fn vc925pv_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(MAX_MIN_OFF)),
         key(
             "key_display",
-            "Press SELECT for AC: the tool will send Display. Afterwards press F1 on the DISPLAY menu \
-             page if Hz/% is on the main display.",
+            "Press SELECT for AC: the tool will send Display (Hz/% and V should swap). Afterwards \
+             press F1 on the DISPLAY menu page if Hz/% is on the main display.",
             "display",
         )
         .starts_from(Expect::mode("AC V")),
