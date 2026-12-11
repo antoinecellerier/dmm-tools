@@ -10,6 +10,9 @@ spec, [`../ut8803/`](../ut8803/reverse-engineered-protocol.md).
 
 ## Stream
 
+- Whether the meter sends before its front USB key is pressed, which no
+  manual says — decides step 3 of the UT8802's switch-on text. Needs the
+  display's USB mark noted before and after the key. (#12)
 - Streaming with no 0x5A sent ([§7.1](reverse-engineered-protocol.md#71-multi-transport-support))
   — decides whether `Ut8802Protocol::init` must send a trigger. Needs the
   CP2110 cable and `dmm-cli --device ut8802 capture`, which keeps every frame. (#12)
@@ -30,7 +33,13 @@ spec, [`../ut8803/`](../ut8803/reverse-engineered-protocol.md).
   `request_measurement`'s report. Needs a trace across a dial turn. (#12)
 - Each dial position's code against the 35 in [§3.3](reverse-engineered-protocol.md#33-position-code-table----known--vendor)
   — decides `POSITION_TABLE` and the extractor's valid codes. Needs every
-  capture step, and each manual range stepped through on V, A and Ω. (#12)
+  capture step, and each dial position of the V, A and Ω groups under
+  `extra`. (#12)
+- Position 0x16: the programming manual's "DC 2A" against the dial's DC
+  20 A (§3.3) — decides `POSITION_TABLE`'s `2A` label. Needs `dca`. (#12)
+- A UT8802E's frames, its manual printing the UT8802N's dial, keys and
+  ranges — decides whether it is listed beside the UT8802N. Needs a UT8802E
+  and the same capture. (#12)
 - Range-relative digits: a 200 mV reading arriving as "123.45" mV, 1.234 kΩ
   on the 2 kΩ range as "1.234" (§3.3) — decides the prefixes in
   `POSITION_TABLE`'s units. Needs `dcv` on 200 mV and a known resistor. (#12)
@@ -52,8 +61,8 @@ spec, [`../ut8803/`](../ut8803/reverse-engineered-protocol.md).
 ## Flags
 
 - HOLD, REL, MAX, MIN at byte 6 bits 4, 3, 1, 0, AUTO on bit 2 clear (§3.5)
-  — decides the byte `parse_measurement` reads. Needs steps `hold`, `rel`,
-  `max_min`, `manual_range`. (#12)
+  — decides the byte `parse_measurement` reads. Needs `hold`, `rel`,
+  `max_min`; for AUTO on a dial-ranged meter, `dcv_200`, `cap` and `hz`. (#12)
 
 ## Other bytes
 
@@ -64,8 +73,9 @@ spec, [`../ut8803/`](../ut8803/reverse-engineered-protocol.md).
   a `frame byte 7` report says they are set — decides whether a field there
   gets documented and its report silenced. Needs a capture across modes. (#12)
 - When byte 7 bit 7, the error flag, sets, and what digits come with it
-  (§3.6) — decides whether it becomes a reading state. Needs an SCR trace
-  with the gate lead off, which the `scr` step doesn't ask for. (#12)
+  (§3.6; the manuals show `ERR` for a bad thyristor) — decides whether it
+  becomes a reading state. Needs an SCR trace with the gate lead off, which
+  the `scr` step doesn't ask for. (#12)
 - Byte 5 bits 4-5: the diode and SCR direction values, and anything outside
   them ([§3.4](reverse-engineered-protocol.md#34-byte-5-flags-bits-4-5----vendor))
   — decides whether they stay unread elsewhere. Needs `diode`, `scr`. (#12)

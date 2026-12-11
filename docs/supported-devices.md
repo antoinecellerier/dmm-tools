@@ -71,13 +71,14 @@ UT202BT has been run on a meter yet
 
 ## UT8802 / UT8803
 
-Bench. Cable: the USB cable supplied with the UT8803E, into its rear USB
-port, per UNI-T's datasheet; the UT8802's is unconfirmed. Switch on: connect
-the cable and turn the meter on.
+Bench. Cable: the USB cable supplied with the meter, into its rear USB
+port, per UNI-T's UT8803E datasheet and UT8802N manual. Switch on: connect
+the cable and turn the meter on; on a UT8802, press USB if no readings
+arrive.
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
-| UT8802 / UT8802N | — | 🧪 Experimental ([#12](https://github.com/antoinecellerier/dmm-tools/issues/12)) | |
+| UT8802 / UT8802N | 19999 | 🧪 Experimental ([#12](https://github.com/antoinecellerier/dmm-tools/issues/12)) | |
 | UT8803 / UT8803E / UT8803N | — | 🧪 Experimental ([#3](https://github.com/antoinecellerier/dmm-tools/issues/3)) | |
 
 Neither has been run on a meter yet (open checks:

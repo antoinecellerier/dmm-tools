@@ -253,6 +253,23 @@ D8-D15 for `disp?;` command):
 **Gaps in the position code space** (unmapped, return 0xFF = invalid):
 0x02, 0x07, 0x08, 0x0F, 0x15, 0x17, 0x1E, 0x20, 0x21, 0x26.
 
+**Against the dial** [MANUAL]. The UT8802N and UT8802E user manuals print
+one dial of 30 positions, one per range and labelled with the range alone:
+hFE; SCR; V⎓ 200m, 2, 20, 200, 1000; V~ 750, 200, 20, 2; A~ 2m, 20m, 200m,
+20; A⎓ 20, 200m, 20m, 2m, 200µ; F; Hz %; diode; continuity; Ω 200M, 2M,
+200k, 20k, 2k, 200. They account for all 35 codes: the single F position
+for the three capacitance codes, the single Hz % position for the three
+frequency codes and, with SELECT, duty; so none of the gaps above is a dial
+position on those two models. The keys are HOLD, SELECT, MAX/MIN, REL,
+backlight and USB; there is no RANGE key.
+
+**0x16 conflicts with the dial.** The programming manual, English and
+Chinese, calls it "DC 2A". Neither user manual has a 2 A range: the A⎓
+group and the DC current table run 200 µA, 2 mA, 20 mA, 200 mA, 20 A, as
+0x18 is "AC 20A". Which the meter means by 0x16 is [UNVERIFIED]; the digits
+and the point are the meter's either way
+([verification](verification.md#positions-and-units)).
+
 **Cross-reference with decompilation** (FUN_1001c7b0, line 23234):
 
 The switch statement maps position codes to abstract functional codes:

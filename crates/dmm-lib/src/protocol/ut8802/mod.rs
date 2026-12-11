@@ -210,13 +210,26 @@ impl Protocol for Ut8802Protocol {
         use crate::protocol::steps::{self, Ohms, Volts};
         use crate::protocol::{CaptureStep, Expect, Need};
 
+        // In the words of the UT8802N and UT8802E user manuals: the dial has
+        // one position per range, grouped under V⎓, V~, A~, A⎓ and Ω and
+        // labelled with the range alone, single F and Hz % positions, and
+        // HOLD, SELECT, MAX/MIN and REL keys but no RANGE key (spec §3.3).
+        // The 2M position takes a body's resistance; 20 in A⎓ is the position
+        // the programming manual calls DC 2A.
         let [dcv, dcv_short, dcv_negative, ohm, ohm_body, ohm_short] = steps::gate_steps(
             Volts::DcV,
-            CaptureStep::basic("dcv", "Set meter to DC V"),
+            CaptureStep::basic(
+                "dcv",
+                "Turn the dial to 20 in the V\u{2393} group, red lead in the VΩ jack, black in \
+                 COM. Leave leads open.",
+            ),
             Ohms::Word,
             CaptureStep::basic(
                 "ohm",
-                "Set meter to Resistance (Ω). Leave leads open (should show OL).",
+                // 200M, not 2M: the body step that follows wants a reading, and
+                // dry hands can pass 2 MΩ.
+                "Turn the dial to 200M in the Ω group and move the red lead back to the VΩ \
+                 jack. Leave leads open (should show OL).",
             ),
         );
 
@@ -224,53 +237,77 @@ impl Protocol for Ut8802Protocol {
             dcv,
             dcv_short,
             dcv_negative,
-            CaptureStep::basic("acv", "Set meter to AC V").expect(Expect::mode("AC V")),
-            CaptureStep::basic("dcua", "Set meter to DC µA").expect(Expect::mode("DC µA")),
-            CaptureStep::basic("dcma", "Set meter to DC mA").expect(Expect::mode("DC mA")),
-            CaptureStep::basic("dca", "Set meter to DC A").expect(Expect::mode("DC A")),
-            CaptureStep::basic("acma", "Set meter to AC mA").expect(Expect::mode("AC mA")),
-            CaptureStep::basic("aca", "Set meter to AC A").expect(Expect::mode("AC A")),
+            // The meter ranges by the dial alone, so this stands where other
+            // meters have a RANGE step: a second position code, and the AUTO
+            // bit (spec §3.5) on a meter with nothing to switch it.
+            CaptureStep::basic("dcv_200", "Turn the dial to 200 in the V\u{2393} group.")
+                .expect(Expect::mode("DC V")),
+            CaptureStep::basic("acv", "Turn the dial to 20 in the V~ group.")
+                .expect(Expect::mode("AC V")),
+            CaptureStep::basic(
+                "dcua",
+                "Turn the dial to 200µ in the A\u{2393} group and move the red lead to the \
+                 µAmA jack.",
+            )
+            .expect(Expect::mode("DC µA")),
+            CaptureStep::basic("dcma", "Turn the dial to 20m in the A\u{2393} group.")
+                .expect(Expect::mode("DC mA")),
+            CaptureStep::basic(
+                "dca",
+                "Turn the dial to 20 in the A\u{2393} group and move the red lead to the A jack.",
+            )
+            .expect(Expect::mode("DC A")),
+            CaptureStep::basic(
+                "acma",
+                "Turn the dial to 20m in the A~ group and move the red lead to the µAmA jack.",
+            )
+            .expect(Expect::mode("AC mA")),
+            CaptureStep::basic(
+                "aca",
+                "Turn the dial to 20 in the A~ group and move the red lead to the A jack.",
+            )
+            .expect(Expect::mode("AC A")),
             ohm,
             ohm_body,
             ohm_short,
-            CaptureStep::basic("cont", "Set meter to Continuity")
-                .expect(Expect::mode("Continuity")),
-            CaptureStep::basic("diode", "Set meter to Diode").expect(Expect::mode("Diode")),
-            CaptureStep::basic("cap", "Set meter to Capacitance")
-                .expect(Expect::mode("Capacitance")),
-            CaptureStep::basic("hz", "Set meter to Frequency (Hz)").expect(Expect::mode("Hz")),
-            CaptureStep::basic("duty", "Set meter to Duty Cycle (%)")
+            CaptureStep::basic("cont", "Turn the dial to •))).").expect(Expect::mode("Continuity")),
+            CaptureStep::basic("diode", "Turn the dial to the diode symbol.")
+                .expect(Expect::mode("Diode")),
+            CaptureStep::basic("cap", "Turn the dial to F.").expect(Expect::mode("Capacitance")),
+            CaptureStep::basic("hz", "Turn the dial to Hz %.").expect(Expect::mode("Hz")),
+            CaptureStep::basic("duty", "Hz % position: press SELECT for duty cycle.")
                 .expect(Expect::mode("Duty %")),
-            CaptureStep::basic("hfe", "Set meter to hFE (transistor test)")
-                .needs(&[Need::Transistor])
-                .expect(Expect::mode("hFE")),
-            CaptureStep::basic("scr", "Set meter to SCR (thyristor test)")
-                .needs(&[Need::Scr])
-                .expect(Expect::mode("SCR")),
+            CaptureStep::basic(
+                "hfe",
+                "Turn the dial to hFE, with a transistor in the UT-S03A adapter.",
+            )
+            .needs(&[Need::Transistor])
+            .expect(Expect::mode("hFE")),
+            CaptureStep::basic(
+                "scr",
+                "Turn the dial to SCR, with a thyristor in the UT-S03A adapter.",
+            )
+            .needs(&[Need::Scr])
+            .expect(Expect::mode("SCR")),
             // Which byte carries the key flags rests on the vendor DLL alone
             // (spec §3.5), so these assert nothing: the raw frames are the
-            // answer. No UT8802 manual names the keys.
+            // answer.
             CaptureStep::basic(
                 "hold",
-                "DC V: press HOLD, then Enter; skip if it has none. Press HOLD again afterwards.",
+                "Dial back to 20 in the V\u{2393} group, red lead in the VΩ jack: press HOLD, \
+                 then Enter. Press HOLD again afterwards.",
             )
             .wait_for_enter()
             .expect(Expect::mode("DC V")),
             CaptureStep::basic(
                 "rel",
-                "DC V: press REL, then Enter; skip if it has none. Press REL again afterwards.",
+                "V\u{2393} 20: press REL, then Enter. Press REL again afterwards.",
             )
             .wait_for_enter()
             .expect(Expect::mode("DC V")),
             CaptureStep::basic(
                 "max_min",
-                "DC V: press MAX/MIN, then Enter; skip if it has none. Exit MAX/MIN afterwards.",
-            )
-            .wait_for_enter()
-            .expect(Expect::mode("DC V")),
-            CaptureStep::basic(
-                "manual_range",
-                "DC V: press RANGE, then Enter; skip if it has none. Return to auto range afterwards.",
+                "V\u{2393} 20: press MAX/MIN, then Enter. Exit MAX/MIN afterwards.",
             )
             .wait_for_enter()
             .expect(Expect::mode("DC V")),

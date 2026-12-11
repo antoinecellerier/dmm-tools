@@ -559,7 +559,7 @@ activation-bm52x =
     2. Allumez le multimètre en position tension
     Remarque : le multimètre s’éteint après environ 17 minutes d’inactivité sur un BM869s ou un BM867s, 30 minutes sur les autres. Maintenez la touche SELECT enfoncée en allumant le multimètre pour désactiver l’arrêt automatique.
 # Used by: UT8802, UT8803
-activation-ut8802 =
+activation-ut8803 =
     1. Branchez le câble USB sur le multimètre
     2. Allumez le multimètre
 # Used by: UT181A

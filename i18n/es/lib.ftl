@@ -556,7 +556,7 @@ activation-bm52x =
     2. Enciende el multímetro con el selector en una función de tensión
     Nota: el multímetro se apaga después de unos 17 minutos de inactividad en un BM869s o BM867s, y de 30 minutos en los demás. Mantén presionado SELECT mientras lo enciendes para desactivar el apagado automático.
 # Used by: UT8802, UT8803
-activation-ut8802 =
+activation-ut8803 =
     1. Conecta el cable USB al multímetro
     2. Enciende el multímetro
 # Used by: UT181A

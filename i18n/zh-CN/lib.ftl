@@ -555,7 +555,7 @@ activation-bm52x =
     2. 将旋钮转到电压功能档开机
     注意: BM869s 或 BM867s 万用表空闲约 17 分钟后自动关机，其他型号为 30 分钟；按住 SELECT 键的同时开机可禁用自动关机。
 # Used by: UT8802, UT8803
-activation-ut8802 =
+activation-ut8803 =
     1. 将 USB 连接线插入万用表
     2. 打开万用表
 # Used by: UT181A

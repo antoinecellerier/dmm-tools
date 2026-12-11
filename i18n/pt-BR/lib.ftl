@@ -555,7 +555,7 @@ activation-bm52x =
     2. Ligue o multímetro em uma função de tensão
     Observação: o multímetro desliga após cerca de 17 minutos de inatividade no BM869s e no BM867s, e após 30 minutos nos demais; para desativar o desligamento automático, mantenha a tecla SELECT pressionada ao ligar o multímetro.
 # Used by: UT8802, UT8803
-activation-ut8802 =
+activation-ut8803 =
     1. Conecte o cabo USB ao multímetro
     2. Ligue o multímetro
 # Used by: UT181A

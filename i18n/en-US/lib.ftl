@@ -554,8 +554,8 @@ activation-bm52x =
     1. Attach the BU-86X cable to the optical PC-Comm port at the back of the meter and plug it in
     2. Turn the meter on at a voltage function
     Note: the meter switches off after about 17 minutes idle on a BM869s or BM867s, 30 minutes on the others; hold SELECT while turning it on to disable that.
-# Used by: UT8802, UT8803
-activation-ut8802 =
+# Used by: UT8803
+activation-ut8803 =
     1. Connect the USB cable to the meter
     2. Turn the meter on
 # Used by: UT171A/B/C
@@ -592,6 +592,11 @@ activation-vc650bt =
     1. Connect the USB cable to the meter
     2. Turn the meter on
     3. Hold REL/PC for about 2 seconds, until the interface symbol shows
+# Used by: UT8802
+activation-ut8802 =
+    1. Connect the USB cable to the socket at the back of the meter
+    2. Turn the meter on
+    3. If no readings arrive, press USB until the display shows USB
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. Disconnect the meter from any other app

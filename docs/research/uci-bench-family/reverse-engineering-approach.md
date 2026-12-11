@@ -41,6 +41,17 @@ Added since:
    builds and the 2018-08-06 build. They settle the UT8802's flag byte
    ("Byte 6 or byte 7" below)
 
+9. **UT8802N user manual** (Chinese, 24 pages) and **UT8802E user manual**
+   (English, 25 pages), with both datasheets (UNI-T's download centre and
+   the UT8802E product page, `references/ut8802/manuals/`, added and read
+   2026-12-11 from page renders, one read): the dial, keys, jacks, range
+   tables, display legend and USB socket in spec §3.3. A manual for a
+   plain "UT8802": none found on instruments.uni-trend.com,
+   instruments.uni-trend.com.cn, meters.uni-trend.com or
+   meters.uni-trend.com.cn, 2026-12-11; uni-trendus.com refused every
+   request and was not searched. The UT8803E software's `User Manual.pdf`
+   (6 pages) names no model.
+
 Checked 2026-09-19, nothing new: the UT8802N and UT8803N programming
 manuals (编程手册 REV.2) and every other bench programming manual on
 UNI-T's Chinese, US and global sites are byte-identical to the UCI manual
