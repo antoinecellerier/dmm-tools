@@ -9,7 +9,7 @@ paths:
 
 `- **<what the user gets>**` — optionally followed by ` — <what they saw before, or the one detail that places it>`
 
-- IMPORTANT: 25 words after the dash is a ceiling, not a target — fewer is better. Past 25, mechanism has crept in; cut it. The one exemption is a migration step, below.
+- 25 words after the dash is a ceiling, not a target — fewer is better. Past 25, mechanism has crept in; cut it. The one exemption is a migration step, below.
 - Bold part: present tense, ≤ 12 words, what now works or exists. Not "Fixed X".
 - After the dash, only when the bold doesn't already imply it: one before-state, or the one detail that places the change. "**X works** — X didn't work" is the bold again in past tense; end at the bold.
 - Not after the dash: "because", code mechanism, how it was fixed, verification, a tour of the new look, when something appears or where on screen it sits, or numbers the reader can't act on (contrast ratios, point sizes, code points). Mechanism goes in the commit body.
@@ -48,13 +48,14 @@ Recency is not an order. A new entry goes below the last entry of its tier, neve
   1. Works at all: connecting, detection, a meter or cable now usable.
   2. New capability: something the reader could not do before.
   3. More of an existing capability that changes the experience: a buffer going from minutes to hours, sub-values on screen, new columns, modes, shortcuts.
-  4. Polish: appearance, contrast, wording, help text, focus.
+  4. Polish a reader would remark on: appearance, contrast, focus.
 - Bug fixes, by what the defect cost a reader likely to meet it: nothing worked, then wrong readings or exported data, then wrong labels, then controls that did nothing or the wrong thing, then cosmetic. How likely comes first: a defect any multi-monitor or Windows user hits outranks a crash only a crafted file or a rare edge case reaches. Hardening — malformed input, hostile files, races outside normal use — goes last, whatever it cost. A migration entry takes its place by the same ladder.
 - At release, the summary under the heading names the first entry or two of each section; if it names something further down, reorder.
 
 ## One entry per released change
 
 - One entry per user-visible change, not per commit. Sibling commits to one surface in one cycle are one entry: several panels gaining scrolling, several new shortcuts.
+- No entry for a label or wording tweak, a `--help` layout change or a small scroll or visibility fix: the commit body carries it. Ask when unsure.
 - If a later commit in the same Unreleased cycle changes the behaviour again, rewrite the existing entry to the net change since the last release.
 - Before writing an entry for a fix, check the thing fixed shipped in the last release (`git grep` at the tag). If it arrived this cycle, fold it into that feature's entry or add nothing — no release showed the defect.
 - An entry says a model works or is verified only once someone has confirmed it on the meter. A targeted fix gets its entry when the evidence that it works is credible (a vendor document, a reporter's trace), confirmed or not.

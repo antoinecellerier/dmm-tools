@@ -29,6 +29,8 @@ they change with the code.
 - A design decision is a bold label and its reason in one to three lines,
   cited by label, never by number: numbers shift when a decision is added or
   merged, and every citation breaks silently.
+- In `docs/future-improvements.md` and its ruled-out companion, only an
+  entry's label lines are bold; UI names in the prose stay plain.
 - A doc describes the work, not an assistant's conduct. "Ask first", "wait
   for confirmation" and "with the maintainer's approval" belong in
   `CLAUDE.md`, `.claude/rules/` or a skill; check they are there before

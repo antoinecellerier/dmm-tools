@@ -36,6 +36,9 @@ without being listed.
   "experimental" and links to supported devices.
 - Changelog voice: "now", "still", "no longer", "unlike before". The reference
   describes the current release only.
+- What is no longer needed: "no group membership is needed", "you no longer
+  have to". Say what to do, or nothing; a reassurance stays only where the
+  reader would otherwise take a harmful step.
 - Numbers the reader cannot act on: millisecond timings, pixel thresholds,
   memory estimates the UI shows on hover.
 - Every branch of a state machine. Name the rule and the keys; the edge cases
@@ -90,5 +93,9 @@ without being listed.
   (`git diff origin/main -- <file>`), not this commit's diff: a feature built
   over several commits adds a clause in each. Rewrite the paragraph whole
   instead of appending to it.
+- Judge a cut as the reader at that spot. Usage information in view stays
+  over a link few will open; so does a fact stated nowhere else and, in
+  `CONTRIBUTING.md`, the line that says an effort is worth it. Rewrap a
+  paragraph after cutting inside it.
 - After a subagent edits a reference, apply both checks to the diff before
   integrating it.

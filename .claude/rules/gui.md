@@ -9,6 +9,8 @@ paths:
 
 - **Test every visual change in both dark and light themes.** Colors tuned for dark mode routinely fail WCAG contrast on light backgrounds — the single largest source of rework in this project.
 - **Verify visual and interaction changes on a private display via the `verify-gui` skill.** Never launch `dmm-gui` on the live desktop and never inject input into it.
+- A new surface is designed for this app, not after the vendor's software, and so that another meter with the same capability reuses the widget. Its mock-up comes before the code (`CLAUDE.md`, Plans), and its `verify-gui` shots are shown before the commit.
+- The app is built for people, not for the headless harness: never change runtime behaviour to make a test deterministic. The test models the person instead (advance `RawInput::time`, run the extra frames); what can't be tested headless is checked on the private display.
 - All colors must be theme-aware (`ui.visuals().dark_mode`).
 - WCAG 2.1 AA contrast: ≥4.5:1 for text, ≥3:1 for graphical elements. Verify numerically when adding/changing colors.
 - Never rely on color alone — add line style, text, or bold as a secondary indicator.
@@ -27,11 +29,13 @@ paths:
 - **Pause halts acquisition entirely** — it is not a display-only freeze. The separate live-view toggle is the scroll-lock that freezes the view while data keeps arriving. Don't conflate the two.
 - **User-facing text goes through `tr!`** (`dmm_shared::tr`) on the app's localizer (`self.l10n`; a free function takes `l10n: &Localizer`). Its English goes in `i18n/en-US/gui/<area>.ftl`, in the order the screen shows it, one message per widget with its hover and accessible name as `.hover`/`.a11y` attributes, and a `#` comment wherever a translator could read it two ways or a variable needs explaining; only the English is needed, the other languages show it in English until their translations are filled before a release. Whole sentences, never joined fragments; counts select a plural. A row of separate figures (`Min: … | Max: …`) is the exception: a message per cell, joined in code, so a cell added later leaves the others' translations alone. Library labels are looked up as they are drawn (`l10n.label(TextKind::…, english)`, `flag`, `main_label`, `brand`) while settings, exports and logs keep their English; units, numbers and file contents stay as they are, but what a screen reader says names its units (`display::spoken_unit`). Tests stay English through `App::from_settings` and `crate::l10n::english()`; `untranslated_text_only_comes_down` counts what is left to extract — lower its ceiling when a commit extracts text.
 - **A meter button's label isn't translated without a reason.** It's the word the user looks for on the meter, so the remote row's generic words, `ButtonLabel`s and a `MeterKey` named as printed (`ZERO`, `NCV`) stay out of the catalog, as written in every language: more messages there are only noise for translators. A key named in words for what it does (`Capacitance`, `in_words: true`) is the reason to translate one.
+- **A hover names the action in a few words** ("Turn the alarm on or off"). Units, rules and defaults go to `docs/gui-reference.md`.
+- **What `--help` also describes reads the same string.** A device's stability, Auto-detect's description or a warning both binaries show comes from `dmm_shared::help`, never from a GUI paraphrase: grep it before writing a hover, label or badge.
 - **User-facing text says "USB cable", not chip names.** CP2110/CH9329/CH9325 are internal transport details; help text, errors, and labels should talk about the cable/connection the user can see.
 
 ## egui pitfalls learned the hard way
 
-- `set_plot_bounds()` overrides both axes — use `set_plot_bounds_x()` / `_y()` (egui_plot 0.33+) to constrain one axis.
+- `set_plot_bounds()` overrides both axes — use `set_plot_bounds_x()` / `_y()` to constrain one axis.
 - `allow_drag(false)` also suppresses pointer position events; use `plot.reset()` per frame to pin the view while keeping events.
 - `plot.reset()` also clears egui_plot's `hidden_items`, so its `Legend` cannot act as a show/hide control while the view is pinned — put the toggles in the toolbar and let them be the key (the graph's **Show:** chips, each carrying its line's sample).
 - After mode changes or data clears, call `plot.reset()` to avoid stale bounds from the previous state.

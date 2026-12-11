@@ -8,14 +8,15 @@ paths:
 ## Protocol correctness
 
 - Protocol code is byte-level. Always validate checksums. Document byte offsets and masks with comments referencing `docs/research/<family>/reverse-engineered-protocol.md`.
+- Comments say what the vendor does and cite the family spec section. They never name decompiled files or lines, vendor binaries, decompiler-invented names (`FUN_…`, `param_2`), the decompiler, the vendor's class, method or asset names, or community projects: those stay in `docs/research/<family>/`, and a citation is recorded in the spec before it leaves the code. Command and bit names from the vendor's protocol document or the spec's tables stay.
 - Test parsing with known-good byte sequences captured from real device traces.
 - **Any protocol change MUST be verified against a real device before being considered done.** Use `RUST_LOG=dmm_lib=trace cargo run --bin dmm-cli -- --device <id> debug` to capture raw bytes. Three major bugs (frame length, mode enum, flag bits) only surfaced against real hardware. Exempt: static data transcribed from a manual (spec tables); anything the meter does on the wire is not.
 - For unsafe or HID parsing code: confirm a malformed response cannot panic (check buffer sizes, bounds).
 - Our protocol understanding comes from reverse engineering, not official documentation. What hardware has confirmed is tagged in each family spec; what's pending is in `docs/research/<family>/verification.md`, and cross-family checks in `docs/verification-backlog.md`.
-- Per-family protocol specs live in `docs/research/<family>/reverse-engineered-protocol.md`. `docs/protocol.md` is only an index.
 - Session time comes from `Dmm::clock()` — `Dmm::request_measurement` stamps every reading with it, so anything that reads elapsed session time takes it from there instead of `Instant::now()`. Hardware timeouts, settle delays and transport bring-up sleeps stay on `Instant` / `thread::sleep`: they pace physical USB, which no clock speeds up.
 - Mocks must match real-device behavior: no impossible flag combinations (e.g. MIN+MAX simultaneously), correct data types for stored vs live values. Mocks that diverge create false confidence.
 - A model offers the remote keys and commands its vendor app or manual sends, with the codes they use, and nothing more; its mock offers the same set.
+- Per-meter bring-up that needs link control goes through a typed `Transport` method, never raw chip bytes sent from a protocol family.
 - New per-model behaviour keys on the registry entry or a profile field, not on display-name strings, and runs only for the models that need it. A change that reaches already-supported meters must fix a problem they share, on purpose.
 
 ## Logging
