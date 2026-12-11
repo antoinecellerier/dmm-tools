@@ -270,6 +270,11 @@ run rather than a simulation. Record a session once with
 `dmm-cli read --format replay -o <name>.replay`, commit it under
 `assets/replays/`, and point a snippet or a scene at it.
 
+A sample has to look measured. Choose the recording and the pacing so the
+readings are not round set-points, and so they change across a block that
+shows several. In a picture, a marker, cursor or reference level sits where
+someone measuring at the bench would put it.
+
 The command-output blocks in `README.md` and `docs/cli-reference.md` sit
 between `<!-- snippet via=… -->` and `<!-- /snippet -->`, with the commands
 themselves in the opening marker. A `dmm-cli` test runs each one and compares
