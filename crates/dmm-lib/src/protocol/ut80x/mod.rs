@@ -1548,7 +1548,7 @@ mod tests {
     /// The UT804 has no AC mV or hFE position (its manual's Table 2-1), and
     /// the reporter walking it in #16 found none: its list asks for neither,
     /// and adds RANGE, MAX MIN and REL before HOLD. The UT803's manual has no
-    /// duty, tachometer or 4-20 mA position.
+    /// duty, tachometer or 4-20 mA position, and no REL key.
     #[test]
     fn each_model_is_asked_only_for_what_it_has() {
         let ids = |proto: Ut80xProtocol| -> Vec<&'static str> {
@@ -1592,9 +1592,9 @@ mod tests {
             ]
         );
 
-        // Button sequences on the UT804 capture on Enter alone (#16: REL
-        // captured the state MAX MIN's clean-up left). Everything else still
-        // captures on its own.
+        // Button sequences capture on Enter alone (#16: REL captured the
+        // state MAX MIN's clean-up left). Everything else still captures on
+        // its own.
         let waits = |proto: Ut80xProtocol| -> Vec<&'static str> {
             let steps = proto.capture_steps();
             steps
@@ -1607,7 +1607,10 @@ mod tests {
             waits(Ut80xProtocol::new_ut804()),
             ["manual_range", "max_min", "rel", "hold"]
         );
-        assert!(waits(Ut80xProtocol::new_ut803()).is_empty());
+        assert_eq!(
+            waits(Ut80xProtocol::new_ut803()),
+            ["manual_range", "max_min", "hold"]
+        );
 
         // #16's UT804 ran every step but AC+DC current, added after; no
         // UT803 has been run.
@@ -1624,7 +1627,7 @@ mod tests {
             ids(Ut80xProtocol::new_ut803())
         );
 
-        // No duty or 4-20 mA %.
+        // No duty, 4-20 mA % or REL.
         assert_eq!(
             ids(Ut80xProtocol::new_ut803()),
             [
@@ -1651,6 +1654,8 @@ mod tests {
                 "dca",
                 "aca",
                 "hfe",
+                "manual_range",
+                "max_min",
                 "hold",
             ]
         );

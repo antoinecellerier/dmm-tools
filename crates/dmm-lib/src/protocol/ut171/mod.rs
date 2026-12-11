@@ -162,11 +162,11 @@ impl Protocol for Ut171Protocol {
 
         let [vdc, dcv_short, dcv_negative, ohm, ohm_body, ohm_short] = steps::gate_steps(
             Volts::VDc,
-            CaptureStep::basic("vdc", "Set meter to V DC"),
+            CaptureStep::basic("vdc", "Set meter to V DC (V⎓)"),
             Ohms::Word,
             CaptureStep::basic(
                 "ohm",
-                "Set meter to Resistance. Leave leads open (should show OL).",
+                "Set meter to Resistance (Ω). Leave leads open (should show OL).",
             ),
         );
 
@@ -181,73 +181,132 @@ impl Protocol for Ut171Protocol {
             // UNI-T's software alone, and spec §10 records a reading of 0x0B
             // as diode (spec §6). The operator confirms them at the step,
             // before the tool trusts the mode table enough to switch modes
-            // by it.
-            CaptureStep::basic("cap", "Set meter to Capacitance")
+            // by it. Both sit on the Ω position with continuity and nS,
+            // SELECT stepping between them (manual figures 4a-7, p.15-18).
+            CaptureStep::basic("cap", "Ω position: press SELECT for capacitance (⊣⊢)")
                 .gate()
                 .expect(Expect::mode("Capacitance")),
-            CaptureStep::basic("diode", "Set meter to Diode")
-                .gate()
-                .expect(Expect::mode("Diode")),
-            CaptureStep::basic("vac", "Set meter to V AC").expect(Expect::mode("V AC")),
+            CaptureStep::basic(
+                "diode",
+                "Ω position: press SELECT until the auxiliary display shows diod",
+            )
+            .gate()
+            .expect(Expect::mode("Diode")),
+            CaptureStep::basic("vac", "Set meter to V AC (V~)").expect(Expect::mode("V AC")),
             // Spec §6: the manual reaches the V-to-frequency converter by
-            // long-pressing SELECT in AC V.
+            // holding SELECT for 2 s or more in AC V (manual p.11).
             CaptureStep::basic(
                 "vfc",
-                "V AC mode: long-press SELECT for VFC (V\u{2192}Hz converter)",
+                "V~ position: hold SELECT for 2 seconds or more, until VFC shows \
+                 (V\u{2192}Hz converter)",
             )
             .expect(Expect::mode("VFC")),
-            CaptureStep::basic("vacdc", "Set meter to V AC+DC").expect(Expect::mode("V AC+DC")),
-            CaptureStep::basic("lozv", "Set meter to LoZ V~ (low-impedance AC V)")
-                .expect(Expect::mode("LoZ V~")),
+            // The manual gives AC+DC, LoZ, temperature, nS and % (4-20 mA)
+            // to the UT171B/C only (spec §6; manual p.11, p.13, p.15, p.20,
+            // p.21). AC+DC is a SELECT press on the V⎓ and current
+            // positions (manual p.12, p.21).
+            CaptureStep::basic(
+                "vacdc",
+                "Turn the dial to V⎓ and press SELECT for AC+DC (UT171B/C only)",
+            )
+            .expect(Expect::mode("V AC+DC")),
+            CaptureStep::basic(
+                "lozv",
+                "Set meter to LoZ (low-impedance AC V, UT171B/C only)",
+            )
+            .expect(Expect::mode("LoZ V~")),
             CaptureStep::basic("mvdc", "Set meter to mV DC").expect(Expect::mode("mV DC")),
             CaptureStep::basic("mvac", "Set meter to mV AC").expect(Expect::mode("mV AC")),
-            CaptureStep::basic("mvacdc", "Set meter to mV AC+DC").expect(Expect::mode("mV AC+DC")),
-            CaptureStep::basic("cont", "Set meter to Continuity")
+            CaptureStep::basic("mvacdc", "Set meter to mV AC+DC (UT171B/C only)")
+                .expect(Expect::mode("mV AC+DC")),
+            CaptureStep::basic("cont", "Turn the dial to Ω and press SELECT for continuity (•)))")
                 .expect(Expect::mode("Continuity")),
-            CaptureStep::basic("tempc", "Set meter to Temperature C (if available)")
-                .needs(&[Need::Thermocouple])
-                .expect(Expect::mode("°C")),
-            CaptureStep::basic("tempf", "Set meter to Temperature F (if available)")
-                .needs(&[Need::Thermocouple])
-                .expect(Expect::mode("°F")),
-            CaptureStep::basic("ns", "Set meter to Conductance nS (if available)")
+            CaptureStep::basic(
+                "tempc",
+                "Turn the dial to mV and long-press SELECT for temperature, then short-press SELECT \
+                 until °C shows; a K-type thermocouple plugged in (UT171B/C only)",
+            )
+            .needs(&[Need::Thermocouple])
+            .expect(Expect::mode("°C")),
+            CaptureStep::basic(
+                "tempf",
+                "Temperature: short-press SELECT until °F shows (UT171B/C only)",
+            )
+            .needs(&[Need::Thermocouple])
+            .expect(Expect::mode("°F")),
+            CaptureStep::basic("ns", "Turn the dial to Ω and press SELECT for nS (UT171B/C only)")
                 .expect(Expect::mode("nS")),
-            CaptureStep::basic("hz", "Set meter to Frequency (Hz)").expect(Expect::mode("Hz")),
+            CaptureStep::basic("hz", "Set meter to Frequency (the Hz% position)")
+                .expect(Expect::mode("Hz")),
             // Duty has no mode byte of its own: the Hz% key steps the unit.
-            CaptureStep::basic("duty", "Frequency (Hz): press Hz% for duty cycle (%)")
+            CaptureStep::basic("duty", "Hz% position: press Hz% until % shows (duty cycle)")
                 .expect(Expect::mode("Hz")),
             CaptureStep::basic("uadc", "Set meter to µA DC").expect(Expect::mode("µA DC")),
             CaptureStep::basic("uaac", "Set meter to µA AC").expect(Expect::mode("µA AC")),
-            CaptureStep::basic("uaacdc", "Set meter to µA AC+DC").expect(Expect::mode("µA AC+DC")),
+            CaptureStep::basic(
+                "uaacdc",
+                "µA position: press SELECT for AC+DC (UT171B/C only)",
+            )
+            .expect(Expect::mode("µA AC+DC")),
             CaptureStep::basic("madc", "Set meter to mA DC").expect(Expect::mode("mA DC")),
             CaptureStep::basic("maac", "Set meter to mA AC").expect(Expect::mode("mA AC")),
-            CaptureStep::basic("maacdc", "Set meter to mA AC+DC").expect(Expect::mode("mA AC+DC")),
-            CaptureStep::basic("ma420", "mA: long-press SELECT for % (4-20 mA loop)")
-                .expect(Expect::mode("% 4-20mA")),
+            CaptureStep::basic(
+                "maacdc",
+                "mA position: press SELECT for AC+DC (UT171B/C only)",
+            )
+            .expect(Expect::mode("mA AC+DC")),
+            CaptureStep::basic(
+                "ma420",
+                "mA: long-press SELECT for % (4-20 mA loop, UT171B/C only)",
+            )
+            .expect(Expect::mode("% 4-20mA")),
             CaptureStep::basic("adc", "Set meter to A DC").expect(Expect::mode("A DC")),
             CaptureStep::basic("aac", "Set meter to A AC").expect(Expect::mode("A AC")),
-            CaptureStep::basic("aacdc", "Set meter to A AC+DC").expect(Expect::mode("A AC+DC")),
+            CaptureStep::basic(
+                "aacdc",
+                "A position: press SELECT for AC+DC (UT171B/C only)",
+            )
+            .expect(Expect::mode("A AC+DC")),
             // The 600 A clamp and the square wave are UT171C-only (spec §1.1).
-            CaptureStep::basic("a600dc", "Set meter to 600A DC (clamp, UT171C only)")
-                .expect(Expect::mode("600A DC")),
-            CaptureStep::basic("a600ac", "Set meter to 600A AC (clamp, UT171C only)")
-                .expect(Expect::mode("600A AC")),
+            // SELECT picks the clamp's AC or DC (manual p.23).
+            CaptureStep::basic(
+                "a600dc",
+                "Set meter to 600A DC: the 600A position with the clamp, SELECT for DC \
+                 (UT171C only)",
+            )
+            .expect(Expect::mode("600A DC")),
+            CaptureStep::basic(
+                "a600ac",
+                "600A position: press SELECT for AC (clamp, UT171C only)",
+            )
+            .expect(Expect::mode("600A AC")),
             CaptureStep::basic(
                 "square_wave",
-                "µA: long-press SELECT for the square-wave output (UT171C only)",
+                "Turn the dial to µA and long-press SELECT for the square-wave output (UT171C only)",
             )
             .expect(Expect::mode("Square wave")),
             // What an NCV frame carries past the mode is unknown (spec §5.8).
-            CaptureStep::basic("ncv", "Set meter to NCV. Hold near a live wire.")
-                .needs(&[Need::LiveWire])
-                .expect(Expect::mode("NCV")),
+            // The main display shows EF below the sensing threshold and one
+            // to five dashes above it (manual p.24).
+            CaptureStep::basic(
+                "ncv",
+                "Set meter to NCV (the display shows EF). Hold near a live wire: \
+                 dashes show.",
+            )
+            .needs(&[Need::LiveWire])
+            .expect(Expect::mode("NCV")),
             // The keys, sent by the tool once the meter shows the state they
             // start from, and the flag each sets by UNI-T's software (spec
             // §4.7, §5.3). RANGE comes before REL, which forces manual range
             // (manual p.10).
-            CaptureStep::with_command("hold", "V DC: the tool will send HOLD.", command::HOLD, 3)
-                .starts_from(Expect::mode("V DC").flags(&[(Flag::Hold, false)]))
-                .expect(Expect::new().flags(&[(Flag::Hold, true)])),
+            CaptureStep::with_command(
+                "hold",
+                "V DC: the tool will send HOLD; the display shows H.",
+                command::HOLD,
+                3,
+            )
+            .starts_from(Expect::mode("V DC").flags(&[(Flag::Hold, false)]))
+            .expect(Expect::new().flags(&[(Flag::Hold, true)])),
             CaptureStep::with_command(
                 "hold_off",
                 "The tool will send HOLD again to turn it off.",
@@ -257,7 +316,7 @@ impl Protocol for Ut171Protocol {
             .expect(Expect::new().flags(&[(Flag::Hold, false)])),
             CaptureStep::with_command(
                 "manual_range",
-                "V DC: the tool will switch to a manual range.",
+                "V DC: the tool will switch to a manual range; Auto goes off.",
                 command::RANGE,
                 3,
             )
@@ -265,13 +324,23 @@ impl Protocol for Ut171Protocol {
             .expect(Expect::new().range(RangeExpect::Manual)),
             CaptureStep::with_command("auto", "The tool will set auto-range.", command::AUTO, 3)
                 .expect(Expect::new().range(RangeExpect::Auto)),
-            CaptureStep::with_command("rel", "V DC: the tool will send REL.", command::REL, 3)
-                .starts_from(Expect::mode("V DC").flags(&[(Flag::Hold, false), (Flag::Rel, false)]))
-                .expect(Expect::new().flags(&[(Flag::Rel, true)])),
+            CaptureStep::with_command(
+                "rel",
+                "V DC: the tool will send REL; Δ shows.",
+                command::REL,
+                3,
+            )
+            .starts_from(Expect::mode("V DC").flags(&[(Flag::Hold, false), (Flag::Rel, false)]))
+            .expect(Expect::new().flags(&[(Flag::Rel, true)])),
             CaptureStep::with_command("rel_off", "The tool will leave REL.", command::EXIT_REL, 3)
                 .expect(Expect::new().flags(&[(Flag::Rel, false)])),
-            CaptureStep::with_command("minmax", "The tool will enter MAX/MIN.", command::MINMAX, 3)
-                .expect(Expect::new().flags(&[(Flag::Max, true)])),
+            CaptureStep::with_command(
+                "minmax",
+                "The tool will enter MAX/MIN; MAX shows.",
+                command::MINMAX,
+                3,
+            )
+            .expect(Expect::new().flags(&[(Flag::Max, true)])),
             CaptureStep::with_command(
                 "minmax_off",
                 "The tool will leave MAX/MIN.",
@@ -285,7 +354,7 @@ impl Protocol for Ut171Protocol {
             ])),
             CaptureStep::with_command(
                 "peak",
-                "V AC: the tool will enter Peak hold.",
+                "V AC: the tool will enter Peak hold; Peak shows.",
                 command::PEAK,
                 3,
             )
@@ -300,7 +369,8 @@ impl Protocol for Ut171Protocol {
             .expect(Expect::mode("V AC")),
             CaptureStep::with_command(
                 "hz_key",
-                "V AC: the tool will press Hz% to step the second display.",
+                "V AC: the tool will press Hz%; the auxiliary display switches between \
+                 frequency and duty cycle.",
                 "hz",
                 3,
             )

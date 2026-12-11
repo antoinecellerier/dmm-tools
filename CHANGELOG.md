@@ -14,6 +14,8 @@
 ### CLI
 
 - **`capture` asks up front for a low-voltage AC source** — on the ZOTEK and Brymen steps that need one, which it then skips for whoever has none.
+- **`capture` steps name the dial position, the key and what the display then shows** — where the meter's manual gives them; the Voltcraft VC-880, VC650BT and VC-890 each get their own list.
+- **The UT803 has `manual_range` and `max_min` capture steps**
 
 ### Bug fixes
 

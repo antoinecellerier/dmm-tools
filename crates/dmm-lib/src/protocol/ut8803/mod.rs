@@ -219,15 +219,22 @@ impl Protocol for Ut8803Protocol {
         use crate::protocol::steps::{self, Ohms, Volts};
         use crate::protocol::{CaptureStep, Expect, Need};
 
-        // The dial legends this meter prints ("DCV", "OHM") go in the two
-        // "turn the dial" steps; the rest of the gate is the shared wording.
+        // The dial legends and keys are the UT8803E user manual's: one V≂
+        // position and one each for µA, mA and A, where SELECT picks DC or
+        // AC; SELECT also steps the Ω position through resistance, diode
+        // and continuity, hFE/SCR, °C/°F and Hz/% (manual §VIII, p.9-20).
+        // DC and AC are LCD symbols of their own (display items 21-22).
         let [dcv, dcv_short, dcv_negative, ohm, ohm_body, ohm_short] = steps::gate_steps(
             Volts::DcV,
-            CaptureStep::basic("dcv", "Set meter to DC V (DCV)"),
+            CaptureStep::basic(
+                "dcv",
+                "Set meter to DC V: V≂ on the dial, then SELECT until DC shows",
+            ),
             Ohms::Word,
             CaptureStep::basic(
                 "ohm",
-                "Set meter to Resistance (OHM). Leave leads open (should show OL).",
+                "Set meter to Resistance: Ω on the dial, then SELECT until Ω shows. \
+                 Leave leads open (should show OL).",
             ),
         );
 
@@ -236,49 +243,112 @@ impl Protocol for Ut8803Protocol {
             dcv,
             dcv_short,
             dcv_negative,
-            CaptureStep::basic("acv", "Set meter to AC V (ACV)").expect(Expect::mode("AC V")),
-            CaptureStep::basic("dcua", "Set meter to DC µA").expect(Expect::mode("DC µA")),
-            CaptureStep::basic("dcma", "Set meter to DC mA").expect(Expect::mode("DC mA")),
-            CaptureStep::basic("dca", "Set meter to DC A").expect(Expect::mode("DC A")),
-            CaptureStep::basic("acua", "Set meter to AC µA").expect(Expect::mode("AC µA")),
-            CaptureStep::basic("acma", "Set meter to AC mA").expect(Expect::mode("AC mA")),
-            CaptureStep::basic("aca", "Set meter to AC A").expect(Expect::mode("AC A")),
+            CaptureStep::basic("acv", "V≂: press SELECT until AC shows (AC V)")
+                .expect(Expect::mode("AC V")),
+            CaptureStep::basic(
+                "dcua",
+                "Set meter to DC µA: µA≂ on the dial, then SELECT until DC shows",
+            )
+            .expect(Expect::mode("DC µA")),
+            CaptureStep::basic(
+                "dcma",
+                "Set meter to DC mA: mA≂ on the dial, then SELECT until DC shows",
+            )
+            .expect(Expect::mode("DC mA")),
+            CaptureStep::basic(
+                "dca",
+                "Set meter to DC A: A≂ on the dial, then SELECT until DC shows",
+            )
+            .expect(Expect::mode("DC A")),
+            CaptureStep::basic(
+                "acua",
+                "Set meter to AC µA: µA≂ on the dial, then SELECT until AC shows",
+            )
+            .expect(Expect::mode("AC µA")),
+            CaptureStep::basic(
+                "acma",
+                "Set meter to AC mA: mA≂ on the dial, then SELECT until AC shows",
+            )
+            .expect(Expect::mode("AC mA")),
+            CaptureStep::basic(
+                "aca",
+                "Set meter to AC A: A≂ on the dial, then SELECT until AC shows",
+            )
+            .expect(Expect::mode("AC A")),
             ohm,
             ohm_body,
             ohm_short,
-            CaptureStep::basic("cont", "Set meter to Continuity")
-                .expect(Expect::mode("Continuity")),
-            CaptureStep::basic("diode", "Set meter to Diode").expect(Expect::mode("Diode")),
-            CaptureStep::basic("ind", "Set meter to Inductance (L)")
+            CaptureStep::basic(
+                "cont",
+                "Ω position: press SELECT until •))) shows (continuity)",
+            )
+            .expect(Expect::mode("Continuity")),
+            CaptureStep::basic(
+                "diode",
+                "Ω position: press SELECT until the diode symbol shows",
+            )
+            .expect(Expect::mode("Diode")),
+            CaptureStep::basic("ind", "Set meter to Inductance: L on the dial")
                 .expect(Expect::mode("Inductance")),
             // L and C each report three sub-measurements (spec §6.5: code 13
-            // is "Inductance, incl. Q and R"); the meter names them L/Q/R and
-            // C/D/R on the display.
-            CaptureStep::basic("ind_q", "Inductance mode: select the Q sub-measurement")
+            // is "Inductance, incl. Q and R"); the DQR key steps them, and a
+            // long press returns to L or C (manual p.14-15). The display
+            // names them D, Q and R (display item 19).
+            CaptureStep::basic("ind_q", "Inductance: press DQR until Q shows")
                 .expect(Expect::mode("Inductance Q")),
-            CaptureStep::basic("ind_r", "Inductance mode: select the R sub-measurement")
-                .expect(Expect::mode("Inductance R")),
-            CaptureStep::basic("cap", "Set meter to Capacitance (C)")
+            CaptureStep::basic(
+                "ind_r",
+                "Inductance: press DQR until R shows. Long-press DQR afterwards to \
+                 return to L.",
+            )
+            .expect(Expect::mode("Inductance R")),
+            CaptureStep::basic("cap", "Set meter to Capacitance: ⊣⊢ on the dial")
                 .expect(Expect::mode("Capacitance")),
-            CaptureStep::basic("cap_d", "Capacitance mode: select the D sub-measurement")
+            CaptureStep::basic("cap_d", "Capacitance: press DQR until D shows")
                 .expect(Expect::mode("Capacitance D")),
-            CaptureStep::basic("cap_r", "Capacitance mode: select the R sub-measurement")
-                .expect(Expect::mode("Capacitance R")),
-            CaptureStep::basic("hfe", "Set meter to hFE (transistor test)")
-                .needs(&[Need::Transistor])
-                .expect(Expect::mode("hFE")),
-            CaptureStep::basic("scr", "Set meter to SCR (thyristor test)")
-                .needs(&[Need::Scr])
-                .expect(Expect::mode("SCR")),
-            CaptureStep::basic("tempc", "Set meter to Temperature C")
-                .needs(&[Need::Thermocouple])
-                .expect(Expect::mode("°C")),
-            CaptureStep::basic("tempf", "Set meter to Temperature F")
+            CaptureStep::basic(
+                "cap_r",
+                "Capacitance: press DQR until R shows. Long-press DQR afterwards to \
+                 return to capacitance.",
+            )
+            .expect(Expect::mode("Capacitance R")),
+            // hFE, SCR and temperature read through the UT-S03A
+            // multi-function socket (manual §VI, p.16-18).
+            CaptureStep::basic(
+                "hfe",
+                "Set meter to hFE: the UT-S03A multi-function socket plugged in, SCR/hFE \
+                 on the dial, then SELECT until hFE shows; a transistor in the socket \
+                 (B, E, C)",
+            )
+            .needs(&[Need::Transistor])
+            .expect(Expect::mode("hFE")),
+            CaptureStep::basic(
+                "scr",
+                "SCR/hFE position: press SELECT until SCR shows; a thyristor in the \
+                 multi-function socket (G, A, K)",
+            )
+            .needs(&[Need::Scr])
+            .expect(Expect::mode("SCR")),
+            CaptureStep::basic(
+                "tempc",
+                "Set meter to temperature: °C°F on the dial, then SELECT until °C shows; \
+                 the thermocouple in the multi-function socket",
+            )
+            .needs(&[Need::Thermocouple])
+            .expect(Expect::mode("°C")),
+            CaptureStep::basic("tempf", "Temperature: press SELECT until °F shows")
                 .needs(&[Need::Thermocouple])
                 .expect(Expect::mode("°F")),
-            CaptureStep::basic("hz", "Set meter to Frequency (Hz)").expect(Expect::mode("Hz")),
-            CaptureStep::basic("duty", "Set meter to Duty Cycle (%)")
-                .expect(Expect::mode("Duty %")),
+            CaptureStep::basic(
+                "hz",
+                "Set meter to Frequency: Hz% on the dial, then SELECT until Hz shows",
+            )
+            .expect(Expect::mode("Hz")),
+            CaptureStep::basic(
+                "duty",
+                "Hz% position: press SELECT until % shows (duty cycle)",
+            )
+            .expect(Expect::mode("Duty %")),
         ]
     }
 }

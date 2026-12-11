@@ -34,13 +34,27 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
     let say = |bench: &'static str, handheld_text: &'static str| {
         if handheld { handheld_text } else { bench }
     };
+    // The UT803 reaches DC or AC on its V≂, µA≂, mA≂ and A≂ positions, and
+    // each function sharing a position, with SELECT, and its 600 mV range
+    // through the mV terminal and RANGE (UT803 manual PDF p.11-12,
+    // p.17-30). `on_ut803` picks its wording of a step the other models
+    // word otherwise.
+    let on_ut803 = |ut803: &'static str, other: &'static str| {
+        if matches!(model, Ut803) { ut803 } else { other }
+    };
 
     // These models reach OL in a step of their own, after a plain "turn
     // the dial" one, so the resistance gate is the second of the pair
     // rather than the step called "ohm".
     let [dcv, dcv_short, dcv_negative, ohm_ol, ohm_body, ohm_short] = steps::gate_steps(
         Volts::DcV,
-        CaptureStep::basic("dcv", "Set meter to DC V"),
+        CaptureStep::basic(
+            "dcv",
+            on_ut803(
+                "Set meter to DC V: V≂ on the dial, then SELECT until DC shows",
+                "Set meter to DC V",
+            ),
+        ),
         Ohms::Word,
         CaptureStep::basic(
             "ohm_ol",
@@ -49,8 +63,9 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
     );
 
     // Which models' dial or buttons reach a step. The UT804 has no AC mV
-    // or hFE position (its manual's Table 2-1, #16); RANGE,
-    // MAX MIN and REL are asked of the UT804 and the handhelds. On the
+    // or hFE position (its manual's Table 2-1, #16); RANGE and MAX MIN
+    // are asked of every model, REL of the UT804 and the handhelds (the
+    // UT803 has none, its manual's Functional Buttons table). On the
     // handhelds the blue button steps resistance to continuity and
     // diode, and Hz follows mV, whose position the UT71B/C/D and
     // VC920/VC960 share it with; a UT71E or VC940 turns ahead to its
@@ -91,9 +106,12 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             ALL,
             CaptureStep::basic(
                 "acv",
-                say(
-                    "Set meter to AC V",
-                    "Set meter to AC V (on a shared V position, press the blue button for AC)",
+                on_ut803(
+                    "V≂: press SELECT until AC shows (AC V)",
+                    say(
+                        "Set meter to AC V",
+                        "Set meter to AC V (on a shared V position, press the blue button for AC)",
+                    ),
                 ),
             )
             .expect(Expect::mode("AC V")),
@@ -101,14 +119,20 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
         // AC+DC is the AC/DC nibble's fourth value; the spec (§5) has it
         // on the UT804, behind a button of its own on the AC V position,
         // and leaves the UT803 open. The handhelds' yellow button gives
-        // it on AC V (UT71 manual Table 2-2).
+        // it on AC V (UT71 manual Table 2-2). The UT803's AC/AC+DC button
+        // gives it too (manual PDF p.18), but "+DC … cannot output to the
+        // computer" (PDF p.37), so readings that ignore it, or none, are a
+        // result too.
         on(
             ALL,
             named(
                 CaptureStep::basic(
                     "acdcv",
                     match model {
-                        Ut803 => "Set meter to AC+DC V (if the meter has it)",
+                        Ut803 => {
+                            "AC V: press AC/AC+DC so the display shows AC+DC. If the \
+                             readings stop, or stay as they were, that is a valid result."
+                        }
                         Ut804 => "AC V: press the AC/AC+DC button so the display shows AC+DC",
                         Ut71A | Ut71B | Ut71Cde | Vc920 => {
                             "AC V: press the yellow AC+DC button so the display shows AC+DC"
@@ -120,12 +144,24 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
         ),
         on(
             ALL,
-            CaptureStep::basic("dcmv", "Set meter to DC mV").expect(Expect::mode("DC mV")),
+            CaptureStep::basic(
+                "dcmv",
+                on_ut803(
+                    "Set meter to DC mV: V≂ on DC, the red lead in the mV terminal, then \
+                     RANGE until the display shows MANUAL and mV",
+                    "Set meter to DC mV",
+                ),
+            )
+            .expect(Expect::mode("DC mV")),
         ),
         on(
             &[Ut803],
-            CaptureStep::basic("acmv", "Set meter to AC mV (if the meter has it)")
-                .expect(Expect::mode("AC mV")),
+            CaptureStep::basic(
+                "acmv",
+                "DC mV: press SELECT until AC shows (AC mV). Move the red lead back to \
+                 the V terminal afterwards.",
+            )
+            .expect(Expect::mode("AC mV")),
         ),
         on(
             HANDHELD,
@@ -146,7 +182,14 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
         ),
         on(
             ALL,
-            CaptureStep::basic("ohm", "Set meter to Resistance (Ω)").expect(Expect::mode("Ω")),
+            CaptureStep::basic(
+                "ohm",
+                on_ut803(
+                    "Set meter to Resistance: Ω on the dial, then SELECT until Ω shows",
+                    "Set meter to Resistance (Ω)",
+                ),
+            )
+            .expect(Expect::mode("Ω")),
         ),
         on(ALL, ohm_ol),
         on(ALL, ohm_body),
@@ -175,8 +218,8 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             HANDHELD,
             CaptureStep::basic(
                 "power",
-                "Set meter to W (power, if the meter has it): its adapter into a live \
-                 mains outlet, and a load into the adapter",
+                "Set meter to W (power): its adapter into a live mains outlet, and a \
+                 load into the adapter. Skip this step on a meter with no W position.",
             )
             .needs(&[Need::PowerAdapter])
             .expect(Expect::mode("Power")),
@@ -186,11 +229,21 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             CaptureStep::basic("cap", "Set meter to Capacitance")
                 .expect(Expect::mode("Capacitance")),
         ),
-        // Both models name the frequency mode "Frequency", not "Hz".
+        // Both models name the frequency mode "Frequency", not "Hz". The
+        // UT803 shares its Hz position with °F, the UT804 its mV one with
+        // Hz and Duty, SELECT stepping between them (UT803 manual PDF p.29;
+        // UT804 manual Table 2-1).
         on(
             BENCH,
-            CaptureStep::basic("hz", "Set meter to Frequency (Hz)")
-                .expect(Expect::mode("Frequency")),
+            CaptureStep::basic(
+                "hz",
+                on_ut803(
+                    "Set meter to Frequency: Hz°F on the dial, then SELECT until Hz shows",
+                    "Set meter to Frequency: the mV position (Hz Duty), then SELECT until \
+                     Hz shows",
+                ),
+            )
+            .expect(Expect::mode("Frequency")),
         ),
         // The UT803's manual has no duty, tachometer or 4-20 mA position
         // (its rotary switch table), so it is asked for none of them.
@@ -198,20 +251,24 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             &[Ut804],
             CaptureStep::basic(
                 "duty",
-                "Frequency mode: switch the display to Duty Cycle (%)",
+                "Frequency mode: press SELECT until % shows (duty cycle)",
             )
             .expect(Expect::mode("Duty %")),
         ),
         on(
             BENCH,
-            CaptureStep::basic("diode", "Set meter to Diode").expect(Expect::mode("Diode")),
+            CaptureStep::basic(
+                "diode",
+                "Turn the dial to Ω and press SELECT until the diode symbol shows",
+            )
+            .expect(Expect::mode("Diode")),
         ),
         // #16's second run verifies this one on the UT804: in the first,
         // the reporter pressed SELECT on to Diode and Ω before the
         // samples were in.
         on(
             BENCH,
-            CaptureStep::basic("cont", "Set meter to Continuity")
+            CaptureStep::basic("cont", "Ω position: press SELECT for Continuity")
                 .expect(Expect::mode("Continuity")),
         ),
         on(
@@ -240,7 +297,13 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
         on(
             ALL,
             named(
-                CaptureStep::basic("dcua", "Set meter to DC µA"),
+                CaptureStep::basic(
+                    "dcua",
+                    on_ut803(
+                        "Set meter to DC µA: µA≂ on the dial, then SELECT until DC shows",
+                        "Set meter to DC µA",
+                    ),
+                ),
                 for_model(Some("DC µA"), Some("µA")),
             ),
         ),
@@ -249,9 +312,12 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             named(
                 CaptureStep::basic(
                     "acua",
-                    say(
-                        "Set meter to AC µA",
-                        "µA position: press the blue button for AC µA",
+                    on_ut803(
+                        "µA≂: press SELECT until AC shows (AC µA)",
+                        say(
+                            "µA position: press SELECT for AC µA",
+                            "µA position: press the blue button for AC µA",
+                        ),
                     ),
                 ),
                 for_model(Some("AC µA"), Some("µA")),
@@ -273,7 +339,13 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
         on(
             ALL,
             named(
-                CaptureStep::basic("dcma", "Set meter to DC mA"),
+                CaptureStep::basic(
+                    "dcma",
+                    on_ut803(
+                        "Set meter to DC mA: mA≂ on the dial, then SELECT until DC shows",
+                        "Set meter to DC mA",
+                    ),
+                ),
                 for_model(Some("DC mA"), Some("mA")),
             ),
         ),
@@ -282,9 +354,12 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             named(
                 CaptureStep::basic(
                     "acma",
-                    say(
-                        "Set meter to AC mA",
-                        "mA position: press the blue button for AC mA",
+                    on_ut803(
+                        "mA≂: press SELECT until AC shows (AC mA)",
+                        say(
+                            "mA position: press SELECT for AC mA",
+                            "mA position: press the blue button for AC mA",
+                        ),
                     ),
                 ),
                 for_model(Some("AC mA"), Some("mA")),
@@ -318,7 +393,13 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
         on(
             ALL,
             named(
-                CaptureStep::basic("dca", "Set meter to DC A"),
+                CaptureStep::basic(
+                    "dca",
+                    on_ut803(
+                        "Set meter to DC A: A≂ on the dial, then SELECT until DC shows",
+                        "Set meter to DC A",
+                    ),
+                ),
                 for_model(Some("DC A"), Some("A")),
             ),
         ),
@@ -327,9 +408,12 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             named(
                 CaptureStep::basic(
                     "aca",
-                    say(
-                        "Set meter to AC A",
-                        "A position: press the blue button for AC A",
+                    on_ut803(
+                        "A≂: press SELECT until AC shows (AC A)",
+                        say(
+                            "A position: press SELECT for AC A",
+                            "A position: press the blue button for AC A",
+                        ),
                     ),
                 ),
                 for_model(Some("AC A"), Some("A")),
@@ -357,17 +441,20 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             &[Ut803],
             CaptureStep::basic(
                 "hfe",
-                "Set meter to hFE, with a transistor in the socket, then Enter. \
-                 If the meter sends nothing, that is a valid result. Turn the dial \
-                 back to V⎓ afterwards.",
+                "Set meter to hFE, with a transistor in the multi-purpose socket, then \
+                 Enter. If the meter sends nothing, that is a valid result. Turn the \
+                 dial back to V≂ afterwards.",
             )
             .needs(&[Need::Transistor])
             .expect(Expect::mode("hFE")),
         ),
         on(
             &[Ut804],
-            CaptureStep::basic("ma_percent", "Set meter to % (4-20 mA loop)")
-                .expect(Expect::mode("mA%")),
+            CaptureStep::basic(
+                "ma_percent",
+                "mA position: press SELECT until % shows (4-20 mA loop)",
+            )
+            .expect(Expect::mode("mA%")),
         ),
         // RANGE sets status bit 1 (Manual), MAX MIN puts nothing on the
         // wire, and REL sends the relative reading with bit 1 set (spec
@@ -381,23 +468,64 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
         // handhelds get a step of their own to return to AUTO. The step
         // before leaves the dial on a current position, so this one turns
         // it first: #22's reporter pressed RANGE on A, which has one range.
+        //
+        // What each press shows: RANGE puts out AUTO (UT804 manual,
+        // "Selecting the Range"; UT71 manual Table 2-2, which the VC940
+        // manual of 2006 repeats), and MANUAL on the UT803 (its manual PDF
+        // p.17); MAX MIN shows MAX and MIN on the UT804 and the handhelds
+        // ("Using MAX MIN"; VC920/940/960 manual of 2009 §7) and MAX on
+        // the UT803 (PDF p.36); REL shows Δ (UT804 manual Figure 2-2, UT71
+        // manual Table 2-2). The
+        // VC920/940/960 manual of 2009 names the range key SETUP (§8), the
+        // VC940 manual of 2006 RANGE, with SETUP its long press (Table 2-2).
+        //
+        // The UT803 has RANGE and MAX MIN but no REL, and has no EXIT:
+        // holding each key over 1 s leaves it (PDF p.35-36). Its manual
+        // says Hold and Max Min "cannot output to the computer" in RS232
+        // mode, "the computer will only display the present measuring
+        // value" (PDF p.37), so a reading that ignores the key, or none,
+        // is a result.
         on(
-            BUTTONS,
+            ALL,
             CaptureStep::basic(
                 "manual_range",
-                "Set meter to DC V, then press RANGE, then Enter.",
+                match model {
+                    Ut803 => {
+                        "Set meter to DC V, then press RANGE so the display shows \
+                         MANUAL, then Enter."
+                    }
+                    Ut804 | Ut71A | Ut71B | Ut71Cde => {
+                        "Set meter to DC V, then press RANGE so AUTO goes off, then Enter."
+                    }
+                    Vc920 => {
+                        "Set meter to DC V, then press RANGE (SETUP on some meters) so \
+                         AUTO goes off, then Enter."
+                    }
+                },
             )
             .wait_for_enter(),
         ),
         on(
-            BUTTONS,
+            ALL,
             CaptureStep::basic(
                 "max_min",
-                say(
-                    "DC V with AUTO off: press MAX MIN, then Enter. \
-                     Press EXIT, then SEND, afterwards.",
-                    "DC V, still on the manual range: press MAX MIN, then Enter.",
-                ),
+                match model {
+                    Ut803 => {
+                        "DC V: press MAX MIN so MAX shows, then Enter. If the readings \
+                         keep following the input, or the tool reports no response \
+                         within a minute, that is a valid result. Afterwards hold MAX \
+                         MIN over 1 second to leave it, then RANGE over 1 second for \
+                         auto range."
+                    }
+                    Ut804 => {
+                        "DC V with AUTO off: press MAX MIN so MAX and MIN show, then \
+                         Enter. Press EXIT, then SEND, afterwards."
+                    }
+                    Ut71A | Ut71B | Ut71Cde | Vc920 => {
+                        "DC V, still on the manual range: press MAX MIN so MAX and MIN \
+                         show, then Enter."
+                    }
+                },
             )
             .wait_for_enter(),
         ),
@@ -415,9 +543,10 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             CaptureStep::basic(
                 "rel",
                 say(
-                    "DC V: press REL, then Enter. Press EXIT, then SEND, afterwards.",
-                    "DC V: press REL, then Enter. Press EXIT, then turn SEND on again, \
+                    "DC V: press REL so Δ shows, then Enter. Press EXIT, then SEND, \
                      afterwards.",
+                    "DC V: press REL so Δ shows, then Enter. Press EXIT, then turn SEND \
+                     on again, afterwards.",
                 ),
             )
             .wait_for_enter(),
@@ -432,30 +561,39 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
         // than quoting the line, which capture prints in the run's
         // language. That outcome is the result the reporter confirmed on
         // the UT804, and a UT71D's HOLD does the same (#22); the other
-        // handhelds get the same wording. There the step waits for Enter,
-        // as REL's clean-up before it leaves a state of its own.
+        // handhelds get the same wording. HOLD shows while it is on
+        // (UT804 manual Table 2-4, UT71 manual Table 2-4, UT803 manual PDF
+        // p.14). The UT803's app reads HOLD at nibble 9 bit 3 (spec §7.4),
+        // but no UT803 has been read, and its manual says Hold does not
+        // reach the computer (above), so either outcome is a result there;
+        // HOLD pressed again leaves it (PDF p.34). Every model's step waits
+        // for Enter, as the clean-up of the step before leaves a state of
+        // its own.
         on(
             ALL,
-            match model {
-                Ut803 => CaptureStep::basic(
-                    "hold",
-                    "Press HOLD (wire encoding unknown — capture needed)",
-                ),
-                Ut804 => CaptureStep::basic(
-                    "hold",
-                    "Press HOLD on the meter, then Enter. If the meter stops sending, \
-                     the tool reports no response within a minute: that is a valid \
-                     result. Press EXIT, then SEND, on the meter afterwards.",
-                )
-                .wait_for_enter(),
-                Ut71A | Ut71B | Ut71Cde | Vc920 => CaptureStep::basic(
-                    "hold",
-                    "Press HOLD on the meter, then Enter. If the meter stops sending, \
-                     the tool reports no response within a minute: that is a valid \
-                     result. Press EXIT, then turn SEND on again, afterwards.",
-                )
-                .wait_for_enter(),
-            },
+            CaptureStep::basic(
+                "hold",
+                match model {
+                    Ut803 => {
+                        "Press HOLD on the meter so HOLD shows, then Enter. If the \
+                         readings keep following the input, or the tool reports no \
+                         response within a minute, that is a valid result. Press HOLD \
+                         again afterwards."
+                    }
+                    Ut804 => {
+                        "Press HOLD on the meter so HOLD shows, then Enter. If the meter \
+                         stops sending, the tool reports no response within a minute: \
+                         that is a valid result. Press EXIT, then SEND, on the meter \
+                         afterwards."
+                    }
+                    Ut71A | Ut71B | Ut71Cde | Vc920 => {
+                        "Press HOLD on the meter so HOLD shows, then Enter. If the meter \
+                         stops sending, the tool reports no response within a minute: that \
+                         is a valid result. Press EXIT, then turn SEND on again, afterwards."
+                    }
+                },
+            )
+            .wait_for_enter(),
         ),
         // Holding the blue button at power-on drops every function to
         // 4000 counts until the next power cycle (UT71 manual Table 2-2;
