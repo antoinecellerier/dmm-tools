@@ -245,36 +245,36 @@ impl Protocol for Ut171Protocol {
             // start from, and the flag each sets by UNI-T's software (spec
             // §4.7, §5.3). RANGE comes before REL, which forces manual range
             // (manual p.10).
-            CaptureStep::with_command("hold", "V DC: we will send HOLD.", command::HOLD, 3)
+            CaptureStep::with_command("hold", "V DC: the tool will send HOLD.", command::HOLD, 3)
                 .starts_from(Expect::mode("V DC").flags(&[(Flag::Hold, false)]))
                 .expect(Expect::new().flags(&[(Flag::Hold, true)])),
             CaptureStep::with_command(
                 "hold_off",
-                "We will send HOLD again to turn it off.",
+                "The tool will send HOLD again to turn it off.",
                 command::HOLD,
                 3,
             )
             .expect(Expect::new().flags(&[(Flag::Hold, false)])),
             CaptureStep::with_command(
                 "manual_range",
-                "V DC: we will switch to a manual range.",
+                "V DC: the tool will switch to a manual range.",
                 command::RANGE,
                 3,
             )
             .starts_from(Expect::mode("V DC").range(RangeExpect::Auto))
             .expect(Expect::new().range(RangeExpect::Manual)),
-            CaptureStep::with_command("auto", "We will set auto-range.", command::AUTO, 3)
+            CaptureStep::with_command("auto", "The tool will set auto-range.", command::AUTO, 3)
                 .expect(Expect::new().range(RangeExpect::Auto)),
-            CaptureStep::with_command("rel", "V DC: we will send REL.", command::REL, 3)
+            CaptureStep::with_command("rel", "V DC: the tool will send REL.", command::REL, 3)
                 .starts_from(Expect::mode("V DC").flags(&[(Flag::Hold, false), (Flag::Rel, false)]))
                 .expect(Expect::new().flags(&[(Flag::Rel, true)])),
-            CaptureStep::with_command("rel_off", "We will leave REL.", command::EXIT_REL, 3)
+            CaptureStep::with_command("rel_off", "The tool will leave REL.", command::EXIT_REL, 3)
                 .expect(Expect::new().flags(&[(Flag::Rel, false)])),
-            CaptureStep::with_command("minmax", "We will enter MAX/MIN.", command::MINMAX, 3)
+            CaptureStep::with_command("minmax", "The tool will enter MAX/MIN.", command::MINMAX, 3)
                 .expect(Expect::new().flags(&[(Flag::Max, true)])),
             CaptureStep::with_command(
                 "minmax_off",
-                "We will leave MAX/MIN.",
+                "The tool will leave MAX/MIN.",
                 command::EXIT_MINMAX,
                 3,
             )
@@ -283,14 +283,24 @@ impl Protocol for Ut171Protocol {
                 (Flag::Avg, false),
                 (Flag::Min, false),
             ])),
-            CaptureStep::with_command("peak", "V AC: we will enter Peak hold.", command::PEAK, 3)
-                .starts_from(Expect::mode("V AC"))
-                .expect(Expect::mode("Peak V AC")),
-            CaptureStep::with_command("peak_off", "We will leave Peak hold.", command::PEAK, 3)
-                .expect(Expect::mode("V AC")),
+            CaptureStep::with_command(
+                "peak",
+                "V AC: the tool will enter Peak hold.",
+                command::PEAK,
+                3,
+            )
+            .starts_from(Expect::mode("V AC"))
+            .expect(Expect::mode("Peak V AC")),
+            CaptureStep::with_command(
+                "peak_off",
+                "The tool will leave Peak hold.",
+                command::PEAK,
+                3,
+            )
+            .expect(Expect::mode("V AC")),
             CaptureStep::with_command(
                 "hz_key",
-                "V AC: we will press Hz% to step the second display.",
+                "V AC: the tool will press Hz% to step the second display.",
                 "hz",
                 3,
             )

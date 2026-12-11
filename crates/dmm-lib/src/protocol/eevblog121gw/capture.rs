@@ -120,23 +120,23 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         .wait_for_enter(),
         key(
             "key_hold",
-            "DC V: we will send HOLD. Press HOLD until A- and HOLD are gone afterwards.",
+            "DC V: the tool will send HOLD. Press HOLD until A- and HOLD are gone afterwards.",
             command::HOLD,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_OFF))
         .expect(Expect::new().flags(HOLD_ON)),
         key(
             "key_rel",
-            "DC V: we will send REL. Press REL again afterwards.",
+            "DC V: the tool will send REL. Press REL again afterwards.",
             command::REL,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_REL_OFF))
         .expect(Expect::new().flags(REL_ON)),
-        key("key_minmax", "DC V: we will send MIN/MAX.", command::MINMAX)
+        key("key_minmax", "DC V: the tool will send MIN/MAX.", command::MINMAX)
             .starts_from(Expect::mode("DC V").flags(HOLD_REL_MIN_MAX_OFF)),
         key(
             "key_exit_minmax",
-            "DC V with MIN, MAX or AVG showing (press MIN/MAX if none does): we will send a long \
+            "DC V with MIN, MAX or AVG showing (press MIN/MAX if none does): the tool will send a long \
              MIN/MAX to leave it.",
             command::EXIT_MINMAX,
         )
@@ -144,7 +144,7 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         .expect(Expect::new().flags(MIN_MAX_OFF)),
         key(
             "key_light",
-            "DC V: we will send a long MODE (backlight). Hold MODE afterwards to switch the \
+            "DC V: the tool will send a long MODE (backlight). Hold MODE afterwards to switch the \
              backlight back.",
             command::LIGHT,
         )
@@ -154,7 +154,7 @@ pub(super) fn steps() -> Vec<CaptureStep> {
             .expect(Expect::mode("DC V").range(RangeExpect::Manual)),
         key(
             "key_range",
-            "DC V, manual range: we will send RANGE.",
+            "DC V, manual range: the tool will send RANGE.",
             command::RANGE,
         )
         .starts_from(Expect::mode("DC V").range(RangeExpect::Manual))
@@ -169,7 +169,7 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         .wait_for_enter(),
         key(
             "key_select",
-            "DC V: we will send MODE (AC should show).",
+            "DC V: the tool will send MODE (AC should show).",
             command::SELECT,
         )
         .starts_from(Expect::mode("DC V"))
@@ -185,7 +185,7 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         .expect(Expect::mode("AC V").flags(PEAK_ON)),
         key(
             "key_peak",
-            "AC V: we will send a short 1ms PEAK. Afterwards press 1ms PEAK briefly, again if \
+            "AC V: the tool will send a short 1ms PEAK. Afterwards press 1ms PEAK briefly, again if \
              needed, until 1ms is gone.",
             command::PEAK,
         )
@@ -200,7 +200,7 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         .expect(Expect::mode("LPF V")),
         key(
             "key_lpf",
-            "AC V: we will send a long REL (1 kHz filter). Hold REL until 1kHz is gone \
+            "AC V: the tool will send a long REL (1 kHz filter). Hold REL until 1kHz is gone \
              afterwards.",
             "lpf",
         )

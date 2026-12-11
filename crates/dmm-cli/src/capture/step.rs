@@ -2148,7 +2148,7 @@ mod tests {
     /// A REL step that starts from DC V, as a CMS key step does.
     fn rel_from_dc_v() -> CaptureStep {
         use dmm_lib::flags::Flag;
-        CaptureStep::with_command("rel", "set up DC V: we will send REL", "rel", 3)
+        CaptureStep::with_command("rel", "set up DC V: the tool will send REL", "rel", 3)
             .starts_from(dmm_lib::protocol::Expect::mode("DC V"))
             .expect(dmm_lib::protocol::Expect::new().flags(&[(Flag::Rel, true)]))
     }
@@ -2390,7 +2390,7 @@ mod tests {
         bench.typed.send(Key::Enter).unwrap();
         let steps = [CaptureStep::with_command(
             "ohm",
-            "we will send REL",
+            "the tool will send REL",
             "rel",
             3,
         )];

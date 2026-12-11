@@ -564,33 +564,33 @@ fn zt300ab_keys() -> Vec<CaptureStep> {
     vec![
         key(
             "key_ohms",
-            "Dial at V, leads open: we will send the Ω key.",
+            "Dial at V, leads open: the tool will send the Ω key.",
             "ohms",
         )
         .expect(Expect::mode("Ω")),
         key(
             "key_diode_cont",
-            "Dial at V, leads open: we will send the diode/continuity key.",
+            "Dial at V, leads open: the tool will send the diode/continuity key.",
             "diode_continuity",
         ),
         key(
             "key_millivolts",
-            "Dial at V, leads open: we will send the mV key.",
+            "Dial at V, leads open: the tool will send the mV key.",
             "millivolts",
         ),
         key(
             "key_volts",
-            "Dial at mV, leads open: we will send the V key.",
+            "Dial at mV, leads open: the tool will send the V key.",
             "volts",
         ),
         key(
             "key_current",
-            "Dial at V, leads open: we will send the current key.",
+            "Dial at V, leads open: the tool will send the current key.",
             "current",
         ),
         key(
             "key_temp_unit",
-            "Dial at mV, thermocouple in, temperature showing °C (SEL twice): we will \
+            "Dial at mV, thermocouple in, temperature showing °C (SEL twice): the tool will \
              send °C/°F.",
             "temp_unit",
         )
@@ -598,14 +598,14 @@ fn zt300ab_keys() -> Vec<CaptureStep> {
         .needs(&[Need::Thermocouple]),
         key(
             "key_zero",
-            "Dial at Ω, SEL until capacitance shows, leads open: we will send ZERO.",
+            "Dial at Ω, SEL until capacitance shows, leads open: the tool will send ZERO.",
             "zero",
         )
         .starts_from(Expect::mode("Capacitance"))
         .expect(ZERO_DONE),
         key(
             "key_minmax",
-            "Dial at V, SEL until DC shows, leads open: we will send MAX/MIN. Hold MAX/MIN \
+            "Dial at V, SEL until DC shows, leads open: the tool will send MAX/MIN. Hold MAX/MIN \
              for 2 s afterwards.",
             command::MINMAX,
         )
@@ -623,63 +623,81 @@ fn zt5566se_keys() -> Vec<CaptureStep> {
     vec![
         key(
             "key_capacitance",
-            "Leads open, DC V showing (V~/⎓ Hz button): we will send the capacitance key.",
+            "Leads open, DC V showing (V~/⎓ Hz button): the tool will send the capacitance key.",
             "capacitance",
         )
         .starts_from(Expect::mode("DC V"))
         .expect(Expect::mode("Capacitance")),
         key(
             "key_zero",
-            "Capacitance showing (capacitance button if not), leads open: we will send ZERO.",
+            "Capacitance showing (capacitance button if not), leads open: the tool will send ZERO.",
             "zero",
         )
         .starts_from(Expect::mode("Capacitance"))
         .expect(ZERO_DONE),
-        key("key_hz", "Leads open: we will send the Hz key.", "hz").expect(Expect::mode("Hz")),
+        key("key_hz", "Leads open: the tool will send the Hz key.", "hz")
+            .expect(Expect::mode("Hz")),
         key(
             "key_diode_cont",
-            "Leads open: we will send the diode/continuity key.",
+            "Leads open: the tool will send the diode/continuity key.",
             "diode_continuity",
         ),
-        key("key_ohms", "Leads open: we will send the Ω key.", "ohms").expect(Expect::mode("Ω")),
-        key("key_volts", "Leads open: we will send the V key.", "volts"),
+        key(
+            "key_ohms",
+            "Leads open: the tool will send the Ω key.",
+            "ohms",
+        )
+        .expect(Expect::mode("Ω")),
+        key(
+            "key_volts",
+            "Leads open: the tool will send the V key.",
+            "volts",
+        ),
         key(
             "key_millivolts",
-            "Leads open: we will send the mV key.",
+            "Leads open: the tool will send the mV key.",
             "millivolts",
         ),
         key(
             "key_current",
-            "Leads out of the A and mA jacks: we will send the current key.",
+            "Leads out of the A and mA jacks: the tool will send the current key.",
             "current",
         ),
         key(
             "key_auto",
-            "Leads open: we will send AUTO.",
+            "Leads open: the tool will send AUTO.",
             "auto_function",
         ),
-        key("key_ncv", "Leads open: we will send the NCV key.", "ncv"),
+        key(
+            "key_ncv",
+            "Leads open: the tool will send the NCV key.",
+            "ncv",
+        ),
         key(
             "key_temp_unit",
-            "Leads open: we will send the °C/°F key.",
+            "Leads open: the tool will send the °C/°F key.",
             "temp_unit",
         ),
         key(
             "key_minmax",
-            "Leads open, DC V showing (V~/⎓ Hz button): we will send MAX/MIN. Long-press \
+            "Leads open, DC V showing (V~/⎓ Hz button): the tool will send MAX/MIN. Long-press \
              MAX/MIN afterwards.",
             command::MINMAX,
         )
         .starts_from(Expect::mode("DC V").flags(MAX_MIN_OFF)),
         key(
             "key_hold",
-            "DC V showing: we will send HOLD.",
+            "DC V showing: the tool will send HOLD.",
             command::HOLD,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_MAX_MIN_OFF))
         .expect(Expect::new().flags(HOLD_ON)),
-        key("key_hold_off", "We will send HOLD again.", command::HOLD)
-            .expect(Expect::new().flags(HOLD_OFF)),
+        key(
+            "key_hold_off",
+            "The tool will send HOLD again.",
+            command::HOLD,
+        )
+        .expect(Expect::new().flags(HOLD_OFF)),
     ]
 }
 
@@ -692,53 +710,63 @@ fn zt5bq_keys() -> Vec<CaptureStep> {
     vec![
         key(
             "key_capacitance",
-            "Leads open, meter showing Auto: we will send the capacitance key.",
+            "Leads open, meter showing Auto: the tool will send the capacitance key.",
             "capacitance",
         )
         .starts_from(Expect::new().value(ValueExpect::NoReading))
         .expect(Expect::mode("Capacitance")),
         key(
             "key_zero",
-            "Capacitance showing (Power/Select twice from Auto if not), leads open: we \
+            "Capacitance showing (Power/Select twice from Auto if not), leads open: the tool \
              will send ZERO.",
             "zero",
         )
         .starts_from(Expect::mode("Capacitance"))
         .expect(ZERO_DONE),
-        key("key_hz", "Leads open: we will send the Hz key.", "hz").expect(Expect::mode("Hz")),
+        key("key_hz", "Leads open: the tool will send the Hz key.", "hz")
+            .expect(Expect::mode("Hz")),
         key(
             "key_diode_cont",
-            "Leads open: we will send the diode/continuity key.",
+            "Leads open: the tool will send the diode/continuity key.",
             "diode_continuity",
         ),
-        key("key_ohms", "Leads open: we will send the Ω key.", "ohms").expect(Expect::mode("Ω")),
+        key(
+            "key_ohms",
+            "Leads open: the tool will send the Ω key.",
+            "ohms",
+        )
+        .expect(Expect::mode("Ω")),
         key(
             "key_auto",
-            "Leads open, meter not showing Auto (Power/Select once if it is): we will send \
+            "Leads open, meter not showing Auto (Power/Select once if it is): the tool will send \
              AUTO.",
             "auto_function",
         )
         .expect(Expect::new().value(ValueExpect::NoReading)),
-        key("key_volts", "Leads open: we will send the V key.", "volts"),
+        key(
+            "key_volts",
+            "Leads open: the tool will send the V key.",
+            "volts",
+        ),
         key(
             "key_millivolts",
-            "Leads open: we will send the mV key.",
+            "Leads open: the tool will send the mV key.",
             "millivolts",
         ),
         key(
             "key_current",
-            "Leads out, jaw empty: we will send the current key.",
+            "Leads out, jaw empty: the tool will send the current key.",
             "current",
         ),
         key(
             "key_ncv",
-            "Leads out, away from mains wiring: we will send the NCV key.",
+            "Leads out, away from mains wiring: the tool will send the NCV key.",
             "ncv",
         )
         .expect(Expect::mode("NCV")),
         key(
             "key_temp_unit",
-            "Thermocouple in, temperature showing °C (Power/Select until °C shows): we \
+            "Thermocouple in, temperature showing °C (Power/Select until °C shows): the tool \
              will send °C/°F.",
             "temp_unit",
         )
@@ -747,7 +775,7 @@ fn zt5bq_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("°F")),
         key(
             "key_temp_back",
-            "Temperature showing °F: we will send °C/°F again.",
+            "Temperature showing °F: the tool will send °C/°F again.",
             "temp_unit",
         )
         .starts_from(Expect::mode("°F"))
@@ -755,14 +783,18 @@ fn zt5bq_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("°C")),
         key(
             "key_hold",
-            "Leads on a DC source above 0.8 V (DC V shows): we will send HOLD.",
+            "Leads on a DC source above 0.8 V (DC V shows): the tool will send HOLD.",
             command::HOLD,
         )
         .needs(&[Need::DcSource])
         .starts_from(Expect::mode("DC V").flags(HOLD_OFF))
         .expect(Expect::new().flags(HOLD_ON)),
-        key("key_hold_off", "We will send HOLD again.", command::HOLD)
-            .expect(Expect::new().flags(HOLD_OFF)),
+        key(
+            "key_hold_off",
+            "The tool will send HOLD again.",
+            command::HOLD,
+        )
+        .expect(Expect::new().flags(HOLD_OFF)),
     ]
 }
 
@@ -779,7 +811,7 @@ fn zt5b_keys() -> Vec<CaptureStep> {
         key(
             "key_capacitance",
             "Red lead back in the V jack, leads open, meter showing Auto (SEL until it \
-             does): we will send the capacitance key.",
+             does): the tool will send the capacitance key.",
             "capacitance",
         )
         .starts_from(Expect::new().value(ValueExpect::NoReading))
@@ -787,34 +819,34 @@ fn zt5b_keys() -> Vec<CaptureStep> {
         .verified(),
         key(
             "key_zero",
-            "Capacitance showing (SEL twice from Auto if not), leads open: we will send ZERO.",
+            "Capacitance showing (SEL twice from Auto if not), leads open: the tool will send ZERO.",
             "zero",
         )
         .starts_from(Expect::mode("Capacitance"))
         .expect(ZERO_DONE)
         .verified(),
-        key("key_hz", "Leads open: we will send the Hz key.", "hz")
+        key("key_hz", "Leads open: the tool will send the Hz key.", "hz")
             .expect(Expect::mode("Hz"))
             .verified(),
         // With the leads open the continuity/diode position shows the
         // diode's OL (the `diode_ol` step).
         key(
             "key_diode_cont",
-            "Leads open: we will send the diode/continuity key.",
+            "Leads open: the tool will send the diode/continuity key.",
             "diode_continuity",
         )
         .expect(Expect::mode("Diode"))
         .verified(),
         key(
             "key_auto",
-            "Leads open, meter not showing Auto (SEL once if it is): we will send AUTO.",
+            "Leads open, meter not showing Auto (SEL once if it is): the tool will send AUTO.",
             "auto_function",
         )
         .expect(Expect::new().value(ValueExpect::NoReading))
         .verified(),
         key(
             "key_ncv",
-            "Leads out of the A mA jack, away from mains wiring: we will send the NCV key.",
+            "Leads out of the A mA jack, away from mains wiring: the tool will send the NCV key.",
             "ncv",
         )
         .expect(Expect::mode("NCV"))
@@ -823,7 +855,7 @@ fn zt5b_keys() -> Vec<CaptureStep> {
         // °C, `B7`, which picks °F (spec §8.2).
         key(
             "key_temp_unit",
-            "Thermocouple in, any function but temperature: we will send °C/°F for \
+            "Thermocouple in, any function but temperature: the tool will send °C/°F for \
              temperature.",
             "temp_unit",
         )
@@ -832,7 +864,7 @@ fn zt5b_keys() -> Vec<CaptureStep> {
         .verified(),
         key(
             "key_temp_back",
-            "Temperature showing °C: we will send °C/°F again.",
+            "Temperature showing °C: the tool will send °C/°F again.",
             "temp_unit",
         )
         .starts_from(Expect::mode("°C"))
@@ -841,7 +873,7 @@ fn zt5b_keys() -> Vec<CaptureStep> {
         .verified(),
         key(
             "key_hold",
-            "Leads on a DC source above 0.8 V (DC V shows; SEL once from °F for Auto): we \
+            "Leads on a DC source above 0.8 V (DC V shows; SEL once from °F for Auto): the tool \
              will send HOLD.",
             command::HOLD,
         )
@@ -849,7 +881,7 @@ fn zt5b_keys() -> Vec<CaptureStep> {
         .starts_from(Expect::mode("DC V").flags(HOLD_OFF))
         .expect(Expect::new().flags(HOLD_ON))
         .verified(),
-        key("key_hold_off", "We will send HOLD again.", command::HOLD)
+        key("key_hold_off", "The tool will send HOLD again.", command::HOLD)
             .expect(Expect::new().flags(HOLD_OFF))
             .verified(),
     ]

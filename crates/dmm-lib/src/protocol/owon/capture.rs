@@ -35,12 +35,14 @@ pub(super) fn steps(code: u8) -> Vec<CaptureStep> {
         18 => (
             ow18b(),
             ow_keys(
-                "DC V: we will send ☀/H (H or HOLD should show). Press ☀/H briefly afterwards.",
+                "DC V: the tool will send ☀/H (H or HOLD should show). Press ☀/H briefly afterwards.",
             ),
         ),
         20 => (
             ow18e(),
-            ow_keys("DC V: we will send ☀/H (HOLD should show). Press ☀/H briefly afterwards."),
+            ow_keys(
+                "DC V: the tool will send ☀/H (HOLD should show). Press ☀/H briefly afterwards.",
+            ),
         ),
         33 => (b33(), b33_keys()),
         35 => (b35t_plus(), b35_b41_keys()),
@@ -362,14 +364,14 @@ fn b35_b41_keys() -> Vec<CaptureStep> {
         key(
             "key_select",
             "Set the dial to ≈V and move the red lead back to VΩ→|, leads open, DC showing \
-             (press Select if AC shows): we will send Select (AC should show).",
+             (press Select if AC shows): the tool will send Select (AC should show).",
             command::SELECT,
         )
         .starts_from(Expect::mode("DC V"))
         .expect(Expect::mode("AC V")),
         key(
             "key_hz_duty",
-            "AC V: we will send Hz/Duty (Hz should show). Press Hz/Duty twice afterwards to \
+            "AC V: the tool will send Hz/Duty (Hz should show). Press Hz/Duty twice afterwards to \
              get back to AC V, then Select for DC.",
             "hz_duty",
         )
@@ -377,14 +379,14 @@ fn b35_b41_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("Hz")),
         key(
             "key_hold",
-            "DC V: we will send ☀/H (H should show). Press ☀/H briefly afterwards.",
+            "DC V: the tool will send ☀/H (H should show). Press ☀/H briefly afterwards.",
             command::HOLD,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_OFF))
         .expect(Expect::mode("DC V").flags(HOLD_ON)),
         key(
             "key_rel",
-            "DC V: we will send a short △/ᛒ press (△ should show). Afterwards press △/ᛒ \
+            "DC V: the tool will send a short △/ᛒ press (△ should show). Afterwards press △/ᛒ \
              briefly (don't hold it: holding it is the Bluetooth key), then, if AUTO is off, \
              hold Range for more than 2 seconds (AUTO shows).",
             command::REL,
@@ -393,14 +395,14 @@ fn b35_b41_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(REL_ON)),
         key(
             "key_range",
-            "DC V, AUTO showing: we will send Range (AUTO should go off).",
+            "DC V, AUTO showing: the tool will send Range (AUTO should go off).",
             command::RANGE,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_REL_OFF_AUTO))
         .expect(Expect::mode("DC V").flags(MANUAL_RANGE)),
         key(
             "key_auto",
-            "DC V, AUTO off (press Range if it shows): we will send a long Range (AUTO should \
+            "DC V, AUTO off (press Range if it shows): the tool will send a long Range (AUTO should \
              show).",
             command::AUTO,
         )
@@ -408,13 +410,13 @@ fn b35_b41_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(AUTO_RANGE)),
         key(
             "key_minmax",
-            "DC V: we will send Max/Min (MAX or MIN should show).",
+            "DC V: the tool will send Max/Min (MAX or MIN should show).",
             command::MINMAX,
         )
         .starts_from(Expect::mode("DC V").flags(MAX_MIN_OFF)),
         key(
             "key_exit_minmax",
-            "DC V, MAX or MIN showing (press Max/Min if neither does): we will send a long \
+            "DC V, MAX or MIN showing (press Max/Min if neither does): the tool will send a long \
              Max/Min to leave it. Afterwards, if AUTO is off, hold Range for more than 2 \
              seconds (AUTO shows).",
             command::EXIT_MINMAX,
@@ -423,7 +425,7 @@ fn b35_b41_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(MAX_MIN_OFF)),
         key(
             "key_light",
-            "DC V: we will send a long ☀/H (the backlight, which lasts one minute).",
+            "DC V: the tool will send a long ☀/H (the backlight, which lasts one minute).",
             command::LIGHT,
         )
         .starts_from(Expect::mode("DC V").flags(MAX_MIN_OFF_AUTO)),
@@ -571,14 +573,14 @@ fn b33_keys() -> Vec<CaptureStep> {
         key(
             "key_select",
             "Set the dial to ≈V and move the red lead back to VΩ→|, leads open, DC showing \
-             (press Select if AC shows): we will send Select (AC should show).",
+             (press Select if AC shows): the tool will send Select (AC should show).",
             command::SELECT,
         )
         .starts_from(Expect::mode("DC V"))
         .expect(Expect::mode("AC V")),
         key(
             "key_hz_duty",
-            "AC V: we will send Hz/Duty (Hz should show). Press Hz/Duty twice afterwards to \
+            "AC V: the tool will send Hz/Duty (Hz should show). Press Hz/Duty twice afterwards to \
              get back to AC V, then Select for DC.",
             "hz_duty",
         )
@@ -586,14 +588,14 @@ fn b33_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("Hz")),
         key(
             "key_hold",
-            "DC V: we will send Hold (H should show). Press Hold afterwards.",
+            "DC V: the tool will send Hold (H should show). Press Hold afterwards.",
             command::HOLD,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_OFF))
         .expect(Expect::mode("DC V").flags(HOLD_ON)),
         key(
             "key_rel",
-            "DC V: we will send a short △/ᛒ press (△ should show). Afterwards press △/ᛒ \
+            "DC V: the tool will send a short △/ᛒ press (△ should show). Afterwards press △/ᛒ \
              briefly (holding it switches Bluetooth), then, if AUTO is off, hold Range for more \
              than 2 seconds (AUTO shows).",
             command::REL,
@@ -602,14 +604,14 @@ fn b33_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(REL_ON)),
         key(
             "key_range",
-            "DC V, AUTO showing: we will send Range (AUTO should go off).",
+            "DC V, AUTO showing: the tool will send Range (AUTO should go off).",
             command::RANGE,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_REL_OFF_AUTO))
         .expect(Expect::mode("DC V").flags(MANUAL_RANGE)),
         key(
             "key_auto",
-            "DC V, AUTO off (press Range if it shows): we will send a long Range (AUTO should \
+            "DC V, AUTO off (press Range if it shows): the tool will send a long Range (AUTO should \
              show).",
             command::AUTO,
         )
@@ -915,14 +917,14 @@ fn ow_keys(hold: &'static str) -> Vec<CaptureStep> {
         key(
             "key_select",
             "Set the dial to ≈V and move the red lead back to the VΩ jack, leads open, DC \
-             showing (press Select if AC shows): we will send Select (AC should show).",
+             showing (press Select if AC shows): the tool will send Select (AC should show).",
             command::SELECT,
         )
         .starts_from(Expect::mode("DC V"))
         .expect(Expect::mode("AC V")),
         key(
             "key_hz_duty",
-            "AC V: we will send a short Hz/Duty△/ᛒ press (Hz should show). Afterwards press \
+            "AC V: the tool will send a short Hz/Duty△/ᛒ press (Hz should show). Afterwards press \
              Hz/Duty△/ᛒ briefly twice (don't hold it: holding it is the Bluetooth key) to get \
              back to AC V, then Select for DC.",
             "hz_duty",
@@ -934,7 +936,7 @@ fn ow_keys(hold: &'static str) -> Vec<CaptureStep> {
             .expect(Expect::mode("DC V").flags(HOLD_ON)),
         key(
             "key_rel",
-            "DC V: we will send a short Hz/Duty△/ᛒ press (REL should show). Afterwards press \
+            "DC V: the tool will send a short Hz/Duty△/ᛒ press (REL should show). Afterwards press \
              Hz/Duty△/ᛒ briefly (don't hold it: holding it is the Bluetooth key), then, if \
              AUTO is off, hold Range for more than 2 seconds (AUTO shows).",
             command::REL,
@@ -943,14 +945,14 @@ fn ow_keys(hold: &'static str) -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(REL_ON)),
         key(
             "key_range",
-            "DC V, AUTO showing: we will send Range (AUTO should go off).",
+            "DC V, AUTO showing: the tool will send Range (AUTO should go off).",
             command::RANGE,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_REL_OFF_AUTO))
         .expect(Expect::mode("DC V").flags(MANUAL_RANGE)),
         key(
             "key_auto",
-            "DC V, AUTO off (press Range if it shows): we will send a long Range (AUTO should \
+            "DC V, AUTO off (press Range if it shows): the tool will send a long Range (AUTO should \
              show).",
             command::AUTO,
         )
@@ -958,7 +960,7 @@ fn ow_keys(hold: &'static str) -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(AUTO_RANGE)),
         key(
             "key_light",
-            "DC V: we will send a long ☀/H (the backlight, and the flashlight on an OW18). \
+            "DC V: the tool will send a long ☀/H (the backlight, and the flashlight on an OW18). \
              Hold ☀/H for more than 2 seconds afterwards to switch them off.",
             command::LIGHT,
         )
@@ -1114,7 +1116,7 @@ fn cm2100b_keys() -> Vec<CaptureStep> {
     vec![
         key(
             "key_select",
-            "Set the dial to V≃, leads open, DC showing (press SELECT if not): we will send \
+            "Set the dial to V≃, leads open, DC showing (press SELECT if not): the tool will send \
              SELECT (AC should show).",
             command::SELECT,
         )
@@ -1122,7 +1124,7 @@ fn cm2100b_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("AC V")),
         key(
             "key_hold",
-            "V≃ position, DC showing (press SELECT if not): we will send HOLD (H should \
+            "V≃ position, DC showing (press SELECT if not): the tool will send HOLD (H should \
              show). Press HOLD briefly afterwards.",
             command::HOLD,
         )
@@ -1130,7 +1132,7 @@ fn cm2100b_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(HOLD_ON)),
         key(
             "key_light",
-            "V≃ position: we will send a long HOLD (backlight). Hold HOLD for about 2 seconds \
+            "V≃ position: the tool will send a long HOLD (backlight). Hold HOLD for about 2 seconds \
              afterwards to switch the backlight off.",
             command::LIGHT,
         )
@@ -1138,7 +1140,7 @@ fn cm2100b_keys() -> Vec<CaptureStep> {
         key(
             "key_zero",
             "Remove the test leads, set the dial to 2A≃ and press SELECT until DC shows, \
-             nothing in the jaws: we will send a short ZERO press.",
+             nothing in the jaws: the tool will send a short ZERO press.",
             "zero",
         )
         .starts_from(Expect::mode("DC A"))
@@ -1406,7 +1408,7 @@ fn cms_keys() -> Vec<CaptureStep> {
         key(
             "key_select",
             "Press the power key briefly if the oscilloscope shows, Tab⇌ briefly until the \
-             first menu page shows, then F2 until V,DC shows, leads open: we will send Select \
+             first menu page shows, then F2 until V,DC shows, leads open: the tool will send Select \
              (V,AC should show). Press F2 until V,DC shows afterwards.",
             command::SELECT,
         )
@@ -1414,14 +1416,14 @@ fn cms_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("AC V")),
         key(
             "key_hold",
-            "V,DC: we will send Hold (HOLD should show). Press HOLD briefly afterwards.",
+            "V,DC: the tool will send Hold (HOLD should show). Press HOLD briefly afterwards.",
             command::HOLD,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_OFF))
         .expect(Expect::mode("DC V").flags(HOLD_ON)),
         key(
             "key_rel",
-            "V,DC: we will send Rel (△ should show). Afterwards press Tab⇌ briefly for the \
+            "V,DC: the tool will send Rel (△ should show). Afterwards press Tab⇌ briefly for the \
              second menu page, F2 (Rel) to leave it, then A if Manu shows.",
             command::REL,
         )
@@ -1429,14 +1431,14 @@ fn cms_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(REL_ON)),
         key(
             "key_range",
-            "V,DC, Auto showing: we will send Range (Manu should show). Press A afterwards.",
+            "V,DC, Auto showing: the tool will send Range (Manu should show). Press A afterwards.",
             command::RANGE,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_REL_OFF_AUTO))
         .expect(Expect::mode("DC V").flags(MANUAL_RANGE)),
         key(
             "key_minmax",
-            "V,DC: we will send Max/Min (Min, Max and Avg should show). Afterwards press Tab⇌ \
+            "V,DC: the tool will send Max/Min (Min, Max and Avg should show). Afterwards press Tab⇌ \
              briefly until the second menu page shows, then F1 (MaxMin) to leave it.",
             command::MINMAX,
         )
@@ -1444,7 +1446,7 @@ fn cms_keys() -> Vec<CaptureStep> {
         key(
             "key_hz_duty",
             "Press Tab⇌ briefly until the first menu page shows, then F4 until Freq shows, \
-             leads open: we will send Hz/Duty (% should show). Afterwards press Tab⇌ briefly \
+             leads open: the tool will send Hz/Duty (% should show). Afterwards press Tab⇌ briefly \
              for the second menu page and F4.",
             "hz_duty",
         )
@@ -1453,7 +1455,7 @@ fn cms_keys() -> Vec<CaptureStep> {
         key(
             "key_inrush",
             "Press Tab⇌ briefly until the first menu page shows, then F1 until A,AC shows, \
-             nothing in the jaws: we will send Inrush (INRUSH should show). Afterwards press \
+             nothing in the jaws: the tool will send Inrush (INRUSH should show). Afterwards press \
              Tab⇌ briefly for the second menu page and F3 (Inrush) to leave it.",
             "inrush",
         )
@@ -1634,28 +1636,28 @@ fn ow65b_keys() -> Vec<CaptureStep> {
         key(
             "key_select",
             "Set the dial to V≅ and move the red lead back to VΩ, leads open, ⎓ showing (press \
-             SELECT if ~ shows): we will send Select (~ should show).",
+             SELECT if ~ shows): the tool will send Select (~ should show).",
             command::SELECT,
         )
         .starts_from(Expect::mode("DC V"))
         .expect(Expect::mode("AC V")),
         key(
             "key_hold",
-            "Press SELECT for DC: we will send Hold (HOLD should show). Press F4 afterwards.",
+            "Press SELECT for DC: the tool will send Hold (HOLD should show). Press F4 afterwards.",
             command::HOLD,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_OFF))
         .expect(Expect::mode("DC V").flags(HOLD_ON)),
         key(
             "key_rel",
-            "DC V: we will send Rel (Rel should show). Press F3 afterwards.",
+            "DC V: the tool will send Rel (Rel should show). Press F3 afterwards.",
             command::REL,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_REL_OFF))
         .expect(Expect::mode("DC V").flags(REL_ON)),
         key(
             "key_range",
-            "DC V: we will send Range (manual range). Afterwards turn the dial to mV≅ and back \
+            "DC V: the tool will send Range (manual range). Afterwards turn the dial to mV≅ and back \
              to V≅.",
             command::RANGE,
         )
@@ -1663,7 +1665,7 @@ fn ow65b_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(MANUAL_RANGE)),
         key(
             "key_minmax",
-            "DC V: we will send Max/Min (MAX should show). Afterwards turn the dial to mV≅ and \
+            "DC V: the tool will send Max/Min (MAX should show). Afterwards turn the dial to mV≅ and \
              back to V≅.",
             command::MINMAX,
         )
@@ -1925,14 +1927,14 @@ fn ow67b_keys() -> Vec<CaptureStep> {
     steps.extend([
         key(
             "key_peak",
-            "V≅ position, ~ showing (press SELECT if ⎓ shows): we will send Peak. Afterwards \
+            "V≅ position, ~ showing (press SELECT if ⎓ shows): the tool will send Peak. Afterwards \
              press < or > briefly until the first menu page shows, and hold F2 if PEAK is on.",
             command::PEAK,
         )
         .starts_from(Expect::mode("AC V")),
         key(
             "key_current_loop",
-            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: we will \
+            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: the tool will \
              send 4~20mA. Afterwards press < or > briefly to leave 4-20 mA if it shows.",
             "current_loop",
         )
@@ -1940,7 +1942,7 @@ fn ow67b_keys() -> Vec<CaptureStep> {
         key(
             "key_display",
             "Remove the test leads and set the dial to W cosφ, nothing in the input jacks, AC \
-             power showing: we will send Display.",
+             power showing: the tool will send Display.",
             "display",
         )
         .starts_from(Expect::mode("AC power W")),
@@ -1956,14 +1958,14 @@ fn ow6x_keys() -> Vec<CaptureStep> {
         key(
             "key_select",
             "Set the dial to V≅ with the leads in COM and VΩ, leads open, ⎓ showing (press \
-             SELECT if ~ shows): we will send Select (~ should show).",
+             SELECT if ~ shows): the tool will send Select (~ should show).",
             command::SELECT,
         )
         .starts_from(Expect::mode("DC V"))
         .expect(Expect::mode("AC V")),
         key(
             "key_hold",
-            "Press SELECT for DC: we will send Hold (HOLD should show). Press F4 on the first \
+            "Press SELECT for DC: the tool will send Hold (HOLD should show). Press F4 on the first \
              menu page afterwards.",
             command::HOLD,
         )
@@ -1971,7 +1973,7 @@ fn ow6x_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(HOLD_ON)),
         key(
             "key_rel",
-            "DC V: we will send Rel (Rel should show). Press F3 on the first menu page \
+            "DC V: the tool will send Rel (Rel should show). Press F3 on the first menu page \
              afterwards.",
             command::REL,
         )
@@ -1979,7 +1981,7 @@ fn ow6x_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(REL_ON)),
         key(
             "key_range",
-            "DC V: we will send Range (manual range). Afterwards turn the dial to mV≅ and back \
+            "DC V: the tool will send Range (manual range). Afterwards turn the dial to mV≅ and back \
              to V≅.",
             command::RANGE,
         )
@@ -1987,7 +1989,7 @@ fn ow6x_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(MANUAL_RANGE)),
         key(
             "key_minmax",
-            "DC V: we will send Max/Min (MAX should show). Afterwards turn the dial to mV≅ and \
+            "DC V: the tool will send Max/Min (MAX should show). Afterwards turn the dial to mV≅ and \
              back to V≅.",
             command::MINMAX,
         )
@@ -2049,14 +2051,14 @@ fn ow69b_keys() -> Vec<CaptureStep> {
     steps.extend([
         key(
             "key_hz_duty",
-            "Set the dial to Hz%, leads open, Hz showing: we will send Hz/Duty. Afterwards \
+            "Set the dial to Hz%, leads open, Hz showing: the tool will send Hz/Duty. Afterwards \
              press SELECT if % shows.",
             "hz_duty",
         )
         .starts_from(Expect::mode("Hz")),
         key(
             "key_lpf",
-            "Set the dial to V≅, ~ showing (press SELECT until it does), leads open: we will \
+            "Set the dial to V≅, ~ showing (press SELECT until it does), leads open: the tool will \
              send LPF. Afterwards press < or > briefly until the first menu page shows, and F1 \
              if Lo shows.",
             "lpf",
@@ -2064,14 +2066,14 @@ fn ow69b_keys() -> Vec<CaptureStep> {
         .starts_from(Expect::mode("AC V")),
         key(
             "key_peak",
-            "AC V: we will send Peak. Afterwards press < or > briefly until the first menu page \
+            "AC V: the tool will send Peak. Afterwards press < or > briefly until the first menu page \
              shows, and hold F2 if PEAK is on.",
             command::PEAK,
         )
         .starts_from(Expect::mode("AC V")),
         key(
             "key_current_loop",
-            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: we will \
+            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: the tool will \
              send 4~20mA. Afterwards press < or > briefly to leave 4-20 mA if it shows.",
             "current_loop",
         )
@@ -2379,32 +2381,32 @@ fn vc_keys(vc: Vc) -> Vec<CaptureStep> {
     let select = match vc {
         Vc::Vc871 | Vc::Vc891 => {
             "Set the dial to V≅ with the leads in COM and VΩ, leads open, ⎓ showing (press \
-             SELECT until it does): we will send Select (~ should show)."
+             SELECT until it does): the tool will send Select (~ should show)."
         }
         Vc::Vc915 | Vc::Vc925 => {
             "Set the dial to V≅% with the leads in COM and VΩ, leads open, ⎓ showing (press \
-             SELECT until it does): we will send Select (~ should show)."
+             SELECT until it does): the tool will send Select (~ should show)."
         }
     };
     let exit_rel = if vc == Vc::Vc925 {
-        "DC V, Δ showing: we will send a long REL (Δ should go off). Afterwards, if AUTO is \
+        "DC V, Δ showing: the tool will send a long REL (Δ should go off). Afterwards, if AUTO is \
          off, hold RANGE."
     } else {
-        "DC V, Δ showing: we will send a long REL (Δ should go off). Afterwards, if AUTO is \
+        "DC V, Δ showing: the tool will send a long REL (Δ should go off). Afterwards, if AUTO is \
          off, hold RANGE for about 1 second."
     };
     let minmax = match vc {
         Vc::Vc871 | Vc::Vc891 => {
-            "DC V: we will send Max/Min (MAX or MIN should show). Afterwards hold MAX/MIN for \
+            "DC V: the tool will send Max/Min (MAX or MIN should show). Afterwards hold MAX/MIN for \
              about 1 second, and turn the dial to mV≅ and back to V≅ if MAX or MIN still shows."
         }
         Vc::Vc915 => {
-            "DC V: we will send Max/Min (MAX or MIN should show). Afterwards hold MAX/MIN for \
+            "DC V: the tool will send Max/Min (MAX or MIN should show). Afterwards hold MAX/MIN for \
              about 1 second, and turn the dial to mV≅ and back to V≅% if MAX or MIN still \
              shows."
         }
         // Its long MAX/MIN step follows and leaves it.
-        Vc::Vc925 => "DC V: we will send Max/Min (MAX or MIN should show).",
+        Vc::Vc925 => "DC V: the tool will send Max/Min (MAX or MIN should show).",
     };
     vec![
         key("key_select", select, command::SELECT)
@@ -2412,7 +2414,7 @@ fn vc_keys(vc: Vc) -> Vec<CaptureStep> {
             .expect(Expect::mode("AC V")),
         key(
             "key_hold",
-            "Press SELECT until ⎓ shows: we will send Hold (HOLD should show). Press HOLD \
+            "Press SELECT until ⎓ shows: the tool will send Hold (HOLD should show). Press HOLD \
              afterwards.",
             command::HOLD,
         )
@@ -2420,7 +2422,7 @@ fn vc_keys(vc: Vc) -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(HOLD_ON)),
         key(
             "key_rel",
-            "DC V: we will send Rel (Δ should show).",
+            "DC V: the tool will send Rel (Δ should show).",
             command::REL,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_REL_OFF))
@@ -2430,14 +2432,14 @@ fn vc_keys(vc: Vc) -> Vec<CaptureStep> {
             .expect(Expect::mode("DC V").flags(REL_OFF)),
         key(
             "key_range",
-            "DC V, AUTO showing: we will send Range (AUTO should go off).",
+            "DC V, AUTO showing: the tool will send Range (AUTO should go off).",
             command::RANGE,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_REL_OFF_AUTO))
         .expect(Expect::mode("DC V").flags(MANUAL_RANGE)),
         key(
             "key_auto",
-            "DC V, AUTO off (press RANGE if it shows): we will send a long RANGE (AUTO should \
+            "DC V, AUTO off (press RANGE if it shows): the tool will send a long RANGE (AUTO should \
              show).",
             command::AUTO,
         )
@@ -2456,7 +2458,7 @@ fn vc871_keys() -> Vec<CaptureStep> {
     steps.extend([
         key(
             "key_peak",
-            "V≅ position, ~ showing (press SELECT if ⎓ shows): we will send Peak. Afterwards, \
+            "V≅ position, ~ showing (press SELECT if ⎓ shows): the tool will send Peak. Afterwards, \
              if PEAK is on, leave it (the manual gives no way: press < or > briefly until PEAK \
              shows over an F key and try holding that key, else turn the dial to mV≅ and back \
              to V≅).",
@@ -2465,7 +2467,7 @@ fn vc871_keys() -> Vec<CaptureStep> {
         .starts_from(Expect::mode("AC V").flags(MAX_MIN_OFF)),
         key(
             "key_current_loop",
-            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: we will \
+            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: the tool will \
              send 4~20mA. Afterwards leave 4-20 mA through its F key if it shows.",
             "current_loop",
         )
@@ -2473,7 +2475,7 @@ fn vc871_keys() -> Vec<CaptureStep> {
         key(
             "key_display",
             "Remove the test leads and set the dial to W cosφ, nothing in the input sockets, AC \
-             power showing: we will send Display.",
+             power showing: the tool will send Display.",
             "display",
         )
         .starts_from(Expect::mode("AC power W")),
@@ -2529,14 +2531,14 @@ fn vc891_keys() -> Vec<CaptureStep> {
     steps.extend([
         key(
             "key_hz_duty",
-            "Set the dial to Hz%, leads open, Hz showing: we will send Hz/Duty. Afterwards \
+            "Set the dial to Hz%, leads open, Hz showing: the tool will send Hz/Duty. Afterwards \
              press SELECT if % is on the main display.",
             "hz_duty",
         )
         .starts_from(Expect::mode("Hz")),
         key(
             "key_lpf",
-            "Set the dial to V≅, ~ showing (press SELECT until it does), leads open: we will \
+            "Set the dial to V≅, ~ showing (press SELECT until it does), leads open: the tool will \
              send LPF. Afterwards press < or > briefly until Lo shows over an F key, and press \
              it if Lo is on.",
             "lpf",
@@ -2544,7 +2546,7 @@ fn vc891_keys() -> Vec<CaptureStep> {
         .starts_from(Expect::mode("AC V")),
         key(
             "key_peak",
-            "AC V: we will send Peak. Afterwards, if PEAK is on, leave it (the manual gives no \
+            "AC V: the tool will send Peak. Afterwards, if PEAK is on, leave it (the manual gives no \
              way: press < or > briefly until PEAK shows over an F key and try holding that key, \
              else turn the dial to mV≅ and back to V≅).",
             command::PEAK,
@@ -2552,7 +2554,7 @@ fn vc891_keys() -> Vec<CaptureStep> {
         .starts_from(Expect::mode("AC V")),
         key(
             "key_current_loop",
-            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: we will \
+            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: the tool will \
              send 4~20mA. Afterwards leave 4-20 mA through its F key if it shows.",
             "current_loop",
         )
@@ -2685,7 +2687,7 @@ fn vc915_keys() -> Vec<CaptureStep> {
     steps.extend([
         key(
             "key_display",
-            "V≅% position, ~ showing (press SELECT until it does), leads open: we will send \
+            "V≅% position, ~ showing (press SELECT until it does), leads open: the tool will send \
              Display. Afterwards press F3 on the DISPLAY menu page if Hz/% is on the main \
              display.",
             "display",
@@ -2693,34 +2695,34 @@ fn vc915_keys() -> Vec<CaptureStep> {
         .starts_from(Expect::mode("AC V").flags(MAX_MIN_OFF)),
         key(
             "key_lpf",
-            "AC V: we will send LPF. Afterwards, if the LPF icon shows, press < briefly until \
+            "AC V: the tool will send LPF. Afterwards, if the LPF icon shows, press < briefly until \
              LPF shows in the menu and press the F key under it.",
             "lpf",
         )
         .starts_from(Expect::mode("AC V")),
         key(
             "key_motor",
-            "AC V, leads open: we will send Motor. Afterwards, if the motor screen shows, press \
+            "AC V, leads open: the tool will send Motor. Afterwards, if the motor screen shows, press \
              < briefly until MOTOR shows in the menu and press the F key under it.",
             "motor",
         )
         .starts_from(Expect::mode("AC V")),
         key(
             "key_ac_dc",
-            "V≅% position: press SELECT until the AC+DC symbol shows: we will send AC/DC.",
+            "V≅% position: press SELECT until the AC+DC symbol shows: the tool will send AC/DC.",
             "ac_dc",
         )
         .starts_from(Expect::mode("AC+DC V")),
         key(
             "key_compare",
-            "Press SELECT until ⎓ shows: we will send Compare. Afterwards turn the dial away and \
+            "Press SELECT until ⎓ shows: the tool will send Compare. Afterwards turn the dial away and \
              back if COMP shows.",
             "compare",
         )
         .starts_from(Expect::mode("DC V")),
         key(
             "key_current_loop",
-            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: we will \
+            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: the tool will \
              send 4~20mA. Afterwards, if 4-20 mA shows, press < briefly until 4-20mA shows in \
              the menu and press the F key under it.",
             "current_loop",
@@ -2875,7 +2877,7 @@ fn vc925pv_keys() -> Vec<CaptureStep> {
     steps.extend([
         key(
             "key_exit_minmax",
-            "DC V, MAX or MIN showing (press MAX/MIN if neither does): we will send a long \
+            "DC V, MAX or MIN showing (press MAX/MIN if neither does): the tool will send a long \
              MAX/MIN to leave it (AUTO should show).",
             command::EXIT_MINMAX,
         )
@@ -2883,21 +2885,21 @@ fn vc925pv_keys() -> Vec<CaptureStep> {
         .expect(Expect::mode("DC V").flags(MAX_MIN_OFF)),
         key(
             "key_display",
-            "Press SELECT for AC: we will send Display. Afterwards press F1 on the DISPLAY menu \
+            "Press SELECT for AC: the tool will send Display. Afterwards press F1 on the DISPLAY menu \
              page if Hz/% is on the main display.",
             "display",
         )
         .starts_from(Expect::mode("AC V")),
         key(
             "key_compare",
-            "Press SELECT for DC: we will send Compare. Afterwards press COMP again, or turn \
+            "Press SELECT for DC: the tool will send Compare. Afterwards press COMP again, or turn \
              the dial away and back, if COMP shows.",
             "compare",
         )
         .starts_from(Expect::mode("DC V")),
         key(
             "key_current_loop",
-            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: we will \
+            "Set the dial to mA≅ with the red lead in mAµA, leads open, ⎓ showing: the tool will \
              send 4~20mA. Afterwards, if 4-20 mA shows, press < briefly until 4-20mA shows in \
              the menu and press the F key under it.",
             "current_loop",

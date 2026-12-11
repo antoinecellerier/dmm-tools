@@ -238,7 +238,7 @@ pub(super) fn steps() -> Vec<CaptureStep> {
             .expect(Expect::new().flags(&[(Flag::Rel, false)])),
         CaptureStep::with_command(
             "manual_range",
-            "V DC mode: we will switch to a manual range.",
+            "V DC mode: the tool will switch to a manual range.",
             command::RANGE,
             3,
         )
@@ -246,26 +246,36 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         // names its own mode (#45).
         .starts_from(Expect::mode("V DC"))
         .expect(Expect::new().range(RangeExpect::Manual)),
-        CaptureStep::with_command("auto", "We will set auto-range.", command::AUTO, 3)
+        CaptureStep::with_command("auto", "The tool will set auto-range.", command::AUTO, 3)
             .expect(Expect::new().range(RangeExpect::Auto)),
-        CaptureStep::with_command("hold", "V DC mode: we will send HOLD.", command::HOLD, 3)
-            .starts_from(Expect::mode("V DC").flags(&[(Flag::Hold, false)]))
-            .verified()
-            .expect(Expect::new().flags(&[(Flag::Hold, true)])),
+        CaptureStep::with_command(
+            "hold",
+            "V DC mode: the tool will send HOLD.",
+            command::HOLD,
+            3,
+        )
+        .starts_from(Expect::mode("V DC").flags(&[(Flag::Hold, false)]))
+        .verified()
+        .expect(Expect::new().flags(&[(Flag::Hold, true)])),
         CaptureStep::with_command(
             "hold_off",
-            "We will send HOLD again to turn it off.",
+            "The tool will send HOLD again to turn it off.",
             command::HOLD,
             3,
         )
         .verified()
         .expect(Expect::new().flags(&[(Flag::Hold, false)])),
-        CaptureStep::with_command("minmax", "We will enable MIN/MAX.", command::MINMAX, 3)
-            .verified()
-            .expect(Expect::new().flags(&[(Flag::Min, true), (Flag::Max, true)])),
+        CaptureStep::with_command(
+            "minmax",
+            "The tool will enable MIN/MAX.",
+            command::MINMAX,
+            3,
+        )
+        .verified()
+        .expect(Expect::new().flags(&[(Flag::Min, true), (Flag::Max, true)])),
         CaptureStep::with_command(
             "minmax_off",
-            "We will disable MIN/MAX.",
+            "The tool will disable MIN/MAX.",
             command::EXIT_MINMAX,
             3,
         )
