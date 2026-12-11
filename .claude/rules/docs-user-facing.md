@@ -97,5 +97,5 @@ without being listed.
   over a link few will open; so does a fact stated nowhere else and, in
   `CONTRIBUTING.md`, the line that says an effort is worth it. Rewrap a
   paragraph after cutting inside it.
-- After a subagent edits a reference, apply both checks to the diff before
-  integrating it.
+- After a subagent edits a reference, apply the checks above to the diff
+  before integrating it.
