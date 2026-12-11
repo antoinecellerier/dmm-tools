@@ -448,6 +448,11 @@ SHIFT function of V~ and °C/°F of mV (printed page 58), Hz and % have a
 position of their own (printed page 55), and there is no Lo or °C°F
 position. The table above is the VC-880's.
 
+**REL is not active in five functions** [MANUAL]: temperature, continuity,
+diode, frequency and low-pass filter voltage, in both manuals (VC-880 §10,
+page 51; VC650BT §13, printed page 59). What the meter answers to Rel (0x48)
+in them is [UNVERIFIED].
+
 **How the implementation uses this.** `crates/dmm-lib/src/protocol/vc8x0/vc880.rs`
 holds the table as `DIAL`, one entry per position, each a single SHIFT/SETUP
 ring (the VC-880 has no Hz/% button). It is membership only: the shared driver
@@ -507,7 +512,7 @@ continuously without any trigger command. The host simply reads from
 the HID endpoint.
 
 **No trigger needed**: the VC-880 streams immediately after USB connection
-+ PC button press. [VENDOR + INFERRED] Rev 2.4 says nothing on when the
++ REL/PC held for about 2 s (§1). [VENDOR + INFERRED] Rev 2.4 says nothing on when the
 meter sends Live Data.
 
 **Read loop**: `ContinuouslyReadDataLoop()` calls `ReadData()` in a

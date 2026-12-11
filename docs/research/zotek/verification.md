@@ -73,6 +73,9 @@ What real meters have confirmed is tagged `[HARDWARE]` in the
 - AC A on a ZT-5B: the AC bit and the A unit each confirmed, in AC V and
   DC A, never together (§7.3) — confirms the ZT-5B's last function. Needs
   `aca` with a low-voltage AC load. (#31)
+- How a ZT-5BQ / ST207 gets back to Auto from Power/Select's modes, which its
+  manual doesn't say (a ZT-5B's SEL cycles round, §8.2) — decides how
+  `auto_idle` gets there. Needs a ZT-5BQ / ST207, the presses noted. (#30)
 
 ## Flags
 
@@ -110,8 +113,8 @@ What real meters have confirmed is tagged `[HARDWARE]` in the
   and whether the ZT-300AB's dial acts on any — decides each entry's keys
   (`keys.rs`). Needs the `key_*` steps. (#28–#30)
 - What each of `C8`-`CB` selects, the apps swapping the AC codes (§8.2) —
-  decides the current key's code. Needs `key_current` on a ZT-5566SE in each
-  current mode. (#29)
+  decides the current key's code. Needs `command current` on a ZT-5566SE with
+  each of DC A, AC A, DC mA and AC mA showing. (#29)
 - Whether types 1, 3 and 4 answer a key press with cmd `FD`, as a ZT-5B
   does (§8.2) — decides whether the stream could confirm a key. Needs any
   `key_*` step. (#28–#30)
@@ -119,7 +122,7 @@ What real meters have confirmed is tagged `[HARDWARE]` in the
   or MIN — decides whether the GUI's MAX/MIN fits it. Needs `max_min`. (#28)
 - A second MAX/MIN press on a ZT-5566SE: whether it steps between MAX and MIN,
   which the manual doesn't say and the frame's separate bits allow — decides
-  its tooltip. Needs `key_minmax`. (#29)
+  its tooltip. Needs `max_min_again`. (#29)
 - Whether a type-4 meter needs or acts on the clock set, cmd `04` (§8.3; the
   app side only, §11.2) — decides whether the driver sends it; it never does.
   Needs a ZT-5566/SE; no capture step sends it. (#29)

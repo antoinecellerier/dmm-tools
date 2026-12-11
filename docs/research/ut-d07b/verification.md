@@ -12,9 +12,9 @@ built in: the UT60BT and UT202BT, in [ut61-family](../ut61-family/verification.m
 - Its GATT tree, its heartbeat and its answer to 0x5D ([§6](reverse-engineered-protocol.md#6-which-meters-sit-behind-it))
   — decide whether the ISSC profile (`issc.rs`) carries it unchanged. Needs a
   UT-D07A, a UT61+ meter for the 0x5D answer, and #25's first-report runs. (#25)
-- An open that fails with "no data … characteristic we recognise": the
-  services `bluetoothctl info <address>` then lists decide the profile it
-  needs. (#25)
+- An open that fails with "no data … characteristic we recognise", which
+  ends a capture before it saves a file: the services `bluetoothctl info
+  <address>` then lists decide the profile it needs. (#25)
 - Readings bunched so often in front of a meter faster than its interval that
   the pairs notice, which needs most readings on time, stays silent — decides
   `watch_pairs`. Needs a UT-D07A and a streaming UT171 or UT181A. (#25)
@@ -110,6 +110,10 @@ built in: the UT60BT and UT202BT, in [ut61-family](../ut61-family/verification.m
 - What `6E 67` encodes ([§3](reverse-engineered-protocol.md#3-bringing-the-link-up)): whether it varies, on a UT-D07A or on
   low cells — decides the exact match in `issc.rs`. Needs heartbeat traces with
   the meter off. (#25)
+- Whether another unit's heartbeat matches ours byte for byte: `info`'s
+  `adapter heartbeats: N` counts exact matches, the link-up one included, and
+  a capture never sees them — decides `ADAPTER_HEARTBEAT`. Needs any other
+  UT-D07A or UT-D07B and `dmm-cli info`. (#25)
 
 ## Link drops
 

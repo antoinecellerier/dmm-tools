@@ -277,6 +277,11 @@ reading names its dial position unambiguously.
 (§16) and shows up as the `Loz` status bit, not as a function code, so it is
 not something SHIFT/SETUP can reach and not in this table.
 
+**REL is not active in five functions**: "temperature, continuity test,
+diode test, frequency, and in the low-pass filter voltage measurement"
+(§13, printed page 67) [MANUAL]. What the meter answers to Rel (0x48) in
+them is [UNVERIFIED].
+
 **Note the differences from the VC-880's dial** (§4.4 of that spec): the
 low-pass filter is a SHIFT/SETUP sub-function of V~ here rather than a dial
 position of its own, and this dial has two OFF positions, one at each end of

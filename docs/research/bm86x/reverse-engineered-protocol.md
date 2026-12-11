@@ -204,8 +204,13 @@ bytes and output reports 3, unnumbered. The sheets' "Report ID= I", "II",
 "III" name the three reads, not three IDs. On the USB wire the reports then
 carry no ID byte. On Windows the cable's reports are 9 bytes in and 4 out,
 per the #35 reporter's own tool, and three of its reads make a reply
-[HARDWARE]. The HID report descriptor, endpoints and polling interval are
-not given in any source [UNVERIFIED]. Community: see §13.2.
+[HARDWARE]. Its usage page is `0xFF00` and its usage `0x0001`, its reports
+are unnumbered and it has no feature reports, per the #36 reporter's own
+tool. On Linux (arm64) that tool finds the cable as a hidraw device with
+`HID_NAME=Brymen Superior DMM`, whose `read()` returns 8 bytes per report
+and whose `write()` takes `00 00 52 66` (#36). The rest of the report
+descriptor, the endpoints and the polling interval are not given in any
+source [UNVERIFIED]. Community: see §13.2.
 
 ## 3. Requests and timing
 
@@ -929,6 +934,10 @@ or BM820 sheet mentions logging commands, 2026-09-26 [KNOWN]. The manual
 does not describe the download (BM820s manual, none found, 2026-09-26)
 [KNOWN]. README-8252x §3-2-1-4: "Simply turn the meter power on to any
 function (except capacitance function) and start this function" [KNOWN].
+
+A BM827s answers neither `82 88` nor `52 88`, per the #35 reporter's own
+tool. On a BM525s, the first `52 66` after a memory read (`88`/`89`) takes
+about 2 s to answer, per the same reporter's tool (#36).
 
 ### 10.2 The 36-byte reply
 

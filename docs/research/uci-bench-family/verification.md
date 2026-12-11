@@ -12,12 +12,16 @@ spec, [`../ut8803/`](../ut8803/reverse-engineered-protocol.md).
 
 - Streaming with no 0x5A sent ([§7.1](reverse-engineered-protocol.md#71-multi-transport-support))
   — decides whether `Ut8802Protocol::init` must send a trigger. Needs the
-  CP2110 cable and `RUST_LOG=dmm_lib=trace dmm-cli --device ut8802 debug`. (#12)
+  CP2110 cable and `dmm-cli --device ut8802 capture`, which keeps every frame. (#12)
 - Frames of exactly 8 bytes, back to back ([§3.1](reverse-engineered-protocol.md#31-frame-format))
   — decides the extractor and detection's two-adjacent-frames rule. Needs
-  that trace. (#12)
+  that capture. (#12)
 - The frame rate, which no source gives — decides whether one LCD update is
-  one frame. Needs that trace with timestamps. (#12)
+  one frame. Needs that capture's frame times. (#12)
+- Whether a stray `0x5A` changes the stream: uci.dll sends it only on the
+  QinHeng path ([§4.3](reverse-engineered-protocol.md#43-primary-init-fun_1001d360)),
+  and the driver sends none — settles whether it is harmless. Needs a hidapi
+  script or a dev build. (#12)
 
 ## Positions and units
 
@@ -53,9 +57,12 @@ spec, [`../ut8803/`](../ut8803/reverse-engineered-protocol.md).
 
 ## Other bytes
 
+- What byte 4's high nibble carries, which uci.dll never reads ([§3.2](reverse-engineered-protocol.md#32-display-encoding----vendor));
+  a `frame byte 4` report says it is set — decides whether a field there
+  gets documented and its report silenced. Needs any capture. (#12)
 - What byte 7 bits 0-6 carry, which uci.dll never uses ([§3.6](reverse-engineered-protocol.md#36-byte-7-error-flag----vendor));
   a `frame byte 7` report says they are set — decides whether a field there
-  gets documented and its report silenced. Needs traces across modes. (#12)
+  gets documented and its report silenced. Needs a capture across modes. (#12)
 - When byte 7 bit 7, the error flag, sets, and what digits come with it
   (§3.6) — decides whether it becomes a reading state. Needs an SCR trace
   with the gate lead off, which the `scr` step doesn't ask for. (#12)

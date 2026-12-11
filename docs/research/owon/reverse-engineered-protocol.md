@@ -886,18 +886,19 @@ FFF2, the CMS061's (§12.2) [HARDWARE]; the UT217B's code is [UNVERIFIED].
 | Bluetooth on | hold Tab⇌ (BLE) | hold SETUP (BLE) | hold < (BLE), about 2 s on the VC871 | hold < (BLE), about 2 s on the VC891 | hold < (BLE) about 2 s | hold < (BLE) about 2 s |
 | Bluetooth off | not stated | hold SETUP | not stated ("switchable" on the VC871) | not stated ("switchable" on the VC891) | not stated | not stated |
 | Bluetooth idle-off | not stated | not stated | 5 min (OW67) | not stated | not stated | not stated |
-| Auto power-off | about 10 min, can be cancelled; suspended while Bluetooth is on | 5/10/15/30 min or Always ON | as OW65 | — | 5/10/15/30 min or Always ON | 5/10/15/30 min or Always ON |
+| Auto power-off | about 10 min, can be cancelled; suspended while Bluetooth is on | 5/10/15/30 min or Always ON | as OW65 | as OW65 | 5/10/15/30 min or Always ON | 5/10/15/30 min or Always ON |
 | Clock (Set Time, Set Date) | none found | none found | yes | yes | yes | yes |
 | App | QR code only | QR code only | "Voltcraft VC800-Series" (VC871) | "Voltcraft VC800-Series" (VC891) | "Voltcraft VC800 VC900 series" | "Voltcraft VC800 VC900 series" |
 
-"—" is not read for this spec. Cites: counts CMS101-UM p.35/30-36/31,
+Cites: counts CMS101-UM p.35/30-36/31,
 OW65-UM p.48/43, OW67-UM p.49/44, OW69-UM p.51/46, VC871-UM p.68, p.100,
 VC891-UM p.63, p.90, VC915-UM p.66, p.98, VC925-UM p.100; Bluetooth on CMS101-UM p.33/28-34/29, OW65-UM
 p.13/8, OW67-UM p.13/8, p.33/28, OW69-UM p.30/25, VC871-UM p.92, VC891-UM
 p.82, VC915-UM p.88, VC925-UM p.94; off OW65-UM p.13/8, VC871-UM p.68,
 VC891-UM p.63; idle-off OW67-UM p.33/28 ("after 5 minutes of inactivity";
 left out of its quick guide); auto power-off CMS101-UM p.34/29, p.37/32,
-OW65-UM p.17/12, OW67-UM p.17/12-18/13, VC871-UM p.89-90, p.100, VC915-UM
+OW65-UM p.17/12, OW67-UM p.17/12-18/13, OW69-UM p.17/12-18/13, VC871-UM
+p.89-90, p.100, VC891-UM p.80-81, p.90, VC915-UM
 p.90, p.98, VC925-UM p.73, p.88, p.100; clocks OW67-UM p.11/6, OW69-UM
 p.11/6, p.18/13, VC871-UM p.91, VC891-UM p.81, VC915-UM p.90, VC925-UM p.73; apps VC871-UM p.92, VC891-UM p.82,
 VC915-UM p.88, VC925-UM p.94. Also [KNOWN]:

@@ -12,18 +12,18 @@ captures (spec §13) narrow many of these; each still wants a reporter's meter.
 
 ## First report
 
-- A few seconds of `RUST_LOG=dmm_lib=trace dmm-cli --device <id> debug`, in
-  DC V reading negative (leads reversed on a battery), then Ω with leads open
-  — settles most items below, the report descriptor included. (#34, #36)
+- A `dmm-cli capture`, which records every transfer — settles most items
+  below; the report descriptor and each read's size are only in a
+  `RUST_LOG=dmm_lib=trace` log (Cable). (#34, #36)
 - A first confirmed report for the BM86x — gates its spec tables, which
   its manual carries. (#34)
 
 ## Cable
 
 - The report descriptor: 8-byte input and 3-byte output reports, unnumbered
-  (§2, §13.2) — decides whether `input_payload` drops a leading `00` on
-  Linux and macOS; Windows reads a BM827s (#35). Needs the first report's
-  trace there. (#34–#36)
+  (§2, §13.2; 8-byte reads on Linux per a reporter's own tool) — decides
+  whether `input_payload` drops a leading `00` on Linux and macOS; Windows
+  reads a BM827s (#35). Needs a trace log of a read there. (#34–#36)
 - Whether the cable's serial is printable (§2, §13.2) — decides the
   transport info. Needs `lsusb -v -d 0820:0001`. (#34–#36)
 
@@ -120,9 +120,10 @@ captures (spec §13) narrow many of these; each still wants a reporter's meter.
   fell silent while InEr showed (§3.3, §7.3, §13.5) — `?nEr` and `1nEr` both
   read as InEr. Needs `iner` on a BM86x or BM52x, and the self-test. (#34–#36)
 - "E.F." on a BM829s: whether it answers while E.F. shows, as a BM827s does
-  not (§3.3), and if so which digits, points, field-strength marks and
-  annunciators light (§7.3) — dashes read as the field only with nothing else
-  lit. Needs `ef`, `ncv`. (#35)
+  not (§3.3); whether either answers with EF's dashes near a live wire; and
+  if so which digits, points, field-strength marks and annunciators light
+  (§7.3) — dashes read as the field only with nothing else lit. Needs `ef` on
+  a BM829s, `ncv` on either. (#35)
 - What dBm shows with the leads open, in no manual (§11.6) — dashes beside
   dBm read as no reading, not EF. Needs `dbm`. (#34, #35)
 - Whether a BM86x also shows dashes beside a unit after RANGE or SELECT

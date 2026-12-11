@@ -62,7 +62,8 @@ string and preselect the last one named `USB to Serial` without a serial
 string; they configure it with the CH9325 feature-report layout of §1.2
 [VENDOR]. Which bridge the cable carries — CH9325 (1A86:E008) or HE2325U
 (04FA:2490) — was [UNVERIFIED]: a UT71D's cable is a CH9325, `1A86:E008`,
-"QinHeng Electronics HID-based serial adapter" (#22) [HARDWARE].
+"QinHeng Electronics HID-based serial adapter" (#22) [HARDWARE]. That cable
+came with the meter (@wanthalf, #22).
 
 **Voltcraft.** The supplied cable is an "RS232 optical interface cable"
 to a free COM port; an optical USB adapter is optional (VC09 p.35, p.53;
@@ -236,8 +237,9 @@ p.42) [KNOWN].
 Values 4-9 set nothing; `A`-`F` make the app's integer parse fail. Value 3
 comes from the yellow AC+DC key in AC V and AC A (EN p.20, p.31, p.33;
 VC09 p.44) [KNOWN]. A UT71D sends 0 on every DC reading (V, mV, µA, mA,
-A), as the UT804 does (UT804 spec §3.5), 1 on AC and 3 on AC+DC V and
-µA [HARDWARE, #22].
+A), as the UT804 does (UT804 spec §3.5), 1 on AC and 3 on AC+DC V
+[HARDWARE, #22]. Its run had no AC+DC current step, so 3 on µA, mA and A
+is [UNVERIFIED].
 
 **[HARDWARE]** On a change of function a UT71D can send one packet that
 carries the new function code with the old coupling: turning from AC mA to

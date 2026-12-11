@@ -35,7 +35,8 @@ frames is what UNI-T's software reads.
   ([§5.3](reverse-engineered-protocol.md#53-status-bits-bytes-5-and-6)) —
   decides the flags read. Needs HOLD, REL, `peak`, a timed store and `manual_range`. (#4)
 - Byte 6 bits 5–6 against the meter's MAX, AVG and MIN, and byte 5 bit 5 when
-  neither of them is set (§5.3) — decides the MAX/MIN flags. Needs `max_min`. (#4)
+  neither of them is set (§5.3) — decides the MAX/MIN flags. Needs `minmax`,
+  then MAX MIN pressed on to AVG and MIN, and `minmax_off`. (#4)
 - Byte 5 bit 2 as low battery: no reader in the app, gulux alone
   ([§10](reverse-engineered-protocol.md#cross-reference-with-community-sources))
   — decides `low_battery`. Needs a meter showing its battery symbol. (#4)
@@ -120,7 +121,7 @@ None of these has been sent to a meter. Each decides whether its button stays.
   wave, where the manual gives those keys the frequency and duty (§4.7, §5.9)
   — decides those buttons' hovers there. Needs a UT171C on `square_wave`. (#4)
 - On a UT171A, which lacks nS, temperature, the square wave and the clamp
-  (§1.1), and % 4-20mA (the manual's SELECT list, B/C only): what the
+  (§1.1), and % 4-20mA, AC+DC and LoZ (§6, B/C only): what the
   function select's `01 MM` does to one (§6) — decides whether the A's list
   drops them. Needs a UT171A and `dmm-cli set mode`. (#4)
 

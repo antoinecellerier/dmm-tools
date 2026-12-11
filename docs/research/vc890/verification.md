@@ -11,7 +11,8 @@ yet: every item waits on a first report.
 
 - `dmm-cli --device vc890 capture --unverified` — one polled frame confirms
   the [polled model](reverse-engineered-protocol.md#communication-model----vendor)
-  and settles most items below. Needs any VC-890 and the UT-D09 cable. (#14)
+  and settles most items below. Needs any VC-890 on its USB interface
+  adaptor. (#14)
 - A settings sub-step with `status: error`, or the `remote control unreliable
   on this meter` line, in that run — names a command the meter refused.
   Needs the gate steps passed. (#14)
@@ -62,7 +63,7 @@ yet: every item waits on a first report.
 
 ## Exchanges
 
-- Whether the meter answers a poll only after PC is pressed, as the VC-880
+- Whether the meter answers a poll only after REL/PC is held, as the VC-880
   streams only then — decides the setup text. Needs any VC-890. (#14)
 - Whether the meter needs the ack burst or only takes it ([Communication Model](reverse-engineered-protocol.md#communication-model----vendor))
   — decides whether every exchange keeps it. Needs a hidapi script or dev
@@ -100,13 +101,22 @@ yet: every item waits on a first report.
 - The order 0x49 walks MAX, MIN and AVG, and whether AVG (byte 57 bit 1)
   lights on its step alone: `set minmax max`, `min`, `avg`, `off`, each with
   the LCD's badge — decides `flag_states` and the `avg` flag. (#14)
-- Whether every mode takes HOLD and REL — decides where they are offered.
-  Needs `set hold on`/`off`, `set rel on`/`off` on two or three positions. (#14)
+- Whether every mode takes HOLD, and REL outside the five the manual
+  excludes ([Rotary positions](reverse-engineered-protocol.md#rotary-positions-and-shiftsetup-sub-functions----manual))
+  — decides where they are offered. Needs `set hold on`/`off`, `set rel
+  on`/`off` on two or three positions. (#14)
+- Whether the capture's sweeps, which press REL in those five modes, spend
+  their three-refusal budget there: `cont` and `diode` sweep before REL has
+  worked once — decides whether those modes offer REL. Needs any capture;
+  `drive: disabled` in its report means they did. (#14)
 - Which buttons a held meter drops — decides whether a walk needs its
   HOLD-off retry here. Needs `set hold on`, then `set mode` or `set range`. (#14)
 
 ## Commands
 
+- What `light` (0x4B, the VC-880's backlight toggle) does on the VC-890's
+  OLED, whose H/LIGHT held about 2 s steps three brightness levels (manual
+  §22) — decides whether it offers `light`. Needs `command light`. (#14)
 - Whether `command range`, `auto`, `minmax` and `exit_minmax` (dmm-gui's RANGE,
   AUTO, MAX/MIN/AVG and ×) act as the meter's own keys do — decides those
   buttons and the CLI reference's `range` row. Needs the LCD noted. (#14)

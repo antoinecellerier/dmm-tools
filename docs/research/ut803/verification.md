@@ -14,17 +14,16 @@ every capture step but AC+DC current; no UT803 has been read.
   UT803 layout ([§7.4][s74] item 4) and settles most items below. Needs a
   UT803 on the UT-D04 cable, RS232 on. (#15)
 - The line, 19200 7O1 by the manual ([§1.2][s12]) — decides the UT803
-  `init`'s 19200 report. Needs `RUST_LOG=dmm_lib=trace dmm-cli --device ut803
-  debug`: its CH9325 line's baud and the bytes' bit 7. (#15)
+  `init`'s 19200 report. Needs that capture's report: the baud it records
+  and the bytes' bit 7. (#15)
 - Its packet rate, where the UT804 sends one about every 656 ms
-  ([§4.2][s42]). Needs `dmm-cli --device ut803 read --count 60
-  --interval-ms 0`. (#15)
+  ([§4.2][s42]). Needs that capture's report: its frames' times. (#15)
 
 ## UT803 payload
 
 - The sign (position 8 bit 2), overload (8 bit 0), HOLD (9 bit 3) and
   AUTO, AC and DC (10) ([§7.4][s74] items 2 and 4) — decides `Ut803Fields`.
-  Needs `dcv_negative`, `ohm_ol`, `hold`, `acv`. (#15)
+  Needs `dcv_negative`, `ohm_ol`, `hold`, `acv`, `manual_range`. (#15)
 - The AC and DC bits (10) on µA, mA and A — decides naming those modes
   from `coupling()` as "DC mA"/"AC mA", where today both share one trace
   and mode name. Needs `dcua`, `acua`, `dcma`, `acma`, `dca`, `aca`. (#15)
@@ -36,9 +35,12 @@ every capture step but AC+DC current; no UT803 has been read.
   ([§3.4][s34]) — decide that row and the bit's report. Needs `hz`. (#15)
 - Whether nibble 9 bits 2-1 set for MAX and MIN, which the manual keeps off
   the wire, and nibble 8 bit 1 on a low battery ([§7.4][s74] item 2) —
-  decides those flags. Needs `debug` with MAX MIN pressed, and a low battery. (#15)
+  decides those flags. Needs `max_min`, and a low battery. (#15)
 - Both coupling bits (AC+DC), which the manual keeps off the wire
   ([§5][s5]) — decides the `ac/dc bits` report. Needs `acdcv`. (#15)
+- AC+DC on the µA, mA and A positions, which the manual gives with the
+  AC/AC+DC key (PDF p.19) — decides the `ac/dc bits` report there and AC+DC
+  current steps. Needs each with the key pressed; no step asks. (#15)
 - Whether hFE reaches the wire as code E, which the manual says it doesn't
   ([§3.4][s34]) — decides that row's `hFE`, β. Needs `hfe`. (#15)
 - Continuity's digit 4, which the app hides while its record keeps it
@@ -77,7 +79,7 @@ every capture step but AC+DC current; no UT803 has been read.
 - The first packet after a pause on Linux, stale or spliced — `Dmm` drops
   the queue after 250 ms unread (`Ut80xProtocol::discard_input`); confirms
   that covers it. Needs a UT804 on Linux, `capture` under a trace. (#16)
-- A CH9325 on macOS, open for every bridge but the CP2110
+- A CH9325 on macOS, where only the CH9329 has run
   ([#2](https://github.com/antoinecellerier/dmm-tools/issues/2)): in the
   [verification backlog](../../verification-backlog.md#usb-bridges).
 

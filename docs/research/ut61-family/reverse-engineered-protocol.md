@@ -552,6 +552,9 @@ Rung 5 is [VERIFIED] on a UT61B+ at 4.514 mF on 2026-09-11; with rung 0 above,
 that leaves 1-4 and 6 unseen on a meter, in the order V2.02's 6,000-count
 list, the deck and iDMM2.0's UT61B+ asset all give [VENDOR]. A UT161D sent
 rung 0 only, `0.02` with the leads open (issue #7, CH9329, @Brachyurus).
+In the 22,000-count column rung 0 is [VERIFIED], with the leads open on our
+UT61E+ (2026-09-07) and a UT161E (issue #7, CP2110, @frixit); rungs 1-7 are
+[UNVERIFIED].
 
 ### 5.5 Current
 
@@ -913,6 +916,10 @@ button names are the manuals'. What each does on the meter is [UNVERIFIED].
 0x31-0x37 are in neither the protocol deck nor Software V2.02. The app
 disables MAX/MIN on the UT60BT, which has no such button. Community clients
 send further bytes to a UT60BT (§10).
+
+The UT202BT manual has no REL key (P8/13), and gives peak capture to AC V
+and AC A only at their top range, with no decimal shown (P8/14, P11/20)
+[MANUAL].
 
 ---
 

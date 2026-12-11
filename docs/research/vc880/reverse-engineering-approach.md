@@ -176,7 +176,7 @@ tables), confirming VC-890 requires independent implementation.
 | Finding | Confidence | Reasoning |
 |---------|------------|-----------|
 | No trigger/activation command needed | [INFERRED] | `OpenDevice()` calls `ContinuouslyReadData()` immediately after UART config; no write before first read |
-| "PC button" activation is meter-side only | [INFERRED] | Manual describes pressing PC button; software has no corresponding command |
+| REL/PC activation is meter-side only | [INFERRED] | Manual describes holding REL/PC for 2 s; software has no corresponding command |
 | msg[5] range byte uses 0x30 offset (ASCII encoding) | [INFERRED] | All comparisons use literal values 48-55 (0x30-0x37 = ASCII '0'-'7') |
 
 ### Requires Device Verification ([UNVERIFIED])

@@ -6,7 +6,7 @@ issues [#22](https://github.com/antoinecellerier/dmm-tools/issues/22) and
 What real meters have confirmed is tagged `[HARDWARE]` in the
 [spec](reverse-engineered-protocol.md); checks that span families are in the
 [verification backlog](../../verification-backlog.md). A UT71D has run
-every function and button it has but AC+DC current (#22); no UT71A/B/C/E or
+every capture step it has but AC+DC current (#22); no UT71A/B/C/E or
 VC9x0 has been read.
 
 ## Cables

@@ -9,20 +9,20 @@ read yet: everything below comes from UNI-T's uci.dll and manuals.
 
 ## First report
 
-- A few seconds of `RUST_LOG=dmm_lib=trace dmm-cli --device ut8803 debug --count 0`
-  in DC V, then `capture --unverified` — settles most items below at once. (#3)
+- `dmm-cli --device ut8803 capture --unverified` — its report keeps every
+  frame the meter sent, with its time, and settles most items below. (#3)
 
 ## Framing and stream
 
 - A real frame through `frame::extract_frame_ut8803`: 21 bytes, `AB CD`, type
   `02`, the alternating sum big-endian ([§2.3](reverse-engineered-protocol.md#frame-format))
-  — decides the extractor. Needs the first report's trace. (#3)
+  — decides the extractor. Needs the first report. (#3)
 - That the meter streams with nothing sent (§2.4, §2.5) — decides `init`
-  sending nothing. Needs the first report's trace. (#3)
+  sending nothing. Needs the first report. (#3)
 - What frame byte 2 carries: zero, a length, a sequence ([§2.3](reverse-engineered-protocol.md#payload-layout))
-  — decides whether the parser reads it. Needs traces in several modes. (#3)
+  — decides whether the parser reads it. Needs the first report's frames in several modes. (#3)
 - Frames per second against the manual's 2-3 LCD updates (§2.5) — settles
-  §8's sampling-rate row. Needs about 10 s of trace. (#3)
+  §8's sampling-rate row. Needs the first report's frame times. (#3)
 - Whether a stray `0x5A` changes the stream (§1.3) — settles §1.3's last
   sentence; the driver sends none. Needs a hidapi script or a dev build. (#3)
 
@@ -45,7 +45,7 @@ read yet: everything below comes from UNI-T's uci.dll and manuals.
 
 - What the five display bytes hold: ASCII digits, point, spaces, NULs, `OL`,
   or binary (§2.3, payload layout) — decides the parser's display check and float parse.
-  Needs the first report's trace and `ohm` (OL). (#3)
+  Needs the first report and `ohm` (OL). (#3)
 - Whether a negative reading spells `-` in the display field too — settles
   the spec's display bytes (§2.3); the parser signs the value and digits from
   bit 3 either way. Needs `dcv_negative`. (#3)
@@ -60,7 +60,7 @@ read yet: everything below comes from UNI-T's uci.dll and manuals.
   HOLD, REL, MAX/MIN and RANGE pressed: no capture step covers them. (#3)
 - Whether flag bytes 14-18 carry a `0x30` prefix, as the range byte does —
   decides `POSSIBLE_ASCII_PREFIX`, which keeps bits 4-5 unreported. Needs any
-  trace. (#3)
+  capture. (#3)
 
 ## Detection
 

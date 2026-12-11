@@ -8,9 +8,9 @@ that ASCII-era firmware; each still wants a current meter.
 
 ## First report
 
-- A few seconds of `RUST_LOG=dmm_lib=trace dmm-cli --device 121gw debug` in
-  DC V, with the firmware version the meter shows on boot — settles most items
-  below at once. Needs any 121GW. (#32)
+- A `dmm-cli capture`, which records every transfer, with the firmware
+  version the meter shows on boot — settles most items below at once. Needs
+  any 121GW. (#32)
 - A first confirmed report — gates the spec tables, which the manual carries
   (p.17-23). (#32)
 
@@ -27,10 +27,10 @@ that ASCII-era firmware; each still wants a current meter.
 
 - 19 bytes per indication, or bytes 1-18 without `F2` as community clients
   saw ([§4](reverse-engineered-protocol.md#4-framing), §15.4) — decides the
-  shapes `packet.rs` takes. Needs the first-report trace. (#32)
+  shapes `packet.rs` takes. Needs any capture. (#32)
 - Packets per second on current firmware against the display's 5 updates:
   about 2 on a 2022 meter, 4 on firmware 1.02 (§3, §15.4) — settles §3's
-  rate. Needs the first-report trace. (#32)
+  rate. Needs any capture. (#32)
 - What byte 14 bit 5 means, fixed at 0 by V2 and set on real meters
   ([§15.3](reverse-engineered-protocol.md#153-disagree) D4) — decides
   `packet.rs`'s reserved bits. Needs captures across modes. (#32)

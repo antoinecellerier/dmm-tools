@@ -609,6 +609,7 @@ command [VENDOR-DOC].
 | Code E (14) | hFE, by the app; the manual says it isn't sent (§3.4) | No dial position (§3.4) [HARDWARE]; in the app only, power |
 | Temperature | Yes, °C and °F [KNOWN] (UT803 manual p.48) | Yes (modes 6 and D) |
 | AC+DC mode | On the meter, not on the wire: "+DC, hFE and β cannot output to the computer" [KNOWN] (UT803 manual p.37) | Yes (nibble 8 = 3) [HARDWARE] |
+| REL key | None [KNOWN] (UT803 manual PDF p.12, Functional Buttons) | Yes, sent as the relative reading with Manual set (§3.6) [HARDWARE] |
 | Data output on | RS232 button (UT803 manual p.36) | SEND button (§4.2) [HARDWARE] |
 | CH9325 and RS232 rate | 19200 (§1.2) | 2400 (§1.2) |
 | Parser position k | byte k-1 (§2.1) | byte k (§2.1) |

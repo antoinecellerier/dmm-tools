@@ -48,7 +48,7 @@ fn output_report(data: &[u8]) -> Result<[u8; REQUEST_LEN + 1]> {
 /// The data bytes of one input report as hidapi returned `n` of them in
 /// `raw`. The reports are unnumbered, so none should carry a report-ID byte;
 /// a platform that prepends one returns nine bytes with a leading `00`, and
-/// only then is it dropped: the report descriptor is not known (spec §2).
+/// only then is it dropped: the report descriptor is only partly known (spec §2).
 fn input_payload(raw: &[u8], n: usize) -> &[u8] {
     let raw = &raw[..n.min(raw.len())];
     match raw {
@@ -87,7 +87,7 @@ impl Bu86x {
             Ok(info) => cable.release = Some(info.release_number()),
             Err(e) => debug!("{NAME}: no device info ({e})"),
         }
-        // The report descriptor is in no source (spec §2): trace it, so a
+        // No source holds the whole report descriptor (spec §2): trace it, so a
         // first report carries it.
         let mut descriptor = [0u8; hid::MAX_REPORT_DESCRIPTOR_SIZE];
         match cable.device.get_report_descriptor(&mut descriptor) {

@@ -27,9 +27,9 @@ has been read yet: every item waits on a first report.
 
 ## Link and streaming
 
-- Whether it streams unasked, only once PC is pressed ([§6](reverse-engineered-protocol.md#6-communication-model----vendor))
+- Whether it streams unasked, only once REL/PC is held ([§6](reverse-engineered-protocol.md#6-communication-model----vendor))
   — decides `init`'s no-trigger path. Needs `dmm-cli --device vc880 debug`
-  before and after pressing PC. (#13)
+  before and after holding REL/PC. (#13)
 - Frames per second against the manual's 2-3 ([§4](reverse-engineered-protocol.md#4-live-data-payload-type-0x01-39-bytes----vendor))
   — decides the settle budget, which counts reads (`SETTLE` in `vc880.rs`).
   Needs a few seconds of `debug`. (#13)
@@ -115,9 +115,13 @@ has been read yet: every item waits on a first report.
 - Which bits the first press sets (manuals: MINMAX over the live value, before
   MAX) — decides whether dmm-gui's MAX/MIN/AVG lights there and offers its ×.
   Needs `command minmax` from off, with the LCD noted. (#13)
-- Whether every mode takes HOLD and REL — decides which modes offer them.
-  Needs `set hold on`/`off` and `set rel on`/`off` on two or three
-  positions, under `RUST_LOG=dmm_lib=debug`. (#13)
+- Whether every mode takes HOLD, and REL outside the five the manuals
+  exclude (§4.4) — decides which modes offer them. Needs `set hold on`/`off` and `set rel
+  on`/`off` on two or three positions, under `RUST_LOG=dmm_lib=debug`. (#13)
+- Whether the capture's sweeps, which press REL in those five modes, spend
+  their three-refusal budget there: `cont` and `diode` sweep before REL has
+  worked once — decides whether those modes offer REL. Needs any capture;
+  `drive: disabled` in its report means they did. (#13)
 - Which buttons a held meter drops: a mode or range walk presses HOLD off
   and resends — decides that path. Needs `set hold on`, then `set mode` or
   `set range`. (#13)

@@ -51,6 +51,10 @@ families are in the [verification backlog](../../verification-backlog.md).
 - A rung other than 1000V in LPF V, where AUTO does nothing ([§3.1][s31]) —
   decides what `set range` offers there. Needs LPF V with a signal applied
   and RANGE pressed.
+- A UT161E's function changing with no SELECT sent, five times in one unit's
+  two runs, each right after MIN/MAX, REL or HOLD — a hand on SELECT, or the
+  meter; decides whether those keys need the mode re-read. Needs `acmv`,
+  `dcma`, `dca` and `lpfv` again on that CH9329 unit, SELECT untouched. (#7)
 
 ## Range commands
 
@@ -62,6 +66,10 @@ families are in the [verification backlog](../../verification-backlog.md).
   unpressed, though its rungs hold ([§6.1][s61]) — a press doubled by the
   CH9329 or the meter. Needs RANGE walks on a UT61+ over a CH9329 (a
   reporter's UT61B+). (#19)
+- A UT161E's AC+DC V range byte staying 0x30 while RANGE from manual 2.2V
+  took the digits to the 22V rung ([§2.2][s22]), on one unit in one run —
+  decides whether the label follows the byte there. Needs RANGE pressed there
+  again on that unit, the CP2110 one of #7. (#7)
 
 ## Range tables
 
@@ -83,6 +91,9 @@ families are in the [verification backlog](../../verification-backlog.md).
 - UT161D capacitance rungs 1-6, the vendor sources' order only
   ([§5.4][s54]) — the unit changes along the ladder. Needs a capacitor per
   decade: RANGE does nothing there. (#7)
+- UT61E+ capacitance rungs 1-7, above 22 nF, none seen on a meter
+  ([§5.4][s54]) — the unit changes along the ladder. Needs a capacitor per
+  decade on our UT61E+: RANGE does nothing there. (#6)
 - UT61E+ A range byte 0, never sent, whose `20A` placeholder no source backs
   (V2.02 has 2 A, the deck and iDMM2.0 none; [§5.5][s55]) — decides index 0 of
   `ut61e_plus.rs`'s current tables. Needs any A frame with byte 0. (#6)
@@ -135,16 +146,19 @@ families are in the [verification backlog](../../verification-backlog.md).
   how `take_reading` attaches it. Needs a first UT202BT capture. (#27)
 - Peak on the UT202BT: which of 0x37 (the app's long press) and 0x4D (the
   family's) enters it, and its flag bits ([§6.5][s65]) — decides offering
-  Peak. Needs steps `peak` and `peak_off`, then each byte sent. (#27)
+  Peak. Needs steps `peak` and `peak_off` on the top range, then each byte
+  sent from a dev build: `command` offers this meter HOLD and RANGE only. (#27)
 - 0x41 MIN/MAX on the UT60BT, which the app disables and a community client
   sends ([§10][s10]) — offered once it sets the MIN or MAX flag. (#26)
-- REL in °C on either, ruled out on a UT161D's refusal ([§6.2][s62]) —
-  decides `REL_DEAD` per model. Needs `command rel` there. (#26, #27)
+- REL in °C on the UT60BT, ruled out on a UT161D's refusal ([§6.2][s62]) —
+  decides `REL_DEAD` for it. Needs `command rel` there. (#26)
 - 0x47 AUTO on the UT202BT, which the app never sends — decides whether it
-  gets a range ladder. Needs `command auto` after a RANGE press. (#27)
+  gets a range ladder. Needs 0x47 sent after a RANGE press, from a dev build:
+  `command` offers this meter HOLD and RANGE only. (#27)
 - The UT60BT's SELECT ring and the UT202BT's 0x31/0x33/0x35 buttons
   ([§6.5][s65]) — decide a dial table, so remote mode selection. Needs each
-  pressed through its functions. (#26, #27)
+  sent through its functions: `command select` on the UT60BT, a dev build on
+  the UT202BT. (#26, #27)
 
 ## Cables
 
@@ -189,6 +203,7 @@ a later manual or UNI-T's word.
 [e25]: ../ut61eplus/reverse-engineered-protocol.md#25-mode-byte-values--vendor
 [e27]: ../ut61eplus/reverse-engineered-protocol.md#27-flag-bytes--vendor
 [s10]: reverse-engineered-protocol.md#10-cross-reference-with-community-sources-community
+[s22]: reverse-engineered-protocol.md#22-ut61-vs-ut161--vendor
 [s23]: reverse-engineered-protocol.md#23-secondary-display-frame--vendor--vendor-doc--manual
 [s3]: reverse-engineered-protocol.md#3-available-modes-per-model--manual--vendor--vendor-doc
 [s31]: reverse-engineered-protocol.md#31-function-dial-positions-and-cycle-rings--manual

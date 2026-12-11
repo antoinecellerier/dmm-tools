@@ -24,8 +24,8 @@ and each still wants a capture of our own.
 
 - The advertised name, a GATT discovery, the FFF2 value and a few seconds of
   raw FFF4 notifications in DC V with the LCD noted — settles most items
-  below at once. Needs each 6-byte model but the CM2100B (#44; a UT217A's
-  covers the 15-byte frame, #45).
+  below at once. Needs each 6-byte model but the CM2100B (#44); the 15-byte
+  models' trace is under [15-byte frame](#15-byte-frame).
 - A first confirmed report per model but the CMS061, CMS101 and CM2100B —
   gates its spec tables (range, resolution, accuracy); the manuals and
   product pages disagree in places (approach doc, "Source disagreements").
@@ -141,25 +141,29 @@ and each still wants a capture of our own.
   Needs NCV at several distances from a live conductor.
 - Function 9 on an OW18E: whether the count is in ℉, as every vendor source
   takes it, or, as one project says, in ℃ (§6.2, §14.3 D10) — decides the ℉
-  decode. Needs an OW18E at ℉ against its LCD.
+  decode. Needs `temp` or `temp_unit` on an OW18E with ℉ on its LCD.
 
 ## Commands and keys
 
 - Short `[code, 01]` and long `[code, 00]` per key and model, and key 7
   ([§7.1](reverse-engineered-protocol.md#71-key-presses-fff3); community
   long presses: auto range, backlight, Bluetooth off, leave MIN/MAX, §14.4)
-  — settles §7.1. Needs each key pressed remotely, the LCD noted.
+  — settles §7.1. Needs the `key_*` steps, the LCD noted; key 7 and the
+  long presses no entry offers need a dev build that sends them.
 - Whether a remote long press of key 4 (B-series △/ᛒ, CM2100 ZERO/ᛒ) or
   key 5 (OW16/OW18 Hz/Duty△/ᛒ) turns Bluetooth off (§7.1; `04 00` does on
   a B35T+ per DeanCording, §14.4) — decides whether those long presses may
-  be offered. Needs each.
+  be offered. Needs a dev build that sends `04 00` or `05 00`, on each.
 - Hz/Duty on an OW18B/E: key 5, as both OWON programs send, or 4, as
   MartMet sends ([§7.3](reverse-engineered-protocol.md#73-key-sets-per-model),
-  §14.3 D6) — decides the OW key table. Needs `04 01` and `05 01` sent.
+  §14.3 D6) — decides the OW key table. Needs `key_hz_duty`, which sends
+  `05 01`; `04 01`, which no OW entry offers, needs a dev build.
 - `rel` on an OW16B, OW18B or OW18E in AC V, AC A or Hz: the same `05 01`
-  as `hz_duty`, so it steps Hz/Duty instead (§7.3). Needs one sent `rel` there.
+  as `hz_duty`, so it steps Hz/Duty instead (§7.3). Needs `key_hz_duty`,
+  which sends those bytes in AC V.
 - Max/Min (key 6) on a B33, which has no such key (§7.3) — settles §7.3.
-  Needs a B33.
+  Needs a B33 and a dev build that sends `06 01`: the `b33` entry offers no
+  Max/Min.
 - The first Max/Min press on a B35T+, B41T+, VC871, VC891, VC915 and VC925 PV,
   whose manuals give no order: MAX or MIN — decides whether the GUI's MAX/MIN
   fits them. Needs one press from off, reading the screen.
@@ -169,10 +173,10 @@ and each still wants a capture of our own.
 - The `*READlen?` reply: 2 bytes (app) or 4 (PC), and what it counts
   ([§7.2](reverse-engineered-protocol.md#72-fff1-commands); the payload's
   byte count on a B41T+, §14.4) — settles §7.2. Needs a "+" meter with a
-  recording.
+  recording, and a trace of OWON's app or a dev build that sends it.
 - Any reply to `*DATe`, `*RECOrd,`, `*STOP` and the rename, and whether
   `*STOP` ends a recording (§7.2; `*RECOrd,` disconnects, §14.2) — settles
-  §7.2. Needs a "+" meter.
+  §7.2. Needs a "+" meter, and a trace of OWON's app or a dev build.
 
 ## Offline records
 
@@ -180,10 +184,10 @@ and each still wants a capture of our own.
   before firmware 12) as the record count
   ([§8](reverse-engineered-protocol.md#8-offline-records); both sides and a
   byte count on a B35T+ and B41T+, §14.3 D7-D8) — settles §8.2 and §8.3.
-  Needs a short recording read back.
+  Needs a short recording read back by OWON's app, traced, or a dev build.
 - Whether a range word takes a time slot, the apps disagreeing (§8.3; a new
   range word comes at each change, §14.2) — decides the readings' times.
-  Needs a recording across a range change.
+  Needs a recording across a range change, read back as above.
 
 ## Meter behaviour
 
@@ -277,18 +281,20 @@ and each still wants a capture of our own.
   VC915's Hz/% — decides whether each stays offered in the function it lands on.
   Needs the key sent twice, per key, on a meter that has it.
 - Where COMP greys out on a VC915 or VC925 PV (§9.4) — decides its `applies`,
-  every function today. Needs `key_compare` in several functions.
+  every function today. Needs `dmm-cli command compare` in several functions.
 - The OW67B's and OW69B's long F2 leaving PEAK (OW67-UM p.32/27; OW69-UM p.29/24),
   which the app's list doesn't send — decides whether `exit_peak`, `08 00`, is
   offered there. Needs a dev build.
 - Which code the 15-byte meters' BLE key is, and what its long press does
   sent remotely (§10.8) — decides whether any further long press may be
-  offered. Needs each key code held remotely, the ᛒ icon noted.
+  offered. Needs a dev build that holds each key code, the ᛒ icon noted.
 - Hold/Light long `09 01` on a CMS101/061 (manual: HOLD held zeroes DC A),
-  and on the others whether it is the light (§10.8). Needs each.
+  and on the others whether it is the light (§10.8). Needs a dev build that
+  sends it, on each.
 - Whether a meter streams and keeps its clock with no `#TIMEsync` written
-  (§10.8) — decides whether a client may skip it. Needs an OW67B/69B or a
-  VC871/891/915/925.
+  (§10.8) — decides whether a client may skip it. Needs a capture, which
+  writes none, on an OW67B/69B or a VC871/891/915/925 PV, its clock checked
+  afterwards.
 - The CMS's MaxMin sub-value against the LCD's Max and Min, and what sets MAX
   or MIN: F1 set either (§9.4) — settles the sub-value's label, "Max" under MAX
   and "Min" under MIN. Needs `maxmin` twice, the LCD's three values noted. (#45)

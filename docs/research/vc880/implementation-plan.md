@@ -17,7 +17,7 @@ Based on pylablib source analysis (MIT-licensed `VC880` class) and EEVBlog teard
 | Chipset | ES51966A (Cyrustek AFE) + MSP430F5418 MCU + BU9799KV LCD + CP2110 |
 | USB bridge | Silicon Labs CP2110 HID-to-UART (VID `0x10C4`, PID `0xEA80`) |
 | CAT rating | CAT II 600V |
-| Activation | User must press `PC` button on device to enable USB communication |
+| Activation | User must hold `REL/PC` on the device for about 2 s to enable USB communication |
 
 **Relationship:** Both devices share the same wire protocol. pylablib's `VC880` class handles both. Conrad's protocol spec is titled "VC880 Protocol Rev 2.4 Protocol_Rev2_VC650BT_DESKTOP_DMM" — both model names appear in the document title.
 
