@@ -65,7 +65,7 @@ The tracker holds pre-seeded `Help wanted:` threads (per-family protocol verific
 - Write optional steps inline, as a sentence or a numbered step. `<details>` is only for a pasted plan YAML.
 - Make counts match structure: "three things" → exactly three numbered sections.
 - In a checklist, boxes track hardware confirmation, not code state: an item under "Fixed" stays `- [ ]` until a reporter confirms it on a meter. Append the observation that closes it in italics (*Any reading with distinct digits confirms this in one shot.*).
-- Bold honesty caveats (**never tested against real hardware**, **no code bugs found**); state provenance ("verified from the rendered PDF, not text extraction").
+- In a reply, bold honesty caveats (**no code bugs found**); a verification issue's description uses no bold for them (`/add-device`, `verification-issue.md`). State provenance ("verified from the rendered PDF, not text extraction").
 - No emoji beyond the footer.
 
 ## Assert only what you validated
