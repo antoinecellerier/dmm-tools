@@ -87,6 +87,10 @@ pub(crate) struct ModelTable {
     /// over Bluetooth (family spec §6.4). Default: no.
     pub name_before_stream: bool,
 
+    /// Modes this model keeps on one manual range, where AUTO does nothing:
+    /// with no way back from a rung, no ladder is offered there. Default: none.
+    pub fixed_manual_modes: &'static [Mode],
+
     /// Capture instructions this model words differently from the family
     /// list, as (step id, instruction). Default: none.
     pub step_instructions: &'static [(&'static str, &'static str)],
@@ -107,6 +111,7 @@ pub(crate) const BASE: ModelTable = ModelTable {
     commands: super::UT61EPLUS_COMMANDS,
     secondary_display: false,
     name_before_stream: false,
+    fixed_manual_modes: &[],
     step_instructions: &[],
     capture_steps: None,
 };
@@ -152,11 +157,15 @@ pub(crate) const AC_PEAK_MODES: &[Mode] =
 /// The table is the ladder: the meter reports the range byte as an index
 /// into it, so rung `n` of the choice list is entry `n - 1`. Two table
 /// shapes are not ladders and [`cycle::usable_ladder`] drops both, a table
-/// with a [`GAP`] is not one either, and RANGE does nothing in
-/// [`FAMILY_FIXED_RANGE_MODES`].
+/// with a [`GAP`] is not one either, RANGE does nothing in
+/// [`FAMILY_FIXED_RANGE_MODES`], and AUTO does nothing in the model's
+/// [`ModelTable::fixed_manual_modes`].
 pub(crate) fn range_ladder(table: &ModelTable, mode: Mode) -> Vec<Cow<'static, str>> {
     let ranges = table.ranges(mode);
-    if FAMILY_FIXED_RANGE_MODES.contains(&mode) || ranges.iter().any(RangeInfo::is_gap) {
+    if FAMILY_FIXED_RANGE_MODES.contains(&mode)
+        || table.fixed_manual_modes.contains(&mode)
+        || ranges.iter().any(RangeInfo::is_gap)
+    {
         return Vec::new();
     }
     cycle::usable_ladder(ranges.iter().map(|r| Cow::Borrowed(r.label)).collect())

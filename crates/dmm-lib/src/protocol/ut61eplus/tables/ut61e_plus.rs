@@ -8,6 +8,9 @@ pub(crate) static UT61E_PLUS: ModelTable = ModelTable {
     entry,
     dial: DIAL,
     peak_modes: AC_PEAK_MODES,
+    // Our UT61E+ reports LPF V as manual range on 1000V whatever AUTO is
+    // sent (family spec §3.1).
+    fixed_manual_modes: &[Mode::LpfV],
     ..BASE
 };
 

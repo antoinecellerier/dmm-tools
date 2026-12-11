@@ -115,9 +115,8 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
         // and opens high on open leads (family spec §3.1).
         ran(
             "lpfv",
-            "Set meter to V~ and press SELECT for LPF V. The meter keeps LPF V on manual \
-             range, so \"AUTO did nothing\" is expected here; with the leads open the reading \
-             starts high and falls to 0 within a second.",
+            "Set meter to V~ and press SELECT for LPF V. With the leads open the reading starts \
+             high and falls to 0 within a second.",
         )
         .expect(Expect::mode("LPF V")),
         ran("dcmv", "Set meter to DC mV. Leave leads open.").expect(Expect::mode("DC mV")),
