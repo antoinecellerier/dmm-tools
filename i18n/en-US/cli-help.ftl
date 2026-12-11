@@ -182,7 +182,7 @@ capture--unverified =
     .help = Only run steps not yet confirmed on real hardware, plus the freeform pass
 # dmm-cli capture --plan
 capture--plan =
-    .help = Run the steps in a maintainer's plan file instead of the device's own list
+    .help = Run the steps in a plan file from the meter's issue instead of the device's own list
 # dmm-cli capture --sniff
 capture--sniff =
     .help = Trust nothing the parser says: detect steps by raw byte changes and confirm each one

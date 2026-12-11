@@ -180,9 +180,6 @@ capture--steps =
 # dmm-cli capture --unverified
 capture--unverified =
     .help = 実機でまだ確認されていないステップと、最後の自由操作のステップのみ実行する
-# dmm-cli capture --plan
-capture--plan =
-    .help = デバイス既定のステップ一覧の代わりに、メンテナーのプラン ファイルにあるステップを実行する
 # dmm-cli capture --sniff
 capture--sniff =
     .help = パーサーの結果を一切信用せず、生のバイトの変化でステップを検出して 1 つずつ確認する

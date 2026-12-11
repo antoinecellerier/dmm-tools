@@ -827,7 +827,7 @@ dmm-cli --device vc890 capture --sniff
 # Wait three seconds before each Ω sample
 dmm-cli capture --steps ohm --settle 3000
 
-# Run a maintainer's step list from an issue
+# Run a step list posted in an issue
 dmm-cli --device vc890 capture --plan edge.yaml
 
 # Read the step instructions in your own translation
@@ -928,7 +928,7 @@ dmm-cli --device mock-zt5b read
 
 ### Capture plan files
 
-`dmm-cli capture --plan <FILE>` runs a step list a maintainer wrote for one
+`dmm-cli capture --plan <FILE>` runs a step list written for one
 investigation, typically attached to a GitHub issue, in place of the device's
 own steps. Plan steps never act as gate steps, and the report goes to
 `capture-<device>-<plan file stem>.yaml` by default.

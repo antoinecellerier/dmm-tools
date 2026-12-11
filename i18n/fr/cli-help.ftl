@@ -180,9 +180,6 @@ capture--steps =
 # dmm-cli capture --unverified
 capture--unverified =
     .help = N’exécuter que les étapes pas encore confirmées sur un vrai multimètre, ainsi que les captures supplémentaires
-# dmm-cli capture --plan
-capture--plan =
-    .help = Exécuter les étapes du fichier de plan d’un mainteneur au lieu de la liste propre à l’appareil
 # dmm-cli capture --sniff
 capture--sniff =
     .help = Ne se fier à rien de ce que dit l’analyseur : détecter les étapes d’après les changements des octets bruts et les confirmer une à une

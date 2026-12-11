@@ -180,9 +180,6 @@ capture--steps =
 # dmm-cli capture --unverified
 capture--unverified =
     .help = 只运行尚未在真实硬件上确认的步骤，外加自由测试环节
-# dmm-cli capture --plan
-capture--plan =
-    .help = 运行维护者计划文件中的步骤，而不是设备自带的列表
 # dmm-cli capture --sniff
 capture--sniff =
     .help = 不信任解析器的任何结论: 根据原始字节的变化检测步骤，并逐一确认

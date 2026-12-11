@@ -332,7 +332,7 @@ pub(crate) struct CaptureArgs {
     /// Only run steps not yet confirmed on real hardware, plus the freeform pass
     #[arg(long)]
     pub(crate) unverified: bool,
-    /// Run the steps in a maintainer's plan file instead of the device's own list
+    /// Run the steps in a plan file from the meter's issue instead of the device's own list
     #[arg(long, value_name = "FILE", conflicts_with_all = ["steps", "unverified", "list_steps"])]
     pub(crate) plan: Option<String>,
     /// Trust nothing the parser says: detect steps by raw byte changes and confirm each one

@@ -180,9 +180,6 @@ capture--steps =
 # dmm-cli capture --unverified
 capture--unverified =
     .help = Ejecutar solo los pasos aún no confirmados con hardware real, además de las capturas adicionales libres
-# dmm-cli capture --plan
-capture--plan =
-    .help = Ejecutar los pasos de un archivo de plan escrito por un mantenedor en lugar de la lista propia del dispositivo
 # dmm-cli capture --sniff
 capture--sniff =
     .help = No confiar en nada de lo que dice el analizador: detectar los pasos por cambios en los bytes sin procesar y confirmar cada uno

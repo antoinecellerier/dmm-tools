@@ -375,7 +375,7 @@ capture-detect-failed = auto-detection check: { $error }
 capture-complete = Capture complete!
 # $path is the report file, in bold.
 capture-report-saved = Report saved to: { $path }
-# The run followed a list of steps a maintainer wrote (a "plan"). $plan is
+# The run followed a list of steps written for one issue (a "plan"). $plan is
 # its file; $covered and $total count its steps.
 capture-plan-covered = Plan { $plan }: { $covered } of { $total } steps captured
 capture-nothing-new = No unverified step was captured, so there is nothing new to report.

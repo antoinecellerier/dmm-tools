@@ -180,9 +180,6 @@ capture--steps =
 # dmm-cli capture --unverified
 capture--unverified =
     .help = Executar apenas as etapas ainda não confirmadas em um multímetro real, além das capturas adicionais
-# dmm-cli capture --plan
-capture--plan =
-    .help = Executar as etapas do arquivo de plano de um mantenedor em vez da lista do próprio dispositivo
 # dmm-cli capture --sniff
 capture--sniff =
     .help = Não confiar em nada que o analisador diga: detectar as etapas pelas mudanças nos bytes brutos e confirmar cada uma
