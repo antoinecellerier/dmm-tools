@@ -33,13 +33,18 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         // it left — so the Ω and V DC ladders each get a plain step.
         CaptureStep::basic(
             "ohm_ranges",
-            "Set meter to Resistance. Leads open or shorted, either will do.",
+            "Set meter to Resistance. Leads open or shorted, either will do; the tool then \
+             steps through the ranges itself.",
         )
         .samples(3)
         .expect(Expect::mode("\u{03A9}")),
-        CaptureStep::basic("vdc_ranges", "Set meter to V DC. Leave leads open.")
-            .samples(3)
-            .expect(Expect::mode("V DC")),
+        CaptureStep::basic(
+            "vdc_ranges",
+            "Set meter to V DC. Leave leads open; the tool then steps through the ranges \
+             itself.",
+        )
+        .samples(3)
+        .expect(Expect::mode("V DC")),
         // Each dial family reaches several mode words (spec §6.1); the
         // steps below name them as the meter reports them, one per word,
         // because SET_MODE only ever moves inside the family the dial is
@@ -90,18 +95,24 @@ pub(super) fn steps() -> Vec<CaptureStep> {
             .expect(Expect::mode("Continuity")),
         // Nibble 0 = 2 is a second function on these two families, not
         // REL: the open-circuit beeper and the diode alarm (spec §6.1).
-        CaptureStep::basic("cont_open", "Continuity: switch to the open-circuit beeper")
-            .verified()
-            .expect(Expect::mode("Continuity (open)")),
+        CaptureStep::basic(
+            "cont_open",
+            "Continuity: press the function key MENU, then OPEN for the open-circuit beeper",
+        )
+        .verified()
+        .expect(Expect::mode("Continuity (open)")),
         CaptureStep::basic("ns", "Set meter to Conductance (nS)")
             .verified()
             .expect(Expect::mode("nS")),
         CaptureStep::basic("diode", "Set meter to Diode")
             .verified()
             .expect(Expect::mode("Diode")),
-        CaptureStep::basic("diode_alarm", "Diode: switch to the alarm function")
-            .verified()
-            .expect(Expect::mode("Diode Alarm")),
+        CaptureStep::basic(
+            "diode_alarm",
+            "Diode: press the function key MENU, then ALARM for the alarm function",
+        )
+        .verified()
+        .expect(Expect::mode("Diode Alarm")),
         CaptureStep::basic("cap", "Set meter to Capacitance")
             .verified()
             .expect(Expect::mode("Capacitance")),
@@ -223,22 +234,28 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         // Format and command steps, all on V DC: the REL key by hand, then
         // the tool's own commands. `manual_range` is a command step so no
         // sweep puts the meter back on auto before `auto` checks the way
-        // back.
+        // back. REL is a function key under MENU (manual p.57); the report
+        // lists Reference and Absolute sub-values under each sample.
         CaptureStep::basic(
             "rel",
-            "V DC mode: long-press REL to enable relative. \
-                          The report should list Reference and Absolute \
-                          sub-values under each sample.",
+            "V DC mode: press the function key MENU, then REL, then REL again to enable \
+             relative (the main display shows the difference, with the reference and the \
+             measurement below it).",
         )
         .verified()
         .expect(Expect::new().flags(&[(Flag::Rel, true)])),
-        CaptureStep::basic("rel_off", "Long-press REL again to disable relative mode.")
-            .verified()
-            .samples(3)
-            .expect(Expect::new().flags(&[(Flag::Rel, false)])),
+        CaptureStep::basic(
+            "rel_off",
+            "Press the function key MENU and select the basic measurement to leave relative \
+             mode.",
+        )
+        .verified()
+        .samples(3)
+        .expect(Expect::new().flags(&[(Flag::Rel, false)])),
         CaptureStep::with_command(
             "manual_range",
-            "V DC mode: the tool will switch to a manual range.",
+            "V DC mode: the tool will switch to a manual range (the range indicator no longer \
+             shows AUTO).",
             command::RANGE,
             3,
         )
@@ -246,8 +263,13 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         // names its own mode (#45).
         .starts_from(Expect::mode("V DC"))
         .expect(Expect::new().range(RangeExpect::Manual)),
-        CaptureStep::with_command("auto", "The tool will set auto-range.", command::AUTO, 3)
-            .expect(Expect::new().range(RangeExpect::Auto)),
+        CaptureStep::with_command(
+            "auto",
+            "The tool will set auto range (AUTO shows again).",
+            command::AUTO,
+            3,
+        )
+        .expect(Expect::new().range(RangeExpect::Auto)),
         CaptureStep::with_command(
             "hold",
             "V DC mode: the tool will send HOLD.",
@@ -281,11 +303,12 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         )
         .verified()
         .expect(Expect::new().flags(&[(Flag::Min, false), (Flag::Max, false)])),
+        // Peak is a function key under MENU (manual p.57); the report lists
+        // a Peak Min sub-value under each sample.
         CaptureStep::basic(
             "peak",
-            "V AC mode: enable Peak mode (FUNC button). \
-                          The report should list a Peak Min sub-value \
-                          under each sample.",
+            "V AC mode: press the function key MENU, select Peak, then press the function key \
+             PEAK to turn peak detection on.",
         )
         .verified()
         .expect(Expect::mode("V AC Peak").flags(&[(Flag::PeakMax, true), (Flag::PeakMin, true)])),

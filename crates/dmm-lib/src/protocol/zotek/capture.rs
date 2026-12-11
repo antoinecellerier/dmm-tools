@@ -92,29 +92,33 @@ fn zt300ab() -> Vec<CaptureStep> {
         // the next step's clean-up another, so these capture on Enter.
         CaptureStep::basic(
             "rel",
-            "Set the dial to V and press SEL until DC shows, then press REL, then Enter. \
-             Press REL again afterwards.",
+            "Set the dial to V and press SEL until DC shows, then press REL (Δ shows), then \
+             Enter. Press REL again afterwards.",
         )
         .wait_for_enter()
         .expect(Expect::new().flags(REL_ON)),
         // Which of MAX and MIN the first press lands on is not documented.
-        CaptureStep::basic("max_min", "DC V: press MAX/MIN once, then Enter.").wait_for_enter(),
+        CaptureStep::basic(
+            "max_min",
+            "DC V: press MAX/MIN once (MAX or MIN shows), then Enter.",
+        )
+        .wait_for_enter(),
         CaptureStep::basic(
             "max_min_again",
-            "DC V: press MAX/MIN again (it toggles MAX and MIN), then Enter. Hold MAX/MIN \
-             for 2 s afterwards.",
+            "DC V: press MAX/MIN again (it toggles between MAX and MIN, so the other one \
+             shows), then Enter. Hold MAX/MIN for 2 s afterwards.",
         )
         .wait_for_enter(),
         CaptureStep::basic(
             "hold",
-            "DC V: press HOLD, then Enter. Press HOLD again afterwards.",
+            "DC V: press HOLD (HOLD shows), then Enter. Press HOLD again afterwards.",
         )
         .wait_for_enter()
         .expect(Expect::new().flags(HOLD_ON)),
         CaptureStep::basic(
             "manual_range",
-            "DC V: press RANGE, then Enter. Turn the dial off V and back afterwards \
-             (that ends manual range).",
+            "DC V: press RANGE (MANUAL shows), then Enter. Turn the dial off V and back \
+             afterwards (that ends manual range).",
         )
         .wait_for_enter(),
         CaptureStep::basic("acv", "V position: press SEL until AC shows")
@@ -234,25 +238,30 @@ fn zt5566se() -> Vec<CaptureStep> {
         .expect(Expect::mode("Hz")),
         CaptureStep::basic(
             "rel",
-            "Press the V~/⎓ Hz button until DC V shows, then press REL, then Enter. Press \
-             REL again afterwards.",
+            "Press the V~/⎓ Hz button until DC V shows, then press REL (REL shows), then \
+             Enter. Press REL again afterwards.",
         )
         .wait_for_enter()
         .expect(Expect::new().flags(REL_ON)),
+        CaptureStep::basic("max_min", "DC V: press MAX/MIN, then Enter.").wait_for_enter(),
+        // Whether a second press steps between MAX and MIN is open
+        // (`verification.md`, Keys and commands): the manual only says a
+        // press records both and a long press exits (p.12).
         CaptureStep::basic(
-            "max_min",
-            "DC V: press MAX/MIN, then Enter. Long-press MAX/MIN afterwards.",
+            "max_min_again",
+            "DC V: press MAX/MIN again, then Enter (any change, or none, is a valid result). \
+             Long-press MAX/MIN afterwards (that exits).",
         )
         .wait_for_enter(),
         CaptureStep::basic(
             "hold",
-            "DC V: press HOLD, then Enter. Press HOLD again afterwards.",
+            "DC V: press HOLD (HOLD shows), then Enter. Press HOLD again afterwards.",
         )
         .wait_for_enter()
         .expect(Expect::new().flags(HOLD_ON)),
         CaptureStep::basic(
             "manual_range",
-            "DC V: press VOL/RANGE and turn the knob one step, then Enter.",
+            "DC V: press VOL/RANGE and turn the knob one step (MANU shows), then Enter.",
         )
         .wait_for_enter(),
         CaptureStep::basic("dcmv", "Press the mV~/⎓ Hz button until DC mV shows")
@@ -401,13 +410,16 @@ fn zt5bq() -> Vec<CaptureStep> {
         )
         .needs(&[Need::AcSource])
         .expect(Expect::mode("Hz")),
-        CaptureStep::basic("hold", "AC A: press the side HOLD button once, then Enter.")
-            .wait_for_enter()
-            .expect(Expect::new().flags(HOLD_ON)),
+        CaptureStep::basic(
+            "hold",
+            "AC A: press the side HOLD button once (HOLD shows), then Enter.",
+        )
+        .wait_for_enter()
+        .expect(Expect::new().flags(HOLD_ON)),
         CaptureStep::basic(
             "inrush",
-            "Press the side HOLD button again for INRUSH, leads out (dashes until a motor \
-             starts), then Enter.",
+            "Press the side HOLD button again for INRUSH, leads out (INRUSH shows, and \
+             dashes until a motor starts), then Enter.",
         )
         .wait_for_enter()
         .expect(Expect::mode("Inrush")),
@@ -429,9 +441,9 @@ fn zt5bq() -> Vec<CaptureStep> {
 /// held, it gives NCV while held, never with a lead in the A mA jack
 /// (p.1/-3-, p.2/-5-). H/ZERO holds, and in capacitance clears the reading
 /// (p.1/-3-). The manual has no °F key, and never says how to get back to
-/// Auto from a SEL mode (a ZT-5B's SEL steps on through °C and °F to Auto,
-/// spec §8.2), so the SEL steps run together and the Auto steps
-/// start "back at Auto". The gate as the ZT-5BQ's, for the same reason.
+/// Auto from a SEL mode; a ZT-5B's SEL steps on through °C and °F to Auto
+/// (spec §8.2), so the SEL steps run together and `auto_idle` presses SEL
+/// on to Auto. The gate as the ZT-5BQ's, for the same reason.
 /// No step checks the over-voltage warning (spec §7.3): community captures
 /// have it from 180 V AC, and no step puts the leads on mains.
 fn zt5b() -> Vec<CaptureStep> {
@@ -670,17 +682,21 @@ fn zt5566se_keys() -> Vec<CaptureStep> {
         ),
         key(
             "key_auto",
-            "Leads open: the tool will send AUTO.",
+            "Leads open: the tool will send AUTO. A ZT-5566SE is reported to ignore it, so \
+             no change is a valid result.",
             "auto_function",
         ),
         key(
             "key_ncv",
-            "Leads open: the tool will send the NCV key.",
+            "Leads open: the tool will send the NCV key. The meter has no NCV, so no change \
+             is a valid result.",
             "ncv",
         ),
         key(
             "key_temp_unit",
-            "Leads open: the tool will send the °C/°F key.",
+            "Leads open: the tool will send the °C/°F key. Watch the temperature on the \
+             round display by the knob: if the meter acts on the key, it switches between °C \
+             and °F. No reading carries that display, so the tool reports no change either way.",
             "temp_unit",
         ),
         key(
@@ -808,9 +824,8 @@ fn zt5bq_keys() -> Vec<CaptureStep> {
 /// expects the function its key picks, and ZERO a zeroed capacitance. With
 /// the red lead in the A mA jack it acknowledged them and stayed in DC A
 /// (issue #31), so the first step brings the lead back to the V jack. A V05B
-/// does not beep for Ω, mV or
-/// MAX/MIN (§11.4), and a ZT-5B ignores V and current (issue #31), so no
-/// step sends them.
+/// does not beep for Ω, mV or MAX/MIN (§11.4), and a ZT-5B ignores V and
+/// current (issue #31), so no step sends them.
 fn zt5b_keys() -> Vec<CaptureStep> {
     vec![
         key(

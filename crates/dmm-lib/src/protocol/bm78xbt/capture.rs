@@ -74,10 +74,13 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         ohm_ol,
         ohm_body,
         ohm_short,
-        // AutoV.
+        // AutoV. OFF lies between Auto V/LoZ and every other position, and
+        // a BM788BT turned across it dropped its link (spec §9, §9.1).
         CaptureStep::basic(
             "autov",
-            "Set the dial to Auto V/LoZ, leads open (Auto shows)",
+            "Set the dial to Auto V/LoZ, leads open (Auto shows). The dial passes OFF on the \
+             way, which ends the run: switch Bluetooth back on until ((D)) shows, then run the \
+             same command again to resume.",
         )
         .expect(Expect::mode("Auto V").value(ValueExpect::NoReading)),
         CaptureStep::basic(
@@ -96,7 +99,8 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         // ACV, VFD-ACV, ~Hz, CREST, EF.
         CaptureStep::basic(
             "acv",
-            "Set the dial to V~ and press SELECT until ~ shows without VFD, leads open",
+            "Set the dial to V~ and press SELECT until ~ shows without VFD, leads open. The \
+             dial passes OFF again: switch Bluetooth back on until ((D)) shows, then resume.",
         )
         .expect(Expect::mode("AC V")),
         CaptureStep::basic(

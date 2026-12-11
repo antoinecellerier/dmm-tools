@@ -111,15 +111,20 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
         )
         .expect(Expect::mode("AC+DC V")),
         ran("acv", "Set meter to AC V (V~). Leave leads open.").expect(Expect::mode("AC V")),
-        ran("lpfv", "Set meter to V~ and press SELECT for LPF V.").expect(Expect::mode("LPF V")),
+        // LPF V reports manual range on the 1000V rung whatever AUTO does,
+        // and opens high on open leads (family spec §3.1).
+        ran(
+            "lpfv",
+            "Set meter to V~ and press SELECT for LPF V. The meter keeps LPF V on manual \
+             range, so \"AUTO did nothing\" is expected here; with the leads open the reading \
+             starts high and falls to 0 within a second.",
+        )
+        .expect(Expect::mode("LPF V")),
         ran("dcmv", "Set meter to DC mV. Leave leads open.").expect(Expect::mode("DC mV")),
         ran("acmv", "Set meter to mV and press SELECT for AC mV.").expect(Expect::mode("AC mV")),
         ran("hz", "Set meter to the Hz/% dial position.").expect(Expect::mode("Hz")),
-        ran(
-            "duty",
-            "Hz/% position: short-press the USB button for Duty %.",
-        )
-        .expect(Expect::mode("Duty %")),
+        ran("duty", "Hz/% position: short-press Hz%/USB for Duty %.")
+            .expect(Expect::mode("Duty %")),
         ran("ncv", "Set meter to NCV. Hold near a live wire.")
             .needs(&[Need::LiveWire])
             .expect(Expect::mode("NCV").value(ValueExpect::NcvDetected)),
@@ -217,7 +222,7 @@ pub(super) fn command_steps(hw: bool) -> [CaptureStep; 8] {
     [
         CaptureStep::with_command(
             "hold",
-            "DC V mode: the tool will send HOLD.",
+            "DC V mode: the tool will send HOLD (H shows).",
             command::HOLD,
             3,
         )
@@ -226,19 +231,24 @@ pub(super) fn command_steps(hw: bool) -> [CaptureStep; 8] {
         .expect(Expect::new().flags(&[(Flag::Hold, true)])),
         CaptureStep::with_command(
             "hold_off",
-            "Press HOLD again to turn it off.",
+            "The tool will send HOLD again to turn it off (H goes out).",
             command::HOLD,
             3,
         )
         .verified_if(hw)
         .expect(Expect::new().flags(&[(Flag::Hold, false)])),
-        CaptureStep::with_command("rel", "DC V mode: the tool will send REL.", command::REL, 3)
-            .starts_from(Expect::mode("DC V").flags(&[(Flag::Hold, false), (Flag::Rel, false)]))
-            .verified_if(hw)
-            .expect(Expect::new().flags(&[(Flag::Rel, true)])),
+        CaptureStep::with_command(
+            "rel",
+            "DC V mode: the tool will send REL (\u{0394} shows).",
+            command::REL,
+            3,
+        )
+        .starts_from(Expect::mode("DC V").flags(&[(Flag::Hold, false), (Flag::Rel, false)]))
+        .verified_if(hw)
+        .expect(Expect::new().flags(&[(Flag::Rel, true)])),
         CaptureStep::with_command(
             "rel_off",
-            "The tool will send REL again to turn it off.",
+            "The tool will send REL again to turn it off (\u{0394} goes out).",
             command::REL,
             3,
         )
@@ -246,11 +256,16 @@ pub(super) fn command_steps(hw: bool) -> [CaptureStep; 8] {
         .expect(Expect::new().flags(&[(Flag::Rel, false)])),
         // Which of MIN and MAX the first press lands on is the meter's
         // own cycle, so only the exit is asserted.
-        CaptureStep::with_command("minmax", "The tool will send MIN/MAX.", command::MINMAX, 3)
-            .verified_if(hw),
+        CaptureStep::with_command(
+            "minmax",
+            "The tool will send MIN/MAX (MAX or MIN shows).",
+            command::MINMAX,
+            3,
+        )
+        .verified_if(hw),
         CaptureStep::with_command(
             "minmax_off",
-            "The tool will exit MIN/MAX.",
+            "The tool will exit MIN/MAX (MAX and MIN go out).",
             command::EXIT_MINMAX,
             3,
         )
@@ -263,7 +278,7 @@ pub(super) fn command_steps(hw: bool) -> [CaptureStep; 8] {
         // never seen to cause (ut61-family spec §6.1).
         CaptureStep::with_command(
             "range",
-            "DC V mode: the tool will send RANGE to switch to manual.",
+            "DC V mode: the tool will send RANGE to switch to manual range (AUTO goes out).",
             command::RANGE,
             3,
         )
@@ -272,7 +287,7 @@ pub(super) fn command_steps(hw: bool) -> [CaptureStep; 8] {
         .expect(Expect::new().range(RangeExpect::Manual)),
         CaptureStep::with_command(
             "auto",
-            "The tool will send AUTO to return to auto-range.",
+            "The tool will send AUTO to return to auto range (AUTO shows again).",
             command::AUTO,
             3,
         )

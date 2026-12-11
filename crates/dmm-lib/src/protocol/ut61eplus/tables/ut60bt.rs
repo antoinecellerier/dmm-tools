@@ -58,7 +58,8 @@ pub(crate) static UT60BT: ModelTable = ModelTable {
     name_before_stream: true,
     // Its dial (manual P1, Figure 1): one V position, DC with AC on
     // SELECT; the Ω position starts on continuity; the Hz/% position takes
-    // SELECT, not the USB button (§VIII).
+    // SELECT, not the USB button (§VIII). Its manual names the HOLD mark
+    // (§VI) but no REL or AUTO mark, so those key steps name none.
     step_instructions: &[
         (
             "ohm",
@@ -70,6 +71,13 @@ pub(crate) static UT60BT: ModelTable = ModelTable {
             "Set meter to V and press SELECT for AC V. Leave leads open.",
         ),
         ("duty", "Hz/% position: press SELECT for Duty %."),
+        ("rel", "DC V mode: the tool will send REL."),
+        ("rel_off", "The tool will send REL again to turn it off."),
+        (
+            "range",
+            "DC V mode: the tool will send RANGE to switch to manual range.",
+        ),
+        ("auto", "The tool will send AUTO to return to auto range."),
     ],
     ..BASE
 };

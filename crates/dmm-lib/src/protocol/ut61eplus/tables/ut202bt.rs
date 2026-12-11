@@ -167,8 +167,9 @@ fn entry(mode: Mode) -> Option<&'static [RangeInfo]> {
 /// button AC A and AC A LPF, a long press inrush; the blue one Ω, continuity,
 /// capacitance and temperature; NCV/PEAK is NCV, a long press peak capture.
 /// Of the command steps only HOLD and RANGE are asked for: they are the only
-/// ones UNI-T's app sends this meter (family spec §6.5). Nothing here has run
-/// on a meter.
+/// ones UNI-T's app sends this meter (family spec §6.5), worded without the
+/// family's H and AUTO marks, which this manual never names. Nothing here
+/// has run on a meter.
 fn capture_steps() -> Vec<CaptureStep> {
     let [dcv, dcv_short, dcv_negative, ohm, ohm_body, ohm_short] = steps::gate_steps(
         Volts::DcV,
@@ -221,7 +222,8 @@ fn capture_steps() -> Vec<CaptureStep> {
         .expect(Expect::mode("Capacitance")),
         step(
             "temp",
-            "Press the blue button once more for temperature (thermocouple).",
+            "Press the blue button once more for temperature, K-type thermocouple in the \
+             input terminals (without one, the room temperature shows).",
         )
         .needs(&[Need::Thermocouple])
         .expect(Expect::mode("\u{00B0}C")),
@@ -230,16 +232,31 @@ fn capture_steps() -> Vec<CaptureStep> {
             "Press the red V button until DC V shows. Leave leads open.",
         )
         .expect(Expect::mode("DC V")),
-        hold,
-        hold_off,
-        range,
+        CaptureStep {
+            instruction: "DC V mode: the tool will send HOLD.",
+            ..hold
+        },
+        CaptureStep {
+            instruction: "The tool will send HOLD again to turn it off.",
+            ..hold_off
+        },
+        CaptureStep {
+            instruction: "DC V mode: the tool will send RANGE to switch to manual range.",
+            ..range
+        },
         step(
             "acv",
             "Press the red V button until AC V shows. Leave leads open.",
         )
         .expect(Expect::mode("AC V")),
         // What peak capture sets in the flag bytes is unknown on this meter.
-        step("peak", "AC V: long-press NCV/PEAK to turn peak capture on."),
+        // The manual's AC V and AC A instructions (P8/14, P11/20) put it on
+        // the top range only.
+        step(
+            "peak",
+            "AC V: long-press NCV/PEAK to turn peak capture on. It works only on the top \
+             range, with no decimal point shown.",
+        ),
         step("peak_off", "Long-press NCV/PEAK again to turn it off."),
         step(
             "lpfv",

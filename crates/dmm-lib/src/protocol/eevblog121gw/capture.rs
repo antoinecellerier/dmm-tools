@@ -84,7 +84,11 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         .wait_for_enter()
         .expect(Expect::new().flags(HOLD_ON)),
         // The manual gives no order for the MIN, MAX and AVG presses (p.58).
-        CaptureStep::basic("min_max", "DC V: press MIN/MAX once, then Enter.").wait_for_enter(),
+        CaptureStep::basic(
+            "min_max",
+            "DC V: press MIN/MAX once (MIN, MAX or AVG shows), then Enter.",
+        )
+        .wait_for_enter(),
         CaptureStep::basic(
             "min_max_all",
             "DC V: press MIN/MAX until MIN, MAX and AVG all show, then Enter. Hold MIN/MAX \
@@ -120,7 +124,8 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         .wait_for_enter(),
         key(
             "key_hold",
-            "DC V: the tool will send HOLD. Press HOLD until A- and HOLD are gone afterwards.",
+            "DC V: the tool will send HOLD (HOLD shows). Press HOLD until A- and HOLD are gone \
+             afterwards.",
             command::HOLD,
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_OFF))
@@ -132,7 +137,11 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_REL_OFF))
         .expect(Expect::new().flags(REL_ON)),
-        key("key_minmax", "DC V: the tool will send MIN/MAX.", command::MINMAX)
+        key(
+            "key_minmax",
+            "DC V: the tool will send MIN/MAX (MIN, MAX or AVG shows).",
+            command::MINMAX,
+        )
             .starts_from(Expect::mode("DC V").flags(HOLD_REL_MIN_MAX_OFF)),
         key(
             "key_exit_minmax",
@@ -149,12 +158,15 @@ pub(super) fn steps() -> Vec<CaptureStep> {
             command::LIGHT,
         )
         .starts_from(Expect::mode("DC V")),
-        CaptureStep::basic("manual_range", "DC V: press RANGE, then Enter.")
+        CaptureStep::basic(
+            "manual_range",
+            "DC V: press RANGE (the decimal point moves), then Enter.",
+        )
             .wait_for_enter()
             .expect(Expect::mode("DC V").range(RangeExpect::Manual)),
         key(
             "key_range",
-            "DC V, manual range: the tool will send RANGE.",
+            "DC V, manual range: the tool will send RANGE (the decimal point moves).",
             command::RANGE,
         )
         .starts_from(Expect::mode("DC V").range(RangeExpect::Manual))

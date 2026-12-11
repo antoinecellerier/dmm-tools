@@ -165,8 +165,8 @@ pub(super) const DIAL: &[DialPosition] = &[
         }],
     },
     // LoZ — 0x15 (spec §3). Its Hz/% ring (LoZ V, Hz, Duty %; manual
-    // printed p.14) is left out: a UT161D's owner walked it on the meter
-    // (issue #7), and no 0x49 has been sent there.
+    // printed p.14) is left out: it was walked by hand on a UT161D (issue
+    // #7), and no 0x49 has been sent there.
     DialPosition {
         rings: &[Ring {
             button: CycleButton::Select,
