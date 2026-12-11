@@ -272,7 +272,6 @@ Update these in the same commit as the code:
 - `docs/cli-reference.md` — regenerate the `--device` table ([Generated doc tables](development.md#generated-doc-tables)), and hand-edit the surrounding prose and anything the device adds to the CLI
 - `docs/supported-devices.md` — add or update the device entry. Counts, form factor, cable and VID:PID live here; the generated `--device` table links here rather than repeating them
 - `docs/protocol.md` — index entry pointing at the new family's spec
-- `CLAUDE.md` — a new family in its list of protocol families
 - `docs/detection-design.md` — a row in the cascade table for the probe the family answers to, or in its unprompted line if the meter streams by itself
 - `docs/research/<family>/verification.md` — the open checks, in the shape `.claude/rules/verification-docs.md` gives; and a row in `docs/verification-backlog.md`'s family index and its "Device auto-detection" table, for what detection sends this family and what it expects back
 - `docs/gui-reference.md` — if the device adds new GUI behavior

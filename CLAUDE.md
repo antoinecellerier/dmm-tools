@@ -4,8 +4,8 @@ Rust workspace for communicating with digital multimeters via USB (CP2110, CH932
 
 ## Project structure
 
-- `crates/dmm-lib/` — library: CP2110/CH9329/CH9325/BU-86X and Bluetooth LE transports, protocol framing (AB CD and 0xAC extractors), measurement parsing, device tables. Protocol families: `ut61eplus`, `ut8802`, `ut8803`, `ut80x` (UT803/UT804, and the UT71 and Voltcraft VC920/940/960 on the UT804's packets), `ut171`, `ut181a`, `vc8x0` (VC-880/VC-890), `zotek` (ZOTEK's Bluetooth meters, sold as ZOYI, BSIDE and ANENG), `eevblog121gw` (EEVblog 121GW), `bm78xbt` (Brymen BM788BT/BM787BT), `bm86x` (Brymen's BM860s, BM820s and BM520s series on the BU-86X cable), `owon` (OWON's Bluetooth meters). Protocol internals (framing, per-family parsers) are `pub(crate)` — consumers use the `Dmm` API, not raw frame extraction; only `protocol::registry` and `protocol::command` (the names of the buttons the GUI's remote row draws) are `pub` for the CLI/GUI, plus the fixtures their tests take behind the `test-support` feature (`MockTransport`, `Error::cable_pulled`, `Error::interrupted`, `Measurement::test_fixture`, `protocol::make_test_measurement`).
-- `crates/dmm-shared/` — app-only things the CLI and GUI must agree on that `dmm-lib` has no business carrying, compile-enforced: the settings schema (`SharedSettings`), `write_atomic`, `logging` (the default log levels), `help` (the help and version text both binaries print, and `Diagnosis`, which help a failure gets), `l10n` (the `Localizer`, `tr!` and the language choice; resources in `i18n/<locale>/`), `input` (why a typed number was refused), `reopen` (what a lost link may come back on), `replay` (what `--replay` opens: a replay file, or a golden fixture as a one-frame recording; and the `Writer` both binaries record one with), `export` (the CSV columns, the JSON reading shape and the `measurements-<meter>-<mode>-<start>.<ext>` file name both binaries write) and `wall_time` (a reading's time in the local zone, and the RFC 3339 form files carry). GUI-only settings fields (colors, panel visibility, theme) live in `dmm-gui` and merge via `#[serde(flatten)]`. Export formats stay identical in both binaries: a new format or field lands in both in one change.
+- `crates/dmm-lib/` — library: the USB HID and Bluetooth LE transports, framing, measurement parsing, device tables, and one module per protocol family (listed in `docs/protocol.md`). Consumers use the `Dmm` API: protocol internals are `pub(crate)`, and only `protocol::registry` and `protocol::command` are `pub` for the CLI/GUI, plus the fixtures their tests take behind the `test-support` feature.
+- `crates/dmm-shared/` — app-only things the CLI and GUI must agree on that `dmm-lib` has no business carrying, compile-enforced: the settings schema, atomic writes, log levels, help text, localization, replay, export formats and wall time (module map in `docs/architecture.md`).
 - `crates/dmm-cli/` — CLI binary `dmm-cli`.
 - `crates/dmm-gui/` — GUI binary `dmm-gui` (eframe/egui), a library plus the `main.rs` that calls it.
 - `crates/dmm-android/` and `android/` — experimental Android build of `dmm-gui`: the shared library an activity loads (empty on other targets) and the Gradle project that packages it. Built by `scripts/android-build.sh`, and by CI's `android` job, not by the hook ("Building for Android" in `docs/development.md`).
@@ -23,11 +23,11 @@ A pre-commit hook (`git-hooks/pre-commit`) runs fmt, clippy, and the test suite 
 ## Working with the user
 
 ### Physical device interaction
-- When testing requires physical device interaction (dial position, lead placement, connections), describe the setup and **wait for user confirmation** before each step. Never assume the device is in the right state.
+- When testing requires physical device interaction (dial position, lead placement, connections), describe the setup and wait for user confirmation before each step. Never assume the device is in the right state.
 - What a check can answer, check yourself before asking: `dmm-cli list` shows any attached cable or meter. When a step needs a cable out and the check finds one (e.g. `scripts/doc-screenshots.sh` names skipped scenes), ask the user to unplug it, wait for confirmation, then rerun the skipped part.
 
 ### Specification data
-- **Never fabricate specification data.** If a value cannot be directly read from the source document, mark it unknown rather than guessing.
+- Never fabricate specification data. If a value cannot be directly read from the source document, mark it unknown rather than guessing.
 - Verify PDF-sourced specs against the actual PDF rendering, not text-extracted versions — PDF-to-text conversion corrupts multi-column and merged-cell tables.
 
 ### Simplicity and scope
@@ -41,13 +41,12 @@ A pre-commit hook (`git-hooks/pre-commit`) runs fmt, clippy, and the test suite 
 - While background agents run, end the turn; their notification wakes you. Don't poll.
 
 ### Tool usage
-- Prefer Read/Grep/Glob/Write/Edit over Bash to reduce permission prompts.
 - Run git commands directly — cwd is the repo. Don't use `git -C`.
 - With Edit's `replace_all`: check the pattern doesn't match unintended locations (e.g. replacing `AcDcA` also catches `AcDcA2`). Prefer targeted single replacements.
 
 ## Engineering standards
 
-Subsystem-specific rules live in path-scoped rule files that load when their files are touched: `.claude/rules/protocol.md` (protocol correctness, logging — `crates/dmm-lib/`), `.claude/rules/gui.md` (GUI correctness, egui pitfalls — `crates/dmm-gui/`), `.claude/rules/changelog.md` (entry format, sectioning — `CHANGELOG.md`), `.claude/rules/research-docs.md` (what a family spec and its approach doc carry — `docs/research/`), `.claude/rules/verification-docs.md` (which verification file owns an item and what leaves it once verified — `docs/verification-backlog.md`, `docs/research/*/verification.md`), `.claude/rules/developer-docs.md` (altitude: how parts fit and why, detail in the code — `docs/architecture.md`, the design docs, `docs/development.md`, `docs/adding-devices.md`, `docs/protocol.md`, `docs/future-improvements.md`, `docs/future-improvements-ruled-out.md`) and the user-facing doc rules: `.claude/rules/docs-user-facing.md` (what user docs carry and what goes to design docs — `README.md`, the references, the device catalog, `docs/setup.md`, `CONTRIBUTING.md`), `.claude/rules/reference-docs.md` (section shape — the CLI and GUI references), `.claude/rules/device-catalog.md` (`docs/supported-devices.md`) and `.claude/rules/readme.md` (`README.md` and its translations).
+Subsystem rules live in path-scoped files under `.claude/rules/`. One loads only when a file it covers goes through the file tools, and a compaction drops it: before working in an area, Read its rule file, and again after a compaction. `protocol.md` covers `crates/dmm-lib/`; `gui.md`, `crates/dmm-gui/`; `changelog.md`, `CHANGELOG.md`; `research-docs.md`, `docs/research/`; `verification-docs.md`, `docs/verification-backlog.md` and `docs/research/*/verification.md`; `developer-docs.md`, `docs/architecture.md`, the design docs, `docs/development.md`, `docs/adding-devices.md`, `docs/protocol.md` and the future-improvements docs; `docs-user-facing.md`, `README.md`, the references, the device catalog, `docs/setup.md` and `CONTRIBUTING.md`, with `reference-docs.md` (the CLI and GUI references), `device-catalog.md` (`docs/supported-devices.md`) and `readme.md` (`README.md` and its translations) beside it.
 
 ### Code quality
 - All code must pass `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check`.
@@ -56,8 +55,9 @@ Subsystem-specific rules live in path-scoped rule files that load when their fil
 - Default new items to `pub(crate)`; widen to `pub` only for a concrete external consumer.
 - Prefer `&'static str` over `String` for static lookup values — avoids allocation in measurement-parsing hot paths.
 - Prefer enums over string-typed status/state values — lets the compiler catch typos and missing match arms.
-- Add `#[serde(default)]` on all optional/new fields in serialized structs. Forgetting this breaks deserialization of existing user config files.
+- Add `#[serde(default)]` on all optional/new fields in serialized structs. Forgetting this breaks deserialization of existing user config files. GUI-only settings fields (colors, panel visibility, theme) live in `dmm-gui` and merge into the shared schema via `#[serde(flatten)]`.
 - Deduplicate user-facing error/help strings via helper functions — duplicated strings drift.
+- Export formats stay identical in both binaries: a new format or field lands in `dmm-shared` and in both in one change.
 - Avoid `unsafe` unless absolutely necessary.
 
 ### Robustness
@@ -90,23 +90,18 @@ Subsystem-specific rules live in path-scoped rule files that load when their fil
 
 Documentation is part of the deliverable — update affected docs in the same commit as the change, not after.
 
-Before committing a doc change, read the rule file that covers the doc (listed under Engineering standards) and re-read the whole changed section. A rule file loads when the doc is read or edited with the file tools, so a doc changed by a script reaches the commit without it.
+Before committing a doc change, read the rule file that covers the doc (listed under Engineering standards) and re-read the whole changed section.
 
 - `docs/architecture.md` — crate layering, core concepts, the connect and reading paths, subsystems, design decisions by label, module map.
 - `docs/protocol.md` — index of per-family specs. Authoritative content lives in `docs/research/<family>/reverse-engineered-protocol.md`.
 - `docs/setup.md`, `docs/development.md`, `docs/cli-reference.md`, `docs/gui-reference.md` — user and contributor references; update when their subject changes. `docs/ux-design.md` holds the design principles and the reasons behind UX decisions.
-- `docs/adding-devices.md` — end-to-end guide for new device support. **Read this before starting work on any new device.**
+- `docs/adding-devices.md` — end-to-end guide for new device support. Read it before starting work on any new device.
 - `docs/research/<family>/` — per-family RE methodology and wire-protocol spec.
 - `docs/research/<family>/verification.md` — each family's open hardware checks; `docs/verification-backlog.md` — checks that span families, and known defects. Update them whenever items are verified or new unknowns surface: a verified item leaves the list and its result goes to the spec or the code (`.claude/rules/verification-docs.md`).
-- For new device support, use the `/add-device` skill (`.claude/skills/add-device/SKILL.md`) — it carries the gates, the user checkpoints, the subagent briefs, the standing reviews and the verification-issue pattern.
-- For spec data (resolution, accuracy, notes from a manual), use the `/spec-data` skill (`.claude/skills/spec-data/SKILL.md`) — it carries the transcription workflow, the user checkpoints and the verification steps.
-- For issue and PR replies, use the `/issue-replies` skill (`.claude/skills/issue-replies/SKILL.md`) — it carries the reply structure, the assertion bar, the standard device-report asks, and the write-back rule for verified results.
-- For GUI screenshots and visual or interaction checks, use the `/verify-gui` skill (`.claude/skills/verify-gui/SKILL.md`) — it carries the private-display script, the input commands and the scenario flags.
-- For a new language or the translations a release fills, use the `/translate` skill (`.claude/skills/translate/SKILL.md`) — it carries the approved sources, the glossary and rulings checkpoint, the drafting and review workflows, the checks and the commit split.
 - Escape angle brackets in markdown (`\<foo\>` or `` `<foo>` ``) — bare `<tags>` render as invisible HTML on GitHub.
 - Anything GitHub renders (release bodies, issue/PR comments) is GFM, not plain text: bare `@name` mentions a real account, and a single newline becomes `<br>`, so keep each paragraph on one line. Check the render, not the source: `jq -n --rawfile t F.md '{text:$t,mode:"gfm"}' | gh api /markdown --input -`.
 
 ### Changelog
 - Add entries to `## Unreleased` in the same commit as user-visible changes. The release workflow extracts the entry for the tagged version — don't defer.
 - **Scope is strictly user-visible impact.** Someone running a prebuilt binary must be able to notice the difference; if you can't say the "before/after a user would observe" sentence out loud, don't add an entry. No entries for refactors, code reorganization, new public API, extracted helpers, added tests, dependency bumps, or CI tweaks — however large the diff.
-- Entry format and section order: `.claude/rules/changelog.md` (loads when `CHANGELOG.md` is edited).
+- Entry format and section order: `.claude/rules/changelog.md`.
