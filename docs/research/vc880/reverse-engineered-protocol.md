@@ -446,7 +446,22 @@ and position list (printed page 49) give: V~ (low-pass), V⎓ (AC+DC), mV⎓
 (°C°F), Ω (diode, continuity), ⊣⊢, Hz %, µA≂, mA≂, A≂. Low-pass is a
 SHIFT function of V~ and °C/°F of mV (printed page 58), Hz and % have a
 position of their own (printed page 55), and there is no Lo or °C°F
-position. The table above is the VC-880's.
+position. The table above is the VC-880's; the VC650BT's is:
+
+| Position | Functions (primary first) | Codes |
+|----------|---------------------------|-------|
+| V~ (Lo) | AC V, ACV low-pass | 0x05, 0x12 |
+| V⎓ (AC+DC) | DC V, AC+DC V, (DC mV) | 0x00, 0x01, (0x02) |
+| mV⎓ (°C°F) | DC mV, °C, °F | 0x02, 0x0A, 0x0B |
+| Ω (diode, continuity) | Ω, Diode, Continuity | 0x06, 0x07, 0x08 |
+| ⊣⊢ | Capacitance | 0x09 |
+| Hz % | Frequency, Duty % | 0x03, 0x04 |
+| µA≂, mA≂, A≂ | DC, AC | as the VC-880 |
+
+SHIFT/SLEEP is the key that steps a position's functions. Its manual has no
+AC+DC procedure, only
+the legend at V⎓ and the general rule that SHIFT/SLEEP switches to a
+position's second legend (printed page 53).
 
 **REL is not active in five functions** [MANUAL]: temperature, continuity,
 diode, frequency and low-pass filter voltage, in both manuals (VC-880 §10,
@@ -454,8 +469,9 @@ page 51; VC650BT §13, printed page 59). What the meter answers to Rel (0x48)
 in them is [UNVERIFIED].
 
 **How the implementation uses this.** `crates/dmm-lib/src/protocol/vc8x0/vc880.rs`
-holds the table as `DIAL`, one entry per position, each a single SHIFT/SETUP
-ring (the VC-880 has no Hz/% button). It is membership only: the shared driver
+holds the table as `DIAL`, and the VC650BT's as `VC650BT_DIAL`, one entry
+per position, each a single ring of the SHIFT key (neither meter has an Hz/%
+button). It is membership only: the shared driver
 in `protocol/cycle.rs` presses `Select` (0x4C) and reads the function code back
 until the target appears, which works whatever the real press order is. Nothing
 in the table is hardware-confirmed.

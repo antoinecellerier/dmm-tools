@@ -84,7 +84,10 @@ commands.
 
 English section of the manual, and the datasheet; range tables read from
 rendered pages. The source of the spec's VC650BT ranges (§4.2) and dial
-(§4.4). Printed page = PDF page − 1 in the manual.
+(§4.4). Printed page = PDF page − 1 in the manual. Its front-panel figure
+(printed page 3), position list (p.49), keys and procedures (pp.53-58) had a
+third, blind read from rendered pages on 2026-12-11, which agrees on the
+dial.
 
 ## Analysis Techniques
 

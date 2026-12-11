@@ -22,8 +22,8 @@ has been read yet: every item waits on a first report.
   low-pass, and whether capacitance ever sends 0x36 ([§4.2](reverse-engineered-protocol.md#42-range-tables-byte-5----vendor--known))
   — decides its range labels and ladder. Needs `set range` on V⎓ and ⊣⊢. (#13)
 - Its dial: Lo under V~, °C/°F under mV, Hz % its own position ([§4.4](reverse-engineered-protocol.md#44-rotary-positions-and-shiftsetup-sub-functions----manual))
-  — decides whether it needs its own `DIAL`. Needs `get mode` on each
-  position. (#13)
+  — confirms `VC650BT_DIAL`, which is its manual's. Needs `--device vc650bt
+  get mode` on each position; report any mismatch. (#13)
 
 ## Link and streaming
 
@@ -83,7 +83,7 @@ has been read yet: every item waits on a first report.
 ## Dial and modes
 
 - Each position's functions ([§4.4](reverse-engineered-protocol.md#44-rotary-positions-and-shiftsetup-sub-functions----manual))
-  — decides `DIAL`. Needs `get mode` on every position (V~, Lo and
+  — decides `DIAL` and `VC650BT_DIAL`. Needs `get mode` on every position (V~, Lo and
   capacitance print "no switchable modes"); report any mismatch. (#13)
 - The order SHIFT/SETUP walks a position's functions (§4.4) — decides the
   table's order. Needs `set mode` under `RUST_LOG=dmm_lib=debug` (its

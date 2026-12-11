@@ -218,6 +218,80 @@ const DIAL: &[DialPosition] = &[
     },
 ];
 
+/// The VC650BT's dial -- `[MANUAL]`, no hardware has confirmed it.
+///
+/// From the front-panel figure (printed page 3), the position list (p.49) and
+/// the measuring procedures (pp.55-58) of its operating instructions: the
+/// low-pass filter is under V~ and °C/°F under mV, Hz % has a position of its
+/// own, and there is no Lo or °C°F position (spec §4.4). Same function codes
+/// as the VC-880, and membership only, as [`DIAL`] is. 0x02 sits on V and mV
+/// for the reason given there.
+const VC650BT_DIAL: &[DialPosition] = &[
+    // V~ (Lo): AC V, ACV low-pass
+    DialPosition {
+        rings: &[Ring {
+            button: CycleButton::Select,
+            modes: &[0x05, 0x12],
+        }],
+    },
+    // V⎓ (AC+DC): DC V, AC+DC V, and DC mV if it auto-ranges to 400 mV
+    DialPosition {
+        rings: &[Ring {
+            button: CycleButton::Select,
+            modes: &[0x00, 0x01, 0x02],
+        }],
+    },
+    // mV⎓ (°C°F): DC mV, °C, °F
+    DialPosition {
+        rings: &[Ring {
+            button: CycleButton::Select,
+            modes: &[0x02, 0x0A, 0x0B],
+        }],
+    },
+    // Ω (diode, continuity)
+    DialPosition {
+        rings: &[Ring {
+            button: CycleButton::Select,
+            modes: &[0x06, 0x07, 0x08],
+        }],
+    },
+    // ⊣⊢ : Capacitance
+    DialPosition {
+        rings: &[Ring {
+            button: CycleButton::Select,
+            modes: &[0x09],
+        }],
+    },
+    // Hz % : Frequency, Duty %
+    DialPosition {
+        rings: &[Ring {
+            button: CycleButton::Select,
+            modes: &[0x03, 0x04],
+        }],
+    },
+    // µA≂ : DC µA, AC µA
+    DialPosition {
+        rings: &[Ring {
+            button: CycleButton::Select,
+            modes: &[0x0C, 0x0D],
+        }],
+    },
+    // mA≂ : DC mA, AC mA
+    DialPosition {
+        rings: &[Ring {
+            button: CycleButton::Select,
+            modes: &[0x0E, 0x0F],
+        }],
+    },
+    // A≂ : DC A, AC A
+    DialPosition {
+        rings: &[Ring {
+            button: CycleButton::Select,
+            modes: &[0x10, 0x11],
+        }],
+    },
+];
+
 /// How long a press takes to show up in the stream. Not hardware-tuned:
 /// nobody has timed a real VC-880.
 ///
@@ -381,7 +455,16 @@ impl Vc8x0Model for Vc880Model {
         range_table(function)
     }
 
-    /// The VC650BT shares this protocol but not the VC-880's dial or keys.
+    /// The VC650BT shares this protocol but not the VC-880's dial.
+    fn dial(id: &str) -> &'static [DialPosition] {
+        if id == super::devices::VC650BT.id {
+            VC650BT_DIAL
+        } else {
+            DIAL
+        }
+    }
+
+    /// Nor its keys: its steps are worded for its own dial and SHIFT key.
     fn step_text(id: &str) -> &'static StepText {
         if id == super::devices::VC650BT.id {
             &VC650BT_STEPS
@@ -1058,6 +1141,67 @@ raw_payload=34"#
     fn a_reading_records_the_dial_position() {
         // Position 4 is the Ω position.
         shared::assert_reading_records_dial_position::<Vc880Model>(0x06, 4);
+    }
+
+    /// One live-data frame through a VC650BT's `request_measurement`.
+    fn read_one_vc650bt(function: u8) -> (Vc880Protocol, Measurement) {
+        let payload = make_payload(function, 0x30, b"  1.234", zero_status());
+        let transport = MockTransport::new(vec![framing::test_frame_be16(&payload)]);
+        let mut proto = Vc880Protocol::for_model("vc650bt");
+        let m = proto
+            .request_measurement(&transport)
+            .expect("the frame parses");
+        (proto, m)
+    }
+
+    #[test]
+    fn the_vc650bt_dial_table_is_well_formed() {
+        crate::protocol::cycle::assert_table_invariants(
+            VC650BT_DIAL,
+            // 0x02 on V and mV, as on the VC-880.
+            &[0x02],
+            &[CycleButton::Select],
+            &|mode| super::super::resolve_function(FUNCTION_TABLE, mode as u8, "vc650bt").0,
+        );
+        // Every function the VC-880's dial reaches.
+        let modes = |dial: &[DialPosition]| {
+            let mut all: Vec<u16> = dial.iter().flat_map(DialPosition::modes).collect();
+            all.sort_unstable();
+            all.dedup();
+            all
+        };
+        assert_eq!(modes(VC650BT_DIAL), modes(DIAL));
+    }
+
+    /// The VC650BT plans over its own dial: low-pass under V~, °C and °F
+    /// under mV and Hz % a position of its own (spec §4.4), where the VC-880
+    /// has V~ alone on its position and keeps Hz with mV.
+    #[test]
+    fn a_vc650bt_offers_its_own_dials_modes() {
+        let (proto, m) = read_one_vc650bt(0x05);
+        assert_eq!(ids(&proto.choices(Setting::Mode, &m)), vec![0x05, 0x12]);
+        let (proto, m) = read_one_vc650bt(0x0A);
+        // The reading is placed on its own dial: mV is its third position,
+        // where the VC-880's table has °C on its seventh.
+        assert_eq!(proto.dial_state().position(), Some(2));
+        assert_eq!(
+            ids(&proto.choices(Setting::Mode, &m)),
+            vec![0x02, 0x0A, 0x0B]
+        );
+        let (proto, m) = read_one_vc650bt(0x03);
+        assert_eq!(ids(&proto.choices(Setting::Mode, &m)), vec![0x03, 0x04]);
+
+        // 0x02 alone is on V and mV here too, and names neither.
+        let (proto, m) = read_one_vc650bt(0x02);
+        assert!(proto.choices(Setting::Mode, &m).is_empty());
+
+        let (proto, m) = read_one(0x05);
+        assert_eq!(ids(&proto.choices(Setting::Mode, &m)), vec![0x05]);
+        let (proto, m) = read_one(0x03);
+        assert_eq!(
+            ids(&proto.choices(Setting::Mode, &m)),
+            vec![0x02, 0x03, 0x04]
+        );
     }
 
     /// 0x02 is on both the mV and the V position, which share nothing else,

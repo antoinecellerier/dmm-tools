@@ -517,7 +517,8 @@ pub(crate) trait Vc8x0Model: Send + 'static {
     ///
     /// The VC650BT shares the VC-880's protocol byte for byte, so a frame
     /// cannot tell the two apart and detection always reports the VC-880;
-    /// `--device vc650bt` carries the other name, with the same tables.
+    /// `--device vc650bt` carries the other name, the same wire tables and
+    /// its own dial ([`Vc8x0Model::dial`]).
     const DETECTED: &'static crate::protocol::registry::SelectableDevice;
 
     /// The VC-880 streams once its PC button is pressed; the VC-890 answers
@@ -533,6 +534,12 @@ pub(crate) trait Vc8x0Model: Send + 'static {
 
     /// The dial table the mode driver plans its presses over.
     const DIAL: &'static [DialPosition];
+
+    /// The dial of the registry entry `id`, for a model whose entries do not
+    /// all share one.
+    fn dial(_id: &str) -> &'static [DialPosition] {
+        Self::DIAL
+    }
 
     /// How long a press takes to show up in a reading.
     const SETTLE: Settle;
@@ -687,7 +694,8 @@ impl<M: Vc8x0Model> Protocol for Vc8x0Protocol<M> {
         let measurement = parse_measurement::<M>(self.profile.id, &payload)?;
         // Readings are the only place the meter states its function, so
         // every one of them is what keeps the dial position current.
-        self.dial.observe(M::DIAL, measurement.mode_raw);
+        self.dial
+            .observe(M::dial(self.profile.id), measurement.mode_raw);
         Ok(measurement)
     }
 
@@ -728,7 +736,7 @@ impl<M: Vc8x0Model> Protocol for Vc8x0Protocol<M> {
 
 impl<M: Vc8x0Model> CycleMeter for Vc8x0Protocol<M> {
     fn dial_positions(&self) -> &'static [DialPosition] {
-        M::DIAL
+        M::dial(self.profile.id)
     }
 
     fn dial_state(&self) -> &DialState {
