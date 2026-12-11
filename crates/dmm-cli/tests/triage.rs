@@ -27,7 +27,7 @@ fn a_report_cannot_send_terminal_escapes() {
     );
 }
 
-/// The whole output a maintainer reads, timeline and fixtures included,
+/// The whole output of a triage, timeline and fixtures included,
 /// with a device address in the report masked before it is printed.
 #[test]
 fn a_full_triage_masks_addresses_and_prints_every_section() {

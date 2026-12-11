@@ -1,5 +1,5 @@
 //! `--fixtures`: each distinct sample payload as a golden fixture, in the
-//! shape `crates/dmm-lib/tests/golden/` holds, printed for a maintainer to
+//! shape `crates/dmm-lib/tests/golden/` holds, printed to
 //! pick from. Nothing is written: a fixture needs comment lines saying what
 //! its frame shows and the reporter's handle, which only someone who read
 //! the step and the issue can write.

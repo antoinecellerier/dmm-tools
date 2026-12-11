@@ -171,7 +171,7 @@ pub(crate) fn samples_after_switch(
 /// frames worth reading are the sampled ones at the end of it. The count is
 /// returned rather than written into `diagnostics` because a step that waits
 /// on a person passes the cap as a matter of course, and every diagnostic
-/// flags the step for a maintainer to read.
+/// flags the step for a reading of the report.
 pub(crate) fn frames_for_step(events: &[WireEvent], step_id: &str) -> (Vec<FrameRecord>, u64) {
     let mine: Vec<&WireEvent> = events
         .iter()
@@ -1593,7 +1593,7 @@ mod tests {
 
     /// A step that waits on the operator — capacitance, NCV — passes the cap
     /// as a matter of course. The trim used to arrive as a diagnostic, and
-    /// every diagnostic flags the step, so both were marked for a maintainer
+    /// every diagnostic flags the step, so both were marked for a look
     /// with nothing wrong in them.
     #[test]
     fn passing_the_frame_cap_does_not_flag_the_step() {
@@ -2520,7 +2520,7 @@ mod tests {
     }
 
     /// A command the meter ignored is filed as an error saying so, for a
-    /// maintainer to look at, with no samples.
+    /// look at the report, with no samples.
     #[test]
     fn an_ignored_command_is_filed_as_an_error() {
         let bench = ignored_rel(Vec::new());
@@ -2575,8 +2575,8 @@ mod tests {
     }
 
     /// A meter that sends nothing files the step as timed out; one that
-    /// sends fewer readings than asked for files what it got, for a
-    /// maintainer to look at.
+    /// sends fewer readings than asked for files what it got, flagged
+    /// in the report.
     #[test]
     fn a_step_files_what_it_got() {
         let mut silent = run_on(dmm_replaying(vec![]));

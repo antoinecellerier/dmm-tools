@@ -1,4 +1,4 @@
-//! The findings: what in a report needs a maintainer's look — readings this
+//! The findings: what in a report needs a look — readings this
 //! build parses differently, an LCD the operator corrected, commands that
 //! changed nothing, missed expectations and stale starts.
 

@@ -45,7 +45,7 @@ About 1,500 messages in all, plus about 240 attributes for tooltips, accessibili
 
 **Numbers keep their point.** The meter's LCD shows a `.`, input fields parse only `.`, and the reference-lines field accepts `,` (alongside `;` and a space) as a separator, so `1,5` reads as two values. A localized decimal comma would break all three.
 
-**Logs stay English.** An issue report then always comes with diagnostics the maintainers can read. `triage` also parses library log lines as data.
+**Logs stay English.** An issue report then always comes with diagnostics that can be read whatever the reporter's language. `triage` also parses library log lines as data.
 
 ## Library labels are identifiers too
 
@@ -108,7 +108,7 @@ The en-US `lib.ftl` and `lib-specs.ftl`, which holds the spec text, are generate
 - A `test-support` enumerator in dmm-lib lists every string with its kind. Device names and activation steps come from the registry, notes from the spec tables, and labels from each family's `all_labels()`.
 - Each family's `all_labels()` runs its own label builder over every possible input. That includes labels built at run time from a finite set of parts, such as a mode with "Peak" or "REL" appended. Fallbacks like `Unknown(0x..)` stay English.
 - A test in dmm-shared regenerates the files on request, the way dmm-cli's `docs_snippets.rs` keeps the docs' CLI examples current.
-- The generator only adds entries and reports orphaned ones. It never renames an ID, so the maintainer chooses: correct the English under its existing ID, or give a changed meaning a new ID.
+- The generator only adds entries and reports orphaned ones. It never renames an ID, so the choice is made by hand: correct the English under its existing ID, or give a changed meaning a new ID.
 - A coverage test replays the golden fixtures and the mock devices, and asserts that every label they produce is in `lib.ftl`.
 
 **English text is the lookup key.** dmm-lib's strings and stored data don't change; for translation the library carries only `all_labels()` and the enumerator. Translators decide label by label, abbreviations and flags included. One lookup serves the whole reading area, so labels don't come out half-translated. A translator may keep "DC V" and "HOLD" as the meter prints them.
@@ -180,7 +180,7 @@ The checks on the resources, listed in [development.md](development.md#translati
 The cost continues after launch:
 
 - Every new or reworded string also touches `en-US/*.ftl`.
-- Maintainers can't review languages they don't read.
+- A translation in a language nobody on the project reads cannot be reviewed.
 - Bug reports will come with screenshots in other languages. That is why logs stay English and `--lang en-US` is there; dmm-gui has no `--lang`, so `LC_ALL=C dmm-gui --help` prints its help in English, unless the Language setting names another language.
 
 ## User documentation
@@ -223,7 +223,7 @@ What makes these harder than the README:
 
 **On-the-fly machine translation.** Firefox translates pages locally with Bergamot, which runs Marian models, and in Rust `candle` can run Marian models too. Here it would mean a heavy dependency tree and a model download of tens of MB per language. Short UI labels with no context ("Hold", "Range", "REL") are where neural translation does worst. And every string this design translates is fixed or structured, so it can all be drafted offline, with better quality and at no runtime cost.
 
-**Shipping translated capture step instructions.** There are about 800, the largest translation job of all, and they change whenever a family's verification moves on. Only people running a guided capture for an issue read them, and maintainers can't check a translated instruction against the meter. Instead the user exports a meter's instructions, translates them by hand or by machine, and passes the file back in ([capture design](capture-design.md#i-instructions-in-the-users-words)). The file is theirs, so maintainers keep no catalogue in sync. `capture`'s own prompts, which every run shares, are translated like the rest of dmm-cli.
+**Shipping translated capture step instructions.** There are about 800, the largest translation job of all, and they change whenever a family's verification moves on. Only people running a guided capture for an issue read them, and a translated instruction cannot be checked against the meter here. Instead the user exports a meter's instructions, translates them by hand or by machine, and passes the file back in ([capture design](capture-design.md#i-instructions-in-the-users-words)). The file is theirs, so the project keeps no catalogue in sync. `capture`'s own prompts, which every run shares, are translated like the rest of dmm-cli.
 
 **Right-to-left scripts**, until egui supports them (see [Scripts, fonts and layout](#scripts-fonts-and-layout)).
 

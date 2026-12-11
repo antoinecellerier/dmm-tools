@@ -45,7 +45,7 @@ fn unverified_count(steps: &[dmm_lib::protocol::CaptureStep]) -> usize {
     steps.iter().filter(|s| !s.verified).count()
 }
 
-/// The human listing: a mark per step, so reporter and maintainer read the
+/// The human listing: a mark per step, so the reporter and the issue read the
 /// same verification state, and the ask that covers what is left.
 fn render_step_list(listing: Listing, steps: &[dmm_lib::protocol::CaptureStep]) -> String {
     let device = listing.device;

@@ -362,8 +362,8 @@ update only over a copy signed with the same key, so the script refuses a
 result whose certificate is not the one in `android/signing-cert.sha256`,
 and a copy built locally has to be uninstalled before a published one goes
 on. The key is a secret of the repository's `android-signing` environment,
-which only runs on `main` and on `v*` tags can use; the maintainer keeps a
-copy offline. A key that is lost or leaked cannot be revoked: a new one
+which only runs on `main` and on `v*` tags can use; a copy is
+kept offline. A key that is lost or leaked cannot be revoked: a new one
 takes its place, with its fingerprint in that file, and everyone installs
 the application afresh.
 

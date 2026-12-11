@@ -518,7 +518,7 @@ impl CaptureRun {
     /// A refusal is filed as the sub-step's error rather than retried: the
     /// protocol may simply be wrong about this family. Whether the setting has
     /// already worked this run is what decides whether the refusal is worth a
-    /// maintainer's attention.
+    /// look.
     fn drive_choice(
         &mut self,
         id: &str,
@@ -584,7 +584,7 @@ impl CaptureRun {
                 // A setting that has worked elsewhere in the run is refused
                 // because this mode has no such function — MIN/MAX in continuity
                 // — so the error text is the whole story and nothing is flagged
-                // for a maintainer to look at.
+                // in the report.
                 needs_attention: match &selected {
                     Err(_) => !proven,
                     Ok(()) => !hit || needs_attention(&samples, samples_wanted, &diagnostics),
@@ -1523,7 +1523,7 @@ mod tests {
     }
 
     /// A press the meter took that left it in another mode is filed as
-    /// captured, for a maintainer to look at: the ring's table and the
+    /// captured and flagged in the report: the ring's table and the
     /// meter disagree.
     #[test]
     fn a_switch_that_lands_elsewhere_needs_attention() {
@@ -1555,7 +1555,7 @@ mod tests {
     }
 
     /// A value the meter took with no reading after it is filed with no
-    /// samples, for a maintainer to look at.
+    /// samples, flagged in the report.
     #[test]
     fn a_value_with_no_reading_after_it_needs_attention() {
         let (report, _) = swept_by(

@@ -6,8 +6,8 @@
 //! `UPDATE_L10N=1 cargo test -p dmm-shared lib_ftl` adds what is missing;
 //! a plain run fails until then. The generator only adds: an existing
 //! message keeps its ID and its place, and one whose English the library
-//! no longer shows is an orphan the test names and leaves for the
-//! maintainer — edit its English to the library's new text to keep its ID
+//! no longer shows is an orphan the test names and leaves to be
+//! settled by hand — edit its English to the library's new text to keep its ID
 //! and translations, or delete it. Comments are rewritten every time. A new
 //! spec text worded close to a spec template is named once
 //! ([`near_template`]): its author may have meant the template's wording.
@@ -555,7 +555,7 @@ fn lib_ftl_lists_the_library_text() {
         Ok(placed) => placed,
         Err(problems) => panic!("i18n/en-US/{LIB} and {LIB_SPECS}:\n{}", problems.join("\n")),
     };
-    // A template no library text reads any more is left for the maintainer,
+    // A template no library text reads any more is left to be settled by hand,
     // as an orphaned message is.
     let all = all_texts();
     let mut read = HashSet::new();

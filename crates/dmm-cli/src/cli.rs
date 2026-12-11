@@ -233,7 +233,7 @@ pub(crate) enum Cmd {
     /// Guided protocol capture for bug reports and verification
     Capture(CaptureArgs),
     /// Read a capture report with this build's parser, no meter needed.
-    /// Hidden: a maintainer tool for the reports reporters attach.
+    /// Hidden: reads the reports reporters attach.
     #[command(hide = true)]
     Triage(TriageArgs),
 }

@@ -1,8 +1,8 @@
-//! A step list a maintainer writes for one investigation, read from a YAML
+//! A step list written for one investigation, read from a YAML
 //! file.
 //!
 //! The shipped steps cover what a family is known to do; an edge case found in
-//! an issue does not wait for a release. The maintainer pastes a few steps into
+//! an issue does not wait for a release. A few steps are pasted into
 //! the thread and the reporter runs them with `capture --plan`.
 
 use super::report::from_yaml;
@@ -240,7 +240,7 @@ fn leak_slice<T>(v: Vec<T>) -> &'static [T] {
 mod tests {
     use super::*;
 
-    /// The plan a maintainer would paste into an issue.
+    /// A plan as pasted into an issue.
     const EDGE: &str = "\
 steps:
   - id: dcv_hold
@@ -280,7 +280,7 @@ steps:
     }
 
     /// A typo must stop the run rather than quietly drop the field the
-    /// maintainer wrote the plan for.
+    /// plan was written for.
     #[test]
     fn unknown_key_is_rejected() {
         let e = err("steps:\n  - id: a\n    instruction: b\n    sampls: 2\n");
@@ -360,7 +360,7 @@ steps:
         assert_eq!(err("steps: []\n"), "edge.yaml: the plan lists no steps");
     }
 
-    /// The point of the conversion: what the maintainer wrote has to decide
+    /// The point of the conversion: what the plan says has to decide
     /// whether a reading off the meter satisfies the step.
     #[test]
     fn expect_checks_a_reading() {

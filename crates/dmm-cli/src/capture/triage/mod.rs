@@ -1,4 +1,4 @@
-//! `dmm-cli triage`: what a maintainer reads off a capture report a reporter
+//! `dmm-cli triage`: what there is to read off a capture report a reporter
 //! attached, worked out with this build's parser instead of a throwaway
 //! script that re-implements it.
 //!

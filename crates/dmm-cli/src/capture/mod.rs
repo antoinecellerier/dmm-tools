@@ -173,7 +173,7 @@ fn capture_with(
         .map(|s| s.id)
         .collect();
     // A plan replaces the device's list for the run — same watcher, tiers,
-    // needs checklist and sweeps, but only the steps the maintainer wrote.
+    // needs checklist and sweeps, but only the steps the plan holds.
     let cli_steps: Vec<CaptureStep> = match &plan_steps {
         Some(steps) => steps.clone(),
         None => protocol_steps,

@@ -189,7 +189,7 @@ pub(crate) struct StepResult {
     pub id: String,
     pub instruction: String,
     /// The instruction the operator read instead, from their own
-    /// translation (`capture --instructions`), so a maintainer can see what
+    /// translation (`capture --instructions`), so the report shows what
     /// they were asked to do.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub instruction_shown: Option<String>,
@@ -225,7 +225,7 @@ pub(crate) struct StepResult {
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub diagnostics: Vec<String>,
     /// The step decoded incompletely: unknown mode, a parse rejection, or
-    /// fewer samples than asked for. Points a maintainer at the step to read.
+    /// fewer samples than asked for. Points the report's reader at the step.
     #[serde(skip_serializing_if = "is_false", default)]
     pub needs_attention: bool,
 }
@@ -329,7 +329,7 @@ pub(crate) struct AuxSample {
 /// Status flags recorded per sample.
 ///
 /// Must cover every `StatusFlags` field — a capture report is the evidence a
-/// maintainer works from, and a flag missing here reads as "the meter didn't
+/// fix is worked out from, and a flag missing here reads as "the meter didn't
 /// set it". `capture_report_covers_every_status_flag` enforces that.
 ///
 /// `#[serde(default)]` on the fields added after the first release keeps
@@ -606,7 +606,7 @@ pub(crate) fn upsert_step(report: &mut CaptureReport, result: StepResult) {
     }
 }
 
-/// Whether the step is worth a maintainer's attention: something didn't
+/// Whether the step is worth a look: something didn't
 /// decode, or fewer readings arrived than were asked for.
 pub(crate) fn needs_attention(
     samples: &[SampleData],
@@ -718,7 +718,7 @@ mod tests {
         assert!(s.flags.dc);
     }
 
-    /// A capture report is the evidence a maintainer works from, so every
+    /// A capture report is the evidence a fix is worked out from, so every
     /// flag the meter can set has to reach it as itself. Five were missing —
     /// lead_error, comp, record, loz and void — so a VC-890 capture taken
     /// with VOID lit arrived showing all-false.

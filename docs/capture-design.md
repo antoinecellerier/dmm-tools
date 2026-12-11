@@ -91,8 +91,8 @@ the cap as a matter of course.
 
 Sampling records parse rejections into the step's `diagnostics` and keeps going instead of
 breaking out: on an unproven protocol those are the most interesting frames. A step with an
-unknown mode, a rejection or too few samples is flagged `needs_attention`, so a maintainer
-scanning the YAML finds it without grepping.
+unknown mode, a rejection or too few samples is flagged `needs_attention`, so whoever
+scans the YAML finds it without grepping.
 
 A lost link — a pulled cable, a dropped Bluetooth connection — is no rejection: every later read
 fails at once, so polling on would spin in a step's wait and file empty steps. The run ends on it
@@ -220,7 +220,7 @@ Each `CaptureStep` says whether hardware has confirmed it (`verified`), beside `
 
 - `dmm-cli capture --unverified` runs only unverified steps plus the freeform pass. This is the
   one-line ask in every device verification issue. With `--steps` the two intersect.
-- `--list-steps` marks each verified step, so reporter and maintainer read the same list, and
+- `--list-steps` marks each verified step, so the reporter and the issue show the same list, and
   `--list-steps --format md` emits the checklist the issues use, so the issue and the code
   cannot drift.
 - The epilogue prints how many unverified steps the report covers, and the issue to attach it
@@ -267,9 +267,9 @@ attempts everything.
 The step-order rules are in
 [adding-devices.md](adding-devices.md#phase-6-real-device-verification).
 
-## H. Maintainer-authored plans
+## H. Plans written for one issue
 
-`--plan file.yaml` runs a list of steps a maintainer pastes into an issue, so a nitpicky
+`--plan file.yaml` runs a list of steps pasted into an issue, so a nitpicky
 sequence that does not belong in the family's shipped list is captured without waiting for a
 release. A plan step sets the `CaptureStep` fields a plan may set. The keys and the errors are
 in [the CLI reference](cli-reference.md#capture-plan-files), and the parser is `plan.rs`.
