@@ -20,7 +20,7 @@ description: Runs the work of adding a new multimeter model, over USB or Bluetoo
 ### 1. Scope (ask the user)
 
 - Check `docs/research/new-device-candidates.md` and `docs/research/<family>/` first: RE, cross-reference or assets may already exist. Start from what is missing.
-- Group the candidates by protocol and take the most popular group first (EEVBlog threads are the popularity signal).
+- Group the candidates by protocol and take the most popular group first (EEVBlog threads are the popularity signal, read from search-result snippets: the forum refuses agents' fetches, so say so in every research brief).
 - One registry entry per distinct table set, or per packet layout for a meter that never names its model, so detection never shows a name the packets can't prove. Issues: `docs/adding-devices.md`, Phase 7.
 - If the sources can't yield a decoder (no manual, a vendor handler that decodes nothing), stop and bring the options: park it in the candidates doc, or ask a reporter for a capture first.
 - **Ask:** the group, the entries, and whether the user has the meter.

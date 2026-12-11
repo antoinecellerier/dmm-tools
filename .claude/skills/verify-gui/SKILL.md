@@ -7,6 +7,10 @@ description: >-
   window on the live desktop. Use for any GUI change that needs to be seen or
   driven: a screenshot, a theme or contrast check, a layout check at any window
   size, or a shortcut/click/scroll test.
+when_to_use: >-
+  Before the first `gui-display.sh` command of a session, before showing or
+  committing any change to what dmm-gui draws, and before driving the Android
+  build on a phone over adb.
 allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/gui-display.sh *)
 ---
 
@@ -75,6 +79,16 @@ ${CLAUDE_SKILL_DIR}/scripts/gui-display.sh selftest
 - `run` sets `LC_ALL=C`, so the app follows the system into English. To run in another language, set `"language": "<id>"` (e.g. `"fr"`, `"zh-CN"`) in the private `config/dmm-tools/settings.json` under the state directory before `run`, or pick it in the Settings **Language** row, which shows once the build has more than one language. Back that file up first and put it back after.
 - `DMM_TOOLS_PSEUDO_LOCALE=1` in the environment of `run` shows every message accented, padded and bracketed, to find layouts that can't take a longer language and text that skips the translations. `DMM_TOOLS_L10N_DIR=<dir>` loads `<dir>/<locale>/…` over the built-in files; a folder for a locale the build doesn't ship adds that language to the row. Both are environment variables: export them in a script that calls this one, as a prefix on the command falls outside this skill's allowed-tools pattern.
 - Chinese draws only with a CJK system font (`fc-list :lang=zh` lists them).
+
+## On a phone
+
+The Android build has no private display: it is driven over `adb` on a phone the user has plugged in and unlocked. Ask before each session, and before `svc power stayon usb` (put it back with `svc power stayon false`). The build, install and `debug.dmm.*` properties are in `docs/development.md`, Building for Android.
+
+- Readings without a meter: `adb shell setprop debug.dmm.mock 1`, then restart the application; clear the properties afterwards (`setprop <name> ''`).
+- Input: `adb shell input tap <x> <y>`, `input swipe`, `input text`, `input keyevent 4` for Back; a long press is a swipe from a point to itself over 1300 ms.
+- Pictures: `adb exec-out screencap -p > <scratchpad>/shot.png`. They show the status bar, so they stay in the scratchpad; halve one before reading it, and double its coordinates for a tap.
+- Settings: `adb shell run-as io.github.antoinecellerier.dmmtools cat files/settings.json`. Change one through the app's Settings and put it back.
+- With live readings the phone draws about one frame per reading, so a quick tap's press and release can land in one frame: a headless test reproduces it only by sending a reading in the frame before the tap. Find such timing with temporary `log::debug!` lines and `adb logcat -s dmm`.
 
 ## Dependencies
 

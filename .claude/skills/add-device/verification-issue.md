@@ -7,4 +7,5 @@ The template is the newest one: `gh issue view 28` (ZOTEK). Copy its sections, n
 - **Every platform.** Each Linux-only command (`lsusb`, udev, `bluetoothctl`) gets its Windows and macOS equivalent, or the text says what to look for in the system settings.
 - **Nothing unsafe** in the issue's own prose either: no step touches mains with the leads or probes an outlet.
 - **Dev builds:** "Use the newest build in the [dev build listing](https://github.com/antoinecellerier/dmm-tools/releases?q=prerelease%3Atrue)", then the build-from-source line (Linux needs `libdbus-1-dev` for Bluetooth). Not a `dev-<sha>` — it expires before a reporter arrives.
+- **A line added later** (an "also sold as" note) is one sentence: the meter, one source link, what to do. The evidence stays in `docs/research/`.
 - **Links** go to manufacturer-owned pages, never a file-sharing mirror.

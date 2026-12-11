@@ -144,6 +144,7 @@ New or reworded English ships without its translations: it shows in English unti
 ## Rewording English later
 
 - **A message whose meaning changes gets a new ID,** so stale translations fall back to English instead of saying the wrong thing; `translations_match_their_english` then names the old ID in each language, to remove. A rewording that keeps the meaning keeps its ID and its translations. `scripts/l10n-reworded.py` is the check on this rule.
+- **A small change of meaning carries its translations along.** When the new ID differs by a word or a negation, move each language's message to it with the same fix, in the same commit, in the wording that language already uses for the concept. A larger rewrite waits for the fill.
 - **`cli-help.ftl` and `gui-help.ftl` are generated.** Regenerating one lists the IDs whose English changed (`docs/development.md`, "Translations"). Where the meaning changed, delete those messages from the other languages.
 
 ## Scripts
