@@ -84,7 +84,7 @@ $ dmm-cli read --interval-ms 2500 --count 5
 | UNI-T UT60BT | — | 🧪 实验性（内置） | [#26](https://github.com/antoinecellerier/dmm-tools/issues/26) |
 | UNI-T UT202BT | — | 🧪 实验性（内置） | [#27](https://github.com/antoinecellerier/dmm-tools/issues/27) |
 | UNI-T UT8802, UT8802N | 🧪 实验性 | — | [#12](https://github.com/antoinecellerier/dmm-tools/issues/12) |
-| UNI-T UT8803, UT8803E | 🧪 实验性 | — | [#3](https://github.com/antoinecellerier/dmm-tools/issues/3) |
+| UNI-T UT8803, UT8803E, UT8803N | 🧪 实验性 | — | [#3](https://github.com/antoinecellerier/dmm-tools/issues/3) |
 | OWON CM2100B | — | ✅ 已验证（内置） | [#44](https://github.com/antoinecellerier/dmm-tools/issues/44) |
 | OWON CMS061 (UNI-T UT217A) | — | ✅ 已验证（内置） | [#45](https://github.com/antoinecellerier/dmm-tools/issues/45) |
 | OWON B33 | — | 🧪 实验性（内置） | [#41](https://github.com/antoinecellerier/dmm-tools/issues/41) |

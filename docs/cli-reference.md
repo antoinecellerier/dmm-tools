@@ -106,7 +106,7 @@ The CLI also opens the saved Bluetooth device (`bluetooth_device` in the setting
 | `ut803` |  | UT803 (experimental) |
 | `ut804` |  | UT804 (verified) |
 | `ut8802` | `ut8802n` | UT8802 (experimental) |
-| `ut8803` | `ut8803e` | UT8803 (experimental) |
+| `ut8803` | `ut8803e`, `ut8803n` | UT8803 (experimental) |
 | **Voltcraft** |  |  |
 | `vc650bt` | `vc-650bt` | VC650BT (experimental) |
 | `vc871` | `vc-871` | VC871 (experimental) |

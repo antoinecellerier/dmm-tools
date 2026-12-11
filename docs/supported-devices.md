@@ -78,7 +78,7 @@ the cable and turn the meter on.
 | Model | Counts | Status | Notes |
 |---|---|---|---|
 | UT8802 / UT8802N | — | 🧪 Experimental ([#12](https://github.com/antoinecellerier/dmm-tools/issues/12)) | |
-| UT8803 / UT8803E | — | 🧪 Experimental ([#3](https://github.com/antoinecellerier/dmm-tools/issues/3)) | |
+| UT8803 / UT8803E / UT8803N | — | 🧪 Experimental ([#3](https://github.com/antoinecellerier/dmm-tools/issues/3)) | |
 
 Neither has been run on a meter yet (open checks:
 [UT8802](research/uci-bench-family/verification.md),

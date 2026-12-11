@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Devices
+
+- **The UNI-T UT8803N opens as a UT8803** — `--device ut8803n`; UNI-T's programming manual gives the two one protocol. Experimental like the UT8803.
+
 ### GUI
 
 - **Panels can be rearranged** — drag them into one, two or three columns under **Layout** in Settings, with a layout for each number of columns.

@@ -20,7 +20,7 @@ pub(crate) static UT8803: SelectableDevice = SelectableDevice {
     model: "UT8803",
     brand: Brand::UniT,
     sold_as: &[],
-    aliases: &["ut8803e"],
+    aliases: &["ut8803e", "ut8803n"],
     requires_hardware: true,
     activation_instructions: ACTIVATION,
     family: DeviceFamily::Ut8803,
