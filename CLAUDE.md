@@ -34,15 +34,19 @@ A pre-commit hook (`git-hooks/pre-commit`) runs fmt, clippy, and the test suite 
 - Default to the simplest approach that meets the requirement. No speculative abstractions or "just in case" configurability.
 - When told "keep it simple", revert anything that adds complexity without clear value.
 - When a request is ambiguous about scope, ask before implementing.
+- A refactor done for legibility (a function split, an extracted helper) stays only if a fresh reader finds the result clearer; otherwise revert it, or ask when unsure.
 - For multi-step work, persist progress in durable files (an untracked `<NAME>_PROGRESS.md`, excluded via `.git/info/exclude`) — sessions can run out of context.
 
 ### Plans and background agents
 - Before presenting a plan, have a subagent critique it and fold in the fixes.
+- A plan says which model each agent runs on, how the work resumes if the session ends (the PROGRESS file) and which steps wait for the user. For a new or changed GUI surface it carries mock-ups (ASCII previews do), shown before anything is built.
+- Subagents and workflow agents default to Opus, named in the call: left out, an agent inherits the session's model, and a fan-out on the top model burns the usage limit. Give the session's model to an agent that carries the hard judgement with no reader behind it (a clean-room analysis, a root-cause hunt, the closing review of a protocol change). Sonnet or Haiku only where a skill names it or the user asks.
 - While background agents run, end the turn; their notification wakes you. Don't poll.
 
 ### Tool usage
 - Run git commands directly — cwd is the repo. Don't use `git -C`.
 - With Edit's `replace_all`: check the pattern doesn't match unintended locations (e.g. replacing `AcDcA` also catches `AcDcA2`). Prefer targeted single replacements.
+- A change to anything that runs without a permission prompt (a hook, a skill's `allowed-tools`, a script a skill runs) gets a read-only security-review subagent before its commit; its fixes land in that commit.
 
 ## Engineering standards
 
@@ -59,6 +63,8 @@ Subsystem rules live in path-scoped files under `.claude/rules/`. One loads only
 - Deduplicate user-facing error/help strings via helper functions — duplicated strings drift.
 - Export formats stay identical in both binaries: a new format or field lands in `dmm-shared` and in both in one change.
 - Avoid `unsafe` unless absolutely necessary.
+- A real bug a review or a test pass turns up is fixed in the same work, as its own commit, whether or not this work introduced it.
+- Before deleting code or data, `git log -S` it and read the commit that added it: orphaned by a refactor, or kept for something that never landed? Reverse-engineered or manual-derived values go to `docs/research/` before the code copy goes.
 
 ### Robustness
 - Use `checked_duration_since()` instead of `duration_since()` — the latter panics on backward clock jumps (VM suspend, NTP correction).
@@ -70,12 +76,16 @@ Subsystem rules live in path-scoped files under `.claude/rules/`. One loads only
 - **Never push without explicit per-push permission.** One "commit and push" authorizes that push only — re-ask for the next. Same for `--force`, tags, and opening or merging PRs. A plan that mentions pushing is not the permission; ask when the commits are ready.
 - **Posting or editing a GitHub issue, PR or comment is an outward-facing action** — draft it, show it, and apply only when told to.
 - Commit logical units of work — one concept per commit, each compiling and passing tests.
+- Where to commit depends on `origin` (`git remote get-url origin`). In a fork, work on a branch for the pull request. In a checkout of `antoinecellerier/dmm-tools` itself, commit on `main`, in the main checkout, unless a branch is asked for. There, a lane (`worktrees/lane-N`) is for when the user says another session is working in the main checkout: work there, push `<branch>:main` on the OK, and leave local `main` alone (no rebase, no checkout). Changes in the tree this session didn't make are a reason to ask, not to move. A cloud session may push its own working branch as items finish, never `main`, a force-push or a PR.
+- A fix to an unpushed commit is folded into it, not added on top: `git commit --fixup=<sha>` with explicit file lists, then `git rebase --autosquash`. Rebasing unpushed commits needs no ask, onto `origin/main` after a rejected push included; re-read `git log` and `git status` first, as the checkout is shared.
 - Include tests alongside new non-trivial code.
 - Commit messages: imperative mood, explain the *why*. Prefix with the affected component (`lib:`, `shared:`, `gui:`, `cli:`, `android:`, `docs:`, `claude:` for assistant config) — not conventional-commits types.
 - **Keep messages short.** Subject ≤72 chars; body normally ≤10 lines, and only where the *why* isn't evident from the diff. State the reason and any non-obvious consequence — not the investigation that produced it. Rejected alternatives, per-test rationale, and known limitations belong in code comments, `docs/`, or the backlog, where they stay findable; a commit body is read once.
 - Never commit `references/` — gitignored; holds vendor software, decompilations, and manuals that must not live in the repo.
 - Never commit device addresses or personal data — Bluetooth/MAC addresses, serial numbers, names, emails, locations (photo EXIF included) — from a reporter's file or this machine. Code, tests and docs use placeholders (`12:34:56:78:9A:BC`); swap them in before turning a capture, log or trace into a fixture or example, and grep the diff for `([0-9A-F]{2}:){5}` before committing. Reporters are credited by GitHub handle only; untracked `references/` keeps the originals.
 - Commit messages, comments and docs label no one by role. A result from our own hardware is "our UT61E+" or the setup it ran on ("a Windows machine with a French keyboard, #7"), never "the owner's run"; a decision is stated as the rule itself, never as someone's ruling; whose meter a capture came from is never "in-house" or "third-party". Code is no person either: "an action's key", not "someone's".
+- Code, comments and commit messages carry no ids from untracked reviews (`D-6`, `CR-381`): state the rule itself.
+- Before asking to push more than a trivial change, unprompted: run `/code-review medium` over `origin/main..main` and fold its fixes in; re-read the changed docs and changelog entries against their rule files; name the translation gaps left for the release fill; draft the update to any issue body the work changes; remove this task's PROGRESS file and worktrees. Then ask.
 
 ### Dependencies
 - `dmm-lib` stays self-contained (see `.claude/rules/protocol.md`).
@@ -85,6 +95,7 @@ Subsystem rules live in path-scoped files under `.claude/rules/`. One loads only
 ### Clean-room reverse engineering
 - Only consume sources the user has explicitly approved (manuals, vendor software, public datasheets). Do not read external implementations or community code until the clean-room analysis is complete and the user approves cross-referencing.
 - Document sources used and avoided so the clean-room boundary is auditable.
+- Material a community author deleted from their repository is never copied, cited or mentioned here; cite only what its tip commit holds.
 
 ## Documentation
 
