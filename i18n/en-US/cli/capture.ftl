@@ -103,6 +103,9 @@ capture-needs-prompt = Numbers of anything you don't have (Enter = have everythi
 capture-not-a-number = { $token } is not a number between 1 and { $max }
 capture-need-shorted-leads = shorted test leads
 capture-need-dc-source = battery or other DC source
+# A transformer's output or a signal generator, never mains; a clamp meter
+# reads the current in a wire instead.
+capture-need-ac-source = low-voltage AC source, or AC current for a clamp meter
 capture-need-thermocouple = K-type thermocouple
 # For the non-contact voltage detector, which senses a live wire nearby.
 capture-need-live-wire = live mains wire nearby

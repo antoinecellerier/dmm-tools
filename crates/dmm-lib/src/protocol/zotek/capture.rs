@@ -374,11 +374,13 @@ fn zt5bq() -> Vec<CaptureStep> {
             "Hold the leads on a low-voltage AC source above 0.8 V, such as a transformer's \
              output (AC V shows)",
         )
+        .needs(&[Need::AcSource])
         .expect(Expect::mode("AC V")),
         CaptureStep::basic(
             "hz",
             "Leads on the AC source: press Hz/NCV once for its frequency",
         )
+        .needs(&[Need::AcSource])
         .expect(Expect::mode("Hz")),
         CaptureStep::basic(
             "ncv",
@@ -391,11 +393,13 @@ fn zt5bq() -> Vec<CaptureStep> {
             "aca",
             "Leads out: clamp the jaw around one wire carrying AC current",
         )
+        .needs(&[Need::AcSource])
         .expect(Expect::mode("AC A")),
         CaptureStep::basic(
             "hz_a",
             "Jaw on the AC current, leads out: press Hz/NCV once for its frequency",
         )
+        .needs(&[Need::AcSource])
         .expect(Expect::mode("Hz")),
         CaptureStep::basic("hold", "AC A: press the side HOLD button once, then Enter.")
             .wait_for_enter()
@@ -477,8 +481,7 @@ fn zt5b() -> Vec<CaptureStep> {
         .verified(),
         CaptureStep::basic(
             "hz",
-            "Press SEL once more for frequency (three times from Auto), leads on a low-voltage \
-             AC source",
+            "Press SEL once more for frequency (three times from Auto); put the leads on an AC voltage if you have one",
         )
         .expect(Expect::mode("Hz"))
         .verified(),
@@ -502,6 +505,7 @@ fn zt5b() -> Vec<CaptureStep> {
             "Hold the leads on a low-voltage AC source above 0.8 V, such as a transformer's \
              output (AC V shows)",
         )
+        .needs(&[Need::AcSource])
         .expect(Expect::mode("AC V"))
         .verified(),
         CaptureStep::basic(
@@ -534,6 +538,7 @@ fn zt5b() -> Vec<CaptureStep> {
             "Red lead in the A mA jack, in series with a low-voltage AC load such as a \
              transformer's output and a resistor (skip if none)",
         )
+        .needs(&[Need::AcSource])
         .expect(Expect::mode("AC A")),
     ]
 }

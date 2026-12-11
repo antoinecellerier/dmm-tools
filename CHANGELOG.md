@@ -11,6 +11,10 @@
 - **A tall window shows the large reading and the statistics table** — a phone held upright showed the one-line reading and the statistics strip.
 - **⊞ switches to the reading alone when the graph and recording are hidden** — it turned every panel back on.
 
+### CLI
+
+- **`capture` asks up front for a low-voltage AC source** — on the ZOTEK and Brymen steps that need one, which it then skips for whoever has none.
+
 ### Bug fixes
 
 - **The UT171's switch-on steps name its own menu** — hold Hz% for Setup, then turn Usb on; they gave the UT181A's path.

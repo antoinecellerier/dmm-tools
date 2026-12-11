@@ -91,6 +91,7 @@ pub(super) fn steps() -> Vec<CaptureStep> {
             "Auto V/LoZ: leads on a low-voltage AC source above 1 V, such as a transformer's \
              output (skip if none)",
         )
+        .needs(&[Need::AcSource])
         .expect(Expect::mode("LoZ AC V")),
         // ACV, VFD-ACV, ~Hz, CREST, EF.
         CaptureStep::basic(

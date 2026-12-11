@@ -376,6 +376,7 @@ fn need_text(l: &Localizer, need: Need) -> Cow<'_, str> {
     match need {
         Need::ShortedLeads => tr!(l, "capture-need-shorted-leads"),
         Need::DcSource => tr!(l, "capture-need-dc-source"),
+        Need::AcSource => tr!(l, "capture-need-ac-source"),
         Need::Thermocouple => tr!(l, "capture-need-thermocouple"),
         Need::LiveWire => tr!(l, "capture-need-live-wire"),
         Need::PowerAdapter => tr!(l, "capture-need-power-adapter"),

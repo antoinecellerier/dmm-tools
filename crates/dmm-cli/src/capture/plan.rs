@@ -191,6 +191,7 @@ fn need_name(need: Need) -> &'static str {
     match need {
         Need::ShortedLeads => "shorted_leads",
         Need::DcSource => "dc_source",
+        Need::AcSource => "ac_source",
         Need::Thermocouple => "thermocouple",
         Need::LiveWire => "live_wire",
         Need::PowerAdapter => "power_adapter",

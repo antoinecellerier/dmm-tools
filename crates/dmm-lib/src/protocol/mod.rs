@@ -1993,6 +1993,16 @@ mod tests {
                 &["dc source", "battery"],
                 &["dc source", "series with a battery"],
             ),
+            Need::AcSource => (
+                &["ac source", "ac current", "ac load"],
+                &[
+                    "a low-voltage ac",
+                    "ac source above",
+                    "on the ac source",
+                    "wire carrying ac current",
+                    "on the ac current",
+                ],
+            ),
             Need::Thermocouple => (
                 &["temperature"],
                 &["type-k thermocouple", "k-type thermocouple"],

@@ -557,6 +557,7 @@ fn bm820s(series: Series) -> Vec<CaptureStep> {
                  output (skip if none)",
             ),
         )
+        .needs(&[Need::AcSource])
         .expect(Expect::mode("LoZ AC V")),
         CaptureStep::basic(
             "autocheck_ohm",

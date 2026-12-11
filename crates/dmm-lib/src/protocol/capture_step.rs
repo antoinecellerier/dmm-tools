@@ -14,6 +14,9 @@ pub enum Need {
     ShortedLeads,
     /// Any DC source to read, and to reverse the leads on for a negative.
     DcSource,
+    /// A low AC voltage to read, or a wire carrying AC current for a clamp:
+    /// a transformer or signal generator, never the leads on mains.
+    AcSource,
     /// A temperature probe; every family that measures °C uses a K-type.
     Thermocouple,
     /// Mains wiring to hold the meter against for the NCV detector.
@@ -40,9 +43,10 @@ impl Need {
     /// variant goes here as well as in [`Need::label`], whose match the
     /// compiler holds to every variant: one missing here drops out of the
     /// checklist and `--plan`'s names.
-    pub const ALL: [Need; 10] = [
+    pub const ALL: [Need; 11] = [
         Need::ShortedLeads,
         Need::DcSource,
+        Need::AcSource,
         Need::Thermocouple,
         Need::LiveWire,
         Need::PowerAdapter,
@@ -59,6 +63,7 @@ impl Need {
         match self {
             Need::ShortedLeads => "shorted test leads",
             Need::DcSource => "battery or other DC source",
+            Need::AcSource => "low-voltage AC source, or AC current for a clamp meter",
             Need::Thermocouple => "K-type thermocouple",
             Need::LiveWire => "live mains wire nearby",
             Need::PowerAdapter => "power adapter, live outlet and load",

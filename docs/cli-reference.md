@@ -939,7 +939,7 @@ own steps. Plan steps never act as gate steps, and the report goes to
 | `instruction` | yes | What to do on the bench. |
 | `command` | | A button to press first, as `dmm-cli command` names it. |
 | `samples` | | Readings to record (default 5). |
-| `needs` | | Bench items the step needs: `shorted_leads`, `dc_source`, `thermocouple`, `live_wire`, `power_adapter`, `transistor`, `scr`. |
+| `needs` | | Bench items the step needs: `shorted_leads`, `dc_source`, `ac_source`, `thermocouple`, `live_wire`, `power_adapter`, `transistor`, `scr`. |
 | `expect.mode` | | Mode name as the family's mode table spells it. |
 | `expect.flags` | | Flags by report name (`hold`, `rel`, `auto_range`, …), each `true` or `false`. |
 | `expect.range` | | `auto` or `manual`. |
