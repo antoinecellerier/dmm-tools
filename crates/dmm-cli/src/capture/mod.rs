@@ -319,7 +319,9 @@ fn capture_with(
         let covered = captured_count(&report, &unverified_ids);
         if unverified_only && covered == 0 {
             eprintln!("{}", tr!(l, "capture-nothing-new"));
-        } else {
+        } else if !unverified_ids.is_empty() {
+            // A verified meter has none: "Covered 0 of 0" read as a failed
+            // run after `--steps`.
             eprintln!(
                 "{}",
                 tr!(

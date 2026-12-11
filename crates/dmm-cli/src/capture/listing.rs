@@ -84,11 +84,21 @@ fn render_step_list(listing: Listing, steps: &[dmm_lib::protocol::CaptureStep]) 
         ));
     }
     out.push('\n');
-    out.push_str(&format!(
-        "Usage: {} {}\n\n",
-        style("dmm-cli capture --steps").dim(),
-        style("dcmv,temp,duty").dim()
-    ));
+    // Three of the device's own steps, spread over the list: a fixed example
+    // named steps some lists lack.
+    let mut example: Vec<&str> = [1, 2, 3]
+        .iter()
+        .filter_map(|q| steps.get(steps.len() * q / 4))
+        .map(|s| s.id)
+        .collect();
+    example.dedup();
+    if !example.is_empty() {
+        out.push_str(&format!(
+            "Usage: {} {}\n\n",
+            style("dmm-cli capture --steps").dim(),
+            style(example.join(",")).dim()
+        ));
+    }
     let unverified = unverified_count(steps);
     out.push_str(&format!(
         "{unverified} of {} steps still unverified.\n",

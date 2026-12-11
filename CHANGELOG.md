@@ -15,6 +15,8 @@
 
 - **The UT171's switch-on steps name its own menu** — hold Hz% for Setup, then turn Usb on; they gave the UT181A's path.
 - **The Voltcraft VC-880, VC650BT and VC-890 switch-on steps say to hold REL/PC for 2 seconds** — they said to press a PC button.
+- **`capture --steps` on a verified meter ends without "Covered 0 of 0 unverified steps"**
+- **`capture --list-steps` gives its `--steps` example from the meter's own steps** — it named `temp`, which some meters lack.
 
 ## v0.12.0 — Touch Density, Custom Shortcuts, Bluetooth Device Choice
 
