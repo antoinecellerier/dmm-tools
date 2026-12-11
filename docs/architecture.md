@@ -337,6 +337,9 @@ both are configuration errors, so the GUI reports them and keeps streaming.
 scaled, pre-seeded or manual session stays consistent with its own timestamps, and screenshots and
 tests need not wait.
 
+**Readings start at once.** An open never waits to tidy the first seconds of the stream. A link
+still settling may bunch its first few readings, which costs a user less than a slower connect.
+
 **Unrecognised data asks for a report, once.** Data outside a parser's spec goes through
 `report_unknown()`, which keeps its first call of the process (`first_unrecognised()`) and logs it;
 later calls log at DEBUG. Each binary asks for the report once, in its own terms: dmm-cli with the

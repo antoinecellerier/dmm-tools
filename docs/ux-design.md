@@ -229,6 +229,11 @@ the line at any width the table takes.
 monospace at a fixed width, so digits and a minus sign coming and going never
 shift it (`format_display_raw` in `display/text.rs`).
 
+**Data outranks chrome.** Near the reading, headings and labels take the weak
+text colour, a control lines up on the edge its neighbours use, a row says no
+word twice, and a heading adds no gap of its own: emphasis and stray spacing
+pull the eye from the measurement.
+
 **Only a working control looks like one.** The mode and range labels become
 dropdowns only where the meter can be switched and offers a choice; elsewhere
 they stay plain labels.

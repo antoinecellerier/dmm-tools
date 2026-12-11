@@ -316,6 +316,9 @@ rejected transfer is visible as a frame with no matching sample and a line under
 `diagnostics`. Every field added since the first report format is optional on read, so older
 reports still resume.
 
+As a privacy rule, the report records no cable serial number: reports are attached to public
+issues, and a serial would be published with them.
+
 ```yaml
 steps:
   - id: dcv

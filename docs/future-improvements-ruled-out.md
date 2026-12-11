@@ -53,3 +53,9 @@ Reopens if: the test run grows back past about 15 s.
 Stopping the Android app's acquisition while its window is gone would bound the queue that [readings in the background](future-improvements.md#readings-while-the-android-app-is-in-the-background) build up, but a quick switch to another app would leave a gap in the graph and the recording. The app keeps reading instead, and Android freezing or killing an app left in the background bounds the queue.
 
 Reopens if: a report of the queue growing large on a phone that does neither.
+
+### Self-update
+
+The app downloading a newer release and replacing itself, asked for in [issue #37](https://github.com/antoinecellerier/dmm-tools/issues/37). The update check shows a top-bar link to the newer release's page and stops there: installing stays the user's act, which keeps them in control of what runs on their machine and rules out the security problems of an unattended install.
+
+Reopens if: nothing foreseen. It is a choice about who installs, not a cost that could come down.

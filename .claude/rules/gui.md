@@ -16,6 +16,7 @@ paths:
 - Never rely on color alone — add line style, text, or bold as a secondary indicator.
 - Minimum font size 11pt throughout.
 - Display value strings use `display_raw` for stable width (no jitter).
+- Near the reading, data outranks chrome: weak text colour for headings and labels, no repeated word on a row, no extra gap under a heading (`docs/ux-design.md`, Reading display).
 - Icon-only or custom-painted interactive widgets need an AccessKit label via `accesskit_node_builder`. Buttons with text get this automatically; icon buttons and custom widgets do not.
 - User-initiated actions (export, clear, connect) need visible feedback — toast, status message, or log line. Silent success is a UX bug.
 - Think through boundary conditions before writing code: extreme window sizes (very wide, very narrow, quarter-screen, maximized), high zoom, empty/no-data state, mode transitions.
