@@ -46,7 +46,7 @@ fn report(p: &[u8], what: &'static str) {
 }
 
 /// What a read that timed out on an older firmware's ASCII packets says
-/// (spec §12): the owner can update the firmware from the SD card (manual
+/// (spec §12): the firmware can be updated from the SD card (manual
 /// p.72), and current firmware sends the binary packet. Detection never
 /// recognises those packets, so only a read with the 121GW named (e.g.
 /// `--device 121gw`) gets it.

@@ -1,7 +1,7 @@
 //! Capture steps per layout: what each layout's annunciators can show,
 //! worded for the meter the layout is named for.
 //!
-//! Nothing here has run on a meter. The keys are the manuals'
+//! Only the ZT-5B's steps have run on a meter (issue #31). The keys are the manuals'
 //! (`docs/research/zotek/reverse-engineered-protocol.md` §1 lists them).
 //! After them come the remote keys the layout's entry offers (spec §8.2),
 //! each sent once from a state it would change. A key whose instruction, or
@@ -425,7 +425,8 @@ fn zt5bq() -> Vec<CaptureStep> {
 /// held, it gives NCV while held, never with a lead in the A mA jack
 /// (p.1/-3-, p.2/-5-). H/ZERO holds, and in capacitance clears the reading
 /// (p.1/-3-). The manual has no °F key, and never says how to get back to
-/// Auto from a SEL mode, so the SEL steps run together and the Auto steps
+/// Auto from a SEL mode (a ZT-5B's SEL steps on through °C and °F to Auto,
+/// spec §8.2), so the SEL steps run together and the Auto steps
 /// start "back at Auto". The gate as the ZT-5BQ's, for the same reason.
 /// No step checks the over-voltage warning (spec §7.3): community captures
 /// have it from 180 V AC, and no step puts the leads on mains.

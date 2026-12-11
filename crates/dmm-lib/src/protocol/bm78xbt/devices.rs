@@ -38,7 +38,7 @@ pub(crate) static BM78XBT: SelectableDevice = SelectableDevice {
     fingerprint: Some(&FINGERPRINT),
     manual_url: Some("http://www.brymen.com/images/ProductsList/BM788BT_List/BM780(BT)-Print2.pdf"),
     // Bluetooth built in, no cable (BM788BT manual p.19). The name is r4's
-    // default, which the owner can change (spec §2); a renamed meter opens
+    // default, which can be changed (spec §2); a renamed meter opens
     // with `--device bm78xbt --adapter <address>`.
     links: &[crate::BLUETOOTH],
     // A BM788BT, found after a restart (#33).

@@ -1023,8 +1023,9 @@ impl Ut80xProtocol {
         Self::new(Model::Ut71B, Stability::Experimental, 22)
     }
 
-    /// A UT71D has run every function and button it has (issue #22,
-    /// 2026-11-22); the UT71E's power position is the one gap.
+    /// A UT71D has run every function and button it has but AC+DC on the
+    /// current positions (issue #22, 2026-11-22); the UT71E's power
+    /// position has not run either.
     pub(crate) fn new_ut71cde() -> Self {
         Self::new(Model::Ut71Cde, Stability::Verified, 22)
     }
