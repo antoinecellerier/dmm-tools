@@ -1534,8 +1534,7 @@ mod tests {
         assert!(!app.capture.recording.is_active());
     }
 
-    /// The mark is drawn, not a box: `Fonts::has_glyph` cannot say
-    /// (`.claude/rules/gui.md`), the atlas can.
+    /// The mark is drawn from the bundled fonts, not as a box.
     #[test]
     fn the_mark_has_a_font() {
         for style in [egui::TextStyle::Monospace, egui::TextStyle::Body] {

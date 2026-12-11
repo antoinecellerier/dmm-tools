@@ -653,8 +653,7 @@ mod tests {
         assert_eq!(ctx.memory(|m| m.focused()), focused, "focus kept");
     }
 
-    /// The carets draw from the bundled fonts, not as the replacement box
-    /// (`Fonts::has_glyph` can't tell; see `.claude/rules/gui.md`).
+    /// The carets draw from the bundled fonts, not as a box.
     #[test]
     fn the_carets_have_glyphs() {
         crate::app::test_support::assert_glyphs_drawn(

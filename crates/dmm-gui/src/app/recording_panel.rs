@@ -1370,9 +1370,7 @@ mod tests {
         ));
     }
 
-    /// `Fonts::has_glyph` is a false negative for the icon font — see
-    /// `.claude/rules/gui.md` — so `assert_glyphs_drawn` compares the atlas
-    /// rect with the replacement character's.
+    /// The arrow draws from the bundled fonts, not as a box.
     #[test]
     fn the_menu_arrow_has_a_glyph() {
         crate::app::test_support::assert_glyphs_drawn(

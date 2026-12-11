@@ -1122,10 +1122,7 @@ mod tests {
 
     /// A glyph the fonts lack is drawn as a box, which says nothing about
     /// the news; egui's bundled fonts have no light check mark, only the
-    /// heavy one. Not `Fonts::has_glyph`: epaint's replacement character
-    /// lives in the emoji font, and that check reports every glyph of the
-    /// replacement's face as missing — see `.claude/rules/gui.md`. What
-    /// matters is whether the glyph lands on the replacement's atlas rect.
+    /// heavy one.
     #[test]
     fn the_glyphs_have_fonts() {
         crate::app::test_support::assert_glyphs_drawn(

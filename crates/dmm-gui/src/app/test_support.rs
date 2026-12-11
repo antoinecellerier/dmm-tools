@@ -178,11 +178,9 @@ pub(crate) fn headless_frame(
     headless_run(ctx, raw, draw)
 }
 
-/// Assert that each of `glyphs` draws from the app's bundled fonts in
-/// `font`, not as epaint's replacement box `◻`. `Fonts::has_glyph` cannot
-/// tell (`.claude/rules/gui.md`): the glyph's atlas rect is compared with the
-/// replacement character's instead. Every glyph that draws as the box is
-/// named before the panic.
+/// Assert that every character of each of `glyphs` has a glyph in the app's
+/// bundled fonts in `font`. One that has none draws as a box. Every such
+/// glyph is named before the panic.
 #[track_caller]
 pub(crate) fn assert_glyphs_drawn(font: impl Into<egui::FontSelection>, glyphs: &[&str]) {
     let ctx = super::styled_context();
@@ -191,24 +189,19 @@ pub(crate) fn assert_glyphs_drawn(font: impl Into<egui::FontSelection>, glyphs: 
     let mut boxed = Vec::new();
     headless_frame(&ctx, None, None, vec![], |ui| {
         let font = font.clone().resolve(ui.style());
-        let atlas_rect = |text: &str| {
-            let galley = ui.painter().layout_no_wrap(
-                text.to_owned(),
-                font.clone(),
-                egui::Color32::PLACEHOLDER,
-            );
-            galley.rows[0].row.glyphs[0].uv_rect
-        };
-        let replacement = atlas_rect("\u{25FB}");
         boxed = glyphs
             .iter()
-            .filter(|glyph| atlas_rect(glyph) == replacement)
+            .filter(|glyph| {
+                glyph
+                    .chars()
+                    .any(|c| !ui.ctx().fonts_mut(|fonts| fonts.has_glyph(&font, c)))
+            })
             .map(|glyph| format!("{glyph:?}"))
             .collect();
     });
     assert!(
         boxed.is_empty(),
-        "draws as the replacement box in {font:?}: {}",
+        "no glyph in the bundled fonts for {font:?}: {}",
         boxed.join(", ")
     );
 }
@@ -355,4 +348,12 @@ pub(crate) fn click_frames(pos: egui::Pos2, button: egui::PointerButton) -> [Vec
         vec![moved.clone(), press(true)],
         vec![moved, press(false)],
     ]
+}
+
+/// The light check mark is in none of the bundled fonts: the helper has to
+/// say so, or every test built on it passes whatever it is given.
+#[test]
+#[should_panic(expected = "no glyph in the bundled fonts")]
+fn assert_glyphs_drawn_names_a_missing_glyph() {
+    assert_glyphs_drawn(egui::TextStyle::Button, &["\u{2713}"]);
 }
