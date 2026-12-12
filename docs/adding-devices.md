@@ -17,20 +17,18 @@ This guide covers the complete lifecycle for adding a new multimeter, from initi
 - Community implementations exist for cross-referencing (sigrok, GitHub projects)
 
 **Steps:**
-1. Check `docs/supported-devices.md` — the device may already be documented as a candidate or ruled out
-2. Identify the USB transport: `lsusb` to get VID:PID, then search for the chip datasheet
+1. Check `docs/supported-devices.md` and `docs/research/new-device-candidates.md` — the device may already be supported, researched as a candidate or ruled out
+2. Identify the transport. For a USB cable, `lsusb` gives the VID:PID; then search for the chip datasheet. For a meter with Bluetooth built in, note the name it advertises (when `dmm-cli list` hears no device it knows, it lists the names it heard) and find the vendor's phone app: decompiling it gives the GATT services it uses (Phase 2)
 3. Find the vendor software — manufacturer website, product CD, or community mirrors. Take phone apps from the vendor or Google Play, and a mirror only when neither has them.
-   - **UNI-T:** start at the model's page on the Chinese sites, meters.uni-trend.com.cn (handhelds) and instruments.uni-trend.com.cn (bench meters). Their downloads carry protocol documents, per-model PC software and the phone app that the global site lacks.
-   - `/search?keyword=<model>` on the handheld site and `/download?keyword=<model>` on the bench site search the download centre and give each file's link. Both match titles only, so also search the family prefix (`UT61`, not `UT61E+`) and 协议 (protocol). Protocol documents come as .pptx, .xls or .doc as well as PDF.
-   - File links on `admin-meters.uni-trend.com.cn` fail; the same path on `meters.uni-trend.com.cn` works.
+   - **UNI-T:** start at the model's page on the Chinese sites, whose downloads carry protocol documents, per-model PC software and the phone app the global site lacks. `/search?keyword=<model>` on the handheld site and `/download?keyword=<model>` on the bench site give each file's link. Both match titles only, so also search the family prefix (`UT61`, not `UT61E+`) and 协议 (protocol); protocol documents come as .pptx, .xls or .doc as well as PDF. The sites' addresses and traps are in [new-device-candidates.md](research/new-device-candidates.md#uni-t-chinese-sites).
    - UNI-T's US site, uni-trendus.com, is fast for manuals and datasheets. The global uni-trend.com is slow, so note its links rather than download from it.
-   - **Voltcraft:** Conrad's file server holds the protocol documents (`docs/research/new-device-candidates.md`, "Conrad (Voltcraft)").
+   - **Voltcraft:** Conrad's file server holds the protocol documents ([new-device-candidates.md](research/new-device-candidates.md#conrad-voltcraft)).
 4. Download the user manual
-5. Store all assets in `references/<device>/` (manual PDF, installer ZIP, extracted binaries), noting the page each file came from
+5. Store all assets in `references/<device>/` (manual PDF, installer ZIP, extracted binaries), noting the page each file came from. Git ignores that folder: vendor software and manuals are never committed
 
 **Quick triage from vendor software contents:**
 - `SLABHIDtoUART.dll` or `CP2110.dll` → Silicon Labs CP2110 HID-to-UART bridge
-- `uci.dll` → UNI-T UCI SDK (bench DMM protocol, e.g., UT8803). It whitelists 5 USB-to-serial bridge VID:PID pairs used by bench meters (including Owon/Hoitek, WCH CH341, and QinHeng HID), which helps identify the bridge a new bench DMM uses
+- `uci.dll` → UNI-T UCI SDK (bench DMM protocol, e.g., UT8803). It whitelists the USB-to-serial bridges bench meters use (Owon/Hoitek, WCH CH341 and QinHeng HID among them), which helps identify the bridge a new bench DMM uses
 - `CH9329DLL.dll` → WCH CH9329 HID bridge (different transport than CP2110)
 - QinHeng HID (VID `0x1A86`, PID `0xE008`) → WCH CH9325/CH9102 bridge, used by UT632/UT803/UT804; different from both CP2110 and CH9329, handled by the `Ch9325` transport
 - Only `hid.dll` imports and a fixed VID:PID, with requests carrying no baud or UART setup → a cable that speaks the meter's protocol itself, like Brymen's BU-86X (`0x0820:0x0001`, the `Bu86x` transport); it relays no UART bytes (`relays_uart: false`), so only meters that list it are opened on it
@@ -49,7 +47,7 @@ This guide covers the complete lifecycle for adding a new multimeter, from initi
 |----------|--------|------------------|
 | 1 | User manual | Application semantics: modes, ranges, features, display format |
 | 2 | USB bridge datasheet (CP2110, CH9329, etc.) | Transport layer: HID reports, feature reports, UART/bridge config |
-| 3 | Programming manual, SDK docs or vendor protocol document (if exists) | Wire protocol — rare but invaluable (e.g., UT8803 has one; UNI-T's Chinese pages carry protocol documents for the UT61+ and UT804) |
+| 3 | Programming manual, SDK docs or vendor protocol document (if exists) | Wire protocol; rare but invaluable (the UT8803, UT61+ and UT804 have one) |
 | 4 | Vendor software binaries | Protocol implementation: commands, framing, byte layouts |
 | 5 | SDK examples/headers (if exists) | API definitions, struct layouts, flag constants |
 
@@ -129,8 +127,8 @@ If the protocol libraries are byte-identical across device variants, they share 
 
 Create two files in `docs/research/<family>/`:
 
-1. **`reverse-engineering-approach.md`** — Methodology: sources used, analysis steps taken, specific commands run, what each source revealed. Tag findings with confidence levels:
-   - `[KNOWN]` — directly stated in official documentation
+1. **`reverse-engineering-approach.md`** — Methodology: the sources used and the sources avoided, with the date a boundary was opened, so the clean-room line can be audited; analysis steps taken, specific commands run, what each source revealed. Tag findings with confidence levels:
+   - `[KNOWN]` — directly stated in official documentation (or agreed by community implementations, under the Phase 3 exception)
    - `[VENDOR]` — derived from vendor software decompilation
    - `[INFERRED]` — logically deduced from other findings
    - `[UNVERIFIED]` — requires real device testing to confirm
@@ -148,12 +146,12 @@ Create two files in `docs/research/<family>/`:
 **Only after completing Phase 2.** Look for:
 - [sigrok](https://sigrok.org/) drivers — broad device coverage, well-tested
 - GitHub projects for the specific device (search by model number)
-- Community projects listed in the family's `docs/research/<family>/reverse-engineering-approach.md` cross-reference section and in [protocol.md](protocol.md#external-reference-implementations)
+- Community projects already cited in the cross-reference sections of the family's research docs, or of a related family's
 - Forum posts with protocol traces (EEVBlog, etc.)
 
-Document discrepancies. When our independent analysis disagrees with community work, flag it for real-device verification rather than assuming either is correct.
+Document discrepancies in the spec's cross-reference section, the only place community sources are cited. When our independent analysis disagrees with community work, list the check in the family's `verification.md`, linking that section, rather than assuming either is correct.
 
-**Exception:** If multiple independent community implementations agree and no vendor software is available for decompilation (e.g., UT181A), treating the community consensus as `[KNOWN]` is acceptable — document the sources.
+**Exception:** a family with no vendor software to analyse (the UT181A) may tag a fact `[KNOWN]` where several independent community implementations agree; the spec's header names them.
 
 ## Phase 4: Implementation
 
@@ -186,14 +184,16 @@ The protocol code lives in `crates/dmm-lib/src/protocol/<family>/`. The CLI and 
 - Set `id` in `DeviceProfile` to the entry's registry id: the binaries name the meter from the registry by it, so the profile carries no name of its own
 - Set `max_aux_values` in `DeviceProfile` to the most sub-values one frame can carry (0 for single-display meters) — the CLI and GUI size their fixed sub-value columns from it
 - In `DeviceProfile.supported_commands`, a button the GUI's remote row draws takes its name from `protocol::command`: the row finds them by name, so a spelling of the family's own gets no button. Where the generic word or tooltip would mislead, `MeterKeys::button_labels` says what the key does on that model, in the manual's words. A meter that prints or steps MIN first names its own, as the generic word is MAX/MIN
-- `DEVICES` in `protocol/registry.rs` sets the detection order, and each brand's order in the device lists. An entry's `brand` is the name on the meter's case, not its protocol family (a new one takes a `Brand` variant in its alphabetical place), and its `model` leaves the brand out. A rebrand that sends the same packets and takes the same steps is a `SoldAs` on the maker's entry, not an entry of its own; one the meter tells apart on the wire, or with its own manual and steps, is its own entry. A distributor's house brand (Tenma, Multicomp Pro, Elma) found only by research stays an "also sold as" note in [supported-devices.md](supported-devices.md) and the verification issue until someone reports owning one ([rebrands](research/new-device-candidates.md#rebrands-of-supported-meters)). Its `manual_url` points at a manufacturer-owned page, not a file-sharing mirror
+- `DEVICES` in `protocol/registry.rs` sets the detection order, and each brand's order in the device lists
+- An entry's `brand` is the name on the meter's case, not its protocol family (a new one takes a `Brand` variant in its alphabetical place); its `model` leaves the brand out; its `manual_url` points at a manufacturer-owned page, not a file-sharing mirror
+- A rebrand that sends the same packets and takes the same steps is a `SoldAs` on the maker's entry; one the meter tells apart on the wire, or with its own manual and steps, is its own entry. A distributor's house brand (Tenma, Multicomp Pro, Elma) found only by research stays an "also sold as" note in [supported-devices.md](supported-devices.md) and the verification issue until someone reports owning one ([rebrands](research/new-device-candidates.md#rebrands-of-supported-meters))
 - Set `DeviceProfile.verification_issue` to the model's verification issue (see Phase 7). The issue is posted once the code has been reviewed, so until then leave the field `None` and have `only_hardware_backed_models_are_verified` in `protocol/registry.rs` skip the new ids through an `ISSUE_TO_OPEN` list; the commit that links the issue deletes the list. Never put in a number that isn't a real issue
 - Export a `Fingerprint` from the family module and point every one of the family's registry entries at it; its doc comment says what it holds. Test its rule beside it over the bytes it accepts: real ones where hardware exists, the vendor trace otherwise. `detect.rs` needs no change; [detection-design.md](detection-design.md) has the evidence ranking the rule has to hold its own in
-- Implement `Protocol::capture_steps()`, the device's guided verification workflow: a `CaptureStep` per mode, flag state and remote command the device supports (the rules are in Phase 6). Someone without the device can then define exactly what needs verifying, and someone with it can run `capture` without understanding the protocol
-- Where the parser meets data its spec doesn't cover — display text, a mode or range code, an undefined bit, a frame type — call `protocol::unrecognised::report_unknown` with the registry id of the entry being read (the apps' report hint passes it to `--device`), which each app asks the user to report once per run; documented values, benign or not, stay silent Where such a code decides the reading's scale, as a range or a metric prefix can, `protocol::unknown_scale` also gives it no unit.
+- Implement `Protocol::capture_steps()`, the device's guided verification workflow: a `CaptureStep` per mode, flag state and remote command the device supports ([Writing capture steps](#writing-capture-steps)). Someone without the device can then define exactly what needs verifying, and someone with it can run `capture` without understanding the protocol
+- Where the parser meets data its spec doesn't cover — display text, a mode or range code, an undefined bit, a frame type — call `protocol::unrecognised::report_unknown` with the registry id of the entry being read; each app asks the user to report the first one of a run. Documented values, benign or not, stay silent, or every owner of that meter would see the warning each session. Where such a code decides the reading's scale, as a range or a metric prefix can, go through `protocol::unknown_scale` instead, which reports it and gives the reading no unit: the base unit would pass for a reading off by powers of a thousand
 - Write unit tests using `MockTransport` with byte sequences from the RE phase, with the helpers in `protocol::test_support`: test each status bit alone against the whole flag set, so a bit wired to the wrong flag, or to a second one, fails; run the read path through a pause with `assert_driver_contract`, which also checks that a replay reads each payload as the stream did; and feed the frame extractor arbitrary bytes with `assert_extractor_survives`. Golden files wait for a hardware capture ([Golden file tests](development.md#golden-file-tests))
 - List every label the parser can build in the family's `all_labels`, a word it puts around other modes as one qualifier pattern (`crates/dmm-lib/src/text.rs` says what goes there), then regenerate `i18n/en-US/lib.ftl` with `UPDATE_L10N=1 cargo test -p dmm-shared lib_ftl` and commit it ([Translations](development.md#translations))
-- List every unit the parser can emit in the family's `all_units`. A prefixed unit's base goes in `BASE_UNITS` (`crates/dmm-lib/src/transform.rs`), so a range step stays one quantity; a unit that takes no prefix goes on the `NO_PREFIX` list in its test
+- List every unit the parser can emit in the family's `all_units`. A prefixed unit's base goes in `BASE_UNITS` (`crates/dmm-lib/src/transform.rs`), so a range step stays one quantity; a unit that takes no prefix goes on `NO_PREFIX` beside it, and a test holds both lists to the parsers
 
 ### Specification data
 
@@ -206,7 +206,7 @@ Add spec tables once a first hardware capture has confirmed the model; until the
    - **LPF modes** — separate accuracy specs when Low Pass Filter is enabled
    - **Footnotes** — temperature coefficients, overrange conditions
    - **Model variants** — same manual covering multiple models with small spec differences (e.g., AC current frequency response differs between UT61B+ and UT61D+)
-4. Transcribe from the rendered pages (`pdftoppm`), never extracted text. The `/spec-data` skill (`.claude/skills/spec-data/SKILL.md`) runs the workflow end to end: two blind transcriptions, an adjudication of each disagreement against the zoomed page, a diff of `dump_specs --format json` against the result and the `--format html` review sheet read beside the manual. [development.md](development.md#verifying-specification-data) has the `dump_specs` flags
+4. Transcribe from the rendered pages (`pdftoppm`), never extracted text, which loses merged cells, band sub-rows and footnotes. Make two blind transcriptions, settle each disagreement against the zoomed page, diff `dump_specs --format json` against the result, and read the `--format html` review sheet beside the manual. [development.md](development.md#verifying-specification-data) has the `dump_specs` recipe, and the header of `crates/dmm-lib/examples/dump_specs.rs` its options
 5. Regenerate `i18n/en-US/lib-specs.ftl` for the new tables' bands, inputs and notes ([Translations](development.md#translations))
 6. Test that every reading the parser accepts resolves a spec or sits on an explicit list, with its reason, of readings that take only their table's mode data or have no spec at all, and that every table row is reached. The UT804's coverage test in `ut80x/mod.rs` is the model
 
@@ -229,22 +229,23 @@ Add spec tables once a first hardware capture has confirmed the model; until the
 
 ### Testing protocol (needs someone with the meter)
 1. **Start with basic connectivity:** `cargo run --bin dmm-cli -- --device <id> debug` to confirm frames are received and parseable
-2. **Use the guided capture tool:** `cargo run --bin dmm-cli -- --device <id> capture` walks the user through each step and writes a YAML report of the raw bytes and parsed results, which can be shared in bug reports. It is the primary verification workflow; its design is [capture-design.md](capture-design.md).
-
-   The steps are whatever the device's `Protocol::capture_steps()` returns; there is no separate table in the CLI. Take the gate steps from `protocol::steps::gate_steps` and add the family's own:
-
-   - **Cover every mode the dial or buttons reach, including AUTO** where the meter selects the function itself, plus every flag and remote command. A step waits for a reading whose mode equals its `Expect::mode` exactly, so name the label as the parser builds it. Registry tests in `protocol/mod.rs` hold the steps to the labels the family's `all_labels` lists for the device both ways: each mode a step waits for is one the parser builds, and each mode the parser builds has a step or a reasoned entry in `modes_without_a_step`.
-   - **Word each instruction from this model's manual** — its dial labels, button names and symbols (⎓ for DC). A step copied from a sibling carries the sibling's wording and its `.verified()`; reset both. Say "if the meter has it" for a feature only some models of the entry have, and never guess a threshold the manual doesn't give.
-   - **Never direct anyone to touch mains** with the leads or probe an outlet. NCV held near a live wire is fine.
-   - **Never have a key held that turns the meter's Bluetooth off** — the run would lose the meter. Say "briefly" beside each mention of it, and run the steps through `protocol::test_support::assert_pressed_briefly` in the family's tests.
-   - **Range button:** declare a step for it plus one that restores auto-ranging. Don't declare a *sweep* of successive presses until you know what the range command does on that meter — the UT61E+'s first press only goes manual on the rung showing, and the frame after a press can still show the old rung ([ut61-family spec](research/ut61-family/reverse-engineered-protocol.md) §6.1), and a sweep that doesn't sweep files data that reads as authoritative range coverage but isn't.
-   - **Declare only what the user must do by hand.** Once the gate passes, capture walks the ranges and flags `select()` reaches, and switches to a mode a button reaches from the current dial position ([capture-design.md](capture-design.md#d-autonomous-sub-steps-through-select)). Word such an instruction for a family without `choices`, where the operator still presses the button.
-   - **Remote keys:** a key step whose instruction sets the meter up declares that state with `.starts_from(…)`, its flags the opposite of what the key sets ([capture-design.md](capture-design.md#a-auto-advance-on-observed-state)).
-   - **Tag equipment** with `.needs(&[Need::…])` when an instruction asks for something beyond the meter and its leads — shorted probes, a DC source, a thermocouple — so the run can list it up front ([capture-design.md](capture-design.md#g-preparation-up-front)). The `Need`'s label has to fit the step. A registry test in `protocol/mod.rs` holds tags and wording to each other both ways: a tagged step names its equipment, and a step that names equipment tags it.
-   - **Order:** the gate steps come first, as one block, before any other step. Capture sweeps nothing until the last gate step has reported, so a step placed among them is never swept (issue #19), and a list with no gate step is never swept at all. A test in `crates/dmm-cli/src/capture/step.rs` enforces both; its allow-list names the older families whose order is still to fix. A mode the gate sits on still needs a plain step after the block for its ranges to be walked. After the gate, the dial turns one way through the run and lead changes are grouped.
-
-   The freeform pass runs afterwards for every device and needs no declaration. `--list-steps --format md` prints the checklist the device's verification issue carries; regenerate it, don't hand-edit it, whenever the steps change.
+2. **Use the guided capture tool:** `cargo run --bin dmm-cli -- --device <id> capture` walks the user through each step and writes a YAML report of the raw bytes and parsed results, which can be shared in bug reports. It is the primary verification workflow; its design is [capture-design.md](capture-design.md). After the device's own steps ([Writing capture steps](#writing-capture-steps)), a freeform pass runs for every device and needs no declaration.
 3. **Test remote commands** (if supported): the capture tool covers these, but ad-hoc testing via `cargo run --bin dmm-cli -- --device <id> command <cmd>` is useful for debugging
+
+### Writing capture steps
+The steps are whatever the device's `Protocol::capture_steps()` returns; there is no separate table in the CLI. Take the gate steps from `protocol::steps::gate_steps` and add the family's own:
+
+- **Cover every mode the dial or buttons reach, including AUTO** where the meter selects the function itself, plus every flag and remote command. A step waits for a reading whose mode equals its `Expect::mode` exactly, so name the label as the parser builds it. Registry tests in `protocol/mod.rs` hold the steps to the labels the family's `all_labels` lists for the device both ways: each mode a step waits for is one the parser builds, and each mode the parser builds has a step or a reasoned entry in `modes_without_a_step`.
+- **Word each instruction from this model's manual** — its dial labels, button names and symbols (⎓ for DC). A step copied from a sibling carries the sibling's wording and its `.verified()`; reset both. Say "if the meter has it" for a feature only some models of the entry have, and never guess a threshold the manual doesn't give.
+- **Never direct anyone to touch mains** with the leads or probe an outlet. NCV held near a live wire is fine.
+- **Never have a key held that turns the meter's Bluetooth off** — the run would lose the meter. Say "briefly" beside each mention of it, and run the steps through `protocol::test_support::assert_pressed_briefly` in the family's tests.
+- **Range button:** declare a step for it plus one that restores auto-ranging. Declare a *sweep* of successive presses only once you know what the range command does on that meter: a sweep that doesn't sweep files data that reads as authoritative range coverage but isn't. The UT61E+ shows why: its first press only goes manual on the rung showing, and the frame after a press can still show the old rung ([ut61-family spec](research/ut61-family/reverse-engineered-protocol.md) §6.1).
+- **Declare only what the user must do by hand.** Once the gate passes, capture walks the ranges and flags `select()` reaches, and switches to a mode a button reaches from the current dial position ([capture-design.md](capture-design.md#autonomous-sub-steps-through-select)). Word such an instruction for a family without `choices`, where the operator still presses the button.
+- **Remote keys:** a key step whose instruction sets the meter up declares that state with `.starts_from(…)`, its flags the opposite of what the key sets ([capture-design.md](capture-design.md#command-steps)).
+- **Tag equipment** with `.needs(&[Need::…])` when an instruction asks for something beyond the meter and its leads — shorted probes, a DC source, a thermocouple — so the run can list it up front ([capture-design.md](capture-design.md#preparation-up-front)). The `Need`'s label has to fit the step. A registry test in `protocol/mod.rs` holds tags and wording to each other both ways: a tagged step names its equipment, and a step that names equipment tags it.
+- **Order:** the gate steps come first, as one block, and every list declares one: capture sweeps nothing until the last gate step has reported. A mode the gate sits on gets a plain step after the block for its ranges to be walked. [capture-design.md](capture-design.md#trust-tiers) says why, and a test in `crates/dmm-cli/src/capture/step.rs` enforces both rules. After the gate, the dial turns one way through the run and lead changes are grouped.
+
+`--list-steps --format md` prints the checklist the device's verification issue carries; regenerate it, don't hand-edit it, whenever the steps change.
 
 ### Common issues found during hardware verification
 These are real bugs we discovered only through device testing — expect similar issues with any new device:
@@ -252,13 +253,15 @@ These are real bugs we discovered only through device testing — expect similar
 - **Mode byte encoding** — may be raw or have a prefix byte (e.g., 0x30) depending on the device
 - **Flag bit positions** — bit assignments in vendor software may not match community documentation
 - **Inverted flag logic** — some flags use inverted logic (bit clear = feature ON)
-- **Bridge byte-at-a-time delivery** — USB HID bridges like CP2110 may deliver UART data one byte per interrupt report; frame assembly must keep reading until the frame completes (`read_frame` caps reads per frame, not per request)
+- **Bridge byte-at-a-time delivery** — USB HID bridges like CP2110 may deliver UART data one byte per interrupt report; frame assembly must keep reading until the frame completes (`protocol/framing.rs`)
 - **Command ACK frames** — device may send short ACK responses that must be drained before the next measurement read
 - **Display string encoding** — internal spaces for alignment (e.g., `"- 55.79"` for -55.79), trailing spaces, or device-specific overload strings
 
 ### Verification sign-off
 Once verified:
-1. Change `Stability::Experimental` to `Stability::Verified` in the device profile once a real meter has run the entry's main use — every mode family with its flags, and its commands — and detection has found it after a restart. Localized gaps may stay open, each one function, range, flag or command and each listed in the family's `verification.md`: typically something that takes mains, high current or equipment an owner rarely has (an AC current load, a signal generator), a state a meter rarely enters (low battery), or a function the reporter's bench did not cover. A rebrand on the entry shares its status when a capture, a reporter's or a community one the spec cites, shows it sending the same packets. `Stability::PartlyVerified` is for connection and the main modes confirmed with a whole mode family, command set or format still unrun; it behaves as Experimental and only changes the label
+1. Change `Stability::Experimental` to `Stability::Verified` in the device profile, and add the id to the `VERIFIED` list of `only_hardware_backed_models_are_verified` (`protocol/registry.rs`), once a real meter has run the entry's main use — every mode family with its flags, and its commands — and detection has found it after a restart. `Stability::PartlyVerified`, on that test's `PARTLY_VERIFIED` list, is for connection and the main modes confirmed with a whole mode family, command set or format still unrun; it behaves as Experimental and only changes the label
+   - Verified may leave localized gaps open, each one function, range, flag or command and each listed in the family's `verification.md`: typically something that takes mains, high current or equipment an owner rarely has (an AC current load, a signal generator), a state a meter rarely enters (low battery), or a function the reporter's bench did not cover
+   - A rebrand on the entry shares its status when a capture — a reporter's, or a community one the spec cites — shows it sending the same packets
 2. Delete each confirmed item from the family's `verification.md` and record its result: a spec fact tagged `[HARDWARE]` (`[VERIFIED]` in the UT61 specs) with the issue, the cable and the reporter, or a code comment for what the driver does. In the same commit mark the capture steps they cover `.verified()`, and a detection check that found the meter after a restart in the entry's `detection_verified` for its link, so `--unverified` stops asking for them
 3. Add golden files from the capture report ([Golden file tests](development.md#golden-file-tests))
 4. Update `docs/supported-devices.md` with verification status
@@ -267,13 +270,14 @@ Once verified:
 
 Update these in the same commit as the code:
 
-- The verification issue — the exception to "same commit": it is posted after the code and linked in a commit of its own (Phase 4). One issue per meter: models that share a name prefix share one (UT71A–E), a rebrand that is the same device joins the maker's issue, which names it in its title, and a meter that reports only its packet layout gets one per layout entry, shared by the brands that send it. Its checklist is the `--list-steps --format md` output; `DeviceProfile.verification_issue`, the README row and the catalog's Status link it
+- The verification issue — the exception to "same commit": it is posted after the code and linked in a commit of its own (Phase 4). Its checklist is the `--list-steps --format md` output; `DeviceProfile.verification_issue`, the README row and the catalog's Status link it
+- One issue per meter: models that share a name prefix share one (UT71A–E); a rebrand that is the same device joins the maker's issue, which names it in its title; a meter that reports only its packet layout gets one per layout entry, shared by the brands that send it
 - `README.md` — hand-edit the supported-devices table: a row per verified model, close siblings not yet verified sharing one with abbreviated model runs, a USB and a Bluetooth status. What its test checks is in [Generated doc tables](development.md#generated-doc-tables). The translated `README.<lang>.md` copies take the row by the release step ([User documentation](localization-design.md#user-documentation))
 - `docs/cli-reference.md` — regenerate the `--device` table ([Generated doc tables](development.md#generated-doc-tables)), and hand-edit the surrounding prose and anything the device adds to the CLI
 - `docs/supported-devices.md` — add or update the device entry. Counts, form factor, cable and VID:PID live here; the generated `--device` table links here rather than repeating them
 - `docs/protocol.md` — index entry pointing at the new family's spec
-- `docs/detection-design.md` — a row in the cascade table for the probe the family answers to, or in its unprompted line if the meter streams by itself
-- `docs/research/<family>/verification.md` — the open checks, in the shape `.claude/rules/verification-docs.md` gives; and a row in `docs/verification-backlog.md`'s family index and its "Device auto-detection" table, for what detection sends this family and what it expects back
+- `docs/detection-design.md` — a row in the cascade table for the probe the family answers to, or in its unprompted line if the meter streams by itself; its rows in [What each family is probed with](detection-design.md#what-each-family-is-probed-with), for what detection sends it, what its rule expects back and whether hardware has confirmed it; and a line in the overlaps under "Evidence strength" when its rule can claim bytes another family sends
+- `docs/research/<family>/verification.md` — the open checks, one bullet of up to three lines each: what to check, the code or spec it would change, what running it takes (meter, cable, mode or capture step id) and its issue; a first line linking the family's issues; and a row in `docs/verification-backlog.md`'s family index
 - `docs/gui-reference.md` — if the device adds new GUI behavior
 - `docs/architecture.md` — for a new transport or GATT profile (its module map), or a new concept
 - `docs/setup.md` — if the meter needs a new link or activation step (a Bluetooth adapter, a pairing quirk)

@@ -83,8 +83,8 @@ spec, [`../ut8803/`](../ut8803/reverse-engineered-protocol.md).
 ## Detection
 
 - The UT8802 detection row, and whether a streaming meter on Linux HID reads
-  behind the LCD: in the verification backlog's [detection](../../verification-backlog.md#device-auto-detection)
-  and [streaming](../../verification-backlog.md#reading-and-streaming) sections.
+  behind the LCD: [What each family is probed with](../../detection-design.md#what-each-family-is-probed-with)
+  and the verification backlog's [streaming](../../verification-backlog.md#reading-and-streaming) section.
 
 ## Vendor sources
 

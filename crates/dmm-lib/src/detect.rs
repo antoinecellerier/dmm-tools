@@ -41,11 +41,15 @@ pub struct Detected {
 /// UT8803 streams at 2–3 Hz, so 600 ms clears both. Through the detector, the
 /// `init_frames` of a capture on our UT61E+ stamp the ack at 85 ms and the name
 /// frame at 193 ms (CP2110, #9), and with the meter off the CP2110 cascade
-/// ended in 2.7 s. A step that sends nothing
+/// ended in 2.7 s. Behind a UT-D07B our UT61E+'s name frame came 617 ms
+/// after the request (#25), past this window: the UT181A probe went out
+/// before it arrived, the meter ignored it, and the name still won. A step that sends nothing
 /// listens for [`LISTEN_ONLY_WINDOW`] instead.
 const WINDOW: Duration = Duration::from_millis(600);
 
-/// How long a step that sends nothing listens, on a bridge no probe belongs to.
+/// How long a step that sends nothing listens: on a bridge no probe belongs
+/// to, and on a Bluetooth link whose advertised name left only meters that
+/// stream on their own.
 ///
 /// There the meter sets the pace. The slowest stream measured, issue #16's
 /// UT804, sends a packet every 656 ms, and a [`WINDOW`] holds a whole one only

@@ -62,7 +62,7 @@ VC9x0 has been read.
 
 ## Detection
 
-- The CH9325 detection row, which claims a UT71 or VC9x0 as a UT804: in the
-  [verification backlog](../../verification-backlog.md).
+- The CH9325 detection row, which claims a UT71 or VC9x0 as a UT804:
+  [What each family is probed with](../../detection-design.md#what-each-family-is-probed-with).
 
 [xref]: reverse-engineered-protocol.md#7-cross-reference-with-community-sources

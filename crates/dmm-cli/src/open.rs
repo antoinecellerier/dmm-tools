@@ -611,7 +611,10 @@ fn warn_cables_at_open(
 /// by itself: a USB open and the detection after it run to their end, and what
 /// a stopped run does next is close, with no help or note for anything found.
 /// With a flag to raise, a read the signal cut short counts too: the handler
-/// raises it on a thread of its own, which may not have run yet.
+/// raises it on a thread of its own, which may not have run yet. On Linux the
+/// signal cuts detection's read short, so a press ends it within 0.7 s;
+/// whether it does on Windows and macOS is open
+/// (`docs/verification-backlog.md`, "Reading and streaming").
 ///
 /// [`Error::Cancelled`]: dmm_lib::error::Error::Cancelled
 fn unless_stopped<T>(

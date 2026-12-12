@@ -130,4 +130,5 @@ What real meters have confirmed is tagged `[HARDWARE]` in the
 ## Detection
 
 - What the UT61+, UT181A and UT171 probes do to a ZOTEK meter, and the ZOTEK
-  detection row: in the [verification backlog](../../verification-backlog.md).
+  detection row: [Device auto-detection](../../verification-backlog.md#device-auto-detection) and
+  [What each family is probed with](../../detection-design.md#what-each-family-is-probed-with).

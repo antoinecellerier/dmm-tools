@@ -164,5 +164,5 @@ captures (spec §13) narrow many of these; each still wants a reporter's meter.
 
 ## Detection
 
-- The Brymen detection rows: [Device auto-detection](../../verification-backlog.md#device-auto-detection);
+- The Brymen detection rows: [What each family is probed with](../../detection-design.md#what-each-family-is-probed-with);
   `auto` with the BU-86X beside other cables: [Known defects](../../verification-backlog.md#known-defects).

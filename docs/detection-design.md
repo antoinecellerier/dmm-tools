@@ -1,39 +1,36 @@
 # Device Detection Design
 
 `dmm-lib` identifies the meter on an already-open transport from the bytes it sends, so the
-user no longer has to name the family before connecting (issue #9). Nothing in USB says which
-meter is on the cable — every CP2110 adapter enumerates as `10C4:EA80` — and the wrong family
-fails as a parse error rather than a hint: PR #8 recorded `checksum mismatch: expected 0x0075,
-got 0x07ed` from a UT181A read as a UT61+.
+user need not name the family before connecting (issue #9). Nothing in USB says which meter is
+on the cable — every CP2110 adapter enumerates as `10C4:EA80` — and the wrong family fails as a
+parse error rather than a hint: PR #8 recorded `checksum mismatch: expected 0x0075, got 0x07ed`
+from a UT181A read as a UT61+.
 
 Detection lives in `crates/dmm-lib/src/detect.rs`. `detect_device(transport)` walks a probe
-cascade over the bridge the transport names and returns the registry entry it settled on plus
-the name the meter reported, if it gave one; `Dmm::from_detected` opens the session with both,
-so the name is not asked again. What each family sends and what it recognises is the family's own
-`Fingerprint`, declared in the family module next to the constants it already puts on the wire;
-`detect.rs` is the engine that runs them. This document is the algorithm and the reasons behind
-its shape; the CLI and GUI surface (`--device auto`, the Auto-detect entry) is described in
-[cli-reference.md](cli-reference.md) and [gui-reference.md](gui-reference.md). Per-family
-verification status is not repeated here — it lives in the backlog's
-[Device auto-detection](verification-backlog.md#device-auto-detection) section. Where the
-design departs from what [issue #9](https://github.com/antoinecellerier/dmm-tools/issues/9)
-assumed, the sections below state what holds today.
+cascade over the bridge the transport names and returns the registry entry it settled on, plus
+the name the meter reported if it gave one; `Dmm::from_detected` opens the session with both, so
+the name is not asked again. Each family declares its `Fingerprint` in its own module, next to
+the constants it already puts on the wire; `detect.rs` is the engine that runs them.
+
+This document is the algorithm and the reasons behind its shape. The CLI and GUI surface
+(`--device auto`, the Auto-detect entry) is in [cli-reference.md](cli-reference.md) and
+[gui-reference.md](gui-reference.md); what each family is sent, and which of those probes
+hardware has confirmed, is in [What each family is probed with](#what-each-family-is-probed-with).
 
 ## Evidence
 
 - A UT61+ never sends a byte unsolicited. `0x5F` gets the ack `AB CD 04 FF 00 02 7B` in
-  36–83 ms and the ASCII name frame in 144–191 ms, on both bridges
-  (`references/ut61eplus/captures-2026-09-07/`, `references/ut61b-plus/`). The name picks the
-  exact registry entry: `UT61E+` and `UT61B+` are the entries' `model`s.
-- CP2110 can deliver one UART byte per HID report
-  (`references/ut61eplus/captures-2026-09-07/ut61eplus-verify.yaml`, taken before read
-  coalescing): a probe must accumulate bytes rather than expect a whole frame per read.
+  36–83 ms and the ASCII name frame in 144–191 ms, on both bridges (our UT61E+ on CP2110; a
+  UT61B+ on CH9329, issue #19). The name picks the exact registry entry: `UT61E+` and `UT61B+`
+  are the entries' `model`s.
+- CP2110 can deliver one UART byte per HID report: a probe must accumulate bytes rather than
+  expect a whole frame per read.
 - A UT181A is silent until SET_MONITOR, then streams 2-byte-LE frames of type `0x02`, and
   beeps once on the command (PR #8).
 - The UT171 connect frame `AB CD 04 00 0A 01 0F 00` is opcode `0x0A` — UT181A *start
-  recording* ([ut181 §10.1](research/ut181/reverse-engineered-protocol.md)). Sending it is
-  safe only because a UT181A with Communication ON is identified in the step before; with
-  Communication OFF it ignores everything anyway.
+  recording* ([ut181 §10.1](research/ut181/reverse-engineered-protocol.md)). A UT181A with
+  Communication OFF ignores it, as it ignores everything; [the cascade](#the-cascade) says how
+  the probe order keeps it off one with Communication ON.
 - UT181A and UT171 payload lengths overlap (UT181A normal format 19 bytes without aux or
   bargraph, UT171 measurements 11 to 23): length alone cannot split them.
 
@@ -62,10 +59,8 @@ preference — `DEVICES` lists the most common meters first, which is what puts 
 the best-verified probe and the fastest to answer. The one hard constraint is the UT171
 fingerprint's own `send_after: &[Ut181a]`, which holds the connect frame back until the UT181A
 trigger has gone out, so that a UT181A with Communication ON is already identified when the `0x0A`
-opcode that would start a recording on it arrives. A family named in `send_after` that the bridge
-does not carry is ignored — there is nothing there to wait for — and constraints that contradict
-each other fall back to registry order with a WARN, since sending every probe in a suspect order
-beats sending none.
+opcode that would start a recording on it arrives. `probe_order` in `detect.rs` derives the
+order; its comments cover the cases where a constraint cannot be met.
 
 Each step logs at DEBUG — the probe sent, and what a rule identified — and the result is
 one INFO line, so `RUST_LOG=dmm_lib=debug` is the whole story when a reporter's meter is not
@@ -73,23 +68,26 @@ recognised.
 
 ## Evidence strength
 
-A family's `Fingerprint` (`protocol/mod.rs`) is a log label, an optional trigger — bytes the family
-already sends in normal use (its init, name query or reading request) — the families that trigger has to follow (`send_after`),
-whether its extractor validates a checksum, and a rule that classifies the whole receive buffer
-with that family's constants. Which of them run is the registry's call: every `DEVICES` entry
-points at its family's fingerprint, and detection runs the ones the bridge carries, in table order.
+A family's `Fingerprint` (`protocol/mod.rs`, whose doc comments say what each field holds) pairs
+an optional trigger — bytes the family already sends in normal use (its init, name query or
+reading request) — with a rule that classifies the whole receive buffer with that family's
+constants. Which of them run is the registry's call: every `DEVICES` entry points at its family's
+fingerprint, and detection runs the ones the bridge carries, in table order.
 
 A rule answers `Evidence::Model` (the registry entry, plus the name where the meter sent one) or
 `Evidence::FamilyOnly` (the family is settled, no model named, and the entry to fall back to).
 Every carried rule runs after every read, against every candidate offset in the buffer, and the
 strongest answer wins:
 
-| Rank | Evidence | Where it comes from |
+| Rank | Evidence | For example |
 |---|---|---|
-| 4 | a model the meter named itself | the UT61+ name frame; an OWON meter's model code, read from FFF2 |
-| 3 | a model from a frame whose 16-bit checksum held | UT8803, UT171, UT181A, VC-880, VC-890, BM78xBT |
+| 4 | a model the meter named itself | the UT61+ name frame; an OWON model code read from FFF2 |
+| 3 | a model from a frame whose 16-bit checksum held | a UT8803 or UT181A frame |
 | 2 | `FamilyOnly` — a checksummed frame naming no model | a bare 14-byte UT61+ reading |
-| 1 | a model from a rule with no checksum, or an 8-bit XOR | UT8802, UT804, ZOTEK, 121GW, BM86x, BM82x, BM52x, OWON frames without a model code |
+| 1 | a model from a rule with no checksum, or an 8-bit XOR | two UT8802 `0xAC` frames, a 121GW packet |
+
+Below rank 4, a fingerprint's `checksummed` field puts its model claims at rank 3 or 1;
+`Strength` in `detect.rs` names the families at ranks 4, 2 and 1.
 
 A `FamilyOnly` at the top is remembered rather than acted on: the window keeps listening, and a
 name frame arriving in it outranks the fallback (see
@@ -98,8 +96,6 @@ that fallback is what detection returns rather than the next probe going out —
 settled, and every trigger left in the cascade belongs to another one. Two *different* families
 tied at the top identify nothing: a WARN, once per detection, names both and the window keeps
 listening, because a tie is a 2^-16 checksum collision or a rule claiming too much, not a meter.
-Extractor errors are ignored throughout: to a classifier "this is not that format here" is the
-answer, not a failure, and a checksum mismatch at one offset says nothing about the next.
 
 The overlaps the ranking arbitrates, each rule declining what is not its own:
 
@@ -120,39 +116,32 @@ The overlaps the ranking arbitrates, each rule declining what is not its own:
 - `ut8802` — two consecutive `0xAC` frames. That format's validation passes roughly 1% of random
   bytes and UT181A frames carry arbitrary float32 payload, which is why an unchecksummed claim
   ranks below even a settled family.
-- `121gw` — one packet whose 8-bit XOR holds, whose mode and range are in the tables and whose
-  reserved bits are clear. The XOR passes one window in 256, so the rule ranks with the
-  unchecksummed ones; the tables and reserved bits keep a chance match rare.
-- `bm78xbt` — one reading packet whose CRC holds and that says it is a meter's. None of the AB CD,
-  121GW or ZOTEK frames starts the way it does.
+- `121gw` — an 8-bit XOR, which passes one window in 256, so the rule ranks with the
+  unchecksummed ones; its mode and range tables and its reserved bits keep a chance match rare.
+- `bm78xbt` — one CRC-checked reading packet. None of the AB CD, 121GW or ZOTEK frames starts the
+  way it does.
 - `bm86x`, `bm82x`, `bm52x` — four model bytes of the series in a row, whichever request drew
   them: Brymen's programs expect a BM52x to answer the BM82x's request. One meter sends one
   series' code, so no two of the rules match.
-- `owon` — OWON's frames, named by the model code read at connect: a 6-byte model's code, or an
-  unknown one (the B35T+ entry), takes one 6-byte frame; a 15-byte model's any 15 bytes; a code
-  no entry reads (codes 83 and 85, the app's VC831 and VC851, and series 55) any bytes, for
-  `init` to refuse. Without a code, two plausible 6-byte frames with whole marked steps to the
-  buffer's end give the B35T+ entry at rank 1; a 15-byte meter then opens nothing.
+- `owon` — no checksum. A model code the link read at connect names the entry, at rank 4;
+  without one, two plausible 6-byte frames with the marker at every later 6-byte step claim at
+  rank 1 (`recognise` in `protocol/owon/mod.rs` has the cases, the 15-byte models' included).
 
-The bytes each rule expects are in the backlog's
-[Device auto-detection](verification-backlog.md#device-auto-detection) table and in each family's
+The bytes each rule expects are in
+[What each family is probed with](#what-each-family-is-probed-with) and in each family's
 `recognise`.
-
-`ut80x` is the CH9325's rule and is the only one consulted there; the AB CD rules are the other
-bridges' (see [Bridges and adapters](#bridges-and-adapters)).
 
 ## Names and the registry
 
-A name frame resolves through `protocol/ut61eplus`'s `device_for_reported_name(name)`, which
-matches `model`, case-insensitively, across the UT61+/UT161 entries only; the aliases are what
-users type, not what meters send. An unrecognised name falls back to `ut61eplus`, keeps the
-reported name on `Detected`, and warns: a meter of the family still reads, with UT61E+ tables,
-and the user is told which name to report.
+A name frame resolves among the UT61+/UT161 entries by their `model` (`recognise` in
+`protocol/ut61eplus/mod.rs`). An unrecognised name falls back to `ut61eplus`, keeps the reported
+name on `Detected`, and goes through `report_unknown`: a meter of the family still reads, with
+UT61E+ tables, and the app asks the user to report the name.
 
 A meter with Bluetooth built in names itself before any frame: `Ble` reports the name the peer
-advertised (`Transport::advertised_name()`). `built_in_meters()` in `lib.rs` looks that name up
-in each entry's `bluetooth_names`, with the prefix rule the search takes the peer by
-(`registry::advertising()`).
+advertised (`Transport::advertised_name()`), and the registry looks it up in each entry's
+`bluetooth_names`, by the prefix rule the Bluetooth search takes the peer with
+(`registry::advertising`).
 
 When entries match, detection runs only their fingerprints: a UT60BT gets Get Name and never the
 UT181A's or the UT171's probes. An adapter's name, or a peer opened by address with no name heard,
@@ -163,9 +152,10 @@ characteristic.
 
 When exactly one entry matches, a `FamilyOnly` fallback opens that entry rather than
 `ut61eplus`, and so does an unrecognised name frame. The tables differ: a UT60BT's V range starts
-at 999.9mV, a UT61E+'s at 2.2V. The WARN says the tables came from the advertised name. A name
-several entries share narrows the probes to theirs but picks no model: the frames decide, and a frame
-naming none gets the fingerprint's own fallback.
+at 999.9mV, a UT61E+'s at 2.2V. The fallback's WARN, or the unrecognised name's report, says the
+tables came from the advertised name. A name several entries share narrows the probes to theirs
+but picks no model: the frames decide, and a frame naming none gets the fingerprint's own
+fallback.
 
 A name frame that resolves still outranks the advertised name. If the two disagree, a WARN names
 both and the name frame's entry opens.
@@ -182,35 +172,25 @@ the cables its meter is found on, and detection runs only the fingerprints of th
 entries list the bridge it opened — the same list the "no meter answered" help draws on. A family
 seen on a new cable joins detection there by being listed on it.
 
-- **CP2110 and CH9329** share the AB CD probes, but the CH9329 carries only the UT61+, UT171 and
-  UT181A, so it runs steps 1–3 of [the cascade](#the-cascade). The shortcut issue #9 assumed
-  (CH9329 means UT181A) does not hold: a UT61B+ is verified over CH9329 and older UT181A units ship the CP2110.
+- **CP2110 and CH9329** share the AB CD probes ([the cascade](#the-cascade)). The shortcut
+  issue #9 assumed (CH9329 means UT181A) does not hold: a UT61B+ is verified over CH9329 and
+  older UT181A units ship the CP2110.
 - **CH9325** carries the UT80x family alone: the UT803/UT804, and the UT71 and Voltcraft
   VC920/VC940/VC960, which send the UT804's packets. It is receive-only past its init, which
-  already sends `0x5A`, so detection there is a single listen window that takes any whole CR LF
-  packet as a UT804. A packet does not name its model, so a UT71 or VC9x0 is claimed as a UT804
-  and has to be named (the GUI's **Device** list, saved once, or `--device ut71a` / `ut71b` /
-  `ut71cde` / `vc920`). The CH9325 starts at 2400 baud, where only the UT804 is heard: a UT803
-  talks at 19200, so it is not detected and has to be named (`--device ut803`).
+  already sends `0x5A`, so detection there is a single listen window, and `ut80x` the only rule
+  consulted: it takes any whole CR LF packet as a UT804. A packet names no model, so a UT71 or
+  VC9x0 is claimed as a UT804; and the CH9325 starts at 2400 baud, where a UT803, which talks at
+  19200, is not heard. Both have to be named ([supported-devices.md](supported-devices.md) says
+  how).
 - **UT-D07B** is a transparent UART bridge like the cables, so the UT61+, UT171 and UT181A
   fingerprints listed on it run unchanged. It is opened after the USB bus, so a cable with a
   silent meter on it wins over a live meter on the adapter.
-- **ZOTEK meters** have the radio built in and stream on their own, so their rule sends nothing
-  and reads whatever window is open. It takes one whole packet, found by its scrambled header, cut
-  at its type's length and made only of listed glyphs. The packet's type byte picks the registry
-  entry for that layout; the meter never names its model.
-- **121GW** streams on its own too, and its rule takes one packet found by its XOR as above. With
-  "121GW" advertised, it is the only rule that runs.
-- **BM78xBT** streams once the transport has logged in, before detection starts. Its rule takes
-  one CRC-valid reading packet, and with "BM78xBT" advertised it is the only rule that runs.
-  Behind an unnamed link it rides the UNI-T probe windows and sends nothing.
-- **OWON meters** stream on their own too. Their Bluetooth profile reads the model code once at
-  connect, before detection starts, and the rule takes it with one frame; with no code read, it
-  needs two 6-byte frames, or one 15-byte frame under a name one 15-byte entry alone lists; they
-  open the entry the peer's name alone names, else the fallback.
-  With "BDM", "LILLIPUT", a model name its entries list or FFF2 read, it is the only rule that
-  runs; behind an unnamed link that read no FFF2 it rides the UNI-T probe windows and sends
-  nothing.
+- **ZOTEK meters, the 121GW, the BM78xBT and OWON meters** have the radio built in and stream on
+  their own (the BM78xBT once the transport has logged in, before detection starts), so their
+  rules send nothing and read whatever window is open. Under a name their entries list, or for
+  OWON with FFF2 read at connect, their rule is the only one that runs; behind an unnamed link
+  they ride the UNI-T probe windows. A ZOTEK meter never names its model, so its packet's type
+  byte picks the entry for that layout; an OWON model code picks its model's entry.
 - **BU-86X** carries Brymen's three series alone, so detection there sends each series' reading
   request, the one a named meter sends for every reading. A meter in capacitance, or a BM86x at
   500000 counts, can answer after the windows close; the activation steps say to set a voltage
@@ -218,26 +198,89 @@ seen on a new cable joins detection there by being listed on it.
   too it is never probed. A BU-86X whose meter is off stops `auto` there, before Bluetooth: name
   the meter, or pass `--adapter`.
 
-Only the first adapter found is probed. With several plugged in, the existing
-multiple-adapter warning applies and `--adapter` selects one; probing every adapter is a
-follow-up, not part of this design.
+Only the first adapter found is probed. With several plugged in, the multiple-adapter warning
+applies and `--adapter` selects one.
+
+## What each family is probed with
+
+What detection sends each meter, what its family's rule recognises, and whether hardware has
+confirmed it. A row is confirmed by a capture report whose `detection` section found the meter
+with `power_cycled: true`, and the link it ran over joins the entry's `detection_verified` in the
+registry. The checks still open, the probes' effect on the wrong meter among them, are in the
+backlog's [Device auto-detection](verification-backlog.md#device-auto-detection) section.
+
+| Family | Detection sends | Expects back | Hardware status |
+|---|---|---|---|
+| UT61E+ | `AB CD 03 5F 01 DA` (Get Name) | ack `AB CD 04 FF 00 02 7B`, then an ASCII name frame | Verified on CP2110 and Bluetooth (UT-D07B), our UT61E+ |
+| UT61B+ | same | same, the name being `UT61B+` | Verified on CH9329, [#19][i19] |
+| UT161E | same | same, the name being `UT161E` | Verified on CP2110 and CH9329, [#7][i7] |
+| UT161D | same | same, the name being `UT161D` | Verified on CH9329, [#7][i7] |
+| UT61D+, UT161B | same | same, the name being the model | Unverified |
+| UT60BT, UT202BT | same, over their built-in Bluetooth | same, the name being `UT60BT` or `UT202BT` | Unverified ([ut61-family approach doc][ut61-approach]) |
+| UT181A | `AB CD 04 00 05 01 0A 00` (SET_MONITOR) | a 2-byte-LE frame of type `0x02`: payload ≥ 31 bytes, or any while SET_MONITOR is the last probe out | Reply verified, [PR #8][pr8], [#5][i5]; detection unrun |
+| UT171 | `AB CD 04 00 0A 01 0F 00` (connect) | a 2-byte-LE frame of type `0x02`, payload 11 to 23 bytes (from 4 in NCV), unless SET_MONITOR is the last probe out | Unverified |
+| UT8802 | nothing — the meter streams | two `0xAC` frames exactly 8 bytes apart | Unverified |
+| UT8803 | nothing — the meter streams | `AB CD` frame, byte 3 `0x02`, 21-byte checksum | Unverified |
+| UT804 | nothing beyond the CH9325 init's `0x5A` | any 11-byte CR LF packet, taken as a UT804 | Verified on CH9325 by @clazie, [#16][i16] |
+| UT803 | nothing beyond the CH9325 init's `0x5A` | nothing: at 19200 baud it is not detected | Undetectable by design |
+| UT71C, UT71D, UT71E | nothing beyond the CH9325 init's `0x5A` | any 11-byte CR LF packet, claimed as a UT804 | Verified on CH9325 by @wanthalf (a UT71D), [#22][i22] ([ut71 §4.1][ut71-41]) |
+| UT71A, UT71B | same | same | Unverified |
+| VC920, VC940, VC960 | same | same | Unverified, [#23][i23] |
+| VC-880 | nothing — the meter streams once PC is pressed | `AB CD` BE16 frame, payload `[0] == 0x01`, 34 bytes | Unverified |
+| VC650BT | same | same, reported as a VC-880: the protocol is byte-identical | Unverified |
+| VC-890 | 3× `AB CD 04 FF 00 02 7B`, then `AB CD 03 5E 01 D9` | `AB CD` BE16 frame, payload `[0] == 0x01`, 61 bytes | Unverified |
+| ZOTEK ZT-5B / V05B | nothing — the meter streams over its built-in Bluetooth | one whole packet: on-air `1B 84`, a type byte with a layout, that type's length, every digit a listed glyph | Verified on Bluetooth by @whymzml (a ZOYI ZT-5B), [#31][i31] |
+| ZOTEK ZT-300AB / AN9002, ZT-5566SE / AN999S, ZT-5BQ / ST207 | same | same | Unverified ([ZOTEK §11][zotek-11]) |
+| EEVblog 121GW | nothing — the meter streams over its built-in Bluetooth | 18 bytes whose XOR is `F2`, with or without the `F2` before them, a mode and range in the tables, no reserved bit set | Unverified ([121GW §15.5][121gw-155]) |
+| Brymen BM788BT | nothing — the meter streams over its built-in Bluetooth once the transport has logged in | one 32-byte reading packet: `FF 02 20 05`, a CRC-16/MODBUS over bytes 2-27, `FF 03`, device type `01` | Verified on Bluetooth by @AlexGT, [#33][i33] |
+| Brymen BM787BT | same | same | Unverified ([bm78xbt §1][bm78-1]) |
+| Brymen BM869s, BM867s | `00 86 66`, the reading request, on the BU-86X | a reply whose model bytes 20-23 are four `86` | Unverified ([bm86x §13.3][bm86-133]) |
+| Brymen BM829s, BM827s, BM822s, BM821s | `00 82 66`, after `00 86 66`, on the BU-86X | a reply whose model bytes 20-23 are four `82`, whichever request drew it | Reply verified, [#35][i35] ([bm86x §3.1][bm86-31], [§4.2][bm86-42]); detection unrun |
+| Brymen BM525s, BM521s | `00 52 66`, after `00 86 66` and `00 82 66`, on the BU-86X | a reply whose model bytes 20-23 are four `52`, whichever request drew it | Reply verified, [#36][i36] ([bm86x §3.1][bm86-31], [§4.2][bm86-42]); detection unrun |
+| OWON CM2100B | nothing — the meter streams over its built-in Bluetooth; the model code is read from FFF2 at connect | with the model code, one 6-byte frame whose function-word bits 10-15 are `111100` | Verified on Bluetooth by @Nuqvxz, [#44][i44] |
+| OWON OW18B/OW16B, OW18E, B33, B35T+, B41T+ | same | same | Unverified ([OWON §14.5][owon-145]) |
+| OWON 6-byte models, no model code read | nothing — the meter streams over its built-in Bluetooth | two 6-byte frames in a row, each with the `111100` marker and status bits 6 and 8-15 clear, and the marker every 6 bytes after them to the buffer's end | Unverified |
+| OWON CMS061 (UNI-T UT217A) | nothing — the meter streams over its built-in Bluetooth; the model code is read from FFF2 at connect | any 15 bytes with the model code, or under an advertised name that one 15-byte entry alone lists; otherwise nothing | Verified on Bluetooth by @jkay-png, [#45][i45] |
+| OWON CMS101, OW65B, OW67B, OW69B; Voltcraft VC871, VC891, VC915, VC925 PV | same | same | Unverified ([OWON §14.5][owon-145]) |
+
+[i5]: https://github.com/antoinecellerier/dmm-tools/issues/5
+[i7]: https://github.com/antoinecellerier/dmm-tools/issues/7
+[i16]: https://github.com/antoinecellerier/dmm-tools/issues/16
+[i19]: https://github.com/antoinecellerier/dmm-tools/issues/19
+[i22]: https://github.com/antoinecellerier/dmm-tools/issues/22
+[i23]: https://github.com/antoinecellerier/dmm-tools/issues/23
+[i31]: https://github.com/antoinecellerier/dmm-tools/issues/31
+[i33]: https://github.com/antoinecellerier/dmm-tools/issues/33
+[i35]: https://github.com/antoinecellerier/dmm-tools/issues/35
+[i36]: https://github.com/antoinecellerier/dmm-tools/issues/36
+[i44]: https://github.com/antoinecellerier/dmm-tools/issues/44
+[i45]: https://github.com/antoinecellerier/dmm-tools/issues/45
+[pr8]: https://github.com/antoinecellerier/dmm-tools/pull/8
+[ut61-approach]: research/ut61-family/reverse-engineering-approach.md
+[ut71-41]: research/ut71/reverse-engineered-protocol.md#41-ut71a-e--known
+[zotek-11]: research/zotek/reverse-engineered-protocol.md#11-cross-reference-with-community-sources-community
+[121gw-155]: research/121gw/reverse-engineered-protocol.md#155-captured-packets
+[bm78-1]: research/bm78xbt/reverse-engineered-protocol.md#1-models-and-identification
+[bm86-31]: research/bm86x/reverse-engineered-protocol.md#31-requests
+[bm86-42]: research/bm86x/reverse-engineered-protocol.md#42-model-bytes
+[bm86-133]: research/bm86x/reverse-engineered-protocol.md#133-requests-and-model-bytes
+[owon-145]: research/owon/reverse-engineered-protocol.md#145-captured-vectors
 
 ## Timing
 
-A listen window is bounded twice: a deadline (`WINDOW` in `detect.rs`, long enough for the UT61+
-name reply and one frame of a UT8803's 2–3 Hz stream) **and** an empty-read cap
-(`framing::MAX_EMPTY_READS`, shared with `read_uart_bytes`), because a drained `MockTransport` returns
-`Ok(0)` instantly and would otherwise spin until the deadline. The walk to "not identified" takes
-one window per trigger: four on the CP2110, three on the CH9329, the UT-D07B and the BU-86X. A
-UT61+ answers inside the first one, so an auto open normally costs one name reply.
+A listen window is bounded twice: a deadline (`WINDOW` in `detect.rs`, whose doc comment gives
+the replies it is sized for) **and** the empty-read cap the reading path uses too
+(`framing::MAX_EMPTY_READS`), so a transport that returns empty without blocking cannot spin
+until the deadline. The walk to "not identified" takes one window per trigger the bridge
+carries; a UT61+ answers inside the first one, so an auto open normally costs one name reply.
 
-A window that follows no probe — the CH9325's only one — lasts `LISTEN_ONLY_WINDOW` instead,
-because the meter sets the pace there (issue #16's UT804). The empty-read cap outlasts it even
-though the CH9325 answers every idle poll with an empty report.
+A window that follows no probe lasts `LISTEN_ONLY_WINDOW` instead, because the meter sets the
+pace there (issue #16's UT804): the CH9325's only window, and one per family on a Bluetooth link
+whose advertised name narrowed detection to meters that stream on their own.
 
-The buffer persists across steps, capped at `MAX_RX_BUF` with the oldest bytes dropped. That is
-what lets bytes arriving one per HID report assemble into a frame across a window boundary, and
-what gives a slow streamer (the UT8803) the whole walk instead of one window.
+The buffer persists across steps, capped, with the oldest bytes dropped. That is what lets bytes
+arriving one per HID report assemble into a frame across a window boundary, and what gives a
+slow streamer (the UT8803) the whole walk instead of one window.
 
 ## Failure modes and mitigations
 
@@ -247,32 +290,34 @@ what gives a slow streamer (the UT8803) the whole walk instead of one window.
 | Misidentification from junk | Random bytes passing a lax extractor | Wrong parser, later parse errors | The [evidence ranking](#evidence-strength); the "Detected X" notice |
 | Stale frame from an earlier session | CH9329 does not purge RX on open | Family evidence before the probe reply | A name frame outranks a reading; a lone reading falls back |
 | UT181A vs UT171 ambiguity | Same framing and type byte, overlapping lengths | Wrong one of the two | Each rule declines the other's frames ([overlaps](#evidence-strength)) |
-| VC650BT reported as VC-880 | Byte-identical protocol | The wrong name, readings unaffected | Pick the VC650BT in the GUI, or `--device vc650bt` |
+| VC650BT reported as VC-880 | Byte-identical protocol | The wrong name, and mode switches planned over the VC-880's dial | Pick the VC650BT in the GUI, or `--device vc650bt` |
 | UT71 or VC9x0 reported as UT804 | They send the UT804's packets | The wrong name, specs and range labels | Pick the model in the GUI once, or `--device` |
 | Unknown UT61+ name | A name not seen yet, or a future model | Reading works, tables may be off | Fallback tables, `reported_name` kept, the name to report |
 | Probe side effect on the wrong meter | The UT171 connect is UT181A start recording | A recording started, a beep, or nothing | [Probe order](#the-cascade) (`send_after`); `--device` skips probing |
 | Probe changes meter state | SET_MONITOR left on; the VC-890 ack burst | None expected | Both are sent in normal use anyway |
-| Slow or sparse replies | Slow streamers; late Brymen answers | A missed frame in a short window | `WINDOW`, `LISTEN_ONLY_WINDOW`; the buffer persists across steps |
+| Slow or sparse replies | Slow streamers; late Brymen answers | A missed frame in a short window | The window lengths ([Timing](#timing)); the buffer persists across steps |
 | Byte-at-a-time delivery | CP2110 sends one UART byte per HID report | Partial frames | Re-classify after every read; keep the buffer across steps |
-| Garbage flood | Wrong baud, noisy line | Unbounded buffer | `MAX_RX_BUF` cap, oldest bytes dropped |
-| Several adapters plugged in | Only the first bridge found is probed | The other meter is never seen | The existing warning; `--adapter` selects one |
+| Garbage flood | Wrong baud, noisy line | Unbounded buffer | A buffer cap, oldest bytes dropped |
+| Several adapters plugged in | Only the first bridge found is probed | The other meter is never seen | The multiple-adapter warning; `--adapter` selects one |
 | Reconnect churn in the GUI | Every reconnect attempt re-probes | Repeated beeps, slower recovery | The GUI saves the meter it detected and opens it pinned |
 | Older binary reads `"auto"` | A newer settings file opened by an older binary | `unknown device: auto` | Pass `--device`, or pick any model in the GUI |
 | Saved id this build doesn't know | A newer build's id, or a hand edit | A warning naming the id and the file | Detected as under Auto; the GUI saves the meter it finds |
 | Name probe beeps the UT61+ | `0x5F` beeps (confirmed on our UT61E+) | A beep per connect | The GUI saves the meter it detected; `--device` pins from the start |
 
 In the GUI, a first failure shows the help and waits for Connect, while a drop mid-session
-reconnects and re-probes on its own. The session that detected keeps re-probing on every
-reconnect, since its opener was built before the meter answered; retrying the entry it detected
-before falling back to the full cascade is a follow-up. `dmm-cli read` reopens the entry it
-first opened, detected or named, so a drop never re-probes and the output's layout still fits. After an unknown name, the GUI saves the
-fallback entry, and its toast names the model the meter reported, which is what the user has to
-quote. Auto-detect sends `0x5F`, and so beeps, whatever **Show device name on connect (beeps)**
-says. A settings file needs no change on upgrade.
+reconnects and re-probes on its own: the session that detected keeps re-probing on every
+reconnect, since its opener was built before the meter answered. `dmm-cli read` reopens the entry
+it first opened, detected or named, so a drop never re-probes and the output's layout still fits.
+
+After an unknown name, the GUI saves the fallback entry, and its toast names the model the meter
+reported, which is what the user has to quote. Auto-detect sends `0x5F`, and so beeps, whatever
+**Show device name on connect (beeps)** says. A settings file needs no change on upgrade.
 
 The probe order protects a UT181A only when its reply arrives inside its own window: one that
 finishes arriving after the deadline is classified once `0x0A` has gone out. The backlog carries
-that gap, and every other probe's effect on the wrong meter, for reporters to confirm.
+that gap under [Replies and names](verification-backlog.md#replies-and-names), and every other
+probe's effect on the wrong meter under
+[Probes on the wrong meter](verification-backlog.md#probes-on-the-wrong-meter).
 
 ## Adding a family
 

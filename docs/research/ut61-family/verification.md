@@ -197,8 +197,12 @@ a later manual or UNI-T's word.
 
 ## Detection
 
-- The UT61D+ and UT161B reported names and the UT60BT and UT202BT rows:
-  [Device auto-detection](../../verification-backlog.md#device-auto-detection).
+- The UT61D+ and UT161B reported names: an unrecognised one falls back to the
+  UT61E+ tables and is logged — decides whether the name lookup in
+  `protocol/ut61eplus/mod.rs` needs more than the model. Needs a reporter's
+  `RUST_LOG=dmm_lib=debug` detection. (#7)
+- The UT60BT and UT202BT detection rows:
+  [What each family is probed with](../../detection-design.md#what-each-family-is-probed-with).
 
 [e25]: ../ut61eplus/reverse-engineered-protocol.md#25-mode-byte-values--vendor
 [e27]: ../ut61eplus/reverse-engineered-protocol.md#27-flag-bytes--vendor

@@ -1,8 +1,9 @@
 # Verification backlog
 
-Open checks that span families — detection, the capture tool, the transports
-and streaming, the GUI — and the known defects. Each family's own checks are
-in its `verification.md`; what hardware has confirmed is tagged in its spec.
+Open checks that span families — detection, the capture tool, the transports and
+streaming, the GUI, the Android build, input across platforms — and the known
+defects. Each family's own checks are in its `verification.md`; what hardware has
+confirmed is tagged in its spec.
 
 | Family | Open checks | Issues |
 |---|---|---|
@@ -28,79 +29,49 @@ in its `verification.md`; what hardware has confirmed is tagged in its spec.
 ## Device auto-detection
 
 Detection identifies the meter from the bytes it sends
-(`crates/dmm-lib/src/detect.rs`; the algorithm and its failure modes are in
-[detection-design.md](detection-design.md)). A capture report's `detection`
-section holds a run through the detector on the reporter's meter: the probes,
-the replies, what was picked and a reading taken through the pick. A section
-with `power_cycled: true` settles a row below; its `read_back` shows whether
-the other families' probes left the meter working, which the items under it
-ask about, though not whether it beeped. What each family is probed
-with, and how well that probe is backed:
-
-| Family | Detection sends | Expects back | Hardware status |
-|---|---|---|---|
-| UT61E+ | `AB CD 03 5F 01 DA` (Get Name) | ack `AB CD 04 FF 00 02 7B`, then an ASCII name frame | Verified through the detector on our UT61E+ (CP2110, and Bluetooth through a UT-D07B) |
-| UT61B+ | same | same, the name being `UT61B+` | Verified over CH9329 ([#19](https://github.com/antoinecellerier/dmm-tools/issues/19)) |
-| UT161E | same | same, the name being `UT161E` | Verified over CP2110 and CH9329 ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) |
-| UT161D | same | same, the name being `UT161D` | Verified over CH9329 ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) |
-| UT61D+, UT161B | same | same, the name being the model | Unverified; no report has named one of these meters |
-| UT60BT, UT202BT | same, over their built-in Bluetooth | same, the name being `UT60BT` or `UT202BT` | Unverified; a community UT60BT's `UT60BT` reply is on record (ut61-family approach doc), nothing for the UT202BT |
-| UT181A | `AB CD 04 00 05 01 0A 00` (SET_MONITOR) | 2-byte-LE frames, type `0x02`, payload ≥ 31 bytes | Reply verified on hardware ([PR #8](https://github.com/antoinecellerier/dmm-tools/pull/8), [#5](https://github.com/antoinecellerier/dmm-tools/issues/5)), never through the detector |
-| UT171 | `AB CD 04 00 0A 01 0F 00` (connect) | 2-byte-LE frames, type `0x02`, 11- to 23-byte payload | Deduced from the vendor traces, unverified |
-| UT8802 | nothing — the meter streams | two `0xAC` frames exactly 8 bytes apart | Deduced from the vendor traces, unverified |
-| UT8803 | nothing — the meter streams | `AB CD` frame, byte 3 `0x02`, 21-byte checksum | Deduced from the vendor traces, unverified |
-| UT803, UT804 | nothing beyond the CH9325 init's `0x5A` | any 11-byte CR LF packet, taken as a UT804; a UT803 (19200 baud) is not detected | Verified by @clazie on a UT804 over the UT-D04 (CH9325, [#16](https://github.com/antoinecellerier/dmm-tools/issues/16)); the UT803 is undetectable by design |
-| UT71A–E, VC920/VC940/VC960 | nothing beyond the CH9325 init's `0x5A` | any 11-byte CR LF packet, claimed as a UT804: the packet names no model, so the user names the meter | Verified by @wanthalf on a UT71D over CH9325, claimed as a UT804, its packets the UT804's byte for byte ([#22](https://github.com/antoinecellerier/dmm-tools/issues/22), ut71 spec §4.1); no VC9x0 seen ([#23](https://github.com/antoinecellerier/dmm-tools/issues/23)) |
-| VC-880, VC650BT | nothing — the meter streams once PC is pressed; a VC650BT is reported as a VC-880, the protocol being byte-identical | `AB CD` BE16 frame, payload `[0] == 0x01`, 34 bytes | Deduced from the vendor traces, unverified |
-| VC-890 | 3× `AB CD 04 FF 00 02 7B`, then `AB CD 03 5E 01 D9` | `AB CD` BE16 frame, payload `[0] == 0x01`, 61 bytes | Deduced from the vendor traces, unverified |
-| ZOTEK ZT-300AB / AN9002, ZT-5566SE / AN999S, ZT-5BQ / ST207, ZT-5B / V05B | nothing — the meter streams over its built-in Bluetooth | one whole packet: on-air `1B 84`, a type byte with a layout, that type's length, every digit a listed glyph; the type byte picks the entry | Verified by @whymzml on a ZOYI ZT-5B over Bluetooth ([#31](https://github.com/antoinecellerier/dmm-tools/issues/31)); the other layouts deduced from ZOTEK's apps, community captures showing their packets (ZOTEK spec §11) |
-| EEVblog 121GW | nothing — the meter streams over its built-in Bluetooth | one packet: 18 bytes whose XOR is `F2`, with or without the `F2` before them, a mode and range in the tables, no reserved bit set | Deduced from EEVblog's documents and apps, unverified; both community-captured packets pass (121GW spec §15.5) |
-| Brymen BM788BT, BM787BT | nothing — the meter streams over its built-in Bluetooth once the transport has logged in | one 32-byte reading packet: `FF 02 20 05`, a CRC-16/MODBUS over bytes 2-27, `FF 03`, device type `01` | Verified by @AlexGT on a BM788BT over Bluetooth, found after a restart ([#33](https://github.com/antoinecellerier/dmm-tools/issues/33)); the BM787BT deduced from Brymen's protocol document and manual (bm78xbt spec §1) |
-| Brymen BM869s, BM867s | `00 86 66`, the reading request, on the BU-86X alone | a reply whose model bytes 20-23 are four `86` | Deduced from Brymen's sheet and programs, unverified; community captures show the four `86` (bm86x spec §13.3) |
-| Brymen BM829s, BM827s, BM822s, BM821s | `00 82 66`, after `00 86 66`, on the BU-86X alone | a reply whose model bytes 20-23 are four `82`, whichever request drew it | A BM827s answers `00 82 66` with four `82` ([#35](https://github.com/antoinecellerier/dmm-tools/issues/35)); detection itself unrun (bm86x spec §3.1, §4.2) |
-| Brymen BM525s, BM521s | `00 52 66`, after `00 86 66` and `00 82 66`, on the BU-86X alone | a reply whose model bytes 20-23 are four `52`, whichever request drew it: Brymen's programs expect one to answer `82 66` | A BM525s answers `00 52 66` with four `52` ([#36](https://github.com/antoinecellerier/dmm-tools/issues/36)); detection itself unrun (bm86x spec §3.1, §4.2) |
-| OWON OW18B/OW16B, OW18E, B33, B35T+, B41T+, CM2100B | nothing — the meter streams over its built-in Bluetooth; the model code is read from FFF2 at connect | with a model code, one 6-byte frame whose function-word bits 10-15 are `111100`; without, two such frames 6 bytes apart with status bits 6 and 8-15 clear (bit 7 is the B41T+'s RMR), and the marker every 6 bytes after them to the buffer's end, in whole steps | Verified by @Nuqvxz on a CM2100B over Bluetooth, found after a restart with its model code read ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)); the other models deduced from OWON's app and PC software, community captures showing frames from five of them and a B41T+'s code (OWON spec §14.5) |
-| OWON CMS101, CMS061, OW65B, OW67B, OW69B; Voltcraft VC871, VC891, VC915, VC925 PV | nothing — the meter streams over its built-in Bluetooth; the model code is read from FFF2 at connect | with the model code, any 15 bytes; without it, nothing: no entry can be told from the frames | Verified by @jkay-png on a UNI-T UT217A (the CMS061) over Bluetooth ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)); the other models deduced from OWON's and Voltcraft's apps, community VC871 captures fitting the 15-byte frame and failing the 6-byte rule (OWON spec §14.5) |
+([detection-design.md](detection-design.md)). A capture report's `detection`
+section is a run through the detector on the reporter's meter: with
+`power_cycled: true` it confirms that meter's row in
+[What each family is probed with](detection-design.md#what-each-family-is-probed-with),
+which gives what each family is sent and which rows are unconfirmed. Its
+`read_back` shows whether the other families' probes left the meter working,
+which the items below ask about, though not whether it beeped.
 
 ### Probes on the wrong meter
 
-- What step 1's bare `0x5F` (the UT61E+'s Get Name; the VC-890's Set Time
-  VALUE, sent with data) does to a VC-880, VC-890, UT171 or UT181A, and what
-  a UT181A answers to `0x5E` (ut181 spec §11.1). Needs each meter under `auto`.
+A probe item's answer decides the probe order (a `Fingerprint`'s
+`send_after`) or whether a peer with no name heard gets the other families'
+probes (`fingerprints_on`, `detect.rs`).
+
+- What the UT61+ Get Name (`0x5F`; the VC-890's Set Time VALUE, sent with
+  data) does to a VC-880, VC-890, UT171 or UT181A, and what a UT181A answers
+  to `0x5E` (ut181 spec §11.1). Needs each meter under `auto`. (#4, #5, #13, #14)
 - What SET_MONITOR (`0x05`) does to a UT171, which receives it before its own
   connect frame. Needs a UT171 watched under `auto`. (#4)
-- The UT61+, UT181A and UT171 probes on a ZOTEK meter: they go out before its
-  listen-only rule hears a packet, FFF4 takes writes, and none is a frame its
-  command format (ZOTEK spec §8) accepts. Needs one watched. (#28–#31)
+- The UT61+, UT181A and UT171 probes on a ZOTEK meter opened by address with
+  no name heard (renamed, or `auto --adapter`): FFF4 takes writes, and none is
+  a frame its command format (ZOTEK spec §8) accepts. Needs one watched. (#28–#31)
 - The same probes on a 121GW opened by address with no name heard: firmware
   1.02 drops frames not led by `F4` or `F8` (121GW spec §15.4); current
   firmware is unwatched. Needs `auto --adapter` on a current 121GW. (#32)
 - The same probes on a BM78xBT opened by address with no name heard (renamed,
   or `auto --adapter`): 6- and 8-byte writes to CDD4, where r4 knows only
   32-byte commands (bm78xbt spec §5). Needs one watched. (#33)
-- The same probes on an OWON meter opened by address with no name heard
-  and no model code read (renamed, or `auto --adapter`): 6- and 8-byte
-  writes to FFF3, which takes 2-byte key presses (OWON spec §7.1). Needs one
-  watched.
-- The family's `init` run again on the open after detection: a UT181A gets
-  SET_MONITOR twice, a UT171 its connect frame twice — both already sent, but
-  no meter has been watched. Needs either under `auto`. (#4, #5)
+- The same probes on an OWON meter opened by address, no name heard and no
+  model code read: 6- and 8-byte writes to FFF3, which takes 2-byte key
+  presses (OWON spec §7.1). Needs one watched. (#39–#49)
+- The family's `init` run again after detection: a UT181A gets SET_MONITOR
+  twice, a UT171 its connect frame twice — decides whether `Dmm::from_detected`
+  skips the `init` its trigger already sent. Needs either under `auto`. (#4, #5)
 
 ### Replies and names
 
 - The UT181A/UT171 payload overlap (19 bytes without aux or bargraph, against
   11 to 23): a short frame goes to whichever probe went out last. Splitting them
   by parse needs UT171 hardware. (#4)
-- A UT181A reply after its ~600 ms window, read as a UT171 once `0x0A` (UT181A
-  start recording) is out, and whether a UT181A ever starts recording under `auto`
-  (reasoned, not observed; likelier behind a UT-D07B, see
-  [Connection](#connection)) — decides the probe order. Needs a reply timed. (#5)
-- The UT61D+ and UT161B reported names: an unrecognised one falls back to
-  the UT61E+ tables and is logged; a reporter's `RUST_LOG=dmm_lib=debug`
-  output shows whether `device_for_reported_name` needs more than the model. (#7)
-- Whether a VC-890 answers `0x5E` on the first attempt: the vendor software
-  retries up to 10 times, flushing between — decides whether one poll is
-  enough. Needs a VC-890 under `auto`. (#14)
+- Whether a UT181A's reply ends after `WINDOW` (`detect.rs`), likelier behind a
+  UT-D07B (#25), so it reads as a UT171 and gets `0x0A` (start recording) —
+  decides the probe order or a longer Bluetooth window. Needs the reply timed. (#5)
 - A Brymen meter answering after the three BU-86X windows (a BM86x at 500000
   counts, any of them in capacitance): in the
   [BM86x checks](research/bm86x/verification.md#timing-and-replies).
@@ -108,14 +79,16 @@ with, and how well that probe is backed:
 ## Capture tool
 
 A family's first report is `dmm-cli --device <id> capture --unverified`
-([capture design](capture-design.md#e-per-step-verification-status)); what
+([capture design](capture-design.md#per-step-verification-status)); what
 each step settles is in the family's file.
 
-- The VC-880, VC650BT and VC-890 lists run `acv`, `acdcv`, `dcmv`, `dcua`,
-  `acua`, `dcma`, `acma`, `dca`, `aca` before their gate closes, so none is
-  swept. Needs each dial order and a run; a fix deletes its `SPLIT_GATE` entry.
-- A sweep re-clearing an operator-set `rel` or `peak` flag: in the
-  [UT181A checks](research/ut181/verification.md#capture).
+- The VC-880, VC650BT and VC-890 lists (`vc8x0/mod.rs`) run their AC V, AC+DC V,
+  DC mV and current steps before the gate closes, so none is swept — decides their
+  order and `SPLIT_GATE` (`capture/step.rs`). Needs each dial order and a run.
+  (#13, #14)
+- Whether a sweep after an operator step that sets `rel` or `peak` clears the
+  flag, so the next `rel_off` / `peak_off` step asks for what is done — decides
+  a fix in `capture/drive.rs`. Needs a UT181A and `capture --steps rel,rel_off`. (#5)
 - Sub-values end to end — the reading panel, log, graph and both CSV exports
   read `aux_values`, which a capture checks only in the parser. Needs UT181A
   `read --format csv` in V AC and dual thermocouple and a MIN/MAX screenshot. (#5)
@@ -124,13 +97,12 @@ each step settles is in the family's file.
 
 ### Bluetooth
 
-- A cached built-in meter against a known UT-D07B: the fallback tries the platform's
-  first, so an asleep 121GW, BM78xBT or ZOTEK meter costs a ~10 s connect — decides
-  [known adapters first](future-improvements.md#known-adapters-first-in-the-bluetooth-fallback). Needs a report that shows it.
-- A chance 121GW, BM78xBT or OWON claim on a UT-D07B link: the three rules
-  decline AB CD frames, each other's and ZOTEK packets and the adapter
-  heartbeat in tests ([detection design](detection-design.md)). Watch UT-D07B
-  reports. (#25)
+- A cached built-in meter, asleep, tried ahead of a known UT-D07B — decides
+  [known adapters first](future-improvements.md#known-adapters-first-in-the-bluetooth-fallback).
+  Needs a 121GW, BM78xBT or ZOTEK meter asleep beside a known UT-D07B. (#25)
+- A chance claim on a UT-D07B link by the 121GW, BM78xBT or OWON rule, which in
+  tests decline AB CD frames, ZOTEK packets, each other's and the adapter heartbeat
+  ([overlaps](detection-design.md#evidence-strength)) — decides a stricter rule. Needs UT-D07B reports read. (#25)
 
 ### USB bridges
 
@@ -140,14 +112,17 @@ each step settles is in the family's file.
 - The macOS x86_64 build on an Intel Mac: only Apple Silicon has run it.
   Decides `docs/setup.md`'s Intel note. Needs any meter, over a cable or
   Bluetooth. (#2)
-- Cable serial numbers, which decide whether a reopen can pin to one
-  (`dmm_shared::reopen`). Open: whether CP2110 cables differ (our one has a serial a
-  replug on another port keeps; the datasheet's default is unique, and a vendor can
-  reprogram it); whether more CH9329s differ (two reporters' did, in 4 of 12
-  characters, [#5](https://github.com/antoinecellerier/dmm-tools/issues/5), [#17](https://github.com/antoinecellerier/dmm-tools/issues/17)); whether other CH9325s also have none
-  ([#16](https://github.com/antoinecellerier/dmm-tools/issues/16)'s lists none, which falls back to the count); what a BU-86X has. Needs `dmm-cli list`, per cable.
+- Whether CP2110 cables differ in serial: ours keeps one across ports, the
+  datasheet's default is unique and a vendor can reprogram it — decides whether a
+  reopen pins one (`dmm_shared::reopen`). Needs `dmm-cli list` on another CP2110
+  cable.
+- More CH9329 serials (two reporters' differed in 4 of 12 characters, #5, #17),
+  other CH9325s' (#16's lists none, so it falls back to the count) and a
+  BU-86X's — the same decision. Needs `dmm-cli list`, per cable.
 - Whether a cable lists one path per HID collection on Windows, and so looks like
-  two to the several-cables check. Needs `dmm-cli list` with one cable, on Windows.
+  two to the several-cables check (`SeveralCables`, `dmm_shared::reopen`) —
+  decides whether that count merges a cable's paths. Needs `dmm-cli list` with one
+  cable, on Windows.
 - The byte order of CP2110 report 0x42's FIFO counts: SLABHIDtoUART.dll reads
   them big-endian, `Cp2110::uart_status` little-endian (UT171 spec §8); idle
   reads give 0. Decides `uart_status`. Needs a read with bytes queued.
@@ -157,34 +132,36 @@ each step settles is in the family's file.
 - Ctrl-C mid-sleep in a paced `read`, untimed — decides whether the
   cancellable sleep needs a shorter slice. Needs any polled meter at
   `read --interval-ms` 2000 or more.
-- Ctrl+C during `read`'s or `debug`'s detection with the meter silent, on Windows and
-  macOS: on Linux the signal cuts the read short, 0.7 s at most, but neither may
-  interrupt it, which would leave up to the full detection (2.7 s). Decides whether
-  a second press should exit. Needs any cable with its meter off.
+- Ctrl+C in `read`'s or `debug`'s detection, meter silent, on Windows and macOS:
+  whether the signal cuts the read short, as on Linux, or the whole detection runs
+  out — decides whether a second press exits (`unless_stopped`,
+  `crates/dmm-cli/src/open.rs`). Needs any cable, meter off.
 - A UT181A regression read under the continuous stream, and `set hold` /
   `set rel` after a GUI Pause — confirms the resync, whose other checks ran on
   our UT61E+ behind a UT-D07B. Needs the UT181A. (#5)
 - A HID streaming meter against its LCD on Linux, whose hidraw keeps the
-  oldest queued reports: decides whether the 250 ms resync covers it. Needs a
-  UT8803 or UT8802 at `--interval-ms 2000`. (#3, #12)
+  oldest queued reports: decides whether `RESYNC_AFTER` (`lib.rs`) covers it.
+  Needs a UT8803 or UT8802 at `--interval-ms 2000`. (#3, #12)
 - Wall times across a suspend, each the system time its reading was taken at —
   confirms `Clock::wall_time_for`. Suspend mid-session with the mock and with
   our UT61E+, then compare the exported rows with the wall clock.
-- A polled reply later than the 2 s deadline is dropped, not taken for the
-  next request's: does a UT61E+ reply ever take that long, capacitance
-  included? Needs our UT61E+ on its cable.
+- Whether a UT61E+ reply, capacitance included, ever comes after
+  `READ_TIMEOUT` (`framing.rs`), where it is dropped rather than taken for the
+  next request's — decides that timeout. Needs our UT61E+ on its cable.
 
 ## Vendor sources
 
-- UNI-T's PC software ("优利德上位机软件", `1.10.zip`, `Setup.zip`, ~150 MB each,
-  [candidates](research/new-device-candidates.md#uni-t-chinese-sites)): whether it drives
-  the UT632, UT8802 or other bench meters. Needs the downloads unpacked; no meter.
+- UNI-T's PC software (`1.10.zip`, `Setup.zip`, [candidates](research/new-device-candidates.md#uni-t-chinese-sites)):
+  which bench meters it drives. One unpacking serves the UT8802, UT632 and
+  UT8805/UT8806 items in their files. Needs the downloads unpacked; no meter.
 
 ## GUI accessibility
 
 The keyboard half is in the [GUI reference](gui-reference.md#keyboard).
 Narrator has walked the reading (its pace, focus mode and sub-values); no
-screen reader has walked the rest.
+screen reader has walked the rest. Each item decides the names, roles and
+live-region text set through `crates/dmm-gui/src/a11y.rs`, and needs only
+`dmm-gui --device mock`, no meter.
 
 - Orca (AT-SPI): each interactive widget announces a sensible name on Tab,
   and HOLD, REL, RANGE, AUTO, MIN/MAX, PEAK and LIVE say "pressed" / "not
@@ -203,64 +180,78 @@ screen reader has walked the rest.
 
 ## GUI key bindings
 
-- GNOME on Wayland, a global key added with **Add a global key…**: the
-  dialog lets a key be chosen for a shortcut asked for without one, and the
-  chip shows it. Decides the no-key bind in `portal.rs`; no meter (#7).
-- GNOME on Wayland, a click on that key: which portal version the log names,
-  whether its settings open (`ConfigureShortcuts`), and whether a key
-  removed there or in `dmm-gui` leaves its list. Decides `Change` (#7).
-- GNOME on Wayland: whether the dialog shows again for a set it has
-  answered, how it words a key (`trigger.rs`), and whether a held key
-  repeats its press. Decides `portal.rs`; no meter (#7).
+None needs a meter; all belong to
+[#7](https://github.com/antoinecellerier/dmm-tools/issues/7).
+
+### Linux on Wayland
+
+- GNOME, a global key added with **Add a global key…**: the dialog lets a
+  key be chosen for a shortcut asked for without one, and the chip shows it.
+  Decides the no-key bind in `portal.rs`.
+- GNOME, a click on that key: which portal version the log names, whether
+  its settings open (`ConfigureShortcuts`), and whether a key removed there
+  or in `dmm-gui` leaves its list. Decides `Change` (`portal.rs`).
+- GNOME: whether the dialog shows again for a set it has answered, how it
+  words a key (`trigger.rs`), and whether a held key repeats its press.
+  Decides `portal.rs`.
 - KDE Plasma and Hyprland global keys are untested: the same three runs.
-  Decides `portal.rs`; no meter (#7).
-- macOS global keys are untested on a real machine: add one, press it from
-  another app and with the window minimized, hold it, restart. Decides
-  `app/shortcuts/global_keys/hotkey.rs`; no meter (#7).
-- A Mac, where the layout backend has never run: on AZERTY the help reads
-  `^ / $` and `Ctrl+à` and those keys act; keys added by a press read as
-  the keycap; a switch of input source shows. Decides `key_layout/macos.rs` (#7).
-- A Mac, a dead key (`^` then `e`) in a text field with the editor open
-  still types `ê`. Decides the dead-key state in `macos.rs`; no meter (#7).
-- A Mac, an input method (Pinyin, Kotoeri) and a Russian layout: keys read
-  under Latin names. Decides `macos.rs`; no meter (#7).
-- A Mac with an ISO keyboard: the key left of `1` and the one beside the
-  left Shift read right. Decides `macos.rs`' place table; no meter (#7).
-- A Mac on AZERTY or QWERTZ: a letter and a punctuation key added as global
-  keys hold the key pressed, saved with its `@` place. Decides whether
-  winit's physical key is the hot key's place (`hotkey_of`); no meter (#7).
-- Windows, after a layout switch (French to US and back) with the window
-  open: the same physical keys answer, a global key too. Decides
-  `GlobalKeys::layout_changed`; no meter (#7).
-- Windows on QWERTZ: which key, if any, fires the default `]` (AltGr+9
-  types it). Decides whether `Labels::answering` reads the third level (#7).
-- Windows on a Russian layout: a key added by pressing it reads under its
-  Latin name. Decides `Labels::read` in `app/shortcuts/places.rs`; no meter (#7).
-- Windows, a dead key pressed after opening the editor (`^` then `e`) still
-  types `ê` in a text field. Decides `KEEP_STATE` in `ask_layout`; no meter (#7).
-- Windows with F12 alone, which it reserves for a debugger: refused, held, or
-  held and silent. Decides whether `hotkey.rs` refuses it itself (#7).
-- The Super modifier is untested on a real Linux desktop: capture
-  `Super+Shift+I`, press it in the window and as a global key, restart.
-  Decides `mark_presses_with_super` in `app/shortcuts.rs`; no meter (#7).
-- X11 global keys beside a window manager with grabs of its own, and under
-  XWayland; decides `app/shortcuts/global_keys/x11.rs`. Needs an X11
-  desktop, no meter (#7).
-- KDE Plasma on Wayland, an AZERTY keyboard and a second layout: labels
-  read as the keyboard prints them and follow a switch, as on GNOME.
-  Decides `app/shortcuts/key_layout/wayland.rs`; no meter (#7).
-- GNOME or KDE Plasma on Wayland: a layout switch made in another app shows
-  once the window has the focus again. Decides
-  `app/shortcuts/key_layout/wayland.rs`; no meter (#7).
-- GNOME on Wayland on AZERTY: a global key the desktop holds reads as the
-  desktop names it, never as the layout's key. Decides
-  `Keymap::show_held_by_desktop`; no meter (#7).
-- An X11 session on a real AZERTY keyboard: the help reads `^ / $` and
-  `Ctrl+à` and those keys act; `&`, `Shift+&` (`1`), `Ctrl+Alt+:` added by
-  a press read so. Decides `key_layout/x11.rs` (#7).
-- An X11 session on AZERTY: `Ctrl+Alt+)` added as a global key is held on
-  the `)` key, not on `6`, and still after a switch to a US layout and
-  back. Decides `Mapping::at_place` in `global_keys/x11.rs`; no meter (#7).
+  Decides `portal.rs`.
+- KDE Plasma, an AZERTY keyboard and a second layout: labels read as the
+  keyboard prints them and follow a switch, as on GNOME. Decides
+  `app/shortcuts/key_layout/wayland.rs`.
+- GNOME or KDE Plasma: a layout switch made in another app shows once the
+  window has the focus again. Decides `app/shortcuts/key_layout/wayland.rs`.
+- GNOME on AZERTY: a global key the desktop holds reads as the desktop names
+  it, never as the layout's key. Decides `Keymap::show_held_by_desktop`.
+
+### Linux on X11
+
+- Global keys beside a window manager with grabs of its own, and under
+  XWayland. Decides `app/shortcuts/global_keys/x11.rs`.
+- A real AZERTY keyboard: the help reads `^ / $` and `Ctrl+à` and those keys
+  act; `&`, `Shift+&` (`1`), `Ctrl+Alt+:` added by a press read so. Decides
+  `key_layout/x11.rs`.
+- AZERTY: `Ctrl+Alt+)` added as a global key is held on the `)` key, not on
+  `6`, and still after a switch to a US layout and back. Decides
+  `Mapping::at_place` in `global_keys/x11.rs`.
+
+### Linux, either session
+
+- The Super modifier is untested on a real desktop: capture `Super+Shift+I`,
+  press it in the window and as a global key, restart. Decides
+  `mark_presses_with_super` in `app/shortcuts.rs`.
+
+### macOS
+
+- Global keys are untested on a real machine: add one, press it from another
+  app and with the window minimized, hold it, restart. Decides
+  `app/shortcuts/global_keys/hotkey.rs`.
+- The layout backend has never run: on AZERTY the help reads `^ / $` and
+  `Ctrl+à` and those keys act; keys added by a press read as the keycap; a
+  switch of input source shows. Decides `key_layout/macos.rs`.
+- A dead key (`^` then `e`) in a text field with the editor open still types
+  `ê`. Decides the dead-key state in `macos.rs`.
+- An input method (Pinyin, Kotoeri) and a Russian layout: keys read under
+  Latin names. Decides `macos.rs`.
+- An ISO keyboard: the key left of `1` and the one beside the left Shift read
+  right. Decides `macos.rs`' place table.
+- AZERTY or QWERTZ: a letter and a punctuation key added as global keys hold
+  the key pressed, saved with its `@` place. Decides whether winit's physical
+  key is the hot key's place (`hotkey_of`, `hotkey.rs`).
+
+### Windows
+
+- After a layout switch (French to US and back) with the window open: the
+  same physical keys answer, a global key too. Decides
+  `GlobalKeys::layout_changed`.
+- QWERTZ: which key, if any, fires the default `]` (AltGr+9 types it).
+  Decides whether `Labels::answering` (`places.rs`) reads the third level.
+- A Russian layout: a key added by pressing it reads under its Latin name.
+  Decides `Labels::read` in `app/shortcuts/places.rs`.
+- A dead key pressed after opening the editor (`^` then `e`) still types `ê`
+  in a text field. Decides `KEEP_STATE` in `ask_layout` (`hotkey.rs`).
+- F12 alone, which Windows reserves for a debugger: refused, held, or held
+  and silent. Decides whether `hotkey.rs` refuses it itself.
 
 ## Translations
 
@@ -269,12 +260,48 @@ reader from the system.
 
 - macOS: in `dmm-gui --device mock`, Settings, **Language**, pick 简体中文,
   then Français and Português. Chinese must draw without boxes or the
-  missing-font notice; this decides whether the CJK font lookup needs a fix.
+  missing-font notice; decides `crates/dmm-gui/src/app/system_fonts.rs`.
 - macOS: VoiceOver with a voice in the language reads the French and the
-  Chinese window right.
-- macOS: `dmm-cli --lang zh-CN --help` in Terminal.
+  Chinese window right; decides the window's AccessKit language (`app/language.rs`).
+- macOS: `dmm-cli --lang zh-CN --help` in Terminal draws the Chinese;
+  decides whether the CLI needs a console fix there.
 - macOS: with no `language` setting, an English macOS starts both apps in
-  English.
+  English; decides the system-language walk in `crates/dmm-shared/src/l10n/lang.rs`.
+
+## Android build
+
+Each item needs the Android build on a phone ("Building for Android" in
+[development.md](development.md#building-for-android-experimental)).
+
+- The CH9329, CH9325 and BU-86X, where only the CP2110 has run: one with no
+  interrupt OUT endpoint writes its reports on the control endpoint, unrun
+  there. Decides `crates/dmm-lib/src/transport/hid_android.rs`. Needs one and its meter.
+- A meter that streams on a cable, back from a pause: whether old readings
+  arrive after the resync, the queue in `hid_android.rs` having held the cable
+  back — decides `framing::discard_queued` there. Needs such a meter on its cable.
+- A lost Bluetooth peer opened by its address (`by_address`, `ble/search.rs`,
+  Windows only today): whether it spares the reconnect loop the scan Android
+  drops one time in six. Needs a UT-D07B or Bluetooth meter switched off and on.
+- The first link after a UT-D07B was powered back on carried no data, once,
+  unexplained: whether it recurs, and on a desktop too, decides a fix in
+  `crates/dmm-lib/src/transport/ble/`. Needs the adapter switched off and on.
+- Whether the app comes back with its settings after it ends (swiped from the
+  recent apps) — decides whether `onDestroy`'s `System.exit` in
+  `MainActivity.java` needs a save first. No meter.
+- A long stay in the background, and a session with the screen off: whether
+  Android freezes or ends the app, or the readings queue grows — decides
+  [readings in the background](future-improvements.md#readings-while-the-android-app-is-in-the-background). Needs any meter.
+- A phone on Android 11 or older: the location permission asked for and a
+  Bluetooth meter found — decides `PermissionActivity`'s pre-12 branch and the
+  manifest's pre-12 permissions. Needs a UT-D07B or Bluetooth meter.
+- 简体中文 picked in Settings: Chinese draws without boxes or the missing-font
+  notice. Decides the system-font lookup (`app/system_fonts.rs`) on Android. No meter.
+
+## Input across platforms
+
+- A Windows laptop's precision touchpad on the graph: a pinch zooms it (sent
+  as Ctrl+wheel) and a two-finger swipe sideways pans it — decides
+  [touchpad gestures](future-improvements.md#touchpad-gestures-on-linux-and-windows) (`graph/view.rs`). Needs `dmm-gui --device mock`, no meter.
 
 ## Known defects
 
@@ -282,102 +309,104 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
 
 ### Readings and flags
 
-- **VOID is described as an invalid reading.** `StatusFlags::void`'s doc, the
-  GUI reference's flag list and the JSON flags comment call it a reading the
-  meter marked invalid, but the VC-890 manual and Conrad's document define
-  the VOID symbol as empty memory (vc890 spec, byte 59). Fix: describe it as
-  the meter's VOID symbol; the [VC-890 check](research/vc890/verification.md#void-with-a-live-reading) decides the rest.
-- **The `dc` flag has no definition.** `StatusFlags::dc` carries no doc, and
-  families set it differently on AC+DC: the UT804 from coupling 3, the BM86x
-  and BM78xBT clear it, ZOTEK from its DC annunciator, the UT61E+ within its
-  AC+DC modes. Fix: define it in `flags.rs` and align the families.
-- **HOLD on the AC component of AC+DC V blanks the reading.** Held there, a
-  UT61E+ sends only AC frames (ut61eplus spec §2.7), which carry no main
-  reading: blank digits beside the AC row, and the Main view's minimap,
-  cursors and statistics stay empty; **Plot:** AC draws it. Fix, untried:
-  show the held component as the reading.
+- **VOID is described as an invalid reading.** So say `StatusFlags::void`
+  (`flags.rs`), `JsonFlags` (`export/mod.rs`) and the GUI reference's flag list,
+  but the VC-890 manual and Conrad's document make it empty memory (vc890 spec,
+  byte 59). Fix: call it the meter's VOID symbol; the [VC-890 check](research/vc890/verification.md#void-with-a-live-reading) decides the rest.
+- **The `dc` flag has no definition.** `StatusFlags::dc` (`flags.rs`) has no doc,
+  and on AC+DC the UT804 sets it from coupling 3, ZOTEK from its DC annunciator and
+  the UT61E+ within its AC+DC modes, while the BM86x and BM78xBT clear it. Fix:
+  define it and align the families.
+- **HOLD on the AC component of AC+DC V blanks the reading.** A UT61E+ then sends
+  only AC frames (ut61eplus spec §2.7), with no main reading: blank digits, and an
+  empty minimap, cursors and statistics in Main; **Plot:** AC draws it. Fix,
+  untried: show the held component as the reading.
 - **A software offset shifts the AC component of AC+DC V.** It applies to
   the AC sub-value like any same-unit sub-value, which means nothing for an
   RMS value. Fix, untried: exempt AC sub-values from offsets.
-
-- **A meter silent under HOLD reads as lost.** A CM2100B (OWON spec §5),
-  a UT804 and a UT71D send nothing while HOLD shows, so after
-  `NO_RESPONSE_TIMEOUTS` reads `dmm-cli read` prints its no-response help
-  and records gaps, and the GUI marks lost data. Fix, untried: after a HOLD
-  reading, take silence from such a meter as the hold.
+- **A meter silent under HOLD reads as lost.** A CM2100B (OWON spec §5), a UT804
+  and a UT71D send nothing while HOLD shows, so `dmm-cli read` prints its
+  no-response help and records gaps, and the GUI marks lost data. Fix, untried:
+  after a HOLD reading, take silence from such a meter as the hold.
 
 ### Connection
 
-- **A switched-off paired Bluetooth peer is listed as heard.** BlueZ shows a paired
-  UT-D07B as heard in `dmm-cli list`, the doc-screenshot guard refuses to run, and an
-  open with no address tries it first, failing with a Bluetooth error, not "No meter
-  found". Cause: BlueZ keeps its last RSSI (UT-D07B spec §4), which `standing()`
-  (`ble/search.rs`) takes as heard. Fix, untried: count only RSSI changes in our scan.
-- **A meter power cycle surfaces a checksum error.** `read_frame` (`framing.rs`) keeps
-  a partial frame across a timeout: our UT61E+ on CP2110 showed `checksum mismatch:
-  expected 0x3534, got 0x055a`. Since `Dmm` drops a polled meter's input after a
-  timeout, the CP2110 case should be gone (not retried on our UT61E+); UT803/UT804 and
-  the UT61+ over the UT-D07B, streamed and propagating frame errors, still keep it.
-  Fix, untried: clear `rx_buf` on the timeout, as no frame takes 2 s.
+- **A switched-off paired Bluetooth peer is listed as heard.** A paired UT-D07B
+  shows as heard in `dmm-cli list`, stops the doc-screenshot guard, and is tried
+  first by an open with no address, which fails with a Bluetooth error, not "No
+  meter found". Cause: `standing()` (`ble/search.rs`) takes BlueZ's kept RSSI
+  (UT-D07B spec §4) as heard. Fix, untried: count only RSSI changes in our scan.
+- **A meter power cycle surfaces a checksum error.** `read_frame` (`framing.rs`)
+  keeps a partial frame across a timeout, as our UT61E+ on CP2110 showed
+  (`checksum mismatch: expected 0x3534, got 0x055a`); `Dmm`'s drop of a polled
+  meter's late input should close that case ([its
+  check](research/ut61eplus/verification.md#power-cycle)), not the streamed
+  UT803/UT804 or UT61+ over the UT-D07B, which propagate frame errors. Fix,
+  untried: clear `rx_buf` on the timeout, which outlasts any frame.
 - **`auto` misses a BU-86X beside another cable, and Bluetooth behind a
   silent one.** It tries the BU-86X after every other cable and stops at the
   first bridge found ([detection design](detection-design.md#bridges-and-adapters)).
   Workaround: name the meter, or pass `--adapter`. (#34–#36)
-- **Over the UT-D07B, detection sends a UT61+ meter the UT181A probe.** Our
-  UT61E+ answered Get Name after 617 ms over the adapter, past the 600 ms
-  `WINDOW` (`detect.rs`), so SET_MONITOR went out before the name arrived; the
-  name still won and the meter ignored the probe. A UT181A as slow behind the
-  adapter would get the UT171's `0x0A` (start recording) too, the UT181A item
-  under [Replies and names](#replies-and-names). Fix, untried: a longer window
-  on Bluetooth links. (#25)
 
 ### Capture runs
 
-- **A run ends manually ranged.** The next run then skips the rung it opens on
-  (a UT61E+ `ohm_ranges` lost `22MΩ`). Cause: the MIN/MAX walk after the range
-  walk locks the range, and 0x42 leaves it locked. Fix: re-assert Auto after
-  the flag sweeps.
+- **A run ends manually ranged.** The next run then skips the rung it opens on (a
+  UT61E+ `ohm_ranges` lost `22MΩ`): the MIN/MAX walk after the range walk locks the
+  range, and Exit MIN/MAX (`0x42`, ut61-family spec §6.1) leaves it locked. Fix:
+  re-assert Auto after the flag sweeps (`crates/dmm-cli/src/capture/drive.rs`).
 - **HOLD, REL and MIN/MAX sweeps can freeze a settling reading.**
-  `ohm_ranges/hold:on` held 12.59 kΩ of an 82 kΩ resistor on our UT61E+. Cause:
-  `--settle` waits after the press, and these act on the live reading. Fix,
-  untried: settle before those presses; a rerun of `ohm_ranges/hold:on` confirms.
+  `ohm_ranges/hold:on` held 12.59 kΩ of an 82 kΩ resistor on our UT61E+: `--settle`
+  waits after the press (`CaptureRun::drive_choice`), and these act on the live
+  reading. Fix, untried: settle first; a rerun of `ohm_ranges/hold:on` confirms.
+- **The VC-890 `battery` step asks for a description no prompt takes.** Its
+  instruction (`vc8x0/vc890.rs`) says to describe the battery symbol when
+  prompted, but text is asked for only after a "no" (`capture/step.rs`,
+  `capture/session.rs`), so a run that confirms the reading files none. Fix:
+  reword the instruction, or give the step a prompt of its own. (#14)
 
 ### GUI and mock
 
-- **A flat trace labels its y-axis with six decimals.** A constant 118.3 V
-  trace labels two grid lines "118.300000 V", a zero current "-0.000000 A":
-  the y-axis formatter (`graph/render.rs`) takes its decimals from the grid
-  step, up to six, and the auto range presumably collapses around a constant.
-  Replay one frame of `crates/dmm-lib/tests/golden/ut61eplus/lpfv.yaml`.
-- **A settings file this build can't parse is replaced by defaults.**
-  `Settings::load` (`dmm-gui/src/settings.rs`) falls back to the defaults,
-  keeps a copy as `settings.json.bad` and says so; the next save writes the
-  defaults over the file — likely after a downgrade, meeting a theme or colour
-  preset only a newer build knows. A file it cannot read at all gets no copy.
-  Fix, untried: deserialize field by field from a `serde_json::Value`,
-  defaulting only those that fail.
-- **A narrow window shows ∫ twice in the statistics.** At quarter width the
-  Visible row's ∫ wraps onto a line of its own, just above the session's ∫
-  line. Fix, untried: keep that ∫ with its row, or draw the session's ∫
-  first. Any live mock at a quarter of a 1600 px screen.
-- **A small window with both panels hidden loses statistics under the
-  connection help.** At 420 x 240 "No response from meter" leaves the σ row
-  below the edge: the help is drawn at its normal size, while the fit
-  (`show_meter_only`) and the window's minimum size (`min_window_size`) count
-  it as shrinking with the reading. Fix, untried: measure the help apart from
-  the scaled content. A cable whose meter is switched off.
-- **The big meter's notice line can be pushed out of the smallest window.**
-  Under a reading, a notice's title wider than the panel or at the smallest
-  font stops shrinking with the reading, and at that font wraps
-  (`show_under_reading`), while the fit and the window's minimum size count it
-  as one line that shrinks. Read from the code, not seen. Fix, untried: the
-  one above's. A meter that stops answering in the big-meter view, at the
-  smallest window.
-- **A narrow plot drops its extra lines while their Show: chips stay lit.**
-  At 396 wide with `--mock-mode acv-hz` the Frequency and Period traces are
-  not drawn, yet their chips look selected and carry their samples. Cause not
-  traced. Fix, untried: draw such a chip as it draws one whose axis is refused.
-- **Some one-point resizes leave the layout a frame behind.** After the
-  window changes size by a point the content can be laid out for the previous
-  size until the next repaint. Cause not traced; a panel's content rect is the
-  last frame's (`.claude/rules/gui.md`). Any live mock, resized point by point.
+- **A flat trace labels its y-axis with six decimals.** A constant 118.3 V reads
+  "118.300000 V", a zero current "-0.000000 A": the y-axis formatter
+  (`graph/render.rs`) takes its decimals from the grid step, presumably collapsed
+  around a constant. Replay one frame of `crates/dmm-lib/tests/golden/ut61eplus/lpfv.yaml`.
+- **A settings file this build can't parse is replaced by defaults.** One bad value
+  fails the whole file (`Settings::read`, `dmm-gui/src/settings.rs`), likely a theme
+  or colour preset only a newer build knows, after a downgrade. Fix, untried: parse
+  field by field from a `serde_json::Value`, defaulting only those that fail.
+- **A narrow window shows ∫ twice in the statistics.** At a quarter of a 1600 px
+  screen (any live mock) the Visible row's ∫ wraps onto its own line, above the
+  session's ∫. Fix, untried: keep that ∫ with its row, or draw the session's first.
+- **A small window with both panels hidden loses statistics under the connection
+  help.** At 420 x 240, a cable's meter switched off, the σ row falls below the
+  edge: the help is drawn full size, while the fit (`show_meter_only`) and
+  `min_window_size` shrink it with the reading. Fix, untried: measure the help apart
+  from the scaled content.
+- **The big meter's notice line can be pushed out of the smallest window.** A
+  notice title wider than the panel, or at the smallest font, stops shrinking and
+  wraps there (`show_under_reading`), while the fit and `min_window_size` count one
+  shrinking line. Read from the code, not seen. Fix, untried: the one above's. A
+  meter that stops answering in the big-meter view, at the smallest window.
+- **A narrow plot drops its extra lines while their Show: chips stay lit.** At 396
+  wide with `--mock-mode acv-hz` the Frequency and Period traces are not drawn, yet
+  their chips look selected and carry their samples. Cause not traced. Fix,
+  untried: draw such a chip as it draws one whose axis is refused.
+- **Some one-point resizes leave the layout a frame behind.** Resized by a point,
+  the window can be laid out for the previous size until the next repaint. Cause
+  not traced; a lead: egui gives a panel's content the last frame's rect. Any
+  live mock, resized point by point.
+- **AC+DC V keeps the graph about twice as long as History.** The graph bounds
+  the main trace and each sub-value separately (`graph/mod.rs`), bending the one
+  shared `max_samples` bound. Fix, untried: count both components against one
+  bound. A UT61E+ in AC+DC V past `max_samples`.
+- **A noisy sub-value at wide zoom is told apart by colour alone.** Its dashes
+  merge into a solid band. Dashes laid along time were tried and drop a one-sample
+  spike or a Min/Max step that falls in a gap. Fix, untried: a lighter fill or an
+  outline for a dense band; **Graph lines: Solid** sidesteps it.
+- **Translated top bars and statistics wrap at 700 px.** With a live meter the
+  Portuguese, Spanish and Japanese top bars wrap where English, French and Chinese
+  fit (Portuguese and Japanese fit from 740 px), and the Portuguese statistics row
+  pushes ∫ onto a line of its own. Any live mock at 700 px in those languages.
+- **The Chinese shortcut list leaves wide gaps around keys.** The key column is
+  monospace, so the half-width parentheses around a key leave gaps beside the
+  Chinese text. The shortcut help in 简体中文.

@@ -65,8 +65,8 @@ read yet: everything below comes from UNI-T's uci.dll and manuals.
 ## Detection
 
 - The UT8803 detection row, and the Linux HID check at `--interval-ms 2000`:
-  in the [backlog](../../verification-backlog.md#device-auto-detection) and
-  its [streaming section](../../verification-backlog.md#reading-and-streaming).
+  [What each family is probed with](../../detection-design.md#what-each-family-is-probed-with)
+  and the backlog's [streaming section](../../verification-backlog.md#reading-and-streaming).
 
 ## Vendor sources
 

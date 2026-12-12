@@ -222,7 +222,8 @@ and each still wants a capture of our own.
   about 1.7 frames a second (B35T+, §14.4) — decides that window, or one
   frame on a "BDM" link. Needs a `RUST_LOG=dmm_lib=debug` detection, timed.
 - What the UT61+, UT181A and UT171 probes do to an OWON meter and the OWON
-  detection row: [Device auto-detection](../../verification-backlog.md#device-auto-detection);
+  detection row: [Device auto-detection](../../verification-backlog.md#device-auto-detection) and
+  [What each family is probed with](../../detection-design.md#what-each-family-is-probed-with);
   a chance OWON claim on a UT-D07B link: [Bluetooth](../../verification-backlog.md#bluetooth).
 
 ## 15-byte frame

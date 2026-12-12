@@ -59,12 +59,23 @@ checks that span families are in the [verification backlog](../../verification-b
   — never sent to a meter, and the vendor app sends it from its Max/Min dialog;
   that it answers OK and the saved count grows outside MAX/MIN too decides the
   SAVE button and its every-function rule. Needs `dmm-cli command save`. (#5)
+- The saved-measurement and recording commands (0x07-0x0F) and their replies,
+  types 0x03-0x05 and 0x72 ([§9](reverse-engineered-protocol.md#9-timestamp-format----known),
+  [§10](reverse-engineered-protocol.md#10-recording-protocol----known)) — never
+  run against a meter; decides the stored-data download. Needs a dev build
+  and a recording on the meter. (#5)
+- SET_REFERENCE (0x03) ([§4.2](reverse-engineered-protocol.md#42-commands-host---device))
+  — never sent; decides typing a REL reference. Needs a hidapi script or dev
+  build. (#5)
+- A 10-character name in Start Recording
+  ([§10.1](reverse-engineered-protocol.md#101-start-recording-command-0x0a)) —
+  the vendor app stops at 9; decides the longest name a recording start
+  offers. Needs a hidapi script or dev build. (#5)
 
 ## Capture
 
-- Whether a sweep after an operator step that sets `rel` or `peak` clears the
-  flag, so the next `rel_off` / `peak_off` step asks for what is done — decides
-  a capture-tool fix, not the meter's. Needs `capture --steps rel,rel_off`. (#5)
+- A sweep re-clearing an operator-set `rel` or `peak` flag: in the
+  [Capture tool](../../verification-backlog.md#capture-tool) checks.
 
 ## Cables
 

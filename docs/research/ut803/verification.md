@@ -92,7 +92,7 @@ every capture step but AC+DC current; no UT803 has been read.
 
 - The UT803/UT804 detection row, and the CH9325's rate during detection (a
   UT803 at 19200 is not found):
-  [Device auto-detection](../../verification-backlog.md#device-auto-detection).
+  [What each family is probed with](../../detection-design.md#what-each-family-is-probed-with).
 
 [s12]: reverse-engineered-protocol.md#12-uart-parameters--vendor
 [s32]: reverse-engineered-protocol.md#32-digit-encoding--vendor

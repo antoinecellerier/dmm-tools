@@ -125,6 +125,10 @@ yet: every item waits on a first report.
 
 ## Detection
 
-- What detection's probes do to a VC-890, whether it answers `0x5E` on the
-  first attempt, and the VC-890 detection row:
+- Whether a VC-890 answers `0x5E` on the first attempt: the vendor software
+  retries up to 10 times, flushing between — decides whether detection's one
+  poll is enough. Needs a VC-890 under `auto`. (#14)
+- What detection's probes do to a VC-890:
   [Device auto-detection](../../verification-backlog.md#device-auto-detection).
+  Its detection row:
+  [What each family is probed with](../../detection-design.md#what-each-family-is-probed-with).

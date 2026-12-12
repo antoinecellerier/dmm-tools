@@ -125,5 +125,6 @@ that ASCII-era firmware; each still wants a current meter.
 ## Detection
 
 - What the UT61+, UT181A and UT171 probes do to a 121GW and the 121GW detection
-  row: [Device auto-detection](../../verification-backlog.md#device-auto-detection);
+  row: [Device auto-detection](../../verification-backlog.md#device-auto-detection) and
+  [What each family is probed with](../../detection-design.md#what-each-family-is-probed-with);
   the Bluetooth search it shares with the UT-D07B: [Bluetooth](../../verification-backlog.md#bluetooth).

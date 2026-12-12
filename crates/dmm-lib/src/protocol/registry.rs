@@ -77,7 +77,7 @@ pub struct SelectableDevice {
     pub(crate) links: &'static [&'static str],
     /// The links among `links` a hardware report has seen auto-detection
     /// find this meter on after a restart; the evidence is in
-    /// docs/verification-backlog.md, "Device auto-detection". `dmm-cli
+    /// docs/detection-design.md, "What each family is probed with". `dmm-cli
     /// capture --unverified` leaves its detection check out on these, as it
     /// does a step marked `.verified()`.
     pub detection_verified: &'static [&'static str],
