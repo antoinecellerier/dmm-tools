@@ -46,10 +46,11 @@ pub(super) struct UiColorKey {
 
 /// Size of `TextStyle::Small`, in points before zoom.
 ///
-/// egui ships 9 pt, under the 11 pt floor in `.claude/rules/gui.md`. `.small()`
-/// is used across the app for real content — status line, hint captions,
-/// toolbar captions, the LIVE button — so the style is raised once here rather
-/// than at ~20 call sites. `apply_zoom` scales on top of this.
+/// egui ships 9 pt, under the 11 pt floor (`docs/ux-design.md`, "11 pt
+/// floor"). `.small()` is used across the app for real content — status
+/// line, hint captions, toolbar captions, the LIVE button — so the style is
+/// raised once here rather than at ~20 call sites. `apply_zoom` scales on
+/// top of this.
 pub(super) const SMALL_TEXT_SIZE: f32 = 11.0;
 
 /// Button padding and row height, as egui had them before 0.37 doubled the
