@@ -295,7 +295,8 @@ mod tests {
     }
 
     /// The font each test character comes from on this machine, for a look
-    /// at which fonts a language gets: run with `--ignored --nocapture`.
+    /// at which fonts a language gets:
+    /// `cargo test -p dmm-gui --lib -- --ignored which_fonts --nocapture`.
     #[test]
     #[ignore = "depends on the fonts installed on this machine"]
     fn which_fonts() {

@@ -21,10 +21,10 @@ The steps are `docs/development.md`, "Release process"; the heading, tagline and
 
 1. Preflight on the `-dev` version: `cargo deny check` (a new advisory fails CI on the release commit), a clean tree, `origin/main..main` empty or known.
 2. Changelog tidy: reread and reorder `## Unreleased`, write the heading, tagline and summary. Then a fresh-context Opus subagent fact-checks every reworded or merged entry against its original and the commit behind it, given the entries and the commits, not the reasoning. Fold its fixes in, commit, stop.
-3. Translations (release step 5), before the version changes.
+3. Translations ("Fill the translations"), before the version changes.
 4. The version and `Cargo.lock`, then the whole test suite at once, with stdin closed: `cargo test --workspace < /dev/null`.
-5. Pictures (step 6). Look at every regenerated picture, not only its pixel count: a regression shows here first.
-6. Steps 7 to 12 as written, with the stops above.
+5. Pictures ("Refresh the pictures"). Look at every regenerated picture, not only its pixel count: a regression shows here first.
+6. "Run the release-only checks" through "Bump to the next dev version" as written, with the stops above.
 
 ## Traps
 

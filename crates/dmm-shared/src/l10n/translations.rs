@@ -557,9 +557,9 @@ fn shipped_languages_have_the_optional_text() {
 /// `git hash-object` of the English it was translated from, and `git
 /// cat-file blob <hash>` gives that English back to diff against. A copy is
 /// refreshed at release, not with each English change (`docs/development.md`,
-/// release step 5): `cargo test -p dmm-shared readme_translations_are_current
-/// -- --ignored`. The always-run checks on the copies are in dmm-cli's
-/// `readme_languages.rs`.
+/// the release's "Fill the translations" step): `cargo test -p dmm-shared
+/// readme_translations_are_current -- --ignored`. The always-run checks on
+/// the copies are in dmm-cli's `readme_languages.rs`.
 #[test]
 #[ignore = "before a release: a README translation lags the English until then"]
 fn readme_translations_are_current() {

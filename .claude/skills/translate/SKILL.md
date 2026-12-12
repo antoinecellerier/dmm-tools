@@ -139,7 +139,7 @@ New or reworded English ships without its translations: it shows in English unti
 6. Commit in this order, as the hook tests the working tree and a new file without its `ftl!` line fails it:
    1. Every language's new files with all their `ftl!` lines, in one commit.
    2. One commit per language for its additions to existing files, with the component prefixes of the files touched.
-7. At the release step, bring the README's translations up to date too: `docs/development.md`, release step 5.
+7. At the release step, bring the README's translations up to date too: `docs/development.md`, the release's "Fill the translations" step.
 
 ## Rewording English later
 
