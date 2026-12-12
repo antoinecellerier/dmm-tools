@@ -50,7 +50,7 @@ A pre-commit hook (`git-hooks/pre-commit`) runs fmt, clippy, and the test suite 
 
 ## Engineering standards
 
-Subsystem rules live in path-scoped files under `.claude/rules/`. One loads only when a file it covers goes through the file tools, and a compaction drops it: before working in an area, Read its rule file, and again after a compaction. `protocol.md` covers `crates/dmm-lib/`; `gui.md`, `crates/dmm-gui/`; `changelog.md`, `CHANGELOG.md`; `research-docs.md`, `docs/research/`; `verification-docs.md`, `docs/verification-backlog.md` and `docs/research/*/verification.md`; `developer-docs.md`, `docs/architecture.md`, the design docs, `docs/development.md`, `docs/adding-devices.md`, `docs/protocol.md` and the future-improvements docs; `docs-user-facing.md`, `README.md`, the references, the device catalog, `docs/setup.md` and `CONTRIBUTING.md`, with `reference-docs.md` (the CLI and GUI references), `device-catalog.md` (`docs/supported-devices.md`) and `readme.md` (`README.md` and its translations) beside it.
+Subsystem rules live in path-scoped files under `.claude/rules/`. One loads only when a file it covers goes through the file tools, and a compaction drops it: before working in an area, Read its rule file, and again after a compaction. `protocol.md` covers `crates/dmm-lib/`; `gui.md`, `crates/dmm-gui/`; `changelog.md`, `CHANGELOG.md`; `research-docs.md`, `docs/research/`; `verification-docs.md`, `docs/verification-backlog.md` and `docs/research/*/verification.md`; `developer-docs.md`, `docs/architecture.md`, the design docs, `docs/development.md`, `docs/adding-devices.md`, `docs/protocol.md`, the future-improvements docs, `docs/README.md` and `docs/egui-upstream-opportunities.md`; `docs-user-facing.md`, `README.md`, the references, the device catalog, `docs/setup.md` and `CONTRIBUTING.md`, with `reference-docs.md` (the CLI and GUI references), `device-catalog.md` (`docs/supported-devices.md`) and `readme.md` (`README.md` and its translations) beside it.
 
 ### Code quality
 - All code must pass `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check`.
@@ -104,6 +104,8 @@ Documentation is part of the deliverable — update affected docs in the same co
 Before committing a doc change, read the rule file that covers the doc (listed under Engineering standards) and re-read the whole changed section.
 
 - `docs/architecture.md` — crate layering, core concepts, the connect and reading paths, subsystems, design decisions by label, module map.
+- `docs/README.md` — index of the docs: one line per doc; a new doc gets its line there.
+- `docs/android-design.md` — the experimental Android build: how the activities, the shared library, the USB cables and Bluetooth fit, and why.
 - `docs/protocol.md` — index of per-family specs. Authoritative content lives in `docs/research/<family>/reverse-engineered-protocol.md`.
 - `docs/setup.md`, `docs/development.md`, `docs/cli-reference.md`, `docs/gui-reference.md` — user and contributor references; update when their subject changes. `docs/ux-design.md` holds the design principles and the reasons behind UX decisions.
 - `docs/adding-devices.md` — end-to-end guide for new device support. Read it before starting work on any new device.

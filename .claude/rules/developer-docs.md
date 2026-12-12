@@ -7,6 +7,8 @@ paths:
   - "docs/protocol.md"
   - "docs/future-improvements.md"
   - "docs/future-improvements-ruled-out.md"
+  - "docs/egui-upstream-opportunities.md"
+  - "docs/README.md"
 ---
 
 # Developer doc rules
@@ -66,6 +68,11 @@ they change with the code.
   a shared pattern lives is a pointer, and stays.
 - The module map in `docs/architecture.md` lists every module, to the file
   or folder: a missing one is an error.
+- `docs/README.md` is the index: one line per doc saying what it answers. A
+  new doc gets its line there in the same change.
+- `docs/egui-upstream-opportunities.md` is a catalogue of gaps in egui, each
+  entry written to be filed upstream as it stands. The altitude rules above
+  do not apply to it; the rules on dates, counts and conduct do.
 - Before cutting text, find where each fact lives afterwards: a comment
   stating it, a new comment beside the code it explains, or the owner doc.
   Code that merely does something holds a *what*, never a *why*.
