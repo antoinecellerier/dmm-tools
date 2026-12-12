@@ -71,8 +71,6 @@ if [ ! -x "$gradle" ]; then
 fi
 
 cd "$repo"
-# dmm-android asks for dmm-gui without its default features, so the update
-# check and its TLS stack stay out.
 if [ "$profile" = release ]; then
     cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release -p dmm-android
     "$gradle" --project-dir android assembleRelease
