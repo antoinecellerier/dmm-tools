@@ -12,7 +12,7 @@ Contributions and feedback welcome via [GitHub Issues](https://github.com/antoin
 
 **Complexity:** Medium
 
-Define a nominal value and tolerance (e.g., `5.0V +/-2%` or `4.9V..5.1V`), display live pass/fail status with color coding. Log results to CSV with timestamps. The alarm limits (`dmm-cli read --alarm-*`, the GUI's **Alarm**) already judge readings against a range and mark the breaches; this would add the tolerance form and a verdict per test.
+Define a nominal value and tolerance (e.g., `5.0V +/-2%` or `4.9V..5.1V`), display live pass/fail status with color coding. Log results to CSV with timestamps. The alarm limits (`dmm-cli read --alarm-*`, the GUI's Alarm) already judge readings against a range and mark the breaches; this would add the tolerance form and a verdict per test.
 
 Use cases: production testing, incoming inspection, calibration verification.
 
@@ -20,7 +20,7 @@ Use cases: production testing, incoming inspection, calibration verification.
 
 **Complexity:** Low-medium
 
-The GUI's **Alarm** marks each crossing and shows a badge but makes no sound; the CLI has `--alarm-bell`. A short tone needs an audio crate in the GUI (`cpal` reuses crates already in the lock), which brings the ALSA headers into the Linux build and `libasound.so.2` into its runtime.
+The GUI's Alarm marks each crossing and shows a badge but makes no sound; the CLI has `--alarm-bell`. A short tone needs an audio crate in the GUI (`cpal` reuses crates already in the lock), which brings the ALSA headers into the Linux build and `libasound.so.2` into its runtime.
 
 Use cases: an unattended run where nobody is watching the screen.
 
@@ -39,6 +39,18 @@ Connect two meters and display both with a synchronized timeline — overlaid or
 
 Use cases: power measurement (voltage + current simultaneously), differential measurements, comparison testing.
 
+### Detection on every cable plugged in
+
+**Complexity:** Medium
+
+Under `auto`, detection probes the first adapter found. Probing each one would find a second meter without `--adapter` ([detection design](detection-design.md)).
+
+### Reconnects that try the detected meter first
+
+**Complexity:** Low
+
+A GUI session that detected its meter runs the whole cascade again on every reconnect. Trying the entry it found first, then falling back to the cascade, would bring a dropped link back sooner.
+
 ---
 
 ## Data Analysis
@@ -47,7 +59,7 @@ Use cases: power measurement (voltage + current simultaneously), differential me
 
 **Complexity:** Low-medium
 
-Compute and display Allan deviation (ADEV) — the standard metric for measurement stability vs. averaging time. Shows how long to average for a given precision. Open question: whether it docks beside the trace as the histogram does (`graph/histogram.rs`), its result cached on the readings as the histogram's is.
+Compute and display Allan deviation (ADEV) — the standard metric for measurement stability vs. averaging time. Shows how long to average for a given precision. Open question: whether it docks beside the trace as the histogram does (`graph/histogram.rs`), with its result cached on the readings as the histogram's is (`graph/figures.rs`).
 
 Use cases: precision measurement, oscillator characterization, sensor evaluation.
 
@@ -56,26 +68,21 @@ Use cases: precision measurement, oscillator characterization, sensor evaluation
 ## Software transforms
 
 Software-side transforms re-express or derive readings on the PC rather than in
-the meter. A 2026-09 survey of bench DMM math menus, community loggers' math
-channels and handheld conventions (sources below) found one single-channel
-transform that every source shares and no supported meter can do for itself: a
-linear scale with a unit relabel (clamp mV/A, shunt, probe divider, sensor
-maps). That one shipped: the CLI's `--scale --offset --unit` and the GUI's
-**Scale** row; see
+the meter. The entries below are candidates from a 2026-09 survey of bench DMM
+math menus, community loggers' math channels and handheld conventions
+([Sources](#sources)). The one single-channel transform every source shares and no supported
+meter does for itself, a linear scale with a unit relabel (clamp mV/A, shunt,
+probe divider, sensor maps), is in place: the CLI's `--scale --offset --unit`
+and the GUI's Scale row; see
 [Scaling readings in software](cli-reference.md#scaling-readings-in-software)
-and [Scale](gui-reference.md#scale). The entries below are the survey's other
-candidates.
+and [Scale](gui-reference.md#scale). A software REL is
+[ruled out](future-improvements-ruled-out.md#a-software-rel).
 
-A software REL is left out on purpose: every supported family does REL in
-firmware and flags it in its readings, and the UT61E+ family,
-VC880/VC890 and UT181A take it as a remote command, so a client-side duplicate
-would confuse more than it adds.
-
-The planned transforms fit the **Derived series model** in
-[architecture.md](architecture.md). One that produces a new quantity is
-appended as a sub-value, which the graph's **Plot:** / **Show:** chips and the
-CSV aux columns already handle. Where it goes is chosen explicitly (a future
-`--as LABEL` flag / "as" combo box), never inferred.
+The planned transforms fit "Derived series model" in
+[architecture.md](architecture.md#design-decisions). One that produces a new
+quantity is appended as a sub-value, which the graph's Plot: / Show: chips and
+the CSV aux columns already handle. Where it goes is chosen explicitly (a
+future `--as LABEL` flag / "as" combo box), never inferred.
 
 ### Moving average / smoothing
 
@@ -114,12 +121,12 @@ Use cases: tolerance checks.
 **Complexity:** Medium
 
 A free-form expression as a second mode of the same Scale control
-(`--formula '20*log10(x)' --unit dBV`, a **(Linear)(Formula)** chip pair in the
+(`--formula '20*log10(x)' --unit dBV`, a (Linear)(Formula) chip pair in the
 GUI). Variables are named from series labels: `x` for the main reading in base
 units, then `frequency`, `t2`, …, with a second meter's series prefixed `m2_`.
 
 The evaluator must live outside `dmm-lib`, which stays self-contained. Checked
-2026-09: exmex 0.21.0 (MIT OR Apache-2.0, maintained) is the candidate.
+2026-09: exmex (MIT OR Apache-2.0, maintained) is the candidate.
 evalexpr is AGPL-3.0-only after 11.3.1, which this GPL-3.0-or-later workspace
 can't take; fasteval is unmaintained since 2020 and meval calls itself a toy.
 
@@ -131,8 +138,9 @@ Use cases: thermistor β equations, dB, anything non-linear.
 
 V × I, A − B and similar across two meters. Depends on
 [Simultaneous dual-channel display](#simultaneous-dual-channel-display) for
-timestamp-aligned frames; given those, the **Derived series model** in
-[architecture.md](architecture.md) needs no new concept to express it.
+timestamp-aligned frames; given those, "Derived series model" in
+[architecture.md](architecture.md#design-decisions) needs no new concept to
+express it.
 
 Use cases: power, differential temperature with two single-input meters.
 
@@ -163,6 +171,8 @@ applied at startup.
 Use cases: recurring bench setups.
 
 ### Sources
+
+The survey's sources, cited for the transforms and math channels each offers.
 
 Handhelds:
 - [Issue #5 comment with the UT181A vendor-app screenshots](https://github.com/antoinecellerier/dmm-tools/issues/5#issuecomment-5507498410)
@@ -232,7 +242,7 @@ Use cases: test reports, lab notebooks, sharing results.
 
 **Complexity:** Medium
 
-The GUI renders an export on the UI thread once its save dialog returns, so the window stops for as long as the render takes: a fraction of a second at the default Buffer size, seconds at a few million samples. Moving the render off the UI thread needs the pinned samples shared with that thread rather than borrowed from the store.
+The GUI renders an export on the UI thread once its save dialog returns (`app/export.rs`), so the window stops for as long as the render takes: a fraction of a second at the default Buffer size, seconds at a few million samples. Moving the render off the UI thread needs the pinned samples shared with that thread rather than borrowed from the store.
 
 ---
 
@@ -242,7 +252,7 @@ The GUI renders an export on the UI thread once its save dialog returns, so the 
 
 **Complexity:** Low
 
-The GUI marks readings (`N`, `Ctrl+N`) and exports the markers as `marker,note` CSV columns and JSON keys; `dmm-cli read` cannot place any yet. Pressing Enter, with optional typed text, would mark the latest reading through the same shared writers.
+The GUI marks readings (`N`, `Ctrl+N`) and exports the markers as `marker,note` CSV columns and JSON keys. `dmm-cli read` writes the markers a played-back file carries and one at each alarm breach, but has no way for the user to place one. Pressing Enter, with optional typed text, would mark the latest reading through the same writers in `dmm_shared::export`.
 
 ### The graph's readings in the recording log
 
@@ -254,34 +264,36 @@ With nothing recorded the log lists only markers, though the graph's full readin
 
 **Complexity:** Low
 
-A pinch on a Linux touchpad never reaches the app: winit 0.30 delivers no gesture events there. winit 0.31 adds them on Wayland, so once eframe moves to it a pinch should zoom the graph through the handler a touchscreen pinch already uses, leaving only a check on a touchpad. X11 stays without.
+A pinch on a Linux touchpad never reaches the app: winit 0.30 delivers no gesture events there. winit 0.31 adds them on Wayland, so once eframe moves to it a pinch could zoom the graph through the handler a touchscreen pinch already uses. X11 stays without.
 
-On Windows winit has no touchpad gesture events, in 0.30 or so far in 0.31 ([winit#4602](https://github.com/rust-windowing/winit/issues/4602)). Precision touchpads are expected to send a pinch as Ctrl+wheel, which zooms the graph, and a sideways swipe as horizontal scroll, which pans it. Neither has been tried on a Windows laptop yet, and native gestures only matter if that check falls short.
+On Windows winit has no touchpad gesture events, in 0.30 or so far in 0.31 ([winit#4602](https://github.com/rust-windowing/winit/issues/4602)). A precision touchpad is expected to send a pinch as Ctrl+wheel, which zooms the graph, and a sideways swipe as horizontal scroll, which pans it; native gestures matter only if the [check on a Windows laptop](verification-backlog.md#input-across-platforms) finds otherwise.
 
 ### More entries in the plot's right-click menu
 
 **Complexity:** Low
 
-The plot's right-click menu works on the point clicked and on the marker, reference line or limit line under it, and opens scoped on the value axis, the time axis and a marker's flag. Candidates: **Back to live** / **Reset zoom**, which repeat the double-click and `End`, and the right axes, where only hiding that series (the **Show:** chips) would apply.
+The plot's right-click menu (`graph/menu.rs`) works on the point clicked and on the marker, reference line or limit line under it, and opens scoped on the value axis, the time axis and a marker's flag. Candidates: Back to live / Reset zoom, which repeat the double-click and `End`, and the right axes, where only hiding that series (the Show: chips) would apply.
 
-Neither the menu nor the log row's `+` is reachable from the keyboard, so only `N` and `Ctrl+N` mark readings without a pointer. Opening the menu with `Shift+F10` or the Menu key on the focused plot would give the keyboard a way to earlier readings. The menu also searches only the plotted series: where only sub-values are drawn it has no reading to offer.
+The menu searches only the plotted series, so where only sub-values are drawn it has no reading to offer. Searching the drawn sub-values too would give it one.
+
+Neither the menu nor the log row's `+` is reachable from the keyboard, so only `N` and `Ctrl+N` mark readings without a pointer. Opening the menu with `Shift+F10` or the Menu key on the focused plot would give the keyboard a way to earlier readings.
 
 ### Rendering the meter's other reported conditions
 
 **Complexity:** Medium
 
 Overloads are drawn as a filled band, distinct from the dashed edges used for
-data loss (see the GUI reference). Several other states the meter reports are
-still drawn as ordinary readings:
+data loss (see [Main Plot](gui-reference.md#main-plot)). Several other states
+the meter reports are still drawn as ordinary readings:
 
-- **NCV** — the level plots as steps on its own whole-number axis. It could be
+- NCV — the level plots as steps on its own whole-number axis. It could be
   drawn as a band instead.
-- **HOLD** — the display is frozen, so the same value repeats and draws as a
+- HOLD — the display is frozen, so the same value repeats and draws as a
   flat live trace.
-- **MIN / MAX / peak** — the meter is showing a stored extreme, not the
+- MIN / MAX / peak — the meter is showing a stored extreme, not the
   present reading.
-- **REL** — values are deltas from a reference rather than absolutes.
-- **`lead_error`** — lead placement is wrong, but the reading still plots.
+- REL — values are deltas from a reference rather than absolutes.
+- `lead_error` — lead placement is wrong, but the reading still plots.
 
 Splitting data loss by cause would help too: pause, connection loss and a
 sample interval longer than the gap threshold all render identically today,
@@ -298,33 +310,21 @@ said nothing", without having to cross-check the recording.
 
 **Complexity:** Low
 
-A cursor readout prefers a corner around its point that the trace doesn't cross, but settles for one it does before trying a row further out, and it ignores marker and cursor lines (`cursor_label_rect`). Next to a marker at a step in the trace, it sits on the step with the marker's line through it. Weighing a row further out against a crossed corner, and stepping along the row past the lines as the mean and reference labels do, would keep it clear.
+A cursor readout can land on the trace: it takes a corner the trace crosses before a row further out, and it ignores marker and cursor lines (`graph/labels.rs`). Next to a marker at a step in the trace, it sits on the step with the marker's line through it. Weighing a row further out against a crossed corner, and stepping along the row past the lines as the mean and reference labels do, would keep it clear.
 
 Use cases: reading a cursor at a marked event.
-
-### One bound for AC+DC V's two traces
-
-**Complexity:** Low
-
-In AC+DC V the graph bounds DC points and AC points separately, so it can reach back about twice as far as the History buffer before either drops, bending the one shared `max_samples` bound. Counting both components against one bound keeps the graph and History in step.
 
 ### Steadier dense traces in live view
 
 **Complexity:** Medium
 
-Zoomed out to many samples per pixel, a noisy trace's edges shimmer slightly as live view scrolls: each new reading moves the view by a fraction of a pixel and changes which samples land in each column. It shows most at 100 % display scale. Drawing every sample shimmers too, and re-cutting the thinning spans, by session time or by the screen's pixel columns, doesn't help. Candidates: advance the live view in whole-pixel steps rather than by each reading's fraction, or cut the drawn line down to the minimap's per-bucket extents, which don't move within a bucket.
-
-### A sub-value's line style at wide zoom
-
-**Complexity:** Medium
-
-Zoomed out on a noisy sub-value, its dashes merge into a solid band, so only colour tells it from the plotted series, against the rule that colour is never the only cue. A fix must keep every extreme visible: dashes laid along time were tried and drop a one-sample spike or a vertical Min/Max step that falls in a gap. Candidates are a lighter fill or an outline for a dense band. **Graph lines: Solid** sidesteps it for those who chose it.
+Zoomed out to many samples per pixel, a noisy trace's edges shimmer slightly as live view scrolls: each new reading moves the view by a fraction of a pixel and changes which samples land in each column. It shows most at 100 % display scale. Drawing every sample shimmers too, and re-cutting the thinning spans (`graph/render.rs`), by session time or by the screen's pixel columns, doesn't help. Candidates: advance the live view in whole-pixel steps rather than by each reading's fraction, or cut the drawn line down to the minimap's per-bucket extents (`graph/level.rs`), which don't move within a bucket.
 
 ### One axis for two prefixes of a unit
 
 **Complexity:** Medium
 
-A scaled reading's **Raw** in mV gets an axis apart from a V reading: each trace is drawn in the prefix the meter last showed it in, and an auto-range step re-expresses the whole trace. Keeping each trace in its base unit and choosing the axis prefix from the range shown would share the axis.
+A scaled reading's Raw in mV gets an axis apart from a V reading: each trace is drawn in the prefix the meter last showed it in, and an auto-range step re-expresses the whole trace. Keeping each trace in its base unit and choosing the axis prefix from the range shown would share the axis.
 
 Use case: Raw beside its scaled reading.
 
@@ -332,7 +332,7 @@ Use case: Raw beside its scaled reading.
 
 **Complexity:** Low
 
-**Y:Fixed** holds every axis where it is, and a box zoom pins each to its share of the box, but the min/max fields set the plotted unit's axis only. Typing a right axis's bounds would need a pair of fields per unit in the toolbar, or a menu on the axis; its range is otherwise reached by switching **Plot:** to it.
+Y:Fixed holds every axis where it is, and a box zoom pins each to its share of the box, but the min/max fields set the plotted unit's axis only. Typing a right axis's bounds would need a pair of fields per unit in the toolbar, or a menu on the axis; its range is otherwise reached by switching Plot: to it.
 
 Use cases: a frequency held at 49.5–50.5 Hz while the voltage beside it auto-scales.
 
@@ -360,7 +360,7 @@ Use cases: verifying the meter is communicating at the expected rate, detecting 
 
 **Complexity:** Low
 
-Every family's spec data carries each mode's overload protection ("1000V", "Fuse 1A 240V"), but the panel shows only resolution, accuracy, input impedance and notes. Show it as a line of its own, with the fuse's full printed text (designator, size, type), kept in the spec tables' `// Printed` comments, as a tooltip or in `dump_specs`. Mock-ups first: the one-line layouts already leave out the impedance.
+Most families' spec data carries each mode's overload protection (`ModeSpecInfo`: "1000V", "Fuse 1A 240V"); the OWON and ZOTEK tables have none. The panel shows only resolution, accuracy, input impedance and notes. Show it as a line of its own, with the fuse's full printed text (designator, size, type), kept in the spec tables' `// Printed` comments, as a tooltip or in `dump_specs`. Where it goes in the one-line layouts is open: they already leave out the impedance.
 
 Use cases: knowing what an input survives before probing, and which fuse to buy after one blows.
 
@@ -368,7 +368,7 @@ Use cases: knowing what an input survives before probing, and which fuse to buy 
 
 **Complexity:** Medium
 
-Notes belong to a table part, which covers several ranges, so a note the manual gives for one range shows on all of them, prefixed with the range it means: the UT61E+ shows "600Ω: accuracy + test-lead short-circuit resistance" on every Ω range, and a Brymen BM820s shows the 60.00MΩ temperature coefficient on 6.000MΩ. Give `SpecInfo` notes of its own, shown under the range's accuracy, move every family's range-prefixed notes onto their rows without the prefix, and teach `dump_specs`, `specs_tool.py compare` and the `/spec-data` notes step where a note lives.
+Notes belong to a table part, which covers several ranges, so a note the manual gives for one range shows on all of them, prefixed with the range it means: the UT803 shows "600Ω: accuracy + test-lead short-circuit resistance" on every Ω range, and a Brymen BM820s shows the 60.00MΩ temperature coefficient on 6.000MΩ. Give `SpecInfo` notes of its own, shown under the range's accuracy, move every family's range-prefixed notes onto their rows without the prefix, and teach `dump_specs`, `specs_tool.py compare` and the `/spec-data` notes step where a note lives.
 
 Use cases: a panel that shows only the remarks that apply to the reading.
 
@@ -376,7 +376,7 @@ Use cases: a panel that shows only the remarks that apply to the reading.
 
 **Complexity:** Medium
 
-On the UT61+, Hz (0x04) and Duty % (0x05) send the same mode byte from every dial position, so a reading taken with Hz/% on the V~, mV, µA, mA or A position shows the Hz/% position's Frequency/Duty Ratio row. The manual gives those readings terms of their own: the AC V remarks (PDF p. 15) take frequency over 40Hz~500Hz (UT61B+), 40Hz~1kHz (UT61D+) or 40Hz~10kHz (UT61E+) at ≥10% of the range and call duty "for reference only"; the AC current remarks (PDF p. 18) ask for ≥50% of the range and give the UT61B+/UT61D+ frequency ±(0.1%+4) at 0.1Hz. Showing them means inferring the dial position from the reading history, as `DialState` in `protocol/cycle.rs` does for mode selection.
+On the UT61+, Hz and Duty % read the same from every dial position, so a reading taken with Hz/% on the V~, mV, µA, mA or A position shows the Hz/% position's Frequency/Duty Ratio row, though the manual's AC V and AC current remarks give those readings terms of their own (`protocol/ut61eplus/specs/` records both). Showing them means inferring the dial position from the reading history, as `DialState` in `protocol/cycle.rs` does for mode selection.
 
 ---
 
@@ -386,7 +386,7 @@ On the UT61+, Hz (0x04) and Duty % (0x05) send the same mode byte from every dia
 
 **Complexity:** Medium-high
 
-The UT181A has built-in recording and saved measurement features (protocol commands 0x07-0x0F) that aren't implemented yet. Download stored recordings and saved measurements from the meter, display in the GUI graph view, and export to CSV. It also needs response types 0x03-0x05 and 0x72, the packed timestamps they carry (spec §9), and SET_REFERENCE (0x03) to type a REL reference; none has run against a meter. The vendor app caps a recording name at 9 characters; whether the meter takes 10 is untested (spec §10.1).
+The UT181A has built-in recording and saved measurement features (protocol commands 0x07-0x0F) that aren't implemented yet. Download stored recordings and saved measurements from the meter, display in the GUI graph view, and export to CSV. It also needs response types 0x03-0x05 and 0x72, the packed timestamps they carry (spec §9), and SET_REFERENCE (0x03) to type a REL reference; what a meter still has to answer is in the family's [verification list](research/ut181/verification.md#commands).
 
 Use cases: retrieving field measurements logged by the meter itself, longer recording sessions than USB-tethered capture allows.
 
@@ -402,7 +402,7 @@ Use cases: reviewing a field log taken without Bluetooth, on the same graph and 
 
 **Complexity:** Medium
 
-OWON's "+" B-series meters, the OW16B, OW18B, OW18E, CM2100B, OW65B, OW67B and OW69B, and the Voltcraft VC871 and VC891 log up to 10,000 readings while disconnected; FFF1 commands start a recording and read it back as a dump on FFF4, in 3-byte words on the 15-byte meters (owon spec §7.2, §8, §10.9). Read it into the GUI graph and the CSV/JSON export; what a meter still has to answer is in the family's [verification list](research/owon/verification.md#offline-records).
+OWON's "+" B-series meters, the OW16B, OW18B, OW18E, CM2100B, OW65B, OW67B and OW69B, and the Voltcraft VC871 and VC891 log readings while disconnected (owon spec §8; the 15-byte meters' words are in §10.9). FFF1 commands start a recording and read it back as a dump on FFF4 (§7.2, §8). Read it into the GUI graph and the CSV/JSON export; what a meter still has to answer is in the family's [verification list](research/owon/verification.md#offline-records).
 
 Use cases: a log taken away from the computer, on the same graph and statistics as a live session.
 
@@ -424,7 +424,7 @@ The UT61+ protocol sends the UT-D07B's start command on every Bluetooth link, ad
 
 **Complexity:** Low
 
-With no meter named, the Bluetooth search falls back to peers the platform knows (paired or cached) when the scan misses. It tries whichever the platform lists first, so a cached built-in meter that is asleep costs a ~10 s connect and "not found" before a known UT-D07B is tried. Trying known adapters ahead of known built-in meters fixes that, once a report shows it matters.
+With no meter named, the Bluetooth search falls back to peers the platform knows (paired or cached) when the scan misses. It tries whichever the platform lists first, so a cached built-in meter that is asleep costs a full connect timeout and "not found" before a known UT-D07B is tried. Trying known adapters ahead of known built-in meters fixes that, once a report shows it matters ([the check](verification-backlog.md#bluetooth)).
 
 ### Bluetooth meters matched on more than the name
 
@@ -438,13 +438,15 @@ Use cases: a meter renamed in its vendor's app, or a model sold under a name we 
 
 **Complexity:** Medium
 
-A named meter falls back to any cable that relays UART bytes ([Opening a meter](architecture.md#opening-a-meter)), even one our bridge setup cannot run at the meter's rate: a UT-D09 meter on the CH9325 (2400, then 19200 baud) or a UT-D04 meter on the CP2110 (fixed at 9600). That open times out on the meter instead of finding no cable, and keeps a meter with a Bluetooth adapter off the radio. Tagging each of `KNOWN_TRANSPORTS` with the cable it ships in (UT-D09: CP2110, CH9329; UT-D04: CH9325) and falling back only within the listed cables' group fixes both, with `--adapter` still taking any relaying cable. Every reported pairing stays in its group, as do UNI-T's cable pages and vendor library (ut8803 spec §1.3), but the UT-D04 side rests on the UT804 alone ([#16](https://github.com/antoinecellerier/dmm-tools/issues/16)), and the narrowing would lose a UT-D04 meter on a CH9329 that stores the meter's rate. Worth doing once a report shows the timeout, or a second meter is confirmed on a UT-D04.
+A named meter falls back to any cable that relays UART bytes ([Opening a meter](architecture.md#opening-a-meter)), even one our bridge setup cannot run at the meter's rate: a UT-D09 meter on the CH9325 or a UT-D04 meter on the CP2110. That open times out on the meter instead of finding no cable, and keeps a meter with a Bluetooth adapter off the radio. Tagging each of `KNOWN_TRANSPORTS` (`transport/open.rs`) with the cable it ships in (UT-D09: CP2110, CH9329; UT-D04: CH9325) and falling back only within that group fixes both, with `--adapter` still taking any relaying cable.
+
+Every reported pairing stays in its group, as do UNI-T's cable pages and vendor library (ut8803 spec §1.3). The UT-D04 side rests on the UT804 alone ([#16](https://github.com/antoinecellerier/dmm-tools/issues/16)), though, and the narrowing would lose a UT-D04 meter on a CH9329 that stores the meter's rate. Worth doing once a report shows the timeout, or a second meter is confirmed on a UT-D04.
 
 ### Bluetooth notifications read in the background
 
 **Complexity:** Medium
 
-Under **Bluetooth runs only inside its own calls** in [architecture.md](architecture.md), a streaming meter's notification is read and stamped as it arrives, except while the caller does something else between two reads: a remote-control walk, a slow terminal. If a reading ever shows a stamp late enough to matter for that reason, revisit the decision: a task that stamps each notification on arrival and keeps a bounded buffer would date every frame correctly, at the cost of the thread and channel the decision avoids.
+Under "Bluetooth runs only inside its own calls" in [architecture.md](architecture.md#design-decisions), a streaming meter's notification is read and stamped as it arrives, except while the caller does something else between two reads: a remote-control walk, a slow terminal. If a reading ever shows a stamp late enough to matter for that reason, revisit the decision: a task that stamps each notification on arrival and keeps a bounded buffer would date every frame correctly, at the cost of the thread and channel the decision avoids.
 
 ---
 
@@ -466,15 +468,18 @@ Auto-rotate log files by size or time (e.g., new file every hour or every 100 MB
 
 Use cases: multi-day environmental monitoring, production line logging.
 
-### Maybe: egui's special-cased colours
+### The caret's colour, and links with no Accent
 
 **Complexity:** Low
 
-Two colours stay on egui's shipped values on purpose, as egui's own idiom
-rather than the app's: the text caret and hyperlinks. Should it ever be
-wanted: the light hyperlink colour is 2.77:1 on the panel, and caret and links
-could follow Accent the way the selection does (7.80:1 dark / 5.41:1 light in
-the Default preset).
+The text caret stays on egui's shipped colour on purpose, as egui's own idiom
+rather than the app's. Links follow Accent once one is set, by the user or a
+named theme, as the selection does (`app/appearance.rs`); with Accent unset
+they keep egui's blue, tuned for egui's own panels rather than the app's. The
+caret could follow Accent too, and links could take a palette colour that
+clears AA on the panel when Accent is unset. Measured 2026-09 in the Default
+preset: the light hyperlink colour 2.77:1 on the panel, the selection 7.80:1
+dark and 5.41:1 light.
 
 Use cases: matching a bench's colour conventions, high-contrast setups, colour-vision needs beyond the two stock themes.
 
@@ -485,13 +490,13 @@ Use cases: matching a bench's colour conventions, high-contrast setups, colour-v
 The apps ship translated ([localization-design.md](localization-design.md)); what is left:
 
 - Partial languages for testers. A language reaches users only once it clears the bar in CONTRIBUTING, and a translator tries one through `DMM_TOOLS_L10N_DIR`. Should translations start arriving in pieces rather than machine-drafted and then reviewed, dev builds could offer unlisted languages, marked as in progress.
-- Units and durations in the user's language. Sizes (`≈194 MB`), counts (`500K`) and the graph's time axis (`1m 5s`) are formatted in English inside translated sentences.
+- Units and durations in the user's language. Sizes (`≈194 MB`), counts (`500K`) and the graph's time axis (`1m 5s`) are formatted in English inside translated sentences. The decimal point stays English by design ("Pre-formatted numbers" in [localization-design.md](localization-design.md#fluent-in-the-apps)).
 - Why a typed number was refused. dmm-cli's command-line errors are translated, but the reason after them is Rust's own English (`invalid digit found in string`).
-- Room at 700 px. With a live meter the Portuguese, Spanish and Japanese top bars wrap where English, French and Chinese fit (Portuguese and Japanese fit from 740 px), and the Portuguese statistics row pushes ∫ onto a line of its own.
-- Chinese in the shortcut list. The key column is monospace, so the half-width parentheses around a key leave wide gaps beside the Chinese text.
-- Back to egui's own system fonts. `app/system_fonts.rs` stands in for `egui_system_font_provider`, which in 0.38 still asks the generic sans-serif list before the language's font (with fonts-nanum installed, Japanese kana, «、» and Chinese «，» draw from a Korean font in every UI language). On an egui update, switch back in a trial build and look at Japanese under verify-gui with fonts-nanum installed. Also open upstream: Chinese draws with the Japanese face of Noto Sans CJK on Debian (fontique takes `zh-CN` for its default Han locale, fontconfig maps no `zh-SG`), and «ー» or a small kana can start a wrapped line.
-- `get` and `set` in Chinese. `get` lists `on` and `off`, the tokens `set` takes, while `set` confirms the change in Chinese (开, 关).
-- Shipped translations of `capture`'s step instructions, which users translate for themselves; `triage`, What's New and the user docs, which stay English.
+- Back to egui's own system fonts. `app/system_fonts.rs` stands in for `egui_system_font_provider`, which in 0.38 still asks the generic sans-serif list before the language's font; the file's header says what that breaks. On an egui update, switch back in a trial build and look at Japanese on the private display ([Headless GUI checks](development.md#headless-gui-checks)) with fonts-nanum installed. Also open upstream: Chinese draws with the Japanese face of Noto Sans CJK on Debian (fontique takes `zh-CN` for its default Han locale, fontconfig maps no `zh-SG`), and «ー» or a small kana can start a wrapped line.
+- One word for on and off in `get` and `set`. In Chinese `get` lists `on` and `off`, the tokens `set` takes, while `set` confirms the change in Chinese (开, 关); the two could agree.
+- The user docs beyond the README, in the order [User documentation](localization-design.md#user-documentation) gives.
+- Weblate, once translators who aren't developers turn up. It has supported Fluent since 4.8 and opens pull requests for review, but has no plural editor for Fluent, so translators edit select expressions as text.
+- Translated aliases for `set` arguments, beside the English tokens that scripts keep using.
 
 Use cases: users who don't read English comfortably, meters sold under local brands in non-English markets.
 
@@ -556,6 +561,6 @@ Use cases: tuning colours or zoom with the whole graph in view, a second monitor
 
 **Complexity:** Medium
 
-With the activity in the background or the screen off, eframe runs none of the app's logic, so the acquisition thread's readings wait in its unbounded message channel: the graph and recording fill in with their own timestamps on return, and alarms are judged only then. What bounds that queue today is Android freezing or killing an app left in the background with no foreground service; a phone that does neither lets it grow. Logging with the screen off needs a foreground service with its notification (the connected-device type on Android 14), a partial wake lock, and a way to drain the channel without a window. Neither a long stay in the background nor the screen off has been tried on a phone yet. Pausing acquisition instead is [ruled out](future-improvements-ruled-out.md#pausing-acquisition-in-the-android-background).
+A desktop window drains the acquisition thread's unbounded message channel even while hidden ("Bounded buffers" in [architecture.md](architecture.md#design-decisions)). With the Android activity in the background or the screen off, eframe runs none of the app's logic, so the readings wait in that channel: the graph and recording fill in with their own timestamps on return, and alarms are judged only then. What bounds that queue today is Android freezing or killing an app left in the background with no foreground service; a phone that does neither lets it grow, and what phones do is an [open check](verification-backlog.md#android-build). Logging with the screen off needs a foreground service with its notification (the connected-device type on Android 14), a partial wake lock, and a way to drain the channel without a window. Pausing acquisition instead is [ruled out](future-improvements-ruled-out.md#pausing-acquisition-in-the-android-background).
 
 Use cases: a long unattended log on a phone with its screen off.

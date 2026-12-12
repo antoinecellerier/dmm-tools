@@ -8,6 +8,16 @@
 //! UT61B+/UT61D+ ones in `ut61bd_plus`; the continuity and diode table,
 //! which the three models share, is here.
 //!
+//! Hz and Duty % send the same mode byte from every dial position, so a
+//! reading taken with Hz/% on the V~, mV, µA, mA or A position takes the
+//! Hz/% position's table (the "Known limitation" beside `Mode::Hz` in each
+//! model's table). The manual gives those readings terms of their own: the
+//! AC V remarks (PDF p. 15) take frequency over 40Hz~500Hz (UT61B+),
+//! 40Hz~1kHz (UT61D+) or 40Hz~10kHz (UT61E+) at ≥10% of the range and call
+//! duty "for reference only"; the AC current remarks (PDF p. 18) ask for
+//! ≥50% of the range and give the UT61B+/UT61D+ frequency ±(0.1%+4) at
+//! 0.1Hz.
+//!
 //! The UT161 Series User Manual (P/N:110401109612X) prints the same pages
 //! but for the fuses of the current ranges ("9) DC Current", PDF p. 17), so
 //! the UT161B/D/E take their UT61+ counterpart's tables, with twins of the

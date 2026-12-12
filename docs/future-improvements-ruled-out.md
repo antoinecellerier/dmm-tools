@@ -8,11 +8,11 @@ Ideas from [future-improvements.md](future-improvements.md) that were looked int
 
 At Every reading (0 ms) the stream keeps each frame as it arrives, so it follows a meter's frame rate exactly; the trouble is a meter that updates its reading more slowly than it sends frames. A UT181A sends a frame every 100 ms but changes its main reading every 500 to 700 ms depending on the mode, so each reading lands five to seven times. A polled meter asked back to back does the same: a UT61E+ answers every 97 ms, and its digits change at a cadence set by the mode, every 300 ms in V, Ω and capacitance and every 400 ms in DC mA ([UT61E+ spec §2.8](research/ut61eplus/reverse-engineered-protocol.md#28-sampling-rate--verified)). A Sample interval of the update period comes close, but its ticks are not aligned with the meter's updates, so a reading near a tick can be kept twice or skipped.
 
-No protocol we support marks a new reading: none found carries a sequence counter or an update flag, and the frames between updates are not reliably identical. A UT181A's fast sample changes on every frame, and a UT61E+'s bar graph often moves while its digits hold. Even where the frames are identical, a new reading of the same value arrives as the same bytes. Each candidate signal has a gap. A BM78xBT reading packet carries the meter's clock to the millisecond, but whether it advances per reading or per notification is unknown. Manuals give one nominal figure or a range per meter (the UT181A's 2 Sa/s at 60K counts; 2–3 Hz on most others), while the period changes with the mode: the UT61E+ cadences above, and every 700–900 ms on the UT181A's temperature dial. Inferring the period from value changes fails on a steady input, where the repeats keep coming with no change to lock onto ([a live refresh-rate estimate](#a-live-refresh-rate-estimate)). The graph's gap detector and the Buffer size estimate assume today's frame rate and would have to change with any design.
+No protocol we support marks a new reading: none found carries a sequence counter or an update flag, and the frames between updates are not reliably identical. A UT181A's fast sample changes on every frame, and a UT61E+'s bar graph often moves while its digits hold. Even where the frames are identical, a new reading of the same value arrives as the same bytes. Each candidate signal has a gap. A BM78xBT packet carries the meter's clock to the millisecond, but the clock follows the packet spacing ([bm78xbt spec §13.2](research/bm78xbt/reverse-engineered-protocol.md#132-packets)), so it dates each notification and marks no new reading. Manuals give one nominal figure or a range per meter (the UT181A's 2 Sa/s at 60K counts; 2–3 Hz on most others), while the period changes with the mode: the UT61E+ cadences above, and every 700–900 ms on the UT181A's temperature dial. Inferring the period from value changes fails on a steady input, where the repeats keep coming with no change to lock onto ([a live refresh-rate estimate](#a-live-refresh-rate-estimate)). The graph's gap detector and the Buffer size estimate assume today's frame rate and would have to change with any design.
 
 Use cases: a CSV whose rows are the meter's readings, not its frames. Raised by @diego351's UT181A at 2 Sa/s ([issue #5](https://github.com/antoinecellerier/dmm-tools/issues/5)).
 
-Reopens if: a protocol is found to mark each new reading, such as the BM78xBT's clock advancing once per reading.
+Reopens if: a protocol is found to mark each new reading.
 
 ### A live refresh-rate estimate
 
@@ -42,7 +42,7 @@ Reopens if: `resolver.feature-unification` reaches stable.
 
 The hook's test run was about 20 s of every commit's 24 s, most of it a few GUI tests that lay the window out in unoptimised egui. Building dependencies at `opt-level = 1` took it to 6–9 s and is in place; three other ideas were measured and set aside.
 
-- cargo-nextest, which runs every test binary's tests in parallel: 23 s against 19.5 s for `cargo test`, as each of the 3,499 tests pays its own process start.
+- cargo-nextest, which runs every test binary's tests in parallel: 23 s against 19.5 s for `cargo test`, as each test pays its own process start.
 - Skipping the tests when a commit only changes docs, as about half do: tests read `docs/`, the READMEs and `CHANGELOG.md`, so a doc edit can fail them. Commits that only change `.claude/` or `CLAUDE.md`, which nothing reads, do skip the checks.
 - Optimising `dmm-lib` itself in dev: its exhaustive decoder tests are now the slowest (about 3 s for the BM86x spec walk), but every edit build of the library would pay for it.
 
@@ -53,6 +53,12 @@ Reopens if: the test run grows back past about 15 s.
 Stopping the Android app's acquisition while its window is gone would bound the queue that [readings in the background](future-improvements.md#readings-while-the-android-app-is-in-the-background) build up, but a quick switch to another app would leave a gap in the graph and the recording. The app keeps reading instead, and Android freezing or killing an app left in the background bounds the queue.
 
 Reopens if: a report of the queue growing large on a phone that does neither.
+
+### A software REL
+
+A relative reading computed on the PC, beside the meter's own. Most supported meters do REL in firmware and flag it in their readings, and the UT61E+ family, VC880/VC890, UT171, UT181A, 121GW and OWON take it as a remote command, so a client-side duplicate would confuse more than it adds.
+
+Reopens if: a meter with no REL of its own, such as the UT803, is asked for one.
 
 ### Self-update
 
