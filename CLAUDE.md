@@ -105,6 +105,7 @@ Before committing a doc change, read the rule file that covers the doc (listed u
 
 - `docs/architecture.md` — crate layering, core concepts, the connect and reading paths, subsystems, design decisions by label, module map.
 - `docs/README.md` — index of the docs: one line per doc; a new doc gets its line there.
+- `docs/keybindings-design.md` — dmm-gui's global keys and keyboard-layout handling, and why.
 - `docs/android-design.md` — the experimental Android build: how the activities, the shared library, the USB cables and Bluetooth fit, and why.
 - `docs/protocol.md` — index of per-family specs. Authoritative content lives in `docs/research/<family>/reverse-engineered-protocol.md`.
 - `docs/setup.md`, `docs/development.md`, `docs/cli-reference.md`, `docs/gui-reference.md` — user and contributor references; update when their subject changes. `docs/ux-design.md` holds the design principles and the reasons behind UX decisions.

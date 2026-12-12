@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 889 288" width="889" height="288" role="img" aria-labelledby="t d">
+<title id="t">The graph toolbar's three rows, wide and narrow</title>
+<desc id="d">Wide: a row of time windows and view controls, a row with the Plot and Show series chips, a row of overlay toggles. Narrow: the time windows become one list; the series and overlay chips wrap onto more rows.</desc>
+<style>
+.bg{fill:#f4f5f7}.win{fill:#f4f5f7;stroke:#5d6878;stroke-width:1.5}.bar{fill:#e4e7ec}
+.t{font:10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#1c2330}
+.m{fill:#5d6878}.cap{font:12px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#5d6878}
+.capb{font-weight:600;fill:#1c2330}.line{stroke:#5d6878;stroke-width:1.2;fill:none}
+.grid{stroke:#5d6878;stroke-width:1;opacity:.35}
+.R{fill:#ffe2b8}.Sp{fill:#e3e0f5}.St{fill:#d5ecd9}.G{fill:#d2e6f5}.Rec{fill:#f5dada}.C{fill:#e4e7ec}
+.tr{fill:none;stroke-width:1.8}.tr1{stroke:#c0392b}.tr2{stroke:#0b6e8a}.tr3{stroke:#6b4fa0}
+@media (prefers-color-scheme: dark){
+.bg{fill:#14181f}.win{fill:#14181f;stroke:#98a3b3}.bar{fill:#2a323f}
+.t{fill:#f1f3f6}.m{fill:#98a3b3}.cap{fill:#98a3b3}.capb{fill:#e4e8ee}
+.line,.grid{stroke:#98a3b3}
+.R{fill:#6b4a17}.Sp{fill:#3d3766}.St{fill:#214a2c}.G{fill:#1d4463}.Rec{fill:#5a2a2a}.C{fill:#2a323f}
+.tr1{stroke:#ff8a80}.tr2{stroke:#5cc0dc}.tr3{stroke:#b9a6ef}
+}
+</style>
+<rect class="bg" width="889" height="288" rx="8"/>
+<rect class="win" x="24" y="24" width="430" height="124" rx="6"/>
+<rect class="G" x="29" y="29" width="24.2" height="18" rx="3"/>
+<text class="t" x="41.1" y="41.5" text-anchor="middle">5s</text>
+<rect class="G" x="57.2" y="29" width="30.3" height="18" rx="3"/>
+<text class="t" x="72.35" y="41.5" text-anchor="middle">10s</text>
+<rect class="G" x="91.5" y="29" width="30.3" height="18" rx="3"/>
+<text class="t" x="106.65" y="41.5" text-anchor="middle">30s</text>
+<rect class="G" x="125.8" y="29" width="24.2" height="18" rx="3"/>
+<text class="t" x="137.9" y="41.5" text-anchor="middle">1m</text>
+<rect class="G" x="154" y="29" width="24.2" height="18" rx="3"/>
+<text class="t" x="166.1" y="41.5" text-anchor="middle">5m</text>
+<rect class="G" x="182.2" y="29" width="30.3" height="18" rx="3"/>
+<text class="t" x="197.35" y="41.5" text-anchor="middle">10m</text>
+<rect class="G" x="222.5" y="29" width="36.4" height="18" rx="3"/>
+<text class="t" x="240.7" y="41.5" text-anchor="middle">LIVE</text>
+<rect class="G" x="262.9" y="29" width="48.6" height="18" rx="3"/>
+<text class="t" x="287.2" y="41.5" text-anchor="middle">Y:Auto</text>
+<rect class="G" x="315.5" y="29" width="73" height="18" rx="3"/>
+<text class="t" x="352" y="41.5" text-anchor="middle">Reset Zoom</text>
+<text class="t m" x="29" y="67.5" text-anchor="start">Plot:</text>
+<rect class="Sp" x="63.5" y="55" width="36.4" height="18" rx="3"/>
+<text class="t" x="81.7" y="67.5" text-anchor="middle">Main</text>
+<rect class="Sp" x="103.9" y="55" width="36.4" height="18" rx="3"/>
+<text class="t" x="122.1" y="67.5" text-anchor="middle">Freq</text>
+<text class="t m" x="154.3" y="67.5" text-anchor="start">Show:</text>
+<rect class="Sp" x="188.8" y="55" width="36.4" height="18" rx="3"/>
+<text class="t" x="207" y="67.5" text-anchor="middle">Freq</text>
+<rect class="Sp" x="229.2" y="55" width="48.6" height="18" rx="3"/>
+<text class="t" x="253.5" y="67.5" text-anchor="middle">Period</text>
+<rect class="St" x="29" y="81" width="36.4" height="18" rx="3"/>
+<text class="t" x="47.2" y="93.5" text-anchor="middle">Mean</text>
+<rect class="St" x="69.4" y="81" width="54.7" height="18" rx="3"/>
+<text class="t" x="96.75" y="93.5" text-anchor="middle">Min/Max</text>
+<rect class="St" x="128.1" y="81" width="66.9" height="18" rx="3"/>
+<text class="t" x="161.55" y="93.5" text-anchor="middle">Histogram</text>
+<rect class="St" x="199" y="81" width="30.3" height="18" rx="3"/>
+<text class="t" x="214.15" y="93.5" text-anchor="middle">Ref</text>
+<rect class="St" x="233.3" y="81" width="54.7" height="18" rx="3"/>
+<text class="t" x="260.65" y="93.5" text-anchor="middle">Cursors</text>
+<rect class="C" x="29" y="107" width="420" height="36" rx="3"/>
+<text class="t" x="239" y="128.5" text-anchor="middle">plot</text>
+<text class="cap" x="464" y="50.5" text-anchor="start">view</text>
+<text class="cap" x="464" y="76.5" text-anchor="start">series</text>
+<text class="cap" x="464" y="102.5" text-anchor="start">overlays</text>
+<text class="cap" x="24" y="168.5" text-anchor="start"><tspan class="capb">Three rows</tspan>: what is seen, which series, what is drawn over them</text>
+<rect class="win" x="545.2" y="24" width="220" height="190" rx="6"/>
+<rect class="G" x="550.2" y="29" width="42.5" height="18" rx="3"/>
+<text class="t" x="571.45" y="41.5" text-anchor="middle">30s ▾</text>
+<rect class="G" x="602.7" y="29" width="36.4" height="18" rx="3"/>
+<text class="t" x="620.9" y="41.5" text-anchor="middle">LIVE</text>
+<rect class="G" x="643.1" y="29" width="48.6" height="18" rx="3"/>
+<text class="t" x="667.4" y="41.5" text-anchor="middle">Y:Auto</text>
+<rect class="G" x="550.2" y="53" width="73" height="18" rx="3"/>
+<text class="t" x="586.7" y="65.5" text-anchor="middle">Reset Zoom</text>
+<text class="t m" x="550.2" y="89.5" text-anchor="start">Plot:</text>
+<rect class="Sp" x="584.7" y="77" width="36.4" height="18" rx="3"/>
+<text class="t" x="602.9" y="89.5" text-anchor="middle">Main</text>
+<rect class="Sp" x="625.1" y="77" width="36.4" height="18" rx="3"/>
+<text class="t" x="643.3" y="89.5" text-anchor="middle">Freq</text>
+<text class="t m" x="550.2" y="113.5" text-anchor="start">Show:</text>
+<rect class="Sp" x="584.7" y="101" width="36.4" height="18" rx="3"/>
+<text class="t" x="602.9" y="113.5" text-anchor="middle">Freq</text>
+<rect class="Sp" x="625.1" y="101" width="48.6" height="18" rx="3"/>
+<text class="t" x="649.4" y="113.5" text-anchor="middle">Period</text>
+<rect class="St" x="550.2" y="125" width="36.4" height="18" rx="3"/>
+<text class="t" x="568.4" y="137.5" text-anchor="middle">Mean</text>
+<rect class="St" x="590.6" y="125" width="54.7" height="18" rx="3"/>
+<text class="t" x="617.95" y="137.5" text-anchor="middle">Min/Max</text>
+<rect class="St" x="649.3" y="125" width="66.9" height="18" rx="3"/>
+<text class="t" x="682.75" y="137.5" text-anchor="middle">Histogram</text>
+<rect class="St" x="550.2" y="149" width="30.3" height="18" rx="3"/>
+<text class="t" x="565.35" y="161.5" text-anchor="middle">Ref</text>
+<rect class="St" x="584.5" y="149" width="54.7" height="18" rx="3"/>
+<text class="t" x="611.85" y="161.5" text-anchor="middle">Cursors</text>
+<rect class="C" x="550.2" y="173" width="210" height="36" rx="3"/>
+<text class="t" x="655.2" y="194.5" text-anchor="middle">plot</text>
+<text class="cap" x="545.2" y="234.5" text-anchor="start"><tspan class="capb">Narrow</tspan>: only the time windows fold</text>
+<text class="cap" x="545.2" y="259.5" text-anchor="start">The chips wrap, each still one tap from on or off.</text>
+</svg>

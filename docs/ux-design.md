@@ -5,6 +5,12 @@ user meets. What each command and control does is in the
 [CLI reference](cli-reference.md) and the [GUI reference](gui-reference.md).
 Code paths below are under `crates/dmm-gui/src/`.
 
+Each section opens with what its part of the app is for and where the
+reference describes it. The decisions that shape the part follow, one
+paragraph each under a bold label, and a closing list holds the smaller
+choices. A sketch shows a decision's shape, not what the window looks like:
+the reference has the screenshots.
+
 ## Design Principles
 
 - **Clean and modern** — minimal chrome, subtle separators, generous but efficient use of space
@@ -15,6 +21,9 @@ Code paths below are under `crates/dmm-gui/src/`.
 - **One behaviour everywhere** — the layout adapts to the room it has, from the window's size and the Density setting, never to the platform it runs on; per-platform layouts drift apart over time
 
 ## Command line
+
+dmm-gui takes [options](gui-reference.md#command-line-options) for a
+session: a device, a theme, a file to open. They never change what is saved.
 
 **Command-line values last one session.** GUI options (parsed with `clap`, as
 in the CLI) never reach `settings.json`: `--device auto` detects without
@@ -32,6 +41,14 @@ Windows made for it, whose closing would end the app (`free_own_console` in
 
 ## GUI layout
 
+The window is a top bar over one, two or three columns of panels: the
+reading, the specifications, the statistics, the graph and the recording
+([Layout modes](gui-reference.md#layout-modes)).
+
+![The three layouts: one column stacking the five panels, two columns with the graph and the recording beside the rest, three columns with the recording in a column of its own](sketches/layout-by-width.svg)
+
+The arrangements a new install has. Each is the user's to change.
+
 ### Columns and panels
 
 **One width decides the layout.** The window has one, two or three columns
@@ -41,11 +58,11 @@ the plot being about twice as tall as in the stack, so a phone held sideways
 shows the reading and the graph at once (`settings/layouts.rs`).
 
 **A layout per number of columns.** Each is a whole arrangement: the panels'
-order and columns, which show, the column widths, the Specifications fold and
-the recording's height. What suits a phone upright rarely suits it sideways,
-and a shared arrangement would make every change a compromise between them.
-Three is fixed: a fourth column leaves each too narrow on any screen the app
-has been seen on.
+order and columns, which show, the column widths, the Specifications fold
+and the recording's height. What suits a phone upright rarely suits it
+sideways, and a shared arrangement would make every change a compromise
+between them. Three is fixed: a fourth column leaves each too narrow on any
+screen the app has been seen on.
 
 **Only choices are kept.** The layouts are saved as what differs from the
 defaults and nothing else, part by part, so a release that improves a default
@@ -74,24 +91,18 @@ direction setting flips both.
 
 ### The layout editor
 
+The [Layout section](gui-reference.md#layout) of Settings is where panels
+are ordered, hidden and moved between columns
+(`app/controls/layout_editor.rs`).
+
 **Layouts are arranged in Settings, in the window's shape.** One layout
 shows at a time, its columns side by side in the proportions the window
 gives them, so the editor looks like what it arranges; settings too narrow
-for that stack them (`app/controls/layout_editor.rs`).
-
-**A grip moves a panel, by drag or arrow keys.** It sits at the far end of
-its row, where a finger leaves the name in view: one motion in both forms,
-and no row of buttons per panel.
+for that stack them.
 
 **No edit mode, no Apply.** The window under the drawer shows each change at
 once; rearranging on the live panels would put handles on every panel for a
 task done once. One **Reset layouts** is the way back to a known state.
-
-**The three layouts are tabs, the one in use marked.** That is where a user
-learns the window rearranges with its width. The number of columns is picked
-for the window's own width, the one width a user can see, in place of a
-number to type. An unticked panel keeps its row, so hiding is undone where
-it was done.
 
 **The reading's size is a step the column's width caps.** The Reading row,
 which has no tick, offers fixed steps named in percent as Zoom's are, so the
@@ -100,31 +111,48 @@ never what the other panels or the meter do. A size taking the room nothing
 else wanted would come out as the width's cap almost everywhere, and move
 when the statistics do.
 
+Smaller choices:
+
+- **A grip moves a panel, by drag or arrow keys.** It sits at the far end of
+  its row, where a finger leaves the name in view: one motion in both forms,
+  and no row of buttons per panel.
+- **The three layouts are tabs, the one in use marked.** That is where a
+  user learns the window rearranges with its width. The number of columns is
+  picked for the window's own width, the one width a user can see, in place
+  of a number to type. An unticked panel keeps its row, so hiding is undone
+  where it was done.
+
 ### Window, zoom and density
 
-**The window's position is left to the OS.** Wayland ignores it, and a monitor
-unplugged since would leave the window off-screen. Fullscreen isn't restored
-either: it is a mode the user steps into.
-
-**Zoom steps like a browser's.** Ctrl+Plus, Ctrl+Minus and Ctrl+0 walk
-non-linear levels (`ZOOM_LEVELS` in `app/appearance.rs`); 100% is the scale
-of the monitor the window is on, so a window dragged between monitors follows
-each one's.
+Two settings size the window's contents: Zoom for text, Density for what a
+pointer or a finger aims at (`app/appearance.rs`).
 
 **Density sizes targets, Zoom sizes text.** Touch sizes controls in dp,
-whatever the zoom, as a finger does not grow with the text (`Sizing` in
-`app/appearance.rs`). It is a setting with a platform default, not switched
-by the input seen: Firefox's and Office's automatic touch modes flip at the
-wrong moments.
+whatever the zoom, as a finger does not grow with the text (`Sizing`). It is
+a setting with a platform default, not switched by the input seen: Firefox's
+and Office's automatic touch modes flip at the wrong moments.
 
 **egui's tighter geometry is kept.** Button padding, row height, the gap
 between rows and widget corners stay as egui drew them before its later
 releases made them roomier, which rewrapped the reading controls, clipped
 the graph toolbar at narrow widths and added up to lines in the reading
 column; Touch only ever pads controls past them (`BUTTON_PADDING` and its
-neighbours in `app/appearance.rs`).
+neighbours).
+
+Smaller choices:
+
+- **The window's position is left to the OS.** Wayland ignores it, and a
+  monitor unplugged since would leave the window off-screen. Fullscreen
+  isn't restored either: it is a mode the user steps into.
+- **Zoom steps like a browser's.** Ctrl+Plus, Ctrl+Minus and Ctrl+0 walk
+  non-linear levels (`ZOOM_LEVELS`); 100% is the scale of the monitor the
+  window is on, so a window dragged between monitors follows each one's.
 
 ## Messages
+
+What the app has to say outside a panel: a failure, a finished export, a
+warning from the alarm. It says it in toasts over the window's top-right
+corner (`app/toast.rs`).
 
 **News floats as a toast.** A transient message sits over the top-right
 corner, so every layout shows it, minimal mode included, and a narrow top bar
@@ -136,13 +164,7 @@ arriving a second after a failure covers neither. A repeat, or the next word
 from the alarm, the scale or an import, replaces its card. Past a count, or
 the share of the window the stack may cover, older news makes room rather
 than showing up late; a caution or a failure goes last, as many are said
-once (`app/toast.rs`).
-
-**A toast is seen to leave, and holds still to be clicked.** A ring around
-each × runs out with the card's time, so a card does not vanish mid-read.
-Under the pointer the stack holds still, clocks included, so a click lands on
-the card it was aimed at; a message arriving then goes under the others
-rather than waiting unseen.
+once.
 
 **A capture is asked for once per meter.** A note under the reading, for an
 experimental meter in use a few days: by then its user knows what works, and
@@ -150,7 +172,20 @@ a first session is no time to ask. Closing it ends it for that meter. The
 date of the first reading stays in the settings file and goes nowhere
 (`App::show_capture_ask` in `app/messages.rs`).
 
+Smaller choices:
+
+- **A toast is seen to leave, and holds still to be clicked.** A ring around
+  each × runs out with the card's time, so a card does not vanish mid-read.
+  Under the pointer the stack holds still, clocks included, so a click lands
+  on the card it was aimed at; a message arriving then goes under the others
+  rather than waiting unseen.
+
 ## Connecting
+
+Which meter the app opens, and what it offers when it finds none
+([Connecting](gui-reference.md#connecting)). The decisions here are about
+Bluetooth, where a meter is found by the name it advertises
+(`app/bluetooth_device.rs`).
 
 **The Bluetooth device is a setting, and Auto comes first.** A meter under a
 name no entry lists (#44), or one adapter among several, is chosen from what
@@ -159,7 +194,7 @@ at every start. It sits under Device with Auto first, as Auto-detect is
 there: finding the device by name is right for nearly everyone. Opening the
 list is what scans, so nothing searches the radio unasked. No other device
 is opened when the chosen one is silent: its readings would pass for the
-chosen one's (`app/bluetooth_device.rs`).
+chosen one's.
 
 **A Connect that finds no meter offers what it heard, folded.** The other
 named devices its own scan heard sit under the notice as one line that
@@ -167,9 +202,14 @@ unfolds into buttons, and picking one sets Bluetooth device and connects.
 That is where a meter under an unexpected name is first missed, and the
 Connect's scan is reused because a phone allows few of them. Folded, since a
 meter that is merely switched off is the common case and the list is then
-the neighbours' devices (`Heard` in `app/bluetooth_device.rs`).
+the neighbours' devices (`Heard`).
 
 ## Settings and language
+
+One panel holds every setting, opened from the top bar
+([Settings](gui-reference.md#settings)). Language is one of its rows, with
+rules of its own because a wrong pick leaves the user unable to read the way
+back.
 
 **Settings run meter first, appearance last.** Groups a rule apart, in the
 order a first run needs them: the meter, what is kept, the panels, the
@@ -177,31 +217,37 @@ window, the screen reader, then the look, set once, whose expanding
 Customize colors grows the panel at its foot (`show_settings_rows` in
 `app/controls/settings_panel.rs`).
 
-**The Language caption keeps the English word.** Outside English it reads
-"Langue (Language) :", so someone left in a language they can't read still
-finds the row, first of the window group (`app/controls/language.rs`).
-
-**Languages are listed in themselves.** Their speakers know their names
-whatever the window speaks; **System** names the language it resolves to.
-
-**Machine translation says so.** A weak mark beside the name, in that
-language like the name, so its speakers read it whatever the window speaks;
-and while it is spoken, a weak line under the row linking to the
-translators' guide: the wording may be off, and a native speaker is the
-review it needs.
-
-**One language, no Language row.** There would be nothing to pick.
-
 **A language switch redraws; built text stays.** Every label follows on the
 next frame, a connection notice too, being worded each frame from the
 failure it holds; a toast already on screen and a marker's recorded reading
-keep their language
-([localization design](localization-design.md#choosing-the-language)). The
-system fonts follow it, so Chinese gets simplified shapes on a Japanese
-desktop, and a missing Chinese or Japanese font is reported in English,
-which the window can still draw (`app/language.rs`).
+keep their language ([localization
+design](localization-design.md#choosing-the-language)). The system fonts
+follow it, so Chinese gets simplified shapes on a Japanese desktop, and a
+missing Chinese or Japanese font is reported in English, which the window
+can still draw (`app/language.rs`).
+
+Smaller choices, all in the Language row (`app/controls/language.rs`):
+
+- **The Language caption keeps the English word.** Outside English it reads
+  "Langue (Language) :", so someone left in a language they can't read still
+  finds the row, first of the window group.
+- **Languages are listed in themselves.** Their speakers know their names
+  whatever the window speaks; **System** names the language it resolves to.
+- **Machine translation says so.** A weak mark beside the name, in that
+  language like the name, so its speakers read it whatever the window
+  speaks; and while it is spoken, a weak line under the row linking to the
+  translators' guide: the wording may be off, and a native speaker is the
+  review it needs.
+- **One language, no Language row.** There would be nothing to pick.
 
 ## Reading display
+
+The reading panel shows what the meter's own display shows, with its mode,
+range and flags, and under it the buttons that press the meter's keys
+([Reading display](gui-reference.md#reading-display),
+[Remote control](gui-reference.md#remote-control)).
+
+![The controls under the reading, in order: the meter's keys every mode has, the keys only some modes offer, then a rule and the app's own Scale and Alarm](sketches/reading-controls.svg)
 
 **The meter's own digits.** The reading is the meter's display string in
 monospace at a fixed width, so digits and a minus sign coming and going never
@@ -212,14 +258,6 @@ text colour, a control lines up on the edge its neighbours use, a row says no
 word twice, and a heading adds no gap of its own: emphasis and stray spacing
 pull the eye from the measurement.
 
-**Only a working control looks like one.** The mode and range labels become
-dropdowns only where the meter can be switched and offers a choice; elsewhere
-they stay plain labels.
-
-**A key list is a list of presses.** A meter that lists function keys (ZOTEK)
-gets a **Meter keys** dropdown captioned as presses. Every pick presses, the
-marked key too, since a key can cycle within its function.
-
 **A button promises a press.** The remote buttons mirror the meter's front
 panel and send a raw press, so their labels and tooltips promise no more;
 naming a destination is the readout dropdowns' job. A model whose key goes by
@@ -228,26 +266,38 @@ AVG state can't be found behind a button that says MAX/MIN. A label names only
 what the remote can send: SHIFT, not the printed SHIFT/SETUP, when no command
 reaches the long press.
 
-**Keys that come and go sit after the ones that stay.** A key offered in some
-modes only follows SELECT and LIGHT, so a SELECT press that brings one in leaves
-SELECT where it was.
+Smaller choices:
 
-**SCALE comes last.** Its badge follows the meter's own: it is the app's
-state, not the meter's, and among the reported flags it would be misattributed.
+- **Only a working control looks like one.** The mode and range labels
+  become dropdowns only where the meter can be switched and offers a choice;
+  elsewhere they stay plain labels.
+- **A key list is a list of presses.** A meter that lists function keys
+  (ZOTEK) gets a **Meter keys** dropdown captioned as presses. Every pick
+  presses, the marked key too, since a key can cycle within its function.
+- **Keys that come and go sit after the ones that stay.** A key offered in
+  some modes only follows SELECT and LIGHT, so a SELECT press that brings
+  one in leaves SELECT where it was.
+- **SCALE comes last.** Its badge follows the meter's own: it is the app's
+  state, not the meter's, and among the reported flags it would be
+  misattributed.
 
 ## Big meter
 
-**Big meter leaves the saved layout alone.** **⊞** and its key, for a bench
-display or a presentation, hide panels for the session only: neither the
-mode they enter nor its window size is kept, as a small readout window would
-cramp the next launch's full layout (`App::track_layout` in `app/layout.rs`;
-[GUI reference](gui-reference.md#big-meter-mode)).
+A session-only view for a bench display or a presentation: the reading fills
+the window ([Big meter mode](gui-reference.md#big-meter-mode)).
+
+**Big meter leaves the saved layout alone.** **⊞** and its key hide panels
+for the session only: neither the mode they enter nor its window size is
+kept, as a small readout window would cramp the next launch's full layout
+(`App::track_layout` in `app/layout.rs`).
 
 **In big meter, the reading's layout is whichever gives the biggest value.**
 Value over mode line, value │ mode with the sub-values under it, or value │
 sub-values │ mode: there is no width breakpoint (`display/fit.rs`). Beside
 the value, the sub-values come before the mode. They are readings and the
 mode is a control.
+
+![The big meter's three forms: the value over the mode line, the sub-values under the value and the mode, and all three side by side](sketches/big-meter-forms.svg)
 
 **Under a window-sized reading, one line at most.** In big meter and minimal
 mode a connection problem shows its title, with the steps in its hover text:
@@ -257,71 +307,76 @@ so a notice that comes and goes resizes it once.
 
 ## Statistics
 
+Minimum, maximum, mean and the rest, for the session, for what the graph
+shows and for the span between the cursors
+([Statistics](gui-reference.md#statistics); `app/stats_panel.rs`).
+
+![The statistics table's shapes: a row per group, a column per group, the groups stacked, and a line of figures per group](sketches/statistics-shapes.svg)
+
 **Statistics is one table that takes the shape its width allows.** Each
 caption is written once over every group, so a figure is read across groups,
 not hunted for in two blocks; over a narrow window's graph, where height
-counts, a group can take a line of figures instead (`app/stats_panel.rs`).
+counts, a group can take a line of figures instead.
 
 **Statistics columns only widen until Reset.** They are as wide as the
 widest figure since then, so a figure ticking from 9.99 to 10.00 never
-moves a column or flips the table's shape (`StatsWidths` in
-`app/stats_panel.rs`).
+moves a column or flips the table's shape (`StatsWidths`).
 
-**Headers centre on their figures, spans and counts follow their edges.**
-A group's name or a statistic's caption is centred over its numbers and
-units, so a longer translation has room either side; the span ends on the
-numbers' edge and the count starts on the units', so the line under a
-group's name reads as part of the table rather than a caption beside it.
+Smaller choices:
 
-**The cursors' figures are a group of the table, in their colour.** While
-Cursors is on, an A–B group follows Visible, so it moves nothing before it,
-and what is the group's alone is drawn in the cursor lines' colour, so it
-reads as one block.
-
-**Reset sits beside Session's name.** It starts Session's figures over and
-nothing else, so it stands by them in every shape, as a small ↺ that fits
-the line at any width the table takes.
+- **Headers centre on their figures, spans and counts follow their edges.**
+  A group's name or a statistic's caption is centred over its numbers and
+  units, so a longer translation has room either side; the span ends on the
+  numbers' edge and the count starts on the units', so the line under a
+  group's name reads as part of the table rather than a caption beside it.
+- **The cursors' figures are a group of the table, in their colour.** While
+  Cursors is on, an A–B group follows Visible, so it moves nothing before
+  it, and what is the group's alone is drawn in the cursor lines' colour, so
+  it reads as one block.
+- **Reset sits beside Session's name.** It starts Session's figures over and
+  nothing else, so it stands by them in every shape, as a small ↺ that fits
+  the line at any width the table takes.
 
 ## Scale
+
+A transform the app applies to the reading, for a current clamp, a shunt or
+a probe ([Scale](gui-reference.md#scale)). The meter knows nothing of it,
+and the decisions below keep that plain.
 
 **Scale is set apart from the meter's buttons.** A vertical rule separates
 it, with Alarm, from them: they drive the meter, and Scale changes nothing on
 it. Without the boundary it would suggest the meter knows the factor; a line
 break serves when it wraps (`app/controls/remote.rs`).
 
-**Scale is always on screen.** While disconnected it keeps a line of its own,
-so an active scale can always be turned off.
-
-**Scale commits on Apply.** Apply or Enter commits, never a keystroke: a
-half-typed number would clear the graph and statistics on every character.
-
 **Applying a scale resets the graph.** The graph, statistics and integral no
 longer describe the same quantity, so they restart. The recording carries on,
 as it does on **Clear**.
 
+Smaller choices:
+
+- **Scale is always on screen.** While disconnected it keeps a line of its
+  own, so an active scale can always be turned off.
+- **Scale commits on Apply.** Apply or Enter commits, never a keystroke: a
+  half-typed number would clear the graph and statistics on every character.
+
 ## Graph
 
-**The toolbar reads view, series, overlays.** The boxed **Plot:** and
-**Show:** groups get a row between the time window and the analysis toggles:
-inline, nothing told the controls apart (`graph/toolbar.rs`).
+The reading over time, with a toolbar that picks the time window, the series
+and the overlays, and a minimap of the whole session
+([Graph](gui-reference.md#graph)). A meter can send several values at once,
+in different units, and most decisions here are about showing them together
+without misleading.
 
-**Only the time windows fold.** Where the first row would wrap, its
-time-window chips become one list: the windows are a pick-one choice the keys
-also step through. Overlays keep their chips and wrap, each one tap from on
-or off with its field beside it: folding them into a menu hid their state or
-listed them twice. **Plot:** wraps too: it rarely has more than three
-choices, and its chips are the graph's key, as **Show:**'s are. Rows that fit
-side by side stay apart, as chips under a finger would move with every
-toggle.
+![Left, one plot with the plotted series' axis on its left and the other units' axes sharing a column on its right; right, the alternative of one short lane per unit](sketches/graph-axes.svg)
 
 **Each unit gets its own axis.** A sub-value in another unit is drawn
-against a Y axis of its own on the right, as many as leave the plot room; a
-further unit's chip waits for one to be hidden (`MAX_AXES` in
-`graph/mod.rs`). The right axes label the plotted unit's gridlines in round
-steps of their own, stacked in one column, so they fit far narrower windows
-(`graph/axes.rs`). Stacked lanes, one per unit, were the alternative: no
-false crossings, but every lane shorter
-([issue #5](https://github.com/antoinecellerier/dmm-tools/issues/5)).
+against a Y axis of its own on the right, up to a fixed number of units, as
+more axes would squeeze the plot; a further unit's chip waits for one to be
+hidden (`MAX_AXES` in `graph/mod.rs`). The right axes label the plotted
+unit's gridlines in round steps of their own, stacked in one column, so they
+fit far narrower windows (`graph/axes.rs`). Stacked lanes, one per unit,
+were the alternative: no false crossings, but every lane shorter ([issue
+#5](https://github.com/antoinecellerier/dmm-tools/issues/5)).
 
 **Analysis stays on the plotted series.** Where lines of two units cross
 means nothing, so the analysis tools and the minimap follow the series
@@ -330,36 +385,17 @@ lists every series at a reading's time, and the crosshair's height is tagged
 on each axis, against its scale, so no number leaves you guessing which it
 is (`graph/hover.rs`).
 
-**A change of mode or quantity clears the graph, an auto-range step does
-not.** The old and new scales are incompatible. An auto-range step (Ω→kΩ)
-keeps the quantity, so the trace, the fixed Y range and the reference lines
-are re-expressed in the new prefix: a sweep across a decade stays one trace,
-and the axis reads in the unit the meter shows (`graph/ingest.rs`).
-
-**A short plot takes round steps.** Decades are ten times apart, so a short
-plot's range can fall between two and show no value label. Where two decade
-lines can't carry readable labels the plot takes the right axes' round steps,
-fainter unlabelled lines between, and keeps that grid near the switch so a live
-trace's labels hold still (`graph/axes.rs`).
-
-**The histogram shares the plot's Y axis.** Each bar sits at the height of
-the readings it counts, so a second level or an outlier lines up with the
-stretch of trace that made it (`graph/histogram.rs`). The cursors' period is
-outlined as each bar's share of its own readings, not a count: a period
-shorter than the view would draw as a sliver, and one longer or apart from
-it would overflow.
-
 **The chips are the key.** The selected **Plot:** chip and each **Show:**
 chip carry their line's sample, so the control that hides a line is what
 names it, and nothing is painted over the traces. egui_plot's legend can't
 be that control: it loses its show/hide state while the view is pinned every
 frame (`graph/key.rs`).
 
-**Under a finger, readouts and menus go above it.** A touch has no hover, and
-the hand covers what a mouse pointer leaves in view, so the crosshair's
-readings, the histogram's and the long-press menu sit above the finger. A tap
-leaves the crosshair on its reading, which a lifted finger would otherwise
-take away; a mouse, having a hover, pins nothing (`graph/hover.rs`).
+**A change of mode or quantity clears the graph, an auto-range step does
+not.** The old and new scales are incompatible. An auto-range step (Ω→kΩ)
+keeps the quantity, so the trace, the fixed Y range and the reference lines
+are re-expressed in the new prefix: a sweep across a decade stays one trace,
+and the axis reads in the unit the meter shows (`graph/ingest.rs`).
 
 **Session choices are never saved, hidden traces are.** A scale or plotted
 series restored silently at the next launch would corrupt readings or plot a
@@ -368,33 +404,70 @@ sends it. Hiding a trace loses no reading and its chip still lists it, unlit,
 so a **Show:** click is remembered by label (`Settings::hidden_series`) — but
 not the main reading's own chip, which would hide it on the next meter.
 
+Smaller choices:
+
+![The graph toolbar's three rows, and a narrow window where the time windows fold into one list while the other chips wrap](sketches/graph-toolbar.svg)
+
+- **The toolbar reads view, series, overlays.** The boxed **Plot:** and
+  **Show:** groups get a row between the time window and the analysis
+  toggles: inline, nothing told the controls apart (`graph/toolbar.rs`).
+- **Only the time windows fold.** Where the first row would wrap, its
+  time-window chips become one list: the windows are a pick-one choice the
+  keys also step through. Overlays keep their chips and wrap, each one tap
+  from on or off with its field beside it: folding them into a menu hid
+  their state or listed them twice. **Plot:** wraps too: it rarely has more
+  than three choices, and its chips are the graph's key, as **Show:**'s are.
+  Rows that fit side by side stay apart, as chips under a finger would move
+  with every toggle.
+- **A short plot takes round steps.** Decades are ten times apart, so a
+  short plot's range can fall between two and show no value label. Where two
+  decade lines can't carry readable labels the plot takes the right axes'
+  round steps, fainter unlabelled lines between, and keeps that grid near
+  the switch so a live trace's labels hold still (`graph/axes.rs`).
+- **The histogram shares the plot's Y axis.** Each bar sits at the height of
+  the readings it counts, so a second level or an outlier lines up with the
+  stretch of trace that made it (`graph/histogram.rs`). The cursors' period
+  is outlined as each bar's share of its own readings, not a count: a period
+  shorter than the view would draw as a sliver, and one longer or apart from
+  it would overflow.
+- **Under a finger, readouts and menus go above it.** A touch has no hover,
+  and the hand covers what a mouse pointer leaves in view, so the
+  crosshair's readings, the histogram's and the long-press menu sit above
+  the finger. A tap leaves the crosshair on its reading, which a lifted
+  finger would otherwise take away; a mouse, having a hover, pins nothing
+  (`graph/hover.rs`).
+
 ## Recording and export
 
-**Import… comes first.** Placed before Record, it leaves Record, Mark,
-Export…, Discard and the sample count together as the recording's controls.
-An import replaces the session, so it asks through Record's discard prompt.
+The row that records readings, marks moments and writes or reads a file
+([Recording](gui-reference.md#recording)).
 
-**Export… saves the graph when nothing is recorded.** The graph and a
-recording share one store, so a reading both hold is paid for once (`Recording`
-in `recording.rs`), and the samples on screen can be saved without Record.
-
-**The format is picked before the dialog.** The dialog returns a path but not
-the file type picked, and GTK keeps the name's extension when the filter
-changes (`ExportFormat` in `app/export.rs`).
+- **Import… comes first.** Placed before Record, it leaves Record, Mark,
+  Export…, Discard and the sample count together as the recording's
+  controls. An import replaces the session, so it asks through Record's
+  discard prompt.
+- **Export… saves the graph when nothing is recorded.** The graph and a
+  recording share one store, so a reading both hold is paid for once
+  (`Recording` in `recording.rs`), and the samples on screen can be saved
+  without Record.
+- **The format is picked before the dialog.** The dialog returns a path but
+  not the file type picked, and GTK keeps the name's extension when the
+  filter changes (`ExportFormat` in `app/export.rs`).
 
 ## Key bindings
 
-### The editor
+Every action's keys can be changed, in an editor the help dialog turns into
+([Changing shortcuts](gui-reference.md#changing-shortcuts);
+`app/shortcuts/editor.rs`). This section is about that editor. How a key
+reaches the app from another program, and how it stays the same key on
+another keyboard layout, is in the [key bindings
+design](keybindings-design.md).
 
 **The shortcut editor is the help's other body.** Keys are looked up and
 changed in one place: **Customize…** swaps the help's tables for the editor
 in the same dialog, the help stays the read-only reference, and Settings'
 **Shortcuts** row opens that dialog on the editor for whoever looks for keys
 among the settings (#7).
-
-**Settings opens with the platform's key.** `Cmd+,` is the Mac's settings
-key and `Ctrl+,` many desktop apps', so the panel's key is the one users try
-first; as an action, it is listed in the help and can move.
 
 **A key is set by pressing it, and applies at once.** A key can come with
 no printed name, so nothing is typed; with no Save step, the press that was
@@ -405,126 +478,29 @@ another action's is asked about under its row, in a warning-coloured frame;
 the reset, which undoes the whole view, gets the discard's prompt. The
 answer that changes nothing comes first.
 
-**A key's × is for the pointer.** A click on a key starts the wait for its
-replacement, so Delete then is a key to use; the × removes it, outside the
-Tab order, and Delete on a focused key stays the keyboard's way.
+Smaller choices:
 
-**"No key" is written out.** A dash in a key column reads as the dash key,
-so the words stand there, in the weak colour and not in the key face.
-
-**Reset shortcuts… shows only while a key is changed.** In the title row of
-the help and of the editor, seen without scrolling; with every key a default
-it would do nothing.
-
-**The editor's groups take columns as the help's tables do.** The fewest
-whole-group columns that fit, chosen from the list at rest: a line opening
-under a row being edited scrolls its column and moves nothing sideways.
-
-### Global keys
-
-Global keys are untested on KDE Plasma, Hyprland and a real Mac, and in
-parts on GNOME, X11 and Windows: the runs are in the
-[backlog](verification-backlog.md#gui-key-bindings).
-
-**Global is a property of a key, not of an action.** An action keeps its
-key for work in the window and gains one that reaches it from another app;
-the system holds or refuses a key, so the mark and the notes are a key's (#7).
-
-**A key's kind is chosen when it is added.** **+** offers both kinds where
-the system has global keys. A click on a key already replaces it, and a
-toggle would be one more target on every key; changing kind is remove and add.
-
-**A global key that types is warned of, not refused.** No other app can type
-it, which a note under its row says; a programmable key that sends a letter
-is the user's to judge. A key the system does not hold gets a note too:
-its mark would promise what it can't do.
-
-**On Wayland the desktop captures a global key, not the editor.** The portal
-has the user confirm or choose every key in its own dialog, so a key pressed
-in the editor first was pressed twice (#7); the chip shows the desktop's
-words for what it picked.
-
-**A desktop's key added again is asked for under a new name.** The desktop
-answers a known shortcut name from memory, without a dialog, past the key's
-removal (#7), so each added key's name carries a token of its own
-([Shortcut fields](gui-reference.md#shortcut-fields)).
-
-**A click on the desktop's key goes to the desktop.** The app cannot change
-that key, so the click opens the desktop's shortcut settings where the
-portal has them, and its dialog otherwise or for a key it left unassigned;
-hover and accessible name say which.
-
-**A `Global+` key is a wish on Wayland.** It is sent as the key to prefer,
-and the chip shows what the desktop granted. The settings keep the wish,
-which the next session asks for again and an X11 session can hold.
-
-**A removed global key is said to stay with the desktop.** The desktop may
-go on listing it with no call to clear it, so the message after a removal or
-a reset says to remove it there too.
-
-**`Global` alone is no key where no desktop picks one.** On X11, Windows and
-macOS the entry stays in the settings, and its chip asks for a key under a
-note: a click waits for it, as on any key.
-
-**A granted global key acts through the desktop alone.** The desktop may
-hold another key than the one saved, and the app cannot tell which, so the
-saved key does nothing in the window once granted; waiting, refused or left
-out, it works there like any key.
-
-**The desktop is asked once per change, never while a key is waited for.**
-Every set of global keys is one dialog: the settings' keys at startup, an
-edit once its key is in; a key left out is not asked for again until re-added.
-
-**A desktop's key the user turns down is removed.** Kept, it does nothing
-and is asked for at every start (#7), so it leaves the settings with a toast;
-the keys that remain wait for a click or the next start
-(`app/shortcuts/global_keys.rs`).
-
-### Places and names
-
-Layouts are untested on a real Mac, on a real AZERTY keyboard under X11 and
-KDE Plasma, and on Windows with a Russian or QWERTZ layout
-([backlog](verification-backlog.md#gui-key-bindings)).
-
-**A key remembers the place it was pressed at.** egui names some keys after
-their character and others after their US place, so two keys of one layout
-can share a name; the settings keep the place beside the key
-([Shortcut fields](gui-reference.md#shortcut-fields)). Windows, macOS and
-X11 hold a global key at its place, on any layout, though macOS and X11 are
-untested on a real AZERTY keyboard.
-
-**A key of the window's given by a press answers at its place.** It is the
-key the user pressed and sees named, on any layout; a default, or a key
-written by hand, answers to whichever key types it. The keypad's keys, which
-are reported at the main block's digits, have no place: an accepted limit
-(`app/shortcuts/chord.rs`, `app/shortcuts.rs`).
-
-**The place is no part of which key it is.** Two keys are the same by their
-chords: one press can't be given to two actions by its place alone, and two
-keys egui names alike replace each other in the editor.
-
-**A global key without a place is asked for as a US keyboard has it.** A
-hand-written one, or one pressed where a US keyboard has it too. On Windows
-and macOS a key named for a character typed with Shift there (`?`, `:`, `+`)
-is refused, not guessed at, on any layout: the chord no longer says whether
-Shift was held.
-
-**A key is written as the keyboard in use prints it.** A key named after its
-US place would read as another key on another layout (`Ctrl+Alt+.` for
-AZERTY's `:` key), so a label shows what the layout in use has there, a key
-without a place shows the key that types it, a layout of another script
-keeps the Latin names its keys carry too, and a key the desktop picked keeps
-the desktop's words. Only the writing changes: the settings keep the chord,
-and two keys are told apart by their chords, never by their labels
-(`Keymap::render` in `app/shortcuts.rs`, `app/shortcuts/places.rs`).
-
-**The Windows key is a modifier the app follows itself.** egui names no
-Super among the modifiers on Linux and Windows, so the app marks the presses
-made while the key is down: `Win+N` is never `N`. A press made as the window
-gets the focus with the key down is read without it. On a real Linux desktop
-this is untested ([backlog](verification-backlog.md#gui-key-bindings)).
+- **Settings opens with the platform's key.** `Cmd+,` is the Mac's settings
+  key and `Ctrl+,` many desktop apps', so the panel's key is the one users
+  try first; as an action, it is listed in the help and can move.
+- **A key's × is for the pointer.** A click on a key starts the wait for its
+  replacement, so Delete then is a key to use; the × removes it, outside the
+  Tab order, and Delete on a focused key stays the keyboard's way.
+- **"No key" is written out.** A dash in a key column reads as the dash key,
+  so the words stand there, in the weak colour and not in the key face.
+- **Reset shortcuts… shows only while a key is changed.** In the title row
+  of the help and of the editor, seen without scrolling; with every key a
+  default it would do nothing.
+- **The editor's groups take columns as the help's tables do.** The fewest
+  whole-group columns that fit, chosen from the list at rest: a line opening
+  under a row being edited scrolls its column and moves nothing sideways.
 
 ## Accessibility
+
+What the app does for a user who can't tell its colours apart, reads it
+through a screen reader or works it from the keyboard
+([Accessibility](gui-reference.md#accessibility)). Contrast has the next
+section.
 
 **Never colour alone.** Flag badges are bold, the status dot has its text, an
 imported session's ring shape says no meter is attached, a toast carries a
@@ -539,22 +515,26 @@ it changes, and Narrator cuts itself off to do so, so a new value waits out
 the **Screen reader updates** interval; a new mode or the connection state is
 news the user acts on and is spoken at once (`Announcer` in `a11y.rs`).
 
-**The focus-only reading is no live region.** With **Only while the
-reading has focus** on, a screen reader reads the item its cursor is on again
-whenever its text changes, so the paced text alone speaks the reading there;
-a live region on top would have each change read twice (`AnnouncePolicy` in
-`a11y.rs`).
+Smaller choices:
 
-**Focus comes back from a view that closes.** The help and Settings closed by
-its key give the focus back to what had it when they opened, or to their
-button: egui drops the focus with a widget no longer drawn, and the next Tab
-would start over at the top bar (`App::return_settings_focus` in
-`app/top_bar.rs`).
-
-**11 pt floor.** No text is drawn smaller, egui's small style included
-(`SMALL_TEXT_SIZE` in `app/appearance.rs`).
+- **The focus-only reading is no live region.** With **Only while the
+  reading has focus** on, a screen reader reads the item its cursor is on
+  again whenever its text changes, so the paced text alone speaks the
+  reading there; a live region on top would have each change read twice
+  (`AnnouncePolicy` in `a11y.rs`).
+- **Focus comes back from a view that closes.** The help and Settings closed
+  by its key give the focus back to what had it when they opened, or to
+  their button: egui drops the focus with a widget no longer drawn, and the
+  next Tab would start over at the top bar (`App::return_settings_focus` in
+  `app/top_bar.rs`).
+- **11 pt floor.** No text is drawn smaller, egui's small style included
+  (`SMALL_TEXT_SIZE` in `app/appearance.rs`).
 
 ## Colour and contrast
+
+A look is a preset in a light or a dark mode, or a named theme, with any
+colour the user changes on top ([Color
+customization](gui-reference.md#color-customization); `theme/`).
 
 **WCAG 2.1 AA in every preset and built-in theme.** Text clears 4.5:1 and
 graphical elements 3:1 in both modes, checked by tests in `theme/`. A shared
@@ -575,14 +555,15 @@ and the other graph colours, whose hues mean something, follow nothing;
 graph colours too close to tell apart are flagged (`distinct_floor` in the
 same file).
 
-**Secondary text has its own colour.** egui's 60% dimming falls under 4.5:1,
-so secondary text takes a per-preset colour clearing it on the panel, the frame
-fill and the text-edit background. A user's own pick is theirs to keep above it.
+Smaller choices:
 
-**Dark text is lifted.** Dark primary text is brighter than egui's: beside
-egui's no dimmer tone clears 4.5:1, and ours keeps two distinct tiers (ratios
-beside `PRESET_DEFAULT` in `theme/presets.rs`).
-
-**The stock presets stay egui's own.** Text and Accent reach egui's own
-painting only once customized, and only High Contrast pins Border (3:1), so the
-presets follow egui's defaults as egui changes them.
+- **Secondary text has its own colour.** egui's 60% dimming falls under
+  4.5:1, so secondary text takes a per-preset colour clearing it on the
+  panel, the frame fill and the text-edit background. A user's own pick is
+  theirs to keep above it.
+- **Dark text is lifted.** Dark primary text is brighter than egui's: beside
+  egui's no dimmer tone clears 4.5:1, and ours keeps two distinct tiers
+  (ratios beside `PRESET_DEFAULT` in `theme/presets.rs`).
+- **The stock presets stay egui's own.** Text and Accent reach egui's own
+  painting only once customized, and only High Contrast pins Border (3:1),
+  so the presets follow egui's defaults as egui changes them.

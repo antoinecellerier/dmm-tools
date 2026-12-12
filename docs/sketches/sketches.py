@@ -1,0 +1,564 @@
+#!/usr/bin/env python3
+"""Draws the wireframes the design docs show, as SVG files beside this script.
+
+    python3 docs/sketches/sketches.py
+
+A wireframe shows the shape of a decision, not what the window looks like,
+so it is made of labelled blocks and nothing finer.
+
+To change one, edit its function under "The sketches" and run the script.
+A sketch is a tree of parts, and no part carries a coordinate:
+
+    row(a, b, ...)     parts side by side        col(a, b, ...)   parts stacked
+    box("Graph", GRAPH)        a coloured block with a label
+    chip("HOLD", READING)      a block as wide as its label
+    window(part, w=, h=)       a framed window around a part
+    caption("Bold", " rest")   the line under a drawing;  note("...") a grey line
+    grid([[...], [...]])       a table of parts, columns aligned
+
+A part takes its natural size unless given `w=` or `h=`; `grow=1` lets it take
+the room its row or column has left. Standard library only.
+"""
+
+from pathlib import Path
+
+# ---------------------------------------------------------------- colours
+
+# What a block stands for. Each has a light and a dark fill, below.
+READING, SPECS, STATS, GRAPH, RECORDING, CHROME = "R", "Sp", "St", "G", "Rec", "C"
+
+STYLE = """<style>
+.bg{fill:#f4f5f7}.win{fill:#f4f5f7;stroke:#5d6878;stroke-width:1.5}.bar{fill:#e4e7ec}
+.t{font:10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#1c2330}
+.m{fill:#5d6878}.cap{font:12px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#5d6878}
+.capb{font-weight:600;fill:#1c2330}.line{stroke:#5d6878;stroke-width:1.2;fill:none}
+.grid{stroke:#5d6878;stroke-width:1;opacity:.35}
+.R{fill:#ffe2b8}.Sp{fill:#e3e0f5}.St{fill:#d5ecd9}.G{fill:#d2e6f5}.Rec{fill:#f5dada}.C{fill:#e4e7ec}
+.tr{fill:none;stroke-width:1.8}.tr1{stroke:#c0392b}.tr2{stroke:#0b6e8a}.tr3{stroke:#6b4fa0}
+@media (prefers-color-scheme: dark){
+.bg{fill:#14181f}.win{fill:#14181f;stroke:#98a3b3}.bar{fill:#2a323f}
+.t{fill:#f1f3f6}.m{fill:#98a3b3}.cap{fill:#98a3b3}.capb{fill:#e4e8ee}
+.line,.grid{stroke:#98a3b3}
+.R{fill:#6b4a17}.Sp{fill:#3d3766}.St{fill:#214a2c}.G{fill:#1d4463}.Rec{fill:#5a2a2a}.C{fill:#2a323f}
+.tr1{stroke:#ff8a80}.tr2{stroke:#5cc0dc}.tr3{stroke:#b9a6ef}
+}
+</style>"""
+
+MONO_CHAR = 6.1  # width of a character of a block's label, in px
+SANS_CHAR = 6.4  # the same for a caption
+
+# ------------------------------------------------------------------ parts
+
+
+class Part:
+    """Something with a size that can draw itself into a rectangle."""
+
+    def __init__(self, w=None, h=None, grow=0):
+        self.w, self.h, self.grow = w, h, grow
+
+    def natural(self):
+        return 0, 0
+
+    def size(self):
+        w, h = self.natural()
+        return (w if self.w is None else self.w, h if self.h is None else self.h)
+
+    def draw(self, x, y, w, h):
+        return []
+
+
+class Stack(Part):
+    """Parts in a row (axis 0) or a column (axis 1), a gap apart."""
+
+    def __init__(self, axis, kids, gap, **size):
+        super().__init__(**size)
+        self.axis, self.kids, self.gap = axis, [k for k in kids if k], gap
+
+    def natural(self):
+        sizes = [k.size() for k in self.kids]
+        along = sum(s[self.axis] for s in sizes) + self.gap * (len(sizes) - 1)
+        across = max(s[1 - self.axis] for s in sizes)
+        return (along, across) if self.axis == 0 else (across, along)
+
+    def draw(self, x, y, w, h):
+        room = (w, h)[self.axis] - self.natural()[self.axis]
+        weights = sum(k.grow for k in self.kids)
+        out, at = [], (x, y)[self.axis]
+        for k in self.kids:
+            kw, kh = k.size()
+            along = (kw, kh)[self.axis] + (room * k.grow / weights if weights else 0)
+            if self.axis == 0:
+                out += k.draw(at, y, along, h if k.h is None else k.h)
+            else:
+                out += k.draw(x, at, w if k.w is None else k.w, along)
+            at += along + self.gap
+        return out
+
+
+class Box(Part):
+    def __init__(self, label, colour, center=False, **size):
+        super().__init__(**size)
+        self.label, self.colour, self.center = label, colour, center
+
+    def natural(self):
+        return MONO_CHAR * len(self.label) + 12, 18
+
+    def draw(self, x, y, w, h):
+        tx, anchor = (x + w / 2, ' text-anchor="middle"') if self.center else (x + 6, "")
+        return [
+            f'<rect class="{self.colour}" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="3"/>',
+            f'<text class="t" x="{tx:g}" y="{y + h / 2 + 3.5:g}"{anchor}>{self.label}</text>',
+        ]
+
+
+class Text(Part):
+    def __init__(self, text, cls="t m", char=MONO_CHAR, align="start", plain=None, **size):
+        super().__init__(**size)
+        self.text, self.cls, self.align = text, cls, align
+        self.chars = len(text if plain is None else plain) * char
+
+    def natural(self):
+        return self.chars, 16
+
+    def draw(self, x, y, w, h):
+        tx = {"start": x, "middle": x + w / 2, "end": x + w}[self.align]
+        return [
+            f'<text class="{self.cls}" x="{tx:g}" y="{y + h / 2 + 3.5:g}" text-anchor="{self.align}">{self.text}</text>'
+        ]
+
+
+class Window(Part):
+    PAD, BAR = 5, 16
+
+    def __init__(self, kid, top_bar=False, **size):
+        super().__init__(**size)
+        self.kid, self.top = kid, self.BAR if top_bar else 0
+
+    def natural(self):
+        w, h = self.kid.size()
+        return w + 2 * self.PAD, h + 2 * self.PAD + self.top
+
+    def draw(self, x, y, w, h):
+        out = [f'<rect class="win" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="6"/>']
+        if self.top:
+            out += [
+                f'<path class="bar" d="M{x + 1:g},{y + 15:g} v-8 a6,6 0 0 1 6,-6 h{w - 14:g} a6,6 0 0 1 6,6 v8 z"/>',
+                f'<text class="t m" x="{x + 7:g}" y="{y + 11:g}">top bar</text>',
+            ]
+        p = self.PAD
+        return out + self.kid.draw(x + p, y + p + self.top, w - 2 * p, h - 2 * p - self.top)
+
+
+class Grid(Part):
+    """A table: every cell of a column is as wide as its widest."""
+
+    def __init__(self, rows, gap=(8, 4), **size):
+        super().__init__(**size)
+        self.rows, self.gap = rows, gap
+
+    def tracks(self):
+        widths = [max(r[c].size()[0] for r in self.rows) for c in range(len(self.rows[0]))]
+        heights = [max(k.size()[1] for k in r) for r in self.rows]
+        return widths, heights
+
+    def natural(self):
+        ws, hs = self.tracks()
+        return sum(ws) + self.gap[0] * (len(ws) - 1), sum(hs) + self.gap[1] * (len(hs) - 1)
+
+    def draw(self, x, y, w, h):
+        ws, hs = self.tracks()
+        out, cy = [], y
+        for row, rh in zip(self.rows, hs):
+            cx = x
+            for kid, cw in zip(row, ws):
+                out += kid.draw(cx, cy, cw, rh)
+                cx += cw + self.gap[0]
+            cy += rh + self.gap[1]
+        return out
+
+
+class Shape(Part):
+    """A part drawn by a function of its rectangle: `paint(x, y, w, h)`."""
+
+    def __init__(self, paint, **size):
+        super().__init__(**size)
+        self.paint = paint
+
+    def draw(self, x, y, w, h):
+        return self.paint(x, y, w, h)
+
+
+# ------------------------------------------------- the words sketches use
+
+
+def row(*kids, gap=4, **size):
+    return Stack(0, kids, gap, **size)
+
+
+def col(*kids, gap=5, **size):
+    return Stack(1, kids, gap, **size)
+
+
+def box(label, colour, **size):
+    return Box(label, colour, **size)
+
+
+def chip(label, colour):
+    return Box(label, colour, center=True)
+
+
+def chips(colour, *labels):
+    return row(*(chip(label, colour) for label in labels))
+
+
+def label(text, **size):
+    return Text(text, **size)
+
+
+def window(kid, **size):
+    return Window(kid, **size)
+
+
+def grid(rows, **size):
+    return Grid(rows, **size)
+
+
+def space(w=0, h=0, grow=0):
+    return Part(w=w, h=h, grow=grow)
+
+
+def caption(bold, rest="", align="start"):
+    text = f'<tspan class="capb">{bold}</tspan>{rest}'
+    return Text(text, "cap", SANS_CHAR, align, plain=bold + rest, h=18)
+
+
+def note(text, align="start", **size):
+    return Text(text, "cap", SANS_CHAR, align, h=16, **size)
+
+
+def figure_bar(w=44):
+    """A grey bar standing for a number."""
+    return Shape(lambda x, y, _w, h: [f'<rect class="C" x="{x:g}" y="{y + h / 2 - 5:g}" width="{w:g}" height="10" rx="2"/>'], w=w, h=16)
+
+
+def rule(h=22):
+    """A vertical rule between two groups of controls."""
+    return Shape(lambda x, y, w, _h: [f'<path class="line" d="M{x + w / 2:g},{y:g} v{h:g}"/>'], w=1, h=h)
+
+
+def arrow(start, middle, end):
+    """A left-to-right arrow with three words under it."""
+    line = Shape(lambda x, y, w, h: [f'<path class="line" d="M{x:g},{y + 5:g} h{w:g} m-7,-4 l7,4 l-7,4"/>'], h=10)
+    return col(line, row(note(start), note(middle, "middle", grow=1), note(end, "end")))
+
+
+def braced(kid, bold, rest):
+    """A bracket under a part, with two centred lines saying what it is."""
+    bracket = Shape(lambda x, y, w, h: [f'<path class="line" d="M{x:g},{y:g} v5 h{w:g} v-5"/>'], h=8)
+    return col(kid, space(h=6), bracket, caption(bold, align="middle"), note(rest, "middle"), gap=0)
+
+
+def plot(traces, gridlines, **size):
+    """A plot area. A trace is (style, dash, points), its points as fractions
+    of the area: (0, 0) is the top left and (1, 1) the bottom right."""
+
+    def paint(x, y, w, h):
+        out = [f'<rect class="G" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="3"/>']
+        for i in range(1, gridlines + 1):
+            out.append(f'<path class="grid" d="M{x:g},{y + h * i / (gridlines + 1):g} h{w:g}"/>')
+        for style, dash, points in traces:
+            path = " ".join(f"{x + px * w:g},{y + py * h:g}" for px, py in points)
+            dashes = f' stroke-dasharray="{dash}"' if dash else ""
+            out.append(f'<polyline class="tr {style}"{dashes} points="{path}"/>')
+        return out
+
+    return Shape(paint, **size)
+
+
+def axis(labels, side, w):
+    """An axis's labels, one per gridline; a label may be several lines."""
+
+    def paint(x, y, _w, h):
+        out = []
+        tx, anchor = (x + w - 6, "end") if side == "left" else (x + 6, "start")
+        for i, lines in enumerate(labels):
+            lines = [lines] if isinstance(lines, str) else lines
+            gy = y + h * (i + 1) / (len(labels) + 1) - 6 * (len(lines) - 1)
+            for n, text in enumerate(lines):
+                cls = "t" if n == 0 else "t m"
+                out.append(f'<text class="{cls}" x="{tx:g}" y="{gy + 3.5 + 12 * n:g}" text-anchor="{anchor}">{text}</text>')
+        return out
+
+    return Shape(paint, w=w)
+
+
+def write(name, title, description, part, margin=24):
+    """Save a sketch as `name`.svg. The title and description are what a
+    screen reader gets."""
+    w, h = part.size()
+    width, height = round(w + 2 * margin), round(h + 2 * margin)
+    body = "\n".join(part.draw(margin, margin, w, h))
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" role="img" aria-labelledby="t d">\n'
+        f'<title id="t">{title}</title>\n<desc id="d">{description}</desc>\n{STYLE}\n'
+        f'<rect class="bg" width="{width}" height="{height}" rx="8"/>\n{body}\n</svg>\n'
+    )
+    (Path(__file__).parent / f"{name}.svg").write_text(svg, encoding="utf-8")
+
+
+# ============================================================ The sketches
+
+
+def layout_by_width():
+    def small_panels():
+        return [box("Reading", READING, h=36), box("Specifications", SPECS, h=28), box("Statistics", STATS, h=28)]
+
+    one = window(
+        col(*small_panels(), box("Graph", GRAPH, grow=3), box("Recording", RECORDING, grow=1)),
+        top_bar=True, w=132, h=250,
+    )
+    two = window(
+        row(
+            col(*small_panels(), space(grow=1), w=106),
+            col(box("Graph", GRAPH, grow=3), box("Recording", RECORDING, grow=1), grow=1),
+            gap=5,
+        ),
+        top_bar=True, w=260, h=170,
+    )
+    three = window(
+        row(
+            col(*small_panels(), space(grow=1), w=106),
+            box("Graph", GRAPH, grow=1),
+            box("Recording", RECORDING, w=84),
+            gap=5,
+        ),
+        top_bar=True, w=330, h=170,
+    )
+    write(
+        "layout-by-width",
+        "The three layouts, picked by the window's width",
+        "One column stacks the reading, specifications, statistics, graph and recording. Two columns put "
+        "the graph and the recording beside the first three. Three columns give the recording a column of "
+        "its own. These are the arrangements a new install has.",
+        col(
+            row(
+                col(one, caption("One column"), gap=8),
+                col(two, caption("Two columns"), gap=8),
+                col(three, caption("Three columns"), gap=8),
+                gap=34,
+            ),
+            arrow("narrow", "the window's width alone picks the layout", "wide"),
+            gap=22,
+        ),
+    )
+
+
+def big_meter_forms():
+    def part(text, colour, **size):
+        return Box(text, colour, center=True, **size)
+
+    over = window(col(part("value", READING, grow=1), part("mode", CHROME, h=32)), w=190, h=150)
+    under = window(
+        col(
+            row(part("value", READING, grow=1), part("mode", CHROME, w=66), gap=5, grow=1),
+            part("sub-values", SPECS, h=44),
+        ),
+        w=270, h=150,
+    )
+    beside = window(
+        row(part("value", READING, grow=1), part("sub-values", SPECS, w=82), part("mode", CHROME, w=62), gap=5),
+        w=330, h=112,
+    )
+    write(
+        "big-meter-forms",
+        "The three forms of the big meter's reading",
+        "The value over the mode line; the value beside the mode with the sub-values under both; the value, "
+        "the sub-values and the mode side by side. The form that draws the value biggest is used.",
+        col(
+            row(
+                col(over, caption("Value over the mode line"), gap=8),
+                col(under, caption("Sub-values under the line"), gap=8),
+                col(beside, caption("Sub-values beside the value"), gap=8),
+                gap=30,
+            ),
+            note("Whichever draws the value biggest in the window wins."),
+            gap=8,
+        ),
+    )
+
+
+def statistics_shapes():
+    stats = ["Min", "Max", "Mean", "σ", "∫"]
+    groups = ["Session ↺", "Visible", "A–B"]
+
+    def group(name, **size):
+        return box(name, STATS, **size)
+
+    a_row_per_group = window(
+        grid(
+            [[space()] + [label(s, align="middle") for s in stats]]
+            + [[group(g, w=84)] + [figure_bar() for _ in stats] for g in groups]
+        )
+    )
+    a_column_per_group = window(
+        grid(
+            [[space()] + [Box(g, STATS, center=True, w=68) for g in groups]]
+            + [[label(s)] + [figure_bar(68) for _ in groups] for s in stats],
+            gap=(6, 4),
+        )
+    )
+    stacked = window(
+        col(
+            *(
+                col(group(g), *(row(label(s, w=40), figure_bar(60)) for s in stats[:3]), label("…"), gap=1)
+                for g in groups[:2]
+            ),
+            gap=10,
+        )
+    )
+    a_line_per_group = window(
+        col(*(row(group(g, w=78), *(row(label(s), figure_bar(26)) for s in stats), gap=8) for g in groups[:2]))
+    )
+    write(
+        "statistics-shapes",
+        "The shapes the statistics table takes",
+        "A row per group with each caption written once over all groups; a column per group; the groups "
+        "stacked; and, over the graph of a narrow window, a wrapped line of figures per group.",
+        col(
+            row(
+                col(
+                    a_row_per_group,
+                    caption("A row per group", ": each caption written once"),
+                    space(h=14),
+                    a_line_per_group,
+                    caption("A line per group", ": over a narrow window's graph"),
+                    gap=8,
+                ),
+                col(a_column_per_group, caption("A column per group"), gap=8),
+                col(stacked, caption("Stacked"), gap=8),
+                gap=30,
+            ),
+            note("In a column the widest of the three that fits is used; over the graph, where height counts, the row form or the lines."),
+            gap=14,
+        ),
+    )
+
+
+def graph_axes():
+    volts = ("tr1", None, [(0, 0.33), (0.33, 0.32), (0.4, 0.66), (0.74, 0.67), (0.8, 0.34), (1, 0.33)])
+    hertz = ("tr2", "6 4", [(0, 0.55), (0.3, 0.53), (0.52, 0.22), (1, 0.24)])
+    millis = ("tr3", "2 3", [(0, 0.83), (0.44, 0.81), (0.6, 0.5), (1, 0.52)])
+
+    one_plot = row(
+        axis(["3 V", "2 V", "1 V", "0 V"], "left", w=40),
+        plot([volts, hertz, millis], gridlines=4, w=270),
+        axis([("60 Hz", "30 ms"), ("50 Hz", "20 ms"), ("40 Hz", "10 ms"), ("30 Hz", "0 ms")], "right", w=60),
+        gap=0, h=180,
+    )
+
+    def lane(unit, trace):
+        return row(axis([unit], "left", w=40), plot([trace], gridlines=1, w=270), gap=0, h=54)
+
+    lanes = col(lane("V", volts), lane("Hz", hertz), lane("ms", millis), gap=9)
+    write(
+        "graph-axes",
+        "An axis per unit on one plot, and the lane-per-unit alternative",
+        "Chosen: one plot whose left axis belongs to the plotted series, with the other units' axes stacked "
+        "in one column on the right, labelling the same gridlines. Not chosen: one short lane per unit.",
+        row(
+            col(
+                one_plot,
+                space(h=4),
+                caption("One plot, an axis per unit"),
+                note("The left axis is the plotted series'. The right axes share one"),
+                note("column and label its gridlines in round steps of their own."),
+                gap=2,
+            ),
+            col(
+                lanes,
+                space(h=4),
+                caption("Not chosen: a lane per unit"),
+                note("No lines crossing that mean nothing, but every lane is shorter."),
+                gap=2,
+            ),
+            gap=50,
+        ),
+    )
+
+
+def graph_toolbar():
+    overlays = ["Mean", "Min/Max", "Histogram", "Ref", "Cursors"]
+    plot_area = Box("plot", CHROME, center=True, h=36)
+
+    wide = window(
+        col(
+            row(chips(GRAPH, "5s", "10s", "30s", "1m", "5m", "10m"), chips(GRAPH, "LIVE", "Y:Auto", "Reset Zoom"), gap=10),
+            row(label("Plot:"), chips(SPECS, "Main", "Freq"), space(w=6), label("Show:"), chips(SPECS, "Freq", "Period")),
+            chips(STATS, *overlays),
+            plot_area,
+            gap=8,
+        ),
+        w=430,
+    )
+    narrow = window(
+        col(
+            row(chips(GRAPH, "30s ▾"), chips(GRAPH, "LIVE", "Y:Auto"), gap=10),
+            chips(GRAPH, "Reset Zoom"),
+            row(label("Plot:"), chips(SPECS, "Main", "Freq")),
+            row(label("Show:"), chips(SPECS, "Freq", "Period")),
+            chips(STATS, *overlays[:3]),
+            chips(STATS, *overlays[3:]),
+            plot_area,
+            gap=6,
+        ),
+        w=220,
+    )
+    row_names = col(space(h=5), note("view"), note("series"), note("overlays"), gap=10)
+    write(
+        "graph-toolbar",
+        "The graph toolbar's three rows, wide and narrow",
+        "Wide: a row of time windows and view controls, a row with the Plot and Show series chips, a row of "
+        "overlay toggles. Narrow: the time windows become one list; the series and overlay chips wrap onto "
+        "more rows.",
+        row(
+            col(
+                row(wide, row_names, gap=10),
+                caption("Three rows", ": what is seen, which series, what is drawn over them"),
+                gap=8,
+            ),
+            col(
+                narrow,
+                caption("Narrow", ": only the time windows fold"),
+                note("The chips wrap, each still one tap from on or off."),
+                gap=8,
+            ),
+            gap=30,
+        ),
+    )
+
+
+def reading_controls():
+    display = Box("the meter's display: value · mode ▾ · range ▾ · flags", CHROME, center=True, h=40)
+    controls = row(
+        braced(chips(READING, "HOLD", "REL", "RANGE", "MAX/MIN", "SELECT", "LIGHT"), "Keys in every mode", "stay where they are"),
+        braced(chips(SPECS, "a key", "a key"), "Keys of some modes", "come and go, last"),
+        rule(),
+        braced(chips(STATS, "Scale ▸", "Alarm ▸"), "The app's own", "sends the meter nothing"),
+        gap=24,
+    )
+    write(
+        "reading-controls",
+        "The order of the controls under the reading",
+        "The meter's keys that every mode has come first and never move; keys only some modes offer follow "
+        "them; a rule sets Scale and Alarm apart, which belong to the app and send nothing to the meter.",
+        col(display, controls, gap=12),
+    )
+
+
+if __name__ == "__main__":
+    layout_by_width()
+    big_meter_forms()
+    statistics_shapes()
+    graph_axes()
+    graph_toolbar()
+    reading_controls()
