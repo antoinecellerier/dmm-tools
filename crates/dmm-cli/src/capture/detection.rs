@@ -3,7 +3,8 @@
 //! A reporter names their meter with `--device`, which skips detection, so
 //! the meters we don't own never go through it. The check runs last: the
 //! protocol data is what the run is for, and a detection probe that upsets
-//! the meter must not cost it. `docs/capture-design.md` (§B) has the why.
+//! the meter must not cost it. `docs/capture-design.md` ("The auto-detection
+//! check") has the why.
 
 use super::input::Input;
 use super::recording::{self, RecordingTransport, SharedRecorder};

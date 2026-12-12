@@ -106,6 +106,12 @@ pub struct CaptureStep {
     /// A command step's starting state: the command goes out once the meter
     /// shows it, so the operator has time to do what the instruction asks
     /// first. `None` sends at once, for a step the one before sets up.
+    ///
+    /// The state's flags are the opposite of those the key sets, so neither
+    /// the state before nor a clean-up still under way passes for the key's
+    /// effect. A key that acts from anywhere waits only for what the step
+    /// before must have cleared; one that undoes the step before waits for
+    /// the state that step left; one with neither declares none.
     pub starts_from: Option<Expect>,
 }
 
