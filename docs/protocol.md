@@ -7,7 +7,8 @@ tables, flag bytes, command encoding, and hardware-verified behavior.
 
 The protocols are documented from the vendors' own software and manuals for
 interoperability: so that owners can read and control their meters from
-other programs.
+other programs. Which models are verified on hardware is in the
+[device catalog](supported-devices.md).
 
 ## UNI-T
 
@@ -16,13 +17,14 @@ other programs.
   UT202BT with Bluetooth built in. Covers per-model differences; defers to
   the [UT61E+ spec](research/ut61eplus/reverse-engineered-protocol.md) for
   transport, framing, commands and flag bytes.
-- [UT8803 / UT8803E (bench DMM)](research/ut8803/reverse-engineered-protocol.md)
+- [UT8803 / UT8803E / UT8803N (bench DMM)](research/ut8803/reverse-engineered-protocol.md)
 - [UCI bench family — UT8802 and transport variants](research/uci-bench-family/reverse-engineered-protocol.md) (extends the UT8803 spec with the UT8802 0xAC wire format and the CP2110/CH9325/serial transport alternatives)
 - [UT171 series](research/ut171/reverse-engineered-protocol.md)
 - [UT181A](research/ut181/reverse-engineered-protocol.md)
 - [UT803 / UT804 — proprietary structured data in 11-byte CR LF packets](research/ut803/reverse-engineered-protocol.md)
 - [UT71A–E — the UT804's packets from a handheld; covers the Voltcraft VC920/VC940/VC960](research/ut71/reverse-engineered-protocol.md)
 - [UT-D07B — the Bluetooth LE adapter that carries a meter's own frames](research/ut-d07b/reverse-engineered-protocol.md)
+- UT217A / UT217B — OWON's CMS061 and CMS101, in the [OWON spec](research/owon/reverse-engineered-protocol.md)
 
 Researched, not implemented:
 
@@ -39,29 +41,28 @@ Researched, not implemented:
 ## ZOTEK (ZOYI / BSIDE / ANENG)
 
 - [ZT-300AB, ZT-5B, ZT-5BQ, ZT-5566 family — Bluetooth LE, one protocol with four packet layouts](research/zotek/reverse-engineered-protocol.md)
-  — all four layouts are implemented; the ZT-5B's is verified, the others experimental. The ANENG AN9002, V05B,
-  ST207 and AN999S are sold as rebrands (matched by specs and keys; AN999S ≈ ZT-5566S/SE).
+  — all four layouts are implemented. The ANENG AN9002, V05B, ST207 and
+  AN999S are sold as rebrands (matched by specs and keys; AN999S ≈
+  ZT-5566S/SE).
 
 ## EEVblog
 
 - [121GW — Bluetooth LE, a 19-byte binary packet and ASCII-hex key frames](research/121gw/reverse-engineered-protocol.md)
-  — implemented, experimental.
 
 ## Brymen
 
 - [BM788BT, BM787BT — Bluetooth LE, a password login and 152-byte notifications of CRC-checked packets](research/bm78xbt/reverse-engineered-protocol.md)
-  — implemented, experimental.
 - [BM860s, BM820s, BM520s — the BU-86X USB cable, a 3-byte request and a 24-byte LCD segment map](research/bm86x/reverse-engineered-protocol.md)
-  — implemented for live readings, the BM827s and BM525s partly verified,
-  the others experimental; the BM520s logged-memory download is not.
+  — implemented for live readings; the BM520s logged-memory download is not.
 
 ## OWON
 
-- [OWON's Bluetooth meters — Bluetooth LE, 6-byte frames of three little-endian words, or 15-byte frames with a sub-display](research/owon/reverse-engineered-protocol.md)
-  — both frames are implemented, experimental. The B33, B35T+, B41T+,
-  OW16B, OW18B, OW18E and CM2100B send the 6-byte frame; the CMS101,
-  CMS061, OW65B, OW67B, OW69B and the Voltcraft VC871, VC891, VC915 and
-  VC925 PV the 15-byte one.
+- [OWON's Bluetooth meters — Bluetooth LE, 6-byte frames of three
+  little-endian words, or 15-byte frames with a
+  sub-display](research/owon/reverse-engineered-protocol.md) — both frames
+  are implemented. The B33, B35T+, B41T+, OW16B, OW18B, OW18E and CM2100B
+  send the 6-byte frame; the CMS101, CMS061, OW65B, OW67B, OW69B and the
+  Voltcraft VC871, VC891, VC915 and VC925 PV the 15-byte one.
 
 ## Framing and cables
 
@@ -109,32 +110,9 @@ spec; the checks that span families are in
 
 ## External reference implementations
 
-Community implementations are consulted only once a family's
-vendor-source analysis is complete, to validate it.
-Each family's docs under `research/` cite them in a labelled
-Cross-Reference section, with the date the boundary was opened; the
-findings above that section come from vendor sources.
-
-USB families:
-
-- [ljakob/unit_ut61eplus](https://github.com/ljakob/unit_ut61eplus) — Python implementation (UT61E+, most complete)
-- [mwuertinger/ut61ep](https://github.com/mwuertinger/ut61ep) — Go implementation (UT61E+)
-- [philpagel/ut8803e](https://github.com/philpagel/ut8803e) and [hskim7639/UNI-T](https://github.com/hskim7639/UNI-T) — UT8803 (its approach doc)
-- [gulux/Uni-T-CP2110](https://github.com/gulux/Uni-T-CP2110) — UT171A parser (UT171 spec)
-- [antage/ut181a](https://github.com/antage/ut181a) and [libsigrok `uni-t-ut181a`](https://github.com/sigrokproject/libsigrok/tree/master/src/hardware/uni-t-ut181a) — UT181A protocol (its approach doc)
-- [pylablib](https://github.com/AlexShkarin/pyLabLib) — Python implementation (VC-880)
-- [sigrok libsigrok](https://github.com/sigrokproject/libsigrok) — C; UT71x parser and CH9325 set-up (UT803/UT804 spec §8, UCI bench spec §9)
-- [sigrok wiki, WCH CH9325](https://sigrok.org/wiki/WCH_CH9325) — CH9325 configuration bytes and report framing (same sections)
-- [tmatejuk/ut804_linux_logger](https://github.com/tmatejuk/ut804_linux_logger) — C, RS232 logger; its `UT804.LOG` lists real UT804 packets (UT803/UT804 spec §8)
-- [Lukas Schwarz, UT61B analysis](https://lukasschwarz.de/ut61b) — HE2325U/CH9325 set-up and report format (same sections as sigrok)
-- [thomasf/uni-trend-ut61d](https://github.com/thomasf/uni-trend-ut61d) — C++, `he2325u/he2325u.cpp` HE2325U/CH9325 reader (same sections)
-- [Silicon Labs AN434](https://www.silabs.com/documents/public/application-notes/an434-cp2110-4-interface-specification.pdf) — CP2110/4 HID-to-UART interface specification
-- libsigrok's `bm86x`/`bm52x` drivers, [TheHWcave/BM869S-remote-access](https://github.com/TheHWcave/BM869S-remote-access), [freedaun/Brymen-BM869s](https://github.com/freedaun/Brymen-BM869s), [DawOp/Brymen869s-XmlLib](https://github.com/DawOp/Brymen869s-XmlLib) and two infrared-port boards — BU-86X and BM86x (BM86x spec §13)
-
-Bluetooth families; each spec's section has the full list:
-
-- [webspiderteam/Bluetooth-DMM-For-Windows](https://github.com/webspiderteam/Bluetooth-DMM-For-Windows), [libreble/multimeter](https://github.com/libreble/multimeter) and [olegv142/ut61xpy](https://github.com/olegv142/ut61xpy) — the UT-D07B (its spec §7), the UT61+ over it (UT61E+ spec §7) and the UT60BT (UT61+ family spec §10, with [QtDMM](https://github.com/qtdmm/QtDMM))
-- [ludwich66/Bluetooth-DMM](https://github.com/ludwich66/Bluetooth-DMM), webspiderteam and libreble — ZOTEK's four packet layouts (ZOTEK spec §11)
-- [tpwrules/121gw-re](https://github.com/tpwrules/121gw-re), [zonque/121gw-qt5](https://github.com/zonque/121gw-qt5), [chlordk/121gwcli](https://github.com/chlordk/121gwcli) and libsigrok's `eev121gw` — the 121GW (121GW spec §15)
-- [milksplash/brymenble](https://github.com/milksplash/brymenble) and two programs built on it — the BM78xBT (BM78xBT spec §12)
-- [DeanCording/owonb35](https://github.com/DeanCording/owonb35), [sercona/Owon-Multimeters](https://github.com/sercona/Owon-Multimeters), [pjpa365/owon-suite](https://github.com/pjpa365/owon-suite), webspiderteam and others — the OWON meters (OWON spec §14)
+Community implementations are consulted only once a family's vendor-source
+analysis is complete, to validate it
+([adding-devices.md, Phase 3](adding-devices.md#phase-3-cross-reference)).
+Each family's docs under `research/` cite them in a labelled Cross-Reference
+section, with the date the boundary was opened; the findings above that
+section come from vendor sources.
