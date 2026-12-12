@@ -1,8 +1,8 @@
-//! The Android build of dmm-gui, experimental and Bluetooth only: the
-//! shared library the activity in `android/` loads. What a desktop `main`
-//! would find around it is set up here — where logs go, where settings
-//! live, btleplug's Java half — and then the window runs as it does
-//! everywhere (`dmm_gui::run_android`).
+//! The Android build of dmm-gui, experimental, over Bluetooth and the USB
+//! cables: the shared library the activity in `android/` loads. What a
+//! desktop `main` would find around it is set up here — where logs go,
+//! where settings live, btleplug's Java half — and then the window runs as
+//! it does everywhere (`dmm_gui::run_android`).
 //!
 //! System properties stand in for a command line and the environment
 //! while the port is brought up, set with `adb shell setprop` before a

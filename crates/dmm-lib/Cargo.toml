@@ -28,7 +28,9 @@ hidapi = { version = "2.6", features = ["linux-static-hidraw"] }
 hidapi = { version = "2.6" }
 
 # Android only: the cable Android's UsbManager opened, driven through usbfs
-# (transport/hid_android.rs stands in for hidapi on it).
+# (transport/hid_android.rs stands in for hidapi on it). nusb rather than
+# hidapi's libusb backend on the same descriptor: pure Rust, so no libusb to
+# cross-build for the NDK and no LGPL code in the APK.
 [target.'cfg(target_os = "android")'.dependencies]
 nusb = "0.2"
 

@@ -2,8 +2,9 @@
 //! application cannot open a HID device by itself: the cables Android's
 //! `UsbManager` lists, opened by it and driven here over usbfs with `nusb`.
 //!
-//! Listing a cable and opening one are the application's to do, in Java,
-//! and reach this module through [`set_usb_host`]. Without a host the bus is
+//! Listing a cable and opening one are the application's to do, in Java:
+//! nusb lists no devices on Android, and only `UsbManager` opens one for an
+//! application. They reach this module through [`set_usb_host`]. Without a host the bus is
 //! empty. An open device behaves as Linux's hidraw does, bytes as they are
 //! on the wire (`hid_wire.rs`), so the bridges run unchanged.
 //!

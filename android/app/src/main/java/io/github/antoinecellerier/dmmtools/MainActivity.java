@@ -159,7 +159,8 @@ public class MainActivity extends NativeActivity {
     /**
      * Whether the system's offer of a cable was answered since this was
      * last asked: the cable is the application's to open, or the user
-     * turned it down. Called by the native side every frame.
+     * turned it down. Called by the native side's activity watcher
+     * (watch_the_activity in crates/dmm-gui/src/lib.rs), about once a second.
      */
     public boolean takeCableOffered() {
         return cableOffered.getAndSet(false);

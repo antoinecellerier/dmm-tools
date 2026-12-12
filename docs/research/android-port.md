@@ -1,5 +1,8 @@
 # Android port feasibility
 
+The design as built, and why, is in [android-design.md](../android-design.md);
+this study records how the choice was made.
+
 *Last updated 2026-11-19. Options A and B below were built as an experiment
 and run on two phones: "Experimental build" has what they showed. The rooted
 variant remains untested.*
@@ -161,13 +164,13 @@ What it showed about Android:
   but this phone's system reported square corners; with the radius given
   by hand the margin held in portrait and landscape.
 
-Not done or not tested: the CH9329, CH9325 and BU-86X cables, a meter that
-sends unasked on a cable, two cables at once, choosing where an export
-goes, naming a saved theme, the system clipboard, a
-layout for a phone screen, Android versions other than 12 and 14, other
-meters. The texts a phone shows unasked name the phone where the reader has to
-tell it from the meter, and leave out the command-line advice; hovers,
-which a finger does not bring up, and the keys they name are the
+Not done or not tested, beyond the [open
+checks](../verification-backlog.md#android-build): two cables at once,
+choosing where an export goes, naming a saved theme, the system clipboard,
+a layout for a phone screen, Android versions other than 12 and 14, other
+meters. The texts a phone shows unasked name the phone where the reader
+has to tell it from the meter, and leave out the command-line advice;
+hovers, which a finger does not bring up, and the keys they name are the
 desktop's, as are the list of USB cables in the nothing-found error and
 What's New.
 
@@ -222,8 +225,10 @@ Caveats, from eframe's source and egui's issue tracker:
   activity's content rectangle. An application targeting Android 15 draws
   under the bars, where that rectangle may no longer leave them out; the
   build targets Android 14.
-- Rendering: `wgpu` on the Vulkan drivers of older phones is untested.
-  `dmm-gui` falls back to `glow` when `wgpu` fails to start.
+- Rendering: the experimental build draws with `glow` alone
+  (`crates/dmm-gui/Cargo.toml`). The desktop's fallback from `wgpu` to
+  `glow` runs the window a second time, which one event loop per process
+  rules out on Android.
 
 ## GUI coupling to the desktop platform
 
@@ -268,8 +273,9 @@ out:
 - The command line, parsed from `std::env::args_os()` in
   `crates/dmm-gui/src/lib.rs`, and the `eframe::run_native()` calls beside
   it (replaced by `android_main`).
-- Window size, maximise and decoration commands, and the system-font
-  lookup through `fontique`; both untested on Android.
+- Window size, maximise and decoration commands, untested on Android, and
+  the system-font lookup through `fontique`, an
+  [open check](../verification-backlog.md#android-build).
 
 `install_desktop_integration()` (Linux) and `free_own_console()` (Windows)
 are already excluded, since Android's `target_os` is `android`. Locale
@@ -555,25 +561,16 @@ experimental build `jni` stays in `crates/dmm-android`, and `nusb` joins
 
 ## Open questions
 
-- Whether opening a lost peer by its address, which `btleplug` implements
-  on Android, spares the reconnect loop the scan Android drops one time in
-  six.
-- Why the first link after an adapter's power-up carried no data.
-- Whether the application comes back with its settings after the exit on
-  finish, and what a phone layout needs.
+The checks a phone can answer are under
+[Android build](../verification-backlog.md#android-build) in the backlog.
+Open beyond them:
+
+- What a phone layout needs.
 - How to end the process without dropping a recording that was not
   exported: on Android 11 and older, Back finishes the activity.
-- Whether a meter that sends unasked on a cable comes back from a pause
-  with old readings. The input queue holds 64 reports and then holds the
-  device back, where a desktop's HID driver keeps reading; what the bridge
-  kept meanwhile would arrive after the queue was emptied.
 - What a top bar does on a screen narrower than its second row, about
   250 points: the version, the links and the two buttons still run past
   the edge there.
-- Whether the CH9329, CH9325 and BU-86X work as the CP2110 does. Their
-  HID interface and endpoints are read from the descriptors when the cable
-  opens; a cable with no interrupt OUT endpoint takes its reports on the
-  control endpoint, a path the CP2110 does not use.
 - Whether `/dev/bus/usb/*` is reachable from a `su`-launched process on a
   custom ROM under its default SELinux policy, or whether a `magiskpolicy`
   rule is required.
