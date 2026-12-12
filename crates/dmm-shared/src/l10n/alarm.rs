@@ -3,9 +3,10 @@
 //! breached ([`Breach::note`]), from `i18n/<locale>/lib-alarm.ftl`. A test
 //! checks the en-US text against the library's own.
 //!
-//! The library's English stays the data: a breach's marker note is written
-//! into recordings and exports as [`Breach::note`] words it. These are for
-//! the lines and notices that say it.
+//! They word the lines and notices about an alarm, and a breach's marker
+//! note: the GUI and dmm-cli write that note in the user's language, as a
+//! note the user typed would be, and recordings and exports keep it as
+//! written.
 
 use super::Localizer;
 use crate::tr;
