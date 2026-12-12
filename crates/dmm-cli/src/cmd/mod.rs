@@ -1,5 +1,6 @@
-//! The subcommands, one module each; `completions` needs no module and is
-//! answered in `main`.
+//! The subcommands, one module each, `get` and `set` sharing `settings`;
+//! `capture` and `triage` live in `crate::capture`, and `completions` needs
+//! no module and is answered in `main`.
 
 pub(crate) mod command;
 pub(crate) mod config;
