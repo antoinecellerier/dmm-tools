@@ -18,26 +18,54 @@ they change with the code.
 
 - A sentence that must change when a private function is renamed or a
   constant retuned belongs in the code, not here.
-- One owner per topic. Other docs link to it instead of restating it.
+- A pointer names a file, a module or a type. A private function or constant
+  is named only where the file's name is not enough to find it, or where its
+  comment cites the doc back.
+- A procedure (`docs/development.md`, `docs/adding-devices.md`) holds the
+  steps a person runs and why each exists. A step that restates what a
+  script or its header says becomes a pointer to the script.
+- One owner per topic. Other docs link to it instead of restating it. A doc
+  never sends its reader to a rule file or a skill: what a contributor needs
+  is in a doc, a manifest or the code. A rule file or a skill holds whole
+  what must be in context when it fires (a format, a checklist, a trap), and
+  links a doc for the background.
 - Updating a section means rewriting the paragraph so it still reads whole,
   never appending a clause. A section past about a screen pushes detail down
   into the code.
 - Table cells are one line: a cell is where clauses pile up unseen. A
   family's internals are its `mod.rs` docs.
 - Design docs describe the current design. A reason stays, with its issue
-  number; dated investigation logs go to the issue.
-- A design decision is a bold label and its reason in one to three lines,
-  cited by label, never by number: numbers shift when a decision is added or
-  merged, and every citation breaks silently.
-- In `docs/future-improvements.md` and its ruled-out companion, only an
-  entry's label lines are bold; UI names in the prose stay plain.
+  number when there is one; dated investigation logs go to the issue.
+- A design decision is a bold label and its reasons in one paragraph of
+  about five rendered lines, cited by label, never by number or letter:
+  those shift when a decision is added or merged, and every citation breaks
+  silently. Sections and a procedure's steps are cited the same way: a
+  numbered step opens with a bold name, and citations use the name.
+- No count of content (messages, words, steps) and no pinned dependency
+  version, unless a decision rests on the number: they drift with every
+  change.
+- A worked example of a file format loads as written or is marked as an
+  excerpt, and names the type that defines the format.
+- No path under `references/`: no clone has it. The measured result stays,
+  and the issue is the evidence.
+- In `docs/future-improvements.md` and its ruled-out companion:
+  - Only an entry's label lines (`**Complexity:**`) are bold. UI names in
+    the prose and a list's lead-in terms stay plain, and a design decision
+    is cited in quotes with a link to its doc.
+  - An evaluation keeps its month ("Checked 2026-09"): the date tells a
+    reader it may be stale.
+  - An entry may link other tools as feature references: what they offer,
+    never how their protocol code works.
 - A doc describes the work, not an assistant's conduct. "Ask first", "wait
   for confirmation" and "with the maintainer's approval" belong in
   `CLAUDE.md`, `.claude/rules/` or a skill; check they are there before
   cutting them from a doc.
 - `docs/architecture.md` is device-agnostic: no byte offsets, flag bits,
   per-meter quirks or model examples. They live in the family spec or the
-  family's code, and architecture links.
+  family's code, and architecture links. A family's type named as the place
+  a shared pattern lives is a pointer, and stays.
+- The module map in `docs/architecture.md` lists every module, to the file
+  or folder: a missing one is an error.
 - Before cutting text, find where each fact lives afterwards: a comment
   stating it, a new comment beside the code it explains, or the owner doc.
   Code that merely does something holds a *what*, never a *why*.

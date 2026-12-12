@@ -20,6 +20,9 @@ describes our code for every meter at once.
 - Each `reverse-engineering-approach.md` lists the sources used and the
   sources avoided, with the date a boundary was opened.
 - Community sources are cited only in a labelled cross-reference section.
+  The exception is a family with no vendor software to analyse (the
+  UT181A): where several independent community implementations agree, the
+  spec may tag the fact `[KNOWN]`, and its header names them.
 - A value no source confirms is marked `[UNVERIFIED]`.
 - Absence is what a search found: "none found in <sources>, <date>", never
   "none exists" or "no one rebrands it".

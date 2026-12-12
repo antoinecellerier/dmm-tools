@@ -12,7 +12,8 @@ or the code, so the list only ever holds open work.
 
 - Which file, first match wins:
   1. Code several families share (detection, the capture tool, framing, the
-     app): `docs/verification-backlog.md`.
+     app, the Android build, input across platforms):
+     `docs/verification-backlog.md`.
   2. A transport with its own research folder (`ut-d07b`): its own file.
   3. The UT61+ family: frame, flag and CP2110 items go to `ut61eplus`;
      commands, dials, range tables and the other models go to `ut61-family`,
@@ -28,16 +29,18 @@ or the code, so the list only ever holds open work.
   is a fact too. The history stays in git and the issue.
 - An item is one bullet of up to three lines: what to check, what it decides
   (the code or spec it would change), what running it takes (meter, cable,
-  mode, or a capture step id), and the issue. Report narratives and dated
-  logs go to the issue; community evidence stays in the spec's
-  cross-reference section, and the item links it.
+  mode, or a capture step id), and the issue when there is one. Report
+  narratives and dated logs go to the issue; community evidence stays in
+  the spec's cross-reference section, and the item links it.
 - Headings group items by topic and carry no dates: other files link to
   them as anchors. A family file's first line links its issues.
 - Not verification: an idea goes to `docs/future-improvements.md`, a model
   we don't support to `docs/research/new-device-candidates.md`, a bug to
   "Known defects" in `docs/verification-backlog.md` (symptom, cause and fix,
   where known). A defect that only one family's meter can decide is an item
-  in that family's file.
+  in that family's file. What detection sends and expects for each family,
+  and the links a report has confirmed, are reference, not open work: the
+  table is in `docs/detection-design.md`.
 - A spec or approach doc keeps no to-do list of its own. An unconfirmed fact
   stays `[UNVERIFIED]` where it is stated, and the family's
   `verification.md` lists the check. A section that held such a list becomes
