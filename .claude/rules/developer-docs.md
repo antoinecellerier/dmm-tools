@@ -43,9 +43,20 @@ they change with the code.
   those shift when a decision is added or merged, and every citation breaks
   silently. Sections and a procedure's steps are cited the same way: a
   numbered step opens with a bold name, and citations use the name.
+- A section of decisions opens with a sentence or two on what its part is
+  for and a link to the reference. The decisions that shape the part are
+  paragraphs; the rest go in a closing "Smaller choices" list, each still a
+  bold label with its reason. Equal weight for all hides the ones that matter.
 - No count of content (messages, words, steps) and no pinned dependency
   version, unless a decision rests on the number: they drift with every
   change.
+- A picture in a design doc is a wireframe of the decision's shape, never a
+  screenshot: a screenshot shows one build's details, which a reader takes
+  for the guideline. Screenshots belong to the references, and a design doc
+  links there. A wireframe is an SVG file in `docs/sketches/`, linked as an
+  image (GitHub strips inline `<svg>`) and drawn by
+  `docs/sketches/sketches.py`: add or change a sketch there and run it,
+  never edit the SVG. Render the result and look at it before committing.
 - A worked example of a file format loads as written or is marked as an
   excerpt, and names the type that defines the format.
 - No path under `references/`: no clone has it. The measured result stays,
