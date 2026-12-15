@@ -1046,7 +1046,7 @@ fn a_decade_step_reaches_every_value_bearing_field() {
     g.y_axis.max.set(1000.0);
     g.ref_lines.set(&[920.0], &g.current_unit.clone());
     g.y_axis.pins.insert("Hz".into(), (900.0, 1100.0));
-    let epoch = g.history_epoch;
+    let (epoch, revised) = (g.history_epoch, g.revision);
     push(&mut g, 1, 1.01, "V", &after);
 
     let Graph {
@@ -1065,6 +1065,8 @@ fn a_decade_step_reaches_every_value_bearing_field() {
         cursor_figures: _,
         visible_figures: _,
         histogram: _,
+        revision,
+        traces: _,
         menu: _,
         // Rebuilt from the values above every frame.
         axis_maps: _,
@@ -1143,5 +1145,6 @@ fn a_decade_step_reaches_every_value_bearing_field() {
     assert_eq!(y_axis.pins.get("Hz"), None, "no trace left in Hz");
     assert_eq!(y_axis.pins.get("mV"), Some(&(900.0, 1000.0)));
     assert!(*history_epoch > epoch, "figures cached on the old values");
+    assert!(*revision > revised, "traces drawn from the old values");
     assert!(minimap_level.is_none());
 }

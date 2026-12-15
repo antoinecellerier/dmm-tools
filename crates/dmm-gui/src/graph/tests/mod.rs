@@ -19,6 +19,7 @@ mod markers;
 mod menu;
 mod minimap;
 mod overlays;
+mod traces;
 mod view;
 
 /// The default palette's dark colours, the ones a graph test draws with

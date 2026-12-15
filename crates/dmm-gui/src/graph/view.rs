@@ -295,10 +295,12 @@ impl Graph {
     }
 
     /// Each unit drawn on a right axis, with the range its axis has to
-    /// frame: its pin while the axes are fixed, else its data's
-    /// ([`Graph::fitted_targets`]).
-    pub(super) fn secondary_targets(&self, x_min: f64, x_max: f64) -> Vec<(String, (f64, f64))> {
-        let mut targets = self.fitted_targets(&self.drawn_units(), x_min, x_max);
+    /// frame: its pin while the axes are fixed, else its data's, from
+    /// `targets` ([`Graph::fitted_targets`]).
+    pub(super) fn pinned_targets(
+        &self,
+        mut targets: Vec<(String, (f64, f64))>,
+    ) -> Vec<(String, (f64, f64))> {
         if self.y_axis.fixed {
             for (unit, range) in &mut targets {
                 if let Some(pin) = self.y_axis.pins.get(unit) {
@@ -307,6 +309,12 @@ impl Graph {
             }
         }
         targets
+    }
+
+    /// [`Graph::pinned_targets`] of the units drawn, over `[x_min, x_max]`.
+    #[cfg(test)]
+    pub(super) fn secondary_targets(&self, x_min: f64, x_max: f64) -> Vec<(String, (f64, f64))> {
+        self.pinned_targets(self.fitted_targets(&self.drawn_units(), x_min, x_max))
     }
 
     /// Each of `units` but the plotted one, with its shown traces' min/max

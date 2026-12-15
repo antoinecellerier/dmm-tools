@@ -9,8 +9,9 @@
 //! (the main plot), [`hover`] (the readings under the pointer), [`labels`]
 //! (the text painted over the plot), [`key`] (the line samples on the toolbar's chips), [`menu`] (the
 //! right-click menu), [`limits`] (the alarm limits drawn), [`minimap`],
-//! [`analysis`] (visible-slice statistics) and [`figures`] (the caches the
-//! statistics and the histogram read). These hold types and functions of
+//! [`analysis`] (visible-slice statistics), [`figures`] (the caches the
+//! statistics and the histogram read) and [`traces`] (the drawn lines, kept
+//! between frames). These hold types and functions of
 //! their own: [`breaks`] (the interruption the trace is in before its next
 //! point), [`pattern`] (its dashed and dotted lines), [`axes`] (the Y axes
 //! of sub-values in other units), [`level`] (the minimap's bucketed trace),
@@ -45,6 +46,7 @@ mod pattern;
 mod render;
 mod time;
 mod toolbar;
+mod traces;
 mod view;
 mod view_state;
 
@@ -628,6 +630,10 @@ pub struct Graph {
     /// when the readings they cover change.
     cursor_figures: Option<RangeFigures>,
     visible_figures: Option<RangeFigures>,
+    /// Moves on with every change to the readings kept: see [`Graph::touch`].
+    revision: u64,
+    /// The drawn traces of the last frame: see [`traces`].
+    traces: Option<traces::Traces>,
     /// This frame's bins, cut by `update_histogram` over its Y range.
     histogram: Option<BinnedHistogram>,
     /// The minimap's whole-session trace, bucketed at whatever width its
@@ -734,6 +740,8 @@ impl Graph {
             cursor_figures: None,
             cursor_readout: Vec::new(),
             visible_figures: None,
+            revision: 0,
+            traces: None,
             histogram: None,
             minimap_level: None,
             a11y_label: String::new(),
@@ -832,6 +840,7 @@ impl Graph {
         else {
             return false;
         };
+        self.touch();
         let incoming = std::mem::take(&mut self.overlays[i].points);
         let incoming_missing = self.overlays[i].missing_frames;
 

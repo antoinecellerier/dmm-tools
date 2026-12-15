@@ -7,7 +7,7 @@ use eframe::egui::{self, Ui};
 use egui_plot::{PlotPoint, PlotTransform};
 
 use super::axes::AxisMap;
-use super::render::OverlayTrace;
+use super::traces::DrawnOverlay;
 use super::{Graph, ReadingDigits};
 use crate::theme::ThemeColors;
 use dmm_lib::transform::PrefixRatio;
@@ -466,7 +466,7 @@ impl Graph {
         tc: &ThemeColors,
         main_name: &str,
         plotted: &'a [Vec<[f64; 2]>],
-        traces: &'a [OverlayTrace],
+        traces: &[&'a DrawnOverlay],
         maps: &[Option<AxisMap>],
     ) -> Vec<HoverSeries<'a>> {
         let plotted = HoverSeries {
@@ -478,10 +478,9 @@ impl Graph {
             stepped: self.levels,
             map: None,
         };
-        let traces = traces
-            .iter()
-            .zip(maps)
-            .map(|((k, label, segments), map)| HoverSeries {
+        let traces = traces.iter().zip(maps).map(|(overlay, map)| {
+            let (k, label, segments) = &overlay.trace;
+            HoverSeries {
                 name: self.series_text(l10n, label).into_owned(),
                 key: Some(label.clone()),
                 segments: segments.as_slice(),
@@ -489,7 +488,8 @@ impl Graph {
                 color: tc.graph_overlay(*k),
                 stepped: false,
                 map: *map,
-            });
+            }
+        });
         std::iter::once(plotted).chain(traces).collect()
     }
 

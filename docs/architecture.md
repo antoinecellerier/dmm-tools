@@ -340,7 +340,9 @@ carries.
 
 **Graph two-tier rendering.** The minimap keeps an incremental min/max level in session-time
 buckets, so its cost follows its width rather than the history. The main plot and every per-frame
-helper work on the visible slice only, so frame cost does not grow with the session.
+helper work on the visible slice only, so frame cost does not grow with the session. The slice can be
+the whole session, as after an import, so the plot keeps its lines between frames and works them out
+again only when a reading comes or the view moves (`graph/traces.rs`).
 
 **Bounded buffers.** The graph's points, the sample store and a recording share one user-set bound
 (`max_samples`). The GUI's measurement channel is unbounded because the UI drains it every frame,

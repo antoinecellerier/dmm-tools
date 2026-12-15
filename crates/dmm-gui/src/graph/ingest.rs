@@ -33,6 +33,7 @@ impl Graph {
     /// effect now rather than at the next sample — and give the memory back,
     /// which `pop_front` alone never does.
     pub fn set_max_points(&mut self, n: usize) {
+        self.touch();
         self.max_points = n;
         for o in &mut self.overlays {
             if o.points.len() > n {
@@ -134,6 +135,7 @@ impl Graph {
     /// re-expresses a trace in its unit's other prefix. A sample with neither
     /// (an over-range reading) restarts on a new mode only.
     pub fn push_sample(&mut self, sample: PlotSample<'_>) {
+        self.touch();
         let (value, timestamp, mode, unit, display_raw) = (
             sample.value,
             sample.timestamp,
@@ -518,6 +520,7 @@ impl Graph {
     /// the band runs from it to the first point. A word or a lost link
     /// before it is forgotten, as it has nothing to break from.
     pub fn push_break(&mut self, timestamp: Instant) {
+        self.touch();
         self.heard(timestamp);
         if self.history.is_empty() && self.lead_in.is_none() {
             self.origin.get_or_insert(timestamp);
@@ -537,6 +540,7 @@ impl Graph {
     /// last OL sample and leaves the rest a gap, through the same split a
     /// dropout mid-overload takes (`gap_entries`).
     pub fn push_no_reading(&mut self, timestamp: Instant) {
+        self.touch();
         self.heard(timestamp);
         self.breaks.no_reading(timestamp);
     }
@@ -555,6 +559,7 @@ impl Graph {
     /// time: a loss says nothing about when the next point comes, and with no
     /// timestamp of its own the call has no other time to put it at.
     pub fn push_data_loss(&mut self) {
+        self.touch();
         self.breaks.mark_data_loss();
         for o in &mut self.overlays {
             if let Some(&OverlayPoint {
@@ -571,6 +576,7 @@ impl Graph {
     /// session. [`Graph::restart_trace`] builds on it, so a per-trace field
     /// reset here is reset on a mode change too.
     pub fn clear(&mut self) {
+        self.touch();
         self.history.clear();
         // `selected_series` deliberately survives: Ctrl+L clears the data, not
         // the user's choice of what to plot. `series_options` and

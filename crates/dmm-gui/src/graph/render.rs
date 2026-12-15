@@ -24,6 +24,7 @@ use super::menu::{MenuOpeners, plot_menu_id};
 use super::minimap::bucket_secs;
 use super::pattern::{DASH_GAP, PatternKey, Patterns, SegmentedLine, TimedHLine, anchor_layout};
 use super::time::{MIN_GRID_SPACING, format_pointer_time, format_time_axis_label, time_marks};
+use super::traces::{DrawnOverlay, Traces, TracesKey};
 use super::{GapKind, Graph, OverlaySeries, SegmentsAndGaps};
 use crate::markers::Markers;
 use crate::theme::ThemeColors;
@@ -253,9 +254,6 @@ pub(super) fn stepped(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
     out
 }
 
-/// The min/max envelope's two edges: its minima, then its maxima.
-type Envelope = (Vec<[f64; 2]>, Vec<[f64; 2]>);
-
 /// What the main plot draws this frame, worked out before it is shown: the
 /// plot's closure draws from it, and what is painted after the plot — the
 /// hover, the flags, the menu — reads it. The labelled horizontal lines are
@@ -264,27 +262,18 @@ struct MainFrame<'m> {
     /// The time range in view, and the Y range drawn.
     view: (f64, f64),
     y: (f64, f64),
-    /// The plotted series' segments over the view, and the gaps between them.
-    segments: Vec<Vec<[f64; 2]>>,
-    gaps: Vec<(f64, f64, GapKind)>,
+    /// The lines, the gaps and the crossings.
+    traces: &'m Traces,
     /// Overload spans, including one still in progress. Used both to draw
     /// the bands and to answer the crosshair tooltip, which is the only
     /// non-visual cue available — `Span` is never a hover target.
     overload_spans: Vec<(f64, f64)>,
-    /// The min/max envelope's two edges, when it is shown.
-    envelope: Option<Envelope>,
     /// The sub-value traces drawn, each with the map of its axis when it is
     /// on one of its own.
-    overlay_traces: Vec<OverlayTrace>,
+    overlay_traces: Vec<&'m DrawnOverlay>,
     trace_maps: Vec<Option<AxisMap>>,
-    /// Where the data crosses the reference lines.
-    crossings: Vec<[f64; 2]>,
     /// The markers in view, at their times.
     in_view: Vec<(f64, &'m crate::markers::Marker)>,
-    /// The span of session time each drawn line keeps a few points of.
-    bucket: f64,
-    /// The plotted series is levels, drawn as steps.
-    levels: bool,
     /// The user chose solid sub-value lines.
     solid_lines: bool,
     /// The sentence of a plot with nothing in it.
@@ -292,20 +281,15 @@ struct MainFrame<'m> {
 }
 
 impl MainFrame<'_> {
-    /// One line's points worth drawing (`thin_for_drawing`).
-    fn thin(&self, points: &[[f64; 2]]) -> Vec<[f64; 2]> {
-        thin_for_drawing(points, self.bucket)
-    }
-
     /// Draw the frame into the plot, back to front, with `overlay`'s lines
-    /// over the data. The plotted series' segments as drawn.
+    /// over the data.
     fn draw<'p>(
         &mut self,
         plot_ui: &mut PlotUi<'p>,
         patterns: &Patterns<'p>,
         tc: &ThemeColors,
         overlay: &OverlayLabelData,
-    ) -> Vec<Vec<[f64; 2]>> {
+    ) {
         // Set exact bounds: our X view range + computed Y range
         plot_ui.set_plot_bounds(PlotBounds::from_min_max(
             [self.view.0, self.y.0],
@@ -316,9 +300,8 @@ impl MainFrame<'_> {
             plot_ui.add(note);
         }
         self.draw_behind_trace(plot_ui, patterns, tc);
-        let drawn = self.draw_trace(plot_ui, tc);
+        self.draw_trace(plot_ui, tc);
         self.draw_over_trace(plot_ui, tc, overlay);
-        drawn
     }
 
     /// What sits behind the plotted series: the overload bands, the
@@ -352,7 +335,7 @@ impl MainFrame<'_> {
         }
 
         // Min/max envelope
-        if let Some((env_min, env_max)) = &self.envelope {
+        if let Some((env_min, env_max)) = &self.traces.envelope {
             // Never from where it begins: that is the oldest point held,
             // which moves once the buffer's bound starts dropping them.
             for (edge, key) in [
@@ -361,7 +344,7 @@ impl MainFrame<'_> {
             ] {
                 patterns.line(
                     plot_ui,
-                    Line::new("", PlotPoints::new(self.thin(edge))),
+                    Line::new("", PlotPoints::new(edge.clone())),
                     tc.graph_envelope(),
                     egui_plot::LineStyle::dashed_dense(),
                     key,
@@ -372,10 +355,11 @@ impl MainFrame<'_> {
 
         // Sub-values first: the plotted series goes on top of them. One in
         // another unit is drawn at its axis's heights.
-        for ((k, label, segments), map) in self.overlay_traces.iter().zip(&self.trace_maps) {
+        for (trace, map) in self.overlay_traces.iter().zip(&self.trace_maps) {
+            let (k, label, _) = &trace.trace;
             let (color, style) = Graph::overlay_color_and_style(tc, *k, self.solid_lines);
-            for (i, seg) in segments.iter().enumerate() {
-                let mut points = self.thin(seg);
+            for (i, seg) in trace.thinned.iter().enumerate() {
+                let mut points = seg.clone();
                 if let Some(map) = map {
                     for p in &mut points {
                         p[1] = map.height_of(p[1]);
@@ -396,27 +380,14 @@ impl MainFrame<'_> {
         }
     }
 
-    /// The plotted series, thinned, as steps for levels. Its segments as
-    /// drawn.
-    fn draw_trace(&self, plot_ui: &mut PlotUi<'_>, tc: &ThemeColors) -> Vec<Vec<[f64; 2]>> {
-        let drawn: Vec<Vec<[f64; 2]>> = self
-            .segments
-            .iter()
-            .map(|s| {
-                if self.levels {
-                    stepped(&self.thin(s))
-                } else {
-                    self.thin(s)
-                }
-            })
-            .collect();
-        for seg in drawn.iter().filter(|s| !s.is_empty()) {
+    /// The plotted series.
+    fn draw_trace(&self, plot_ui: &mut PlotUi<'_>, tc: &ThemeColors) {
+        for seg in self.traces.drawn.iter().filter(|s| !s.is_empty()) {
             plot_ui.add(SegmentedLine::new(
                 Line::new("", PlotPoints::new(seg.clone())),
                 tc.graph_line(),
             ));
         }
-        drawn
     }
 
     /// What sits over the plotted series: the dropout edges, the markers'
@@ -429,7 +400,7 @@ impl MainFrame<'_> {
         overlay: &OverlayLabelData,
     ) {
         // No data: two dashed edges, no fill.
-        for &(gap_start, gap_end, kind) in &self.gaps {
+        for &(gap_start, gap_end, kind) in &self.traces.gaps {
             if kind != GapKind::NoData {
                 continue;
             }
@@ -491,9 +462,9 @@ impl MainFrame<'_> {
         }
 
         // Trigger crossing markers (where data crosses reference lines)
-        if !self.crossings.is_empty() {
+        if !self.traces.crossings.is_empty() {
             plot_ui.points(
-                Points::new("", PlotPoints::new(self.crossings.clone()))
+                Points::new("", PlotPoints::new(self.traces.crossings.clone()))
                     .color(tc.graph_crossing())
                     .radius(4.0_f32)
                     .shape(egui_plot::MarkerShape::Diamond),
@@ -605,7 +576,9 @@ impl Graph {
     pub(super) fn build_segments_for_range(&self, start: usize, end: usize) -> SegmentsAndGaps {
         let mut segments: Vec<Vec<[f64; 2]>> = Vec::new();
         let mut gaps: Vec<(f64, f64, GapKind)> = Vec::new();
-        let mut current_segment: Vec<[f64; 2]> = Vec::new();
+        // Room for an unbroken trace, as most are: growing to half a million
+        // points copies them several times over.
+        let mut current_segment: Vec<[f64; 2]> = Vec::with_capacity(end.saturating_sub(start));
         // Only the trace's first point looks back past the slice: to the
         // over-range reading it opened on, if it did.
         let mut prev_time: Option<Instant> = if start == 0 {
@@ -663,7 +636,7 @@ impl Graph {
         let start = start.saturating_sub(1);
         let end = (end + 1).min(o.points.len());
         let mut segments: Vec<Vec<[f64; 2]>> = Vec::new();
-        let mut current: Vec<[f64; 2]> = Vec::new();
+        let mut current: Vec<[f64; 2]> = Vec::with_capacity(end.saturating_sub(start));
         let mut prev_time: Option<Instant> = None;
 
         for &point in o.points.range(start..end) {
@@ -804,7 +777,7 @@ impl Graph {
     fn right_axes(
         &mut self,
         ui: &Ui,
-        (view_min, view_max): (f64, f64),
+        targets: &[(String, (f64, f64))],
         (y_min, y_max): (f64, f64),
         (body_height, label_height): (f32, f32),
     ) -> RightAxes {
@@ -814,7 +787,7 @@ impl Graph {
         }
         let secondaries = match self.levels {
             true => Vec::new(),
-            false => self.secondary_targets(view_min, view_max),
+            false => self.pinned_targets(targets.to_vec()),
         };
         // A level is a whole number, on either grid.
         let finest = if self.levels { 1.0 } else { 0.0 };
@@ -860,7 +833,7 @@ impl Graph {
         ui: &Ui,
         tc: &ThemeColors,
         right: &RightAxes,
-        traces: &[OverlayTrace],
+        traces: &[&DrawnOverlay],
     ) -> (Vec<RightAxisLabel>, f32) {
         // The palette repeats after three colours, so a later axis whose
         // colour an earlier one already wears takes the text colour: two
@@ -872,6 +845,7 @@ impl Graph {
             .map(|(unit, map)| {
                 let first = traces
                     .iter()
+                    .map(|overlay| &overlay.trace)
                     .find(|(_, label, _)| self.overlay_unit(label) == unit.as_str());
                 let color = match first.map(|&(k, _, _)| tc.graph_overlay(k)) {
                     Some(c) if !worn.contains(&c) => {
@@ -956,13 +930,7 @@ impl Graph {
         let (view_min, view_max) = self.view_bounds();
         let in_view = self.markers_between(markers, view_min, view_max);
 
-        // Build segments and gaps for the visible slice only, plus one
-        // point on each side so line segments at the view edges render
-        // correctly and aren't clipped to nothing.
         let (vis_start, vis_end) = self.visible_index_range(view_min, view_max);
-        let ext_start = vis_start.saturating_sub(1);
-        let ext_end = (vis_end + 1).min(self.history.len());
-        let (visible_segments, visible_gaps) = self.build_segments_for_range(ext_start, ext_end);
         // Drawn lines are thinned to a few points per bucket about half a
         // pixel wide; everything that answers with a value (statistics,
         // cursors, crossings, the hover, the Y range) still reads the full
@@ -989,18 +957,38 @@ impl Graph {
             anchor_secs,
             phases: &phases,
         };
+        let ref_values = self.ref_lines.values().to_vec();
+        let traces = self.take_traces(TracesKey {
+            revision: self.revision,
+            view: (view_min, view_max),
+            bucket,
+            draw_min,
+            shown: self.shown_overlays().map(|(i, _)| i).collect(),
+            fixed_y: self.y_axis.fixed,
+            envelope: self.show_envelope.then(|| self.envelope_window.value()),
+            thresholds: if self.show_ref_line && self.show_crossings {
+                ref_values.clone()
+            } else {
+                Vec::new()
+            },
+        });
         // Overload spans, including one still in progress. Used both to draw
         // the bands and to answer the crosshair tooltip, which is the only
         // non-visual cue available — `Span` is never a hover target.
-        let overload_spans: Vec<(f64, f64)> = visible_gaps
+        let overload_spans: Vec<(f64, f64)> = traces
+            .gaps
             .iter()
             .filter(|(_, _, kind)| *kind == GapKind::Overload)
             .map(|&(a, b, _)| (a, b))
             .chain(self.pending_overload_span())
             .collect();
 
-        // Compute Y bounds from visible data
-        let y_range = self.y_range_for_view(view_min, view_max, true);
+        // The user's range, or the one the readings in view take.
+        let y_range = if self.y_axis.fixed {
+            self.y_range_for_view(view_min, view_max, true)
+        } else {
+            traces.auto_y
+        };
         let (y_min, y_max) = y_range.unwrap_or((-1.0, 1.0));
         self.update_histogram(ui, l10n, vis_start..vis_end, (y_min, y_max));
 
@@ -1012,12 +1000,7 @@ impl Graph {
         let plot_height = ui.available_height();
         let body_height = plot_height - time_row;
 
-        let right = self.right_axes(
-            ui,
-            (view_min, view_max),
-            (y_min, y_max),
-            (body_height, time_row),
-        );
+        let right = self.right_axes(ui, &traces.targets, (y_min, y_max), (body_height, time_row));
         self.axis_maps.clone_from(&right.maps);
         let grid_step = right.step;
         let map_of = |label: &str| right.map_of(self.overlay_unit(label));
@@ -1025,13 +1008,17 @@ impl Graph {
         // Sub-value traces over the same window as the main series, minus
         // any the user switched off in the toolbar's Show: group, and any in
         // a unit with no axis in view to read them against.
-        let mut overlay_traces = self.visible_overlay_traces(draw_min, view_max);
-        overlay_traces.retain(|(_, label, _)| {
-            self.overlay_unit(label) == self.current_unit || map_of(label).is_some()
-        });
+        let overlay_traces: Vec<&DrawnOverlay> = traces
+            .overlays
+            .iter()
+            .filter(|overlay| {
+                let (_, label, _) = &overlay.trace;
+                self.overlay_unit(label) == self.current_unit || map_of(label).is_some()
+            })
+            .collect();
         let trace_maps: Vec<Option<AxisMap>> = overlay_traces
             .iter()
-            .map(|(_, label, _)| map_of(label))
+            .map(|overlay| map_of(&overlay.trace.1))
             .collect();
 
         // An axis with nothing to span — no reading in view, or a view no
@@ -1064,13 +1051,7 @@ impl Graph {
         };
         let x_axis = x_axis.min_thickness(time_row);
 
-        let ref_values = self.ref_lines.values().to_vec();
         let ref_labels: Vec<String> = self.ref_lines.labels().map(str::to_string).collect();
-        let crossings = if self.show_ref_line && self.show_crossings && !ref_values.is_empty() {
-            self.find_crossings(&ref_values, view_min, view_max)
-        } else {
-            Vec::new()
-        };
         let cursors = self.cursors;
         // The lines the plot draws over the data and the labels painted on
         // them after, from one place so their values cannot disagree.
@@ -1109,19 +1090,11 @@ impl Graph {
         let mut frame = MainFrame {
             view: (view_min, view_max),
             y: (y_min, y_max),
-            envelope: self
-                .show_envelope
-                .then(|| self.build_envelope(draw_min, view_max, self.envelope_window.value()))
-                .filter(|(min, _)| !min.is_empty()),
-            segments: visible_segments,
-            gaps: visible_gaps,
+            traces: &traces,
             overload_spans,
             overlay_traces,
             trace_maps,
-            crossings,
             in_view,
-            bucket,
-            levels: self.levels,
             solid_lines: self.solid_lines,
             empty_note: self.empty_note(ui, l10n, tc, overlay.limit_lines.iter().map(|&(v, _)| v)),
         };
@@ -1145,7 +1118,6 @@ impl Graph {
             grid_step,
         );
         let PlotResponse {
-            inner,
             response,
             transform,
             ..
@@ -1201,7 +1173,7 @@ impl Graph {
             .map(|(number, _)| number);
         // The flags first: the labels lay themselves out around them.
         let labels =
-            Self::paint_overlay_labels(ui, l10n, body, &transform, &overlay, &inner, flags);
+            Self::paint_overlay_labels(ui, l10n, body, &transform, &overlay, &traces.drawn, flags);
         let rows = hover.as_ref().map(|hover| {
             let rows = hover_lines(l10n, &hover.series, hover.t, hover.overload, &|s, point| {
                 self.hover_value(s, point, digits)
@@ -1293,6 +1265,7 @@ impl Graph {
             digits,
         );
         self.update_plot_a11y_label(ui, l10n, response.id, y_min, y_max, frame.in_view.len());
+        self.traces = Some(traces);
         // Draw a focus ring on the main plot body when it's keyboard-focused,
         // the plot's one Tab stop: egui_plot's axes take no focus.
         crate::a11y::paint_focus_ring(ui, &response);
@@ -1431,7 +1404,7 @@ impl Graph {
             l10n,
             tc,
             &main_name,
-            &frame.segments,
+            &frame.traces.segments,
             &frame.overlay_traces,
             &frame.trace_maps,
         );
