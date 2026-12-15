@@ -380,9 +380,6 @@ shortcuts-key-desktop = Choix du système
 ## The notes in small grey text: one after the last table, one under the
 ## tables.
 
-# Space, Escape, Up/Down, PgUp/PgDn and Home/End are key names: write them
-# the way the key names above do.
-shortcuts-note-focus = Les raccourcis du graphique et la touche Espace sont désactivés tant qu’un élément a le focus clavier : appuyez sur Échap pour le libérer.
 # After it, while a table lists a global key: $mark is the small globe drawn
 # before such a key.
 shortcuts-note-global = { $mark } signale une touche qui fonctionne quand une autre application a le focus.

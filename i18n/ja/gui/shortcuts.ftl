@@ -380,9 +380,6 @@ shortcuts-key-desktop = システムで選択
 ## The notes in small grey text: one after the last table, one under the
 ## tables.
 
-# Space, Escape, Up/Down, PgUp/PgDn and Home/End are key names: write them
-# the way the key names above do.
-shortcuts-note-focus = いずれかのコントロールにキーボード フォーカスがある間は、グラフと Space キーのショートカットは無効です。フォーカスを解除するには Esc キーを押してください。
 # After it, while a table lists a global key: $mark is the small globe drawn
 # before such a key.
 shortcuts-note-global = { $mark } は、ほかのアプリにフォーカスがあっても使えるキーを示します。

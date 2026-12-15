@@ -676,6 +676,7 @@ impl Graph {
         }
 
         // After `allocate_exact_size`: see `handle_minimap_keys`.
+        self.minimap_id = Some(pointer_response.id);
         self.handle_minimap_keys(ui, &pointer_response);
 
         // Paint focus ring last so it sits on top of the minimap content

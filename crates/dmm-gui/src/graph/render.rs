@@ -1383,6 +1383,20 @@ impl Graph {
             &labels,
             digits,
         );
+        self.plot_id = Some(response.id);
+        if response.has_focus() {
+            // Left and Right scroll the view: without this egui also moves
+            // the focus to the next widget that way.
+            ui.memory_mut(|memory| {
+                memory.set_focus_lock_filter(
+                    response.id,
+                    egui::EventFilter {
+                        horizontal_arrows: true,
+                        ..Default::default()
+                    },
+                );
+            });
+        }
         self.update_plot_a11y_label(ui, l10n, response.id, y_min, y_max, frame.in_view.len());
         if let Some(glow) = glow {
             speak_landing(ui, l10n, body, glow, &frame.in_view);

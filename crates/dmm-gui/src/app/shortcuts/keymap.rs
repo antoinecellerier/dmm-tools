@@ -1128,6 +1128,25 @@ mod tests {
         assert_eq!(presses(Focused::TextField), []);
     }
 
+    /// A prompt's focused button holds no letter back, so the graph's keys
+    /// are kept from the graph under it by the prompt itself.
+    #[test]
+    fn a_graph_key_does_not_reach_past_a_prompt() {
+        let mut app = app_with(&[]);
+        let ctx = crate::app::styled_context();
+        for events in [vec![], vec![], key_tap_with(Key::M, Modifiers::NONE)] {
+            headless_frame(&ctx, None, None, events, |ui| {
+                app.handle_keyboard_shortcuts(ui.ctx());
+                egui::Modal::new(egui::Id::unique("keymap_test_prompt")).show(ui.ctx(), |ui| {
+                    ui.button("a prompt's button").request_focus();
+                });
+            });
+        }
+        assert_eq!(app.graph.presses(), []);
+        press(&mut app, Focused::Button, Modifiers::NONE, Key::M);
+        assert_eq!(app.graph.presses(), [GraphAction::ToggleMean]);
+    }
+
     /// A graph action with no default key takes the key the settings give
     /// it, and none before.
     #[test]

@@ -104,6 +104,28 @@ impl Graph {
         self.pressed.clear();
     }
 
+    /// Whether a graph key, `modified` if pressed with a modifier, is the
+    /// focused widget's own. The plot, reached with `Tab`, types nothing
+    /// and has no keys of its own, so every graph key is its key. The
+    /// minimap pans on the bare arrows itself; the arrows with a modifier
+    /// are the graph's there too. With any other widget focused they wait.
+    pub(crate) fn has_keyboard(&self, ctx: &egui::Context, modified: bool) -> bool {
+        let focused =
+            |id: Option<egui::Id>| id.is_some_and(|id| ctx.memory(|memory| memory.has_focus(id)));
+        focused(self.plot_id) || modified && focused(self.minimap_id)
+    }
+
+    /// The main plot's widget id, and the minimap's, once drawn.
+    #[cfg(test)]
+    pub(crate) fn plot_id(&self) -> Option<egui::Id> {
+        self.plot_id
+    }
+
+    #[cfg(test)]
+    pub(crate) fn minimap_id(&self) -> Option<egui::Id> {
+        self.minimap_id
+    }
+
     /// The presses waiting for the graph to be drawn.
     #[cfg(test)]
     pub(crate) fn presses(&self) -> &[GraphAction] {

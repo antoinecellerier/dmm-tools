@@ -31,6 +31,7 @@
 - **A Voltcraft VC650BT is offered the modes of its own dial** — the low-pass filter from V~, °C and °F from mV; it got the VC-880's.
 - **The UT171's switch-on steps name its own menu** — hold Hz% for Setup, then turn Usb on; they gave the UT181A's path.
 - **The Voltcraft VC-880, VC650BT and VC-890 switch-on steps say to hold REL/PC for 2 seconds** — they said to press a PC button.
+- **The graph's letter keys work after a click or `Tab` leaves focus on a button** — they did nothing until `Escape`, as did every graph key with the graph itself focused.
 - **`capture --steps` on a verified meter ends without "Covered 0 of 0 unverified steps"**
 - **`capture --list-steps` gives its `--steps` example from the meter's own steps** — it named `temp`, which some meters lack.
 

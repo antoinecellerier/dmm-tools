@@ -380,9 +380,6 @@ shortcuts-key-desktop = Definida pelo sistema
 ## The notes in small grey text: one after the last table, one under the
 ## tables.
 
-# Space, Escape, Up/Down, PgUp/PgDn and Home/End are key names: write them
-# the way the key names above do.
-shortcuts-note-focus = Os atalhos do gráfico e a tecla Espaço ficam desativados enquanto um controle estiver com o foco do teclado: pressione Esc para liberá-lo.
 # After it, while a table lists a global key: $mark is the small globe drawn
 # before such a key.
 shortcuts-note-global = { $mark } indica uma tecla que funciona mesmo com outro aplicativo em foco.

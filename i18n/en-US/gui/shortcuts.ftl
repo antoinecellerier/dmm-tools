@@ -412,7 +412,7 @@ shortcuts-key-desktop = Desktop's choice
 
 # Space, Escape, Up/Down, PgUp/PgDn and Home/End are key names: write them
 # the way the key names above do.
-shortcuts-note-focus = Graph and Space shortcuts are disabled while any widget has keyboard focus — press Escape to release it.
+shortcuts-note-focused = Space, the arrows and Home/End act on a focused button or list instead — press Escape to release it.
 # After it, while a table lists a global key: $mark is the small globe drawn
 # before such a key.
 shortcuts-note-global = { $mark } marks a key that works while another app has the focus.

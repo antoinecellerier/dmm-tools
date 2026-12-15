@@ -1129,6 +1129,8 @@ fn a_decade_step_reaches_every_value_bearing_field() {
         pin: _,
         // A time, and read only in its epoch like the pin.
         landed: _,
+        plot_id: _,
+        minimap_id: _,
         no_further: _,
         menu_action: _,
         trace_choice: _,

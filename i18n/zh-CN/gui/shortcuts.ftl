@@ -380,9 +380,6 @@ shortcuts-key-desktop = 由系统指定
 ## The notes in small grey text: one after the last table, one under the
 ## tables.
 
-# Space, Escape, Up/Down, PgUp/PgDn and Home/End are key names: write them
-# the way the key names above do.
-shortcuts-note-focus = 任一控件获得键盘焦点时，图表和空格键的快捷键会停用，按 Esc 可释放焦点。
 # After it, while a table lists a global key: $mark is the small globe drawn
 # before such a key.
 shortcuts-note-global = { $mark } 表示在其他应用中也有效的快捷键。

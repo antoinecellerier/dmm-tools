@@ -670,6 +670,11 @@ pub struct Graph {
     pin: Option<hover::Pin>,
     /// Where the last jump landed ([`jump::Landed`]).
     landed: Option<jump::Landed>,
+    /// The main plot's widget, once a frame has drawn it: what `Tab` puts
+    /// the keyboard on ([`Graph::has_keyboard`]).
+    plot_id: Option<egui::Id>,
+    /// The minimap's strip, likewise.
+    minimap_id: Option<egui::Id>,
 
     // -- Requests for the app, collected by the take_* methods --
     /// A **Show:** chip the user clicked since the last call, with whether
@@ -758,6 +763,8 @@ impl Graph {
             swipe: view::SwipeLatch::default(),
             menu: None,
             menu_focus_pending: false,
+            plot_id: None,
+            minimap_id: None,
             menu_by_touch: false,
             view_row_rest: 0.0,
             pin: None,

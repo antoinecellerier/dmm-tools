@@ -508,7 +508,7 @@ fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer, global_keys: bool) {
     );
     ui.add_space(SECTION_GAP);
     ui.label(
-        RichText::new(tr!(l10n, "shortcuts-note-focus"))
+        RichText::new(tr!(l10n, "shortcuts-note-focused"))
             .small()
             .color(ui.visuals().weak_text_color()),
     );

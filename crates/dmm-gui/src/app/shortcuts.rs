@@ -79,8 +79,9 @@ enum Yield {
     /// have to drive the focused widget rather than panning the graph.
     AnyWidget,
     /// Only a text field would type the key. A focused button has no use for
-    /// a letter, and blocking N there would swallow the press after Tab
-    /// moved on from a note.
+    /// a letter: blocking N there would swallow the press after Tab moved
+    /// on from a note, and blocking the graph's letters would silence them
+    /// after a click on a toolbar chip, which leaves the focus on it.
     TextField,
 }
 
@@ -545,7 +546,7 @@ impl Shortcut {
         });
         match self {
             _ if widgets_use => Yield::AnyWidget,
-            Self::TogglePause | Self::ToggleHelp | Self::Graph(_) => Yield::AnyWidget,
+            Self::TogglePause | Self::ToggleHelp => Yield::AnyWidget,
             _ => Yield::TextField,
         }
     }
@@ -1327,7 +1328,14 @@ impl App {
             // A key that types has to stay available to the focused widget.
             if chord.types(is_mac) {
                 let theirs = match binding.shortcut.yields_to(chord.key()) {
-                    Yield::AnyWidget => wants_keyboard_input,
+                    // The plot is the one widget the graph's keys do not
+                    // wait for: they are what it does with the keyboard.
+                    Yield::AnyWidget => {
+                        let modified = chord.modifiers != Modifiers::NONE;
+                        wants_keyboard_input
+                            && !(matches!(binding.shortcut, Shortcut::Graph(_))
+                                && self.graph.has_keyboard(ctx, modified))
+                    }
                     Yield::TextField => ctx.text_edit_focused(),
                 };
                 if theirs {
@@ -1401,7 +1409,19 @@ impl App {
             // A jump's key is Ctrl and an arrow, or whatever chord the user
             // gives it: in a text field those move the caret by a word, and
             // a chord with Ctrl is not one the field is yielded as a typed
-            // key is (`Shortcut::yields_to`).
+            // key is (`Shortcut::yields_to`). No graph key reaches past a
+            // prompt, whose focused button no longer holds a letter back:
+            // R would put the caret in a field under it. The help and the
+            // editor are the exception, where a key can be tried as it is
+            // read.
+            Shortcut::Graph(_)
+                if !(self.no_modal(ctx)
+                    || self.shortcut_help.open
+                        && !self.reset_prompt_open()
+                        && self.recording_panel_idle()) =>
+            {
+                false
+            }
             Shortcut::Graph(
                 GraphAction::PreviousMarker
                 | GraphAction::NextMarker
@@ -1902,15 +1922,16 @@ mod tests {
             pressed(marker, false, Focused::Nothing, Key::M, Modifiers::SHIFT),
             (MARKER, false)
         );
-        // A key of the graph's is a focused button's, and does not press
-        // N, the marker's, which a button has no use for.
-        let mean = ("graph_mean", "Shift+N");
-        let on_a_button = |modifiers| pressed(mean, false, Focused::Button, Key::N, modifiers);
+        // A key of Pause's is a focused button's, and does not press N,
+        // the marker's, which a button has no use for.
+        let pause = ("pause", "Shift+N");
+        let on_a_button = |modifiers| pressed(pause, false, Focused::Button, Key::N, modifiers);
         assert_eq!(on_a_button(Modifiers::SHIFT), (NOTHING, true));
         assert_eq!(on_a_button(Modifiers::NONE), (MARKER, false));
         assert_eq!(
-            pressed(mean, false, Focused::Nothing, Key::N, Modifiers::SHIFT),
-            (GRAPH, false)
+            pressed(pause, false, Focused::Nothing, Key::N, Modifiers::SHIFT),
+            (NOTHING, false),
+            "taken, as Pause's"
         );
     }
 
@@ -2527,13 +2548,13 @@ mod tests {
         }
     }
 
-    /// A focused button keeps the keys that could be meant for it — `?`,
-    /// the graph's letters and arrows — but has no use for N.
+    /// A focused button keeps the keys that could be meant for it — `?`
+    /// and the arrows — but has no use for a letter, the graph's or N.
     #[test]
     fn a_focused_button_keeps_the_keys_that_yield_to_any_widget() {
         let bare = |key| pressed_with(Focused::Button, key, Modifiers::NONE);
         assert_eq!(bare(Key::Questionmark), NOTHING);
-        assert_eq!(bare(Key::M), NOTHING);
+        assert_eq!(bare(Key::M), GRAPH);
         assert_eq!(bare(Key::ArrowLeft), NOTHING);
         assert_eq!(bare(Key::N), MARKER);
         assert_eq!(bare(Key::F1), HELP);
@@ -2788,6 +2809,68 @@ mod tests {
             window_frame(&ctx, &mut app, shift_right());
         }
         assert_eq!(app.toasts.messages(), ["No marker after this point"]);
+    }
+
+    /// The plot reached with Tab keeps the graph's keys: it has no other
+    /// use for the keyboard, and Left scrolls the view without also moving
+    /// the focus off it.
+    #[test]
+    fn the_focused_plot_keeps_the_graph_keys() {
+        let ctx = crate::app::styled_context();
+        let mut app = crate::app::test_support::test_app();
+        let t0 = std::time::Instant::now();
+        for secs in 0..120 {
+            let at = t0 + std::time::Duration::from_secs(secs);
+            app.graph.push(1.0, at, "DC V", "V", None);
+        }
+        window_frame(&ctx, &mut app, vec![]);
+        let plot = app.graph.plot_id().expect("the plot was drawn");
+        ctx.memory_mut(|memory| memory.request_focus(plot));
+        window_frame(&ctx, &mut app, vec![]);
+        assert!(app.graph.has_keyboard(&ctx, false));
+
+        window_frame(&ctx, &mut app, tap(Key::M));
+        assert!(app.graph.show_mean, "M did nothing with the plot focused");
+        for _ in 0..2 {
+            window_frame(&ctx, &mut app, tap(Key::ArrowLeft));
+        }
+        assert!(!app.graph.live, "Left did not scroll the view");
+        assert!(
+            app.graph.has_keyboard(&ctx, false),
+            "Left moved the focus away"
+        );
+    }
+
+    /// The focused minimap pans on the bare arrows itself; with Shift they
+    /// are the marker keys, as everywhere else on the graph.
+    #[test]
+    fn the_focused_minimap_leaves_the_modified_arrows_to_the_graph() {
+        let ctx = crate::app::styled_context();
+        let mut app = crate::app::test_support::test_app();
+        let t0 = std::time::Instant::now();
+        for secs in 0..120 {
+            let at = t0 + std::time::Duration::from_secs(secs);
+            app.graph.push(1.0, at, "DC V", "V", None);
+        }
+        window_frame(&ctx, &mut app, vec![]);
+        let minimap = app.graph.minimap_id().expect("the minimap was drawn");
+        ctx.memory_mut(|memory| memory.request_focus(minimap));
+        window_frame(&ctx, &mut app, vec![]);
+
+        let shift_left = crate::app::test_support::key_tap_with(Key::ArrowLeft, Modifiers::SHIFT);
+        for _ in 0..2 {
+            window_frame(&ctx, &mut app, shift_left.clone());
+        }
+        assert_eq!(app.toasts.messages(), ["No marker before this point"]);
+        assert!(app.graph.live, "Shift+Left panned the view");
+        assert!(
+            ctx.memory(|memory| memory.has_focus(minimap)),
+            "Shift+Left moved the focus off the minimap"
+        );
+        for _ in 0..2 {
+            window_frame(&ctx, &mut app, tap(Key::ArrowLeft));
+        }
+        assert!(!app.graph.live, "the bare arrow no longer pans");
     }
 
     /// The keys belong to whatever holds the keyboard, so the caret `R`

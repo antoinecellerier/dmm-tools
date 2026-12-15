@@ -774,9 +774,10 @@ listed in the help once they have.
 | `T` | Toggle trigger markers (needs reference lines on) | `graph_triggers` |
 | `C` | Toggle cursors | `graph_cursors` |
 
-Graph and `Space` shortcuts are disabled while any widget holds keyboard
-focus, a button reached with `Tab` included. Press `Escape` to release it.
-`N` waits only for a text field, where it types the letter.
+A key without `Ctrl` types into a focused text field instead. `Space`, the
+arrows, `Home` and `End` also belong to a focused button, slider or list;
+with the graph itself focused the arrows, `Home` and `End` act on it. Press
+`Escape` to release the focus.
 
 ### Changing shortcuts
 
