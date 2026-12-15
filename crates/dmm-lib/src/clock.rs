@@ -10,6 +10,12 @@
 //! — that hands out its first seconds instantly, so a session can start with
 //! minutes of history already behind it.
 //!
+//! A sleep on a scaled clock ends at its deadline in session time even when
+//! the thread is given the processor late: at a thousand times real speed a
+//! few milliseconds of scheduling delay would otherwise be seconds of session
+//! time, and a paced loop would drop the readings due in them. The sleeps
+//! that follow wait that much less, so the session still runs at its factor.
+//!
 //! A `Clock` is cheap to clone and clones share one state, so the [`Dmm`](crate::Dmm),
 //! the mock's waveform and the pacing loop all read the same session time.
 //!
@@ -66,31 +72,174 @@ pub struct Clock {
 enum Inner {
     /// Wall time, straight from [`Instant::now`].
     Real,
-    /// Session time running at `factor` times real time, plus whatever the
-    /// burst has already handed out. Shared so clones spend one budget.
+    /// Session time running at a multiple of real time, from where the burst
+    /// and the sleeps have put it. Shared so clones spend one budget.
     Scaled(Arc<Scaled>),
     /// Session time that stands still until [`Clock::advance`] moves it.
     Manual(Arc<Mutex<Instant>>),
 }
 
+/// Longest late wake-up one sleep forgives, in real time, and the most the
+/// sleeps that follow are ever asked to make up for.
+///
+/// Well above what a busy machine's scheduler adds (2 to 6 ms seen under a
+/// debug build of dmm-gui), and small enough that a process stopped in its
+/// sleep (Ctrl+Z, a debugger, a suspended machine) comes back to a hole in
+/// its session, as it does on the real clock, not to a flood of back-dated
+/// readings.
+const FORGIVEN_LATENESS: Duration = Duration::from_millis(50);
+
 #[derive(Debug)]
 struct Scaled {
     /// Real instant the clock was built; also the origin of its session time.
     origin: Instant,
-    /// Session seconds per real second. Finite and greater than zero.
-    factor: f64,
-    /// The burst as configured, for [`Clock::preseed`]. `state.remaining` is
+    /// The burst as configured, for [`Clock::preseed`]. `Pacer::burst` is
     /// what is left of it.
     preseed: Duration,
-    state: Mutex<ScaledState>,
+    pacer: Mutex<Pacer>,
+}
+
+impl Scaled {
+    /// Real time since the clock was built. Read with the pacer locked, so
+    /// two readers cannot see the real clock and the pacer in opposite orders.
+    fn real_elapsed(&self) -> Duration {
+        Instant::now()
+            .checked_duration_since(self.origin)
+            .unwrap_or(Duration::ZERO)
+    }
+}
+
+/// Where a scaled clock's session time stands, and what its sleeps owe.
+///
+/// Every time in it is counted from the clock's origin and passed in, real
+/// time included, so the tests place each wake-up where they want it.
+#[derive(Debug)]
+struct Pacer {
+    /// Session seconds per real second. Finite and greater than zero.
+    factor: f64,
+    /// Session time at `base_real`. Outside a sleep, session time runs on
+    /// from this pair at `factor`.
+    base_session: Duration,
+    base_real: Duration,
+    /// Burst not yet spent: session time a sleep takes without waiting.
+    burst: Duration,
+    /// Session time by which late wake-ups have put the session behind,
+    /// which the next sleeps take without waiting, as they do the burst.
+    /// Never more than [`Pacer::most_owed`].
+    owed: Duration,
+    /// The sleep in flight, if any.
+    sleep: Option<InFlight>,
 }
 
 #[derive(Debug)]
-struct ScaledState {
-    /// Session time the burst has granted so far, added to every `now()`.
-    offset: Duration,
-    /// Burst not yet spent.
-    remaining: Duration,
+struct InFlight {
+    /// Session time this sleep ends at, which session time waits at when
+    /// the thread wakes late.
+    deadline: Duration,
+    /// A second sleep began before this one ended. Session time then runs
+    /// on as if nothing slept: holding it at one sleeper's deadline would
+    /// take back what the other has already been shown.
+    shared: bool,
+}
+
+impl Pacer {
+    fn new(factor: f64, burst: Duration) -> Self {
+        Self {
+            factor,
+            base_session: Duration::ZERO,
+            base_real: Duration::ZERO,
+            burst,
+            owed: Duration::ZERO,
+            sleep: None,
+        }
+    }
+
+    /// [`FORGIVEN_LATENESS`] in session time.
+    fn most_owed(&self) -> Duration {
+        scale_duration(FORGIVEN_LATENESS, self.factor)
+    }
+
+    /// Session time at `real` with nothing holding it back.
+    fn flowing(&self, real: Duration) -> Duration {
+        let since = real.saturating_sub(self.base_real);
+        self.base_session
+            .saturating_add(scale_duration(since, self.factor))
+    }
+
+    /// Session time at `real`: held at the deadline of the sleep in flight
+    /// once it is reached, until the wake-up is later than is forgiven.
+    fn now_at(&self, real: Duration) -> Duration {
+        let flowing = self.flowing(real);
+        match &self.sleep {
+            Some(sleep) if !sleep.shared => {
+                let unforgiven = flowing.saturating_sub(self.most_owed());
+                flowing.min(sleep.deadline.max(unforgiven))
+            }
+            _ => flowing,
+        }
+    }
+
+    /// Session time the next sleep takes without waiting.
+    fn free(&self) -> Duration {
+        self.burst.saturating_add(self.owed)
+    }
+
+    /// Start a sleep of `d` at `real`: how long to block in real time, and
+    /// whether to call [`Pacer::end_sleep`] after it.
+    ///
+    /// What the burst and the late wake-ups cover is granted here, at once,
+    /// so a sleep they cover whole never blocks and owes nothing more: were
+    /// it timed like the others, the time it takes to return would be
+    /// forgiven too, and at a high enough factor the budget would grow
+    /// faster than it is spent.
+    fn begin_sleep(&mut self, real: Duration, d: Duration) -> (Duration, bool) {
+        let start = self.flowing(real);
+        let granted = d.min(self.free());
+        let from_owed = granted.min(self.owed);
+        self.owed -= from_owed;
+        self.burst -= granted - from_owed;
+        self.base_session = start.saturating_add(granted);
+        self.base_real = real;
+
+        let wait = scale_duration(d - granted, 1.0 / self.factor);
+        if wait.is_zero() {
+            return (wait, false);
+        }
+        match &mut self.sleep {
+            Some(other) => {
+                other.shared = true;
+                (wait, false)
+            }
+            None => {
+                self.sleep = Some(InFlight {
+                    deadline: start.saturating_add(d),
+                    shared: false,
+                });
+                (wait, true)
+            }
+        }
+    }
+
+    /// End the sleep in flight at `real`. Session time is its deadline, and
+    /// what the wake-up was late by is owed to the next sleeps, up to
+    /// [`Pacer::most_owed`]; past that, session time has moved on.
+    fn end_sleep(&mut self, real: Duration) {
+        let Some(sleep) = self.sleep.take() else {
+            return;
+        };
+        let flowing = self.flowing(real);
+        let forgiven = if sleep.shared {
+            Duration::ZERO
+        } else {
+            let late = flowing.saturating_sub(sleep.deadline);
+            late.min(self.most_owed().saturating_sub(self.owed))
+        };
+        // Never short of the deadline: the real wait is rounded, and a
+        // caller that slept to an instant must find the clock there.
+        self.base_session = sleep.deadline.max(flowing.saturating_sub(forgiven));
+        self.base_real = real;
+        self.owed = self.owed.saturating_add(forgiven);
+    }
 }
 
 impl Clock {
@@ -146,7 +295,7 @@ impl Clock {
         let burst = Duration::try_from_secs_f64(secs).unwrap_or(Duration::ZERO);
         let preseeded = match &self.inner {
             Inner::Real => Self::scaled_with_burst(1.0, burst),
-            Inner::Scaled(s) => Self::scaled_with_burst(s.factor, burst),
+            Inner::Scaled(s) => Self::scaled_with_burst(lock(&s.pacer).factor, burst),
             Inner::Manual(_) => return self,
         };
         // A pinned origin says what session zero means, not how fast time
@@ -255,16 +404,14 @@ impl Clock {
         match &self.inner {
             Inner::Real => Instant::now(),
             Inner::Scaled(s) => {
-                let offset = lock(&s.state).offset;
-                let real_elapsed = Instant::now()
-                    .checked_duration_since(s.origin)
-                    .unwrap_or(Duration::ZERO);
+                let session = {
+                    let pacer = lock(&s.pacer);
+                    pacer.now_at(s.real_elapsed())
+                };
                 // Saturate rather than panic: a session long enough to
                 // overflow an `Instant` is a bug elsewhere, not a reason to
                 // take the acquisition thread down.
-                let base = s.origin.checked_add(offset).unwrap_or(s.origin);
-                base.checked_add(scale_duration(real_elapsed, s.factor))
-                    .unwrap_or(base)
+                s.origin.checked_add(session).unwrap_or(s.origin)
             }
             Inner::Manual(now) => *lock(now),
         }
@@ -272,21 +419,26 @@ impl Clock {
 
     /// Let `d` of session time pass.
     ///
-    /// Real time waits it out; a scaled clock spends the burst first and then
-    /// waits `d / factor`; a manual clock just moves on.
+    /// Real time waits it out; a manual clock just moves on. A scaled clock
+    /// spends the burst first and then waits `d / factor`, less what earlier
+    /// sleeps woke late by, and ends at `d` from where it started however
+    /// late this one wakes, up to [`FORGIVEN_LATENESS`]. One thread sleeps
+    /// on a session's clock; sleeps that overlap are not held to that.
     pub fn sleep(&self, d: Duration) {
         match &self.inner {
             Inner::Real => std::thread::sleep(d),
             Inner::Scaled(s) => {
-                let waited = {
-                    let mut state = lock(&s.state);
-                    let from_burst = d.min(state.remaining);
-                    state.remaining -= from_burst;
-                    state.offset = state.offset.checked_add(from_burst).unwrap_or(state.offset);
-                    d - from_burst
+                let (wait, ends) = {
+                    let mut pacer = lock(&s.pacer);
+                    pacer.begin_sleep(s.real_elapsed(), d)
                 };
-                if !waited.is_zero() {
-                    std::thread::sleep(scale_duration(waited, 1.0 / s.factor));
+                if wait.is_zero() {
+                    return;
+                }
+                std::thread::sleep(wait);
+                if ends {
+                    let mut pacer = lock(&s.pacer);
+                    pacer.end_sleep(s.real_elapsed());
                 }
             }
             Inner::Manual(_) => self.advance(d),
@@ -294,15 +446,15 @@ impl Clock {
     }
 
     /// How long [`sleep`](Clock::sleep)ing `d` would block in real time: `d`
-    /// on the wall clock, what the burst does not cover over the factor on a
-    /// scaled clock, nothing on a manual one. For a simulated transport,
+    /// on the wall clock, what the burst and earlier late wake-ups do not
+    /// cover over the factor on a scaled clock, nothing on a manual one. For a simulated transport,
     /// whose read timeouts are real time.
     pub(crate) fn real_wait(&self, d: Duration) -> Duration {
         match &self.inner {
             Inner::Real => d,
             Inner::Scaled(s) => {
-                let remaining = lock(&s.state).remaining;
-                scale_duration(d.saturating_sub(remaining), 1.0 / s.factor)
+                let pacer = lock(&s.pacer);
+                scale_duration(d.saturating_sub(pacer.free()), 1.0 / pacer.factor)
             }
             Inner::Manual(_) => Duration::ZERO,
         }
@@ -336,12 +488,8 @@ impl Clock {
             anchor: Some((origin, now.checked_sub(burst).unwrap_or(now))),
             inner: Inner::Scaled(Arc::new(Scaled {
                 origin,
-                factor,
                 preseed: burst,
-                state: Mutex::new(ScaledState {
-                    offset: Duration::ZERO,
-                    remaining: burst,
-                }),
+                pacer: Mutex::new(Pacer::new(factor, burst)),
             })),
         }
     }
@@ -552,6 +700,146 @@ mod tests {
             clock.now().saturating_duration_since(start) >= Duration::from_millis(50),
             "the whole sleep is session time, burst or not"
         );
+    }
+
+    const fn us(n: u64) -> Duration {
+        Duration::from_micros(n)
+    }
+
+    const fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    /// At a thousand times real speed a 100 ms tick is a 100 µs sleep, and a
+    /// thread given the processor 6 ms late would find 6 s of session time
+    /// gone: a hole in the graph, and sixty readings never taken.
+    #[test]
+    fn a_late_wake_ends_at_the_deadline_and_the_next_sleeps_make_it_up() {
+        let mut pacer = Pacer::new(1000.0, Duration::ZERO);
+        assert_eq!(pacer.begin_sleep(us(0), ms(100)), (us(100), true));
+        assert_eq!(pacer.now_at(us(50)), ms(50));
+        assert_eq!(pacer.now_at(us(3000)), ms(100), "held at the deadline");
+
+        pacer.end_sleep(us(6100));
+        assert_eq!(pacer.now_at(us(6100)), ms(100));
+        assert_eq!(pacer.now_at(us(6101)), ms(101), "and running again");
+        assert_eq!(pacer.owed, ms(6000));
+
+        // The 6 s are sixty ticks that do not wait; the one after does.
+        let before = pacer.now_at(us(6100));
+        for _ in 0..60 {
+            assert_eq!(pacer.begin_sleep(us(6100), ms(100)), (us(0), false));
+        }
+        assert_eq!(pacer.now_at(us(6100)) - before, ms(6000));
+        assert_eq!(pacer.begin_sleep(us(6100), ms(100)), (us(100), true));
+    }
+
+    /// A process stopped for ten minutes in its sleep comes back to a hole,
+    /// as on the real clock, less the little that is forgiven.
+    #[test]
+    fn a_long_stall_is_forgiven_only_so_far() {
+        let mut pacer = Pacer::new(1000.0, Duration::ZERO);
+        pacer.begin_sleep(us(0), ms(100));
+        let woken = Duration::from_secs(600);
+        let most = pacer.most_owed();
+        assert_eq!(most, Duration::from_secs(50));
+        let stalled = Duration::from_secs(600_000) - most;
+        assert_eq!(pacer.now_at(woken), stalled, "moving on before it wakes");
+        pacer.end_sleep(woken);
+        assert_eq!(pacer.now_at(woken), stalled);
+        assert_eq!(pacer.owed, most);
+    }
+
+    /// A sleep the budget covers returns at once and is not timed: if the
+    /// time it took to return were forgiven, a fast enough clock would be
+    /// owed more after each tick, and would never pace again.
+    #[test]
+    fn a_sleep_that_does_not_block_is_owed_nothing() {
+        let mut pacer = Pacer::new(1e6, Duration::from_secs(90));
+        for tick in 0..900 {
+            assert_eq!(pacer.begin_sleep(us(tick), ms(100)), (us(0), false));
+        }
+        assert_eq!(pacer.free(), Duration::ZERO);
+        let (wait, ends) = pacer.begin_sleep(us(900), ms(100));
+        assert_eq!((wait, ends), (Duration::from_nanos(100), true));
+    }
+
+    /// Pause and a lost link sleep on nothing: session time passes, and the
+    /// first tick after them waits in full.
+    #[test]
+    fn time_nothing_sleeps_through_passes_and_is_not_owed() {
+        let mut pacer = Pacer::new(1000.0, Duration::ZERO);
+        let idle = Duration::from_secs(600);
+        assert_eq!(pacer.now_at(idle), Duration::from_secs(600_000));
+        assert_eq!(pacer.begin_sleep(idle, ms(100)), (us(100), true));
+    }
+
+    /// Whatever the sleeps and the scheduler do, two of them overlapping
+    /// included, nobody reading the clock sees it go back.
+    #[test]
+    fn session_time_never_goes_back() {
+        let mut pacer = Pacer::new(1000.0, Duration::from_secs(2));
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut random = |below: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed % below
+        };
+        // Whether each of two sleepers is asleep, and has a sleep to end.
+        let mut asleep = [None::<bool>; 2];
+        let mut real = Duration::ZERO;
+        let mut last = Duration::ZERO;
+        for step in 0..20_000 {
+            // Mostly on time, now and then late by up to 80 ms.
+            real += us(random(200));
+            if random(50) == 0 {
+                real += us(random(80_000));
+            }
+            let who = random(2) as usize;
+            match (random(3), asleep[who]) {
+                (0, _) => {}
+                (_, None) => {
+                    let (wait, ends) = pacer.begin_sleep(real, ms(1 + random(300)));
+                    asleep[who] = (!wait.is_zero()).then_some(ends);
+                }
+                (_, Some(ends)) => {
+                    if ends {
+                        pacer.end_sleep(real);
+                    }
+                    asleep[who] = None;
+                }
+            }
+            let now = pacer.now_at(real);
+            assert!(now >= last, "step {step}: {now:?} after {last:?}");
+            last = now;
+        }
+    }
+
+    /// The same, on the threads: one sleeping at a thousand times real
+    /// speed, one reading.
+    #[test]
+    fn a_reader_never_sees_a_sleeping_clock_go_back() {
+        let clock = Clock::scaled(1000.0);
+        let reader = clock.clone();
+        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop = Arc::clone(&done);
+        let watch = std::thread::spawn(move || {
+            let mut last = reader.now();
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let now = reader.now();
+                assert!(now >= last);
+                last = now;
+            }
+        });
+        let start = clock.now();
+        for _ in 0..500 {
+            clock.sleep(ms(100));
+        }
+        let slept = clock.now().saturating_duration_since(start);
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        watch.join().expect("the clock never went back");
+        assert!(slept >= Duration::from_secs(50), "{slept:?}");
     }
 
     /// A sleep's real cost is what the burst leaves of it, over the factor.
