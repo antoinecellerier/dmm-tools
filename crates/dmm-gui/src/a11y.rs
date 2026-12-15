@@ -118,6 +118,34 @@ pub(crate) fn consume_arrows(ctx: &egui::Context) -> [bool; 4] {
     })
 }
 
+/// Whether a key egui moves the focus with came this frame: Tab or an
+/// arrow, whatever has handled it since.
+pub(crate) fn focus_key_pressed(ctx: &egui::Context) -> bool {
+    use egui::Key;
+    ctx.input(|i| {
+        i.raw.events.iter().any(|e| {
+            matches!(
+                e,
+                egui::Event::Key {
+                    key: Key::Tab
+                        | Key::ArrowLeft
+                        | Key::ArrowRight
+                        | Key::ArrowUp
+                        | Key::ArrowDown,
+                    pressed: true,
+                    ..
+                }
+            )
+        })
+    })
+}
+
+/// Whether something reads this frame's accessibility tree: a screen reader,
+/// or another tool that asked the window for it.
+pub(crate) fn screen_reader_on(ctx: &egui::Context) -> bool {
+    ctx.has_accesskit_node(egui::accesskit_root_id())
+}
+
 /// The node a screen reader hears the reading from.
 ///
 /// One fixed id for every layout and for the placeholder, not one derived

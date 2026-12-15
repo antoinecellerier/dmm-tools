@@ -129,6 +129,12 @@ pub(super) struct MarkerList {
     drawn: (f32, bool),
     /// The offset the press holding the log holds it at.
     pressed_at: Option<f32>,
+    /// The marker whose row held the focus last frame: drawn wherever it
+    /// is, or egui takes the focus from it.
+    focused: Option<u32>,
+    /// Whether a key that moves the focus came last frame: egui hands the
+    /// focus over a frame later for some.
+    focus_moved: bool,
 }
 
 impl MarkerList {
@@ -730,6 +736,21 @@ impl App {
                 ..Default::default()
             });
         }
+        // Tab, an arrow and a screen reader reach every marker's row, in view
+        // or not, through what is drawn: every row is, on the frames one of
+        // them can move the focus. On the others a row out of sight draws
+        // nothing, and an alarm can place thousands.
+        let focus_moves = crate::a11y::focus_key_pressed(ui.ctx());
+        let focus_moved = std::mem::replace(&mut list.focus_moved, focus_moves);
+        let every_row = focus_moves || focus_moved || crate::a11y::screen_reader_on(ui.ctx());
+        let kept_rows = [
+            list.focus,
+            list.focused.take(),
+            list.editing.as_ref().map(|e| e.number),
+            // Shift+Tab from the window's first control goes to the last one
+            // of the frame before, which may be this row's.
+            markers.last().map(|m| m.number),
+        ];
         let mut refollowing = None;
         if pressed && !list.drawn.1 {
             // Where the rows were drawn, under the press as it came down:
@@ -795,6 +816,10 @@ impl App {
             let last = (height - viewport.height()).max(0.0);
             let in_view = screen(viewport.min.y.min(last));
             let newest = if list.following { screen(last) } else { 0..0 };
+            let marker_rows = marker_rows
+                .zip(&markers)
+                .filter(|(_, m)| every_row || kept_rows.contains(&Some(m.number)))
+                .map(|(row, _)| row);
             // In row order, so Tab goes through the notes in time order.
             let mut drawn: Vec<usize> = in_view.chain(newest).chain(marker_rows).collect();
             drawn.sort_unstable();
@@ -846,14 +871,16 @@ impl App {
                 let (text, tag) = &labels[i];
                 // number, note, ×, in that order for Tab.
                 let mut controls = |ui: &mut Ui, note_width: f32| {
-                    if number_tag(ui, &layout, &l10n, m, on_graph) {
+                    let tag = number_tag(ui, &layout, &l10n, m, on_graph);
+                    if tag.clicked() {
                         reveal = Some(at);
                     }
-                    let response = note_field(ui, &l10n, m, note_width);
-                    if delete_button(ui, &layout, &l10n, number) {
+                    let note = note_field(ui, &l10n, m, note_width);
+                    let cross = delete_button(ui, &layout, &l10n, number);
+                    if cross.clicked() {
                         delete = Some(number);
                     }
-                    response
+                    [tag, note, cross]
                 };
                 // Each part in the place `MarkerRow::pack` gave it, the same
                 // on every marker's row.
@@ -867,12 +894,15 @@ impl App {
                     );
                 }
                 let (_, x) = shape.controls;
-                let response = controls(
+                let responses = controls(
                     &mut layout.part(ui, shape.controls, width - x),
                     layout.note_width(width - x),
                 );
-                if list.track_note(ui, &response, number, &mut m.note) {
+                if list.track_note(ui, &responses[1], number, &mut m.note) {
                     reveal = Some(at);
+                }
+                if responses.iter().any(egui::Response::has_focus) {
+                    list.focused = Some(number);
                 }
             }
             // Tab and Shift+Tab reach every row, drawn or scrolled out of
@@ -1360,15 +1390,14 @@ fn row_menu(
 /// Marker `m`'s number tag: a button, so Tab stops on it, that brings the
 /// marker into view, where tabbing past it moves nothing. Drawn as the
 /// graph's flag, pointing at its reading, and greyed once the graph has
-/// dropped the reading (`on_graph`), with nowhere left to show it. Whether
-/// it was pressed.
+/// dropped the reading (`on_graph`), with nowhere left to show it.
 fn number_tag(
     ui: &mut Ui,
     layout: &LogLayout,
     l10n: &Localizer,
     m: &Marker,
     on_graph: bool,
-) -> bool {
+) -> egui::Response {
     let (number, at) = (m.number, m.at);
     let show = tr!(l10n, "markers-show", number = number);
     let tag = |ui: &mut Ui| {
@@ -1423,11 +1452,11 @@ fn number_tag(
         .on_disabled_hover_text(tr!(l10n, "markers-show.hover-disabled", number = number).as_ref())
         .a11y_label(&show);
     crate::a11y::paint_focus_ring(ui, &button);
-    button.clicked()
+    button
 }
 
-/// Marker `number`'s ×, which deletes it. Whether it was pressed.
-fn delete_button(ui: &mut Ui, layout: &LogLayout, l10n: &Localizer, number: u32) -> bool {
+/// Marker `number`'s ×, which deletes it.
+fn delete_button(ui: &mut Ui, layout: &LogLayout, l10n: &Localizer, number: u32) -> egui::Response {
     let label = tr!(l10n, "markers-delete", number = number);
     ui.add_sized(
         [layout.delete_width, layout.line],
@@ -1435,7 +1464,6 @@ fn delete_button(ui: &mut Ui, layout: &LogLayout, l10n: &Localizer, number: u32)
     )
     .on_hover_text(label.as_ref())
     .a11y_label(&label)
-    .clicked()
 }
 
 /// Marker `m`'s note, `width` wide.
@@ -1970,6 +1998,8 @@ mod tests {
         seconds: f64,
         /// Seconds between frames.
         step: f64,
+        /// What the last frame drew.
+        shapes: Vec<egui::epaint::ClippedShape>,
     }
 
     impl Run {
@@ -1981,6 +2011,7 @@ mod tests {
                 ctx: crate::app::styled_context(),
                 seconds: 0.0,
                 step: 1.0,
+                shapes: Vec::new(),
             }
         }
 
@@ -2014,11 +2045,12 @@ mod tests {
             self.seconds += self.step;
             let app = &mut self.app;
             let screen = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 400.0));
-            headless_frame(&self.ctx, Some(screen), Some(self.seconds), events, |ui| {
+            let out = headless_frame(&self.ctx, Some(screen), Some(self.seconds), events, |ui| {
                 let ctx = ui.ctx().clone();
                 app.handle_keyboard_shortcuts(&ctx);
                 app.show_log(ui);
             });
+            self.shapes = out.shapes;
         }
 
         /// A new reading, one second after the last.
@@ -2301,6 +2333,196 @@ mod tests {
             run.frame(vec![]);
         }
         assert!(shown(&run), "back in view");
+    }
+
+    /// A log of 60 readings, every one marked, at its newest rows; with
+    /// `every_row`, read by a screen reader, for which each row is drawn.
+    fn marked_log(every_row: bool) -> Run {
+        let mut run = Run::new();
+        if every_row {
+            run.ctx.enable_accesskit();
+        }
+        let now = run.app.clock.now();
+        run.app.capture.recording.toggle(now);
+        for _ in 0..60 {
+            run.reading();
+            let at = run.app.last_measurement.as_ref().expect("sent").timestamp;
+            run.app
+                .markers
+                .add(at, std::time::SystemTime::now(), "1.234 V".into())
+                .expect("a new marker");
+        }
+        for _ in 0..3 {
+            run.frame(vec![]);
+        }
+        run
+    }
+
+    /// The markers whose note was drawn, in view or not.
+    fn notes_drawn(run: &Run) -> Vec<u32> {
+        let drawn = |m: &&Marker| {
+            let id = egui::Id::unique(("marker_note", m.at));
+            // The frame just drawn: egui swaps the two as a pass ends.
+            run.ctx.viewport(|v| v.prev_pass.widgets.contains(id))
+        };
+        let markers = &run.app.markers;
+        markers.iter().filter(drawn).map(|m| m.number).collect()
+    }
+
+    /// A row out of sight is drawn only where something reaches it: a screen
+    /// reader, a key that moves the focus, or the focus itself.
+    #[test]
+    fn only_rows_in_reach_are_drawn() {
+        assert_eq!(notes_drawn(&marked_log(true)).len(), 60);
+        let mut run = marked_log(false);
+        let in_view = notes_drawn(&run);
+        assert!(in_view.len() < 40, "{in_view:?}");
+        assert_eq!(in_view.last(), Some(&60));
+        run.frame(vec![key(Key::Tab, Modifiers::NONE, false)]);
+        assert_eq!(notes_drawn(&run).len(), 60, "Tab reaches every row");
+        run.frame(vec![]);
+        run.frame(vec![]);
+        assert!(notes_drawn(&run).len() < 40);
+    }
+
+    /// Leaving out the rows out of sight changes nothing in sight, wherever
+    /// the log is scrolled to.
+    #[test]
+    fn the_rows_in_view_are_drawn_the_same_without_the_others() {
+        let in_sight = |run: &Run| -> Vec<String> {
+            run.shapes
+                .iter()
+                .filter(|s| s.shape.visual_bounding_rect().intersects(s.clip_rect))
+                .map(|s| format!("{s:?}"))
+                .collect()
+        };
+        let mut run = marked_log(false);
+        let over = run.app.marker_list.view.expect("the log drawn").center();
+        for page in 0..4 {
+            let few = in_sight(&run);
+            let drawn = run.shapes.len();
+            run.ctx.enable_accesskit();
+            run.frame(vec![]);
+            assert!(run.shapes.len() > drawn, "page {page}: every row drawn");
+            assert_eq!(in_sight(&run), few, "page {page}");
+            run.ctx.disable_accesskit();
+            run.frame(vec![
+                Event::PointerMoved(over),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta: egui::vec2(0.0, 7.0),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                    modifiers: Modifiers::NONE,
+                },
+            ]);
+            for _ in 0..8 {
+                run.frame(vec![]);
+            }
+        }
+    }
+
+    /// The marker and the control holding the focus.
+    fn control_focused(run: &Run) -> Option<(u32, &'static str)> {
+        let focused = run.ctx.memory(|m| m.focused())?;
+        run.app.markers.iter().find_map(|m| {
+            ["marker_tag", "marker_note"]
+                .into_iter()
+                .find(|what| egui::Id::unique((*what, m.at)) == focused)
+                .map(|what| (m.number, what))
+        })
+    }
+
+    /// Shift+Tab with nothing focused goes to the window's last control, the
+    /// last marker's ×, wherever the log is scrolled to.
+    #[test]
+    fn shift_tab_into_the_log_lands_on_the_last_marker() {
+        for every_row in [true, false] {
+            let mut run = marked_log(every_row);
+            let over = run.app.marker_list.view.expect("the log drawn").center();
+            for _ in 0..10 {
+                run.frame(vec![
+                    Event::PointerMoved(over),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Page,
+                        delta: egui::vec2(0.0, 1.0),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Wheel,
+                        modifiers: Modifiers::NONE,
+                    },
+                ]);
+            }
+            run.frame(vec![key(Key::Tab, Modifiers::SHIFT, false)]);
+            run.frame(vec![]);
+            let landed = run.app.marker_list.focused;
+            assert_eq!(landed, Some(60), "every row drawn: {every_row}");
+        }
+    }
+
+    /// The log wheeled away from the focused control, which keeps the focus
+    /// and hands it on as it does with every row drawn: to the next, the one
+    /// before, and by an arrow.
+    #[test]
+    fn the_focus_moves_on_from_a_row_out_of_sight() {
+        let wheel = |run: &mut Run, pages: f32| {
+            let over = run.app.marker_list.view.expect("the log drawn").center();
+            for _ in 0..10 {
+                run.frame(vec![
+                    Event::PointerMoved(over),
+                    Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Page,
+                        delta: egui::vec2(0.0, pages),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Wheel,
+                        modifiers: Modifiers::NONE,
+                    },
+                ]);
+            }
+            for _ in 0..5 {
+                run.frame(vec![]);
+            }
+        };
+        let after = |every_row: bool, what: &'static str, k: Key, modifiers: Modifiers| {
+            let mut run = marked_log(every_row);
+            wheel(&mut run, 1.0);
+            let at = run.app.markers.get(3).expect("marked").at;
+            let id = egui::Id::unique((what, at));
+            run.ctx.memory_mut(|m| m.request_focus(id));
+            run.frame(vec![]);
+            wheel(&mut run, -1.0);
+            assert_eq!(control_focused(&run), Some((3, what)), "kept");
+            if !every_row {
+                let drawn = notes_drawn(&run);
+                assert!(!drawn.contains(&2) && !drawn.contains(&4), "{drawn:?}");
+            }
+            run.frame(vec![key(k, modifiers, false)]);
+            for _ in 0..5 {
+                run.frame(vec![]);
+            }
+            control_focused(&run)
+        };
+        let none = Modifiers::NONE;
+        for what in ["marker_tag", "marker_note"] {
+            for (k, modifiers) in [
+                (Key::Tab, none),
+                (Key::Tab, Modifiers::SHIFT),
+                (Key::ArrowUp, none),
+                (Key::ArrowDown, none),
+            ] {
+                let case = format!("{what}, {modifiers:?} {k:?}");
+                let moved = after(false, what, k, modifiers);
+                assert_eq!(moved, after(true, what, k, modifiers), "{case}");
+            }
+        }
+        // Not all of them nowhere.
+        assert_eq!(
+            after(false, "marker_tag", Key::Tab, none),
+            Some((3, "marker_note"))
+        );
+        assert_eq!(
+            after(false, "marker_tag", Key::ArrowUp, none),
+            Some((2, "marker_tag"))
+        );
     }
 
     /// The phone's soft keyboard shortens the window under a focused note,
