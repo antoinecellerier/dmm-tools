@@ -223,6 +223,9 @@ None needs a meter; all belong to
 
 ### macOS
 
+- `Cmd+Left` / `Cmd+Right` go to the previous / next event on the graph, and
+  move the caret to the line's ends in a note field. Decides the keys of
+  `graph_event_previous` and `graph_event_next` in `app/shortcuts.rs`.
 - Global keys are untested on a real machine: add one, press it from another
   app and with the window minimized, hold it, restart. Decides
   `app/shortcuts/global_keys/hotkey.rs`.

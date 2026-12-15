@@ -143,7 +143,10 @@ fn a_jump_from_live_lands_on_the_last_marker() {
 
     jump(&mut g, &markers, GraphAction::NextMarker);
     assert!(g.live, "nothing after the newest reading: the view stays");
-    assert_eq!(g.take_no_further(), Some(NoFurther(Direction::Next)));
+    assert_eq!(
+        g.take_no_further(),
+        Some(NoFurther(jump::Among::Markers, Direction::Next))
+    );
     assert_eq!(g.landed_on(), None);
 
     jump(&mut g, &markers, GraphAction::PreviousMarker);
@@ -180,7 +183,10 @@ fn jumps_step_through_the_markers_and_stop_at_the_ends() {
             (Some(jump::Target::Marker(1)), start),
         ]
     );
-    assert_eq!(g.take_no_further(), Some(NoFurther(Direction::Previous)));
+    assert_eq!(
+        g.take_no_further(),
+        Some(NoFurther(jump::Among::Markers, Direction::Previous))
+    );
 
     jump(&mut g, &markers, GraphAction::NextMarker);
     assert_eq!(g.landed_on(), Some(jump::Target::Marker(2)));
@@ -215,7 +221,10 @@ fn a_jump_skips_markers_the_graph_dropped() {
     g.push(100.0, t0 + Duration::from_secs(11), "Ohm", "Ω", None);
     jump(&mut g, &markers, GraphAction::PreviousMarker);
     assert_eq!(g.landed_on(), None);
-    assert_eq!(g.take_no_further(), Some(NoFurther(Direction::Previous)));
+    assert_eq!(
+        g.take_no_further(),
+        Some(NoFurther(jump::Among::Markers, Direction::Previous))
+    );
 
     g.clear();
     jump(&mut g, &markers, GraphAction::PreviousMarker);

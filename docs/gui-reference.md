@@ -749,12 +749,19 @@ shows the macOS spelling.
 | `Left` / `Right` | Scroll view (exits live mode) | `graph_scroll_back` / `graph_scroll_forward` |
 | `Home` | Jump to start of data | `graph_start` |
 | `End` | Jump to live mode | `graph_live` |
+| `Ctrl+Left` / `Ctrl+Right` | Go to the previous / next event: a marker, a trigger, a gap or an overload, a cursor | `graph_event_previous` / `graph_event_next` |
 | `Shift+Left` / `Shift+Right` | Go to the previous / next marker | `graph_marker_previous` / `graph_marker_next` |
+| none | Go to the previous / next trigger | `graph_trigger_previous` / `graph_trigger_next` |
+| none | Go to the previous / next gap or overload | `graph_break_previous` / `graph_break_next` |
+| none | Go to cursor A / B | `graph_cursor_a` / `graph_cursor_b` |
 
-A marker key centres the view on the marker, leaving live mode, and draws
-it heavier for a moment. The step is counted from the last marker reached,
-or from the newest reading in live mode and the middle of the view once it
-is scrolled.
+A key that goes somewhere centres the view on it, leaving live mode, and
+draws it heavier for a moment. The step is counted from the last place
+reached, or from the newest reading in live mode and the middle of the view
+once it is scrolled. Triggers and cursors are gone to while they are drawn:
+with **Ref** and **Triggers** on, and with **Cursors** on. The actions with
+no key get one in the [shortcut editor](#changing-shortcuts), and are
+listed in the help once they have.
 
 ### Graph overlays
 
@@ -862,7 +869,7 @@ Screen reader support is built on [AccessKit](https://accesskit.dev/) and expose
 - The graph toolbar's **Plot:** chips announce as "Plot \<name\>" radio buttons and its **Show:** chips as "Show \<name\> trace" toggles.
 - The main reading, its sub-values included, is one item for a screen reader, its units said by name (millivolts, kilohms), spoken as it changes, at most once per **Screen reader updates** interval ([Settings](#settings)); a change of mode is spoken at once, except under **Never**, and a lost connection always is. Under **Never**, the reading a screen reader reads on demand is at most 5 s old. With Narrator's cursor left on the reading, each change is read twice, unless **Only while the reading has focus** is on. Sub-values are spoken after the mode, MIN/MAX timestamps included. Active status flags (HOLD, REL, MIN, MAX, AUTO, ...) are spoken alongside the value so toggling them via the on-device buttons gives audible confirmation. A reading passed through a software [scale](#scale) ends with ", software scaled"; one past an [alarm limit](#alarm) with ", above the high limit" or ", below the low limit".
 - The graph announces a one-line summary of what it's showing: which series is plotted, time window, Y-axis range, number of samples, the sub-value traces drawn beside it, whether it's following live, and the most recent reading (using the same digit string the sighted user sees) — or that the meter is currently over range. The summary updates whenever any of those change.
-- A key that goes to a marker on the graph speaks the marker's number and note.
+- A key that goes to a place on the graph speaks what is there: a marker's number and note, a gap, an overload, a trigger and its direction, a cursor.
 - The window tells the screen reader which language its text is in; the **What's New** window, whose notes are in English, says English. Narrator speaks in the voice chosen in its own settings whatever the window says: pick a voice for the app's language to hear its text in it. Narrator's own words, such as "button" or "checked", follow the Windows display language.
 - The top bar, main content area, and connection status region are exposed as Toolbar, Main, and Status landmarks for flat-review navigation (e.g. Orca+Ctrl+Shift+L on Linux).
 

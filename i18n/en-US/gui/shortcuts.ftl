@@ -288,10 +288,26 @@ shortcuts-graph-scroll = Scroll view
 shortcuts-graph-start = Jump to start
 # End: shows the newest readings and follows them again.
 shortcuts-graph-live = Jump to live
-# Shift+Left and Shift+Right: show the marker before or after the place the
-# graph is at, and pick it out for a moment.
+# Ctrl+Left and Ctrl+Right: show whatever the graph draws before or after
+# the place it is at along the time axis, and pick it out for a moment: a
+# marker, a trigger marker, a gap or an overload, a cursor.
+shortcuts-graph-event-previous = Previous event
+shortcuts-graph-event-next = Next event
+# Shift+Left and Shift+Right: the same for markers alone.
 shortcuts-graph-marker-previous = Previous marker
 shortcuts-graph-marker-next = Next marker
+# The next six have no key until the user gives them one, and are listed
+# here once they have. A trigger: the mark where the line goes through a
+# reference line, the "trigger markers" of the T key below.
+shortcuts-graph-trigger-previous = Previous trigger
+shortcuts-graph-trigger-next = Next trigger
+# A gap: a stretch with no readings. An overload: one where the meter read
+# over its range.
+shortcuts-graph-break-previous = Previous gap or overload
+shortcuts-graph-break-next = Next gap or overload
+# The two measurement cursors, named A and B on the graph.
+shortcuts-graph-cursor-a = Go to cursor A
+shortcuts-graph-cursor-b = Go to cursor B
 # The second table's heading.
 shortcuts-graph-overlays = Graph overlays (keys)
 # M: shows or hides the line drawn at the mean of the readings.

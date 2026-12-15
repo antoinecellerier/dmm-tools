@@ -53,7 +53,7 @@ mod view_state;
 
 pub(crate) use action::{GraphAction, KeyText};
 pub(crate) use empty::Feed;
-pub(crate) use jump::{Direction, NoFurther};
+pub(crate) use jump::{Among, Direction, NoFurther};
 pub(crate) use limits::{LimitSide, WatchedLimits};
 pub(crate) use menu::{MenuAction, ReadingDigits};
 pub(crate) use view_state::ViewState;

@@ -262,6 +262,22 @@ const HALO_WIDTH: f32 = 14.0;
 pub(super) const HALO_SPREAD: f32 = 44.0;
 pub(super) const HALO_OPACITY: f32 = 0.4;
 
+/// The halo behind the vertical line at `x` that a jump landed on: wide as
+/// the jump lands, closing in to its resting width.
+fn halo_line(plot_ui: &mut PlotUi<'_>, x: f64, color: egui::Color32, glow: Glow) {
+    plot_ui.vline(
+        VLine::new("", x)
+            .color(color.gamma_multiply(HALO_OPACITY * glow.strength))
+            .width(HALO_WIDTH + HALO_SPREAD * glow.spread),
+    );
+}
+
+/// A line's `width`, heavier while a jump's emphasis is on it: picked out
+/// by weight and not by colour.
+fn heavier(width: f32, glow: Option<Glow>) -> f32 {
+    width + 1.5 * glow.map_or(0.0, |glow| glow.strength)
+}
+
 /// Say what a jump landed on to a screen reader, which the emphasis on the
 /// plot does not reach: a live label at the plot's corner, there while the
 /// emphasis shows. A node that appears is said once.
@@ -269,10 +285,10 @@ fn speak_landing(
     ui: &Ui,
     l10n: &Localizer,
     body: egui::Rect,
-    target: Target,
+    glow: Glow,
     in_view: &[(f64, &crate::markers::Marker)],
 ) {
-    let text = match target {
+    let text = match glow.target {
         Target::Marker(number) => {
             let note = in_view
                 .iter()
@@ -289,8 +305,16 @@ fn speak_landing(
                 )
             }
         }
+        Target::Gap(GapKind::NoData) => tr!(l10n, "graph-landed-gap"),
+        Target::Gap(GapKind::Overload) => tr!(l10n, "graph-landed-overload"),
+        Target::Crossing { rising: true, .. } => tr!(l10n, "graph-landed-trigger-rising"),
+        Target::Crossing { rising: false, .. } => tr!(l10n, "graph-landed-trigger-falling"),
+        Target::Cursor(cursor) => tr!(l10n, "graph-landed-cursor", cursor = cursor.name()),
     };
-    let id = ui.scope_id().with("graph_landing");
+    // A node per landing: two triggers or gaps in a row read the same, and
+    // a live region whose text does not change says nothing the second
+    // time.
+    let id = ui.scope_id().with(("graph_landing", glow.t.to_bits()));
     let rect = egui::Rect::from_min_size(body.min, egui::Vec2::splat(1.0));
     ui.interact(rect, id, egui::Sense::hover());
     ui.ctx().accesskit_node_builder(id, |node| {
@@ -372,6 +396,11 @@ impl MainFrame<'_> {
         // band wider than the window still fills the plot — the case where
         // two edge markers would both be off-screen and show nothing.
         for &(start, end) in &self.overload_spans {
+            if let Some(glow) = Glow::on_gap(self.glow, GapKind::Overload, start) {
+                for edge in [start, end] {
+                    halo_line(plot_ui, edge, tc.graph_overload(), glow);
+                }
+            }
             plot_ui.span(
                 // Empty name: `Span` renders its name as a label inside
                 // the band, which would collide at narrow widths.
@@ -452,38 +481,31 @@ impl MainFrame<'_> {
             if kind != GapKind::NoData {
                 continue;
             }
-            plot_ui.vline(
-                VLine::new("", gap_start)
-                    .color(tc.graph_gap())
-                    .style(egui_plot::LineStyle::dashed_dense()),
-            );
-            plot_ui.vline(
-                VLine::new("", gap_end)
-                    .color(tc.graph_gap())
-                    .style(egui_plot::LineStyle::dashed_dense()),
-            );
+            let glow = Glow::on_gap(self.glow, kind, gap_start);
+            for edge in [gap_start, gap_end] {
+                if let Some(glow) = glow {
+                    halo_line(plot_ui, edge, tc.graph_gap(), glow);
+                }
+                plot_ui.vline(
+                    VLine::new("", edge)
+                        .color(tc.graph_gap())
+                        .width(heavier(1.0, glow))
+                        .style(egui_plot::LineStyle::dashed_dense()),
+                );
+            }
         }
 
         // Markers: dotted, apart from the dashed data-loss edges and the
         // solid cursors; each flag below carries its number.
         for &(x, marker) in &self.in_view {
-            // The one a jump landed on: a halo behind it and a heavier
-            // line, so it is picked out by weight and not by colour.
             let glow = Glow::on_marker(self.glow, marker.number);
             if let Some(glow) = glow {
-                plot_ui.vline(
-                    VLine::new("", x)
-                        .color(
-                            tc.graph_marker()
-                                .gamma_multiply(HALO_OPACITY * glow.strength),
-                        )
-                        .width(HALO_WIDTH + HALO_SPREAD * glow.spread),
-                );
+                halo_line(plot_ui, x, tc.graph_marker(), glow);
             }
             plot_ui.vline(
                 VLine::new("", x)
                     .color(tc.graph_marker())
-                    .width(1.5 + 1.5 * glow.map_or(0.0, |glow| glow.strength))
+                    .width(heavier(1.5, glow))
                     .style(egui_plot::LineStyle::dotted_dense()),
             );
         }
@@ -532,11 +554,46 @@ impl MainFrame<'_> {
             );
         }
 
+        // The crossing a jump landed on: a halo and a ring around its mark,
+        // and the mark again, larger.
+        if let Some((glow, level)) = self.glow.and_then(|glow| Some((glow, glow.crossing()?))) {
+            let at = || PlotPoints::new(vec![[glow.t, level]]);
+            let color = tc.graph_crossing();
+            plot_ui.points(
+                Points::new("", at())
+                    .color(color.gamma_multiply(HALO_OPACITY * glow.strength))
+                    .radius((HALO_WIDTH + HALO_SPREAD * glow.spread) / 2.0),
+            );
+            plot_ui.points(
+                Points::new("", at())
+                    .color(color.gamma_multiply(glow.strength))
+                    .filled(false)
+                    .radius(9.0_f32),
+            );
+            plot_ui.points(
+                Points::new("", at())
+                    .color(color)
+                    .radius(4.0 + 2.0 * glow.strength)
+                    .shape(egui_plot::MarkerShape::Diamond),
+            );
+        }
+
         // Measurement cursors (vertical + horizontal Y-value lines)
         let cursors = overlay.cursors;
+        let cursor_line = |plot_ui: &mut PlotUi<'_>, t: f64, cursor| {
+            let glow = Glow::on_cursor(self.glow, cursor);
+            if let Some(glow) = glow {
+                halo_line(plot_ui, t, tc.graph_cursor(), glow);
+            }
+            plot_ui.vline(
+                VLine::new("", t)
+                    .color(tc.graph_cursor())
+                    .width(heavier(1.0, glow)),
+            );
+        };
         if cursors.active {
             if let Some(t) = cursors.a {
-                plot_ui.vline(VLine::new("", t).color(tc.graph_cursor()));
+                cursor_line(plot_ui, t, super::Cursor::A);
             }
             if let Some(v) = overlay.cursor_va {
                 plot_ui.add(TimedHLine::new(
@@ -546,7 +603,7 @@ impl MainFrame<'_> {
                 ));
             }
             if let Some(t) = cursors.b {
-                plot_ui.vline(VLine::new("", t).color(tc.graph_cursor()));
+                cursor_line(plot_ui, t, super::Cursor::B);
             }
             if let Some(v) = overlay.cursor_vb {
                 plot_ui.add(TimedHLine::new(
@@ -1034,7 +1091,7 @@ impl Graph {
             shown: self.shown_overlays().map(|(i, _)| i).collect(),
             fixed_y: self.y_axis.fixed,
             envelope: self.show_envelope.then(|| self.envelope_window.value()),
-            thresholds: if self.show_ref_line && self.show_crossings {
+            thresholds: if !self.crossing_levels().is_empty() {
                 ref_values.clone()
             } else {
                 Vec::new()
@@ -1328,7 +1385,7 @@ impl Graph {
         );
         self.update_plot_a11y_label(ui, l10n, response.id, y_min, y_max, frame.in_view.len());
         if let Some(glow) = glow {
-            speak_landing(ui, l10n, body, glow.target, &frame.in_view);
+            speak_landing(ui, l10n, body, glow, &frame.in_view);
         }
         self.traces = Some(traces);
         // Draw a focus ring on the main plot body when it's keyboard-focused,

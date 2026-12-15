@@ -188,10 +188,29 @@ graph-marker-flag = Write marker { $number }'s note
 graph-landed-marker = Marker { $number }
 # The same for a marker with a note: $number, then $note.
 graph-landed-marker-note = Marker { $number }: { $note }
+# The same for the other things a key jumps to. A gap: a stretch of the
+# graph with no readings.
+graph-landed-gap = Gap with no readings
+# A stretch where the meter read over its range.
+graph-landed-overload = Overload
+# A trigger marker: a point where the line goes up, or down, through a
+# reference line.
+graph-landed-trigger-rising = Trigger, rising
+graph-landed-trigger-falling = Trigger, falling
+# One of the two measurement cursors: $cursor is its letter, A or B.
+graph-landed-cursor = Cursor { $cursor }
 # Shown for a moment when the key for the previous or the next marker finds
 # none that way: the graph stays where it is.
 graph-no-marker-before = No marker before this point
 graph-no-marker-after = No marker after this point
+# The same for the keys that go to a trigger marker, to a gap
+# or an overload, and to whichever of all these comes next.
+graph-no-trigger-before = No trigger before this point
+graph-no-trigger-after = No trigger after this point
+graph-no-break-before = No gap or overload before this point
+graph-no-break-after = No gap or overload after this point
+graph-no-event-before = Nothing to go to before this point
+graph-no-event-after = Nothing to go to after this point
 
 ## What a screen reader hears of the plot: the sentences below, one after
 ## the other, in this order. Each ends with its own full stop.

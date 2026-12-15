@@ -430,18 +430,28 @@ Smaller choices:
   is outlined as each bar's share of its own readings, not a count: a period
   shorter than the view would draw as a sliver, and one longer or apart from
   it would overflow.
-- **A jump emphasises what is already drawn.** The marker a key lands on
-  gets a heavier line, an outlined flag and a halo that closes in on it,
-  then is as before: a readout or a pinned crosshair would add to the plot,
-  and a message names a target without showing where it is. The movement is
-  what finds it on a large plot, where a halo at rest is small; the emphasis
-  is weight and outline, never colour alone, and a screen reader hears the
-  marker's name (`graph/jump.rs`).
+- **A jump emphasises what is already drawn.** What a key lands on (a
+  marker, a gap's edges, an overload band, a trigger's mark, a cursor) is
+  drawn heavier, with a halo that closes in on it, then is as before: a
+  readout or a pinned crosshair would add to the plot, and a message names
+  a target without showing where it is. The movement is what finds it on a
+  large plot, where a halo at rest is small; the emphasis is weight and
+  outline, never colour alone, and a screen reader hears what it is
+  (`graph/jump.rs`).
 - **A jump is counted from where the user is, and stays there.** From the
-  last landing while the view is where that jump left it, so a marker too
+  last landing while the view is where that jump left it, so a target too
   near the data's start to be centred on is still stepped past; otherwise
   from the newest reading in live mode and from the middle of the view. A
-  landing never returns to live, where the view would walk off the marker.
+  landing never returns to live, where the view would walk off the target.
+- **A jump goes only to what is drawn.** Triggers count while their marks
+  show and cursors while they are on, so a key never lands on a place with
+  nothing to emphasise; a stretch with no readings still open at the newest
+  one has no edges yet, while an overload still running has its band. A key for a kind that is switched off does nothing, like
+  the key that would draw it.
+- **Two pairs of jump keys, the rest unbound.** `Shift` and an arrow for
+  markers, the targets a user places, and `Ctrl` and an arrow for
+  everything in time order. A key pair per kind would spend chords few
+  users want; those actions wait in the editor.
 - **Under a finger, readouts and menus go above it.** A touch has no hover,
   and the hand covers what a mouse pointer leaves in view, so the
   crosshair's readings, the histogram's and the long-press menu sit above

@@ -39,20 +39,24 @@ impl Shortcut {
         Self::Quit,
     ];
 
-    /// Every shortcut there is: the app's and the graph's, which each have
-    /// a row of the default table, then the meter's buttons, which have
-    /// none.
+    /// Every shortcut there is: the app's, the graph's, then the meter's
+    /// buttons.
     pub(in crate::app) fn all() -> impl Iterator<Item = Self> {
         Self::APP
             .into_iter()
             .chain(GraphAction::ALL.map(Self::Graph))
-            .chain(Self::keyless())
+            .chain(MeterAction::all().iter().copied().map(Self::Meter))
     }
 
     /// The actions with no default key, in the order they follow the
-    /// table's rows in.
-    fn keyless() -> impl Iterator<Item = Self> {
-        MeterAction::all().iter().copied().map(Self::Meter)
+    /// table's rows in: the graph's that have no row there, then the
+    /// meter's buttons.
+    pub(super) fn keyless() -> impl Iterator<Item = Self> {
+        GraphAction::ALL
+            .into_iter()
+            .map(Self::Graph)
+            .filter(|shortcut| !BINDINGS.iter().any(|row| row.shortcut == *shortcut))
+            .chain(MeterAction::all().iter().copied().map(Self::Meter))
     }
 
     /// The name the settings file knows this action by. Never renamed: a
@@ -97,6 +101,14 @@ impl Shortcut {
                 GraphAction::ToggleCursors => "graph_cursors",
                 GraphAction::PreviousMarker => "graph_marker_previous",
                 GraphAction::NextMarker => "graph_marker_next",
+                GraphAction::PreviousEvent => "graph_event_previous",
+                GraphAction::NextEvent => "graph_event_next",
+                GraphAction::PreviousTrigger => "graph_trigger_previous",
+                GraphAction::NextTrigger => "graph_trigger_next",
+                GraphAction::PreviousBreak => "graph_break_previous",
+                GraphAction::NextBreak => "graph_break_next",
+                GraphAction::GoToCursorA => "graph_cursor_a",
+                GraphAction::GoToCursorB => "graph_cursor_b",
             },
             Self::Meter(action) => action.id(),
         }
@@ -538,6 +550,14 @@ mod tests {
                 "graph_cursors",
                 "graph_marker_previous",
                 "graph_marker_next",
+                "graph_event_previous",
+                "graph_event_next",
+                "graph_trigger_previous",
+                "graph_trigger_next",
+                "graph_break_previous",
+                "graph_break_next",
+                "graph_cursor_a",
+                "graph_cursor_b",
             ]
         );
         for (i, id) in ids.iter().enumerate() {
@@ -745,12 +765,14 @@ mod tests {
             .map(|(key, _, _)| key)
             .collect();
         assert_eq!(
-            graph[..7],
+            graph[..9],
             [
                 "[ / ]",
                 "Left / Right",
                 "(no key)",
                 "End",
+                "Ctrl+Left",
+                "Ctrl+Right",
                 "Shift+Left",
                 "Shift+Right",
                 "(no key)"
@@ -1088,6 +1110,38 @@ mod tests {
             [GraphAction::ScrollBack]
         );
         assert_eq!(presses(Focused::Button, Modifiers::SHIFT), []);
+    }
+
+    /// With Ctrl held an arrow steps to the next thing the graph draws.
+    /// A text field keeps the chord, which moves its caret by a word; a
+    /// focused button has no use for it.
+    #[test]
+    fn ctrl_and_an_arrow_is_the_event_keys_press_outside_a_text_field() {
+        let mut app = app_with(&[]);
+        let mut presses = |focused| {
+            app.graph.forget_presses();
+            press(&mut app, focused, Modifiers::COMMAND, Key::ArrowRight);
+            app.graph.presses().to_vec()
+        };
+        assert_eq!(presses(Focused::Nothing), [GraphAction::NextEvent]);
+        assert_eq!(presses(Focused::Button), [GraphAction::NextEvent]);
+        assert_eq!(presses(Focused::TextField), []);
+    }
+
+    /// A graph action with no default key takes the key the settings give
+    /// it, and none before.
+    #[test]
+    fn a_keyless_graph_action_takes_a_saved_key() {
+        let mut app = app_with(&[]);
+        assert!(
+            app.keymap
+                .of(Shortcut::Graph(GraphAction::NextTrigger))
+                .next()
+                .is_none()
+        );
+        app.settings.keybindings = saved_keys(&[("graph_trigger_next", &["J"])]);
+        press(&mut app, Focused::Nothing, Modifiers::NONE, Key::J);
+        assert_eq!(app.graph.presses(), [GraphAction::NextTrigger]);
     }
 
     /// The table follows the settings from the next key on, with no call

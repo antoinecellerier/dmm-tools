@@ -17,7 +17,7 @@ use super::layout::in_panel_scope;
 use super::toast::{Toast, ToastSlot};
 use super::{App, ConnectionState};
 use crate::a11y::ResponseA11yExt;
-use crate::graph::{Direction, Feed, MenuAction, NoFurther};
+use crate::graph::{Among, Direction, Feed, MenuAction, NoFurther};
 use crate::recording::{BufferRole, Recording};
 use crate::settings::{GraphLines, MIN_RECORDING_HEIGHT};
 
@@ -761,10 +761,17 @@ impl App {
             Some(MenuAction::ClearLimit(side)) => self.set_limit_from_graph(side, None),
             None => {}
         }
-        if let Some(NoFurther(direction)) = self.graph.take_no_further() {
-            let message = match direction {
-                Direction::Previous => tr!(self.l10n, "graph-no-marker-before"),
-                Direction::Next => tr!(self.l10n, "graph-no-marker-after"),
+        if let Some(NoFurther(among, direction)) = self.graph.take_no_further() {
+            let l10n = &self.l10n;
+            let message = match (among, direction) {
+                (Among::Markers, Direction::Previous) => tr!(l10n, "graph-no-marker-before"),
+                (Among::Markers, Direction::Next) => tr!(l10n, "graph-no-marker-after"),
+                (Among::Triggers, Direction::Previous) => tr!(l10n, "graph-no-trigger-before"),
+                (Among::Triggers, Direction::Next) => tr!(l10n, "graph-no-trigger-after"),
+                (Among::Breaks, Direction::Previous) => tr!(l10n, "graph-no-break-before"),
+                (Among::Breaks, Direction::Next) => tr!(l10n, "graph-no-break-after"),
+                (Among::Shown, Direction::Previous) => tr!(l10n, "graph-no-event-before"),
+                (Among::Shown, Direction::Next) => tr!(l10n, "graph-no-event-after"),
             };
             self.toasts
                 .push(Toast::caution(message.into_owned()).replacing(ToastSlot::Jump));

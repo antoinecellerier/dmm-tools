@@ -15,7 +15,7 @@
 - **A tall window shows the large reading and the statistics table** — a phone held upright showed the one-line reading and the statistics strip.
 - **The graph responds faster with hours of readings in view** — most of all a paused session or an imported file.
 - **The window stays fast with hundreds of markers in the recording log** — an alarm can place that many.
-- **`Shift+Left` and `Shift+Right` go to the previous and next marker** — the graph centres on it and picks it out for a moment.
+- **Keys go to the previous and next marker, trigger, gap or cursor** — `Shift+Left`/`Right` for markers, `Ctrl+Left`/`Right` for all; the graph centres on it and picks it out for a moment.
 - **The shortcut help and editor list the graph's keys as navigation and overlays**
 - **⊞ switches to the reading alone when the graph and recording are hidden** — it turned every panel back on.
 

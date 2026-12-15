@@ -14,6 +14,7 @@ mod figures;
 mod gestures;
 mod hover;
 mod ingest;
+mod jumps;
 mod key;
 mod markers;
 mod menu;

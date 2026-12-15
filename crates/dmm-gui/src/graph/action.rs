@@ -5,8 +5,8 @@
 //! press over with [`Graph::press`] and the keys' text with
 //! [`Graph::key_text`]; the graph never names a key of its own.
 
-use super::Graph;
-use super::jump::Direction;
+use super::jump::{Among, Direction};
+use super::{Cursor, Graph};
 use crate::markers::Markers;
 
 /// One thing a key does to the graph.
@@ -26,11 +26,19 @@ pub(crate) enum GraphAction {
     ToggleCursors,
     PreviousMarker,
     NextMarker,
+    PreviousEvent,
+    NextEvent,
+    PreviousTrigger,
+    NextTrigger,
+    PreviousBreak,
+    NextBreak,
+    GoToCursorA,
+    GoToCursorB,
 }
 
 impl GraphAction {
     /// Every action, in declaration order: [`KeyText`] is indexed by it.
-    pub(crate) const ALL: [Self; 14] = [
+    pub(crate) const ALL: [Self; 22] = [
         Self::WindowShorter,
         Self::WindowLonger,
         Self::ScrollBack,
@@ -45,6 +53,14 @@ impl GraphAction {
         Self::ToggleCursors,
         Self::PreviousMarker,
         Self::NextMarker,
+        Self::PreviousEvent,
+        Self::NextEvent,
+        Self::PreviousTrigger,
+        Self::NextTrigger,
+        Self::PreviousBreak,
+        Self::NextBreak,
+        Self::GoToCursorA,
+        Self::GoToCursorB,
     ];
 }
 
@@ -139,8 +155,20 @@ impl Graph {
                 }
             }
             GraphAction::ToggleCursors => self.cursors.toggle(),
-            GraphAction::PreviousMarker => self.jump_to_marker(markers, Direction::Previous),
-            GraphAction::NextMarker => self.jump_to_marker(markers, Direction::Next),
+            GraphAction::PreviousMarker => {
+                self.jump(markers, Among::Markers, Direction::Previous);
+            }
+            GraphAction::NextMarker => self.jump(markers, Among::Markers, Direction::Next),
+            GraphAction::PreviousEvent => self.jump(markers, Among::Shown, Direction::Previous),
+            GraphAction::NextEvent => self.jump(markers, Among::Shown, Direction::Next),
+            GraphAction::PreviousTrigger => {
+                self.jump(markers, Among::Triggers, Direction::Previous);
+            }
+            GraphAction::NextTrigger => self.jump(markers, Among::Triggers, Direction::Next),
+            GraphAction::PreviousBreak => self.jump(markers, Among::Breaks, Direction::Previous),
+            GraphAction::NextBreak => self.jump(markers, Among::Breaks, Direction::Next),
+            GraphAction::GoToCursorA => self.jump_to_cursor(Cursor::A),
+            GraphAction::GoToCursorB => self.jump_to_cursor(Cursor::B),
         }
     }
 }
@@ -170,7 +198,15 @@ mod tests {
                 | GraphAction::ToggleTriggers
                 | GraphAction::ToggleCursors
                 | GraphAction::PreviousMarker
-                | GraphAction::NextMarker => {}
+                | GraphAction::NextMarker
+                | GraphAction::PreviousEvent
+                | GraphAction::NextEvent
+                | GraphAction::PreviousTrigger
+                | GraphAction::NextTrigger
+                | GraphAction::PreviousBreak
+                | GraphAction::NextBreak
+                | GraphAction::GoToCursorA
+                | GraphAction::GoToCursorB => {}
             }
         }
     }

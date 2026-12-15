@@ -355,6 +355,15 @@ const BINDINGS: &[Binding] = &[
         GraphAction::PreviousMarker,
     ),
     graph_chord(Modifiers::SHIFT, Key::ArrowRight, GraphAction::NextMarker),
+    // And with Ctrl, Cmd on macOS: a step to whatever is drawn next, of any
+    // kind. The steps to one kind alone have no key until the user gives
+    // them one (`Shortcut::keyless`).
+    graph_chord(
+        Modifiers::COMMAND,
+        Key::ArrowLeft,
+        GraphAction::PreviousEvent,
+    ),
+    graph_chord(Modifiers::COMMAND, Key::ArrowRight, GraphAction::NextEvent),
 ];
 
 /// The graph's keys in the two groups the help and the editor list them
@@ -381,8 +390,16 @@ impl GraphKeys {
                 // A row each: the key column never wraps, and the two
                 // chords side by side would be the widest cell of the help
                 // by far.
+                &[GraphAction::PreviousEvent],
+                &[GraphAction::NextEvent],
                 &[GraphAction::PreviousMarker],
                 &[GraphAction::NextMarker],
+                &[GraphAction::PreviousTrigger],
+                &[GraphAction::NextTrigger],
+                &[GraphAction::PreviousBreak],
+                &[GraphAction::NextBreak],
+                &[GraphAction::GoToCursorA],
+                &[GraphAction::GoToCursorB],
             ],
             Self::Overlays => &[
                 &[GraphAction::ToggleMean],
@@ -487,6 +504,14 @@ impl Shortcut {
                 GraphAction::ToggleCursors => tr!(l10n, "shortcuts-graph-cursors"),
                 GraphAction::PreviousMarker => tr!(l10n, "shortcuts-graph-marker-previous"),
                 GraphAction::NextMarker => tr!(l10n, "shortcuts-graph-marker-next"),
+                GraphAction::PreviousEvent => tr!(l10n, "shortcuts-graph-event-previous"),
+                GraphAction::NextEvent => tr!(l10n, "shortcuts-graph-event-next"),
+                GraphAction::PreviousTrigger => tr!(l10n, "shortcuts-graph-trigger-previous"),
+                GraphAction::NextTrigger => tr!(l10n, "shortcuts-graph-trigger-next"),
+                GraphAction::PreviousBreak => tr!(l10n, "shortcuts-graph-break-previous"),
+                GraphAction::NextBreak => tr!(l10n, "shortcuts-graph-break-next"),
+                GraphAction::GoToCursorA => tr!(l10n, "shortcuts-graph-cursor-a"),
+                GraphAction::GoToCursorB => tr!(l10n, "shortcuts-graph-cursor-b"),
             },
             Self::Meter(_)
             | Self::Minimize
@@ -773,7 +798,21 @@ pub(super) fn graph_help_rows_of<'a>(
 ) -> impl Iterator<Item = (String, Cow<'a, str>, bool)> + 'a {
     let keys =
         GraphAction::ALL.map(|action| keymap.help_keys_of(Shortcut::Graph(action), ctx, l10n));
-    group.help_order().iter().map(move |row| {
+    // An action with no default key has a row once the user gives it one:
+    // unbound it is the editor's to offer, not the help's to list.
+    let hidden = |row: &&&[GraphAction]| {
+        row.iter().all(|action| {
+            let shortcut = Shortcut::Graph(*action);
+            Shortcut::keyless().any(|keyless| keyless == shortcut)
+                && keymap.of(shortcut).next().is_none()
+        })
+    };
+    let shown: Vec<_> = group
+        .help_order()
+        .iter()
+        .filter(|row| !hidden(row))
+        .collect();
+    shown.into_iter().map(move |row| {
         let key = row
             .iter()
             .map(|action| keys[*action as usize].as_str())
@@ -796,6 +835,14 @@ pub(super) fn graph_help_rows_of<'a>(
             GraphAction::ToggleCursors => tr!(l10n, "shortcuts-graph-cursors"),
             GraphAction::PreviousMarker => tr!(l10n, "shortcuts-graph-marker-previous"),
             GraphAction::NextMarker => tr!(l10n, "shortcuts-graph-marker-next"),
+            GraphAction::PreviousEvent => tr!(l10n, "shortcuts-graph-event-previous"),
+            GraphAction::NextEvent => tr!(l10n, "shortcuts-graph-event-next"),
+            GraphAction::PreviousTrigger => tr!(l10n, "shortcuts-graph-trigger-previous"),
+            GraphAction::NextTrigger => tr!(l10n, "shortcuts-graph-trigger-next"),
+            GraphAction::PreviousBreak => tr!(l10n, "shortcuts-graph-break-previous"),
+            GraphAction::NextBreak => tr!(l10n, "shortcuts-graph-break-next"),
+            GraphAction::GoToCursorA => tr!(l10n, "shortcuts-graph-cursor-a"),
+            GraphAction::GoToCursorB => tr!(l10n, "shortcuts-graph-cursor-b"),
         };
         (key, action, false)
     })
@@ -1351,6 +1398,22 @@ impl App {
             | Shortcut::ClearSession
             | Shortcut::ConnectToggle
             | Shortcut::ImportFile => self.recording_panel_idle(),
+            // A jump's key is Ctrl and an arrow, or whatever chord the user
+            // gives it: in a text field those move the caret by a word, and
+            // a chord with Ctrl is not one the field is yielded as a typed
+            // key is (`Shortcut::yields_to`).
+            Shortcut::Graph(
+                GraphAction::PreviousMarker
+                | GraphAction::NextMarker
+                | GraphAction::PreviousEvent
+                | GraphAction::NextEvent
+                | GraphAction::PreviousTrigger
+                | GraphAction::NextTrigger
+                | GraphAction::PreviousBreak
+                | GraphAction::NextBreak
+                | GraphAction::GoToCursorA
+                | GraphAction::GoToCursorB,
+            ) => !ctx.text_edit_focused(),
             _ => true,
         }
     }
@@ -1564,7 +1627,8 @@ mod tests {
     /// to nothing would be labelled with nothing — or, for Close and Quit, a
     /// dangling ` / `. Every shortcut has one, `ToggleHelp` and any outside
     /// `HELP_ORDER` included, and every graph key, whose hover would end in
-    /// an empty pair of brackets.
+    /// an empty pair of brackets. The actions that are keyless by design
+    /// have neither a row of the help while unbound nor a hover.
     #[test]
     fn every_shortcut_has_a_binding() {
         let every = every_shortcut!(
@@ -1589,10 +1653,20 @@ mod tests {
             AddMarker,
             AddMarkerAndNote,
         );
+        const KEYLESS: [GraphAction; 6] = [
+            GraphAction::PreviousTrigger,
+            GraphAction::NextTrigger,
+            GraphAction::PreviousBreak,
+            GraphAction::NextBreak,
+            GraphAction::GoToCursorA,
+            GraphAction::GoToCursorB,
+        ];
         for shortcut in every {
-            assert!(
+            let keyless = KEYLESS.map(Shortcut::Graph).contains(&shortcut);
+            assert_eq!(
                 BINDINGS.iter().any(|b| b.shortcut == shortcut),
-                "{shortcut:?} is bound to no key, so its label is empty"
+                !keyless,
+                "{shortcut:?} is bound to no key, so its label is empty, or has one unlisted"
             );
             assert!(
                 Shortcut::all().any(|s| s == shortcut),
@@ -1672,6 +1746,8 @@ mod tests {
                 ("Left / Right", "Scroll view"),
                 ("Home", "Jump to start"),
                 ("End", "Jump to live"),
+                ("Ctrl+Left", "Previous event"),
+                ("Ctrl+Right", "Next event"),
                 ("Shift+Left", "Previous marker"),
                 ("Shift+Right", "Next marker"),
                 ("M", "Toggle the mean line"),
@@ -1751,6 +1827,8 @@ mod tests {
                 "Left / Right",
                 "Home",
                 "End",
+                "Cmd+Left",
+                "Cmd+Right",
                 "Shift+Left",
                 "Shift+Right",
                 "M",

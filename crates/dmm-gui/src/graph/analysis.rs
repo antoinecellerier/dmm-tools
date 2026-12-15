@@ -145,16 +145,7 @@ impl Graph {
             let t = self.elapsed_secs(point.time);
             if let Some(prev_v) = prev {
                 for &thresh in thresholds {
-                    // Strict on the "coming from" side. With `<=` on both,
-                    // prev_v == value == thresh satisfied *both* arms, so a
-                    // signal resting exactly on the reference (a steady 5.000 V
-                    // against Ref 5, or open leads reading 0.000 against Ref 0)
-                    // emitted a marker for every sample and painted a solid row
-                    // over the trace. A reading that arrives at the threshold
-                    // is still marked once, from whichever side it came.
-                    let crossed = (prev_v < thresh && point.value >= thresh)
-                        || (prev_v > thresh && point.value <= thresh);
-                    if crossed {
+                    if super::jump::crossed(prev_v, point.value, thresh).is_some() {
                         crossings.push([t, thresh]);
                     }
                 }
