@@ -741,7 +741,7 @@ shows the macOS spelling.
 | `?` / `F1` | Toggle keyboard & mouse help overlay | `help` |
 | `Esc` | Close help overlay | fixed |
 
-### Graph
+### Graph navigation
 
 | Shortcut | Action | Name |
 |---|---|---|
@@ -750,17 +750,22 @@ shows the macOS spelling.
 | `Home` | Jump to start of data | `graph_start` |
 | `End` | Jump to live mode | `graph_live` |
 | `Shift+Left` / `Shift+Right` | Go to the previous / next marker | `graph_marker_previous` / `graph_marker_next` |
+
+A marker key centres the view on the marker, leaving live mode, and draws
+it heavier for a moment. The step is counted from the last marker reached,
+or from the newest reading in live mode and the middle of the view once it
+is scrolled.
+
+### Graph overlays
+
+| Shortcut | Action | Name |
+|---|---|---|
 | `M` | Toggle the mean line | `graph_mean` |
 | `X` | Toggle the min/max band | `graph_min_max` |
 | `H` | Toggle the histogram | `graph_histogram` |
 | `R` | Toggle reference lines, and put the caret in the values field | `graph_ref` |
 | `T` | Toggle trigger markers (needs reference lines on) | `graph_triggers` |
 | `C` | Toggle cursors | `graph_cursors` |
-
-A marker key centres the view on the marker, leaving live mode, and draws
-it heavier for a moment. The step is counted from the last marker reached,
-or from the newest reading in live mode and the middle of the view once it
-is scrolled.
 
 Graph and `Space` shortcuts are disabled while any widget holds keyboard
 focus, a button reached with `Tab` included. Press `Escape` to release it.

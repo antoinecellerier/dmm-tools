@@ -1031,7 +1031,24 @@ fn text_rect(frame: &TestFrame, text: &str) -> Rect {
         .unwrap_or_else(|| panic!("no {text:?} on screen"))
 }
 
-const HEADINGS: [&str; 3] = ["General", "Graph", "Meter buttons"];
+const HEADINGS: [&str; 4] = [
+    "General",
+    "Graph navigation",
+    "Graph overlays",
+    "Meter buttons",
+];
+
+/// The groups run down one column, then the next: each heading under the
+/// one before it or at the top of the column to its right.
+fn assert_groups_in_order(frame: &TestFrame) {
+    let headings = HEADINGS.map(|heading| text_rect(frame, heading));
+    for pair in headings.windows(2) {
+        let (before, after) = (pair[0], pair[1]);
+        let under = after.left() == before.left() && after.top() > before.top();
+        let next_column = after.left() > before.left() && after.top() == headings[0].top();
+        assert!(under || next_column, "{after:?} after {before:?}");
+    }
+}
 
 /// The left edge of each column that holds a heading, and every group
 /// whole under its own: each row starts at its heading's edge, below it.
@@ -1095,9 +1112,8 @@ fn a_narrow_window_keeps_one_column() {
 }
 
 /// A window too short for the list in one column and wide enough for
-/// more shows it whole in the fewest columns that fit: General beside
-/// the other two, then each group in a column of its own. No group is
-/// ever split.
+/// more shows it whole in the fewest columns that fit, the groups in
+/// order down each. No group is ever split.
 #[test]
 fn a_wide_window_shows_the_groups_in_columns() {
     let one = height_in_one_column();
@@ -1108,9 +1124,7 @@ fn a_wide_window_shows_the_groups_in_columns() {
     let edges = column_edges(&ctx, &app, &frame);
     assert_eq!(edges.len(), 2, "{edges:?}");
     assert!((edges[1] - edges[0] - COLUMN_WIDTH - COLUMN_GAP - 8.0).abs() < 1.0);
-    let [general, graph, meter] = HEADINGS.map(|heading| text_rect(&frame, heading));
-    assert_eq!(graph.top(), general.top(), "Graph is not beside General");
-    assert!(meter.left() == graph.left() && meter.top() > graph.top());
+    assert_groups_in_order(&frame);
     assert_whole_and_centred(&ctx, screen);
     let two = modal_rect(&ctx).height();
 
@@ -1120,8 +1134,7 @@ fn a_wide_window_shows_the_groups_in_columns() {
     let edges = column_edges(&ctx, &app, &frame);
     assert_eq!(edges.len(), 3, "{edges:?}");
     assert_eq!(edges[2] - edges[1], edges[1] - edges[0], "uneven columns");
-    let tops = HEADINGS.map(|heading| text_rect(&frame, heading).top());
-    assert!(tops[0] == tops[1] && tops[1] == tops[2], "{tops:?}");
+    assert_groups_in_order(&frame);
     assert_whole_and_centred(&ctx, screen);
 
     // The same height in a window that holds only two: two, scrolling.
@@ -1196,7 +1209,8 @@ fn tab_walks_a_column_before_the_next() {
     let screen = at(2000.0, one - 40.0);
     let frame = settle_on(&ctx, &mut app, screen);
     assert_eq!(columns(&app), 2);
-    let second = text_rect(&frame, "Graph").left();
+    // The last group is in the last column, whichever others are.
+    let second = text_rect(&frame, "Meter buttons").left();
     let mut entered = false;
     let mut last = frame.focused().map(str::to_owned);
     for _ in 0..200 {

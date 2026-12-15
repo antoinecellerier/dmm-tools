@@ -9,10 +9,10 @@ use eframe::egui::{self, Key, RichText};
 use std::borrow::Cow;
 
 use crate::a11y::ResponseA11yExt;
-use crate::app::shortcuts;
 use crate::app::shortcuts::editor::Editor;
 use crate::app::shortcuts::editor::Target;
 use crate::app::shortcuts::global_keys;
+use crate::app::shortcuts::{self, GraphKeys};
 use crate::app::toast::Toast;
 use crate::app::{App, HelpScroll};
 
@@ -52,22 +52,71 @@ pub(in crate::app) struct ResetPrompt {
     focus_pending: bool,
 }
 
-/// The help's sections — General, Graph (keys), Graph (mouse and touch) with the
-/// note — split into one, two or three columns. General is the tallest, so
-/// it stands alone as soon as there are two. Each column is the `start..end`
-/// of its sections.
-pub(in crate::app) const COLUMN_SECTIONS: [&[(usize, usize)]; 3] =
-    [&[(0, 3)], &[(0, 1), (1, 3)], &[(0, 1), (1, 2), (2, 3)]];
+/// How many sections the help has — General, the graph's navigation keys,
+/// its overlay keys, Graph (mouse and touch) with the note — and the editor
+/// its groups, and the most columns either takes.
+pub(in crate::app) const SECTIONS: usize = 4;
+pub(in crate::app) const MOST_COLUMNS: usize = 3;
+
+/// Each section as tall as it was drawn.
+pub(in crate::app) type Heights = [f32; SECTIONS];
+
+/// The sections split into `columns` columns of whole sections, in order,
+/// each column the `start..end` of its sections: of every such split, the
+/// one whose tallest column is shortest, so that a short section stands
+/// under a neighbour with room for it and not over one that then scrolls.
+/// Of equals, the one whose next tallest column is shortest, and so on.
+pub(in crate::app) fn column_sections(
+    heights: Heights,
+    columns: usize,
+    gap_y: f32,
+) -> Vec<(usize, usize)> {
+    let splits: Vec<Vec<(usize, usize)>> = match columns {
+        1 => vec![vec![(0, SECTIONS)]],
+        2 => (1..SECTIONS).map(|a| vec![(0, a), (a, SECTIONS)]).collect(),
+        _ => (1..SECTIONS)
+            .flat_map(|a| (a + 1..SECTIONS).map(move |b| vec![(0, a), (a, b), (b, SECTIONS)]))
+            .collect(),
+    };
+    // Each split's columns, tallest first: the least of them, compared
+    // column by column.
+    let tallest_first = |split: &[(usize, usize)]| {
+        let mut columns: Vec<f32> = split
+            .iter()
+            .map(|&column| column_height(heights, column, gap_y))
+            .collect();
+        columns.sort_by(|a, b| b.total_cmp(a));
+        columns
+    };
+    splits
+        .into_iter()
+        .min_by(|a, b| {
+            let (a, b) = (tallest_first(a), tallest_first(b));
+            a.iter()
+                .zip(&b)
+                .map(|(a, b)| a.total_cmp(b))
+                .find(|order| order.is_ne())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .unwrap_or_default()
+}
+
+/// How tall the column of sections `start..end` is, `gap_y` apart.
+fn column_height(heights: Heights, (start, end): (usize, usize), gap_y: f32) -> f32 {
+    heights[start..end].iter().sum::<f32>() + gap_y * (end - start - 1) as f32
+}
 
 /// What last frame measured of the help. The modal's width has to be set
 /// before anything is placed in it, so the column count is chosen from these.
 pub(in crate::app) struct HelpLayout {
     /// Each section as tall as it was drawn. Zero until measured.
-    section_heights: [f32; 3],
+    section_heights: Heights,
     /// The title row and its separator, the spacing below included.
     title_height: f32,
-    /// How many columns last frame was drawn in.
+    /// How many columns last frame was drawn in, and which sections each
+    /// held ([`column_sections`]).
     columns: usize,
+    split: Vec<(usize, usize)>,
     /// Whether the tables were taller than their scroller last frame: the
     /// line that says which keys scroll is then shown under it.
     scrolls: bool,
@@ -78,9 +127,10 @@ pub(in crate::app) struct HelpLayout {
 impl Default for HelpLayout {
     fn default() -> Self {
         Self {
-            section_heights: [0.0; 3],
+            section_heights: [0.0; SECTIONS],
             title_height: 0.0,
             columns: 1,
+            split: Vec::new(),
             scrolls: false,
             footer_height: 0.0,
         }
@@ -90,15 +140,15 @@ impl Default for HelpLayout {
 /// How many columns the help takes: the fewest whose tallest column fits
 /// `room`, or as many as its width holds when none does. `gap` is the space
 /// between columns (x) and between sections in a column (y).
-fn help_columns(heights: [f32; 3], room: egui::Vec2, gap: egui::Vec2) -> usize {
+fn help_columns(heights: Heights, room: egui::Vec2, gap: egui::Vec2) -> usize {
     columns_for(heights, COLUMN_WIDTH, room, gap)
 }
 
-/// [`help_columns`] for three sections of any kind in columns
-/// `column_width` wide, split as [`COLUMN_SECTIONS`] says: the shortcut
-/// editor's groups are laid out by it too.
+/// [`help_columns`] for sections of any kind in columns `column_width`
+/// wide, split as [`column_sections`] says: the shortcut editor's groups
+/// are laid out by it too.
 pub(in crate::app) fn columns_for(
-    heights: [f32; 3],
+    heights: Heights,
     column_width: f32,
     room: egui::Vec2,
     gap: egui::Vec2,
@@ -107,7 +157,7 @@ pub(in crate::app) fn columns_for(
         return 1;
     }
     let fit = ((room.x + gap.x) / (column_width + gap.x)).floor() as usize;
-    let most = fit.clamp(1, COLUMN_SECTIONS.len());
+    let most = fit.clamp(1, MOST_COLUMNS);
     (1..=most)
         .find(|&columns| tallest_column(heights, columns, gap.y) <= room.y)
         .unwrap_or(most)
@@ -115,12 +165,10 @@ pub(in crate::app) fn columns_for(
 
 /// The height of the tallest column when the sections are split into
 /// `columns`, `gap_y` apart within a column.
-pub(in crate::app) fn tallest_column(heights: [f32; 3], columns: usize, gap_y: f32) -> f32 {
-    COLUMN_SECTIONS[columns - 1]
-        .iter()
-        .map(|&(start, end)| {
-            heights[start..end].iter().sum::<f32>() + gap_y * (end - start - 1) as f32
-        })
+pub(in crate::app) fn tallest_column(heights: Heights, columns: usize, gap_y: f32) -> f32 {
+    column_sections(heights, columns, gap_y)
+        .into_iter()
+        .map(|column| column_height(heights, column, gap_y))
         .fold(0.0, f32::max)
 }
 
@@ -361,14 +409,24 @@ pub(in crate::app) fn scroll_by(ui: &egui::Ui, scroll: HelpScroll) {
     }
 }
 
-fn graph_keys(ui: &mut egui::Ui, keymap: &shortcuts::Keymap, l10n: &Localizer) {
+fn graph_keys(ui: &mut egui::Ui, keymap: &shortcuts::Keymap, l10n: &Localizer, keys: GraphKeys) {
+    let (id, title) = match keys {
+        GraphKeys::Navigation => (
+            "shortcuts_graph_navigation",
+            tr!(l10n, "shortcuts-graph-navigation"),
+        ),
+        GraphKeys::Overlays => (
+            "shortcuts_graph_overlays",
+            tr!(l10n, "shortcuts-graph-overlays"),
+        ),
+    };
     // From the binding table, as the General rows are.
     help_section(
         ui,
         l10n,
-        "shortcuts_graph",
-        &tr!(l10n, "shortcuts-graph-keys"),
-        shortcuts::graph_help_rows(keymap, ui.ctx(), l10n),
+        id,
+        &title,
+        shortcuts::graph_help_rows_of(keymap, ui.ctx(), l10n, keys),
     );
 }
 
@@ -665,8 +723,10 @@ impl App {
             room - egui::vec2(0.0, layout.title_height),
             gap,
         );
-        if columns != layout.columns {
+        let split = column_sections(layout.section_heights, columns, gap.y);
+        if columns != layout.columns || split != layout.split {
             layout.columns = columns;
+            layout.split.clone_from(&split);
             // egui widens the modal from last frame's left edge, so the
             // switch would show off-centre and clipped until the next input
             // had the anchor re-centre it. It also hides the frame the tables
@@ -784,7 +844,8 @@ impl App {
                                     Some((meter_heading.as_str(), meter_rows.as_slice()))
                                         .filter(|(_, rows)| !rows.is_empty()),
                                 ),
-                                1 => graph_keys(ui, keymap, l10n),
+                                1 => graph_keys(ui, keymap, l10n, GraphKeys::Navigation),
+                                2 => graph_keys(ui, keymap, l10n, GraphKeys::Overlays),
                                 _ => graph_mouse(ui, l10n, any_global),
                             })
                             .response
@@ -794,11 +855,9 @@ impl App {
                         // A grid's id comes from its parents', so a table
                         // moving into another column gets a new one; the
                         // discard on a column change hides that frame.
-                        let mut heights = [0.0; 3];
+                        let mut heights = [0.0; SECTIONS];
                         ui.horizontal_top(|ui| {
-                            for (i, &(start, end)) in
-                                COLUMN_SECTIONS[columns - 1].iter().enumerate()
-                            {
+                            for (i, &(start, end)) in split.iter().enumerate() {
                                 if i > 0 {
                                     ui.add_space(COLUMN_GAP);
                                 }
@@ -1175,7 +1234,7 @@ mod tests {
 
     #[test]
     fn the_fewest_columns_that_fit_or_as_many_as_the_width_holds() {
-        let heights = [400.0, 200.0, 210.0];
+        let heights = [400.0, 100.0, 88.0, 210.0];
         let columns = |w, h| help_columns(heights, vec2(w, h), GAP);
         assert_eq!(columns(1400.0, 900.0), 1, "fits stacked");
         assert_eq!(columns(1400.0, 600.0), 2, "General beside the graph tables");
@@ -1187,10 +1246,25 @@ mod tests {
         );
         assert_eq!(columns(1000.0, 600.0), 1, "too narrow for two");
         assert_eq!(
-            help_columns([0.0; 3], vec2(2000.0, 10.0), GAP),
+            help_columns([0.0; SECTIONS], vec2(2000.0, 10.0), GAP),
             1,
             "nothing measured yet"
         );
+    }
+
+    /// A short table stands under the neighbour with room for it: beside a
+    /// long last table the navigation keys join General, which they leave
+    /// alone when it is the tall one.
+    #[test]
+    fn the_columns_are_split_where_the_tallest_is_shortest() {
+        let split = |heights, columns| column_sections(heights, columns, GAP.y);
+        assert_eq!(split([400.0, 150.0, 150.0, 300.0], 2), [(0, 2), (2, 4)]);
+        assert_eq!(split([400.0, 100.0, 88.0, 210.0], 2), [(0, 1), (1, 4)]);
+        assert_eq!(
+            split([400.0, 100.0, 88.0, 210.0], 3),
+            [(0, 1), (1, 3), (3, 4)]
+        );
+        assert_eq!(split([400.0, 150.0, 150.0, 300.0], 1), [(0, 4)]);
     }
 
     /// Modal heights for one, two and three columns, read off a one-column
@@ -1257,7 +1331,8 @@ mod tests {
     }
 
     /// The window the help was too tall for in the user's screenshot: wide
-    /// enough for two columns, so the graph tables go beside General.
+    /// enough for two columns, so the tables go two and two, the short
+    /// navigation keys under General and not over the long mouse table.
     #[test]
     fn the_help_uses_two_columns_in_a_short_wide_window() {
         let screen = window_for(2, 1425.0);
@@ -1266,12 +1341,20 @@ mod tests {
         let mut app = help_app();
         let frame = settled_help(&ctx, &mut app, screen);
         let general = row_bounds(&frame, "General");
-        let keys = row_bounds(&frame, "Graph (keys)");
+        let navigation = row_bounds(&frame, "Graph navigation (keys)");
+        let keys = row_bounds(&frame, "Graph overlays (keys)");
         let mouse = row_bounds(&frame, "Graph (mouse and touch)");
-        assert_eq!(keys.y0, general.y0, "the graph keys are not beside General");
+        assert!(
+            navigation.x0 == general.x0 && navigation.y0 > general.y0,
+            "the navigation keys at {navigation:?} are not under General at {general:?}"
+        );
+        assert_eq!(
+            keys.y0, general.y0,
+            "the overlay keys are not beside General"
+        );
         assert!(
             keys.x0 > general.x0 + f64::from(COLUMN_WIDTH) / 2.0,
-            "the graph keys at {keys:?} are not right of General at {general:?}"
+            "the overlay keys at {keys:?} are not right of General at {general:?}"
         );
         assert!(
             mouse.x0 == keys.x0 && mouse.y0 > keys.y0,
@@ -1289,8 +1372,12 @@ mod tests {
         ctx.enable_accesskit();
         let mut app = help_app();
         let frame = settled_help(&ctx, &mut app, screen);
-        let tops =
-            ["General", "Graph (keys)", "Graph (mouse and touch)"].map(|t| row_bounds(&frame, t));
+        let tops = [
+            "General",
+            "Graph navigation (keys)",
+            "Graph (mouse and touch)",
+        ]
+        .map(|t| row_bounds(&frame, t));
         for pair in tops.windows(2) {
             assert_eq!(pair[0].y0, pair[1].y0, "the tables are not side by side");
             assert!(

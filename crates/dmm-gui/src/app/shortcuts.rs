@@ -5,7 +5,7 @@
 //! from the keys the user saved is the single source of truth.
 //! `handle_keyboard_shortcuts` walks it to dispatch key presses, `help_rows`
 //! and `graph_help_rows` render the same shortcuts into the help modal's
-//! "General" and "Graph (keys)" grids, and every hover that names a key
+//! "General" and graph-key grids, and every hover that names a key
 //! reads it here, so a binding cannot be added, moved or retired in one
 //! place and forgotten in another.
 //!
@@ -357,24 +357,44 @@ const BINDINGS: &[Binding] = &[
     graph_chord(Modifiers::SHIFT, Key::ArrowRight, GraphAction::NextMarker),
 ];
 
-/// The help's "Graph (keys)" grid, in display order: an action a row, or a
-/// pair that reads as one.
-const GRAPH_HELP_ORDER: &[&[GraphAction]] = &[
-    &[GraphAction::WindowShorter, GraphAction::WindowLonger],
-    &[GraphAction::ScrollBack, GraphAction::ScrollForward],
-    &[GraphAction::JumpToStart],
-    &[GraphAction::JumpToLive],
-    // A row each: the key column never wraps, and the two chords side by
-    // side would be the widest cell of the help by far.
-    &[GraphAction::PreviousMarker],
-    &[GraphAction::NextMarker],
-    &[GraphAction::ToggleMean],
-    &[GraphAction::ToggleEnvelope],
-    &[GraphAction::ToggleHistogram],
-    &[GraphAction::ToggleRefLines],
-    &[GraphAction::ToggleTriggers],
-    &[GraphAction::ToggleCursors],
-];
+/// The graph's keys in the two groups the help and the editor list them
+/// in, so that neither list grows past a glance: the keys that move the
+/// view, and the keys that switch what is drawn over the trace.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum GraphKeys {
+    Navigation,
+    Overlays,
+}
+
+impl GraphKeys {
+    pub(super) const ALL: [Self; 2] = [Self::Navigation, Self::Overlays];
+
+    /// The group's grid of the help, in display order: an action a row, or
+    /// a pair that reads as one.
+    const fn help_order(self) -> &'static [&'static [GraphAction]] {
+        match self {
+            Self::Navigation => &[
+                &[GraphAction::WindowShorter, GraphAction::WindowLonger],
+                &[GraphAction::ScrollBack, GraphAction::ScrollForward],
+                &[GraphAction::JumpToStart],
+                &[GraphAction::JumpToLive],
+                // A row each: the key column never wraps, and the two
+                // chords side by side would be the widest cell of the help
+                // by far.
+                &[GraphAction::PreviousMarker],
+                &[GraphAction::NextMarker],
+            ],
+            Self::Overlays => &[
+                &[GraphAction::ToggleMean],
+                &[GraphAction::ToggleEnvelope],
+                &[GraphAction::ToggleHistogram],
+                &[GraphAction::ToggleRefLines],
+                &[GraphAction::ToggleTriggers],
+                &[GraphAction::ToggleCursors],
+            ],
+        }
+    }
+}
 
 impl Shortcut {
     /// Display order of the help modal's "General" grid.
@@ -419,12 +439,17 @@ impl Shortcut {
             })
     }
 
-    /// The "Graph" rows of the editor, in the help's order.
-    pub(super) fn editable_graph() -> impl Iterator<Item = Self> {
-        GRAPH_HELP_ORDER
+    /// One of the editor's two groups of graph rows, in the help's order.
+    pub(super) fn editable_graph_of(keys: GraphKeys) -> impl Iterator<Item = Self> {
+        keys.help_order()
             .iter()
             .flat_map(|row| row.iter())
             .map(|action| Self::Graph(*action))
+    }
+
+    /// Every graph row of the editor, group after group.
+    pub(super) fn editable_graph() -> impl Iterator<Item = Self> {
+        GraphKeys::ALL.into_iter().flat_map(Self::editable_graph_of)
     }
 
     /// What the editor calls this action: its row of the help, or one half
@@ -552,7 +577,7 @@ impl Shortcut {
             // Not listed: the grid it opens *is* the documentation, and the
             // toolbar's `?` button spells the key out in its tooltip.
             Self::ToggleHelp => return None,
-            // The "Graph (keys)" grid's: `graph_help_rows`.
+            // The graph grids': `graph_help_rows_of`.
             Self::Graph(_) => return None,
             // Listed after these rows while it has a key: `meter_help_rows`.
             Self::Meter(_) => return None,
@@ -727,15 +752,28 @@ pub(super) fn graph_key_text(keymap: &Keymap, ctx: &egui::Context, l10n: &Locali
     KeyText::new(|action| keymap.keys(Shortcut::Graph(action), ctx, l10n))
 }
 
-/// The "Graph (keys)" grid of the shortcut help modal, in display order.
+/// Every graph row of the help, grid after grid.
+#[cfg(test)]
 pub(super) fn graph_help_rows<'a>(
+    keymap: &'a Keymap,
+    ctx: &'a egui::Context,
+    l10n: &'a Localizer,
+) -> impl Iterator<Item = (String, Cow<'a, str>, bool)> + 'a {
+    GraphKeys::ALL
+        .into_iter()
+        .flat_map(move |keys| graph_help_rows_of(keymap, ctx, l10n, keys))
+}
+
+/// One of the two graph grids of the shortcut help modal, in display order.
+pub(super) fn graph_help_rows_of<'a>(
     keymap: &Keymap,
     ctx: &egui::Context,
     l10n: &'a Localizer,
+    group: GraphKeys,
 ) -> impl Iterator<Item = (String, Cow<'a, str>, bool)> + 'a {
     let keys =
         GraphAction::ALL.map(|action| keymap.help_keys_of(Shortcut::Graph(action), ctx, l10n));
-    GRAPH_HELP_ORDER.iter().map(move |row| {
+    group.help_order().iter().map(move |row| {
         let key = row
             .iter()
             .map(|action| keys[*action as usize].as_str())
@@ -1646,17 +1684,19 @@ mod tests {
         );
     }
 
-    /// The grid is where the graph's keys are documented, so a new action
-    /// has to bring a row with it, and no row may name one twice.
+    /// The grids are where the graph's keys are documented, so a new
+    /// action has to bring a row with it, in one of the two, and no row may
+    /// name one twice.
     #[test]
     fn every_graph_action_has_one_help_row() {
         for action in GraphAction::ALL {
-            let rows = GRAPH_HELP_ORDER
-                .iter()
+            let rows = GraphKeys::ALL
+                .into_iter()
+                .flat_map(GraphKeys::help_order)
                 .flat_map(|row| row.iter())
                 .filter(|a| **a == action)
                 .count();
-            assert_eq!(rows, 1, "{action:?} is in {rows} rows of the Graph grid");
+            assert_eq!(rows, 1, "{action:?} is in {rows} rows of the graph grids");
         }
     }
 

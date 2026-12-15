@@ -42,8 +42,6 @@ shortcuts-edit-done = Terminé
 # Under the title: what the pointer does. × and + are the small buttons
 # beside each key and after an action's keys; write them as they are.
 shortcuts-edit-intro = Cliquez sur une touche pour la changer, sur × pour la retirer ou sur + pour en ajouter une.
-# The second group's heading: the keys that act on the graph.
-shortcuts-edit-graph = Graphique
 # Rows the tables above fold into one ("Shorter / longer time window",
 # "Scroll view") or leave out (the key that opens this dialog).
 shortcuts-edit-help = Ouvrir l’aide des raccourcis et des gestes
@@ -274,8 +272,6 @@ shortcuts-meter-press = Appuyer sur la touche { $button } du multimètre
 ## The Graph (keys) table: keys that act on the graph, while no button or
 ## field has the keyboard.
 
-# The table's heading.
-shortcuts-graph-keys = Graphique (touches)
 # [ and ]: pick the next shorter or longer span of time the graph shows.
 shortcuts-graph-window = Raccourcir / allonger la fenêtre de temps
 # The Left and Right arrow keys: move the graph back or forward in time.

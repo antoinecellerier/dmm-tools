@@ -42,8 +42,6 @@ shortcuts-edit-done = 完成
 # Under the title: what the pointer does. × and + are the small buttons
 # beside each key and after an action's keys; write them as they are.
 shortcuts-edit-intro = 单击快捷键可更改，单击 × 可移除，单击 + 可添加。
-# The second group's heading: the keys that act on the graph.
-shortcuts-edit-graph = 图表
 # Rows the tables above fold into one ("Shorter / longer time window",
 # "Scroll view") or leave out (the key that opens this dialog).
 shortcuts-edit-help = 打开快捷键和手势帮助
@@ -274,8 +272,6 @@ shortcuts-meter-press = 按万用表上的 { $button } 键
 ## The Graph (keys) table: keys that act on the graph, while no button or
 ## field has the keyboard.
 
-# The table's heading.
-shortcuts-graph-keys = 图表 (键盘)
 # [ and ]: pick the next shorter or longer span of time the graph shows.
 shortcuts-graph-window = 缩短/延长时间窗口
 # The Left and Right arrow keys: move the graph back or forward in time.

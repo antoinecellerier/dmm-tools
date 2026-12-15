@@ -18,10 +18,10 @@ use crate::app::controls::meter_buttons::{Buttons, MeterAction, is_shared};
 use crate::app::controls::remote::{split_corners, split_gap};
 use crate::app::shortcuts::global_keys::{self, Change, KeyState, Refusal};
 use crate::app::shortcuts::help::{
-    COLUMN_GAP, COLUMN_SECTIONS, SCREEN_MARGIN, TitleAction, columns_for, reset_action, scroll_by,
-    title_row,
+    COLUMN_GAP, Heights, MOST_COLUMNS, SCREEN_MARGIN, SECTIONS, TitleAction, column_sections,
+    columns_for, reset_action, scroll_by, title_row,
 };
-use crate::app::shortcuts::{self, BoundKey, Chord, Shortcut, SideButton, Unbindable};
+use crate::app::shortcuts::{self, BoundKey, Chord, GraphKeys, Shortcut, SideButton, Unbindable};
 use crate::app::toast::ERROR_GLYPH;
 
 /// Width of one column of groups; a narrow window gets less. At the default
@@ -126,7 +126,7 @@ pub(in crate::app) enum Target {
 /// window mid-question still reflows it; the taller column scrolls.
 pub(in crate::app) struct EditorLayout {
     /// Each group as tall as it was drawn. Zero until measured.
-    group_heights: [f32; 3],
+    group_heights: Heights,
     /// What the modal is taller than its list by — the title, the
     /// instructions and the foot — in one, two and three columns: their
     /// text wraps less in a wider modal. Zero until measured in `room`.
@@ -135,17 +135,20 @@ pub(in crate::app) struct EditorLayout {
     chrome: [f32; 3],
     /// The room `chrome` was measured in.
     room: egui::Vec2,
-    /// How many columns last frame was drawn in.
+    /// How many columns last frame was drawn in, and which groups each
+    /// held ([`column_sections`]).
     columns: usize,
+    split: Vec<(usize, usize)>,
 }
 
 impl Default for EditorLayout {
     fn default() -> Self {
         Self {
-            group_heights: [0.0; 3],
+            group_heights: [0.0; SECTIONS],
             chrome: [0.0; 3],
             room: egui::Vec2::ZERO,
             columns: 1,
+            split: Vec::new(),
         }
     }
 }
@@ -164,7 +167,7 @@ impl EditorLayout {
             .filter(|chrome| *chrome > 0.0)
             .fold(f32::INFINITY, f32::min);
         let least = if least.is_finite() { least } else { 0.0 };
-        let most = COLUMN_SECTIONS.len();
+        let most = MOST_COLUMNS;
         (1..=most)
             .find(|&columns| {
                 let chrome = match self.chrome[columns - 1] {
@@ -1383,9 +1386,14 @@ impl App {
                 rows: rows(&mut Shortcut::editable_general(cfg!(target_os = "android"))),
             },
             Group {
-                heading: tr!(l10n, "shortcuts-edit-graph").into_owned(),
+                heading: tr!(l10n, "shortcuts-edit-graph-navigation").into_owned(),
                 caption: None,
-                rows: rows(&mut Shortcut::editable_graph()),
+                rows: rows(&mut Shortcut::editable_graph_of(GraphKeys::Navigation)),
+            },
+            Group {
+                heading: tr!(l10n, "shortcuts-edit-graph-overlays").into_owned(),
+                caption: None,
+                rows: rows(&mut Shortcut::editable_graph_of(GraphKeys::Overlays)),
             },
             Group {
                 heading,
@@ -1524,10 +1532,13 @@ impl App {
         // at rest: see `EditorLayout`.
         let layout = &mut self.shortcut_help.editor_layout;
         let columns = layout.columns(room - egui::vec2(bar, 0.0), gap);
-        if columns != layout.columns {
+        let split = column_sections(layout.group_heights, columns, gap.y);
+        if columns != layout.columns || split != layout.split {
             layout.columns = columns;
-            // The modal widens from last frame's left edge, off centre: not
-            // a frame to show, as in the help.
+            layout.split.clone_from(&split);
+            // The modal widens from last frame's left edge, off centre, and
+            // a group moved to another column is laid out anew: not a frame
+            // to show, as in the help.
             ctx.request_discard("shortcut editor columns");
             ctx.request_repaint();
         }
@@ -1632,10 +1643,10 @@ impl App {
                     scroll_by(ui, scroll);
                     // Drawn column by column, so Tab runs down one and then
                     // the next. A group is never split: the columns are
-                    // whole groups, the help's split of three.
-                    let mut heights = [0.0; 3];
+                    // whole groups, split as the help's sections are.
+                    let mut heights = [0.0; SECTIONS];
                     ui.horizontal_top(|ui| {
-                        for (i, &(start, end)) in COLUMN_SECTIONS[columns - 1].iter().enumerate() {
+                        for (i, &(start, end)) in split.iter().enumerate() {
                             if i > 0 {
                                 ui.add_space(COLUMN_GAP);
                             }

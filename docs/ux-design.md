@@ -503,6 +503,13 @@ Smaller choices:
 - **Reset shortcuts… shows only while a key is changed.** In the title row
   of the help and of the editor, seen without scrolling; with every key a
   default it would do nothing.
+- **The graph's keys are two lists.** The keys that move the view and the
+  keys that switch an overlay are listed apart, in the help and in the
+  editor, so that neither list outgrows a glance as actions are added.
+- **Columns are split where the tallest is shortest.** The lists keep their
+  order and go into columns whole, a short one under the neighbour with
+  room for it: left over a long one, it made that column scroll beside
+  empty space (`column_sections` in `app/shortcuts/help.rs`).
 - **The editor's groups take columns as the help's tables do.** The fewest
   whole-group columns that fit, chosen from the list at rest: a line opening
   under a row being edited scrolls its column and moves nothing sideways.

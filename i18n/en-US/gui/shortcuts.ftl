@@ -1,6 +1,7 @@
 ### The shortcuts and gestures help, a dialog opened with ? or F1 or the ?
 ### button in the top bar (no screenshot in the docs): a title row, then
-### three tables (General, Graph (keys), Graph (mouse and touch)) and a note.
+### four tables (General, Graph navigation (keys), Graph overlays (keys),
+### Graph (mouse and touch)) and a note.
 ###
 ### Each table row has two columns: the keys or the gesture on the
 ### left, in a monospace font, and what they do on the right. The key
@@ -42,8 +43,10 @@ shortcuts-edit-done = Done
 # Under the title: what the pointer does. × and + are the small buttons
 # beside each key and after an action's keys; write them as they are.
 shortcuts-edit-intro = Click a key to change it, × to remove it, + to add one.
-# The second group's heading: the keys that act on the graph.
-shortcuts-edit-graph = Graph
+# The second and third groups' headings: the keys that move the graph's
+# view, then the keys that show or hide what is drawn over its line.
+shortcuts-edit-graph-navigation = Graph navigation
+shortcuts-edit-graph-overlays = Graph overlays
 # Rows the tables above fold into one ("Shorter / longer time window",
 # "Scroll view") or leave out (the key that opens this dialog).
 shortcuts-edit-help = Open shortcuts & gestures
@@ -271,11 +274,12 @@ shortcuts-quit = Quit
 # named after its button, e.g. REL ×.
 shortcuts-meter-press = Press { $button } on the meter
 
-## The Graph (keys) table: keys that act on the graph, while no button or
-## field has the keyboard.
+## The two tables of keys that act on the graph, while no button or field
+## has the keyboard: the keys that move its view, then, lower down, the keys
+## that show or hide what is drawn over its line.
 
-# The table's heading.
-shortcuts-graph-keys = Graph (keys)
+# The first table's heading.
+shortcuts-graph-navigation = Graph navigation (keys)
 # [ and ]: pick the next shorter or longer span of time the graph shows.
 shortcuts-graph-window = Shorter / longer time window
 # The Left and Right arrow keys: move the graph back or forward in time.
@@ -288,6 +292,8 @@ shortcuts-graph-live = Jump to live
 # graph is at, and pick it out for a moment.
 shortcuts-graph-marker-previous = Previous marker
 shortcuts-graph-marker-next = Next marker
+# The second table's heading.
+shortcuts-graph-overlays = Graph overlays (keys)
 # M: shows or hides the line drawn at the mean of the readings.
 shortcuts-graph-mean = Toggle the mean line
 # X: shows or hides the band between the lowest and highest readings.

@@ -42,8 +42,6 @@ shortcuts-edit-done = 完了
 # Under the title: what the pointer does. × and + are the small buttons
 # beside each key and after an action's keys; write them as they are.
 shortcuts-edit-intro = 変更するにはキーを、削除するには × を、追加するには + をクリックします。
-# The second group's heading: the keys that act on the graph.
-shortcuts-edit-graph = グラフ
 # Rows the tables above fold into one ("Shorter / longer time window",
 # "Scroll view") or leave out (the key that opens this dialog).
 shortcuts-edit-help = ショートカットとジェスチャの表示
@@ -274,8 +272,6 @@ shortcuts-meter-press = マルチメーターの { $button } を押す
 ## The Graph (keys) table: keys that act on the graph, while no button or
 ## field has the keyboard.
 
-# The table's heading.
-shortcuts-graph-keys = グラフ (キー)
 # [ and ]: pick the next shorter or longer span of time the graph shows.
 shortcuts-graph-window = 時間幅の短縮/延長
 # The Left and Right arrow keys: move the graph back or forward in time.
