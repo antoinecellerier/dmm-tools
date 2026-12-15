@@ -489,9 +489,11 @@ impl Graph {
         transform: &PlotTransform,
         plot_rect: egui::Rect,
         in_view: &[(f64, &crate::markers::Marker)],
-        color: egui::Color32,
-        text_color: egui::Color32,
+        glow: Option<super::jump::Glow>,
+        tc: &crate::theme::ThemeColors,
     ) -> (Option<(u32, egui::PointerButton)>, Vec<egui::Rect>) {
+        // The flag in the markers' colour, its number in the plot's ground.
+        let (color, text_color) = (tc.graph_marker(), tc.plot_background());
         if in_view.is_empty() {
             return (None, Vec::new());
         }
@@ -511,6 +513,20 @@ impl Graph {
             let top = flag.rect.top();
             // The point's base stays on the tag, even for one slid to an edge.
             let base = |dx: f32| (flag.x + dx).clamp(flag.rect.left(), flag.rect.right());
+            // The flag of the marker a jump landed on: its line's halo, and
+            // an outline in the text colour, which reads on any flag colour.
+            if let Some(glow) = super::jump::Glow::on_marker(glow, flag.number) {
+                let halo = color.gamma_multiply(super::render::HALO_OPACITY * glow.strength);
+                let reach = 6.0 + super::render::HALO_SPREAD / 4.0 * glow.spread;
+                painter.rect_filled(flag.rect.expand(reach), reach + 2.0, halo);
+                let outline = ui.visuals().text_color().gamma_multiply(glow.strength);
+                painter.rect_stroke(
+                    flag.rect.expand(2.0),
+                    5.0,
+                    egui::Stroke::new(2.0, outline),
+                    egui::StrokeKind::Outside,
+                );
+            }
             painter.add(egui::Shape::convex_polygon(
                 vec![
                     egui::pos2(base(-FLAG_TIP.x), top),

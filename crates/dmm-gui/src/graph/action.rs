@@ -6,6 +6,8 @@
 //! [`Graph::key_text`]; the graph never names a key of its own.
 
 use super::Graph;
+use super::jump::Direction;
+use crate::markers::Markers;
 
 /// One thing a key does to the graph.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -22,11 +24,13 @@ pub(crate) enum GraphAction {
     ToggleRefLines,
     ToggleTriggers,
     ToggleCursors,
+    PreviousMarker,
+    NextMarker,
 }
 
 impl GraphAction {
     /// Every action, in declaration order: [`KeyText`] is indexed by it.
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::WindowShorter,
         Self::WindowLonger,
         Self::ScrollBack,
@@ -39,6 +43,8 @@ impl GraphAction {
         Self::ToggleRefLines,
         Self::ToggleTriggers,
         Self::ToggleCursors,
+        Self::PreviousMarker,
+        Self::NextMarker,
     ];
 }
 
@@ -99,13 +105,15 @@ impl Graph {
     /// `Focus::begin_pass` snapshot of Tab into `focus_direction = Next`
     /// (egui treats Tab and arrow keys with the same field), trapping
     /// keyboard focus on the minimap.
-    pub(super) fn act_on_presses(&mut self) {
+    ///
+    /// `markers` are the app's, for the keys that step through them.
+    pub(super) fn act_on_presses(&mut self, markers: &Markers) {
         for action in std::mem::take(&mut self.pressed) {
-            self.perform(action);
+            self.perform(action, markers);
         }
     }
 
-    fn perform(&mut self, action: GraphAction) {
+    fn perform(&mut self, action: GraphAction, markers: &Markers) {
         match action {
             GraphAction::WindowShorter => self.cycle_time_window(-1),
             GraphAction::WindowLonger => self.cycle_time_window(1),
@@ -131,6 +139,8 @@ impl Graph {
                 }
             }
             GraphAction::ToggleCursors => self.cursors.toggle(),
+            GraphAction::PreviousMarker => self.jump_to_marker(markers, Direction::Previous),
+            GraphAction::NextMarker => self.jump_to_marker(markers, Direction::Next),
         }
     }
 }
@@ -158,7 +168,9 @@ mod tests {
                 | GraphAction::ToggleHistogram
                 | GraphAction::ToggleRefLines
                 | GraphAction::ToggleTriggers
-                | GraphAction::ToggleCursors => {}
+                | GraphAction::ToggleCursors
+                | GraphAction::PreviousMarker
+                | GraphAction::NextMarker => {}
             }
         }
     }

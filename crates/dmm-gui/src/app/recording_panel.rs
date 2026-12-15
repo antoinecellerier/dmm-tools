@@ -14,10 +14,10 @@ use std::time::Instant;
 use super::capture::CaptureLayout;
 use super::export::{ExportError, ExportFormat};
 use super::layout::in_panel_scope;
-use super::toast::Toast;
+use super::toast::{Toast, ToastSlot};
 use super::{App, ConnectionState};
 use crate::a11y::ResponseA11yExt;
-use crate::graph::{Feed, MenuAction};
+use crate::graph::{Direction, Feed, MenuAction, NoFurther};
 use crate::recording::{BufferRole, Recording};
 use crate::settings::{GraphLines, MIN_RECORDING_HEIGHT};
 
@@ -760,6 +760,14 @@ impl App {
             Some(MenuAction::SetLimit(side, value)) => self.set_limit_from_graph(side, Some(value)),
             Some(MenuAction::ClearLimit(side)) => self.set_limit_from_graph(side, None),
             None => {}
+        }
+        if let Some(NoFurther(direction)) = self.graph.take_no_further() {
+            let message = match direction {
+                Direction::Previous => tr!(self.l10n, "graph-no-marker-before"),
+                Direction::Next => tr!(self.l10n, "graph-no-marker-after"),
+            };
+            self.toasts
+                .push(Toast::caution(message.into_owned()).replacing(ToastSlot::Jump));
         }
         if let Some(sizes) = self.graph.take_histogram_resize() {
             (

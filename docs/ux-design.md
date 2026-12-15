@@ -430,6 +430,18 @@ Smaller choices:
   is outlined as each bar's share of its own readings, not a count: a period
   shorter than the view would draw as a sliver, and one longer or apart from
   it would overflow.
+- **A jump emphasises what is already drawn.** The marker a key lands on
+  gets a heavier line, an outlined flag and a halo that closes in on it,
+  then is as before: a readout or a pinned crosshair would add to the plot,
+  and a message names a target without showing where it is. The movement is
+  what finds it on a large plot, where a halo at rest is small; the emphasis
+  is weight and outline, never colour alone, and a screen reader hears the
+  marker's name (`graph/jump.rs`).
+- **A jump is counted from where the user is, and stays there.** From the
+  last landing while the view is where that jump left it, so a marker too
+  near the data's start to be centred on is still stepped past; otherwise
+  from the newest reading in live mode and from the middle of the view. A
+  landing never returns to live, where the view would walk off the marker.
 - **Under a finger, readouts and menus go above it.** A touch has no hover,
   and the hand covers what a mouse pointer leaves in view, so the
   crosshair's readings, the histogram's and the long-press menu sit above

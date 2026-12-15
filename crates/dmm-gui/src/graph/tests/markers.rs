@@ -123,3 +123,128 @@ fn clicking_a_flag_reports_its_marker() {
         "the click is the flag's, not the plot's"
     );
 }
+
+/// The marker keys as the app hands them over: pressed, then acted on when
+/// the graph is next drawn.
+fn jump(g: &mut Graph, markers: &crate::markers::Markers, action: GraphAction) {
+    g.press(action);
+    g.act_on_presses(markers);
+}
+
+/// From a live view, "previous" is the last marker, one at the newest
+/// reading included, and "next" has nowhere to go; a landing leaves live
+/// with the marker in a window as wide as before: in its middle, or as
+/// near it as the data's end allows.
+#[test]
+fn a_jump_from_live_lands_on_the_last_marker() {
+    let (mut g, t0) = graph_over(60);
+    let at = |secs| t0 + Duration::from_secs(secs);
+    let markers = marked(&[at(20), at(40), at(60)]);
+
+    jump(&mut g, &markers, GraphAction::NextMarker);
+    assert!(g.live, "nothing after the newest reading: the view stays");
+    assert_eq!(g.take_no_further(), Some(NoFurther(Direction::Next)));
+    assert_eq!(g.landed_on(), None);
+
+    jump(&mut g, &markers, GraphAction::PreviousMarker);
+    assert_eq!(g.landed_on(), Some(jump::Target::Marker(3)));
+    assert!(!g.live, "a jump never lands back in live");
+    assert_eq!(g.view_bounds(), (50.0, 60.0));
+    assert_eq!(g.take_no_further(), None);
+
+    jump(&mut g, &markers, GraphAction::PreviousMarker);
+    assert_eq!(g.landed_on(), Some(jump::Target::Marker(2)));
+    assert_eq!(g.view_bounds(), (35.0, 45.0));
+}
+
+/// Steps go marker to marker, both ways, and stop at the ends with the view
+/// where it was. A marker too near the start to be centred on is stepped
+/// past like any other: the count is from the landing, not from the view.
+#[test]
+fn jumps_step_through_the_markers_and_stop_at_the_ends() {
+    let (mut g, t0) = graph_over(60);
+    let at = |secs| t0 + Duration::from_secs(secs);
+    let markers = marked(&[at(1), at(2), at(30)]);
+    let mut landings = Vec::new();
+    for _ in 0..4 {
+        jump(&mut g, &markers, GraphAction::PreviousMarker);
+        landings.push((g.landed_on(), g.view_bounds()));
+    }
+    let start = (0.0, 10.0);
+    assert_eq!(
+        landings,
+        [
+            (Some(jump::Target::Marker(3)), (25.0, 35.0)),
+            (Some(jump::Target::Marker(2)), start),
+            (Some(jump::Target::Marker(1)), start),
+            (Some(jump::Target::Marker(1)), start),
+        ]
+    );
+    assert_eq!(g.take_no_further(), Some(NoFurther(Direction::Previous)));
+
+    jump(&mut g, &markers, GraphAction::NextMarker);
+    assert_eq!(g.landed_on(), Some(jump::Target::Marker(2)));
+    jump(&mut g, &markers, GraphAction::NextMarker);
+    assert_eq!(g.landed_on(), Some(jump::Target::Marker(3)));
+}
+
+/// Once the user moves the view, the next jump is counted from the middle
+/// of what they look at, not from the last landing.
+#[test]
+fn a_jump_after_scrolling_starts_from_the_view() {
+    let (mut g, t0) = graph_over(60);
+    let at = |secs| t0 + Duration::from_secs(secs);
+    let markers = marked(&[at(10), at(30), at(50)]);
+    jump(&mut g, &markers, GraphAction::PreviousMarker);
+    assert_eq!(g.landed_on(), Some(jump::Target::Marker(3)));
+
+    g.center_view_on(20.0);
+    jump(&mut g, &markers, GraphAction::NextMarker);
+    assert_eq!(g.landed_on(), Some(jump::Target::Marker(2)));
+    g.center_view_on(20.0);
+    jump(&mut g, &markers, GraphAction::PreviousMarker);
+    assert_eq!(g.landed_on(), Some(jump::Target::Marker(1)));
+}
+
+/// A marker on a trace the graph no longer shows has no line to land on,
+/// and an empty graph has no keys.
+#[test]
+fn a_jump_skips_markers_the_graph_dropped() {
+    let (mut g, t0) = graph_over(10);
+    let markers = marked(&[t0 + Duration::from_secs(5)]);
+    g.push(100.0, t0 + Duration::from_secs(11), "Ohm", "Ω", None);
+    jump(&mut g, &markers, GraphAction::PreviousMarker);
+    assert_eq!(g.landed_on(), None);
+    assert_eq!(g.take_no_further(), Some(NoFurther(Direction::Previous)));
+
+    g.clear();
+    jump(&mut g, &markers, GraphAction::PreviousMarker);
+    assert_eq!(g.take_no_further(), None, "nothing drawn: the key is inert");
+}
+
+/// The marker a jump landed on is said to a screen reader while it is
+/// picked out, with its note, and no longer once the emphasis has gone.
+#[test]
+fn a_landing_is_spoken_while_it_shows() {
+    let (mut g, t0) = graph_over(30);
+    let mut markers = marked(&[t0 + Duration::from_secs(25)]);
+    markers.iter_mut().next().expect("one marker").note = "pump start".to_owned();
+    let tc = dark_colors();
+    let ctx = crate::app::styled_context();
+    ctx.enable_accesskit();
+    let spoken_at = |g: &mut Graph, time: f64| {
+        let out = headless_frame(&ctx, Some(gesture_screen()), Some(time), vec![], |ui| {
+            g.show_main(ui, &crate::l10n::english(), &tc, &markers, None, NO_DIGITS)
+        });
+        a11y(&out)
+            .0
+            .iter()
+            .any(|(_, n)| n.value() == Some("Marker 1: pump start"))
+    };
+    assert!(!spoken_at(&mut g, 0.0));
+    g.press(GraphAction::PreviousMarker);
+    g.act_on_presses(&markers);
+    assert!(spoken_at(&mut g, 1.0));
+    assert!(spoken_at(&mut g, 2.0));
+    assert!(!spoken_at(&mut g, 4.0), "faded out");
+}

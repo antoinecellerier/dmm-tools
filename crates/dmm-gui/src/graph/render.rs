@@ -19,6 +19,7 @@ use super::empty::{EmptyNote, paint_time_origin};
 use super::hover::{
     height_tags, hover_lines, paint_height_tags, paint_hover_dots, reading_near, show_hover_readout,
 };
+use super::jump::{Glow, Target};
 use super::labels::{FLAG_AIR, OverlayLabelData, marker_flags};
 use super::menu::{MenuOpeners, plot_menu_id};
 use super::minimap::bucket_secs;
@@ -254,6 +255,51 @@ pub(super) fn stepped(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
     out
 }
 
+/// How wide the halo behind a line a jump landed on is at rest, how much
+/// wider it starts out, and how much of the line's colour it takes at full
+/// strength.
+const HALO_WIDTH: f32 = 14.0;
+pub(super) const HALO_SPREAD: f32 = 44.0;
+pub(super) const HALO_OPACITY: f32 = 0.4;
+
+/// Say what a jump landed on to a screen reader, which the emphasis on the
+/// plot does not reach: a live label at the plot's corner, there while the
+/// emphasis shows. A node that appears is said once.
+fn speak_landing(
+    ui: &Ui,
+    l10n: &Localizer,
+    body: egui::Rect,
+    target: Target,
+    in_view: &[(f64, &crate::markers::Marker)],
+) {
+    let text = match target {
+        Target::Marker(number) => {
+            let note = in_view
+                .iter()
+                .find(|(_, marker)| marker.number == number)
+                .map_or("", |(_, marker)| marker.note.as_str());
+            if note.is_empty() {
+                tr!(l10n, "graph-landed-marker", number = number)
+            } else {
+                tr!(
+                    l10n,
+                    "graph-landed-marker-note",
+                    number = number,
+                    note = note
+                )
+            }
+        }
+    };
+    let id = ui.scope_id().with("graph_landing");
+    let rect = egui::Rect::from_min_size(body.min, egui::Vec2::splat(1.0));
+    ui.interact(rect, id, egui::Sense::hover());
+    ui.ctx().accesskit_node_builder(id, |node| {
+        node.set_role(egui::accesskit::Role::Label);
+        node.set_value(&*text);
+        node.set_live(egui::accesskit::Live::Polite);
+    });
+}
+
 /// What the main plot draws this frame, worked out before it is shown: the
 /// plot's closure draws from it, and what is painted after the plot — the
 /// hover, the flags, the menu — reads it. The labelled horizontal lines are
@@ -274,6 +320,8 @@ struct MainFrame<'m> {
     trace_maps: Vec<Option<AxisMap>>,
     /// The markers in view, at their times.
     in_view: Vec<(f64, &'m crate::markers::Marker)>,
+    /// What the last jump landed on, drawn heavier while it shows.
+    glow: Option<Glow>,
     /// The user chose solid sub-value lines.
     solid_lines: bool,
     /// The sentence of a plot with nothing in it.
@@ -418,11 +466,24 @@ impl MainFrame<'_> {
 
         // Markers: dotted, apart from the dashed data-loss edges and the
         // solid cursors; each flag below carries its number.
-        for &(x, _) in &self.in_view {
+        for &(x, marker) in &self.in_view {
+            // The one a jump landed on: a halo behind it and a heavier
+            // line, so it is picked out by weight and not by colour.
+            let glow = Glow::on_marker(self.glow, marker.number);
+            if let Some(glow) = glow {
+                plot_ui.vline(
+                    VLine::new("", x)
+                        .color(
+                            tc.graph_marker()
+                                .gamma_multiply(HALO_OPACITY * glow.strength),
+                        )
+                        .width(HALO_WIDTH + HALO_SPREAD * glow.spread),
+                );
+            }
             plot_ui.vline(
                 VLine::new("", x)
                     .color(tc.graph_marker())
-                    .width(1.5)
+                    .width(1.5 + 1.5 * glow.map_or(0.0, |glow| glow.strength))
                     .style(egui_plot::LineStyle::dotted_dense()),
             );
         }
@@ -929,6 +990,13 @@ impl Graph {
     ) {
         let (view_min, view_max) = self.view_bounds();
         let in_view = self.markers_between(markers, view_min, view_max);
+        let glow = self.glow(ui.input(|i| i.time)).map(|(glow, changes_in)| {
+            // Only while it shows: a frame when the hold ends, then one
+            // after another through the fade.
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(changes_in));
+            glow
+        });
 
         let (vis_start, vis_end) = self.visible_index_range(view_min, view_max);
         // Drawn lines are thinned to a few points per bucket about half a
@@ -1095,6 +1163,7 @@ impl Graph {
             overlay_traces,
             trace_maps,
             in_view,
+            glow,
             solid_lines: self.solid_lines,
             empty_note: self.empty_note(ui, l10n, tc, overlay.limit_lines.iter().map(|&(v, _)| v)),
         };
@@ -1156,15 +1225,8 @@ impl Graph {
         // Before the flags, which sit in the time axis's row and must stay
         // on top of it for their clicks.
         let mut openers = Self::axis_strips(ui, complete_rect, body);
-        let (flag_click, flags) = Self::paint_marker_flags(
-            ui,
-            l10n,
-            &transform,
-            body,
-            &frame.in_view,
-            tc.graph_marker(),
-            tc.plot_background(),
-        );
+        let (flag_click, flags) =
+            Self::paint_marker_flags(ui, l10n, &transform, body, &frame.in_view, glow, tc);
         self.clicked_marker = flag_click
             .filter(|&(_, button)| button == egui::PointerButton::Primary)
             .map(|(number, _)| number);
@@ -1265,6 +1327,9 @@ impl Graph {
             digits,
         );
         self.update_plot_a11y_label(ui, l10n, response.id, y_min, y_max, frame.in_view.len());
+        if let Some(glow) = glow {
+            speak_landing(ui, l10n, body, glow.target, &frame.in_view);
+        }
         self.traces = Some(traces);
         // Draw a focus ring on the main plot body when it's keyboard-focused,
         // the plot's one Tab stop: egui_plot's axes take no focus.

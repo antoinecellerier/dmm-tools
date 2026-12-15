@@ -140,8 +140,13 @@ impl Binding {
 
 /// A bare graph key, its row no different from its neighbours'.
 const fn graph_key(key: Key, action: GraphAction) -> Binding {
+    graph_chord(Modifiers::NONE, key, action)
+}
+
+/// A graph key pressed with `modifiers` held.
+const fn graph_chord(modifiers: Modifiers, key: Key, action: GraphAction) -> Binding {
     Binding {
-        modifiers: Modifiers::NONE,
+        modifiers,
         key: Trigger::Key(key),
         shortcut: Shortcut::Graph(action),
         os: Os::Any,
@@ -343,6 +348,13 @@ const BINDINGS: &[Binding] = &[
     graph_key(Key::R, GraphAction::ToggleRefLines),
     graph_key(Key::T, GraphAction::ToggleTriggers),
     graph_key(Key::C, GraphAction::ToggleCursors),
+    // The arrows that scroll, with Shift: a step to a place, not a distance.
+    graph_chord(
+        Modifiers::SHIFT,
+        Key::ArrowLeft,
+        GraphAction::PreviousMarker,
+    ),
+    graph_chord(Modifiers::SHIFT, Key::ArrowRight, GraphAction::NextMarker),
 ];
 
 /// The help's "Graph (keys)" grid, in display order: an action a row, or a
@@ -352,6 +364,10 @@ const GRAPH_HELP_ORDER: &[&[GraphAction]] = &[
     &[GraphAction::ScrollBack, GraphAction::ScrollForward],
     &[GraphAction::JumpToStart],
     &[GraphAction::JumpToLive],
+    // A row each: the key column never wraps, and the two chords side by
+    // side would be the widest cell of the help by far.
+    &[GraphAction::PreviousMarker],
+    &[GraphAction::NextMarker],
     &[GraphAction::ToggleMean],
     &[GraphAction::ToggleEnvelope],
     &[GraphAction::ToggleHistogram],
@@ -444,6 +460,8 @@ impl Shortcut {
                 GraphAction::ToggleRefLines => tr!(l10n, "shortcuts-graph-reference"),
                 GraphAction::ToggleTriggers => tr!(l10n, "shortcuts-graph-triggers"),
                 GraphAction::ToggleCursors => tr!(l10n, "shortcuts-graph-cursors"),
+                GraphAction::PreviousMarker => tr!(l10n, "shortcuts-graph-marker-previous"),
+                GraphAction::NextMarker => tr!(l10n, "shortcuts-graph-marker-next"),
             },
             Self::Meter(_)
             | Self::Minimize
@@ -738,6 +756,8 @@ pub(super) fn graph_help_rows<'a>(
             GraphAction::ToggleRefLines => tr!(l10n, "shortcuts-graph-reference"),
             GraphAction::ToggleTriggers => tr!(l10n, "shortcuts-graph-triggers"),
             GraphAction::ToggleCursors => tr!(l10n, "shortcuts-graph-cursors"),
+            GraphAction::PreviousMarker => tr!(l10n, "shortcuts-graph-marker-previous"),
+            GraphAction::NextMarker => tr!(l10n, "shortcuts-graph-marker-next"),
         };
         (key, action, false)
     })
@@ -1614,6 +1634,8 @@ mod tests {
                 ("Left / Right", "Scroll view"),
                 ("Home", "Jump to start"),
                 ("End", "Jump to live"),
+                ("Shift+Left", "Previous marker"),
+                ("Shift+Right", "Next marker"),
                 ("M", "Toggle the mean line"),
                 ("X", "Toggle the min/max band"),
                 ("H", "Toggle the histogram"),
@@ -1689,6 +1711,8 @@ mod tests {
                 "Left / Right",
                 "Home",
                 "End",
+                "Shift+Left",
+                "Shift+Right",
                 "M",
                 "X",
                 "H",
@@ -2627,6 +2651,25 @@ mod tests {
         assert!(!app.graph.show_mean, "the press waited for the graph");
         window_frame(&ctx, &mut app, tap(Key::M));
         assert!(app.graph.show_mean, "M did not reach the graph on screen");
+    }
+
+    /// A marker key with no marker that way says so, once however long the
+    /// key is held, and leaves the view where it was.
+    #[test]
+    fn a_marker_key_with_nowhere_to_go_says_so() {
+        let ctx = crate::app::styled_context();
+        let mut app = crate::app::test_support::test_app();
+        let shift_right =
+            || crate::app::test_support::key_tap_with(Key::ArrowRight, Modifiers::SHIFT);
+        window_frame(&ctx, &mut app, shift_right());
+        assert!(app.toasts.is_empty(), "an empty graph has no keys");
+
+        app.graph
+            .push(1.0, std::time::Instant::now(), "DC V", "V", None);
+        for _ in 0..2 {
+            window_frame(&ctx, &mut app, shift_right());
+        }
+        assert_eq!(app.toasts.messages(), ["No marker after this point"]);
     }
 
     /// The keys belong to whatever holds the keyboard, so the caret `R`

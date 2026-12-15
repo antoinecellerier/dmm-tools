@@ -36,6 +36,7 @@ mod figures;
 pub(crate) mod histogram;
 mod hover;
 mod ingest;
+mod jump;
 mod key;
 mod labels;
 mod level;
@@ -52,6 +53,7 @@ mod view_state;
 
 pub(crate) use action::{GraphAction, KeyText};
 pub(crate) use empty::Feed;
+pub(crate) use jump::{Direction, NoFurther};
 pub(crate) use limits::{LimitSide, WatchedLimits};
 pub(crate) use menu::{MenuAction, ReadingDigits};
 pub(crate) use view_state::ViewState;
@@ -666,6 +668,8 @@ pub struct Graph {
     view_row_rest: f32,
     /// The crosshair a tap left on the plot ([`hover::Pin`]).
     pin: Option<hover::Pin>,
+    /// Where the last jump landed ([`jump::Landed`]).
+    landed: Option<jump::Landed>,
 
     // -- Requests for the app, collected by the take_* methods --
     /// A **Show:** chip the user clicked since the last call, with whether
@@ -677,6 +681,9 @@ pub struct Graph {
     /// What the plot's menu asked of the app — see
     /// [`Graph::take_menu_action`].
     menu_action: Option<MenuAction>,
+    /// A jump that found nothing to land on — see
+    /// [`Graph::take_no_further`].
+    no_further: Option<NoFurther>,
     histogram_resized: bool,
 }
 
@@ -754,9 +761,11 @@ impl Graph {
             menu_by_touch: false,
             view_row_rest: 0.0,
             pin: None,
+            landed: None,
             trace_choice: None,
             clicked_marker: None,
             menu_action: None,
+            no_further: None,
             histogram_resized: false,
         }
     }
@@ -1265,7 +1274,7 @@ impl Graph {
         digits: ReadingDigits,
     ) {
         let before = self.figures_key();
-        self.act_on_presses();
+        self.act_on_presses(markers);
         // Before the toolbar, whose Show: chips say which units have no axis.
         let width = ui.available_width();
         self.fit_axes_to(width);

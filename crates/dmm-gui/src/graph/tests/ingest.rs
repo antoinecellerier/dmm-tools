@@ -1127,6 +1127,9 @@ fn a_decade_step_reaches_every_value_bearing_field() {
         // A point of one epoch, read only in that epoch
         // (`pin_on_screen`): the step leaves it behind.
         pin: _,
+        // A time, and read only in its epoch like the pin.
+        landed: _,
+        no_further: _,
         menu_action: _,
         trace_choice: _,
         clicked_marker: _,

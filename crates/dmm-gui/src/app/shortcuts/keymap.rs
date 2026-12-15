@@ -95,6 +95,8 @@ impl Shortcut {
                 GraphAction::ToggleRefLines => "graph_ref",
                 GraphAction::ToggleTriggers => "graph_triggers",
                 GraphAction::ToggleCursors => "graph_cursors",
+                GraphAction::PreviousMarker => "graph_marker_previous",
+                GraphAction::NextMarker => "graph_marker_next",
             },
             Self::Meter(action) => action.id(),
         }
@@ -534,6 +536,8 @@ mod tests {
                 "graph_ref",
                 "graph_triggers",
                 "graph_cursors",
+                "graph_marker_previous",
+                "graph_marker_next",
             ]
         );
         for (i, id) in ids.iter().enumerate() {
@@ -741,8 +745,16 @@ mod tests {
             .map(|(key, _, _)| key)
             .collect();
         assert_eq!(
-            graph[..5],
-            ["[ / ]", "Left / Right", "(no key)", "End", "(no key)"]
+            graph[..7],
+            [
+                "[ / ]",
+                "Left / Right",
+                "(no key)",
+                "End",
+                "Shift+Left",
+                "Shift+Right",
+                "(no key)"
+            ]
         );
         let text = super::super::graph_key_text(&keymap, &ctx, &l10n);
         assert_eq!(
@@ -1054,6 +1066,28 @@ mod tests {
                 }
             });
         }
+    }
+
+    /// With Shift held an arrow steps through the markers and scrolls
+    /// nothing; the bare arrow still scrolls, and a focused widget keeps
+    /// both.
+    #[test]
+    fn shift_and_an_arrow_is_the_marker_keys_press() {
+        let mut app = app_with(&[]);
+        let mut presses = |focused, modifiers| {
+            app.graph.forget_presses();
+            press(&mut app, focused, modifiers, Key::ArrowLeft);
+            app.graph.presses().to_vec()
+        };
+        assert_eq!(
+            presses(Focused::Nothing, Modifiers::SHIFT),
+            [GraphAction::PreviousMarker]
+        );
+        assert_eq!(
+            presses(Focused::Nothing, Modifiers::NONE),
+            [GraphAction::ScrollBack]
+        );
+        assert_eq!(presses(Focused::Button, Modifiers::SHIFT), []);
     }
 
     /// The table follows the settings from the next key on, with no call

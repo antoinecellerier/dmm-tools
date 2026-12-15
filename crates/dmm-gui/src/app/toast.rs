@@ -153,6 +153,9 @@ pub(super) enum ToastSlot {
     Import,
     Alarm,
     Scale,
+    /// A jump along the graph that found nothing: a held key asks again
+    /// with every repeat.
+    Jump,
 }
 
 /// A transient status message: what it says, what kind of news it is, and

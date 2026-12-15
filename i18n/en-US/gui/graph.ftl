@@ -182,6 +182,16 @@ graph-mean-line = Mean: { $value }
 # for a screen reader; a click opens the note. $number is the marker's
 # number.
 graph-marker-flag = Write marker { $number }'s note
+# What a screen reader says when a key jumps the graph to a marker, which
+# the plot then picks out: the marker's number, $number, with its note when
+# it has one. $note is what the user wrote.
+graph-landed-marker = Marker { $number }
+# The same for a marker with a note: $number, then $note.
+graph-landed-marker-note = Marker { $number }: { $note }
+# Shown for a moment when the key for the previous or the next marker finds
+# none that way: the graph stays where it is.
+graph-no-marker-before = No marker before this point
+graph-no-marker-after = No marker after this point
 
 ## What a screen reader hears of the plot: the sentences below, one after
 ## the other, in this order. Each ends with its own full stop.

@@ -749,12 +749,18 @@ shows the macOS spelling.
 | `Left` / `Right` | Scroll view (exits live mode) | `graph_scroll_back` / `graph_scroll_forward` |
 | `Home` | Jump to start of data | `graph_start` |
 | `End` | Jump to live mode | `graph_live` |
+| `Shift+Left` / `Shift+Right` | Go to the previous / next marker | `graph_marker_previous` / `graph_marker_next` |
 | `M` | Toggle the mean line | `graph_mean` |
 | `X` | Toggle the min/max band | `graph_min_max` |
 | `H` | Toggle the histogram | `graph_histogram` |
 | `R` | Toggle reference lines, and put the caret in the values field | `graph_ref` |
 | `T` | Toggle trigger markers (needs reference lines on) | `graph_triggers` |
 | `C` | Toggle cursors | `graph_cursors` |
+
+A marker key centres the view on the marker, leaving live mode, and draws
+it heavier for a moment. The step is counted from the last marker reached,
+or from the newest reading in live mode and the middle of the view once it
+is scrolled.
 
 Graph and `Space` shortcuts are disabled while any widget holds keyboard
 focus, a button reached with `Tab` included. Press `Escape` to release it.
@@ -851,6 +857,7 @@ Screen reader support is built on [AccessKit](https://accesskit.dev/) and expose
 - The graph toolbar's **Plot:** chips announce as "Plot \<name\>" radio buttons and its **Show:** chips as "Show \<name\> trace" toggles.
 - The main reading, its sub-values included, is one item for a screen reader, its units said by name (millivolts, kilohms), spoken as it changes, at most once per **Screen reader updates** interval ([Settings](#settings)); a change of mode is spoken at once, except under **Never**, and a lost connection always is. Under **Never**, the reading a screen reader reads on demand is at most 5 s old. With Narrator's cursor left on the reading, each change is read twice, unless **Only while the reading has focus** is on. Sub-values are spoken after the mode, MIN/MAX timestamps included. Active status flags (HOLD, REL, MIN, MAX, AUTO, ...) are spoken alongside the value so toggling them via the on-device buttons gives audible confirmation. A reading passed through a software [scale](#scale) ends with ", software scaled"; one past an [alarm limit](#alarm) with ", above the high limit" or ", below the low limit".
 - The graph announces a one-line summary of what it's showing: which series is plotted, time window, Y-axis range, number of samples, the sub-value traces drawn beside it, whether it's following live, and the most recent reading (using the same digit string the sighted user sees) — or that the meter is currently over range. The summary updates whenever any of those change.
+- A key that goes to a marker on the graph speaks the marker's number and note.
 - The window tells the screen reader which language its text is in; the **What's New** window, whose notes are in English, says English. Narrator speaks in the voice chosen in its own settings whatever the window says: pick a voice for the app's language to hear its text in it. Narrator's own words, such as "button" or "checked", follow the Windows display language.
 - The top bar, main content area, and connection status region are exposed as Toolbar, Main, and Status landmarks for flat-review navigation (e.g. Orca+Ctrl+Shift+L on Linux).
 

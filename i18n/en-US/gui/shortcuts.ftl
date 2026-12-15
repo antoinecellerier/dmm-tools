@@ -284,6 +284,10 @@ shortcuts-graph-scroll = Scroll view
 shortcuts-graph-start = Jump to start
 # End: shows the newest readings and follows them again.
 shortcuts-graph-live = Jump to live
+# Shift+Left and Shift+Right: show the marker before or after the place the
+# graph is at, and pick it out for a moment.
+shortcuts-graph-marker-previous = Previous marker
+shortcuts-graph-marker-next = Next marker
 # M: shows or hides the line drawn at the mean of the readings.
 shortcuts-graph-mean = Toggle the mean line
 # X: shows or hides the band between the lowest and highest readings.
