@@ -22,7 +22,7 @@ jiff = "1.0"
 csv = "1"
 clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
-serde-saphyr = { version = "2", default-features = false, features = ["serialize", "deserialize"] }
+serde-saphyr = { version = "3", default-features = false, features = ["serialize", "deserialize"] }
 directories = "6"
 tempfile = "3"
 
