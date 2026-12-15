@@ -714,6 +714,47 @@ fn the_reset_is_offered_from_the_help_while_a_key_is_changed() {
     assert_eq!(help.focused(), Some("Customize…"));
 }
 
+/// The help's last note counts the actions that have no key, which its
+/// tables leave out, and its link opens the editor that gives them one.
+/// With a key for each the note is gone.
+#[test]
+fn the_keyless_note_counts_and_opens_the_editor() {
+    let (ctx, mut app) = editor_app(test_app());
+    app.shortcut_help.editor = None;
+    let screen = at(2000.0, 1400.0);
+    let help = settle_on(&ctx, &mut app, screen);
+    let count = app.keyless_actions();
+    assert!(count >= 6, "the six jumps with no default key: {count}");
+    text_rect(&help, &format!("{count} more actions have no key yet."));
+    let link = node_rect(&help.nodes, |n| {
+        n.label() == Some("Customize…") && n.role() == egui::accesskit::Role::Link
+    })
+    .expect("the note's link");
+    for events in click_frames(link.center(), egui::PointerButton::Primary) {
+        frame_on(&ctx, &mut app, screen, events);
+    }
+    assert!(
+        app.shortcut_help.editor.is_some(),
+        "the link opened nothing"
+    );
+
+    app.shortcut_help.editor = None;
+    let keyless: Vec<_> = Shortcut::all()
+        .filter(|s| app.keymap.of(*s).next().is_none())
+        .collect();
+    for (i, shortcut) in keyless.iter().enumerate() {
+        save(&mut app, shortcut.id(), &[&format!("F{}", 13 + i)]);
+    }
+    let help = settle_on(&ctx, &mut app, screen);
+    assert_eq!(app.keyless_actions(), 0);
+    assert!(
+        !help.nodes.iter().any(
+            |(_, n)| n.label() == Some("Customize…") && n.role() == egui::accesskit::Role::Link
+        ),
+        "the note stays with nothing to offer"
+    );
+}
+
 /// A title row too narrow for the title beside the whole caption takes
 /// the short one, by the room and not by the platform; the button keeps
 /// its name and the row stays inside the window.
@@ -731,8 +772,11 @@ fn a_narrow_title_row_shortens_the_reset_button() {
         assert!(screen.contains_rect(rect), "{rect:?} outside {screen:?}");
         let other = if editing { "Done" } else { "Customize…" };
         for label in [RESET, other, "Close keyboard shortcuts"] {
-            let button = node_rect(&frame.nodes, |n| n.label() == Some(label))
-                .unwrap_or_else(|| panic!("no {label:?}; {:?}", frame.labels()));
+            // The button, not the link of the same name under the tables.
+            let button = node_rect(&frame.nodes, |n| {
+                n.label() == Some(label) && n.role() == egui::accesskit::Role::Button
+            })
+            .unwrap_or_else(|| panic!("no {label:?}; {:?}", frame.labels()));
             assert!(rect.contains_rect(button), "{label:?} at {button:?}");
         }
         let width = |frame: &TestFrame| {

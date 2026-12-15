@@ -416,6 +416,14 @@ shortcuts-note-focused = Space, the arrows and Home/End act on a focused button 
 # After it, while a table lists a global key: $mark is the small globe drawn
 # before such a key.
 shortcuts-note-global = { $mark } marks a key that works while another app has the focus.
+# Last, while some actions have no key: the tables above leave those out.
+# $count is how many. The word that follows it, a link that opens the
+# editor, is shortcuts-customize.
+shortcuts-note-keyless =
+    { $count ->
+        [one] { $count } more action has no key yet.
+       *[other] { $count } more actions have no key yet.
+    }
 # Shown under the tables, and only while they are too tall for the
 # dialog and scroll.
 shortcuts-note-scroll = Up/Down, PgUp/PgDn and Home/End scroll this help.

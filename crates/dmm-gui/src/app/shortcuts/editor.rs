@@ -1335,7 +1335,7 @@ impl App {
     /// The meter's buttons the editor lists: those of the meter the session
     /// is about ([`App::named_meter`]), or the shared ones while there is
     /// none.
-    fn editor_meter_actions(&self) -> Vec<MeterAction> {
+    pub(super) fn editor_meter_actions(&self) -> Vec<MeterAction> {
         let meter = self.named_meter();
         MeterAction::all()
             .iter()

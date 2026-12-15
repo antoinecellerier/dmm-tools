@@ -430,8 +430,10 @@ fn graph_keys(ui: &mut egui::Ui, keymap: &shortcuts::Keymap, l10n: &Localizer, k
     );
 }
 
-/// The mouse table and the closing note, which stays last in every layout.
-fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer, global_keys: bool) {
+/// The mouse table and the closing notes, which stay last in every layout.
+/// `keyless` is how many actions have no key, while the editor is there to
+/// give them one. Returns whether the notes' link to the editor was clicked.
+fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer, global_keys: bool, keyless: usize) -> bool {
     // Each gesture travels with what it does, as one message. The modifiers
     // are the ones the graph reads: egui zooms on the command modifier, which
     // is Cmd on a Mac.
@@ -520,6 +522,22 @@ fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer, global_keys: bool) {
                 .color(ui.visuals().weak_text_color()),
         );
     }
+    // The actions the tables do not list, having no key: where they are is
+    // otherwise learned only by opening the editor.
+    if keyless == 0 {
+        return false;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label(
+            RichText::new(tr!(l10n, "shortcuts-note-keyless", count = keyless))
+                .small()
+                .color(ui.visuals().weak_text_color()),
+        );
+        ui.link(RichText::new(tr!(l10n, "shortcuts-customize")).small())
+            .on_hover_text(tr!(l10n, "shortcuts-customize.hover"))
+            .clicked()
+    })
+    .inner
 }
 
 /// Whether the help offers the editor. Not on Android: a key can only be
@@ -694,6 +712,12 @@ impl App {
         let can_reset = can_customize && self.shortcuts_changed();
         let mut close_clicked = false;
         let mut customize_clicked = false;
+        let keyless = if can_customize {
+            self.keyless_actions()
+        } else {
+            0
+        };
+        let note_clicked = std::cell::Cell::new(false);
         let mut reset_clicked = false;
         // The reset button's place in the focus is Customize's while it is
         // gone: after the reset, which leaves nothing to reset.
@@ -846,7 +870,7 @@ impl App {
                                 ),
                                 1 => graph_keys(ui, keymap, l10n, GraphKeys::Navigation),
                                 2 => graph_keys(ui, keymap, l10n, GraphKeys::Overlays),
-                                _ => graph_mouse(ui, l10n, any_global),
+                                _ => note_clicked.set(graph_mouse(ui, l10n, any_global, keyless)),
                             })
                             .response
                             .rect
@@ -927,12 +951,25 @@ impl App {
         // handle_keyboard_shortcuts so it works while focus is in the modal).
         if close_clicked || modal_response.should_close() {
             self.close_shortcut_help();
-        } else if customize_clicked {
+        } else if customize_clicked || note_clicked.get() {
             self.shortcut_help.editor = Some(Editor::opened());
             self.shortcut_help.scroll = HelpScroll::Top;
         } else if reset_clicked {
             self.ask_to_reset_shortcuts();
         }
+    }
+
+    /// How many of the actions the editor lists have no key.
+    pub(super) fn keyless_actions(&self) -> usize {
+        shortcuts::Shortcut::editable_general(cfg!(target_os = "android"))
+            .chain(shortcuts::Shortcut::editable_graph())
+            .chain(
+                self.editor_meter_actions()
+                    .into_iter()
+                    .map(shortcuts::Shortcut::Meter),
+            )
+            .filter(|shortcut| self.keymap.of(*shortcut).next().is_none())
+            .count()
     }
 
     /// Open the modal on the editor, from outside the help: Settings'
