@@ -48,6 +48,16 @@ The hook's test run was about 20 s of every commit's 24 s, most of it a few GUI 
 
 Reopens if: the test run grows back past about 15 s.
 
+### Solid lines where a dash pattern merges
+
+The graph draws a sub-value's and the Min/Max envelope's dash or dot pattern one shape per dash, so the cost follows the line's length on screen. A line that swings several times within a pixel is hundreds of plot widths long, and its dashes have merged into a filled band anyway. With 500,000 readings in view at 10 a second, that is 230,000 shapes and 35 ms of CPU a frame for two sub-values, 800,000 shapes and 98 ms with Min/Max on.
+
+A prototype drew such stretches solid and kept the pattern elsewhere. It cut the line into fixed slices of session time about 10 points wide, and drew a slice solid once the line crossed its own height a set number of times per point of width. At two crossings the frames above took 4 and 6 ms; on a swing getting steadily faster the change of style was barely visible, and on noise the band filled in and its spikes turned solid, 2–3% of the plot's pixels. At one crossing the change showed as a hard edge; at four, noise never turned solid and nothing was saved on it. How the change of style behaves while a live graph scrolls was not checked.
+
+It was set aside because few sessions reach that cost. A live graph shows an hour at most, where two sub-values take 12 ms a frame; only an imported file shows more, a still graph isn't redrawn, and **Graph lines** set to solid already avoids most of the cost for sub-values. That didn't justify a second way of drawing in the pattern code.
+
+Reopens if: a meter that sends readings much faster than 10 a second is supported. The full pass over the view at each new reading and the Buffer size, 500,000 readings by default, would need a look first.
+
 ### Pausing acquisition in the Android background
 
 Stopping the Android app's acquisition while its window is gone would bound the queue that [readings in the background](future-improvements.md#readings-while-the-android-app-is-in-the-background) build up, but a quick switch to another app would leave a gap in the graph and the recording. The app keeps reading instead, and Android freezing or killing an app left in the background bounds the queue.
