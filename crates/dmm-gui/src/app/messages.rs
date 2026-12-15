@@ -377,12 +377,14 @@ impl App {
         let (cmd_tx, cmd_rx) = mpsc::channel::<RemoteCommand>();
         let stop_flag = Arc::new(AtomicBool::new(false));
         let wake = Arc::new(AtomicBool::new(false));
+        let frame_asked = Arc::new(AtomicBool::new(false));
         self.connection.worker = Some(Worker {
             rx: msg_rx,
             ctrl_tx,
             stop_flag: Arc::clone(&stop_flag),
             cmd_tx,
             wake: Arc::clone(&wake),
+            frame_asked: Arc::clone(&frame_asked),
         });
         let sample_interval_ms = self.settings.sample_interval_ms;
         // `None` = Auto-detect: nothing names the meter, so the opener works
@@ -404,6 +406,7 @@ impl App {
             reconnect_limit: RECONNECT_LIMIT,
             stop_flag,
             wake,
+            frame_asked,
             reopen: None,
             after: self.connection.stopping.take(),
         };
@@ -701,6 +704,7 @@ impl App {
         let mut messages: Vec<DmmMessage> = Vec::new();
         let mut thread_gone = false;
         if let Some(worker) = &self.connection.worker {
+            worker.take_frame();
             loop {
                 match worker.rx.try_recv() {
                     Ok(msg) => messages.push(msg),
@@ -2312,6 +2316,7 @@ mod tests {
             stop_flag: Arc::clone(&stop_flag),
             cmd_tx,
             wake: Arc::default(),
+            frame_asked: Arc::default(),
         });
         let (opening_tx, opening_rx) = mpsc::channel();
         let stop = Arc::clone(&stop_flag);
@@ -2337,6 +2342,7 @@ mod tests {
                 reconnect_limit: RECONNECT_LIMIT,
                 stop_flag,
                 wake: Arc::default(),
+                frame_asked: Arc::default(),
                 reopen: None,
                 after: None,
             },

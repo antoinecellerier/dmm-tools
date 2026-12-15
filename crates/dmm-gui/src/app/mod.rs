@@ -343,6 +343,9 @@ struct Worker {
     /// for the next reading ends and it acts on them at once. Send through
     /// [`Self::control`] and [`Self::command`], which raise it.
     wake: Arc<AtomicBool>,
+    /// Raised by the thread when it asks for a frame to draw a reading, and
+    /// cleared here before the readings are taken ([`Self::take_frame`]).
+    frame_asked: Arc<AtomicBool>,
 }
 
 impl Worker {
@@ -374,6 +377,14 @@ impl Worker {
         self.wake.store(true, Ordering::SeqCst);
     }
 
+    /// Tell the thread this frame is taking the readings sent so far, so the
+    /// next one asks for a frame of its own. Before the channel is read, and
+    /// `SeqCst`, as the thread's `swap` after its send: a reading sent after
+    /// this either is read by this frame or asks for the next.
+    fn take_frame(&self) {
+        self.frame_asked.store(false, Ordering::SeqCst);
+    }
+
     /// A worker with no thread behind it, and where the commands handed to
     /// it for the meter come out.
     #[cfg(test)]
@@ -396,6 +407,7 @@ impl Worker {
             stop_flag: Arc::default(),
             cmd_tx: mpsc::channel().0,
             wake: Arc::default(),
+            frame_asked: Arc::default(),
         }
     }
 }

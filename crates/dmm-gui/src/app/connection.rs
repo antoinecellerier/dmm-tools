@@ -84,6 +84,10 @@ pub(super) const RECONNECT_LIMIT: Duration = dmm_shared::RECONNECT_LIMIT;
 /// delay, so 50 ms puts frames about 33 ms apart: roughly 30 fps at most.
 const READING_REPAINT_DELAY: Duration = Duration::from_millis(50);
 
+/// How long the thread trusts a frame it asked for to come before it asks
+/// again: a window the desktop is not drawing can drop the request.
+const FRAME_ASKED_AGAIN: Duration = Duration::from_millis(100);
+
 /// The tick for a sample interval of `ms`, clamped to
 /// [`MAX_SAMPLE_INTERVAL_MS`].
 fn interval_tick(ms: u32) -> Duration {
@@ -430,6 +434,9 @@ pub(super) struct ThreadContext {
     /// Raised by the UI after each control message and command
     /// ([`super::Worker`]): it ends the wait for the next reading.
     pub wake: Arc<AtomicBool>,
+    /// Raised here when a frame is asked for to draw a reading, cleared by
+    /// the UI as it takes the readings ([`super::Worker`]).
+    pub frame_asked: Arc<AtomicBool>,
     /// What a real meter's reopen goes by; `None` for the mock and a replay,
     /// which reopen as they opened.
     pub reopen: Option<ReopenSource>,
@@ -570,6 +577,7 @@ where
         reconnect_limit,
         stop_flag,
         wake,
+        frame_asked,
         reopen,
         after,
     } = thread_ctx;
@@ -635,6 +643,7 @@ where
     let mut looked_at_name = false;
     let mut paused = false;
     let mut last_keys: ListedKeys = Default::default();
+    let mut frame_asked_at: Option<Instant> = None;
     loop {
         // Cleared before the channels are read, and by a swap, which reads
         // the UI's raise and so sees every message sent before it; a plain
@@ -710,10 +719,21 @@ where
                 // layout change that arrives without input: give it egui's
                 // second pass so what sizes from the last frame settles even
                 // when no reading follows (paused, a long sample interval).
+                //
+                // Otherwise one request per frame: readings the frame asked
+                // for has yet to take need no second one. Every request
+                // takes egui's lock, which the UI thread holds while it
+                // turns a frame into triangles, several milliseconds on a
+                // long graph; a thread asking per reading stops there once
+                // a frame, and on a sped-up session clock those
+                // milliseconds are a hole in the graph.
                 if relisted {
                     ctx.request_repaint();
-                } else {
+                } else if !frame_asked.swap(true, Ordering::SeqCst)
+                    || frame_asked_at.is_none_or(|at| at.elapsed() >= FRAME_ASKED_AGAIN)
+                {
                     ctx.request_repaint_after(READING_REPAINT_DELAY);
+                    frame_asked_at = Some(Instant::now());
                 }
             }
             // Back to the top, where control messages and commands are
@@ -1268,6 +1288,7 @@ mod tests {
             stop_flag: Arc::clone(&thread_ctx.stop_flag),
             cmd_tx,
             wake: Arc::clone(&thread_ctx.wake),
+            frame_asked: Arc::clone(&thread_ctx.frame_asked),
         };
         // On real time: a manual clock would pass the interval at once.
         let open_fn = |_: Option<&ReopenPin>| {
@@ -1370,6 +1391,7 @@ mod tests {
             reconnect_limit: RECONNECT_LIMIT,
             stop_flag: Arc::new(AtomicBool::new(false)),
             wake: Arc::default(),
+            frame_asked: Arc::default(),
             reopen: None,
             after: None,
         }
