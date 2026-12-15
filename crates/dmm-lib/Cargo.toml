@@ -18,7 +18,7 @@ futures = { version = "0.3", optional = true }
 # keep (transport/ble/winrt.rs). The version btleplug already uses, so it adds
 # no build; move it when btleplug moves.
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = ["Devices_Bluetooth", "Foundation"], optional = true }
+windows = { version = "0.101", features = ["Devices_Bluetooth", "Foundation"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 hidapi = { version = "2.6", features = ["linux-static-hidraw"] }
