@@ -36,6 +36,11 @@ read-replay-format-needs-meter = --format replay needs a real meter; nothing to 
 read-replay-format-keeps-frames = a replay holds the meter's own frames; pass { $flag } when playing it back
 read-import-no-frames = a CSV or JSON file holds no meter frames to write as a replay; --import a replay file for that
 read-import-no-interval = --interval-ms keeps readings as a meter sends them; a file's readings are all there is
+# --marked-only writes only the readings that carry a marker; a replay
+# copies every frame the meter sent.
+read-marked-only-replay = --marked-only keeps some readings; a replay copies them all, so write CSV or JSON
+# A meter or the simulated one marks a reading only when an alarm breaches.
+read-marked-only-needs-markers = --marked-only needs readings that can carry a marker: --import or --replay a file, or set --alarm-high or --alarm-low
 
 ## Why --mock-clock-scale's value was refused, at the end of a line from the
 ## command-line parser, which stays English: "error: invalid value 'abc' for
@@ -167,3 +172,6 @@ read-alarm-counts =
 read-written-to = Written to { $path }
 # -o without a file name, and no reading came to name the file after.
 read-nothing-written = No readings arrived, so no file was written
+# --marked-only, and no reading carried a marker: no file was created and
+# nothing went to stdout.
+read-marked-nothing = No reading was marked, so nothing was written

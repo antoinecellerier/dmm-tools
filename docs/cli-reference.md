@@ -222,6 +222,7 @@ dmm-cli read [OPTIONS]
 | `--interval-ms <MS>` | `0` | At most one reading per interval, in milliseconds: the one nearest each tick, at the time the meter sent it. 0 = every reading the meter produces, at its own pace (on a UT61E+, about 10 a second over USB, 3 over Bluetooth). |
 | `--format <FORMAT>` | `text`, or what `-o`'s extension names | Output format: `text`, `csv`, `json` or `replay`. |
 | `-o, --output [<FILE>]` | stdout | Write to FILE; with no FILE, to `measurements-<meter>-<mode>-<start>.<ext>`. |
+| `--marked-only` | off | Write only the readings that carry a marker: an `--import` or `--replay` file's, or an alarm breach's (text leaves the number and note out). `--count` still counts every reading. A run that marks none writes nothing and leaves FILE as it was; with no FILE, the name ends in `-marked`. |
 | `--count <N>` | `0` | Number of readings to take. 0 = unlimited: Ctrl+C stops it, or the end of a `--replay` file. |
 | `--no-reconnect` | off | End the run, with its summary and an error, when the link to the meter drops. |
 | `--replay <FILE>` | | Play back a `--format replay` file at its recorded pace instead of opening a meter. |

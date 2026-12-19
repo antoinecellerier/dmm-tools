@@ -39,6 +39,9 @@ read--format =
 # dmm-cli read --output
 read--output =
     .help = Output file (stdout if not specified). Given without a name, the file is named after the meter, its mode and the run's start
+# dmm-cli read --marked-only
+read--marked-only =
+    .help = Write only the readings that carry a marker: an --import or --replay file's, or an --alarm-high/-low breach's. A run that marks none writes nothing
 # dmm-cli read --count
 read--count =
     .help = Number of readings (0 = unlimited: Ctrl+C stops it, or the end of a --replay file)

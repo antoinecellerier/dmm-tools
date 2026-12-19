@@ -251,6 +251,11 @@ pub(crate) struct ReadArgs {
     /// file is named after the meter, its mode and the run's start.
     #[arg(short, long, value_name = "FILE", num_args(0..=1))]
     pub(crate) output: Option<Option<String>>,
+    /// Write only the readings that carry a marker: an --import or --replay
+    /// file's, or an --alarm-high/-low breach's. A run that marks none
+    /// writes nothing
+    #[arg(long)]
+    pub(crate) marked_only: bool,
     /// Number of readings (0 = unlimited: Ctrl+C stops it, or the end of a --replay file)
     #[arg(long, default_value = "0")]
     pub(crate) count: usize,
@@ -877,6 +882,7 @@ mod tests {
                 interval_ms,
                 format,
                 output,
+                marked_only,
                 count,
                 no_reconnect,
                 integrate,
@@ -892,6 +898,7 @@ mod tests {
                 // Neither given, so the run prints text on stdout.
                 assert!(format.is_none());
                 assert!(output.is_none());
+                assert!(!marked_only);
                 assert_eq!(count, 0);
                 // A meter whose link drops is reopened.
                 assert!(!no_reconnect);
@@ -1025,6 +1032,7 @@ mod tests {
                 interval_ms,
                 format,
                 output,
+                marked_only: _,
                 count,
                 no_reconnect,
                 mock_mode: _,
