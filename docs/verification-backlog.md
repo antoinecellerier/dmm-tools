@@ -194,8 +194,9 @@ None needs a meter; all belong to
 - GNOME: whether the dialog shows again for a set it has answered, how it
   words a key (`trigger.rs`), and whether a held key repeats its press.
   Decides `portal.rs`.
-- KDE Plasma and Hyprland global keys are untested: the same three runs.
-  Decides `portal.rs`.
+- KDE Plasma, where a global key binds and acts from another app (#76): the
+  rest of those three runs. Hyprland is untested: all three. Decides
+  `portal.rs`.
 - KDE Plasma, an AZERTY keyboard and a second layout: labels read as the
   keyboard prints them and follow a switch, as on GNOME. Decides
   `app/shortcuts/key_layout/wayland.rs`.

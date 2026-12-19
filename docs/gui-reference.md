@@ -816,7 +816,8 @@ A **global key** also works while another app has the focus, and no other
 app receives it while `dmm-gui` runs. To turn a key into a global key or
 back, remove it and add it again. Global keys are available on Windows, on
 macOS, and on Linux in a Wayland session on a desktop with the global
-shortcuts portal, such as GNOME 48 and later, or in an X11 session.
+shortcuts portal, such as GNOME 48 and later or KDE Plasma 6, or in an X11
+session.
 
 A key added by pressing it is the key at that place of the keyboard: after
 a change of keyboard layout that key answers, whatever it types. Windows,

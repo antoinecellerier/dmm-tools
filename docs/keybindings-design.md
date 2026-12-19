@@ -17,8 +17,8 @@ system holds in step with the keymap, through one backend per system in
 
 ## Global keys
 
-Global keys are untested on KDE Plasma, Hyprland and a real Mac, and in
-parts on GNOME, X11 and Windows: the runs are in the
+Global keys are untested on Hyprland and a real Mac, and in parts on GNOME,
+KDE Plasma, X11 and Windows: the runs are in the
 [backlog](verification-backlog.md#gui-key-bindings).
 
 **Global is a property of a key, not of an action.** An action keeps its

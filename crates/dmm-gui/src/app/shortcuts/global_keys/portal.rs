@@ -30,8 +30,9 @@
 //!
 //! Binding and activation work on GNOME in a Wayland session, a key removed
 //! and added again brings its dialog back, and a dialog cancelled takes the
-//! key with it and is not shown at the next start (#7);
-//! what is untested is in `docs/verification-backlog.md`.
+//! key with it and is not shown at the next start (#7). Binding and
+//! activation work on KDE Plasma 6 in a Wayland session too (#76). What is
+//! untested is in `docs/verification-backlog.md`.
 
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
