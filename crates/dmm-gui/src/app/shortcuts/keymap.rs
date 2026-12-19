@@ -7,8 +7,10 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use dmm_shared::export::Rows;
 use eframe::egui::Key;
 
+use crate::app::export::ExportFormat;
 use crate::graph::GraphAction;
 
 use super::places::is_place;
@@ -16,12 +18,16 @@ use super::{BINDINGS, Binding, BoundKey, Chord, Labels, MeterAction, Shortcut, U
 
 impl Shortcut {
     /// Every shortcut that is not one of the graph's.
-    const APP: [Self; 20] = [
+    const APP: [Self; 24] = [
         Self::ConnectToggle,
         Self::TogglePause,
         Self::ClearSession,
         Self::ToggleRecording,
-        Self::ExportRecording,
+        Self::Export(ExportFormat::Csv(Rows::All)),
+        Self::Export(ExportFormat::Json(Rows::All)),
+        Self::Export(ExportFormat::Replay),
+        Self::Export(ExportFormat::Csv(Rows::Marked)),
+        Self::Export(ExportFormat::Json(Rows::Marked)),
         Self::ImportFile,
         Self::AddMarker,
         Self::AddMarkerAndNote,
@@ -49,14 +55,15 @@ impl Shortcut {
     }
 
     /// The actions with no default key, in the order they follow the
-    /// table's rows in: the graph's that have no row there, then the
-    /// meter's buttons.
+    /// table's rows in: the app's and the graph's that have no row there,
+    /// then the meter's buttons.
     pub(super) fn keyless() -> impl Iterator<Item = Self> {
-        GraphAction::ALL
-            .into_iter()
-            .map(Self::Graph)
-            .filter(|shortcut| !BINDINGS.iter().any(|row| row.shortcut == *shortcut))
-            .chain(MeterAction::all().iter().copied().map(Self::Meter))
+        Self::all().filter(|shortcut| !shortcut.has_default())
+    }
+
+    /// Whether the default table has a row for this action, on any system.
+    pub(super) fn has_default(self) -> bool {
+        BINDINGS.iter().any(|row| row.shortcut == self)
     }
 
     /// The name the settings file knows this action by. Never renamed: a
@@ -70,7 +77,13 @@ impl Shortcut {
             Self::TogglePause => "pause",
             Self::ClearSession => "clear",
             Self::ToggleRecording => "toggle_recording",
-            Self::ExportRecording => "export",
+            Self::Export(format) => match format {
+                ExportFormat::Csv(Rows::All) => "export",
+                ExportFormat::Json(Rows::All) => "export_json",
+                ExportFormat::Replay => "export_replay",
+                ExportFormat::Csv(Rows::Marked) => "export_marked_csv",
+                ExportFormat::Json(Rows::Marked) => "export_marked_json",
+            },
             Self::ImportFile => "import",
             Self::AddMarker => "add_marker",
             Self::AddMarkerAndNote => "add_marker_note",
@@ -521,6 +534,10 @@ mod tests {
                 "clear",
                 "toggle_recording",
                 "export",
+                "export_json",
+                "export_replay",
+                "export_marked_csv",
+                "export_marked_json",
                 "import",
                 "add_marker",
                 "add_marker_note",
@@ -1185,6 +1202,63 @@ mod tests {
         });
         assert_eq!(toasts[0], "Nothing to export — no readings yet");
         assert_eq!(toasts[1], "", "the repeat exported");
+    }
+
+    /// Each export answers the key the settings give it.
+    #[test]
+    fn every_export_takes_a_key_of_its_own() {
+        let ids = [
+            "export",
+            "export_json",
+            "export_replay",
+            "export_marked_csv",
+            "export_marked_json",
+        ];
+        let saved: BTreeMap<_, _> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, id)| (id.to_string(), vec![format!("F{}", 13 + i)]))
+            .collect();
+        let keymap = Keymap::new(&saved, false);
+        let keys = [Key::F13, Key::F14, Key::F15, Key::F16, Key::F17];
+        for (key, format) in keys.into_iter().zip(ExportFormat::ALL) {
+            assert_eq!(
+                keymap.holder(Chord::new(Modifiers::NONE, key)),
+                Some(Shortcut::Export(format))
+            );
+        }
+    }
+
+    /// A press exports what its action names. With a reading of the mock's
+    /// buffered and no marker, the replay and the marked readings each say
+    /// why there is nothing to save, so no save dialog opens.
+    #[test]
+    fn an_export_key_asks_for_its_own_file() {
+        let mut app = app_with(&[
+            ("export_replay", &["F13"]),
+            ("export_marked_csv", &["F14"]),
+            ("export_marked_json", &["F15"]),
+        ]);
+        let reading = app.last_measurement.clone().expect("a reading");
+        app.capture.recording.push(&reading, 0);
+        for (key, why) in [
+            (
+                Key::F13,
+                "The mock has no wire format to export; connect a real meter",
+            ),
+            (
+                Key::F14,
+                "No marked readings to export; mark a reading first",
+            ),
+            (
+                Key::F15,
+                "No marked readings to export; mark a reading first",
+            ),
+        ] {
+            app.toasts.clear();
+            press(&mut app, Focused::Nothing, Modifiers::NONE, key);
+            assert_eq!(app.toasts.messages(), [why], "{key:?}");
+        }
     }
 
     /// The table follows the settings from the next key on, with no call

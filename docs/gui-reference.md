@@ -718,7 +718,8 @@ Press `?` or `F1`, or click the `?` button in the top bar, to open an in-app ref
 
 The keys below are the defaults. Those with a **Name** can be changed —
 see [Changing shortcuts](#changing-shortcuts) — and the in-app help and the
-hovers show the keys in force.
+hovers show the keys in force. An action with no key gets one the same way,
+and is listed in the help once it has.
 
 ### General
 
@@ -736,6 +737,8 @@ shows the macOS spelling.
 | `Ctrl+T` | Toggle always on top (not available on Wayland — right-click the title bar instead) | `always_on_top` |
 | `Ctrl+D` | Toggle window decorations | `decorations` |
 | `Ctrl+E` | Export CSV… | `export` |
+| none | Export JSON… / replay… | `export_json` / `export_replay` |
+| none | Export marked readings, CSV… / JSON… | `export_marked_csv` / `export_marked_json` |
 | `Ctrl+I` | Import a file… | `import` |
 | `N` | Add a marker at the reading on screen | `add_marker` |
 | `Ctrl+N` | Add a marker and write its note | `add_marker_note` |
@@ -766,9 +769,7 @@ A key that goes somewhere centres the view on it, leaving live mode, and
 draws it heavier for a moment. The step is counted from the last place
 reached, or from the newest reading in live mode and the middle of the view
 once it is scrolled. Triggers and cursors are gone to while they are drawn:
-with **Ref** and **Triggers** on, and with **Cursors** on. The actions with
-no key get one in the [shortcut editor](#changing-shortcuts), and are
-listed in the help once they have.
+with **Ref** and **Triggers** on, and with **Cursors** on.
 
 ### Graph overlays
 

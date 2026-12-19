@@ -96,6 +96,16 @@ pub(super) enum ExportFormat {
 }
 
 impl ExportFormat {
+    /// Every file Export… can write, in the order its menu offers them.
+    #[cfg(test)]
+    pub(super) const ALL: [Self; 5] = [
+        Self::Csv(Rows::All),
+        Self::Json(Rows::All),
+        Self::Replay,
+        Self::Csv(Rows::Marked),
+        Self::Json(Rows::Marked),
+    ];
+
     /// The extension of the dialog's one filter, and of the default name.
     fn extension(self) -> &'static str {
         match self {

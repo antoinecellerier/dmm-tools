@@ -724,7 +724,10 @@ fn the_keyless_note_counts_and_opens_the_editor() {
     let screen = at(2000.0, 1400.0);
     let help = settle_on(&ctx, &mut app, screen);
     let count = app.keyless_actions();
-    assert!(count >= 6, "the six jumps with no default key: {count}");
+    assert!(
+        count >= 10,
+        "four exports and six jumps have no default key: {count}"
+    );
     text_rect(&help, &format!("{count} more actions have no key yet."));
     let link = node_rect(&help.nodes, |n| {
         n.label() == Some("Customize…") && n.role() == egui::accesskit::Role::Link
@@ -899,14 +902,8 @@ fn keys_saved_for_other_meters_are_listed_and_removed() {
     waiting_for(&mut app, Shortcut::AddMarker, Place::Add);
     let asked = tap(&ctx, &mut app, Key::F14, Modifiers::NONE);
     assert!(matches!(state(&app), Editing::Conflict { .. }));
-    let line = asked
-        .nodes
-        .iter()
-        .filter_map(|(_, n)| n.value())
-        .find(|value| value.starts_with("F14 is the key for"));
-    assert_eq!(
-        line,
-        Some("F14 is the key for “Press STORE on the meter”. Replace takes it from there.")
+    assert!(
+        asked.says("F14 is the key for “Press STORE on the meter”. Replace takes it from there.")
     );
     tap(&ctx, &mut app, Key::Escape, Modifiers::NONE);
 

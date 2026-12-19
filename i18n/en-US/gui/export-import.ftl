@@ -42,6 +42,7 @@ export-menu =
 
 # CSV is the file type's name.
 export-csv = CSV…
+    .hover = One row per reading
 # JSON is the file type's name. dmm-cli read --format json is a command
 # line, kept as it is.
 export-json = JSON…
@@ -58,6 +59,7 @@ export-no-wire-format = The mock has no wire format to export; connect a real me
 # A CSV file of the marked readings only: one row per marker, the columns
 # of CSV… unchanged.
 export-marked-csv = Marked readings, CSV…
+    .hover = One row per marked reading
 # A JSON file of the marked readings only, as JSON… writes them.
 export-marked-json = Marked readings, JSON…
     .hover = One object per marked reading, as dmm-cli read --marked-only --format json prints

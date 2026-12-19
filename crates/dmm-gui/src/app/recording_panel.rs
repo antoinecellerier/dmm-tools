@@ -34,7 +34,7 @@ fn export_tooltips(
     ctx: &egui::Context,
     role: BufferRole,
 ) -> (String, String) {
-    let keys = keymap.keys(Shortcut::ExportRecording, ctx, l10n);
+    let keys = keymap.keys(Shortcut::Export(ExportFormat::Csv(Rows::All)), ctx, l10n);
     let buffer = match role {
         BufferRole::Recording => "recording",
         BufferRole::History => "graph",
@@ -630,7 +630,13 @@ impl App {
             .style(crate::app::Sizing::menu_style(ui.ctx()))
             .id(popup_id)
             .show(|ui| {
-                let csv = ui.button(tr!(l10n, "export-csv"));
+                // Each entry's hover names its key, once it has one.
+                let keys = |format| self.keymap.keys(Shortcut::Export(format), &ctx, &l10n);
+                let csv = ui.button(tr!(l10n, "export-csv")).on_hover_text(tr_keys!(
+                    l10n,
+                    "export-csv.hover",
+                    keys = keys(ExportFormat::Csv(Rows::All))
+                ));
                 if !was_open || focus_again {
                     csv.request_focus();
                 }
@@ -641,9 +647,11 @@ impl App {
                 if was_open && csv.clicked() {
                     picked = Some(ExportFormat::Csv(Rows::All));
                 }
-                let json = ui
-                    .button(tr!(l10n, "export-json"))
-                    .on_hover_text(tr!(l10n, "export-json.hover"));
+                let json = ui.button(tr!(l10n, "export-json")).on_hover_text(tr_keys!(
+                    l10n,
+                    "export-json.hover",
+                    keys = keys(ExportFormat::Json(Rows::All))
+                ));
                 if was_open && json.clicked() {
                     picked = Some(ExportFormat::Json(Rows::All));
                 }
@@ -652,7 +660,11 @@ impl App {
                         replay_possible,
                         egui::Button::new(tr!(l10n, "export-replay")),
                     )
-                    .on_hover_text(tr!(l10n, "export-replay.hover"))
+                    .on_hover_text(tr_keys!(
+                        l10n,
+                        "export-replay.hover",
+                        keys = keys(ExportFormat::Replay)
+                    ))
                     .on_disabled_hover_text(ExportError::NoWireFormat.text(&l10n));
                 if was_open && replay.clicked() {
                     picked = Some(ExportFormat::Replay);
@@ -671,6 +683,11 @@ impl App {
                         marked_possible,
                         egui::Button::new(tr!(l10n, "export-marked-csv")),
                     )
+                    .on_hover_text(tr_keys!(
+                        l10n,
+                        "export-marked-csv.hover",
+                        keys = keys(ExportFormat::Csv(Rows::Marked))
+                    ))
                     .on_disabled_hover_text(&no_markers);
                 if was_open && marked_csv.clicked() {
                     picked = Some(ExportFormat::Csv(Rows::Marked));
@@ -680,7 +697,11 @@ impl App {
                         marked_possible,
                         egui::Button::new(tr!(l10n, "export-marked-json")),
                     )
-                    .on_hover_text(tr!(l10n, "export-marked-json.hover"))
+                    .on_hover_text(tr_keys!(
+                        l10n,
+                        "export-marked-json.hover",
+                        keys = keys(ExportFormat::Json(Rows::Marked))
+                    ))
                     .on_disabled_hover_text(&no_markers);
                 if was_open && marked_json.clicked() {
                     picked = Some(ExportFormat::Json(Rows::Marked));
@@ -1772,6 +1793,63 @@ mod tests {
         assert_eq!(
             run.app.toasts.latest().map(|t| t.message.as_str()),
             Some("Recording discarded. \"Export\u{2026}\" saves the graph's 2 samples.")
+        );
+    }
+
+    /// A file of the marked readings landing while the prompt is up answers
+    /// it when only markers were at risk; with samples no file holds, the
+    /// prompt stays and asks about those alone.
+    #[test]
+    fn a_marked_export_answers_the_prompt_for_the_markers() {
+        for samples_saved in [true, false] {
+            let mut run = run_with_stopped_recording(2);
+            let epoch = run.app.capture.recording.epoch();
+            if samples_saved {
+                let recording = &mut run.app.capture.recording;
+                recording.mark_exported(epoch, 2, Default::default());
+            }
+            mark_newest(&mut run);
+            run.app.clear_session();
+            run.click(run.node_rect("Discard").center());
+            assert!(run.shows_widget("Discard recording"), "no prompt");
+
+            let marked = run.app.capture.recording.marked(run.app.markers.iter());
+            let keys = Recording::marker_keys(&marked);
+            let recording = &mut run.app.capture.recording;
+            recording.mark_markers_exported(epoch, keys);
+            run.frame(0.1, vec![]);
+            if samples_saved {
+                assert_eq!(run.app.recording_panel.pending_discard, None);
+            } else {
+                assert!(run.shows_text(
+                    "Discarding the recording will lose 2 samples that have left the graph."
+                ));
+            }
+        }
+    }
+
+    /// An entry of the menu names the key its export was given, after what
+    /// it saves, and an entry with none names none.
+    #[test]
+    fn the_export_menu_names_the_keys() {
+        let mut run = MenuRun::new();
+        run.app.settings.keybindings =
+            [("export_json".to_owned(), vec!["Ctrl+J".to_owned()])].into();
+        run.frame(1.0, vec![]);
+        run.frame(1.0, vec![]);
+        run.click(run.node_rect("Export file type").center());
+        let hover = |label: &str| {
+            run.tree
+                .iter()
+                .find(|(_, n)| n.label() == Some(label))
+                .and_then(|(_, n)| n.description())
+                .unwrap_or_else(|| panic!("{label} has no hover"))
+        };
+        assert_eq!(hover("CSV\u{2026}"), "One row per reading (Ctrl+E)");
+        assert!(hover("JSON\u{2026}").ends_with("prints (Ctrl+J)"));
+        assert_eq!(
+            hover("Replay\u{2026}"),
+            "A file dmm-gui --replay plays back as the meter"
         );
     }
 

@@ -1141,6 +1141,25 @@ mod tests {
         assert!(app.capture.recording.is_active());
     }
 
+    /// A global key exports what its action names, from another app's
+    /// window. With no marker there is nothing to save and no dialog opens.
+    #[test]
+    fn a_global_key_exports_the_marked_readings() {
+        let ctx = crate::app::styled_context();
+        let system = Handle::default();
+        let mut app = app_with(&system, &[("export_marked_csv", &["Global+F13"])]);
+        let reading = app.last_measurement.clone().expect("a reading");
+        app.capture.recording.push(&reading, 0);
+        frame(&ctx, &mut app, vec![]);
+        app.toasts.clear();
+        assert!(system.press(bare(Key::F13)));
+        frame(&ctx, &mut app, vec![]);
+        assert_eq!(
+            app.toasts.messages(),
+            ["No marked readings to export; mark a reading first"]
+        );
+    }
+
     /// One frame of the whole window, as `App::logic` and `App::ui` order
     /// it: the global keys, the window's keys, then the panels.
     fn window_frame(ctx: &egui::Context, app: &mut App) {

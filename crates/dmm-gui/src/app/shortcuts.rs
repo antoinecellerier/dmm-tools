@@ -32,11 +32,13 @@ use places::Labels;
 
 use crate::graph::{GraphAction, KeyText};
 use crate::l10n::key_name;
+use dmm_shared::export::Rows;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, Key, Modifiers};
 
 use super::controls::meter_buttons::{Buttons, MeterAction, is_shared};
+use super::export::ExportFormat;
 use super::toast::Toast;
 use super::{App, BigMeterMode, ConnectionState};
 
@@ -51,7 +53,9 @@ pub(super) enum Shortcut {
     ToggleSettings,
     ToggleAlwaysOnTop,
     ToggleDecorations,
-    ExportRecording,
+    /// One of the files Export… writes. All but the CSV have no key until
+    /// the user gives them one.
+    Export(ExportFormat),
     ImportFile,
     ToggleFullscreen,
     Minimize,
@@ -246,7 +250,7 @@ const BINDINGS: &[Binding] = &[
     Binding {
         modifiers: Modifiers::COMMAND,
         key: Trigger::Key(Key::E),
-        shortcut: Shortcut::ExportRecording,
+        shortcut: Shortcut::Export(ExportFormat::Csv(Rows::All)),
         os: Os::Any,
     },
     Binding {
@@ -425,7 +429,11 @@ impl Shortcut {
         Self::TogglePause,
         Self::ClearSession,
         Self::ToggleRecording,
-        Self::ExportRecording,
+        Self::Export(ExportFormat::Csv(Rows::All)),
+        Self::Export(ExportFormat::Json(Rows::All)),
+        Self::Export(ExportFormat::Replay),
+        Self::Export(ExportFormat::Csv(Rows::Marked)),
+        Self::Export(ExportFormat::Json(Rows::Marked)),
         Self::ImportFile,
         Self::AddMarker,
         Self::AddMarkerAndNote,
@@ -484,7 +492,13 @@ impl Shortcut {
             Self::ToggleSettings => tr!(l10n, "shortcuts-settings"),
             Self::ToggleAlwaysOnTop => tr!(l10n, "shortcuts-always-on-top"),
             Self::ToggleDecorations => tr!(l10n, "shortcuts-decorations"),
-            Self::ExportRecording => tr!(l10n, "shortcuts-export"),
+            Self::Export(format) => match format {
+                ExportFormat::Csv(Rows::All) => tr!(l10n, "shortcuts-export"),
+                ExportFormat::Json(Rows::All) => tr!(l10n, "shortcuts-export-json"),
+                ExportFormat::Replay => tr!(l10n, "shortcuts-export-replay"),
+                ExportFormat::Csv(Rows::Marked) => tr!(l10n, "shortcuts-export-marked-csv"),
+                ExportFormat::Json(Rows::Marked) => tr!(l10n, "shortcuts-export-marked-json"),
+            },
             Self::ImportFile => tr!(l10n, "shortcuts-import"),
             Self::AddMarker => tr!(l10n, "shortcuts-add-marker"),
             Self::AddMarkerAndNote => tr!(l10n, "shortcuts-add-marker-note"),
@@ -552,7 +566,8 @@ impl Shortcut {
     }
 
     /// Row in the help grid: `(keys, action, inert)`; `None` for a binding
-    /// folded into another row. `inert` marks a key that does nothing in
+    /// folded into another row and an action the help does not list yet
+    /// ([`Keymap::lists`]). `inert` marks a key that does nothing in
     /// this session, so the modal can grey the row as well as say so.
     ///
     /// `on_wayland` marks the one key the compositor makes inert. `android`
@@ -566,6 +581,9 @@ impl Shortcut {
         on_wayland: bool,
         android: bool,
     ) -> Option<(String, Cow<'a, str>, bool)> {
+        if !keymap.lists(self) {
+            return None;
+        }
         let action = match self {
             Self::ToggleAlwaysOnTop | Self::ToggleDecorations | Self::Close | Self::Quit
                 if android =>
@@ -584,7 +602,7 @@ impl Shortcut {
             Self::ToggleAlwaysOnTop if on_wayland => tr!(l10n, "shortcuts-always-on-top-wayland"),
             Self::ToggleAlwaysOnTop => tr!(l10n, "shortcuts-always-on-top"),
             Self::ToggleDecorations => tr!(l10n, "shortcuts-decorations"),
-            Self::ExportRecording => tr!(l10n, "shortcuts-export"),
+            Self::Export(_) => self.label(l10n)?,
             Self::ImportFile => tr!(l10n, "shortcuts-import"),
             Self::AddMarker => tr!(l10n, "shortcuts-add-marker"),
             Self::AddMarkerAndNote => tr!(l10n, "shortcuts-add-marker-note"),
@@ -615,6 +633,14 @@ impl Shortcut {
 }
 
 impl Keymap {
+    /// Whether the help has a row for `shortcut`: an action with no default
+    /// key has one once the user gives it a key. Unbound it is the editor's
+    /// to offer, not the help's to list. An action whose default key the
+    /// user took away keeps its row, which says so.
+    fn lists(&self, shortcut: Shortcut) -> bool {
+        shortcut.has_default() || self.of(shortcut).next().is_some()
+    }
+
     /// The key that triggers `shortcut`, as this machine renders it — for
     /// every tooltip that names a shortcut. The first of its keys; empty
     /// when the user left it none, and `tr_keys!` then adds no hint.
@@ -799,19 +825,10 @@ pub(super) fn graph_help_rows_of<'a>(
 ) -> impl Iterator<Item = (String, Cow<'a, str>, bool)> + 'a {
     let keys =
         GraphAction::ALL.map(|action| keymap.help_keys_of(Shortcut::Graph(action), ctx, l10n));
-    // An action with no default key has a row once the user gives it one:
-    // unbound it is the editor's to offer, not the help's to list.
-    let hidden = |row: &&&[GraphAction]| {
-        row.iter().all(|action| {
-            let shortcut = Shortcut::Graph(*action);
-            Shortcut::keyless().any(|keyless| keyless == shortcut)
-                && keymap.of(shortcut).next().is_none()
-        })
-    };
     let shown: Vec<_> = group
         .help_order()
         .iter()
-        .filter(|row| !hidden(row))
+        .filter(|row| row.iter().any(|a| keymap.lists(Shortcut::Graph(*a))))
         .collect();
     shown.into_iter().map(move |row| {
         let key = row
@@ -1367,7 +1384,7 @@ impl App {
                     Trigger::Key(key),
                     Shortcut::AddMarker
                     | Shortcut::AddMarkerAndNote
-                    | Shortcut::ExportRecording
+                    | Shortcut::Export(_)
                     | Shortcut::Meter(_),
                 ) => consume_presses(ctx, binding.modifiers, key, position).1,
                 (Trigger::Key(key), _) => consume_presses(ctx, binding.modifiers, key, position).0,
@@ -1404,7 +1421,8 @@ impl App {
             // Nor do the keys that act on the session reach past the
             // discard prompt: they would swap its question for their
             // own, or stop, clear or disconnect behind it. Export stays,
-            // as saving the recording answers the prompt.
+            // as saving the recording answers the prompt; a file of the
+            // marked readings answers it for the markers.
             Shortcut::ToggleRecording
             | Shortcut::ClearSession
             | Shortcut::ConnectToggle
@@ -1491,10 +1509,7 @@ impl App {
                 self.settings.hide_decorations = !self.settings.hide_decorations;
                 self.apply_decorations(ctx);
             }
-            Shortcut::ExportRecording => self.export_recording(
-                ctx,
-                super::export::ExportFormat::Csv(dmm_shared::export::Rows::All),
-            ),
+            Shortcut::Export(format) => self.export_recording(ctx, format),
             Shortcut::ImportFile => self.begin_import(ctx),
             Shortcut::AddMarker => self.add_marker(false),
             Shortcut::AddMarkerAndNote => self.add_marker(true),
@@ -1617,8 +1632,8 @@ mod tests {
 
         for shortcut in Shortcut::HELP_ORDER {
             assert!(
-                BINDINGS.iter().any(|b| b.shortcut == *shortcut),
-                "{shortcut:?} is documented but bound to no key"
+                shortcut.has_default() || Shortcut::keyless().any(|s| s == *shortcut),
+                "{shortcut:?} is documented but can have no key"
             );
             assert_eq!(
                 Shortcut::HELP_ORDER
@@ -1639,10 +1654,14 @@ mod tests {
                 // Every one of these is in `GraphAction::ALL`, by a test of
                 // its own.
                 // And these in `MeterAction::all`, which is all there are.
-                $(Shortcut::$shortcut)|* | Shortcut::Graph(_) | Shortcut::Meter(_) => {}
+                $(Shortcut::$shortcut)|*
+                | Shortcut::Export(_)
+                | Shortcut::Graph(_)
+                | Shortcut::Meter(_) => {}
             };
             [$(Shortcut::$shortcut),*]
                 .into_iter()
+                .chain(ExportFormat::ALL.map(Shortcut::Export))
                 .chain(GraphAction::ALL.map(Shortcut::Graph))
         }};
     }
@@ -1664,7 +1683,6 @@ mod tests {
             ToggleSettings,
             ToggleAlwaysOnTop,
             ToggleDecorations,
-            ExportRecording,
             ImportFile,
             ToggleFullscreen,
             Minimize,
@@ -1677,16 +1695,20 @@ mod tests {
             AddMarker,
             AddMarkerAndNote,
         );
-        const KEYLESS: [GraphAction; 6] = [
-            GraphAction::PreviousTrigger,
-            GraphAction::NextTrigger,
-            GraphAction::PreviousBreak,
-            GraphAction::NextBreak,
-            GraphAction::GoToCursorA,
-            GraphAction::GoToCursorB,
+        const KEYLESS: [Shortcut; 10] = [
+            Shortcut::Export(ExportFormat::Json(Rows::All)),
+            Shortcut::Export(ExportFormat::Replay),
+            Shortcut::Export(ExportFormat::Csv(Rows::Marked)),
+            Shortcut::Export(ExportFormat::Json(Rows::Marked)),
+            Shortcut::Graph(GraphAction::PreviousTrigger),
+            Shortcut::Graph(GraphAction::NextTrigger),
+            Shortcut::Graph(GraphAction::PreviousBreak),
+            Shortcut::Graph(GraphAction::NextBreak),
+            Shortcut::Graph(GraphAction::GoToCursorA),
+            Shortcut::Graph(GraphAction::GoToCursorB),
         ];
         for shortcut in every {
-            let keyless = KEYLESS.map(Shortcut::Graph).contains(&shortcut);
+            let keyless = KEYLESS.contains(&shortcut);
             assert_eq!(
                 BINDINGS.iter().any(|b| b.shortcut == shortcut),
                 !keyless,
@@ -1750,6 +1772,33 @@ mod tests {
                 ("Esc / Ctrl+W", "Close this help"),
                 ("Ctrl+Q / Ctrl+W", "Quit"),
             ]
+        );
+    }
+
+    /// An export with no default key is listed once it has a key, beside the
+    /// CSV's; the CSV's row stays when its key is taken away, and says so.
+    #[test]
+    fn the_help_lists_an_export_once_it_has_a_key() {
+        let ctx = crate::app::styled_context();
+        let l10n = crate::l10n::english();
+        let saved = [
+            ("export", vec![]),
+            ("export_marked_csv", vec!["Ctrl+M".into()]),
+        ]
+        .map(|(id, keys): (&str, Vec<String>)| (id.to_owned(), keys))
+        .into();
+        let keymap = Keymap::new(&saved, false);
+        let rows: Vec<_> = help_rows(&keymap, &ctx, &l10n, false, false)
+            .filter(|(_, action, _)| action.starts_with("Export"))
+            .map(|(key, action, _)| (key, action.into_owned()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("(no key)", "Export CSV\u{2026}"),
+                ("Ctrl+M", "Export marked readings, CSV\u{2026}"),
+            ]
+            .map(|(key, action)| (key.to_owned(), action.to_owned()))
         );
     }
 
