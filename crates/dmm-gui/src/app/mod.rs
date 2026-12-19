@@ -1518,11 +1518,17 @@ impl App {
     /// the readings in: the channel stays short and the recording bounded.
     /// After a `ui` pass it leaves them to the next frame's, which drains
     /// after the shortcuts so `N` marks the reading on screen.
-    fn logic_pass(&mut self) {
+    ///
+    /// An export goes on in every pass: a global key opens its save dialog
+    /// with the window hidden, and a window can be minimized while the dialog
+    /// is up. The dialog's answer asks for one repaint, so the pass that
+    /// follows it may be the only one.
+    fn logic_pass(&mut self, ctx: &egui::Context) {
         if !std::mem::replace(&mut self.ui_ran, false) {
             self.drain_messages();
             self.trim_markers();
         }
+        self.poll_export(ctx);
     }
 
     /// On Android, connect when the user has answered the system's offer
@@ -1647,7 +1653,7 @@ impl eframe::App for App {
         // Ahead of the readings, as the window's keys are: a marker is put
         // on the reading on screen.
         self.handle_global_keys(ctx);
-        self.logic_pass();
+        self.logic_pass(ctx);
     }
 
     fn ui(&mut self, root: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -1706,7 +1712,6 @@ impl eframe::App for App {
         self.poll_import_dialog(&ctx);
         self.step_import(&ctx);
         self.trim_markers();
-        self.poll_export(&ctx);
         // From a frame, not from `App::new`: the wgpu-to-glow fallback builds
         // the App twice, and only the one that draws should ask.
         self.update_check

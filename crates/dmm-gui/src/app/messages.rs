@@ -2990,6 +2990,7 @@ mod tests {
     /// them to the next frame's.
     #[test]
     fn readings_come_in_while_the_window_is_hidden() {
+        let ctx = crate::app::styled_context();
         let mut app = connected_app();
         let (tx, rx) = mpsc::channel();
         app.connection.worker = Some(Worker::reading(rx));
@@ -3004,12 +3005,12 @@ mod tests {
         };
         send(0);
         app.ui_ran = true;
-        app.logic_pass();
+        app.logic_pass(&ctx);
         assert!(modes(&app).is_empty(), "left to the frame being drawn");
-        app.logic_pass();
+        app.logic_pass(&ctx);
         assert_eq!(modes(&app), ["DC V"]);
         send(1);
-        app.logic_pass();
+        app.logic_pass(&ctx);
         assert_eq!(modes(&app), ["DC V"; 2]);
         assert_eq!(app.graph.len(), 2);
     }

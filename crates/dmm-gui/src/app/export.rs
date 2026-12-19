@@ -1327,6 +1327,32 @@ mod tests {
         }
     }
 
+    /// A global key exports with the window minimized, when `logic` runs and
+    /// `ui` does not: the file is written there and then, not once the
+    /// window is back. Nor is the answer left for a later pass when it comes
+    /// right after the last frame drawn: there may be none.
+    #[test]
+    fn an_export_is_written_while_the_window_is_hidden() {
+        let ctx = crate::app::styled_context();
+        let mut app = app_holding(0, 0, &[0, 0]);
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("hidden.csv");
+        let dialog = begin(&mut app, ExportFormat::Csv(Rows::All)).expect("two samples");
+        dialog.send(Ok(Some(path.clone()))).expect("the dialog");
+
+        app.ui_ran = true;
+        app.logic_pass(&ctx);
+        assert!(matches!(app.export, Some(PendingExport::Writing(_))));
+        assert!(!app.capture.recording.is_pinned());
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        while app.export.is_some() && Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            app.logic_pass(&ctx);
+        }
+        assert!(app.export.is_none(), "the write was never picked up");
+        assert!(path.exists());
+    }
+
     /// The file holds the samples and markers of the click, whatever the
     /// buffer went through while the dialog was open.
     #[test]
