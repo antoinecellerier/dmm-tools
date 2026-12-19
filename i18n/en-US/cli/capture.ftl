@@ -242,6 +242,11 @@ capture-mismatch-at-least =
        *[value] { $value }
     }, want at least { $min } either way
 
+# Dim, after one of the lines above: the meter has since reached what the
+# step expects, and only the Enter key captures it, as the user may still
+# have leads or a source to connect.
+capture-matches-now = meter now shows what this step expects: press Enter once everything is set up
+
 ## Asking whether the reading matches the meter's screen. Each prompt waits
 ## for a line, after a space.
 

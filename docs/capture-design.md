@@ -36,7 +36,8 @@ and keeps watching, so an operator fetching a thermocouple is never stranded.
 previous reading was already in, only the leads move, and open probes wander enough to satisfy
 an expectation on their own, so the step waits for Enter. A step with `needs` is usually
 reached dial first, and open leads pass "DC V, finite" before the battery is on, so it captures
-on its own only after a reading in its mode has failed first. Both still report a wrong mode.
+on its own only after a reading in its mode has failed first. Both still report a wrong mode,
+and say when the meter has left it, since no capture follows to show it (issue #7).
 The exceptions, and a meter that alternates two states by design, are in `watch.rs`.
 
 ### Command steps

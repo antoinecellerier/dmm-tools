@@ -384,6 +384,12 @@ fn watch_for_state(
                     progress.waiting(&m);
                     last = Some(m);
                 }
+                Verdict::NeedsEnter => {
+                    progress.clear();
+                    eprintln!("  {}", style(tr!(l, "capture-matches-now")).dim());
+                    progress.waiting(&m);
+                    last = Some(m);
+                }
                 Verdict::Waiting => {
                     progress.waiting(&m);
                     last = Some(m);

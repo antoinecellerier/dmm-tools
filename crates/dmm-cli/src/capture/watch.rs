@@ -26,6 +26,9 @@ pub(crate) enum Verdict {
     Waiting,
     /// The meter settled into a state that is not the one the step asked for.
     Mismatch(Mismatch),
+    /// The state the step asked for has replaced a reported mismatch, and
+    /// only Enter captures it.
+    NeedsEnter,
     /// The step's state is on screen and holding — capture now.
     Ready,
 }
@@ -194,6 +197,10 @@ pub(crate) struct StateWatcher {
     /// The settled state last reported, so a mismatch is printed once instead
     /// of on every frame. A meter that moves away and back reports again.
     reported: Option<Signature>,
+    /// The mismatch last reported was the state's, not the value's, so the
+    /// meter leaving it is worth saying. A value is not: on open leads, noise
+    /// alone reads negative for three frames.
+    wrong_state: bool,
 }
 
 impl StateWatcher {
@@ -255,6 +262,7 @@ impl StateWatcher {
             previous: [None, None],
             alternating: 0,
             reported: None,
+            wrong_state: false,
         }
     }
 
@@ -307,8 +315,16 @@ impl StateWatcher {
                     // an autoranging meter satisfies "Ω, OL" on every rung it
                     // hunts through. The signature has to hold too.
                     let armed = self.armed || !self.gated;
-                    if self.matched >= STABLE_FRAMES && settled && self.auto_advance && armed {
+                    if self.matched < STABLE_FRAMES || !settled {
+                        Verdict::Waiting
+                    } else if self.auto_advance && armed {
                         Verdict::Ready
+                    } else if std::mem::take(&mut self.wrong_state) {
+                        // The mismatch was the last thing said, and nothing
+                        // would happen to show it no longer holds (issue #7).
+                        // Forgotten, so leaving again is reported again.
+                        self.reported = None;
+                        Verdict::NeedsEnter
                     } else {
                         Verdict::Waiting
                     }
@@ -320,6 +336,8 @@ impl StateWatcher {
                     }
                     if run >= STABLE_FRAMES && self.reported.as_ref() != Some(&sig) {
                         self.reported = Some(sig);
+                        self.wrong_state =
+                            !matches!(reason, Mismatch::Value { .. } | Mismatch::AtLeast { .. });
                         Verdict::Mismatch(reason)
                     } else {
                         Verdict::Waiting
@@ -704,6 +722,55 @@ mod tests {
             matches!(&reason, Mismatch::Mode { got, .. } if got == "AC V"),
             "got {reason}"
         );
+    }
+
+    /// A step only Enter captures says once that a reported mismatch is
+    /// over, and reports it again if the meter goes back to it.
+    #[test]
+    fn an_enter_only_watcher_says_when_a_mismatch_is_over() {
+        let mut w = StateWatcher::for_step(Some(Expect::mode("DC V")), None, false);
+        for _ in 0..2 {
+            let mut settle = |m: &Measurement| {
+                assert_eq!(w.feed(m), Verdict::Waiting);
+                assert_eq!(w.feed(m), Verdict::Waiting);
+                w.feed(m)
+            };
+            assert!(matches!(settle(&acv(b" 0.0000")), Verdict::Mismatch(_)));
+            assert_eq!(settle(&dcv(b" 0.0000")), Verdict::NeedsEnter);
+            assert_eq!(w.feed(&dcv(b" 0.0000")), Verdict::Waiting, "said once");
+        }
+    }
+
+    /// Open leads wandering around zero are neither the battery the step
+    /// waits for nor worth a line at every sign change.
+    #[test]
+    fn an_enter_only_watcher_does_not_take_lead_noise_for_the_state() {
+        let expect = Expect::mode("DC V").value(ValueExpect::Negative);
+        let mut w = StateWatcher::for_step(Some(expect), None, false);
+        let noise = [[b" 0.0013"; 3], [b"-0.0013"; 3]].concat();
+        let said: Vec<Verdict> = noise
+            .iter()
+            .cycle()
+            .take(24)
+            .map(|digits| w.feed(&dcv(digits)))
+            .filter(|v| *v != Verdict::Waiting)
+            .collect();
+        assert!(matches!(said[..], [Verdict::Mismatch(_)]), "{said:?}");
+    }
+
+    /// A step that needs something on the probes says so too, reached from
+    /// another mode: open leads pass it, so it has nothing to capture on.
+    #[test]
+    fn a_gated_watcher_says_when_a_mismatch_is_over() {
+        let expect = Expect::mode("DC V").value(ValueExpect::Finite);
+        let mut w = StateWatcher::for_step(Some(expect), None, true).gated();
+        let verdicts: Vec<Verdict> = [acv(b" 0.0000"), dcv(b" 0.0000")]
+            .iter()
+            .flat_map(|m| [m; 3])
+            .map(|m| w.feed(m))
+            .collect();
+        assert!(matches!(verdicts[2], Verdict::Mismatch(_)));
+        assert_eq!(verdicts[5], Verdict::NeedsEnter);
     }
 
     /// The state the step asked for, held for three frames, is the whole
