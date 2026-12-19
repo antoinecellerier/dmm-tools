@@ -662,7 +662,7 @@ impl Keymap {
                         .find(|b| b.shortcut == shortcut && shortcut.is_fixed())
                 })
                 .map_or_else(String::new, |b| {
-                    self.render(ctx, l10n, self.bound(b.chord()))
+                    self.written(ctx, l10n, self.bound(b.chord()))
                 })
         };
         match shortcut {
@@ -698,7 +698,7 @@ impl Keymap {
         let keys: Vec<_> = self
             .of(shortcut)
             .map(|b| {
-                let key = self.render(ctx, l10n, self.bound(b.chord()));
+                let key = self.written(ctx, l10n, self.bound(b.chord()));
                 if self.is_global(b.chord()) {
                     global_keys::marked(&key)
                 } else {
@@ -711,6 +711,14 @@ impl Keymap {
         } else {
             keys.join(" / ")
         }
+    }
+
+    /// The key that works in the place of `key`, for the help and the
+    /// hovers: in the desktop's words where the desktop picked another, else
+    /// by [`Keymap::render`]. The editor shows the two apart.
+    fn written(&self, ctx: &egui::Context, l10n: &Localizer, key: BoundKey) -> String {
+        self.picked_by_desktop(key)
+            .map_or_else(|| self.render(ctx, l10n, key), str::to_owned)
     }
 
     /// `key` as this machine writes it: the one place a key becomes a
@@ -760,7 +768,7 @@ impl Keymap {
     pub(super) fn help_keys(&self, ctx: &egui::Context, l10n: &Localizer) -> (String, String) {
         let mut keys = self
             .of(Shortcut::ToggleHelp)
-            .map(|b| self.render(ctx, l10n, self.bound(b.chord())));
+            .map(|b| self.written(ctx, l10n, self.bound(b.chord())));
         (
             keys.next().unwrap_or_default(),
             keys.next().unwrap_or_default(),
@@ -2296,7 +2304,7 @@ mod tests {
         keymap.show_layout(azerty());
         let chord = |text| Chord::parse(text).unwrap().normalised(false);
         assert_eq!(shown(&keymap, "Global+Ctrl+0"), "Ctrl+à");
-        keymap.show_held_by_desktop(vec![chord("Ctrl+0"), chord("Ctrl+A")]);
+        keymap.show_held_by_desktop(vec![(chord("Ctrl+0"), None), (chord("Ctrl+A"), None)]);
         assert_eq!(shown(&keymap, "Global+Ctrl+0"), "Ctrl+0");
         assert_eq!(shown(&keymap, "Global+Ctrl+A@Q"), "Ctrl+A");
         // Not the key of the window that shares its name.

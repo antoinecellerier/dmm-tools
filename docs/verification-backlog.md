@@ -185,10 +185,7 @@ None needs a meter; all belong to
 
 ### Linux on Wayland
 
-- GNOME, a global key added with **Add a global key…**: the dialog lets a
-  key be chosen for a shortcut asked for without one, and the chip shows it.
-  Decides the no-key bind in `portal.rs`.
-- GNOME, a click on that key: which portal version the log names, whether
+- GNOME, a click on a global key added with **Add a global key…**: which portal version the log names, whether
   its settings open (`ConfigureShortcuts`), and whether a key removed there
   or in `dmm-gui` leaves its list. Decides `Change` (`portal.rs`).
 - GNOME: whether the dialog shows again for a set it has answered, how it

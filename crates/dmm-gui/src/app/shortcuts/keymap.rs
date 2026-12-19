@@ -186,8 +186,9 @@ pub(in crate::app) struct Keymap {
     /// part of which key it is.
     at_place: Vec<Chord>,
     /// The global keys a desktop that picks its keys itself holds
-    /// ([`Keymap::show_held_by_desktop`]). Only how a key is written.
-    by_desktop: Vec<Chord>,
+    /// ([`Keymap::show_held_by_desktop`]), with its words for a key other
+    /// than the one asked for. Only how a key is written.
+    by_desktop: Vec<(Chord, Option<String>)>,
 }
 
 impl Keymap {
@@ -431,13 +432,23 @@ impl Keymap {
 
     /// Write each global key of `held` by its name alone, whatever the
     /// keyboard layout: what [`GlobalKeys::held_by_desktop`] says after
-    /// each round. The desktop holds the key it picked, which only it can
-    /// name, and a key the layout has where the saved one was is none it
-    /// was asked for.
+    /// each round, or by the desktop's words where it has any
+    /// ([`Keymap::written`]). The desktop holds the key it picked, which
+    /// only it can name, and a key the layout has where the saved one was
+    /// is none it was asked for.
     ///
     /// [`GlobalKeys::held_by_desktop`]: crate::app::shortcuts::global_keys::GlobalKeys::held_by_desktop
-    pub(in crate::app) fn show_held_by_desktop(&mut self, held: Vec<Chord>) {
+    pub(in crate::app) fn show_held_by_desktop(&mut self, held: Vec<(Chord, Option<String>)>) {
         self.by_desktop = held;
+    }
+
+    /// The desktop's words for the key it holds in the place of `key`, if
+    /// it picked another.
+    pub(super) fn picked_by_desktop(&self, key: BoundKey) -> Option<&str> {
+        let chord = key.chord.normalised(self.is_mac);
+        let mut held = self.by_desktop.iter().filter(|_| key.global);
+        let (_, words) = held.find(|(held, _)| *held == chord)?;
+        words.as_deref()
     }
 
     /// The place of the keyboard whose key `key` is, for its label: where
@@ -451,7 +462,7 @@ impl Keymap {
     /// its name.
     pub(super) fn place(&self, key: BoundKey) -> Option<Key> {
         let chord = key.chord.normalised(self.is_mac);
-        if key.global && self.by_desktop.contains(&chord) {
+        if key.global && self.by_desktop.iter().any(|(held, _)| *held == chord) {
             return None;
         }
         let own = chord.key().filter(|_| self.at_place.contains(&chord));

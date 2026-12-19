@@ -28,9 +28,10 @@
 //! the portal over D-Bus ([`serve`]) through the [`Desktop`] it is handed,
 //! so the window never waits for the bus, let alone for the user.
 //!
-//! Binding and activation work on GNOME in a Wayland session, a key removed
-//! and added again brings its dialog back, and a dialog cancelled takes the
-//! key with it and is not shown at the next start (#7). Binding and
+//! Binding and activation work on GNOME in a Wayland session, its dialog
+//! has the user choose the key of a shortcut asked for without one, a key
+//! removed and added again brings the dialog back, and a dialog cancelled
+//! takes the key with it and is not shown at the next start (#7). Binding and
 //! activation work on KDE Plasma 6 in a Wayland session too (#76). What is
 //! untested is in `docs/verification-backlog.md`.
 

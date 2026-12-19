@@ -457,12 +457,14 @@ impl GlobalKeys {
         held.map(|key| key.chord).collect()
     }
 
-    /// The global keys a desktop that picks its keys itself holds: each
-    /// is the key the desktop chose, which may be another than the chord.
-    pub(in crate::app) fn held_by_desktop(&self) -> Vec<Chord> {
+    /// The global keys a desktop that picks its keys itself holds, each
+    /// with the desktop's words for the key it chose, if that is another
+    /// than the chord ([`GlobalKeys::granted_as`]).
+    pub(in crate::app) fn held_by_desktop(&self) -> Vec<(Chord, Option<String>)> {
         let held = self.keys.iter().filter(|key| key.held());
         let held = held.filter(|_| self.desktop_picks());
-        held.map(|key| key.chord).collect()
+        held.map(|key| (key.chord, key.granted_as.clone()))
+            .collect()
     }
 
     /// Whether the desktop picks this session's global keys itself: one is
@@ -604,7 +606,12 @@ impl App {
             self.toasts.push(Toast::info(left));
         }
         self.graph.forget_presses();
-        for shortcut in self.global_keys.pressed() {
+        let pressed = self.global_keys.pressed();
+        // The desktop's answers came in with the presses: the frame that
+        // follows names the keys by them.
+        self.keymap
+            .show_held_by_desktop(self.global_keys.held_by_desktop());
+        for shortcut in pressed {
             if self.acts_now(ctx, shortcut) {
                 self.run_shortcut(ctx, shortcut);
             }
@@ -1425,6 +1432,45 @@ mod tests {
         assert_eq!(keys.granted_as(mark), Some("Super+M"));
         assert!(system.press(mark));
         assert_eq!(keys.pressed(), [Shortcut::AddMarker]);
+    }
+
+    /// The help and the hovers name the key the desktop picked in the
+    /// desktop's words, as the editor does, from the frame its answer comes
+    /// in; until then the key is the desktop's to choose.
+    #[test]
+    fn the_help_names_the_key_the_desktop_picked() {
+        let ctx = crate::app::styled_context();
+        let l10n = crate::l10n::english();
+        let system = Handle::default();
+        system.pick_the_keys(Change::Settings);
+        let mut app = app_with(
+            &system,
+            &[
+                ("toggle_recording", &["Ctrl+R", "Global"]),
+                ("add_marker", &["Global"]),
+            ],
+        );
+        frame(&ctx, &mut app, vec![]);
+        let shown = |app: &App| {
+            let help = app
+                .keymap
+                .help_keys_of(Shortcut::ToggleRecording, &ctx, &l10n);
+            (help, app.keymap.keys(Shortcut::AddMarker, &ctx, &l10n))
+        };
+        let choice = marked("Desktop's choice");
+        assert_eq!(
+            shown(&app),
+            (format!("Ctrl+R / {choice}"), "Desktop's choice".to_owned())
+        );
+
+        system.grant(desktops(Shortcut::ToggleRecording), Some("Super+R"));
+        system.grant(desktops(Shortcut::AddMarker), Some("Super+M"));
+        app.handle_global_keys(&ctx);
+        let picked = marked("Super+R");
+        assert_eq!(
+            shown(&app),
+            (format!("Ctrl+R / {picked}"), "Super+M".to_owned())
+        );
     }
 
     /// A click on a key the desktop holds opens the desktop's settings
