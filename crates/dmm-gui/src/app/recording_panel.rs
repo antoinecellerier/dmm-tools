@@ -617,12 +617,6 @@ impl App {
         // frames.
         let replay_possible =
             self.replay_device_id().is_some() || self.capture.recording.export_samples().len() == 0;
-        // The marked-readings entries need a marker on what Export… saves.
-        let marked_possible = !self
-            .capture
-            .recording
-            .marked(self.markers.iter())
-            .is_empty();
         // The click that opens the menu counts as a click outside the entry
         // that takes the focus, so egui surrenders that focus the next time
         // the entry is read back (`Context::get_response`) — which the page
@@ -664,6 +658,13 @@ impl App {
                     picked = Some(ExportFormat::Replay);
                 }
                 ui.separator();
+                // These need a marker on what Export… saves, looked for only
+                // while the menu is open: an alarm can place hundreds.
+                let marked_possible = !self
+                    .capture
+                    .recording
+                    .marked(self.markers.iter())
+                    .is_empty();
                 let no_markers = ExportError::NoMarkers.text(&l10n);
                 let marked_csv = ui
                     .add_enabled(
