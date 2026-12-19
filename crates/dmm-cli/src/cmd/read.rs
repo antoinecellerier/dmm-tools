@@ -1004,8 +1004,8 @@ impl Run {
             );
             eprintln!("    {counts}");
         }
-        // Only a file the run named itself is worth a line, either way: every
-        // other destination is in the command the user typed.
+        // Worth a line: a file the run named itself, and a run that wrote
+        // nothing. Every other destination is in the command the user typed.
         match self.writer.finish()? {
             output::Wrote::Named(path) => {
                 let path = path.display().to_string();
@@ -1013,7 +1013,8 @@ impl Run {
             }
             // The reference promises `-o` prints the path it wrote, so a run
             // with no reading to name a file after has to say that instead of
-            // nothing.
+            // nothing; a `--marked-only` run that marked none has no output
+            // to show for it.
             output::Wrote::Nothing => {
                 let said = match self.rows {
                     Rows::All => tr!(l, "read-nothing-written"),
