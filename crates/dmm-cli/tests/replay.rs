@@ -1412,6 +1412,20 @@ fn marked_only_is_refused_where_it_could_write_nothing_useful() {
     assert!(!ok, "a marked-only replay ran");
     assert!(stderr.contains("a replay copies them all"), "got {stderr}");
 
+    // A marker on a frame the interval skips would land on another reading.
+    for source in ["--replay", "--import"] {
+        let (_, stderr, ok) = run(&[
+            "read",
+            source,
+            path.to_str().expect("utf-8 path"),
+            "--marked-only",
+            "--interval-ms",
+            "1000",
+        ]);
+        assert!(!ok, "a thinned marked-only {source} ran");
+        assert!(stderr.contains("can skip a marked reading"), "got {stderr}");
+    }
+
     let (_, stderr, ok) = run(&["--device", "mock", "read", "--marked-only", "--count", "1"]);
     assert!(!ok, "a mock run with nothing to mark ran");
     assert!(
@@ -1429,4 +1443,17 @@ fn marked_only_is_refused_where_it_could_write_nothing_useful() {
         "1000",
     ]);
     assert!(ok, "an alarm can mark: {stderr}");
+    let (_, stderr, ok) = run(&[
+        "--device",
+        "mock",
+        "read",
+        "--marked-only",
+        "--count",
+        "1",
+        "--interval-ms",
+        "10",
+        "--alarm-high",
+        "1000",
+    ]);
+    assert!(ok, "an alarm marks the readings kept: {stderr}");
 }

@@ -39,6 +39,8 @@ read-import-no-interval = --interval-ms keeps readings as a meter sends them; a 
 # --marked-only writes only the readings that carry a marker; a replay
 # copies every frame the meter sent.
 read-marked-only-replay = --marked-only keeps some readings; a replay copies them all, so write CSV or JSON
+# --interval-ms keeps one reading per interval; here a file is played back.
+read-marked-only-interval = --interval-ms can skip a marked reading; leave it out when --marked-only plays a file
 # A meter or the simulated one marks a reading only when an alarm breaches.
 read-marked-only-needs-markers = --marked-only needs readings that can carry a marker: --import or --replay a file, or set --alarm-high or --alarm-low
 
