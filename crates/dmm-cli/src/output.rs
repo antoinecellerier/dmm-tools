@@ -148,8 +148,9 @@ impl Writer {
         }
     }
 
-    /// Take in a reading before it is written: the first one names a bare
-    /// `-o`'s file, and a later one in another mode drops the mode from it.
+    /// Take in a reading before it is written: the first one opens what
+    /// waited for it, naming a bare `-o`'s file, and a later one in another
+    /// mode drops the mode from that name.
     ///
     /// `mode` is `None` for a word the meter shows instead of a reading
     /// ("Auto" with the probes lifted): its mode is that word, not a
@@ -284,7 +285,7 @@ impl Write for Writer {
         }
         let flushed = match &mut self.sink {
             Sink::Open(open) => open.flush(),
-            // Nothing to flush to yet: the file is still unnamed.
+            // Nothing to flush to yet: it opens at the first reading written.
             Sink::Waiting(..) => Ok(()),
         };
         self.unless_reader_gone(flushed, ())
