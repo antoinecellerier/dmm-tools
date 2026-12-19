@@ -143,7 +143,9 @@ impl ReadPlan {
         let (format, destination, note) = resolve_output(l, &format, output);
         let rows = if marked_only { Rows::Marked } else { Rows::All };
         // Ahead of the other replay refusals, so every source says the same.
-        if let Some(refused) = refuse_marked_only(rows, format, &import, &replay, &alarm) {
+        if let Some(refused) =
+            refuse_marked_only(rows, format, interval_ms, &import, &replay, &alarm)
+        {
             return Err(refused);
         }
         let source = match (import, replay) {
@@ -458,10 +460,13 @@ fn refuse_replay_format(
 /// Why `--marked-only` is refused: a replay copies every frame, and a meter
 /// or the mock marks nothing unless an alarm breaches — a run that could
 /// never write anything, and with `--count 0` never ends. A file's markers
-/// are known only once it is read, so an `--import` or `--replay` runs.
+/// are known only once it is read, so an `--import` or `--replay` runs, but
+/// not thinned: `--interval-ms` hands a skipped frame's marker to the next
+/// one played, which nobody marked.
 fn refuse_marked_only(
     rows: Rows,
     format: OutputFormat,
+    interval_ms: u64,
     import: &Option<PathBuf>,
     replay: &Option<PathBuf>,
     alarm: &Option<AlarmOptions>,
@@ -471,6 +476,9 @@ fn refuse_marked_only(
     }
     if format == OutputFormat::Replay {
         return Some(Refused::MarkedOnlyNotReplay);
+    }
+    if replay.is_some() && interval_ms != 0 {
+        return Some(Refused::MarkedOnlyNotThinned);
     }
     (import.is_none() && replay.is_none() && alarm.is_none())
         .then_some(Refused::MarkedOnlyNeedsMarkers)
@@ -511,6 +519,8 @@ pub(crate) enum Refused {
     ImportHasNoInterval,
     /// `--marked-only` with `--format replay`.
     MarkedOnlyNotReplay,
+    /// `--marked-only` with `--interval-ms` on a file played back.
+    MarkedOnlyNotThinned,
     /// `--marked-only` on a meter or the mock with no alarm to mark.
     MarkedOnlyNeedsMarkers,
 }
@@ -540,6 +550,7 @@ impl crate::l10n::Localized for Refused {
             Self::ImportHasNoFrames => tr!(l, "read-import-no-frames"),
             Self::ImportHasNoInterval => tr!(l, "read-import-no-interval"),
             Self::MarkedOnlyNotReplay => tr!(l, "read-marked-only-replay"),
+            Self::MarkedOnlyNotThinned => tr!(l, "read-marked-only-interval"),
             Self::MarkedOnlyNeedsMarkers => tr!(l, "read-marked-only-needs-markers"),
         }
     }
