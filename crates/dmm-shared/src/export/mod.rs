@@ -192,19 +192,52 @@ struct JsonAuxValue<'a> {
     elapsed_secs: Option<u32>,
 }
 
+/// Which readings an export writes: every one, or only those carrying a
+/// marker (`dmm-cli read --marked-only`, and the GUI's "Marked readings"
+/// entries) — one row per marker, the columns unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Rows {
+    #[default]
+    All,
+    Marked,
+}
+
+impl Rows {
+    /// Whether a reading carrying `marker` (its number and note, if any) is
+    /// written.
+    pub fn keeps(self, marker: Option<(u32, &str)>) -> bool {
+        match self {
+            Self::All => true,
+            Self::Marked => marker.is_some(),
+        }
+    }
+}
+
 /// The name an export opens with: the meter's model, the mode it stayed in
 /// and the moment the recording started, as
 /// `measurements-UT61E+-DC-V-2026-09-15_14-30-05.csv`, so a folder of exports
 /// sorts by meter and by run. The brand is left out: the model alone tells a
 /// user's meters apart, and the file's own `device` field names both. A
 /// recording that crossed a function switch has no one mode and leaves that
-/// segment out.
-pub fn default_name(model: &str, mode: Option<&str>, start: SystemTime, extension: &str) -> String {
+/// segment out. A file of the marked readings only ends in `-marked`; like
+/// any file, it takes its mode and time from the first reading it holds, here
+/// the first marked one.
+pub fn default_name(
+    model: &str,
+    mode: Option<&str>,
+    start: SystemTime,
+    extension: &str,
+    rows: Rows,
+) -> String {
     let mode = mode
         .map(|m| format!("{}-", file_safe(m)))
         .unwrap_or_default();
+    let marked = match rows {
+        Rows::All => "",
+        Rows::Marked => "-marked",
+    };
     format!(
-        "measurements-{}-{mode}{}.{extension}",
+        "measurements-{}-{mode}{}{marked}.{extension}",
         file_safe(dmm_lib::protocol::registry::without_brand(model)),
         crate::wall_time::local(start).strftime("%Y-%m-%d_%H-%M-%S"),
     )
@@ -256,19 +289,39 @@ mod tests {
     #[test]
     fn a_name_carries_the_meter_the_mode_and_the_start() {
         assert_eq!(
-            default_name("UT61E+", Some("DC V"), start(), "csv"),
+            default_name("UT61E+", Some("DC V"), start(), "csv", Rows::All),
             "measurements-UT61E+-DC-V-2026-09-15_14-30-05.csv"
         );
         // The brand stays in the file; the name carries the model.
         assert_eq!(
-            default_name("UNI-T UT61E+", Some("DC V"), start(), "csv"),
+            default_name("UNI-T UT61E+", Some("DC V"), start(), "csv", Rows::All),
             "measurements-UT61E+-DC-V-2026-09-15_14-30-05.csv"
         );
         // A recording with no one mode keeps meter and time, nothing between.
         assert_eq!(
-            default_name("UT61E+", None, start(), "replay"),
+            default_name("UT61E+", None, start(), "replay", Rows::All),
             "measurements-UT61E+-2026-09-15_14-30-05.replay"
         );
+    }
+
+    #[test]
+    fn a_marked_only_name_ends_in_marked() {
+        assert_eq!(
+            default_name("UT161E", Some("AC mV"), start(), "csv", Rows::Marked),
+            "measurements-UT161E-AC-mV-2026-09-15_14-30-05-marked.csv"
+        );
+        assert_eq!(
+            default_name("UT161E", None, start(), "json", Rows::Marked),
+            "measurements-UT161E-2026-09-15_14-30-05-marked.json"
+        );
+    }
+
+    #[test]
+    fn marked_rows_keep_only_readings_with_a_marker() {
+        assert!(Rows::All.keeps(None));
+        assert!(Rows::All.keeps(Some((1, ""))));
+        assert!(!Rows::Marked.keeps(None));
+        assert!(Rows::Marked.keeps(Some((3, "load on"))));
     }
 
     /// One reading's export line, as both binaries write it.
