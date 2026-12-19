@@ -238,6 +238,14 @@ Export the current graph view as PNG or SVG for reports and documentation.
 
 Use cases: test reports, lab notebooks, sharing results.
 
+### Export without the save dialog
+
+**Complexity:** Low-medium
+
+Every export asks where to save. A second set of export actions could write the file under its default name straight away, in the last folder used, as the Android app already does in a folder of its own; the toast would name the folder. Open points: where the first file goes before any folder was picked, and a name already taken, since the default name carries the first reading's time and a second export of the same recording would replace the first.
+
+Use cases: a foot switch or a global key that saves without leaving the app in front.
+
 ### Export without freezing the window
 
 **Complexity:** Medium
