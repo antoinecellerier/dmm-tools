@@ -51,10 +51,6 @@ families are in the [verification backlog](../../verification-backlog.md).
 - A rung other than 1000V in LPF V, where AUTO does nothing ([§3.1][s31]) —
   decides what `set range` offers there. Needs LPF V with a signal applied
   and RANGE pressed.
-- A UT161E's function changing with no SELECT sent, five times in one unit's
-  two runs, each right after MIN/MAX, REL or HOLD — a hand on SELECT, or the
-  meter; decides whether those keys need the mode re-read. Needs `acmv`,
-  `dcma`, `dca` and `lpfv` again on that CH9329 unit, SELECT untouched. (#7)
 
 ## Range commands
 

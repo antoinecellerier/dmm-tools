@@ -794,6 +794,15 @@ A on a UT161E (issue #7), and ExitPeak (0x4E) leaves. A UT161D takes both
 in AC V, AC mV, AC µA, AC mA and AC A (issue #7, CH9329, @Brachyurus).
 Hold (0x4A) and Rel (0x48) each toggle on one press.
 
+One UT161E sometimes changes function after one of these keys, as if SELECT
+had been pressed too (issue #7, CH9329, @thomschlie): 6 of 229 keys were
+followed, up to 1.4 s later, by the other mode of the dial's SELECT ring.
+Four followed MIN/MAX, one HOLD and one REL, and in four the key's own flag
+showed first: in AC mV, MIN came up, then the next reply took 773 ms and read
+DC mV. The cause is unknown. 927 such keys in the captures of another UT161E,
+a UT161D, a UT61B+ and our UT61E+ show none; the 2026-07-29 presses above are
+the only other sighting.
+
 ### 6.2 Which modes take which command — [VERIFIED] (UT61E+ and UT61B+)
 
 The command table above is per model. It is also per *mode*: a press in the
