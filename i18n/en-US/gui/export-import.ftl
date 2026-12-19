@@ -31,8 +31,8 @@ export-button = Export…
 export-menu =
     .hover =
         { $buffer ->
-            [recording] Save the recording, or its marked readings, as a CSV, JSON or replay file
-           *[graph] Save the samples from the graph, or the marked ones, as a CSV, JSON or replay file
+            [recording] Choose what to save from the recording
+           *[graph] Choose what to save from the graph
         }
     .a11y = Export file type
 
