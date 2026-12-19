@@ -114,15 +114,24 @@ impl Writer {
                 check_writable(&path)?;
                 (Sink::Waiting(Vec::new(), Later::Path(path)), None)
             }
-            Destination::Auto { extension } => (
-                Sink::Waiting(Vec::new(), Later::Auto),
-                Some(Auto {
-                    meter: meter.to_string(),
-                    extension,
-                    rows,
-                    named: None,
-                }),
-            ),
+            Destination::Auto { extension } => {
+                if wait {
+                    // The name waits for a marked reading; whether this
+                    // folder takes a file is known now.
+                    let now = SystemTime::now();
+                    let name = dmm_shared::export::default_name(meter, None, now, extension, rows);
+                    check_writable(Path::new(&name))?;
+                }
+                (
+                    Sink::Waiting(Vec::new(), Later::Auto),
+                    Some(Auto {
+                        meter: meter.to_string(),
+                        extension,
+                        rows,
+                        named: None,
+                    }),
+                )
+            }
         };
         Ok(Self {
             sink,
@@ -343,7 +352,7 @@ fn beside(path: &Path, n: u32) -> PathBuf {
     }
 }
 
-/// Refuse a `-o FILE` the run could not write, before a `--marked-only` run
+/// Refuse an output file the run could not write, before a `--marked-only` run
 /// starts: the file itself opens at the first marked reading, which may be
 /// hours in. A file that is not there is created and removed again, as a run
 /// that marks nothing writes nothing; `create_new` follows no symlink, so a

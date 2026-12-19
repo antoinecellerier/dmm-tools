@@ -1329,6 +1329,44 @@ fn a_bare_output_names_a_marked_only_file() {
     assert_eq!(written.lines().count(), 4, "comment, header, two rows");
 }
 
+/// A bare `-o` in a folder that takes no file is refused before the run, not
+/// at the first marked reading, which may be hours in.
+#[cfg(unix)]
+#[test]
+fn a_marked_only_bare_output_needs_a_writable_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = test_dir("marked-only-read-only");
+    let path = recording_of(&dir, &marked_recording());
+    let closed = dir.join("closed");
+    std::fs::create_dir_all(&closed).expect("a folder");
+    let mode = |m| {
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(m)).expect("its mode")
+    };
+    mode(0o555);
+    // Root writes anywhere, so there is nothing to refuse.
+    if std::fs::write(closed.join("probe"), "").is_ok() {
+        return;
+    }
+    let (_, stderr, ok) = run_in(
+        &closed,
+        &[
+            "read",
+            "--replay",
+            path.to_str().expect("utf-8 path"),
+            "--format",
+            "csv",
+            "--marked-only",
+            "--alarm-high",
+            "-1000",
+            "-o",
+        ],
+    );
+    mode(0o755);
+    assert!(!ok, "the run started: {stderr}");
+    assert!(stderr.contains("-marked.csv: "), "got {stderr}");
+    assert!(!stderr.contains("Above high limit"), "got {stderr}");
+}
+
 /// `--count` counts the readings read, not the rows written: a source with
 /// few markers must still end.
 #[test]
