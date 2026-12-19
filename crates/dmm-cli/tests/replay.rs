@@ -1176,3 +1176,257 @@ fn a_screen_only_reading_is_said_once() {
         "{stderr}"
     );
 }
+
+/// `--marked-only` keeps the readings a marker is on, in the same columns,
+/// in CSV, JSON and text alike: a replay's markers on its second and third
+/// frame are its two rows.
+#[test]
+fn marked_only_writes_the_marked_readings_alone() {
+    let dir = test_dir("marked-only");
+    let path = recording_of(&dir, &marked_recording());
+    let (csv, stderr, ok) = read_csv(&path, &["--marked-only"]);
+    assert!(ok, "the run failed: {stderr}");
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines.len(), 4, "comment, header, two rows: {csv}");
+    assert!(lines[1].ends_with(",marker,note"), "got {}", lines[1]);
+    assert!(
+        lines[2].ends_with(",2,\"load on, 2.2 ohm\""),
+        "got {}",
+        lines[2]
+    );
+    assert!(lines[3].ends_with(",5,"), "got {}", lines[3]);
+
+    let path = path.to_str().expect("utf-8 path");
+    let (json, _, ok) = run(&[
+        "read",
+        "--replay",
+        path,
+        "--format",
+        "json",
+        "--marked-only",
+    ]);
+    assert!(ok, "the run failed: {json}");
+    let numbers: Vec<serde_json::Value> = json
+        .lines()
+        .skip(1)
+        .map(|l| {
+            serde_json::from_str::<serde_json::Value>(l).expect("a JSON line")["marker"].clone()
+        })
+        .collect();
+    assert_eq!(numbers, [2, 5], "got {json}");
+
+    let (text, _, ok) = run(&["read", "--replay", path, "--marked-only"]);
+    assert!(ok, "the run failed: {text}");
+    assert_eq!(text.lines().count(), 2, "got {text}");
+}
+
+/// An alarm's breach marks its reading, so it is a row of a marked-only run
+/// too; the summary still counts every reading.
+#[test]
+fn marked_only_keeps_the_alarms_breaches() {
+    let dir = test_dir("marked-only-alarm");
+    let path = recording_of(&dir, RECORDING_CROSSING);
+    let (csv, stderr, ok) = read_csv(
+        &path,
+        &["--marked-only", "--alarm-high", "1", "--alarm-low", "-0.1"],
+    );
+    assert!(ok, "the run failed: {stderr}");
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines.len(), 4, "comment, header, two breaches: {csv}");
+    assert!(
+        lines[2].contains(",3,Above high limit 1 V"),
+        "got {}",
+        lines[2]
+    );
+    assert!(
+        lines[3].contains(",2,\"load on, 2.2 ohm; Below"),
+        "got {}",
+        lines[3]
+    );
+    assert!(
+        stderr.contains("3 readings"),
+        "the summary counts all: {stderr}"
+    );
+}
+
+/// Nothing marked writes nothing: no header on stdout, a FILE named on the
+/// command line left as it was, and no file a bare `-o` would name. The run
+/// still ends cleanly and says so.
+#[test]
+fn marked_only_with_nothing_marked_writes_nothing() {
+    let dir = test_dir("marked-only-nothing");
+    let path = recording_in(&dir);
+    let path = path.to_str().expect("utf-8 path");
+
+    let (stdout, stderr, ok) = run(&["read", "--replay", path, "--format", "csv", "--marked-only"]);
+    assert!(ok, "the run failed: {stderr}");
+    assert_eq!(stdout, "", "nothing on stdout");
+    assert!(
+        stderr.contains("No reading was marked, so nothing was written"),
+        "got {stderr}"
+    );
+
+    let kept = dir.join("kept.csv");
+    std::fs::write(&kept, "an earlier run\n").expect("a file to keep");
+    let (_, stderr, ok) = run(&[
+        "read",
+        "--replay",
+        path,
+        "--marked-only",
+        "-o",
+        kept.to_str().expect("utf-8 path"),
+    ]);
+    assert!(ok, "the run failed: {stderr}");
+    assert_eq!(std::fs::read_to_string(&kept).unwrap(), "an earlier run\n");
+
+    let (_, stderr, ok) = run_in(
+        &dir,
+        &[
+            "read",
+            "--replay",
+            path,
+            "--format",
+            "csv",
+            "--marked-only",
+            "-o",
+        ],
+    );
+    assert!(ok, "the run failed: {stderr}");
+    let named: Vec<String> = dir
+        .read_dir()
+        .expect("read the run's directory")
+        .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
+        .filter(|n| n.starts_with("measurements-"))
+        .collect();
+    assert!(named.is_empty(), "left behind {named:?}");
+}
+
+/// A bare `-o` names a marked-only file as the GUI's "Marked readings" entry
+/// does: after the readings in it, ending in `-marked`.
+#[test]
+fn a_bare_output_names_a_marked_only_file() {
+    let dir = test_dir("marked-only-name");
+    let path = recording_of(&dir, &marked_recording());
+    let (_, stderr, ok) = run_in(
+        &dir,
+        &[
+            "read",
+            "--replay",
+            path.to_str().expect("utf-8 path"),
+            "--format",
+            "csv",
+            "--marked-only",
+            "-o",
+        ],
+    );
+    assert!(ok, "the run failed: {stderr}");
+    let name = format!("{AUTO_NAME_STEM}-DC-V-{}-marked.csv", auto_name_start());
+    assert!(
+        stderr.contains(&format!("Written to {name}")),
+        "got {stderr}"
+    );
+    let written = std::fs::read_to_string(dir.join(&name)).expect("the named file");
+    assert_eq!(written.lines().count(), 4, "comment, header, two rows");
+}
+
+/// `--count` counts the readings read, not the rows written: a source with
+/// few markers must still end.
+#[test]
+fn marked_only_counts_the_readings_read() {
+    let dir = test_dir("marked-only-count");
+    let path = recording_of(&dir, &marked_recording());
+    let (csv, stderr, ok) = run(&[
+        "read",
+        "--replay",
+        path.to_str().expect("utf-8 path"),
+        "--format",
+        "csv",
+        "--marked-only",
+        "--count",
+        "2",
+    ]);
+    assert!(ok, "the run failed: {stderr}");
+    let rows: Vec<&str> = csv.lines().skip(2).collect();
+    assert_eq!(rows.len(), 1, "the second reading's marker only: {csv}");
+    assert!(rows[0].contains(",2,"), "got {}", rows[0]);
+}
+
+/// An exported JSON file keeps the graph's view, its times counted from the
+/// file's first reading. A marked-only copy starts on another reading, so it
+/// keeps none rather than a view that lands elsewhere.
+#[test]
+fn a_marked_only_copy_keeps_no_view() {
+    let dir = test_dir("marked-only-view");
+    let path = recording_of(&dir, &marked_recording());
+    let path = path.to_str().expect("utf-8 path");
+    let (json, _, ok) = run(&["read", "--replay", path, "--format", "json"]);
+    assert!(ok, "the run failed: {json}");
+    let mut lines = json.lines();
+    let metadata = lines.next().expect("the metadata line");
+    let with_view = metadata
+        .strip_suffix("}}")
+        .map(|open| format!("{open},\"view\":{{\"window_secs\":5}}}}}}"))
+        .expect("a metadata object");
+    assert!(with_view.contains("\"view\""), "got {with_view}");
+    let export = dir.join("export.json");
+    let rest: Vec<&str> = lines.collect();
+    std::fs::write(&export, format!("{with_view}\n{}\n", rest.join("\n"))).expect("the export");
+    let export = export.to_str().expect("utf-8 path");
+
+    let (full, stderr, ok) = run(&["read", "--import", export, "--format", "json"]);
+    assert!(ok, "the run failed: {stderr}");
+    assert!(
+        full.lines().next().unwrap().contains("\"view\""),
+        "got {full}"
+    );
+    let (marked, stderr, ok) = run(&[
+        "read",
+        "--import",
+        export,
+        "--format",
+        "json",
+        "--marked-only",
+    ]);
+    assert!(ok, "the run failed: {stderr}");
+    assert!(
+        !marked.lines().next().unwrap().contains("\"view\""),
+        "got {marked}"
+    );
+    assert_eq!(marked.lines().count(), 3, "metadata, two rows: {marked}");
+}
+
+/// A replay copies every frame, and a meter or the mock marks nothing
+/// without an alarm: both are refused before anything opens.
+#[test]
+fn marked_only_is_refused_where_it_could_write_nothing_useful() {
+    let dir = test_dir("marked-only-refused");
+    let path = recording_of(&dir, &marked_recording());
+    let (_, stderr, ok) = run(&[
+        "read",
+        "--replay",
+        path.to_str().expect("utf-8 path"),
+        "--format",
+        "replay",
+        "--marked-only",
+    ]);
+    assert!(!ok, "a marked-only replay ran");
+    assert!(stderr.contains("a replay copies them all"), "got {stderr}");
+
+    let (_, stderr, ok) = run(&["--device", "mock", "read", "--marked-only", "--count", "1"]);
+    assert!(!ok, "a mock run with nothing to mark ran");
+    assert!(
+        stderr.contains("--marked-only needs readings"),
+        "got {stderr}"
+    );
+    let (_, stderr, ok) = run(&[
+        "--device",
+        "mock",
+        "read",
+        "--marked-only",
+        "--count",
+        "1",
+        "--alarm-high",
+        "1000",
+    ]);
+    assert!(ok, "an alarm can mark: {stderr}");
+}

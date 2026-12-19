@@ -19,6 +19,7 @@ use dmm_lib::stats::SeriesChange;
 use dmm_lib::stream::{MeasurementStream, NO_RESPONSE_TIMEOUTS, StreamEvent};
 use dmm_lib::text::TextKind;
 use dmm_lib::transform::Transform;
+use dmm_shared::export::Rows;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::reopen::{Attempt, ReopenPin, SeveralCables, listed_cables, reopen_pin};
 use dmm_shared::tr;
@@ -73,6 +74,8 @@ struct RunOptions {
     // transform (no --scale/--offset/--unit) is a no-op.
     transform: Transform,
     alarm: Option<AlarmOptions>,
+    /// `--marked-only`: write the marked readings alone.
+    rows: Rows,
 }
 
 impl ReadPlan {
@@ -89,6 +92,7 @@ impl ReadPlan {
             interval_ms,
             format,
             output,
+            marked_only,
             count,
             no_reconnect,
             integrate,
@@ -137,6 +141,11 @@ impl ReadPlan {
         // Settled before anything opens, so a run that cannot write what it
         // was asked for fails with no meter attached.
         let (format, destination, note) = resolve_output(l, &format, output);
+        let rows = if marked_only { Rows::Marked } else { Rows::All };
+        // Ahead of the other replay refusals, so every source says the same.
+        if let Some(refused) = refuse_marked_only(rows, format, &import, &replay, &alarm) {
+            return Err(refused);
+        }
         let source = match (import, replay) {
             (Some(path), _) => {
                 if let Some(refused) = refuse_for_import(format, interval_ms) {
@@ -176,6 +185,7 @@ impl ReadPlan {
                 integrate,
                 transform: transform.to_transform(),
                 alarm,
+                rows,
             },
         })
     }
@@ -229,7 +239,8 @@ fn read_meter(
         reconnect,
         mock_mode,
     } = meter;
-    let markers = options.alarm.is_some();
+    // Every row of a marked-only run carries a marker.
+    let markers = options.alarm.is_some() || options.rows == Rows::Marked;
     let stop = setup_ctrlc()?;
     if requires_hardware(selection) {
         let opts = dmm_lib::OpenOptions {
@@ -444,6 +455,37 @@ fn refuse_replay_format(
     Some(Refused::ReplayKeepsFrames(flag))
 }
 
+/// Why `--marked-only` is refused: a replay copies every frame, and a meter
+/// or the mock marks nothing unless an alarm breaches — a run that could
+/// never write anything, and with `--count 0` never ends. A file's markers
+/// are known only once it is read, so an `--import` or `--replay` runs.
+fn refuse_marked_only(
+    rows: Rows,
+    format: OutputFormat,
+    import: &Option<PathBuf>,
+    replay: &Option<PathBuf>,
+    alarm: &Option<AlarmOptions>,
+) -> Option<Refused> {
+    if rows != Rows::Marked {
+        return None;
+    }
+    if format == OutputFormat::Replay {
+        return Some(Refused::MarkedOnlyNotReplay);
+    }
+    (import.is_none() && replay.is_none() && alarm.is_none())
+        .then_some(Refused::MarkedOnlyNeedsMarkers)
+}
+
+/// The graph view a file was saved with, for the copy to keep: none in a
+/// marked-only copy, whose first reading — which the view's times count
+/// from — is another than the file's.
+fn kept_view(rows: Rows, view: &Option<String>) -> Option<String> {
+    match rows {
+        Rows::All => view.clone(),
+        Rows::Marked => None,
+    }
+}
+
 /// Why `read` refused its flags before opening anything: the one `Error:`
 /// line `main` prints ([`crate::l10n::Localized`]). `Alarm` and `Clock`
 /// carry text already in the run's language, so their `Display` is that
@@ -467,6 +509,10 @@ pub(crate) enum Refused {
     ImportHasNoFrames,
     /// `--interval-ms` for an `--import`.
     ImportHasNoInterval,
+    /// `--marked-only` with `--format replay`.
+    MarkedOnlyNotReplay,
+    /// `--marked-only` on a meter or the mock with no alarm to mark.
+    MarkedOnlyNeedsMarkers,
 }
 
 impl crate::l10n::Localized for Refused {
@@ -493,6 +539,8 @@ impl crate::l10n::Localized for Refused {
             }
             Self::ImportHasNoFrames => tr!(l, "read-import-no-frames"),
             Self::ImportHasNoInterval => tr!(l, "read-import-no-interval"),
+            Self::MarkedOnlyNotReplay => tr!(l, "read-marked-only-replay"),
+            Self::MarkedOnlyNeedsMarkers => tr!(l, "read-marked-only-needs-markers"),
         }
     }
 }
@@ -563,7 +611,7 @@ fn read_replay(
         &dmm,
         &options.transform,
         options.integrate,
-        !replay.markers.is_empty() || options.alarm.is_some(),
+        !replay.markers.is_empty() || options.alarm.is_some() || options.rows == Rows::Marked,
         || {
             dmm_shared::replay::Writer::new(
                 replay.listing.id(),
@@ -574,7 +622,7 @@ fn read_replay(
             )
         },
     )
-    .with_view(replay.view.clone());
+    .with_view(kept_view(options.rows, &replay.view));
     // A log line, not a banner: a replay's output is what the meter's was,
     // and a note on stderr would land in every doc snippet taken from one.
     info!(
@@ -659,6 +707,8 @@ struct Run {
     next_marker: u32,
     // The idle unit the last stderr note named, so each change is said once.
     noted_idle: Option<String>,
+    // `--marked-only`: the readings without a marker are read, not written.
+    rows: Rows,
 }
 
 impl Run {
@@ -680,9 +730,10 @@ impl Run {
             integrate,
             transform,
             alarm,
+            rows,
         } = options;
         let l = crate::l10n::get();
-        let mut writer = output::Writer::new(destination, meter_name)?;
+        let mut writer = output::Writer::new(destination, meter_name, rows)?;
         // Dim, "Note:" included: these say how the run was set up.
         let note = tr!(l, "common-note-label");
         if !transform.is_identity() {
@@ -721,6 +772,7 @@ impl Run {
             alarm: alarm.map(|a| Alarm::new(a.limits, a.hysteresis)),
             next_marker,
             noted_idle: None,
+            rows,
         })
     }
 
@@ -752,6 +804,11 @@ impl Run {
         }
         let marker = self.check_alarm(&m, marker);
         let marker = marker.as_ref().map(|(n, note)| (*n, note.as_ref()));
+        // After the alarm, whose breach marks the reading it is on; the
+        // statistics and `--count` have seen it either way.
+        if !self.rows.keeps(marker) {
+            return Ok(());
+        }
         // Already `None` unless --integrate was given.
         let integral_display = self.session.integral_display();
         // Before the write: a file the run names itself is named after the
@@ -958,7 +1015,11 @@ impl Run {
             // with no reading to name a file after has to say that instead of
             // nothing.
             output::Wrote::Nothing => {
-                eprintln!("{}", style(tr!(l, "read-nothing-written")).dim())
+                let said = match self.rows {
+                    Rows::All => tr!(l, "read-nothing-written"),
+                    Rows::Marked => tr!(l, "read-marked-nothing"),
+                };
+                eprintln!("{}", style(said).dim())
             }
             output::Wrote::AsAsked => {}
         }
@@ -1373,11 +1434,13 @@ fn read_import(
         family_slots: imported.family_slots,
         extra_slots: imported.extra_slots + options.transform.extra_aux_count(),
         integral: options.integrate,
-        markers: !imported.markers.is_empty() || options.alarm.is_some(),
+        markers: !imported.markers.is_empty()
+            || options.alarm.is_some()
+            || options.rows == Rows::Marked,
     };
     let experimental = imported.readings.iter().any(|r| r.experimental);
     let out = format::Output::new(format, layout, experimental, unreachable_replay_writer)
-        .with_view(imported.view.clone());
+        .with_view(kept_view(options.rows, &imported.view));
     // The readings' gaps are the file's: judged by its median spacing, as
     // the GUI's import does, so a slow file does not break at every point.
     let offsets = imported.offsets();
@@ -1835,6 +1898,7 @@ mod tests {
             integrate: false,
             transform,
             alarm: None,
+            rows: Rows::All,
         };
         let meter = Meter {
             device: registry::find_device("ut61eplus").expect("a registry device"),

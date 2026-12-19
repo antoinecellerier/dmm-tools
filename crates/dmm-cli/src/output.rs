@@ -4,12 +4,16 @@
 //! its file after the meter, the mode and the moment the run started — the
 //! same name [`dmm-gui`'s Export… opens on](dmm_shared::export::default_name)
 //! — so it cannot be created until a reading has arrived, and the header waits
-//! in memory until then.
+//! in memory until then. A `--marked-only` run waits the same way, on every
+//! destination, for its first marked reading: one that marks nothing writes
+//! nothing, and leaves a FILE that is there as it was.
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+
+use dmm_shared::export::Rows;
 
 /// How many names a self-named file may step through before giving up:
 /// itself, then `-2` up to `-99`. The name has second resolution, so this is
@@ -39,8 +43,17 @@ pub(crate) struct Writer {
 
 enum Sink {
     Open(Box<dyn Write>),
-    /// A bare `-o` before the first reading: the header waits here.
-    Unnamed(Vec<u8>),
+    /// Nothing opened before the first reading written: the header waits
+    /// here, for the destination to open then.
+    Waiting(Vec<u8>, Later),
+}
+
+/// What a waiting sink opens at the first reading written.
+enum Later {
+    Stdout,
+    Path(PathBuf),
+    /// A bare `-o`, named after that reading.
+    Auto,
 }
 
 /// A file the run names itself.
@@ -48,6 +61,8 @@ struct Auto {
     /// The meter, and the extension of the format being written.
     meter: String,
     extension: &'static str,
+    /// Whether the file holds the marked readings only, which its name says.
+    rows: Rows,
     /// What the first reading settled, once one has arrived.
     named: Option<Named>,
 }
@@ -59,9 +74,9 @@ pub(crate) enum Wrote {
     AsAsked,
     /// The file the run named itself.
     Named(PathBuf),
-    /// A bare `-o` whose run never got a reading: the name comes from the
-    /// first one, so there was nothing to name a file after and nothing to
-    /// put in it.
+    /// No reading was written: a bare `-o` whose run never got one, which
+    /// had nothing to name a file after, or a `--marked-only` run that
+    /// marked none. No file was created and nothing reached stdout.
     Nothing,
 }
 
@@ -87,16 +102,24 @@ impl Named {
 
 impl Writer {
     /// Open the stream. `meter` names the meter the readings come from, for a
-    /// file the run has to name itself.
-    pub(crate) fn new(destination: Destination, meter: &str) -> io::Result<Self> {
+    /// file the run has to name itself. With [`Rows::Marked`] nothing opens
+    /// until the first reading written.
+    pub(crate) fn new(destination: Destination, meter: &str, rows: Rows) -> io::Result<Self> {
+        let wait = rows == Rows::Marked;
         let (sink, auto) = match destination {
-            Destination::Stdout => (Sink::Open(Box::new(io::stdout().lock())), None),
-            Destination::Path(path) => (Sink::Open(Box::new(create(&path)?)), None),
+            Destination::Stdout if !wait => (Sink::Open(Box::new(io::stdout().lock())), None),
+            Destination::Stdout => (Sink::Waiting(Vec::new(), Later::Stdout), None),
+            Destination::Path(path) if !wait => (Sink::Open(Box::new(create(&path)?)), None),
+            Destination::Path(path) => {
+                check_writable(&path)?;
+                (Sink::Waiting(Vec::new(), Later::Path(path)), None)
+            }
             Destination::Auto { extension } => (
-                Sink::Unnamed(Vec::new()),
+                Sink::Waiting(Vec::new(), Later::Auto),
                 Some(Auto {
                     meter: meter.to_string(),
                     extension,
+                    rows,
                     named: None,
                 }),
             ),
@@ -133,6 +156,29 @@ impl Writer {
     /// function switch, so it neither names the file nor unnames it — as the
     /// GUI's export leaves it out of the name it picks.
     pub(crate) fn saw(&mut self, mode: Option<&str>, at: SystemTime) -> io::Result<()> {
+        let opening = match &mut self.sink {
+            Sink::Waiting(pending, Later::Stdout) => Some((std::mem::take(pending), None)),
+            Sink::Waiting(pending, Later::Path(path)) => {
+                Some((std::mem::take(pending), Some(path.clone())))
+            }
+            _ => None,
+        };
+        if let Some((pending, path)) = opening {
+            let (open, wrote): (Box<dyn Write>, io::Result<()>) = match path {
+                None => {
+                    let mut out = io::stdout().lock();
+                    let wrote = out.write_all(&pending);
+                    (Box::new(out), wrote)
+                }
+                Some(path) => {
+                    let mut file = create(&path)?;
+                    let wrote = file.write_all(&pending).map_err(|e| at_path(&path, e));
+                    (Box::new(file), wrote)
+                }
+            };
+            self.sink = Sink::Open(open);
+            return self.unless_reader_gone(wrote, ());
+        }
         let Some(auto) = &mut self.auto else {
             return Ok(());
         };
@@ -142,10 +188,10 @@ impl Writer {
                 mode,
                 at,
                 auto.extension,
-                dmm_shared::export::Rows::All,
+                auto.rows,
             )))?;
             let mut file = BufWriter::new(file);
-            if let Sink::Unnamed(pending) = &self.sink {
+            if let Sink::Waiting(pending, _) = &self.sink {
                 file.write_all(pending).map_err(|e| at_path(&path, e))?;
             }
             self.sink = Sink::Open(Box::new(file));
@@ -175,6 +221,7 @@ impl Writer {
             auto,
             reader_gone,
         } = self;
+        let waiting = matches!(sink, Sink::Waiting(..));
         // Closed before the rename below: Windows refuses to rename a file
         // that is still open.
         if let Sink::Open(mut open) = sink {
@@ -184,11 +231,16 @@ impl Writer {
             drop(open);
         }
         let Some(auto) = auto else {
-            return Ok(Wrote::AsAsked);
+            return Ok(if waiting {
+                Wrote::Nothing
+            } else {
+                Wrote::AsAsked
+            });
         };
         let Auto {
             meter,
             extension,
+            rows,
             named: Some(named),
         } = auto
         else {
@@ -203,7 +255,7 @@ impl Writer {
             mode,
             named.start,
             extension,
-            dmm_shared::export::Rows::All,
+            rows,
         ));
         // The name is taken before the rename, not just tested: `fs::rename`
         // replaces whatever is at the target, and a run started in the same
@@ -221,7 +273,7 @@ impl Write for Writer {
         }
         let wrote = match &mut self.sink {
             Sink::Open(open) => open.write(buf),
-            Sink::Unnamed(pending) => pending.write(buf),
+            Sink::Waiting(pending, _) => pending.write(buf),
         };
         self.unless_reader_gone(wrote, buf.len())
     }
@@ -233,7 +285,7 @@ impl Write for Writer {
         let flushed = match &mut self.sink {
             Sink::Open(open) => open.flush(),
             // Nothing to flush to yet: the file is still unnamed.
-            Sink::Unnamed(_) => Ok(()),
+            Sink::Waiting(..) => Ok(()),
         };
         self.unless_reader_gone(flushed, ())
     }
@@ -287,6 +339,35 @@ fn beside(path: &Path, n: u32) -> PathBuf {
             path.with_file_name(format!("{stem}-{n}.{}", extension.to_string_lossy()))
         }
         None => path.with_file_name(format!("{stem}-{n}")),
+    }
+}
+
+/// Refuse a `-o FILE` the run could not write, before a `--marked-only` run
+/// starts: the file itself opens at the first marked reading, which may be
+/// hours in. A file that is not there is created and removed again, as a run
+/// that marks nothing writes nothing; `create_new` follows no symlink, so a
+/// dangling one is neither replaced nor given an empty target. A regular
+/// file that is there is opened for writing, without truncating, and left
+/// as it was. Anything else (a pipe, a device, a dangling symlink) is not
+/// probed: opening a pipe would hand its reader an end of file.
+fn check_writable(path: &Path) -> io::Result<()> {
+    use std::fs::{self, OpenOptions};
+    match OpenOptions::new().write(true).create_new(true).open(path) {
+        Ok(_) => return fs::remove_file(path).map_err(|e| at_path(path, e)),
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(at_path(path, e)),
+        Err(_) => {}
+    }
+    match fs::metadata(path) {
+        Ok(meta) if meta.is_dir() => Err(at_path(
+            path,
+            io::Error::new(io::ErrorKind::IsADirectory, "is a folder"),
+        )),
+        Ok(meta) if meta.is_file() => OpenOptions::new()
+            .write(true)
+            .open(path)
+            .map(drop)
+            .map_err(|e| at_path(path, e)),
+        _ => Ok(()),
     }
 }
 
@@ -349,7 +430,7 @@ mod tests {
     /// of its own is the only way to pin down.
     #[test]
     fn a_run_with_no_reading_names_no_file() {
-        let writer = Writer::new(Destination::Auto { extension: "csv" }, "UT61E+")
+        let writer = Writer::new(Destination::Auto { extension: "csv" }, "UT61E+", Rows::All)
             .expect("the writer opens");
         assert!(
             matches!(writer.finish().expect("the run closes"), Wrote::Nothing),
@@ -357,11 +438,105 @@ mod tests {
         );
 
         // Stdout and a file the user named are theirs to know about.
-        let writer = Writer::new(Destination::Stdout, "UT61E+").expect("the writer opens");
+        let writer =
+            Writer::new(Destination::Stdout, "UT61E+", Rows::All).expect("the writer opens");
         assert!(matches!(
             writer.finish().expect("the run closes"),
             Wrote::AsAsked
         ));
+    }
+
+    /// A `--marked-only` run that marks nothing writes nothing anywhere: no
+    /// header on stdout, and a FILE named on the command line, there or
+    /// not, stays as it was.
+    #[test]
+    fn a_marked_only_run_with_nothing_marked_opens_nothing() {
+        let mut writer =
+            Writer::new(Destination::Stdout, "UT61E+", Rows::Marked).expect("the writer opens");
+        writer
+            .write_all(b"timestamp,mode\n")
+            .expect("the header waits");
+        assert!(matches!(
+            writer.finish().expect("the run closes"),
+            Wrote::Nothing
+        ));
+
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let missing = dir.path().join("marked.csv");
+        let writer = Writer::new(Destination::Path(missing.clone()), "UT61E+", Rows::Marked)
+            .expect("the writer opens");
+        assert!(matches!(
+            writer.finish().expect("the run closes"),
+            Wrote::Nothing
+        ));
+        assert!(!missing.exists(), "no file was created");
+
+        let there = dir.path().join("there.csv");
+        std::fs::write(&there, "earlier run\n").expect("a file to keep");
+        let mut writer = Writer::new(Destination::Path(there.clone()), "UT61E+", Rows::Marked)
+            .expect("the writer opens");
+        writer
+            .write_all(b"timestamp,mode\n")
+            .expect("the header waits");
+        writer.finish().expect("the run closes");
+        assert_eq!(std::fs::read_to_string(&there).unwrap(), "earlier run\n");
+    }
+
+    /// The first marked reading opens a FILE named on the command line, with
+    /// the header that waited ahead of its row.
+    #[test]
+    fn a_marked_only_file_opens_at_its_first_marked_reading() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let path = dir.path().join("marked.csv");
+        let mut writer = Writer::new(Destination::Path(path.clone()), "UT61E+", Rows::Marked)
+            .expect("the writer opens");
+        writer.write_all(b"header\n").expect("the header waits");
+        assert!(!path.exists());
+        writer
+            .saw(Some("DC V"), SystemTime::now())
+            .expect("the file opens");
+        writer.write_all(b"row\n").expect("the row is written");
+        assert!(matches!(
+            writer.finish().expect("the run closes"),
+            Wrote::AsAsked
+        ));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "header\nrow\n");
+    }
+
+    /// A folder that is not there fails before the run, not at the first
+    /// marked reading hours later.
+    #[test]
+    fn a_marked_only_file_in_a_missing_folder_is_refused_at_once() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let path = dir.path().join("no-such-folder").join("marked.csv");
+        assert!(Writer::new(Destination::Path(path), "UT61E+", Rows::Marked).is_err());
+    }
+
+    /// A FILE that is a folder is refused up front too, and a FILE that is
+    /// not there yet is checked without being left behind.
+    #[test]
+    fn a_marked_only_file_that_cannot_be_written_is_refused_at_once() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        assert!(Writer::new(Destination::Path(dir.path().into()), "UT61E+", Rows::Marked).is_err());
+        let fresh = dir.path().join("marked.csv");
+        Writer::new(Destination::Path(fresh.clone()), "UT61E+", Rows::Marked)
+            .expect("a file the run can write");
+        assert!(!fresh.exists(), "the check left no empty file");
+    }
+
+    /// A symlink to a file not there yet stays a symlink, and its target
+    /// is not created by the check.
+    #[cfg(unix)]
+    #[test]
+    fn a_marked_only_check_leaves_a_dangling_symlink_alone() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let target = dir.path().join("target.csv");
+        let link = dir.path().join("link.csv");
+        std::os::unix::fs::symlink(&target, &link).expect("a symlink");
+        Writer::new(Destination::Path(link.clone()), "UT61E+", Rows::Marked)
+            .expect("the run may write through the link later");
+        assert!(link.symlink_metadata().expect("the link").is_symlink());
+        assert!(!target.exists(), "the check created no target");
     }
 
     /// A pipe whose reader has gone away, as `head` closes its end.
@@ -421,10 +596,11 @@ mod tests {
     fn named(in_name: Option<&str>) -> Writer {
         Writer {
             reader_gone: false,
-            sink: Sink::Unnamed(Vec::new()),
+            sink: Sink::Waiting(Vec::new(), Later::Auto),
             auto: Some(Auto {
                 meter: "UT61E+".to_string(),
                 extension: "csv",
+                rows: Rows::All,
                 named: Some(Named {
                     path: PathBuf::from("unused.csv"),
                     start: SystemTime::now(),
