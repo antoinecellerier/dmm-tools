@@ -142,6 +142,7 @@ impl Writer {
                 mode,
                 at,
                 auto.extension,
+                dmm_shared::export::Rows::All,
             )))?;
             let mut file = BufWriter::new(file);
             if let Sink::Unnamed(pending) = &self.sink {
@@ -202,6 +203,7 @@ impl Writer {
             mode,
             named.start,
             extension,
+            dmm_shared::export::Rows::All,
         ));
         // The name is taken before the rename, not just tested: `fs::rename`
         // replaces whatever is at the target, and a run started in the same

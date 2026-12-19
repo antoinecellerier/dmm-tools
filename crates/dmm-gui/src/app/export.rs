@@ -109,7 +109,13 @@ impl ExportFormat {
     /// The name the dialog opens with. Shared with `dmm-cli read -o`, so an
     /// export saved here and one the CLI wrote sort together.
     fn default_name(self, model: &str, mode: Option<&str>, start: SystemTime) -> String {
-        dmm_shared::export::default_name(model, mode, start, self.extension())
+        dmm_shared::export::default_name(
+            model,
+            mode,
+            start,
+            self.extension(),
+            dmm_shared::export::Rows::All,
+        )
     }
 }
 
