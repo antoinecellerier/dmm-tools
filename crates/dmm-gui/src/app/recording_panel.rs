@@ -5,6 +5,7 @@
 
 use crate::app::shortcuts::{Keymap, Shortcut};
 use crate::settings::Panel;
+use dmm_shared::export::Rows;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::{tr, tr_keys};
 use eframe::egui::{self, FocusDirection, Key, Modifiers, RichText, Ui};
@@ -568,7 +569,7 @@ impl App {
                 ))
                 .on_hover_text(label_tooltip);
             if main.clicked() {
-                self.export_recording(ui.ctx(), ExportFormat::Csv);
+                self.export_recording(ui.ctx(), ExportFormat::Csv(Rows::All));
             }
             let arrow = ui
                 .add(
@@ -616,6 +617,12 @@ impl App {
         // frames.
         let replay_possible =
             self.replay_device_id().is_some() || self.capture.recording.export_samples().len() == 0;
+        // The marked-readings entries need a marker on what Export… saves.
+        let marked_possible = !self
+            .capture
+            .recording
+            .marked(self.markers.iter())
+            .is_empty();
         // The click that opens the menu counts as a click outside the entry
         // that takes the focus, so egui surrenders that focus the next time
         // the entry is read back (`Context::get_response`) — which the page
@@ -638,13 +645,13 @@ impl App {
                 // reads a pressed Enter on a focused button as a click — the
                 // first entry took the focus just above.
                 if was_open && csv.clicked() {
-                    picked = Some(ExportFormat::Csv);
+                    picked = Some(ExportFormat::Csv(Rows::All));
                 }
                 let json = ui
                     .button(tr!(l10n, "export-json"))
                     .on_hover_text(tr!(l10n, "export-json.hover"));
                 if was_open && json.clicked() {
-                    picked = Some(ExportFormat::Json);
+                    picked = Some(ExportFormat::Json(Rows::All));
                 }
                 let replay = ui
                     .add_enabled(
@@ -656,14 +663,37 @@ impl App {
                 if was_open && replay.clicked() {
                     picked = Some(ExportFormat::Replay);
                 }
+                ui.separator();
+                let no_markers = ExportError::NoMarkers.text(&l10n);
+                let marked_csv = ui
+                    .add_enabled(
+                        marked_possible,
+                        egui::Button::new(tr!(l10n, "export-marked-csv")),
+                    )
+                    .on_disabled_hover_text(&no_markers);
+                if was_open && marked_csv.clicked() {
+                    picked = Some(ExportFormat::Csv(Rows::Marked));
+                }
+                let marked_json = ui
+                    .add_enabled(
+                        marked_possible,
+                        egui::Button::new(tr!(l10n, "export-marked-json")),
+                    )
+                    .on_hover_text(tr!(l10n, "export-marked-json.hover"))
+                    .on_disabled_hover_text(&no_markers);
+                if was_open && marked_json.clicked() {
+                    picked = Some(ExportFormat::Json(Rows::Marked));
+                }
                 // Menu entries have no frame, so egui's focus styling is a fill
                 // too faint to find; ring the focused one.
                 crate::a11y::paint_focus_ring(ui, &csv);
                 crate::a11y::paint_focus_ring(ui, &json);
                 crate::a11y::paint_focus_ring(ui, &replay);
+                crate::a11y::paint_focus_ring(ui, &marked_csv);
+                crate::a11y::paint_focus_ring(ui, &marked_json);
                 // A disabled entry cannot take the focus, so it is not a stop
                 // for the arrows either: Down would strand the focus on it.
-                let entries: Vec<_> = [csv, json, replay]
+                let entries: Vec<_> = [csv, json, replay, marked_csv, marked_json]
                     .into_iter()
                     .filter(|entry| entry.enabled())
                     .collect();
@@ -1356,6 +1386,59 @@ mod tests {
             .focused_rect()
             .expect("Down keeps the focus in the menu");
         assert_eq!(after, json, "Down stayed on JSON…");
+    }
+
+    /// The marked-readings entries sit under Replay…, greyed out until a
+    /// marker is on what Export… saves; Down then reaches them.
+    #[test]
+    fn the_marked_readings_entries_need_a_marker() {
+        let mut run = MenuRun::new();
+        let reading = dmm_lib::measurement::Measurement::test_fixture(
+            dmm_lib::measurement::MeasuredValue::Normal(1.0),
+            "V",
+            dmm_lib::flags::StatusFlags::default(),
+        );
+        let mut reading = reading;
+        reading.raw_payload = vec![0x02];
+        run.app.capture.recording.push(&reading, 0);
+        run.frame(1.0, vec![]);
+        run.frame(1.0, vec![]);
+        let arrow = run.node_rect("Export file type");
+
+        run.click(arrow.center());
+        assert!(run.shows_widget("Marked readings, CSV\u{2026}"));
+        assert!(run.shows_widget("Marked readings, JSON\u{2026}"));
+        run.key(Key::ArrowDown);
+        run.key(Key::ArrowDown);
+        let replay = run.focused_rect().expect("Down reached Replay…");
+        run.key(Key::ArrowDown);
+        assert_eq!(
+            run.focused_rect(),
+            Some(replay),
+            "greyed out, the marked entries are no stop"
+        );
+        run.key(Key::Escape);
+
+        run.app
+            .markers
+            .add(
+                reading.timestamp,
+                std::time::SystemTime::now(),
+                "1.0 V".into(),
+            )
+            .expect("a new marker");
+        run.frame(1.0, vec![]);
+        run.click(arrow.center());
+        for _ in 0..3 {
+            run.key(Key::ArrowDown);
+        }
+        let marked_csv = run
+            .focused_rect()
+            .expect("Down reached the marked CSV entry");
+        assert!(
+            marked_csv.top() >= replay.bottom(),
+            "below Replay…: {marked_csv:?}"
+        );
     }
 
     /// An empty buffer names no meter yet, which is no reason to call its

@@ -357,7 +357,11 @@ there are (`1m 49s #1103`).
   offers JSON instead, or a replay file that
   [`--replay`](#command-line-options) plays back. A JSON or replay file also
   keeps the graph's view — time window, Y axis, mean, envelope, reference
-  lines and cursors — which Import… and `--replay` put back
+  lines and cursors — which Import… and `--replay` put back. Under a line,
+  **Marked readings, CSV…** and **Marked readings, JSON…** save only the
+  readings a marker is on, one row each with its number and note, in a file
+  whose name ends in `-marked`; the JSON one keeps no view, and the samples
+  between the markers still count as unexported
 - **Discard** button — drops a stopped recording; Export… then saves the
   graph's readings, the recording's among them while the graph still holds
   them. It asks first only for unexported samples and markers the graph has
@@ -390,8 +394,11 @@ With nothing recorded, markers go with the readings the graph drops (a mode
 change, Clear); a recording keeps its markers across mode changes. Markers
 placed before Record stay on the graph but are not part of the recording or
 its export; Export… saves them with the graph's readings once the recording
-is discarded. A replay file keeps its markers: `--replay` puts each one back
-on its reading as the playback reaches it.
+is discarded. For a marked-readings file of a recording, press Record first,
+then Mark each reading; a [global key](#keyboard-shortcuts), such as a foot
+pedal's, marks one while another app has the focus. A replay file keeps its
+markers: `--replay` puts each one back on its reading as the playback reaches
+it.
 
 **CSV format:**
 

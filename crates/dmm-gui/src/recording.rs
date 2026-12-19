@@ -21,8 +21,8 @@ use std::time::{Instant, SystemTime};
 ///
 /// `marked` are the markers on buffered samples, oldest first (see
 /// [`Recording::marked`]), written when `layout` has marker columns.
-pub fn render_csv(
-    samples: std::collections::vec_deque::Iter<'_, Sample>,
+pub fn render_csv<'s>(
+    samples: impl Iterator<Item = &'s Sample>,
     marked: &[&Marker],
     device_model: &str,
     layout: CsvLayout,
@@ -32,7 +32,7 @@ pub fn render_csv(
     // range, flags) without repeated growth on large buffers; each aux slot
     // adds roughly another 20.
     let row_bytes = 72 + layout.aux_slots() * 20;
-    let mut buf: Vec<u8> = Vec::with_capacity(samples.len() * row_bytes + 128);
+    let mut buf: Vec<u8> = Vec::with_capacity(samples.size_hint().0 * row_bytes + 128);
     writeln!(buf, "{}", device_comment(device_model))?;
     {
         let mut wtr = csv::Writer::from_writer(&mut buf);
@@ -59,8 +59,8 @@ pub fn render_csv(
 /// `marked` are the markers on buffered samples, oldest first, as for
 /// [`render_csv`]; `view` is the graph's view, saved in the metadata line.
 /// Returns the file's bytes, as [`render_csv`] does.
-pub(crate) fn render_json(
-    samples: std::collections::vec_deque::Iter<'_, Sample>,
+pub(crate) fn render_json<'s>(
+    samples: impl Iterator<Item = &'s Sample>,
     marked: &[&Marker],
     device_model: &str,
     experimental: bool,
@@ -70,7 +70,7 @@ pub(crate) fn render_json(
     let metadata = dmm_shared::export::metadata_line(device_model, view);
     // A reading with no sub-values runs to roughly 400 bytes; growing from
     // there beats growing from nothing on a half-million-sample buffer.
-    let mut out: Vec<u8> = Vec::with_capacity(metadata.len() + 1 + samples.len() * 400);
+    let mut out: Vec<u8> = Vec::with_capacity(metadata.len() + 1 + samples.size_hint().0 * 400);
     out.extend_from_slice(metadata.as_bytes());
     out.push(b'\n');
     for s in samples {
@@ -752,6 +752,16 @@ impl Recording {
         }
     }
 
+    /// Record that the markers of the recording of `epoch` reached a file
+    /// of the marked readings alone: its samples between them did not, and
+    /// stay as unexported as they were. An earlier epoch marks nothing, as
+    /// for [`Recording::mark_exported`].
+    pub fn mark_markers_exported(&mut self, epoch: u64, markers: HashSet<u64>) {
+        if epoch == self.epoch {
+            self.saved_markers = markers;
+        }
+    }
+
     /// Push a sample. Returns `true` if the recording just became full, which
     /// stops it.
     ///
@@ -1140,6 +1150,25 @@ mod tests {
         push_at(&mut r, base, 3, 2);
         r.mark_exported(exporting, 3, Default::default());
         assert_eq!(r.unexported_count(), 2);
+    }
+
+    /// A marked-readings export of a discarded recording saves no markers of
+    /// the one that took its place, and leaves the samples' count alone.
+    #[test]
+    fn a_marked_readings_export_of_another_recording_marks_nothing() {
+        let mut r = Recording::new();
+        let base = Instant::now();
+        r.toggle(Instant::now());
+        push_at(&mut r, base, 0, 3);
+        let exporting = r.epoch();
+        r.mark_markers_exported(r.epoch(), [7].into());
+        assert_eq!(r.saved_markers, [7].into());
+        assert_eq!(r.unexported_count(), 3, "the samples stay unexported");
+        r.toggle(Instant::now()); // stop
+        r.discard();
+        r.toggle(Instant::now());
+        r.mark_markers_exported(exporting, [8].into());
+        assert!(r.saved_markers.is_empty(), "{:?}", r.saved_markers);
     }
 
     /// The pinned samples' timestamps, as milliseconds after `base`.

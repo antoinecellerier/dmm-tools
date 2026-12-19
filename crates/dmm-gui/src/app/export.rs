@@ -6,7 +6,7 @@
 
 use dmm_lib::measurement::MeasuredValue;
 use dmm_lib::transport::Link;
-use dmm_shared::export::CsvLayout;
+use dmm_shared::export::{CsvLayout, Rows};
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui;
@@ -14,7 +14,7 @@ use log::{error, info, warn};
 use std::collections::HashSet;
 use std::collections::vec_deque;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use super::App;
 use super::task::Task;
@@ -43,6 +43,9 @@ pub(super) enum ExportError {
     /// The mock's samples cannot be written as a replay file. The menu
     /// entry is disabled for the mock, so this only guards the call itself.
     NoWireFormat,
+    /// A marked-readings export, and no marker on what Export… saves. The
+    /// menu entries are disabled then, so this only guards the call itself.
+    NoMarkers,
     /// An earlier export waits on its dialog or its write. Not about the
     /// dialog alone: a write has none to point at.
     InProgress,
@@ -67,6 +70,7 @@ impl ExportError {
             Self::NotConnected => tr!(l10n, "export-nothing-connect"),
             Self::NoReadings => tr!(l10n, "export-nothing-yet"),
             Self::NoWireFormat => tr!(l10n, "export-no-wire-format"),
+            Self::NoMarkers => tr!(l10n, "export-no-markers"),
             Self::InProgress => tr!(l10n, "export-in-progress"),
             Self::Failed(Failure::Said(why)) => tr!(l10n, "export-failed", reason = why),
             Self::Failed(Failure::SamplesChanged) => tr!(l10n, "export-failed-changed"),
@@ -79,10 +83,13 @@ impl ExportError {
 /// Export… label (a CSV) or the menu on its arrow — because the dialog hands
 /// back the path the user saved and not the file type they picked, and the
 /// GTK chooser keeps the name's extension when its filter changes.
+///
+/// A CSV or JSON file holds every reading or only the marked ones; a replay
+/// copies every frame, so it has no such choice to make.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ExportFormat {
-    Csv,
-    Json,
+    Csv(Rows),
+    Json(Rows),
     Replay,
 }
 
@@ -90,17 +97,25 @@ impl ExportFormat {
     /// The extension of the dialog's one filter, and of the default name.
     fn extension(self) -> &'static str {
         match self {
-            Self::Csv => "csv",
-            Self::Json => "json",
+            Self::Csv(_) => "csv",
+            Self::Json(_) => "json",
             Self::Replay => REPLAY_EXTENSION,
+        }
+    }
+
+    /// Which readings the file holds.
+    fn rows(self) -> Rows {
+        match self {
+            Self::Csv(rows) | Self::Json(rows) => rows,
+            Self::Replay => Rows::All,
         }
     }
 
     /// The label of the dialog's one filter.
     fn file_type(self, l10n: &Localizer) -> String {
         match self {
-            Self::Csv => tr!(l10n, "export-file-type-csv"),
-            Self::Json => tr!(l10n, "export-file-type-json"),
+            Self::Csv(_) => tr!(l10n, "export-file-type-csv"),
+            Self::Json(_) => tr!(l10n, "export-file-type-json"),
             Self::Replay => tr!(l10n, "export-file-type-replay"),
         }
         .into_owned()
@@ -109,13 +124,7 @@ impl ExportFormat {
     /// The name the dialog opens with. Shared with `dmm-cli read -o`, so an
     /// export saved here and one the CLI wrote sort together.
     fn default_name(self, model: &str, mode: Option<&str>, start: SystemTime) -> String {
-        dmm_shared::export::default_name(
-            model,
-            mode,
-            start,
-            self.extension(),
-            dmm_shared::export::Rows::All,
-        )
+        dmm_shared::export::default_name(model, mode, start, self.extension(), self.rows())
     }
 }
 
@@ -127,7 +136,7 @@ impl ExportFormat {
 /// A word the meter shows instead of a reading ("Auto" with the probes
 /// lifted) comes under a mode of its own but is no switch, so it is left out
 /// — as `dmm-cli read -o` leaves it out of the name it picks.
-fn single_mode(samples: std::collections::vec_deque::Iter<'_, Sample>) -> Option<&str> {
+fn single_mode<'s>(samples: impl Iterator<Item = &'s Sample>) -> Option<&'s str> {
     let mut modes = samples
         .filter(|s| !matches!(s.measurement.value, MeasuredValue::NoReading(_)))
         .map(|s| s.measurement.mode.as_ref());
@@ -142,6 +151,9 @@ pub(super) struct SavedMark {
     epoch: u64,
     /// The recording's markers as rendered.
     markers: HashSet<u64>,
+    /// Whether the samples went into the file too: a marked-readings export
+    /// saves the markers, and the samples between them are still in no file.
+    samples: bool,
 }
 
 /// Result of an export, sent from the writer thread to the UI.
@@ -164,7 +176,11 @@ pub(super) struct ExportRequest {
     format: ExportFormat,
     /// The name the dialog opens on.
     default_name: String,
+    /// The samples pinned for the render, every one Export… saves.
     sample_count: usize,
+    /// The rows the file holds, for the toast: the marked ones alone in a
+    /// marked-readings export, one per marker.
+    row_count: usize,
     /// What to mark saved once the file is written; `None` for the history,
     /// which nothing asks about before dropping.
     mark: Option<SavedMark>,
@@ -188,14 +204,24 @@ impl ExportRequest {
     /// The file's bytes, from `samples`: the ones pinned at the click.
     fn render(&self, samples: vec_deque::Iter<'_, Sample>) -> Result<Vec<u8>, ExportError> {
         let marked: Vec<&Marker> = self.marked.iter().collect();
+        // Every sample, or those a marker is on; each marker sits on one
+        // reading of its own.
+        let at: HashSet<Instant> = self.marked.iter().map(|m| m.at).collect();
+        let rows = self.format.rows();
+        let kept = |s: &&Sample| rows == Rows::All || at.contains(&s.measurement.timestamp);
         match self.format {
-            ExportFormat::Csv => render_csv(samples, &marked, &self.device_model, self.csv_layout)
-                .map_err(|e| {
-                    error!("CSV export failed: {e}");
-                    ExportError::Failed(Failure::Said(e.to_string()))
-                }),
-            ExportFormat::Json => render_json(
-                samples,
+            ExportFormat::Csv(_) => render_csv(
+                samples.filter(kept),
+                &marked,
+                &self.device_model,
+                self.csv_layout,
+            )
+            .map_err(|e| {
+                error!("CSV export failed: {e}");
+                ExportError::Failed(Failure::Said(e.to_string()))
+            }),
+            ExportFormat::Json(_) => render_json(
+                samples.filter(kept),
                 &marked,
                 &self.device_model,
                 self.experimental,
@@ -244,18 +270,16 @@ pub(super) enum PendingExport {
 ///
 /// Writes a sibling .tmp and renames it into place, so a crash mid-export
 /// can't leave a truncated file at the user-chosen path.
+///
+/// `counts` are the rows the file holds, for the toast, and the samples the
+/// render read, which a recording's saved mark counts.
 fn write_export(
     path: &Path,
     bytes: &[u8],
-    sample_count: usize,
+    counts: (usize, usize),
     mark: Option<SavedMark>,
 ) -> ExportOutcome {
-    export_outcome(
-        path,
-        dmm_shared::write_atomic(path, bytes),
-        sample_count,
-        mark,
-    )
+    export_outcome(path, dmm_shared::write_atomic(path, bytes), counts, mark)
 }
 
 /// The shared storage an export is under where no dialog asked for its
@@ -285,14 +309,14 @@ fn exported_as(path: &Path, root: Option<&Path>) -> String {
 fn export_outcome(
     path: &Path,
     result: std::io::Result<()>,
-    sample_count: usize,
+    (row_count, sample_count): (usize, usize),
     mark: Option<SavedMark>,
 ) -> ExportOutcome {
     match result {
         Ok(()) => {
-            info!("exported {sample_count} samples to {}", path.display());
+            info!("exported {row_count} samples to {}", path.display());
             ExportOutcome {
-                written: Ok((sample_count, exported_as(path, unasked_root().as_deref()))),
+                written: Ok((row_count, exported_as(path, unasked_root().as_deref()))),
                 exported: mark.map(|mark| (mark, sample_count)),
             }
         }
@@ -381,17 +405,36 @@ impl App {
         // arrives, is dropped or discarded meanwhile.
         //
         // The name is built here, rather than in the dialog thread: the
-        // first sample is where the file starts.
-        let default_name =
-            format.default_name(&device_model, single_mode(samples()), first.wall_time);
+        // first sample written is where the file starts.
         let marked = self.capture.recording.marked(self.markers.iter());
+        let rows = format.rows();
+        let marked_at: HashSet<Instant> = marked.iter().map(|m| m.at).collect();
+        let marked_at = &marked_at;
+        let written = || {
+            samples()
+                .filter(move |s| rows == Rows::All || marked_at.contains(&s.measurement.timestamp))
+        };
+        let Some(first_written) = written().next() else {
+            info!("marked-readings export skipped: no marker on the buffered samples");
+            return Err(ExportError::NoMarkers);
+        };
+        let default_name = format.default_name(
+            &device_model,
+            single_mode(written()),
+            first_written.wall_time,
+        );
         Ok(ExportRequest {
             format,
             default_name,
             sample_count: samples().len(),
+            row_count: match rows {
+                Rows::All => samples().len(),
+                Rows::Marked => marked.len(),
+            },
             mark: (role == BufferRole::Recording).then(|| SavedMark {
                 epoch: self.capture.recording.epoch(),
                 markers: Recording::marker_keys(&marked),
+                samples: rows == Rows::All,
             }),
             device_model,
             reported_model: self.export_layout().model.clone(),
@@ -401,8 +444,14 @@ impl App {
             },
             experimental: self.experimental(),
             // Offsets from the file's own first reading, so the view lands
-            // where it was in whatever session opens the file.
-            view: serde_json::to_string(&self.graph.view_state(first.measurement.timestamp)).ok(),
+            // where it was in whatever session opens the file. None in a
+            // marked-readings file: its first reading is another, and the
+            // view would land elsewhere.
+            view: (rows == Rows::All)
+                .then(|| {
+                    serde_json::to_string(&self.graph.view_state(first.measurement.timestamp)).ok()
+                })
+                .flatten(),
             replay,
             marked: marked.into_iter().cloned().collect(),
         })
@@ -533,10 +582,17 @@ impl App {
                     // Samples that arrived while the export ran are not in
                     // that file, so mark only what was actually written — and
                     // only if the buffer still holds the recording it was
-                    // written from.
-                    self.capture
-                        .recording
-                        .mark_exported(mark.epoch, count, mark.markers);
+                    // written from. A marked-readings file saves the markers
+                    // alone: the samples between them are still in no file.
+                    if mark.samples {
+                        self.capture
+                            .recording
+                            .mark_exported(mark.epoch, count, mark.markers);
+                    } else {
+                        self.capture
+                            .recording
+                            .mark_markers_exported(mark.epoch, mark.markers);
+                    }
                 }
                 self.toasts.push(match outcome.written {
                     Ok((count, file)) => {
@@ -582,12 +638,15 @@ impl App {
         request: ExportRequest,
     ) {
         let ExportRequest {
-            sample_count, mark, ..
+            sample_count,
+            row_count,
+            mark,
+            ..
         } = request;
         self.export = Some(PendingExport::Writing(Task::spawn(
             "export-write",
             ctx,
-            move || write_export(&path, &bytes, sample_count, mark),
+            move || write_export(&path, &bytes, (row_count, sample_count), mark),
         )));
     }
 }
@@ -684,7 +743,9 @@ mod tests {
         app.capture.recording.toggle(t0);
         app.capture.recording.discard();
 
-        let prepared = app.prepare_export(ExportFormat::Csv).expect("samples");
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("samples");
         assert_eq!(prepared.sample_count, 4);
         assert!(prepared.mark.is_none(), "the history marks nothing saved");
         let bytes = prepared
@@ -694,6 +755,192 @@ mod tests {
         let mut lines = text.lines().skip(1);
         assert!(lines.next().expect("a header").ends_with(",marker,note"));
         assert_eq!(lines.filter(|l| l.ends_with(",1,")).count(), 1, "{text}");
+    }
+
+    /// A recording of four readings, `marks` of them marked, the first with
+    /// a note; the readings' times.
+    fn recording_marked(marks: &[usize]) -> (App, Vec<Instant>) {
+        let mut app = test_app();
+        let t0 = Instant::now();
+        app.capture.recording.toggle(t0);
+        let at = push_at(&mut app, t0, 0..4);
+        for (n, &i) in marks.iter().enumerate() {
+            let note = if n == 0 { "load on" } else { "" };
+            app.markers
+                .add_noted(at[i], SystemTime::now(), "1.234 V".into(), note);
+        }
+        (app, at)
+    }
+
+    /// The data rows of a rendered CSV.
+    fn csv_rows(app: &App, prepared: &ExportRequest) -> Vec<String> {
+        let bytes = prepared
+            .render(app.capture.recording.export_samples())
+            .expect("rendering the recording");
+        let text = String::from_utf8(bytes).expect("CSV is UTF-8");
+        text.lines().skip(2).map(str::to_string).collect()
+    }
+
+    /// A marked-readings file holds the readings a marker is on, one row
+    /// each, with the columns of a full one; its name ends in `-marked`, and
+    /// the toast counts its rows, not the samples read.
+    #[test]
+    fn a_marked_readings_csv_holds_the_marked_readings_alone() {
+        let (app, _) = recording_marked(&[1, 3]);
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::Marked))
+            .expect("marked readings to write");
+        assert_eq!(prepared.sample_count, 4, "every sample is pinned");
+        assert_eq!(prepared.row_count, 2);
+        assert!(
+            prepared.default_name.ends_with("-marked.csv"),
+            "{}",
+            prepared.default_name
+        );
+        let rows = csv_rows(&app, &prepared);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert!(rows[0].ends_with(",1,load on"), "{}", rows[0]);
+        assert!(rows[1].ends_with(",2,"), "{}", rows[1]);
+
+        let full = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("samples to write");
+        assert_eq!(full.row_count, 4);
+        assert_eq!(csv_rows(&app, &full).len(), 4);
+    }
+
+    /// The JSON file holds the marked readings and no graph view: the view's
+    /// times count from the file's first reading, which is another here.
+    #[test]
+    fn a_marked_readings_json_keeps_no_view() {
+        let (app, _) = recording_marked(&[2]);
+        let full = app
+            .prepare_export(ExportFormat::Json(Rows::All))
+            .expect("samples to write");
+        assert!(full.view.is_some(), "a full file keeps the view");
+        let prepared = app
+            .prepare_export(ExportFormat::Json(Rows::Marked))
+            .expect("a marked reading to write");
+        assert!(prepared.view.is_none());
+        let bytes = prepared
+            .render(app.capture.recording.export_samples())
+            .expect("rendering the recording");
+        let text = String::from_utf8(bytes).expect("JSON is UTF-8");
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 2, "metadata and one reading: {text}");
+        assert!(!lines[0].contains("\"view\""), "{}", lines[0]);
+        assert!(lines[1].contains("\"marker\":1"), "{}", lines[1]);
+    }
+
+    /// The name is the marked readings': the mode they stayed in, though the
+    /// recording crossed another, as `dmm-cli read --marked-only -o` names it.
+    #[test]
+    fn a_marked_readings_file_is_named_after_its_own_rows() {
+        let mut app = test_app();
+        let t0 = Instant::now();
+        app.capture.recording.toggle(t0);
+        let mut at = Vec::new();
+        for i in 0..4 {
+            let mut m = measurement(0);
+            m.timestamp = t0 + std::time::Duration::from_secs(i);
+            if i >= 2 {
+                m.mode = "AC V".into();
+            }
+            app.capture.recording.push(&m, 0);
+            at.push(m.timestamp);
+        }
+        for &i in &[2, 3] {
+            app.markers
+                .add(at[i], SystemTime::now(), "1.234 V".into())
+                .expect("a new marker");
+        }
+        let full = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("samples");
+        assert!(!full.default_name.contains("AC-V"), "{}", full.default_name);
+        let marked = app
+            .prepare_export(ExportFormat::Csv(Rows::Marked))
+            .expect("marked readings");
+        assert!(
+            marked.default_name.contains("-AC-V-") && marked.default_name.ends_with("-marked.csv"),
+            "{}",
+            marked.default_name
+        );
+    }
+
+    /// Nothing marked, nothing to write: refused before the dialog, with the
+    /// text the greyed entries hover with.
+    #[test]
+    fn a_marked_readings_export_needs_a_marker() {
+        let (app, _) = recording_marked(&[]);
+        assert!(matches!(
+            app.prepare_export(ExportFormat::Csv(Rows::Marked)),
+            Err(ExportError::NoMarkers)
+        ));
+        assert!(matches!(
+            app.prepare_export(ExportFormat::Json(Rows::Marked)),
+            Err(ExportError::NoMarkers)
+        ));
+    }
+
+    /// A marked-readings file saves the markers, not the samples between
+    /// them: starting over still asks about those, not about the markers.
+    /// After a full export, it leaves what that one saved as it was.
+    #[test]
+    fn a_marked_readings_export_saves_the_markers_alone() {
+        let (mut app, _) = recording_marked(&[1, 3]);
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::Marked))
+            .expect("marked readings");
+        let outcome = export_outcome(
+            Path::new("out-marked.csv"),
+            Ok(()),
+            (prepared.row_count, prepared.sample_count),
+            prepared.mark,
+        );
+        deliver_outcome(&mut app, outcome);
+        assert_eq!(app.capture.recording.unexported_count(), 4);
+        assert_eq!(app.capture.recording.unsaved_marker_count(&app.markers), 0);
+
+        let (mut app, _) = recording_marked(&[1]);
+        let full = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("samples");
+        let outcome = export_outcome(
+            Path::new("out.csv"),
+            Ok(()),
+            (full.row_count, full.sample_count),
+            full.mark,
+        );
+        deliver_outcome(&mut app, outcome);
+        assert_eq!(app.capture.recording.unexported_count(), 0);
+        let marked = app
+            .prepare_export(ExportFormat::Csv(Rows::Marked))
+            .expect("marked readings");
+        let outcome = export_outcome(
+            Path::new("out-marked.csv"),
+            Ok(()),
+            (marked.row_count, marked.sample_count),
+            marked.mark,
+        );
+        deliver_outcome(&mut app, outcome);
+        assert_eq!(app.capture.recording.unexported_count(), 0);
+    }
+
+    /// With nothing recorded, the graph's marked readings export too, and
+    /// nothing is marked saved: the history asks nothing before it drops.
+    #[test]
+    fn the_graphs_marked_readings_export_without_a_recording() {
+        let mut app = test_app();
+        let at = push_at(&mut app, Instant::now(), 0..3);
+        app.markers
+            .add(at[1], SystemTime::now(), "1.234 V".into())
+            .expect("a new marker");
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::Marked))
+            .expect("the graph's marked reading");
+        assert!(prepared.mark.is_none());
+        assert_eq!(csv_rows(&app, &prepared).len(), 1);
     }
 
     /// A stopped recording is what Export… saves, not the readings the
@@ -707,7 +954,9 @@ mod tests {
         push_at(&mut app, t0, 3..5);
         app.capture.recording.toggle(t0);
         push_at(&mut app, t0, 5..8);
-        let prepared = app.prepare_export(ExportFormat::Csv).expect("samples");
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("samples");
         assert_eq!(prepared.sample_count, 2);
     }
 
@@ -788,15 +1037,15 @@ mod tests {
             .and_then(SystemTime::try_from)
             .expect("a date in range");
         assert_eq!(
-            ExportFormat::Csv.default_name("UT61E+", Some("DC V"), start),
+            ExportFormat::Csv(Rows::All).default_name("UT61E+", Some("DC V"), start),
             "measurements-UT61E+-DC-V-2026-09-15_14-30-05.csv"
         );
-        assert_eq!(ExportFormat::Csv.extension(), "csv");
+        assert_eq!(ExportFormat::Csv(Rows::All).extension(), "csv");
         assert_eq!(
-            ExportFormat::Json.default_name("UT61E+", Some("DC V"), start),
+            ExportFormat::Json(Rows::All).default_name("UT61E+", Some("DC V"), start),
             "measurements-UT61E+-DC-V-2026-09-15_14-30-05.json"
         );
-        assert_eq!(ExportFormat::Json.extension(), "json");
+        assert_eq!(ExportFormat::Json(Rows::All).extension(), "json");
         assert_eq!(
             ExportFormat::Replay.default_name("UT61E+", Some("DC V"), start),
             "measurements-UT61E+-DC-V-2026-09-15_14-30-05.replay"
@@ -804,7 +1053,7 @@ mod tests {
         assert_eq!(ExportFormat::Replay.extension(), "replay");
         // A recording with no one mode keeps meter and time, nothing between.
         assert_eq!(
-            ExportFormat::Csv.default_name("UT61E+", None, start),
+            ExportFormat::Csv(Rows::All).default_name("UT61E+", None, start),
             "measurements-UT61E+-2026-09-15_14-30-05.csv"
         );
     }
@@ -902,7 +1151,7 @@ mod tests {
     #[test]
     fn an_empty_buffer_prepares_no_export() {
         let mut app = test_app();
-        let message = |app: &App| match app.prepare_export(ExportFormat::Csv) {
+        let message = |app: &App| match app.prepare_export(ExportFormat::Csv(Rows::All)) {
             Ok(_) => panic!("an empty buffer has nothing to write"),
             Err(why) => why.text(&crate::l10n::english()),
         };
@@ -928,7 +1177,9 @@ mod tests {
         for _ in 0..3 {
             app.capture.recording.push(&measurement(0), 0);
         }
-        let prepared = app.prepare_export(ExportFormat::Csv).expect("the history");
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("the history");
         assert_eq!(prepared.sample_count, 3);
         assert_eq!(prepared.mark, None);
         assert_eq!(
@@ -951,7 +1202,7 @@ mod tests {
         let outcome = export_outcome(
             Path::new("out.csv"),
             Ok(()),
-            prepared.sample_count,
+            (prepared.row_count, prepared.sample_count),
             prepared.mark,
         );
         deliver_outcome(&mut app, outcome);
@@ -969,7 +1220,7 @@ mod tests {
     fn a_prepared_export_renders_the_buffer() {
         let app = app_holding(0, 0, &[0, 0, 0]);
         let prepared = app
-            .prepare_export(ExportFormat::Csv)
+            .prepare_export(ExportFormat::Csv(Rows::All))
             .expect("three samples to write");
         assert_eq!(prepared.sample_count, 3);
         assert_eq!(
@@ -977,6 +1228,7 @@ mod tests {
             Some(SavedMark {
                 epoch: app.capture.recording.epoch(),
                 markers: Recording::marker_keys(&app.capture.recording.marked(app.markers.iter())),
+                samples: true,
             })
         );
         // Nothing named a meter, so the file says so.
@@ -1070,7 +1322,7 @@ mod tests {
             app.csv_layout(),
         )
         .expect("rendering the fixture buffer");
-        begin(&mut app, ExportFormat::Csv).expect("three samples");
+        begin(&mut app, ExportFormat::Csv(Rows::All)).expect("three samples");
         assert!(app.capture.recording.is_pinned());
 
         let t0 = Instant::now();
@@ -1119,7 +1371,7 @@ mod tests {
             view.as_deref(),
         )
         .expect("rendering the fixture buffer");
-        begin(&mut app, ExportFormat::Json).expect("two samples");
+        begin(&mut app, ExportFormat::Json(Rows::All)).expect("two samples");
         for m in app.markers.iter_mut() {
             m.note = "written after the click".into();
         }
@@ -1138,9 +1390,9 @@ mod tests {
     #[test]
     fn a_second_export_waits_for_the_first() {
         let mut app = app_holding(0, 0, &[0, 0]);
-        begin(&mut app, ExportFormat::Csv).expect("two samples");
+        begin(&mut app, ExportFormat::Csv(Rows::All)).expect("two samples");
         assert_eq!(
-            begin(&mut app, ExportFormat::Json).map(|_| ()),
+            begin(&mut app, ExportFormat::Json(Rows::All)).map(|_| ()),
             Err(ExportError::InProgress)
         );
         assert!(matches!(app.export, Some(PendingExport::Choosing { .. })));
@@ -1154,7 +1406,7 @@ mod tests {
         let mut app = app_holding(0, 0, &[0, 0]);
         let ctx = crate::app::styled_context();
 
-        let tx = begin(&mut app, ExportFormat::Csv).expect("two samples");
+        let tx = begin(&mut app, ExportFormat::Csv(Rows::All)).expect("two samples");
         tx.send(Ok(None)).expect("the app listens");
         app.poll_export(&ctx);
         assert!(!app.capture.recording.is_pinned());
@@ -1165,7 +1417,7 @@ mod tests {
             "a cancel picks no folder"
         );
 
-        let tx = begin(&mut app, ExportFormat::Csv).expect("two samples");
+        let tx = begin(&mut app, ExportFormat::Csv(Rows::All)).expect("two samples");
         tx.send(Err("boom".into())).expect("the app listens");
         app.poll_export(&ctx);
         assert!(!app.capture.recording.is_pinned());
@@ -1177,7 +1429,7 @@ mod tests {
             Some(("Export failed: boom".to_string(), true))
         );
 
-        let tx = begin(&mut app, ExportFormat::Csv).expect("two samples");
+        let tx = begin(&mut app, ExportFormat::Csv(Rows::All)).expect("two samples");
         drop(tx);
         app.poll_export(&ctx);
         assert!(!app.capture.recording.is_pinned());
@@ -1196,7 +1448,7 @@ mod tests {
         app.poll_export(&crate::app::styled_context());
         assert!(app.export.is_none());
         assert!(app.toasts.take_latest().is_some_and(|t| t.is_error()));
-        assert!(begin(&mut app, ExportFormat::Csv).is_ok());
+        assert!(begin(&mut app, ExportFormat::Csv(Rows::All)).is_ok());
     }
 
     /// A replay file's `# model:` is the name the meter gave, as `dmm-cli`
@@ -1277,7 +1529,7 @@ mod tests {
             app.csv_layout(),
         )
         .expect("rendering the fixture buffer");
-        let tx = begin(&mut app, ExportFormat::Csv).expect("three samples");
+        let tx = begin(&mut app, ExportFormat::Csv(Rows::All)).expect("three samples");
         tx.send(Ok(Some(path.clone()))).unwrap();
         let ctx = crate::app::styled_context();
         app.poll_export(&ctx);
@@ -1345,11 +1597,13 @@ mod tests {
     #[test]
     fn a_finished_export_marks_its_samples_saved() {
         let mut app = app_holding(0, 0, &[0, 0, 0]);
-        let prepared = app.prepare_export(ExportFormat::Csv).expect("samples");
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("samples");
         let outcome = export_outcome(
             Path::new("out.csv"),
             Ok(()),
-            prepared.sample_count,
+            (prepared.row_count, prepared.sample_count),
             prepared.mark,
         );
         deliver_outcome(&mut app, outcome);
@@ -1368,14 +1622,16 @@ mod tests {
     #[test]
     fn a_finished_export_does_not_mark_a_recording_started_after_it() {
         let mut app = app_holding(0, 0, &[0, 0, 0]);
-        let prepared = app.prepare_export(ExportFormat::Csv).expect("samples");
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("samples");
         app.capture.recording.toggle(Instant::now()); // stop
         app.capture.recording.toggle(Instant::now()); // a new recording
         app.capture.recording.push(&measurement(0), 0);
         let outcome = export_outcome(
             Path::new("out.csv"),
             Ok(()),
-            prepared.sample_count,
+            (prepared.row_count, prepared.sample_count),
             prepared.mark,
         );
         deliver_outcome(&mut app, outcome);
@@ -1386,11 +1642,13 @@ mod tests {
     #[test]
     fn a_failed_export_marks_nothing() {
         let mut app = app_holding(0, 0, &[0, 0]);
-        let prepared = app.prepare_export(ExportFormat::Csv).expect("samples");
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("samples");
         let outcome = export_outcome(
             Path::new("out.csv"),
             Err(std::io::Error::other("disk full")),
-            prepared.sample_count,
+            (prepared.row_count, prepared.sample_count),
             prepared.mark,
         );
         deliver_outcome(&mut app, outcome);
@@ -1459,11 +1717,13 @@ timestamp,mode,value,unit,range,flags,aux1_label,aux1_value,aux1_unit,aux2_label
     #[test]
     fn a_one_sample_export_says_sample() {
         let mut app = app_holding(0, 0, &[0]);
-        let prepared = app.prepare_export(ExportFormat::Csv).expect("samples");
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("samples");
         let outcome = export_outcome(
             Path::new("out.csv"),
             Ok(()),
-            prepared.sample_count,
+            (prepared.row_count, prepared.sample_count),
             prepared.mark,
         );
         deliver_outcome(&mut app, outcome);

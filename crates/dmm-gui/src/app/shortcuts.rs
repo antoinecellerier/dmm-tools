@@ -1488,9 +1488,10 @@ impl App {
                 self.settings.hide_decorations = !self.settings.hide_decorations;
                 self.apply_decorations(ctx);
             }
-            Shortcut::ExportRecording => {
-                self.export_recording(ctx, super::export::ExportFormat::Csv)
-            }
+            Shortcut::ExportRecording => self.export_recording(
+                ctx,
+                super::export::ExportFormat::Csv(dmm_shared::export::Rows::All),
+            ),
             Shortcut::ImportFile => self.begin_import(ctx),
             Shortcut::AddMarker => self.add_marker(false),
             Shortcut::AddMarkerAndNote => self.add_marker(true),
