@@ -7,15 +7,16 @@
 //! check") has the why.
 
 use super::input::Input;
+use super::progress::Progress;
 use super::recording::{self, RecordingTransport, SharedRecorder};
 use super::report::{FrameRecord, SampleData, tool_version};
-use super::step::{DETECTION_STEP_ID, frames_for_step};
-use super::watch::STABLE_FRAMES;
+use super::step::{DETECTION_STEP_ID, frames_for_step, mismatch_line};
+use super::watch::{StateWatcher, Verdict};
 use console::{Key, style};
 use dmm_lib::detect::Detected;
 use dmm_lib::measurement::Measurement;
 use dmm_lib::protocol::registry::{self, SelectableDevice};
-use dmm_lib::protocol::{CaptureStep, Expect, ValueExpect};
+use dmm_lib::protocol::{CaptureStep, Expect, Mismatch, ValueExpect};
 use dmm_lib::text::TextKind;
 use dmm_lib::transport::{Link, Transport};
 use dmm_shared::l10n::Localizer;
@@ -407,7 +408,9 @@ fn read_back(opened: Opened, step: &CaptureStep, input: &Input, timeout: Duratio
             );
             // `read_back_step` only picks a step with an expectation.
             let expect = step.expect.unwrap_or_default();
-            let (outcome, reading, error) = wait_for(&mut dmm, &expect, input, timeout);
+            let (outcome, reading, error) = wait_for(&mut dmm, expect, input, timeout, |m| {
+                eprintln!("  {}", style(mismatch_line(l, m)).dim());
+            });
             out.outcome = outcome;
             out.reading = reading.as_ref().map(SampleData::from_measurement);
             out.error = error;
@@ -419,19 +422,21 @@ fn read_back(opened: Opened, step: &CaptureStep, input: &Input, timeout: Duratio
     out
 }
 
-/// Read until `expect` holds for [`STABLE_FRAMES`] readings in a row, the
-/// operator takes or skips, or `timeout` passes. Returns the outcome, the
-/// last reading and the last error.
+/// Read until the meter settles in what `expect` asks for, the operator takes
+/// or skips, or `timeout` passes, telling `on_mismatch` what it settled in
+/// instead. Returns the outcome, the last reading and the last error.
 fn wait_for<T: Transport>(
     dmm: &mut dmm_lib::Dmm<T>,
-    expect: &Expect,
+    expect: Expect,
     input: &Input,
     timeout: Duration,
+    mut on_mismatch: impl FnMut(&Mismatch),
 ) -> (ReadBackOutcome, Option<Measurement>, Option<String>) {
     let deadline = Instant::now() + timeout;
     let mut last: Option<Measurement> = None;
     let mut error: Option<String> = None;
-    let mut run = 0;
+    let mut watcher = StateWatcher::for_step(Some(expect), None, true);
+    let mut progress = Progress::new(input);
     let decided = |last: Option<Measurement>, error: Option<String>| {
         let outcome = match &last {
             Some(m) if expect.check(m).is_ok() => ReadBackOutcome::Matched,
@@ -456,14 +461,19 @@ fn wait_for<T: Transport>(
         }
         match dmm.request_measurement() {
             Ok(m) => {
-                run = if expect.check(&m).is_ok() { run + 1 } else { 0 };
+                let verdict = watcher.feed(&m);
+                if let Verdict::Mismatch(reason) = &verdict {
+                    progress.clear();
+                    on_mismatch(reason);
+                }
+                progress.waiting(&m);
                 last = Some(m);
-                if run >= STABLE_FRAMES {
+                if verdict == Verdict::Ready {
                     return decided(last, error);
                 }
             }
             Err(e) => {
-                run = 0;
+                watcher.feed_error();
                 error = Some(e.to_string());
                 // A link that fails at once must not spin until the deadline.
                 std::thread::sleep(Duration::from_millis(100));
@@ -924,27 +934,32 @@ mod tests {
         let mut dmm = simulated(dmm_lib::mock::MockMode::OhmOl);
         let (outcome, reading, _) = wait_for(
             &mut dmm,
-            &ohm_expect(),
+            ohm_expect(),
             &typed(&[]),
             Duration::from_secs(10),
+            |_| {},
         );
         assert_eq!(outcome, ReadBackOutcome::Matched);
         assert!(reading.is_some());
     }
 
     /// A meter left at DC V never settles at Ω: the wait runs out, and the
-    /// last reading is filed as not what was asked for.
+    /// last reading is filed as not what was asked for. The operator is told
+    /// once what the meter shows instead.
     #[test]
     fn a_meter_left_in_another_mode_is_unexpected() {
         let mut dmm = simulated(dmm_lib::mock::MockMode::DcV);
+        let mut said = Vec::new();
         let (outcome, reading, _) = wait_for(
             &mut dmm,
-            &ohm_expect(),
+            ohm_expect(),
             &typed(&[]),
             Duration::from_millis(500),
+            |m| said.push(m.to_string()),
         );
         assert_eq!(outcome, ReadBackOutcome::Unexpected);
         assert_eq!(reading.expect("the mock reads").mode, "DC V");
+        assert_eq!(said, [r#"mode is "DC V", want "Ω""#]);
     }
 
     #[test]
@@ -952,9 +967,10 @@ mod tests {
         let mut dmm = simulated(dmm_lib::mock::MockMode::OhmOl);
         let (outcome, _, _) = wait_for(
             &mut dmm,
-            &ohm_expect(),
+            ohm_expect(),
             &typed(&[Key::Char('s')]),
             Duration::from_secs(10),
+            |_| {},
         );
         assert_eq!(outcome, ReadBackOutcome::Skipped);
     }
@@ -966,9 +982,10 @@ mod tests {
         let mut dmm = simulated(dmm_lib::mock::MockMode::OhmOl);
         let (outcome, reading, _) = wait_for(
             &mut dmm,
-            &ohm_expect(),
+            ohm_expect(),
             &typed(&[Key::Enter]),
             Duration::from_secs(10),
+            |_| {},
         );
         assert_eq!(outcome, ReadBackOutcome::Matched);
         assert!(reading.is_some());
@@ -983,9 +1000,10 @@ mod tests {
         let mut dmm = dmm_lib::Dmm::new(link, (ut804.new_protocol)()).unwrap();
         let (outcome, reading, error) = wait_for(
             &mut dmm,
-            &ohm_expect(),
+            ohm_expect(),
             &typed(&[]),
             Duration::from_millis(300),
+            |_| {},
         );
         assert_eq!(outcome, ReadBackOutcome::NoReading);
         assert!(reading.is_none());
@@ -1001,8 +1019,13 @@ mod tests {
         let mut dmm = simulated(dmm_lib::mock::MockMode::DcV);
         let (_, input) = Input::typed();
         let started = Instant::now();
-        let (outcome, _, error) =
-            wait_for(&mut dmm, &ohm_expect(), &input, Duration::from_secs(10));
+        let (outcome, _, error) = wait_for(
+            &mut dmm,
+            ohm_expect(),
+            &input,
+            Duration::from_secs(10),
+            |_| {},
+        );
         assert!(started.elapsed() < Duration::from_secs(5));
         assert_eq!(outcome, ReadBackOutcome::NoReading);
         assert!(error.is_some());

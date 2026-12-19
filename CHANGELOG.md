@@ -24,7 +24,8 @@
 - **`capture` asks up front for a low-voltage AC source** — on the ZOTEK and Brymen steps that need one, which it then skips for whoever has none.
 - **`capture` steps name the dial position, the key and what the display then shows** — where the meter's manual gives them; the Voltcraft VC-880, VC650BT and VC-890 each get their own list.
 - **The UT803 has `manual_range` and `max_min` capture steps**
-- **`capture` says when the meter reaches what a step waits for, if only Enter captures it** — the last line still named the wrong function.
+- **`capture` says when a step needs Enter and when the meter reaches what it waits for** — the last line could still name the wrong function.
+- **`r` at a `capture` step waits for Enter before reading again** — it read at once, whether or not the leads were back in place.
 
 ### Bug fixes
 

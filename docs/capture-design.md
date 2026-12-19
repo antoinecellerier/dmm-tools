@@ -26,7 +26,7 @@ has a third, under [Command steps](#command-steps):
   match is reported once, and the tool keeps waiting rather than filing the wrong mode.
 - **Raw-diff** (no `expect`): advance when the payload bytes the previous step's samples held
   constant change, and then hold. This works even when the parser is wrong about everything.
-  The first step of a run has no baseline, so only Enter ends its wait.
+  The first step of a run has no baseline, so only Enter ends its wait, and is offered at once.
 
 Stability is the state holding still, not the value: the signature leaves the digits out, so a
 reading still on its way satisfies it. After a while with nothing new, the step offers Enter
@@ -151,9 +151,10 @@ The question is yes-or-no everywhere, and the meter's text is asked for only aft
 nothing compares typed digits and a word typed at the prompt is never filed as the screen. A
 mismatch on a gate step is a failure whether or not the operator said what the screen held.
 
-`r` at the inline prompt retakes the step: the same wait runs again, so a step captured before
-the leads were in place is redone rather than corrected, and the attempt it drops is filed as
-`<step>~take1`, as the end-of-run review's retakes are. That review
+`r` at the inline prompt retakes the step, so one captured before the leads were in place is
+redone rather than corrected. It waits for Enter, as the meter is already in the step's mode and
+would be read before they are. The attempt it drops is filed as `<step>~take1`, as the
+end-of-run review's retakes are. That review
 ([Lower-friction confirmation](#lower-friction-confirmation)) retakes by number instead, because
 by then the dial has moved on. A trusted run asks inline too when a step's later samples stop
 showing the kind of value it expects (`strayed_value` in `step.rs`, issue #7): the leads are

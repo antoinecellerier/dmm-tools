@@ -430,7 +430,7 @@ fn watch_for_state(
 
 /// A mismatch line, in `l`'s language: what [`Mismatch`]'s `Display` says,
 /// after "meter shows:".
-fn mismatch_line(l: &Localizer, mismatch: &Mismatch) -> String {
+pub(super) fn mismatch_line(l: &Localizer, mismatch: &Mismatch) -> String {
     fn shown(got: &Shown) -> (&'static str, &str) {
         match got {
             Shown::Text(text) => ("value", text),
@@ -884,10 +884,13 @@ impl CaptureRun {
             self.switch_mode_from(step, prev.last.as_ref())?;
         }
 
-        // One pass per attempt: `r` at the confirmation prompt runs the same wait
-        // again, on the same previous state, and the attempt it drops is filed
-        // as a take of its own (`keep_attempt`).
+        // One pass per attempt: `r` at the confirmation prompt waits again, for
+        // Enter, and the attempt it drops is filed as a take of its own
+        // (`keep_attempt`).
         let mut attempt = 0usize;
+        // Set by `r`: the operator has something to put right first, and the
+        // meter, still in the step's mode, would be captured as it stands.
+        let mut redo = false;
         let (sample_data, mut measurements, confirmation) = loop {
             attempt += 1;
             // Anything typed before the step was announced answered the last
@@ -996,13 +999,16 @@ impl CaptureRun {
                 // this is false there. A step that declares it waits for Enter is
                 // Enter-only wherever it runs.
                 let ask = take == Take::Again
+                    || redo
                     || step.wait_for_enter
                     || enter_only(expect, prev.last.as_ref());
                 // Something has to go on the probes, and the dial is usually
                 // turned first: Enter is offered at once, and the watcher only
                 // captures on its own once it has seen the reading fail first.
                 let gated = !step.needs.is_empty();
-                let timeout = if ask || gated {
+                // Nothing to recognise the state by: Enter alone ends the wait.
+                let blind = expect.is_none() && prev.baseline.is_none();
+                let timeout = if ask || gated || blind {
                     Duration::ZERO
                 } else {
                     STEP_TIMEOUT
@@ -1139,6 +1145,7 @@ impl CaptureRun {
                         Confirmed::Retake => {
                             eprintln!("  {}", style(tr!(l, "capture-retaking")).dim());
                             self.keep_attempt(step, sample_data);
+                            redo = true;
                             continue;
                         }
                         Confirmed::Reading(shown) => Some(shown),
@@ -2287,6 +2294,31 @@ mod tests {
             None
         );
         assert_eq!(left_mode(None, &left), None);
+    }
+
+    /// `r` at a step's own question waits for Enter: the meter is still in the
+    /// step's mode, and reading at once would file the setup being redone.
+    #[test]
+    fn a_step_redone_at_its_question_waits_for_enter() {
+        let dcv = |digits: &[u8; 7], n| vec![ut61eplus_frame(0x02, digits, NO_FLAGS); n];
+        let frames = [dcv(b"  5.678", 13), dcv(b"  6.789", 10)].concat();
+        // `r` answers the first take's question, typed while it is sampled;
+        // Enter follows well after the meter would have settled again, and
+        // once more to confirm.
+        let keys = vec![
+            (4, Key::Char('r')),
+            (5, Key::Enter),
+            (13, Key::Enter),
+            (16, Key::Enter),
+        ];
+        let mut bench = BenchRun::new(frames, Vec::new(), keys);
+        let step = cli_step("dcv", false, true).expect(dmm_lib::protocol::Expect::mode("DC V"));
+        bench.capture(&step);
+        let steps = &bench.run.report.steps;
+        let ids: Vec<&str> = steps.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["dcv~take1", "dcv"]);
+        assert_eq!(values(&steps[0]), ["5.678"; 5]);
+        assert_eq!(values(&steps[1]), ["6.789"; 5]);
     }
 
     /// A run whose report holds `ohm` captured unasked at OL, with the
