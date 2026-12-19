@@ -1361,11 +1361,14 @@ impl App {
                 // Wherever the pointer is: the button is a key that happens
                 // to sit on the mouse.
                 (Trigger::Side(button), _) => consume_side_button(ctx, binding.modifiers, button),
-                // A held key repeats; one press places one marker, and a
-                // pedal held down presses HOLD once.
+                // A held key repeats; one press places one marker, saves
+                // one file, and a pedal held down presses HOLD once.
                 (
                     Trigger::Key(key),
-                    Shortcut::AddMarker | Shortcut::AddMarkerAndNote | Shortcut::Meter(_),
+                    Shortcut::AddMarker
+                    | Shortcut::AddMarkerAndNote
+                    | Shortcut::ExportRecording
+                    | Shortcut::Meter(_),
                 ) => consume_presses(ctx, binding.modifiers, key, position).1,
                 (Trigger::Key(key), _) => consume_presses(ctx, binding.modifiers, key, position).0,
                 // Nothing pressed in the window is the desktop's key.

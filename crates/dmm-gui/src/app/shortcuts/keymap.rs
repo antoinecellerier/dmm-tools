@@ -1163,6 +1163,30 @@ mod tests {
         assert_eq!(app.graph.presses(), [GraphAction::NextTrigger]);
     }
 
+    /// One press saves one file: the repeats of a held key ask for no
+    /// second export. With nothing buffered no save dialog opens, and the
+    /// toast that says so is what a press leaves.
+    #[test]
+    fn a_held_export_key_exports_once() {
+        let ctx = crate::app::styled_context();
+        let mut app = app_with(&[]);
+        // The key goes down and stays down: egui calls a press of a key
+        // that is down already a repeat.
+        let down: Vec<_> = key_tap_with(Key::E, Modifiers::COMMAND)
+            .into_iter()
+            .filter(|event| matches!(event, egui::Event::Key { pressed: true, .. }))
+            .collect();
+        let toasts = [(), ()].map(|()| {
+            app.toasts.clear();
+            headless_frame(&ctx, None, None, down.clone(), |ui| {
+                app.handle_keyboard_shortcuts(ui.ctx());
+            });
+            app.toasts.messages().join("|")
+        });
+        assert_eq!(toasts[0], "Nothing to export — no readings yet");
+        assert_eq!(toasts[1], "", "the repeat exported");
+    }
+
     /// The table follows the settings from the next key on, with no call
     /// but the change itself.
     #[test]
