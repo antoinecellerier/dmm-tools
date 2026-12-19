@@ -14,13 +14,15 @@ use log::{error, info, warn};
 use std::collections::HashSet;
 use std::collections::vec_deque;
 use std::path::{Path, PathBuf};
-use std::time::{Instant, SystemTime};
+use std::time::SystemTime;
 
 use super::App;
 use super::task::Task;
 use super::toast::Toast;
 use crate::markers::Marker;
-use crate::recording::{BufferRole, Recording, Sample, render_csv, render_json, render_replay};
+use crate::recording::{
+    BufferRole, Recording, Sample, render_csv, render_json, render_replay, row_count, written,
+};
 
 /// What the CSV's `# device:` comment says when nothing identified the meter
 /// the samples came from.
@@ -179,7 +181,7 @@ pub(super) struct ExportRequest {
     /// The samples pinned for the render, every one Export… saves.
     sample_count: usize,
     /// The rows the file holds, for the toast: the marked ones alone in a
-    /// marked-readings export, one per marker.
+    /// marked-readings export.
     row_count: usize,
     /// What to mark saved once the file is written; `None` for the history,
     /// which nothing asks about before dropping.
@@ -204,25 +206,19 @@ impl ExportRequest {
     /// The file's bytes, from `samples`: the ones pinned at the click.
     fn render(&self, samples: vec_deque::Iter<'_, Sample>) -> Result<Vec<u8>, ExportError> {
         let marked: Vec<&Marker> = self.marked.iter().collect();
-        // Every sample, or those a marker is on; each marker sits on one
-        // reading of its own.
-        let at: HashSet<Instant> = self.marked.iter().map(|m| m.at).collect();
-        let rows = self.format.rows();
-        let kept = |s: &&Sample| rows == Rows::All || at.contains(&s.measurement.timestamp);
         match self.format {
-            ExportFormat::Csv(_) => render_csv(
-                samples.filter(kept),
+            ExportFormat::Csv(rows) => {
+                render_csv(samples, &marked, rows, &self.device_model, self.csv_layout).map_err(
+                    |e| {
+                        error!("CSV export failed: {e}");
+                        ExportError::Failed(Failure::Said(e.to_string()))
+                    },
+                )
+            }
+            ExportFormat::Json(rows) => render_json(
+                samples,
                 &marked,
-                &self.device_model,
-                self.csv_layout,
-            )
-            .map_err(|e| {
-                error!("CSV export failed: {e}");
-                ExportError::Failed(Failure::Said(e.to_string()))
-            }),
-            ExportFormat::Json(_) => render_json(
-                samples.filter(kept),
-                &marked,
+                rows,
                 &self.device_model,
                 self.experimental,
                 self.view.as_deref(),
@@ -408,12 +404,7 @@ impl App {
         // first sample written is where the file starts.
         let marked = self.capture.recording.marked(self.markers.iter());
         let rows = format.rows();
-        let marked_at: HashSet<Instant> = marked.iter().map(|m| m.at).collect();
-        let marked_at = &marked_at;
-        let written = || {
-            samples()
-                .filter(move |s| rows == Rows::All || marked_at.contains(&s.measurement.timestamp))
-        };
+        let written = || written(samples(), &marked, rows).map(|(s, _)| s);
         let Some(first_written) = written().next() else {
             info!("marked-readings export skipped: no marker on the buffered samples");
             return Err(ExportError::NoMarkers);
@@ -427,10 +418,7 @@ impl App {
             format,
             default_name,
             sample_count: samples().len(),
-            row_count: match rows {
-                Rows::All => samples().len(),
-                Rows::Marked => marked.len(),
-            },
+            row_count: row_count(&samples(), &marked, rows),
             mark: (role == BufferRole::Recording).then(|| SavedMark {
                 epoch: self.capture.recording.epoch(),
                 markers: Recording::marker_keys(&marked),
@@ -809,6 +797,31 @@ mod tests {
         assert_eq!(csv_rows(&app, &full).len(), 4);
     }
 
+    /// Two readings can share a time: a replay file keeps milliseconds, and
+    /// Bluetooth can hand over two frames inside one. The marker stands for
+    /// that time, so both are rows and the toast counts both; the first
+    /// carries the number and note, as in a full export.
+    #[test]
+    fn a_marked_readings_csv_keeps_every_reading_at_the_marked_time() {
+        let (mut app, at) = recording_marked(&[3]);
+        let mut twin = measurement(0);
+        twin.timestamp = at[3];
+        app.capture.recording.push(&twin, 0);
+        let prepared = app
+            .prepare_export(ExportFormat::Csv(Rows::Marked))
+            .expect("a marked reading to write");
+        let rows = csv_rows(&app, &prepared);
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(prepared.row_count, 2);
+        assert!(rows[0].ends_with(",1,load on"), "{}", rows[0]);
+        assert!(rows[1].ends_with(",,"), "{}", rows[1]);
+
+        let full = app
+            .prepare_export(ExportFormat::Csv(Rows::All))
+            .expect("samples to write");
+        assert!(csv_rows(&app, &full).ends_with(&rows), "the same two rows");
+    }
+
     /// The JSON file holds the marked readings and no graph view: the view's
     /// times count from the file's first reading, which is another here.
     #[test]
@@ -965,6 +978,7 @@ mod tests {
         let bytes = render_csv(
             app.capture.recording.export_samples(),
             &[],
+            Rows::All,
             "mock",
             app.csv_layout(),
         )
@@ -1128,6 +1142,7 @@ mod tests {
             render_json(
                 app.capture.recording.export_samples(),
                 &[],
+                Rows::All,
                 "UNI-T UT181A",
                 app.experimental(),
                 None,
@@ -1189,6 +1204,7 @@ mod tests {
             render_csv(
                 app.capture.recording.export_samples(),
                 &[],
+                Rows::All,
                 UNKNOWN_DEVICE,
                 app.csv_layout()
             )
@@ -1243,6 +1259,7 @@ mod tests {
         let rendered = render_csv(
             app.capture.recording.export_samples(),
             &[],
+            Rows::All,
             UNKNOWN_DEVICE,
             app.csv_layout(),
         )
@@ -1318,6 +1335,7 @@ mod tests {
         let expected = render_csv(
             app.capture.recording.export_samples(),
             &[],
+            Rows::All,
             UNKNOWN_DEVICE,
             app.csv_layout(),
         )
@@ -1366,6 +1384,7 @@ mod tests {
         let expected = render_json(
             app.capture.recording.export_samples(),
             &marked,
+            Rows::All,
             UNKNOWN_DEVICE,
             app.experimental(),
             view.as_deref(),
@@ -1525,6 +1544,7 @@ mod tests {
         let expected = render_csv(
             app.capture.recording.export_samples(),
             &[],
+            Rows::All,
             UNKNOWN_DEVICE,
             app.csv_layout(),
         )
