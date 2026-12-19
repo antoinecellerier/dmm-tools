@@ -1,7 +1,7 @@
 use crate::markers::{Marker, Markers};
 use crate::settings::DEFAULT_MAX_SAMPLES;
 use dmm_lib::measurement::Measurement;
-use dmm_shared::export::{CsvLayout, device_comment};
+use dmm_shared::export::{CsvLayout, Rows, device_comment};
 use std::collections::{HashSet, VecDeque};
 use std::io::Write;
 use std::ops::Range;
@@ -20,26 +20,26 @@ use std::time::{Instant, SystemTime};
 /// switched on mid-recording leaves the earlier samples without one.
 ///
 /// `marked` are the markers on buffered samples, oldest first (see
-/// [`Recording::marked`]), written when `layout` has marker columns.
-pub fn render_csv<'s>(
-    samples: impl Iterator<Item = &'s Sample>,
+/// [`Recording::marked`]), written when `layout` has marker columns, and
+/// `rows` whether the samples without one are written too.
+pub fn render_csv(
+    samples: std::collections::vec_deque::Iter<'_, Sample>,
     marked: &[&Marker],
+    rows: Rows,
     device_model: &str,
     layout: CsvLayout,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let mut marks = MarkCursor::new(marked);
     // ~72 bytes covers a typical row (RFC3339 timestamp, mode, value, unit,
     // range, flags) without repeated growth on large buffers; each aux slot
     // adds roughly another 20.
     let row_bytes = 72 + layout.aux_slots() * 20;
-    let mut buf: Vec<u8> = Vec::with_capacity(samples.size_hint().0 * row_bytes + 128);
+    let mut buf: Vec<u8> = Vec::with_capacity(row_count(&samples, marked, rows) * row_bytes + 128);
     writeln!(buf, "{}", device_comment(device_model))?;
     {
         let mut wtr = csv::Writer::from_writer(&mut buf);
         wtr.write_record(layout.header().iter().map(|c| c.as_ref()))?;
-        for s in samples {
+        for (s, marker) in written(samples, marked, rows) {
             let ts = dmm_shared::export::timestamp(s.wall_time);
-            let marker = marks.on(s);
             let cells = layout.row(&s.measurement, &ts, None, s.extra_aux, marker);
             wtr.write_record(cells.iter().map(|c| c.as_ref()))?;
         }
@@ -56,24 +56,26 @@ pub fn render_csv<'s>(
 /// works on the other's. `experimental` marks readings decoded by a protocol
 /// no report has confirmed, as the CLI's does.
 ///
-/// `marked` are the markers on buffered samples, oldest first, as for
-/// [`render_csv`]; `view` is the graph's view, saved in the metadata line.
-/// Returns the file's bytes, as [`render_csv`] does.
-pub(crate) fn render_json<'s>(
-    samples: impl Iterator<Item = &'s Sample>,
+/// `marked` are the markers on buffered samples, oldest first, and `rows`
+/// which samples are written, as for [`render_csv`]; `view` is the graph's
+/// view, saved in the metadata line. Returns the file's bytes, as
+/// [`render_csv`] does.
+pub(crate) fn render_json(
+    samples: std::collections::vec_deque::Iter<'_, Sample>,
     marked: &[&Marker],
+    rows: Rows,
     device_model: &str,
     experimental: bool,
     view: Option<&str>,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-    let mut marks = MarkCursor::new(marked);
     let metadata = dmm_shared::export::metadata_line(device_model, view);
     // A reading with no sub-values runs to roughly 400 bytes; growing from
     // there beats growing from nothing on a half-million-sample buffer.
-    let mut out: Vec<u8> = Vec::with_capacity(metadata.len() + 1 + samples.size_hint().0 * 400);
+    let capacity = metadata.len() + 1 + row_count(&samples, marked, rows) * 400;
+    let mut out: Vec<u8> = Vec::with_capacity(capacity);
     out.extend_from_slice(metadata.as_bytes());
     out.push(b'\n');
-    for s in samples {
+    for (s, marker) in written(samples, marked, rows) {
         let ts = dmm_shared::export::timestamp(s.wall_time);
         dmm_shared::export::write_measurement_json(
             &mut out,
@@ -81,11 +83,48 @@ pub(crate) fn render_json<'s>(
             &ts,
             experimental,
             None,
-            marks.on(s),
+            marker,
         )?;
         out.push(b'\n');
     }
     Ok(out)
+}
+
+/// The samples an export of `rows` writes, oldest first, each with the number
+/// and note of the marker on it. `marked` are the markers on `samples`, as
+/// [`Recording::marked`] gives them.
+///
+/// A marker stands for a time, and two readings can share one: a replay file
+/// keeps milliseconds, and Bluetooth can hand over two frames inside one. The
+/// first carries the number and note, as in the log; a marked export keeps
+/// them all, as nothing says which was meant.
+pub(crate) fn written<'a>(
+    samples: std::collections::vec_deque::Iter<'a, Sample>,
+    marked: &'a [&'a Marker],
+    rows: Rows,
+) -> impl Iterator<Item = (&'a Sample, Option<(u32, &'a str)>)> {
+    let mut marks = MarkCursor::new(marked);
+    let mut marked_at = None;
+    samples.filter_map(move |s| {
+        let marker = marks.on(s);
+        let at = Some(s.measurement.timestamp);
+        if marker.is_some() {
+            marked_at = at;
+        }
+        (rows.keeps(marker) || marked_at == at).then_some((s, marker))
+    })
+}
+
+/// How many samples [`written`] gives.
+pub(crate) fn row_count(
+    samples: &std::collections::vec_deque::Iter<'_, Sample>,
+    marked: &[&Marker],
+    rows: Rows,
+) -> usize {
+    match rows {
+        Rows::All => samples.len(),
+        Rows::Marked => written(samples.clone(), marked, rows).count(),
+    }
 }
 
 /// Walks the markers alongside the samples as an export writes them out, both
@@ -1539,7 +1578,8 @@ mod tests {
             })
             .collect();
 
-        let bytes = render_csv(samples.iter(), &[], "UNI-T UT61E+", layout(0, 0)).unwrap();
+        let bytes =
+            render_csv(samples.iter(), &[], Rows::All, "UNI-T UT61E+", layout(0, 0)).unwrap();
         let text = String::from_utf8(bytes).unwrap();
         let lines: Vec<&str> = text.lines().collect();
 
@@ -1558,7 +1598,8 @@ mod tests {
 
     #[test]
     fn render_csv_of_an_empty_buffer_is_just_the_headers() {
-        let bytes = render_csv(VecDeque::new().iter(), &[], "mock", layout(0, 0)).unwrap();
+        let bytes =
+            render_csv(VecDeque::new().iter(), &[], Rows::All, "mock", layout(0, 0)).unwrap();
         let text = String::from_utf8(bytes).unwrap();
         assert_eq!(text.lines().count(), 2);
     }
@@ -1569,7 +1610,8 @@ mod tests {
     /// exporter alone breaks a test.
     #[test]
     fn gui_and_cli_single_display_headers_agree() {
-        let bytes = render_csv(VecDeque::new().iter(), &[], "mock", layout(0, 0)).unwrap();
+        let bytes =
+            render_csv(VecDeque::new().iter(), &[], Rows::All, "mock", layout(0, 0)).unwrap();
         let text = String::from_utf8(bytes).unwrap();
         assert_eq!(
             text.lines().nth(1).unwrap(),
@@ -1604,6 +1646,7 @@ mod tests {
         let bytes = render_csv(
             VecDeque::from([s]).iter(),
             &[],
+            Rows::All,
             "UNI-T UT181A",
             layout(4, 0),
         )
@@ -1643,6 +1686,7 @@ mod tests {
         let bytes = render_csv(
             VecDeque::from([s]).iter(),
             &[],
+            Rows::All,
             "UNI-T UT181A",
             layout(1, 0),
         )
@@ -1663,7 +1707,14 @@ mod tests {
         ];
         let s = Sample::from_measurement(&m, 0);
 
-        let bytes = render_csv(VecDeque::from([s]).iter(), &[], "mock", layout(1, 0)).unwrap();
+        let bytes = render_csv(
+            VecDeque::from([s]).iter(),
+            &[],
+            Rows::All,
+            "mock",
+            layout(1, 0),
+        )
+        .unwrap();
         let text = String::from_utf8(bytes).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert!(
@@ -1706,7 +1757,8 @@ mod tests {
             .map(|(m, extra)| Sample::from_measurement(m, extra))
             .collect();
 
-        let bytes = render_csv(samples.iter(), &[], "UNI-T UT181A", layout(2, 1)).unwrap();
+        let bytes =
+            render_csv(samples.iter(), &[], Rows::All, "UNI-T UT181A", layout(2, 1)).unwrap();
         let text = String::from_utf8(bytes).unwrap();
         let lines: Vec<&str> = text.lines().collect();
 
@@ -1935,7 +1987,14 @@ mod tests {
     fn render_csv_writes_each_marker_on_its_sample() {
         let (samples, markers) = marked_samples();
         let marked: Vec<&Marker> = markers.iter().collect();
-        let bytes = render_csv(samples.iter(), &marked, "UNI-T UT61E+", marked_layout()).unwrap();
+        let bytes = render_csv(
+            samples.iter(),
+            &marked,
+            Rows::All,
+            "UNI-T UT61E+",
+            marked_layout(),
+        )
+        .unwrap();
         let text = String::from_utf8(bytes).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(
@@ -1969,7 +2028,14 @@ mod tests {
         let (samples, mut markers) = marked_samples();
         markers[0].at -= std::time::Duration::from_millis(1);
         let marked: Vec<&Marker> = markers.iter().collect();
-        let bytes = render_csv(samples.iter(), &marked, "UNI-T UT61E+", marked_layout()).unwrap();
+        let bytes = render_csv(
+            samples.iter(),
+            &marked,
+            Rows::All,
+            "UNI-T UT61E+",
+            marked_layout(),
+        )
+        .unwrap();
         let text = String::from_utf8(bytes).unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert!(lines[3].ends_with(",,"), "{:?}", lines[3]);
@@ -1980,7 +2046,15 @@ mod tests {
     fn render_json_writes_each_marker_on_its_sample() {
         let (samples, markers) = marked_samples();
         let marked: Vec<&Marker> = markers.iter().collect();
-        let bytes = render_json(samples.iter(), &marked, "UNI-T UT61E+", false, None).unwrap();
+        let bytes = render_json(
+            samples.iter(),
+            &marked,
+            Rows::All,
+            "UNI-T UT61E+",
+            false,
+            None,
+        )
+        .unwrap();
         let text = String::from_utf8(bytes).unwrap();
         let lines: Vec<serde_json::Value> = text
             .lines()
@@ -2015,7 +2089,8 @@ mod tests {
         let mut samples = replay_samples();
         samples.truncate(2);
         let view = Some(r#"{"window":30.0}"#);
-        let bytes = render_json(samples.iter(), &[], "UNI-T UT61E+", true, view).unwrap();
+        let bytes =
+            render_json(samples.iter(), &[], Rows::All, "UNI-T UT61E+", true, view).unwrap();
         let text = String::from_utf8(bytes).unwrap();
 
         let mut expected = dmm_shared::export::metadata_line("UNI-T UT61E+", view).into_bytes();
@@ -2065,10 +2140,11 @@ mod tests {
             .collect();
 
         let start = Instant::now();
-        let csv = render_csv(samples.iter(), &[], "UNI-T UT61E+", layout(0, 0)).unwrap();
+        let csv = render_csv(samples.iter(), &[], Rows::All, "UNI-T UT61E+", layout(0, 0)).unwrap();
         let csv_time = start.elapsed();
         let start = Instant::now();
-        let json = render_json(samples.iter(), &[], "UNI-T UT61E+", false, None).unwrap();
+        let json =
+            render_json(samples.iter(), &[], Rows::All, "UNI-T UT61E+", false, None).unwrap();
         let json_time = start.elapsed();
 
         let ratio = json_time.as_secs_f64() / csv_time.as_secs_f64().max(1e-9);
