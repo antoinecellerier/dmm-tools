@@ -101,7 +101,8 @@ pub struct CaptureStep {
     /// a run can be planned — and pruned — before it starts.
     pub needs: &'static [Need],
     /// Only the operator's Enter captures: the instruction is a sequence of
-    /// presses, and the meter reports the state each one leaves.
+    /// presses, and the meter reports the state each one leaves, or it offers
+    /// a choice of setups no reading tells apart.
     pub wait_for_enter: bool,
     /// A command step's starting state: the command goes out once the meter
     /// shows it, so the operator has time to do what the instruction asks

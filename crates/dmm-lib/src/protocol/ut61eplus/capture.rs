@@ -79,13 +79,16 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
         // this step's REL and MIN/MAX sub-steps said nothing about diode
         // — which is exactly what happened until 2026-09-10. Both are
         // now known dead here, so the step no longer sweeps them, but a
-        // finite reading is still what verifies the decode.
+        // finite reading is still what verifies the decode. The tool switches
+        // to diode itself, and either lead setup will do, so only Enter says
+        // the leads are ready (issue #7).
         ran(
             "diode",
             "Set meter to diode. A diode across the probes if you have one, \
              otherwise leave the leads open (OL).",
         )
-        .expect(Expect::mode("Diode")),
+        .expect(Expect::mode("Diode"))
+        .wait_for_enter(),
         ran("capacitance", "Set meter to capacitance. Leave leads open.")
             .expect(Expect::mode("Capacitance")),
         // Back to volts for its ladder and for the button steps below,

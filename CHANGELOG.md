@@ -26,6 +26,7 @@
 - **The UT803 has `manual_range` and `max_min` capture steps**
 - **`capture` says when a step needs Enter and when the meter reaches what it waits for** — the last line could still name the wrong function.
 - **`r` at a `capture` step waits for Enter before reading again** — it read at once, whether or not the leads were back in place.
+- **The UT61+ and UT161 diode step of `capture` waits for Enter** — it was read before a diode could be fitted.
 
 ### Bug fixes
 
