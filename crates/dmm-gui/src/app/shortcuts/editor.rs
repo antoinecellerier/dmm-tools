@@ -344,8 +344,8 @@ struct KeyChip {
     /// Whether it is none of the defaults.
     changed: bool,
     global: bool,
-    /// The desktop's words for the key it holds in this one's place, which
-    /// the chip then shows: the key that works.
+    /// The key the desktop holds in this one's place, as written, which the
+    /// chip then shows: the key that works.
     granted_as: Option<String>,
     /// What a click does where the key is the desktop's to pick and this
     /// session's desktop does pick: no key is waited for here.
@@ -1251,7 +1251,7 @@ impl App {
                         .global_keys
                         .granted_as(key.chord)
                         .filter(|_| key.global)
-                        .map(str::to_owned),
+                        .map(|picked| picked.text(ctx, &self.l10n)),
                     change: self
                         .global_keys
                         .change_of(key.chord)
@@ -1283,6 +1283,7 @@ impl App {
         let granted = self.global_keys.granted_as(chord);
         let note = match self.global_keys.state(chord)? {
             KeyState::Held if granted.is_some() => {
+                let granted = granted.map(|picked| picked.text(ctx, l10n));
                 let granted = granted.unwrap_or_default();
                 tr!(
                     l10n,

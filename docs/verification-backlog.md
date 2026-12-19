@@ -185,15 +185,14 @@ None needs a meter; all belong to
 
 ### Linux on Wayland
 
-- GNOME, a click on a global key added with **Add a global key…**: which portal version the log names, whether
-  its settings open (`ConfigureShortcuts`), and whether a key removed there
-  or in `dmm-gui` leaves its list. Decides `Change` (`portal.rs`).
-- GNOME: whether the dialog shows again for a set it has answered, how it
-  words a key (`trigger.rs`), and whether a held key repeats its press.
-  Decides `portal.rs`.
-- KDE Plasma, where a global key binds and acts from another app (#76): the
-  rest of those three runs. Hyprland is untested: all three. Decides
-  `portal.rs`.
+- GNOME, a click on a key from **Add a global key…**: the portal version in
+  the log, whether its settings open (`ConfigureShortcuts`), and whether a key
+  removed there or in `dmm-gui` leaves its list. Decides `Change` (`portal.rs`).
+- GNOME: whether the dialog shows again for a set it has answered, and
+  whether a held key repeats its press. Decides `portal.rs`.
+- KDE Plasma, where a global key works (#76), and Hyprland, untested: a key
+  can be chosen for **Add a global key…**, how the chip words it, then the two
+  GNOME runs above. Decides `portal.rs` and `trigger.rs`.
 - KDE Plasma, an AZERTY keyboard and a second layout: labels read as the
   keyboard prints them and follow a switch, as on GNOME. Decides
   `app/shortcuts/key_layout/wayland.rs`.

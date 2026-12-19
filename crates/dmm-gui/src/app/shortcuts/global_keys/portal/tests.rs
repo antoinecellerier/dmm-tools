@@ -8,6 +8,7 @@ use eframe::egui::{Key, Modifiers};
 
 use super::*;
 use crate::app::shortcuts::Shortcut;
+use crate::app::shortcuts::global_keys::fake::words;
 use crate::app::shortcuts::global_keys::{GlobalKeys, KeyState};
 use crate::app::test_support::keymap_of;
 
@@ -145,8 +146,20 @@ fn the_answer_says_which_keys_are_held_and_as_what() {
         events,
         [
             Event::Granted(1, None),
-            Event::Granted(2, Some("Ctrl+Alt+T".to_owned())),
+            Event::Granted(2, Some(words("Ctrl+Alt+T"))),
         ]
+    );
+    // Another key in GNOME's sentence, read as a key.
+    let events = window.say(Reply::Changed(vec![grant(
+        "add_marker",
+        "Press <Shift><Super>e",
+    )]));
+    assert_eq!(
+        events,
+        [Event::Granted(
+            2,
+            Some(Picked::Key(Chord::parse("Super+Shift+E").expect("a chord")))
+        )]
     );
     // The key as asked for, in a desktop's other spelling.
     let events = window.say(Reply::Changed(vec![grant("add_marker", "<Control><Alt>m")]));
@@ -261,7 +274,7 @@ fn the_desktops_words_are_kept_short_and_none_is_no_other_key() {
         grant("toggle_recording", &long),
         grant("add_marker", "  "),
     ]));
-    let Event::Granted(1, Some(shown)) = &events[0] else {
+    let Event::Granted(1, Some(Picked::Words(shown))) = &events[0] else {
         panic!("{events:?}");
     };
     assert_eq!(shown.chars().count(), GRANT_CHARS + 1);
@@ -352,7 +365,7 @@ fn the_settings_keys_are_bound_once_and_not_while_the_editor_waits() {
     assert_eq!(keys.pressed(), []);
     assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Held));
     assert_eq!(keys.granted_as(bare(Key::F13)), None);
-    assert_eq!(keys.granted_as(ctrl_alt(Key::M)), Some("Super+M"));
+    assert_eq!(keys.granted_as(ctrl_alt(Key::M)), Some(&words("Super+M")));
     assert!(keys.holds(ctrl_alt(Key::M)));
     assert_eq!(
         keys.state(bare(Key::F14)),
@@ -647,7 +660,7 @@ fn a_key_of_the_desktops_choosing_is_bound_without_a_trigger() {
     assert_eq!(
         events,
         [
-            Event::Granted(1, Some("Super+R".to_owned())),
+            Event::Granted(1, Some(words("Super+R"))),
             Event::Granted(2, None),
             Event::Granted(3, None),
         ]
@@ -731,7 +744,7 @@ fn the_desktops_settings_are_asked_for_from_version_two() {
         events,
         [
             Event::Lost(1, Refusal::Denied),
-            Event::Granted(2, Some("Super+M".to_owned())),
+            Event::Granted(2, Some(words("Super+M"))),
         ]
     );
 

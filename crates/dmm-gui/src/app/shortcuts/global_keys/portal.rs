@@ -50,7 +50,7 @@ use ashpd::zbus;
 use eframe::egui;
 use futures_lite::{Stream, StreamExt, future};
 
-use super::{Answer, Ask, Backend, Change, Chord, Event, KeyId, Refusal};
+use super::{Answer, Ask, Backend, Change, Chord, Event, KeyId, Picked, Refusal};
 
 /// The name the portal knows the app by: the one its desktop entry is
 /// installed under (`desktop_entry.rs`) and the window's app id, which is
@@ -566,8 +566,8 @@ impl PortalKeys {
         }
     }
 
-    /// What the desktop made of `sent`'s key in `grant`: held, and under
-    /// which words if they name another key than the one asked for.
+    /// What the desktop made of `sent`'s key in `grant`: held, and as
+    /// which key if its words name another than the one asked for.
     fn granted(sent: &mut Sent, grant: &Grant) -> Event {
         sent.denied = false;
         let words = grant.trigger.trim();
@@ -575,11 +575,14 @@ impl PortalKeys {
         // dialog: nothing says the key is another.
         let other = !words.is_empty() && !trigger::names(words, sent.chord);
         let granted_as = other.then(|| {
+            if let Some(chord) = trigger::accelerator_in(words) {
+                return Picked::Key(chord);
+            }
             let mut shown: String = words.chars().take(GRANT_CHARS).collect();
             if words.chars().count() > GRANT_CHARS {
                 shown.push('\u{2026}');
             }
-            shown
+            Picked::Words(shown)
         });
         Event::Granted(sent.id, granted_as)
     }

@@ -84,8 +84,9 @@ shortcuts-edit-add-desktop =
 shortcuts-edit-global-key =
     .a11y = { $action }: { $key }, works while another app has the focus. Press Enter to change, Delete or Backspace to remove
     .hover = Works while another app has the focus. Click, then press the key to use instead. Delete or Backspace removes it.
-# The same for a global key the desktop picked (Wayland): $key is the key in
-# the desktop's own words, or shortcuts-key-desktop until it has said. The
+# The same for a global key the desktop picked (Wayland): $key is that key,
+# e.g. Super+Shift+E, or in the desktop's own words where the app can't read
+# them, or shortcuts-key-desktop until it has said. The
 # app cannot change this key itself; a click opens the desktop's own
 # settings for the app's shortcuts.
 shortcuts-edit-desktop-key =
@@ -141,8 +142,8 @@ shortcuts-edit-global-unsupported = This system gives apps no global keys, so { 
 shortcuts-edit-global-pending = Waiting for the desktop to confirm { $key }. It may show a dialog of its own, where it can also be given another key.
 # The desktop, or the user in its dialog, gave the action another key than
 # the one pressed here. $key is the key that was asked for and $granted the
-# key that works, in the desktop's own words, e.g. Ctrl+Alt+T; the key's
-# button shows $granted.
+# key that works, e.g. Ctrl+Alt+T, or in the desktop's own words where the
+# app can't read them; the key's button shows $granted.
 shortcuts-edit-global-granted-as = { $key } was asked for, and the desktop assigned { $granted } instead. The desktop's keyboard settings can change it.
 # The desktop's dialog was dismissed, or the key was left out in it.
 shortcuts-edit-global-denied = The desktop did not grant { $key } as a global key, so it only works while this window has the focus. To ask again, remove it and add it again.

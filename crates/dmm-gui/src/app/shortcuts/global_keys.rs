@@ -74,6 +74,22 @@ pub(in crate::app) enum KeyState {
     Unsupported,
 }
 
+/// The key a desktop holds in the place of the one asked for.
+#[derive(Clone, PartialEq, Eq, Debug)]
+#[cfg_attr(
+    not(any(test, target_os = "linux")),
+    expect(
+        dead_code,
+        reason = "made by a backend, and not by this system's, if it has one"
+    )
+)]
+pub(in crate::app) enum Picked {
+    /// Read in the desktop's words, to be written as any key of the app's.
+    Key(Chord),
+    /// The desktop's own words, where no key was read in them for certain.
+    Words(String),
+}
+
 /// What a backend has to tell since it was last asked.
 #[derive(Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(
@@ -90,9 +106,9 @@ pub(in crate::app) enum Event {
     /// [`Answer::Wait`] is a refusal.
     Lost(KeyId, Refusal),
     /// The late answer to an [`Answer::Wait`], and again whenever the
-    /// desktop changes the key: it is held. With the desktop's own words
-    /// for the key where it is another than the one asked for.
-    Granted(KeyId, Option<String>),
+    /// desktop changes the key: it is held. With the key the desktop holds
+    /// where it is another than the one asked for.
+    Granted(KeyId, Option<Picked>),
     /// The backend found nothing to ask after all: this session has no
     /// global keys.
     Gone,
@@ -205,8 +221,8 @@ struct Wanted {
     /// the spot, and not given back since. `state` stays what it was while
     /// the keys are given back for the editor.
     asked: bool,
-    /// The desktop's own words for the key it holds instead of `chord`.
-    granted_as: Option<String>,
+    /// The key the desktop holds instead of `chord`.
+    granted_as: Option<Picked>,
     /// Whether the system holds it at a place ([`Answer::HeldAtPlace`]).
     at_place: bool,
     /// Whether the user turned it down ([`GlobalKeys::take_turned_down`]):
@@ -443,11 +459,11 @@ impl GlobalKeys {
             .and_then(|key| key.state)
     }
 
-    /// The desktop's own words for the key it holds where `chord` was
-    /// asked for, if it holds another.
-    pub(in crate::app) fn granted_as(&self, chord: Chord) -> Option<&str> {
+    /// The key the desktop holds where `chord` was asked for, if it holds
+    /// another.
+    pub(in crate::app) fn granted_as(&self, chord: Chord) -> Option<&Picked> {
         let key = self.keys.iter().find(|key| key.chord == chord)?;
-        key.granted_as.as_deref().filter(|_| key.held())
+        key.granted_as.as_ref().filter(|_| key.held())
     }
 
     /// The global keys the system holds at a place of the keyboard
@@ -458,9 +474,9 @@ impl GlobalKeys {
     }
 
     /// The global keys a desktop that picks its keys itself holds, each
-    /// with the desktop's words for the key it chose, if that is another
-    /// than the chord ([`GlobalKeys::granted_as`]).
-    pub(in crate::app) fn held_by_desktop(&self) -> Vec<(Chord, Option<String>)> {
+    /// with the key it chose, if that is another than the chord
+    /// ([`GlobalKeys::granted_as`]).
+    pub(in crate::app) fn held_by_desktop(&self) -> Vec<(Chord, Option<Picked>)> {
         let held = self.keys.iter().filter(|key| key.held());
         let held = held.filter(|_| self.desktop_picks());
         held.map(|key| (key.chord, key.granted_as.clone()))
@@ -631,7 +647,12 @@ pub(in crate::app) mod fake {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use super::{Answer, Ask, Backend, Change, Chord, Event, KeyId, Refusal};
+    use super::{Answer, Ask, Backend, Change, Chord, Event, KeyId, Picked, Refusal};
+
+    /// A key in a desktop's own words.
+    pub(in crate::app) fn words(text: &str) -> Picked {
+        Picked::Words(text.to_owned())
+    }
 
     #[derive(Default)]
     struct State {
@@ -753,6 +774,10 @@ pub(in crate::app) mod fake {
         /// if it chose another. Said again of a key it holds, the desktop
         /// has changed the key.
         pub(in crate::app) fn grant(&self, chord: Chord, granted_as: Option<&str>) {
+            self.grant_picked(chord, granted_as.map(words));
+        }
+
+        pub(in crate::app) fn grant_picked(&self, chord: Chord, granted_as: Option<Picked>) {
             let mut state = self.0.borrow_mut();
             let waiting = state.waiting.iter().position(|(_, c, _)| *c == chord);
             let id = match waiting {
@@ -763,7 +788,6 @@ pub(in crate::app) mod fake {
                 }
                 None => state.held.iter().find(|(_, c)| *c == chord).map(|k| k.0),
             };
-            let granted_as = granted_as.map(str::to_owned);
             state
                 .events
                 .extend(id.map(|id| Event::Granted(id, granted_as)));
@@ -865,7 +889,7 @@ pub(in crate::app) mod fake {
 
 #[cfg(test)]
 mod tests {
-    use super::fake::Handle;
+    use super::fake::{Handle, words};
     use super::*;
     use crate::app::ConnectionState;
     use crate::app::test_support::{connected_app, headless_frame, key_tap, test_app};
@@ -1275,7 +1299,7 @@ mod tests {
         assert_eq!(keys.state(bare(Key::F13)), Some(KeyState::Held));
         assert_eq!(keys.granted_as(bare(Key::F13)), None);
         assert_eq!(keys.state(ctrl_alt_m), Some(KeyState::Held));
-        assert_eq!(keys.granted_as(ctrl_alt_m), Some("Super+M"));
+        assert_eq!(keys.granted_as(ctrl_alt_m), Some(&words("Super+M")));
         assert!(keys.holds(ctrl_alt_m));
         assert!(system.press(ctrl_alt_m));
         assert_eq!(keys.pressed(), [Shortcut::AddMarker]);
@@ -1284,7 +1308,7 @@ mod tests {
         // the one that was asked for.
         system.grant(ctrl_alt_m, Some("Super+N"));
         keys.pressed();
-        assert_eq!(keys.granted_as(ctrl_alt_m), Some("Super+N"));
+        assert_eq!(keys.granted_as(ctrl_alt_m), Some(&words("Super+N")));
         system.grant(ctrl_alt_m, None);
         keys.pressed();
         assert_eq!(keys.granted_as(ctrl_alt_m), None);
@@ -1428,8 +1452,8 @@ mod tests {
         system.grant(record, Some("Super+R"));
         system.grant(mark, Some("Super+M"));
         assert_eq!(keys.pressed(), []);
-        assert_eq!(keys.granted_as(record), Some("Super+R"));
-        assert_eq!(keys.granted_as(mark), Some("Super+M"));
+        assert_eq!(keys.granted_as(record), Some(&words("Super+R")));
+        assert_eq!(keys.granted_as(mark), Some(&words("Super+M")));
         assert!(system.press(mark));
         assert_eq!(keys.pressed(), [Shortcut::AddMarker]);
     }
@@ -1471,6 +1495,20 @@ mod tests {
             shown(&app),
             (format!("Ctrl+R / {picked}"), "Super+M".to_owned())
         );
+
+        // Where the key was read in those words, in the window's language
+        // as any other key, on the editor's chip too.
+        let key = Chord::parse("Super+Shift+E").expect("a chord");
+        system.grant_picked(desktops(Shortcut::AddMarker), Some(Picked::Key(key)));
+        app.handle_global_keys(&ctx);
+        assert_eq!(shown(&app).1, "Super+Shift+E");
+        let french = dmm_shared::l10n::Localizer::new(
+            dmm_shared::l10n::resolve_from_env(None, "fr"),
+            &crate::l10n::resources(),
+            &dmm_shared::l10n::Options::default(),
+        );
+        let key = app.keymap.keys(Shortcut::AddMarker, &ctx, &french);
+        assert_eq!(key, "Super+Maj+E");
     }
 
     /// A click on a key the desktop holds opens the desktop's settings
@@ -1508,7 +1546,7 @@ mod tests {
         assert_eq!(system.sets_sent(), 2);
         system.grant(record, Some("F13"));
         keys.pressed();
-        assert_eq!(keys.granted_as(record), Some("F13"));
+        assert_eq!(keys.granted_as(record), Some(&words("F13")));
 
         // A desktop without settings to open: asked again, held or not.
         let system = Handle::default();

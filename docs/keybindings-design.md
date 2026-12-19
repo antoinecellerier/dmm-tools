@@ -51,7 +51,7 @@ There the desktop owns the keys, through its portal
 **On Wayland the desktop captures a global key, not the editor.** The portal
 has the user confirm or choose every key in its own dialog, so a key pressed
 in the editor first was pressed twice (#7); the chip shows the desktop's
-words for what it picked.
+words for what it picked, or the key alone where the app can read it in them.
 
 **A `Global+` key is a wish on Wayland.** It is sent as the key to prefer,
 and the chip shows what the desktop granted. The settings keep the wish,
@@ -110,7 +110,7 @@ US place would read as another key on another layout (`Ctrl+Alt+.` for
 AZERTY's `:` key), so a label shows what the layout in use has there, a key
 without a place shows the key that types it, a layout of another script
 keeps the Latin names its keys carry too, and a key the desktop picked keeps
-the desktop's words. Only the writing changes: the settings keep the chord,
+the name the desktop gives it. Only the writing changes: the settings keep the chord,
 and two keys are told apart by their chords, never by their labels
 (`Keymap::render` in `app/shortcuts.rs`, `app/shortcuts/places.rs`).
 

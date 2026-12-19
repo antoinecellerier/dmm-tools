@@ -13,6 +13,7 @@ use eframe::egui::Key;
 use crate::app::export::ExportFormat;
 use crate::graph::GraphAction;
 
+use super::global_keys::Picked;
 use super::places::is_place;
 use super::{BINDINGS, Binding, BoundKey, Chord, Labels, MeterAction, Shortcut, Unbindable};
 
@@ -186,9 +187,9 @@ pub(in crate::app) struct Keymap {
     /// part of which key it is.
     at_place: Vec<Chord>,
     /// The global keys a desktop that picks its keys itself holds
-    /// ([`Keymap::show_held_by_desktop`]), with its words for a key other
-    /// than the one asked for. Only how a key is written.
-    by_desktop: Vec<(Chord, Option<String>)>,
+    /// ([`Keymap::show_held_by_desktop`]), with the key it picked where that
+    /// is another than the one asked for. Only how a key is written.
+    by_desktop: Vec<(Chord, Option<Picked>)>,
 }
 
 impl Keymap {
@@ -432,23 +433,23 @@ impl Keymap {
 
     /// Write each global key of `held` by its name alone, whatever the
     /// keyboard layout: what [`GlobalKeys::held_by_desktop`] says after
-    /// each round, or by the desktop's words where it has any
+    /// each round, or as the key the desktop picked, if it has said
     /// ([`Keymap::written`]). The desktop holds the key it picked, which
     /// only it can name, and a key the layout has where the saved one was
     /// is none it was asked for.
     ///
     /// [`GlobalKeys::held_by_desktop`]: crate::app::shortcuts::global_keys::GlobalKeys::held_by_desktop
-    pub(in crate::app) fn show_held_by_desktop(&mut self, held: Vec<(Chord, Option<String>)>) {
+    pub(in crate::app) fn show_held_by_desktop(&mut self, held: Vec<(Chord, Option<Picked>)>) {
         self.by_desktop = held;
     }
 
-    /// The desktop's words for the key it holds in the place of `key`, if
-    /// it picked another.
-    pub(super) fn picked_by_desktop(&self, key: BoundKey) -> Option<&str> {
+    /// The key the desktop holds in the place of `key`, if it picked
+    /// another.
+    pub(super) fn picked_by_desktop(&self, key: BoundKey) -> Option<&Picked> {
         let chord = key.chord.normalised(self.is_mac);
         let mut held = self.by_desktop.iter().filter(|_| key.global);
-        let (_, words) = held.find(|(held, _)| *held == chord)?;
-        words.as_deref()
+        let (_, picked) = held.find(|(held, _)| *held == chord)?;
+        picked.as_ref()
     }
 
     /// The place of the keyboard whose key `key` is, for its label: where

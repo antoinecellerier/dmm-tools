@@ -26,6 +26,7 @@ use std::borrow::Cow;
 
 pub(super) use chord::{BoundKey, Chord, SideButton, Trigger, Unbindable};
 pub(super) use edit::{assign, remove, reset, reset_all};
+use global_keys::Picked;
 pub(super) use keymap::Keymap;
 
 use places::Labels;
@@ -714,11 +715,11 @@ impl Keymap {
     }
 
     /// The key that works in the place of `key`, for the help and the
-    /// hovers: in the desktop's words where the desktop picked another, else
-    /// by [`Keymap::render`]. The editor shows the two apart.
+    /// hovers: the desktop's where it picked another ([`Picked::text`]),
+    /// else by [`Keymap::render`]. The editor shows the two apart.
     fn written(&self, ctx: &egui::Context, l10n: &Localizer, key: BoundKey) -> String {
         self.picked_by_desktop(key)
-            .map_or_else(|| self.render(ctx, l10n, key), str::to_owned)
+            .map_or_else(|| self.render(ctx, l10n, key), |key| key.text(ctx, l10n))
     }
 
     /// `key` as this machine writes it: the one place a key becomes a
@@ -778,7 +779,8 @@ impl Keymap {
 
 /// `chord` by the names of its keys, as [`shortcut_text`] writes them; a
 /// side button of the mouse by its name, after the modifiers as that writes
-/// them. What [`Keymap::render`] falls back on, and nothing else calls it.
+/// them. What [`Keymap::render`] falls back on, and how a key the desktop
+/// picked is written ([`Picked::text`]); nothing else calls it.
 fn named(ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> String {
     match chord.trigger {
         // A bare key is written as the keyboard prints it, and not by
@@ -794,6 +796,17 @@ fn named(ctx: &egui::Context, l10n: &Localizer, chord: Chord) -> String {
             text
         }
         Trigger::Desktop(..) => tr!(l10n, "shortcuts-key-desktop").into_owned(),
+    }
+}
+
+impl Picked {
+    /// This key as the chips, the help and the hovers write it. By its name
+    /// on any layout: the desktop names the key by what it types.
+    pub(in crate::app) fn text(&self, ctx: &egui::Context, l10n: &Localizer) -> String {
+        match self {
+            Self::Key(chord) => named(ctx, l10n, *chord),
+            Self::Words(words) => words.clone(),
+        }
     }
 }
 
