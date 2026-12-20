@@ -9,12 +9,13 @@ paths:
 
 `- **<what the user gets>**` — optionally followed by ` — <what they saw before, or the one detail that places it>`
 
-- 25 words after the dash is a ceiling, not a target — fewer is better. Past 25, mechanism has crept in; cut it. The one exemption is a migration step, below.
+- 25 words after the dash is a ceiling, not a target — fewer is better. Past 25, mechanism has crept in; cut it. A credit and a migration step, both below, are exempt.
 - Bold part: present tense, ≤ 12 words, what now works or exists. Not "Fixed X".
 - After the dash, only when the bold doesn't already imply it: one before-state, or the one detail that places the change. "**X works** — X didn't work" is the bold again in past tense; end at the bold.
 - Not after the dash: "because", code mechanism, how it was fixed, verification, a tour of the new look, when something appears or where on screen it sits, or numbers the reader can't act on (contrast ratios, point sizes, code points). Mechanism goes in the commit body.
 - Placing the change is naming the meter, output or shortcut it concerns, and only when the reader needs it.
 - Backtick any literal containing `@`. The section is lifted verbatim into the GitHub release body, where a bare `@name` renders as a mention of a real, uninvolved account — `"@12s"` (a MIN/MAX timestamp) linked a stranger on a published release. Credit someone as `[@user](https://github.com/user)`: a link mentions no one, so the nightly notes stay quiet, and `release.yml` turns it into a mention in the stable release.
+- A change that came in through a merged pull request credits its author and links the PR, closing the entry: `— thanks to [@user](https://github.com/user) ([#76](https://github.com/antoinecellerier/dmm-tools/pull/76))` after the bold, or a sentence `Thanks to …` after a before-state. A change with GUI and CLI entries credits in each.
 
 Before:
 > **"Waiting for meter…" no longer lingers after disconnecting** — the timeout counter behind that message was only cleared by an incoming reading, so if the meter went quiet before you clicked Disconnect the banner stayed up for the rest of the disconnected session.

@@ -20,16 +20,17 @@ The steps are `docs/development.md`, "Release process"; the heading, tagline and
 ## Order
 
 1. Preflight on the `-dev` version: `cargo deny check` (a new advisory fails CI on the release commit), a clean tree, `origin/main..main` empty or known.
-2. Changelog tidy: reread and reorder `## Unreleased`, write the heading, tagline and summary. Then a fresh-context Opus subagent fact-checks every reworded or merged entry against its original and the commit behind it, given the entries and the commits, not the reasoning. Fold its fixes in, commit, stop.
-3. Translations ("Fill the translations"), before the version changes.
-4. The version and `Cargo.lock`, then the whole test suite at once, with stdin closed: `cargo test --workspace < /dev/null`.
-5. Pictures ("Refresh the pictures"). Look at every regenerated picture, not only its pixel count: a regression shows here first.
-6. "Run the release-only checks" through "Bump to the next dev version" as written, with the stops above.
+2. Pull request credits: each pull request merged since the last stable release, bots aside, credits its author in its change's entries (`.claude/rules/changelog.md`), unless it changed nothing a user would see.
+3. Changelog tidy: reread and reorder `## Unreleased`, write the heading, tagline and summary. Then a fresh-context Opus subagent fact-checks every reworded or merged entry against its original and the commit behind it, and the step 2 credits against their pull requests, given the entries, the commits and the pull requests, not the reasoning. Fold its fixes in, commit, stop.
+4. Translations ("Fill the translations"), before the version changes.
+5. The version and `Cargo.lock`, then the whole test suite at once, with stdin closed: `cargo test --workspace < /dev/null`.
+6. Pictures ("Refresh the pictures"). Look at every regenerated picture, not only its pixel count: a regression shows here first.
+7. "Run the release-only checks" through "Bump to the next dev version" as written, with the stops above.
 
 ## Traps
 
 - On a release version, What's New opens for a fresh settings file. A headless click test built on `Settings::default()` then clicks the overlay and fails: fix the test's settings, not the app. Before `verify-gui` shots on a release version, write `last_seen_version` into the private `settings.json`.
-- A test that reads the real stdin stalls a backgrounded run; step 4's redirect turns the stall into a failure.
+- A test that reads the real stdin stalls a backgrounded run; step 5's redirect turns the stall into a failure.
 - A gap-fill translation carries the meaning, not the English word: check what the meter feature is before translating its label.
 
 ## Heading and summary
