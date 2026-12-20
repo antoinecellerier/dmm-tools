@@ -9,7 +9,7 @@
 ### GUI
 
 - **Panels can be rearranged** — drag them into one, two or three columns under **Layout** in Settings, with a layout for each number of columns.
-- **Export… saves the marked readings alone, as CSV or JSON** — one row per marker, from the arrow's menu.
+- **Export… saves the marked readings alone, as CSV or JSON** — one row per marker, from the arrow's menu. Thanks to [@thomschlie](https://github.com/thomschlie) ([#76](https://github.com/antoinecellerier/dmm-tools/pull/76)).
 - **The reading can be drawn larger** — 100% to 300% on the Reading row of **Layout** in Settings, for each layout, as far as its column's width allows.
 - **The mode and range sit beside the reading in a wide column** — they were always on a line under it.
 - **The reading sits beside the graph in narrower windows** — a phone held sideways shows both at once.
@@ -23,7 +23,7 @@
 
 ### CLI
 
-- **`read --marked-only` writes only the readings that carry a marker** — an `--import` or `--replay` file's, or an alarm breach's; one row per marker.
+- **`read --marked-only` writes only the readings that carry a marker** — an `--import` or `--replay` file's, or an alarm breach's; one row per marker. Thanks to [@thomschlie](https://github.com/thomschlie) ([#76](https://github.com/antoinecellerier/dmm-tools/pull/76)).
 - **`capture` asks up front for a low-voltage AC source** — on the ZOTEK and Brymen steps that need one, which it then skips for whoever has none.
 - **`capture` steps name the dial position, the key and what the display then shows** — where the meter's manual gives them; the Voltcraft VC-880, VC650BT and VC-890 each get their own list.
 - **The UT803 has `manual_range` and `max_min` capture steps**
