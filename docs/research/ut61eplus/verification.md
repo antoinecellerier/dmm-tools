@@ -24,6 +24,12 @@ in the [verification backlog](../../verification-backlog.md).
 
 ## Display field
 
+- Whether the LCD too shows the old digits under the new unit when
+  auto-ranging steps ([family spec §5.10][f510]) — decides whether `held.rs`
+  hides something the meter shows. Needs Ω through a range change, LCD filmed.
+- A slow poll across a range change: sampled once a second, 16 of the 104 old
+  readings in the captures still got through `held.rs` — decides polling faster
+  than the interval asked. Needs `read --interval-ms 1000`, a changing resistance.
 - Whether the E+ draws NCV levels of two or more as the B+ does, one `-` per
   level ([§2.4][s24]) — confirms `ncv_level` on the E+. Needs step `ncv` held
   nearer a live cable than level 1 takes.
@@ -41,3 +47,4 @@ in the [verification backlog](../../verification-backlog.md).
 [s24]: reverse-engineered-protocol.md#24-measurement-response-format--vendor
 [s25]: reverse-engineered-protocol.md#25-mode-byte-values--vendor
 [s27]: reverse-engineered-protocol.md#27-flag-bytes--vendor
+[f510]: ../ut61-family/reverse-engineered-protocol.md#510-digits-kept-while-ranging--verified-ut61e-and-ut161e

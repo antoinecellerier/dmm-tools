@@ -53,6 +53,9 @@ checks that span families are in the [verification backlog](../../verification-b
 
 ## Commands
 
+- Whether a frame with the old mode or range can follow the reply to a command
+  — decides whether `require_last_mode` reads on, as `confirm_flag` does.
+  Needs `command rel` twice within half a second in the GUI, traced. (#5)
 - HOLD as bare `[0x12]` ([§4.2](reverse-engineered-protocol.md#42-commands-host---device))
   — only `12 5A` has been sent; settles the HOLD row. Needs a hidapi script or
   dev build. (#5)

@@ -131,6 +131,9 @@ has been read yet: every item waits on a first report.
 
 ## Commands
 
+- When a command gets Result 1 (resend) or 2 (do nothing) ([§5](reverse-engineered-protocol.md#5-commands-host--meter----vendor))
+  — decides resending on 1 and saying the meter refused on 2, both silent
+  today. Needs a key it refuses, such as REL in Hz, under a trace. (#13)
 - Whether `light` (0x4B) toggles the backlight (§5), on a VC650BT too, whose
   manual says the light stays on under mains power — decides the command.
   Needs `dmm-cli --device vc880 command light`. (#13)

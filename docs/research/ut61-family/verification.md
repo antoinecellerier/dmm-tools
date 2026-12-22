@@ -101,6 +101,9 @@ families are in the [verification backlog](../../verification-backlog.md).
 
 ## Readings with a signal
 
+- Old digits under the next range's unit on a UT61B+, UT61D+ or UT161D
+  ([§5.10][s510]), seen on 22,000-count models only — confirms the filter
+  (`held.rs`) is needed there. Needs `debug`, Ω crossing ranges in auto. (#7)
 - DC mV, AC µA, AC mA and AC A on our UT61E+ — their mode bytes are seen
   with open leads only ([UT61E+ spec §2.5][e25]); a value confirms each
   decode. Needs a small DC source and AC current up to the A range. (#6)
@@ -211,6 +214,7 @@ a later manual or UNI-T's word.
 [s51]: reverse-engineered-protocol.md#51-dc-voltage
 [s54]: reverse-engineered-protocol.md#54-capacitance
 [s55]: reverse-engineered-protocol.md#55-current
+[s510]: reverse-engineered-protocol.md#510-digits-kept-while-ranging--verified-ut61e-and-ut161e
 [s56]: reverse-engineered-protocol.md#56-temperature-ut61d--ut161d-only--manual
 [s57]: reverse-engineered-protocol.md#57-other-modes
 [s58]: reverse-engineered-protocol.md#58-overload-display--verified-ut61e-and-ut61b

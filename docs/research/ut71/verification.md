@@ -42,6 +42,9 @@ VC9x0 has been read.
 
 ## Digits and overload
 
+- A last reading under a new function's unit: a UT71D put from DC mV to Hz sent
+  `36551` as mV, then `36565` once as Hz — decides whether this layout needs a
+  filter. Needs `debug`, blue key pressed on mV with a signal applied. (#22)
 - Digits `B`, `D`-`F`, overload patterns other than `A A 0 C A`, and HI,
   against the LCD (§3.1; the 2005 VC app has no LO, §4.3) — decides the
   overload read. Needs `ma_percent` above 20 mA. (#22, #23)

@@ -66,6 +66,12 @@ checks that span families are in the
 
 ## Readings
 
+- AutoHold with a signal applied: which of the HOLD and AUTO-HOLD bits are set
+  while the digits follow it and once one is held (§6.6) — decides whether
+  `hold` is right for both, as on the 121GW. Needs AutoHold on a DC source. (#33)
+- The minus bit beside an overload, on DC V past the range with the leads
+  reversed — decides whether it shows as `-OL`. Needs a DC source above a
+  manual range's limit. (#33)
 - [27], [24] and [25] on the ranges above each function's lowest (§13.3 has
   the lowest), against §9.6's labels, and any [27] of 3 or 6 (§6.3) —
   decides `decode::scaling`'s reports and unit. Needs a source per range. (#33)

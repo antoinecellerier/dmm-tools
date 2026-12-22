@@ -27,17 +27,18 @@ every capture step but AC+DC current; no UT803 has been read.
 - The AC and DC bits (10) on µA, mA and A — decides naming those modes
   from `coupling()` as "DC mA"/"AC mA", where today both share one trace
   and mode name. Needs `dcua`, `acua`, `dcma`, `acma`, `dca`, `aca`. (#15)
-- The mode codes and range tables ([§3.4][s34], [§7.4][s74] item 4) —
-  decides `ut803_mode_info`, and whether it gets range labels as the
-  UT804's do. Needs every mode step. (#15)
+- The mode codes and range tables ([§3.4][s34], [§7.4][s74] item 4), µA as `D`
+  (the app) or `C` (the SDK DLL) among them — decides `ut803_mode_info`, and
+  whether it gets the UT804's range labels. Needs every mode step. (#15)
 - Frequency range 0 as whole hertz, as UT803.exe draws it, and whether
   position 8 bit 3 ever sets on frequency, which the app shows as Hz
   ([§3.4][s34]) — decide that row and the bit's report. Needs `hz`. (#15)
 - Whether nibble 9 bits 2-1 set for MAX and MIN, which the manual keeps off
   the wire, and nibble 8 bit 1 on a low battery ([§7.4][s74] item 2) —
   decides those flags. Needs `max_min`, and a low battery. (#15)
-- Both coupling bits (AC+DC), which the manual keeps off the wire
-  ([§5][s5]) — decides the `ac/dc bits` report. Needs `acdcv`. (#15)
+- Both coupling bits (AC+DC), which the manual keeps off the wire ([§5][s5]),
+  or neither, read as AC — decides the `ac/dc bits` report and that name.
+  Needs `acdcv`, `acv`. (#15)
 - AC+DC on the µA, mA and A positions, which the manual gives with the
   AC/AC+DC key (PDF p.19) — decides the `ac/dc bits` report there and AC+DC
   current steps. Needs each with the key pressed; no step asks. (#15)

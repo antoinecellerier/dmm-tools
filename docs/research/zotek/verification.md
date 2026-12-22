@@ -109,6 +109,9 @@ What real meters have confirmed is tagged `[HARDWARE]` in the
 
 ## Keys and commands
 
+- `B7` against `B6` on a ZT-300AB showing °C, the apps disagreeing (§8.2) —
+  decides `keys::temp_unit` for type 3, which sends only `B6` and may never
+  reach °F. Needs `key_temp_unit`, then `B7` from a dev build. (#28)
 - Which key codes types 1, 3 and 4 honour (§8.2; a ZT-5B's are settled),
   and whether the ZT-300AB's dial acts on any — decides each entry's keys
   (`keys.rs`). Needs the `key_*` steps. (#28–#30)

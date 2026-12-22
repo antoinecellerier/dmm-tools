@@ -46,8 +46,9 @@ probes (`fingerprints_on`, `detect.rs`).
 - What the UT61+ Get Name (`0x5F`; the VC-890's Set Time VALUE, sent with
   data) does to a VC-880, VC-890, UT171 or UT181A, and what a UT181A answers
   to `0x5E` (ut181 spec §11.1). Needs each meter under `auto`. (#4, #5, #13, #14)
-- What SET_MONITOR (`0x05`) does to a UT171, which receives it before its own
-  connect frame. Needs a UT171 watched under `auto`. (#4)
+- What the UT181A's SET_MONITOR (`05 01`) does to a UT171, whose own MAX/MIN
+  command it is (ut171 spec §4.7) and which gets it before its connect frame —
+  decides sending `05 00` after a UT171 is found. Needs one watched under `auto`. (#4)
 - The UT61+, UT181A and UT171 probes on a ZOTEK meter opened by address with
   no name heard (renamed, or `auto --adapter`): FFF4 takes writes, and none is
   a frame its command format (ZOTEK spec §8) accepts. Needs one watched. (#28–#31)
@@ -334,6 +335,10 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
 
 ### Connection
 
+- **A UT61+ whose name comes late stays a UT61E+.** When a reading arrives but
+  no name does in detection's window, `detect.rs` opens the UT61E+ entry, and
+  `report_unknown_frame` (`protocol/ut61eplus/mod.rs`) drops the late name: wrong
+  range labels, dial and specs, right values. Fix, untried: ask the name again.
 - **A switched-off paired Bluetooth peer is listed as heard.** A paired UT-D07B
   shows as heard in `dmm-cli list`, stops the doc-screenshot guard, and is tried
   first by an open with no address, which fails with a Bluetooth error, not "No
