@@ -220,12 +220,18 @@ fn ut804_mode_info(mode: u8, range: u8) -> Option<(&'static str, &'static str, u
 /// UT804 modes whose AC/DC nibble value 0 defaults to a DC label
 /// (vendor applies "DC" to DC V/mV/µA/mA/A, spec §3.5).
 ///
-/// Mode 2, AC V, is listed although the vendor gives it no label at 0
-/// (spec §3.5; ut71 spec §3.3): this list also says which modes take
-/// couplings 1-3 in [`ut804_acdc_documented`], and AC V sends 1 and 3. No
-/// meter has sent mode 2 with coupling 0 (#16).
+/// Mode 2, AC V, is left out: the vendor gives it no label at 0
+/// (spec §3.5; ut71 spec §3.3): AC V sends 1 and 3, and no meter has sent it
+/// with 0 (#16), which is reported.
 fn ut804_default_dc(mode: u8) -> bool {
-    matches!(mode, 0x1 | 0x2 | 0x3 | 0x7 | 0x8 | 0x9)
+    mode != UT804_AC_V && ut804_takes_coupling(mode)
+}
+
+const UT804_AC_V: u8 = 0x2;
+
+/// UT804 modes that take couplings 1-3 (spec §3.5): V, mV, µA, mA and A.
+fn ut804_takes_coupling(mode: u8) -> bool {
+    matches!(mode, 0x1 | UT804_AC_V | 0x3 | 0x7 | 0x8 | 0x9)
 }
 
 /// UT71A/B range labels for the pairs [`ut804_mode_info`] knows: the UT804's
@@ -564,9 +570,13 @@ fn ut804_coupling(mode: u8, acdc: u8) -> Option<Coupling> {
 }
 
 /// Whether the coupling nibble holds a value §3.5 gives `mode`: 0-3, and
-/// only V, mV, µA, mA and A have one.
+/// only V, mV, µA, mA and A have one, AC V no 0.
 fn ut804_acdc_documented(mode: u8, acdc: u8) -> bool {
-    acdc <= 3 && (acdc == 0 || ut804_default_dc(mode))
+    match acdc {
+        0 => mode != UT804_AC_V,
+        1..=3 => ut804_takes_coupling(mode),
+        _ => false,
+    }
 }
 
 /// The 4-20 mA % packet a UT71D sends on turning from AC mA, its coupling
@@ -790,8 +800,9 @@ fn parse_ut804_layout(model: Model, packet: &[u8]) -> Result<Measurement> {
     // and the manual names HI beside LO; what the LCD draws for it is
     // unknown (§3.2), so it carries no digits. The vendor takes any other
     // pattern as an overload; nothing says the meter shows OL for it, so it
-    // is reported and read as `?`. An idle frame (digit 4 == 0xB) shows all
-    // zeros.
+    // is reported and read as `?`. The vendor shows
+    // zeros for B in digit 4 and nothing says why (§3.2), so no 0 is made
+    // up for it.
     let (value, display_raw) = if nibbles[0] == 0xA {
         // The LCD's own text for the patterns it has been seen to draw,
         // the vendor's fixed "L0" / "0L" for the rest.
@@ -812,7 +823,8 @@ fn parse_ut804_layout(model: Model, packet: &[u8]) -> Result<Measurement> {
             }
         }
     } else if nibbles[3] == 0xB {
-        (MeasuredValue::Normal(0.0), Some("0".to_string()))
+        unrecognised.report("digit");
+        (MeasuredValue::UNRECOGNISED, None)
     } else {
         // Digit 5 is blank on the 4000-count display (§3.1, §5).
         let (display, v) = assemble_value(unrecognised, &nibbles[0..5], Some(4), dp_pos, negative)?;
@@ -2139,12 +2151,34 @@ mod tests {
         }
     }
 
+    /// AC V with coupling 0, which no meter has sent and the vendor gives no
+    /// label, is not named DC V.
     #[test]
-    fn ut804_idle_frame() {
-        // Digit 4 == 0xB → idle, all displays zero.
-        let p = ut804_payload(&[0, 0, 0, 0xB, 0], 1, 0x1, 2, 0x0);
-        let m = parse_measurement_ut804(&p).unwrap();
-        assert!(matches!(m.value, MeasuredValue::Normal(v) if v == 0.0));
+    fn ut804_ac_v_without_coupling_is_reported() {
+        let p = ut804_payload(&[1, 2, 3, 4, 5], 1, 0x2, 0, 0x0);
+        let (m, reports) = parse_reported(parse_measurement_ut804, &p);
+        let m = m.unwrap();
+        assert_eq!(m.mode, "V");
+        assert!(!m.flags.dc);
+        assert_eq!(
+            reports,
+            ["ut804: unrecognised ac/dc nibble: nibbles 123451200"]
+        );
+    }
+
+    #[test]
+    fn ut804_digit_4_b_is_no_zero() {
+        for digits in [[0, 0, 0, 0xB, 0], [1, 2, 3, 0xB, 0]] {
+            let p = ut804_payload(&digits, 1, 0x1, 2, 0x0);
+            let (m, reports) =
+                crate::protocol::capture_reports(|| parse_measurement_ut804(&p).unwrap());
+            assert!(
+                matches!(m.value, MeasuredValue::NoReading(_)),
+                "{:?}",
+                m.value
+            );
+            assert_eq!(reports.len(), 1, "{reports:?}");
+        }
     }
 
     #[test]
@@ -2496,26 +2530,6 @@ raw_payload=11"#
             let value = if mode == "mA%" { "LO" } else { "OL" };
             assert_eq!(m.value.to_string(), value, "{packet:02X?}");
         }
-    }
-
-    /// Digit 4 = 0xB is the idle frame: all displays zero.
-    #[test]
-    fn ut804_snapshot_idle() {
-        let p = ut804_payload(&[0, 0, 0, 0xB, 0], 1, 0x1, 2, 0x0);
-        let m = parse_measurement_ut804(&p).unwrap();
-        assert_eq!(
-            snapshot(&m),
-            r#"mode=DC V
-mode_raw=0x01
-range_raw=0x01
-value=Normal(0.0)
-unit=V
-range_label=4V
-display_raw=Some("0")
-flags=dc
-aux=0
-raw_payload=11"#
-        );
     }
 
     /// Mode code 0 is not in the table: `Unknown(..)`, no unit, and the
@@ -2938,7 +2952,6 @@ raw_payload=11"#
             ut804_payload(&[2, 3, 0, 0, 0xA], 3, 0x2, 3, 0x0),
             ut804_payload(&[3, 9, 9, 9, 0xA], 0, 0x7, 0, 0x0),
             ut804_payload(&[1, 0, 0, 0, 0xA], 0, 0x9, 0, 0x0),
-            ut804_payload(&[0, 0, 0, 0xB, 0], 1, 0x1, 2, 0x0),
             ut804_payload(&[1, 2, 3, 4, 5], 2, 0x1, 2, 0x0),
             ut804_payload(&[0xA, 0xC, 2, 3, 4], 1, 0x1, 2, 0x0),
             // Overload and "L0" (spec §8).
@@ -3202,11 +3215,9 @@ raw_payload=11"#
             ]
         );
 
-        for digits in [[1, 2, 3, 4, 0xA], [0, 0, 0, 0xB, 0xA]] {
-            let p = ut804_payload(&digits, 2, 0x1, 2, 0x0);
-            let (_, reports) = parse_reported(parse_measurement_ut804, &p);
-            assert!(reports.is_empty(), "{digits:X?}: {reports:?}");
-        }
+        let p = ut804_payload(&[1, 2, 3, 4, 0xA], 2, 0x1, 2, 0x0);
+        let (_, reports) = parse_reported(parse_measurement_ut804, &p);
+        assert!(reports.is_empty(), "{reports:?}");
     }
 
     /// An LO packet whose digits 3-5 the LCD has not been seen to draw
@@ -4357,9 +4368,9 @@ raw_payload=11"#
                 (Some("30 - 100% of MR (4000 counts)"), "12%+20"),
             ]
         );
-        let (full, _) = vc920_spec(&FULL, 1, 0x2, 0);
+        let (full, _) = vc920_spec(&FULL, 1, 0x1, 2);
         assert_eq!(full.map(bands), Some(vec![(None, "0.08%+10")]));
-        let (count4000, _) = vc920_spec(&COUNT4000, 1, 0x2, 0);
+        let (count4000, _) = vc920_spec(&COUNT4000, 1, 0x1, 2);
         let count4000 = count4000.unwrap();
         assert_eq!(bands(count4000), [(Some("(4000 counts)"), "0.2%+5")]);
         assert_eq!(count4000.resolution, "");
