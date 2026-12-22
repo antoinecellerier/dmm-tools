@@ -10,7 +10,7 @@
 
 use super::{ReadError, ReadReason};
 use dmm_lib::flags::{Flag, StatusFlags};
-use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement};
+use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement, own_unit};
 use dmm_lib::transform::RAW_LABEL;
 use serde::Deserialize;
 use std::borrow::Cow;
@@ -194,7 +194,7 @@ impl ImportedReading {
                 .map(|aux| AuxValue {
                     label: Cow::Owned(aux.label),
                     value: aux.value,
-                    unit: Cow::Owned(aux.unit),
+                    unit: own_unit(Cow::Owned(aux.unit)),
                     display_raw: aux.display_raw,
                     elapsed_secs: aux.elapsed_secs,
                 })

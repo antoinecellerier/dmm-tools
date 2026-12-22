@@ -21,7 +21,7 @@ use super::frame15::{FRAME_LEN, MARKER};
 use super::model::{Function13, Model};
 use crate::error::{Error, Result};
 use crate::flags::StatusFlags;
-use crate::measurement::{AuxValue, MeasuredValue, Measurement};
+use crate::measurement::{AuxValue, MeasuredValue, Measurement, own_unit};
 use crate::protocol::unknown_mode;
 use crate::protocol::unrecognised::report_unknown;
 use crate::text::qualify;
@@ -432,7 +432,7 @@ fn sub_value(
     AuxValue {
         label,
         value,
-        unit: Cow::Borrowed(unit_of(sub.as_ref(), gear.prefix)),
+        unit: own_unit(Cow::Borrowed(unit_of(sub.as_ref(), gear.prefix))),
         display_raw,
         elapsed_secs: None,
     }
@@ -987,6 +987,20 @@ pub(crate) mod tests {
         // Without them, the VC871's sub-display is its own.
         let p = frame(g24(0, 4, 3, true), 1234, g24(6, 3, 1, false), 5000, 0x04);
         assert_eq!(quiet(&p, &VC871).aux_values[0].label, "Hz");
+    }
+
+    /// A power factor beside watts has no unit, and does not take the watts.
+    /// A made-up frame: no meter has sent the pair.
+    #[test]
+    fn a_power_factor_beside_watts_has_no_unit() {
+        let p = [
+            0xA1, 0x13, 0xF0, 0x82, 0x12, 0x00, 0x23, 0x14, 0xF0, 0xD2, 0x03, 0x00, 0x00, 0x20,
+            0x00,
+        ];
+        let m = quiet(&p, &VC871);
+        assert_eq!(m.unit, "W");
+        let aux = &m.aux_values[0];
+        assert_eq!((aux.label.as_ref(), aux.unit_or(&m.unit)), ("PF", ""));
     }
 
     /// #45, a UT217A's MaxMin: the sub word is the signed running maximum.

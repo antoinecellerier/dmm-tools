@@ -173,7 +173,7 @@ pub(crate) fn all_units() -> &'static Units {
 #[cfg(test)]
 pub(crate) fn assert_units_walked(m: &crate::measurement::Measurement) {
     let units = all_units();
-    let aux = m.aux_values.iter().map(|aux| aux.unit.as_ref());
+    let aux = m.aux_values.iter().map(|aux| aux.unit_or(""));
     for unit in std::iter::once(m.unit.as_ref()).chain(aux) {
         assert!(
             units.contains(unit),

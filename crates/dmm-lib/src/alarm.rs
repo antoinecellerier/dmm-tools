@@ -596,7 +596,7 @@ impl Alarm {
         // Raw sub-value's, which carries the reading as the meter sent it.
         let raw = raw_reading(m);
         let limit_unit = LimitUnit::of_raw(raw);
-        let meter_unit = raw.map_or(m.unit.as_ref(), |a| a.unit.as_ref());
+        let meter_unit = raw.map_or(m.unit.as_ref(), |a| a.unit_or(""));
         let base = si_prefix(meter_unit).0;
         // Into the limits' unit: as shown under a transform, else the base.
         let unit = match limit_unit {
@@ -1065,6 +1065,21 @@ mod tests {
         // Bound now: another quantity is a dial turn, as for a bare limit.
         assert_eq!(a.check(&reading(1.0, "\u{3a9}", t)), None);
         assert_eq!(a.idle(), Some("\u{3a9}"));
+    }
+
+    /// Under a scale, a reading without a unit is told apart by none, not by
+    /// the mark its Raw sub-value carries for that.
+    #[test]
+    fn a_scaled_reading_without_a_unit_leaves_no_mark() {
+        let t = Instant::now();
+        let clamp = Transform::linear(100.0, 0.0, Some("A".into()));
+        let mut a = alarm(None, Some(5.0));
+        for unit in ["V", ""] {
+            let mut m = reading(0.01, unit, t);
+            clamp.apply(&mut m);
+            assert_eq!(a.check(&m), None);
+        }
+        assert_eq!(a.idle(), Some(""));
     }
 
     /// Under a scale, a typed unit is of the label's quantity, and readings

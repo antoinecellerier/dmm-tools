@@ -163,6 +163,20 @@ pub fn aux_summary_line<'a, V: AsRef<str>>(
     out
 }
 
+/// [`AuxValue::unit`] of a value without a unit, such as a power factor
+/// beside watts, or one whose unit code no table lists. Never shown:
+/// [`AuxValue::unit_or`] reads it as empty.
+pub const NO_UNIT: &str = "\0";
+
+/// `unit` for an [`AuxValue`], where empty means there is none.
+pub fn own_unit(unit: Cow<'static, str>) -> Cow<'static, str> {
+    if unit.is_empty() {
+        Cow::Borrowed(NO_UNIT)
+    } else {
+        unit
+    }
+}
+
 /// An auxiliary value associated with a measurement.
 ///
 /// Used by protocols that report multiple related values per reading:
@@ -175,7 +189,8 @@ pub struct AuxValue {
     pub label: Cow<'static, str>,
     /// The numeric value (or overload).
     pub value: MeasuredValue,
-    /// Unit string. Empty if same as main measurement unit.
+    /// Unit string. Empty if same as main measurement unit, [`NO_UNIT`] for
+    /// a value that has none beside a main reading that has one.
     pub unit: Cow<'static, str>,
     /// Formatted display string (like `Measurement::display_raw`).
     pub display_raw: Option<String>,
@@ -225,6 +240,8 @@ impl AuxValue {
     pub fn unit_or<'a>(&'a self, main_unit: &'a str) -> &'a str {
         if self.unit.is_empty() {
             main_unit
+        } else if self.unit == NO_UNIT {
+            ""
         } else {
             &self.unit
         }

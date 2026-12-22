@@ -7,7 +7,7 @@
 use super::FAMILY;
 use crate::error::Result;
 use crate::flags::StatusFlags;
-use crate::measurement::{AuxValue, MeasuredValue, Measurement};
+use crate::measurement::{AuxValue, MeasuredValue, Measurement, own_unit};
 use crate::protocol::unrecognised::report_unknown;
 use crate::protocol::{check_len, unknown_mode, unknown_scale};
 use crate::text::qualify;
@@ -378,7 +378,7 @@ fn aux(
     AuxValue {
         label: Cow::Borrowed(label),
         value,
-        unit: Cow::Borrowed(unit),
+        unit: own_unit(Cow::Borrowed(unit)),
         display_raw,
         elapsed_secs: None,
     }
@@ -697,7 +697,7 @@ raw_payload=11"#
             ));
             let aux = &m.aux_values[0];
             assert_eq!(format!("{} {}", m.unit, aux.label), expected, "{code:#04x}");
-            assert_eq!(aux.unit, m.unit, "{code:#04x}");
+            assert_eq!(aux.unit_or("other"), m.unit, "{code:#04x}");
         }
     }
 

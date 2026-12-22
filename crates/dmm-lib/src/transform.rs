@@ -14,7 +14,9 @@
 //! beneath it — so the graph selector, the CSV aux columns and the status line
 //! show both without any of them learning about transforms.
 
-use crate::measurement::{AuxValue, MeasuredValue, Measurement, decimals_in, overload_str};
+use crate::measurement::{
+    AuxValue, MeasuredValue, Measurement, decimals_in, overload_str, own_unit,
+};
 use std::borrow::Cow;
 
 /// Label of the sub-value carrying the meter's untransformed reading.
@@ -498,7 +500,8 @@ impl Transform {
             let (aux_base, aux_mult) = if aux.unit.is_empty() {
                 (base, mult)
             } else {
-                si_prefix(&aux.unit)
+                // No unit of its own reads as the empty one.
+                si_prefix(aux.unit_or(&raw_unit))
             };
             if aux_base != base {
                 continue;
@@ -518,7 +521,7 @@ impl Transform {
             // An empty unit is left empty so the sub-value keeps inheriting
             // the main reading's — now transformed — unit.
             if !aux.unit.is_empty() {
-                aux.unit = Cow::Owned(out_unit.clone());
+                aux.unit = own_unit(Cow::Owned(out_unit.clone()));
             }
         }
 
@@ -529,7 +532,7 @@ impl Transform {
         m.aux_values.push(AuxValue {
             label: Cow::Borrowed(RAW_LABEL),
             value: raw_value,
-            unit: raw_unit,
+            unit: own_unit(raw_unit),
             display_raw: raw_display,
             elapsed_secs: None,
         });
@@ -734,6 +737,29 @@ mod tests {
         assert_eq!(henries.unit, "H");
     }
 
+    /// A sub-value marked as having no unit, beside a main reading with none,
+    /// is the same quantity; beside volts it is another.
+    #[test]
+    fn a_scale_takes_a_unitless_sub_value_beside_a_unitless_reading() {
+        for (main, scaled) in [("", 6.0), ("V", 3.0)] {
+            let mut m = reading(1.0, main, "1.0");
+            m.aux_values.push(AuxValue {
+                label: Cow::Borrowed("Max"),
+                value: MeasuredValue::Normal(3.0),
+                unit: own_unit(Cow::Borrowed("")),
+                display_raw: Some("3.0".to_string()),
+                elapsed_secs: None,
+            });
+            Transform::linear(2.0, 0.0, None).apply(&mut m);
+            let aux = &m.aux_values[0];
+            assert!(
+                matches!(aux.value, MeasuredValue::Normal(v) if v == scaled),
+                "{main}"
+            );
+            assert_eq!(aux.unit_or(&m.unit), "");
+        }
+    }
+
     #[test]
     fn a_divider_keeps_the_meter_resolution() {
         let t = Transform::linear(0.1, 0.0, None);
@@ -870,7 +896,7 @@ mod tests {
 
         assert_eq!(m.aux_values.len(), 1);
         assert!(matches!(m.aux_values[0].value, MeasuredValue::NcvLevel(3)));
-        assert_eq!(m.aux_values[0].unit, "");
+        assert_eq!(m.aux_values[0].unit_or("V"), "");
     }
 
     /// The count consumers size their bookkeeping from must match what
