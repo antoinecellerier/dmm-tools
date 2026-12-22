@@ -342,6 +342,7 @@ fn flags(status_a: u8, status_b: u8) -> StatusFlags {
         status_b & AGGREGATE_BIT5 != 0,
         status_b & AGGREGATE_BIT6 != 0,
     );
+    let peak = status_a & PEAK != 0;
     if status_b & !STATUS_B_DOCUMENTED != 0 {
         report_unknown(
             FAMILY,
@@ -357,9 +358,12 @@ fn flags(status_a: u8, status_b: u8) -> StatusFlags {
         low_battery: status_a & LOW_BATTERY != 0,
         auto_range: status_b & AUTO_RANGE != 0,
         hv_warning: status_b & HIGH_VOLTAGE != 0,
-        max: bit5 && !bit6,
+        max: bit5 && !bit6 && !peak,
         avg: !bit5 && bit6,
-        min: bit5 && bit6,
+        min: bit5 && bit6 && !peak,
+        // The software steps Peak by the same pair (§4.7).
+        peak_max: bit5 && !bit6 && peak,
+        peak_min: bit5 && bit6 && peak,
         ..Default::default()
     }
 }
@@ -885,6 +889,8 @@ raw_payload=11"#
         assert_flag_bits(0xF6, none, byte5, |bit| flagged(bit as u8, 0));
         let byte6: FlagBits = &[(0x01, &[AutoRange]), (0x02, &[HvWarning])];
         assert_flag_bits(0x07, none, byte6, |bit| flagged(0, bit as u8));
+        let in_peak: FlagCases<u8> = &[(0x00, &[]), (0x20, &[PeakMax]), (0x60, &[PeakMin])];
+        assert_flag_cases(in_peak, |b| flagged(0x40, b));
         let aggregate: FlagCases<u8> = &[(0x20, &[Max]), (0x40, &[Avg]), (0x60, &[Min])];
         assert_flag_cases(aggregate, |b| flagged(0, b));
     }

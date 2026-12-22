@@ -363,7 +363,7 @@ impl Protocol for Ut171Protocol {
             CaptureStep::with_command(
                 "peak_off",
                 "The tool will leave Peak hold.",
-                command::PEAK,
+                command::EXIT_PEAK,
                 3,
             )
             .expect(Expect::mode("V AC")),

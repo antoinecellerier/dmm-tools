@@ -494,8 +494,6 @@ key-hover-enter-max-min-click-again-to = 进入 MAX/MIN，再次单击退出
 key-hover-hold-the-meter-s-rel-key = 长按万用表的 REL 键 (1 kHz 低通滤波)
 # Used by: CMS061, CMS101
 key-hover-measure-inrush-current-click-again-to = 测量浪涌电流，再次单击退出
-# Used by: UT171A/B/C
-key-hover-peak-hold-in-ac-v-and = AC V 和 AC A 模式下的峰值保持: 单击进入或退出
 # Used by: OW18B/OW16B, OW18E
 key-hover-press-the-meter-s-hz-duty = 短按万用表的 Hz/Duty△/ᛒ 键
 # Used by: CM2100B

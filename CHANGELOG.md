@@ -44,6 +44,7 @@
 - **A negative overload shows as `-OL`** — on screen and in exports; it lost its minus.
 - **A UT61E+ or UT161E in LPF V offers no range** — the meter stays on 1000V there and ignores AUTO, which `capture` reported as a failure.
 - **A Voltcraft VC650BT is offered the modes of its own dial** — the low-pass filter from V~, °C and °F from mV; it got the VC-880's.
+- **PEAK on a UT171 steps from P-MAX to P-MIN** — the second press left Peak hold; `exit_peak` and **×** leave it.
 - **REL and RANGE on a UT181A follow a quick second press** — it was worked out from the mode before the first.
 - **The UT171's switch-on steps name its own menu** — hold Hz% for Setup, then turn Usb on; they gave the UT181A's path.
 - **The Voltcraft VC-880, VC650BT and VC-890 switch-on steps say to hold REL/PC for 2 seconds** — they said to press a PC button.

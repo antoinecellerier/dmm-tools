@@ -151,7 +151,7 @@ A row of buttons shown when connected and receiving data (visible in the
 | **RANGE** | Press RANGE on the meter: one step through the manual ranges. To jump to a range, use the range dropdown under the reading. | `range` |
 | **AUTO** | Return to auto-range | `auto` |
 | **MAX/MIN** | Click to enter or cycle MAX ↔ MIN. Shows stored value. **x** exits. On the OWON OW65B, OW67B and OW69B, the Voltcraft VC871, VC891 and VC915, and the ZOTEK ZT-300AB and ZT-5566SE, no **x**: leave MAX/MIN on the meter. Reads **MAX/MIN/AVG** on the VC-880, VC650BT and VC-890 and **MIN/MAX/AVG** on the 121GW, which cycle AVG too, as the UT171 does. | `minmax`, **x** `exit_minmax` |
-| **PEAK** | Click to enter or cycle P-MAX ↔ P-MIN. Shows stored peak. **x** exits. On the OW67B, OW69B, VC871 and VC891, a press of the Peak key only. Reads **1ms PEAK** on the 121GW, AC V only. On the UT171, a click enters or leaves Peak hold, AC V and AC A only. | `peak`, **x** `exit_peak` |
+| **PEAK** | Click to enter or cycle P-MAX ↔ P-MIN. Shows stored peak. **x** exits. On the OW67B, OW69B, VC871 and VC891, a press of the Peak key only. Reads **1ms PEAK** on the 121GW, AC V only. On the UT171, AC V and AC A only. | `peak`, **x** `exit_peak` |
 | **SELECT** | Cycle sub-modes. Reads **SHIFT** on the VC-880, VC650BT and VC-890 and **MODE** on the 121GW. | `select` |
 | **LIGHT** | Toggle backlight, and the flashlight on an OW18 | `light` |
 | **ZERO** | Zero the reading (shown in capacitance on ZOTEK meters, and in DC A, capacitance and voltage on the OWON CM2100B) | `zero` |

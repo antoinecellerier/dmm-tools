@@ -498,8 +498,6 @@ key-hover-enter-max-min-click-again-to = Passer en mode MAX/MIN : cliquez de no
 key-hover-hold-the-meter-s-rel-key = Maintenir la touche REL du multimètre enfoncée (filtre passe-bas 1 kHz)
 # Used by: CMS061, CMS101
 key-hover-measure-inrush-current-click-again-to = Mesurer le courant d’appel : cliquez de nouveau pour quitter ce mode
-# Used by: UT171A/B/C
-key-hover-peak-hold-in-ac-v-and = Maintien de crête en AC V et AC A : cliquez pour entrer dans ce mode ou en sortir
 # Used by: OW18B/OW16B, OW18E
 key-hover-press-the-meter-s-hz-duty = Appuyer brièvement sur la touche Hz/Duty△/ᛒ du multimètre
 # Used by: CM2100B

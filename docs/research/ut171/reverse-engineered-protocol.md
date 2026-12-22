@@ -351,10 +351,12 @@ index was not traced.
 | 0x06 | 0x01 / 0x00 | Peak: enter / leave |
 | 0x07 | 0x5A | HOLD |
 
-The app gates its own buttons on the status bits (§5.3): while REL (byte 5
-bit 4) is set, Max Min sends nothing; while Peak (bit 6) is set, Max Min is
-blocked and Peak sends `06 00`; while MAX/MIN (bit 5) is set, Peak is
-blocked and Max Min sends `05 00` once byte 6 shows MIN, else `05 01`.
+The app gates its own buttons on the status bits (§5.3): while REL (byte 5 bit
+4) is set, Max Min sends nothing; while Peak (bit 6) is set, Max Min is blocked
+and Peak sends `06 01` until byte 6 bits 5 and 6 are both set, then `06 00` (VA
+0xBB7120), so in Peak the pair tells P-Max from P-Min [DEDUCED]; while MAX/MIN
+(bit 5) is set, Peak is blocked and Max Min sends `05 00` once byte 6 shows
+MIN, else `05 01`.
 
 The manual's REL key takes the reading on the display as its reference;
 the app's command carries a typed value. A command for the SELECT key:

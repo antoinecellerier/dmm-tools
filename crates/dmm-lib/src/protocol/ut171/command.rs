@@ -26,6 +26,7 @@ pub(super) const UT171_COMMANDS: &[&str] = &[
     command::MINMAX,
     command::EXIT_MINMAX,
     command::PEAK,
+    command::EXIT_PEAK,
     "hz",
     "save",
     "connect",
@@ -67,12 +68,12 @@ static MIN_MAX: ButtonLabel = ButtonLabel {
     hover: Some("Record maximum, average and minimum readings — click to cycle, × to exit"),
 };
 
-/// One command enters Peak and the other leaves it; which one goes out
-/// follows the reading's Peak bit. The manual offers Peak in AC V and AC A.
+/// One command enters Peak and steps P-MAX to P-MIN, the other leaves it.
+/// The manual offers Peak in AC V and AC A.
 static PEAK: ButtonLabel = ButtonLabel {
     command: command::PEAK,
     label: None,
-    hover: Some("Peak hold in AC V and A — click to enter or leave"),
+    hover: Some("Peak hold in AC V and A — click to cycle, × to exit"),
 };
 
 /// REL takes the reading on the display as its reference and shows it on
@@ -106,7 +107,8 @@ pub(super) struct Shown {
     range: u8,
     auto: bool,
     rel: bool,
-    peak: bool,
+    /// Whether PEAK has a step left before it leaves Peak.
+    peak_steps: bool,
     /// The main float's bytes, when the display shows a number: what REL
     /// takes as its reference.
     reference: Option<[u8; 4]>,
@@ -127,7 +129,9 @@ impl Shown {
             range: m.range_raw,
             auto: m.flags.auto_range,
             rel: m.flags.rel,
-            peak: parse::peak_on(p),
+            // From P-MIN it leaves, as the software's button does (spec §4.7),
+            // and from Peak with neither shown, which nothing explains.
+            peak_steps: !parse::peak_on(p) || m.flags.peak_max,
             reference: match (&m.value, p.get(5..9)) {
                 (MeasuredValue::Normal(_), Some(&[a, b, c, d])) => Some([a, b, c, d]),
                 _ => None,
@@ -216,8 +220,9 @@ impl Ut171Protocol {
             command::EXIT_MINMAX => build_abcd_le16(&[0x05, 0x00]),
             command::PEAK => {
                 let shown = self.require_shown(transport)?;
-                build_abcd_le16(&[0x06, u8::from(!shown.peak)])
+                build_abcd_le16(&[0x06, u8::from(shown.peak_steps)])
             }
+            command::EXIT_PEAK => build_abcd_le16(&[0x06, 0x00]),
             "hz" => build_abcd_le16(&[0x03, 0x5A]),
             "save" => build_abcd_le16(&[0x0B, 0x5A]),
             _ => return Err(Unsupported::Command(command.to_string()).into()),
@@ -482,12 +487,20 @@ mod tests {
     }
 
     #[test]
-    fn peak_enters_or_leaves_by_the_peak_bit() {
-        let vac = || payload(0x03, 2, 230.08, 0x20, 0x01);
-        assert_eq!(sent(command::PEAK, vac()), build_abcd_le16(&[0x06, 0x01]));
-        let mut peak = vac();
-        peak[1] |= 0x40;
-        assert_eq!(sent(command::PEAK, peak), build_abcd_le16(&[0x06, 0x00]));
+    fn peak_steps_to_p_min_and_leaves_from_there() {
+        let vac = |status_a, aggregate| {
+            let mut p = payload(0x03, 2, 230.08, 0x20, 0x01);
+            p[1] |= status_a;
+            p[2] |= aggregate;
+            p
+        };
+        let step = build_abcd_le16(&[0x06, 0x01]);
+        let leave = build_abcd_le16(&[0x06, 0x00]);
+        assert_eq!(sent(command::PEAK, vac(0x00, 0x00)), step);
+        assert_eq!(sent(command::PEAK, vac(0x40, 0x20)), step, "P-MAX");
+        assert_eq!(sent(command::PEAK, vac(0x40, 0x60)), leave, "P-MIN");
+        assert_eq!(sent(command::PEAK, vac(0x40, 0x00)), leave, "neither");
+        assert_eq!(sent(command::EXIT_PEAK, vac(0x40, 0x20)), leave);
     }
 
     #[test]

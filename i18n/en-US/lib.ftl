@@ -495,7 +495,7 @@ key-hover-hold-the-meter-s-rel-key = Hold the meter's REL key (1 kHz low-pass fi
 # Used by: CMS061, CMS101
 key-hover-measure-inrush-current-click-again-to = Measure inrush current; click again to leave it
 # Used by: UT171A/B/C
-key-hover-peak-hold-in-ac-v-and = Peak hold in AC V and A — click to enter or leave
+key-hover-peak-hold-in-ac-v-and = Peak hold in AC V and A — click to cycle, × to exit
 # Used by: OW18B/OW16B, OW18E
 key-hover-press-the-meter-s-hz-duty = Press the meter's Hz/Duty△/ᛒ key briefly
 # Used by: CM2100B

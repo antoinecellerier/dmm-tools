@@ -494,8 +494,6 @@ key-hover-enter-max-min-click-again-to = MAX/MIN モードにする (もう一�
 key-hover-hold-the-meter-s-rel-key = マルチメーターの REL キーを長押しする (1 kHz ローパスフィルター)
 # Used by: CMS061, CMS101
 key-hover-measure-inrush-current-click-again-to = 突入電流を測定する (もう一度クリックで解除)
-# Used by: UT171A/B/C
-key-hover-peak-hold-in-ac-v-and = AC V と AC A でピークをホールドする (クリックで開始/解除)
 # Used by: OW18B/OW16B, OW18E
 key-hover-press-the-meter-s-hz-duty = マルチメーターの Hz/Duty△/ᛒ キーを短く押す
 # Used by: CM2100B

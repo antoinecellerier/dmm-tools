@@ -562,7 +562,8 @@ dmm-cli command <ACTION>          # send a command
 | `exit_rel` | Leave REL |
 | `minmax` | Enter Max/Min, then step MAX, AVG, MIN |
 | `exit_minmax` | Exit Max/Min |
-| `peak` | Enter Peak hold, or leave it (AC V and AC A) |
+| `peak` | Enter Peak hold, step to P-MIN, then leave (AC V and AC A) |
+| `exit_peak` | Exit Peak hold |
 | `hz` | Hz% button: step the second display through frequency and duty |
 | `save` | Save the reading to the meter's memory |
 | `connect` | Start measurement streaming |
