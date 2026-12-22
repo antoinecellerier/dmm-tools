@@ -55,6 +55,7 @@
 - **A UT61E+ blanks to `----` on entering Peak** — it showed `?` for a moment.
 - **REL and RANGE on a UT181A follow a quick second press** — it was worked out from the mode before the first.
 - **The UT171's switch-on steps name its own menu** — hold Hz% for Setup, then turn Usb on; they gave the UT181A's path.
+- **The UT8803's switch-on steps name REL/USB** — the key to press when no readings arrive.
 - **The Voltcraft VC-880, VC650BT and VC-890 switch-on steps say to hold REL/PC for 2 seconds** — they said to press a PC button.
 - **The graph's letter keys work after a click or `Tab` leaves focus on a button** — they did nothing until `Escape`, as did every graph key with the graph itself focused.
 - **The shortcut help and hovers name the global key picked in a Wayland desktop's dialog** — they said "Desktop's choice", and on GNOME the editor spelled it `Press <Shift><Super>e`.

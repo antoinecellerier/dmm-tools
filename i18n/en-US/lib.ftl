@@ -558,6 +558,7 @@ activation-bm52x =
 activation-ut8803 =
     1. Connect the USB cable to the meter
     2. Turn the meter on
+    3. If no readings arrive, press REL/USB until the display shows USB
 # Used by: UT171A/B/C
 activation-ut171 =
     1. Connect the USB cable to the meter

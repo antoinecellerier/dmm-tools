@@ -25,6 +25,9 @@ read yet: everything below comes from UNI-T's uci.dll and manuals.
   §8's sampling-rate row. Needs the first report's frame times. (#3)
 - Whether a stray `0x5A` changes the stream (§1.3) — settles §1.3's last
   sentence; the driver sends none. Needs a hidapi script or a dev build. (#3)
+- Whether the UT8803E sends before REL/USB is pressed, and a short or a long
+  press: its manual names the key "Relative value/USB connection" (printed
+  p. 7) and gives no steps — decides step 3 of `activation-ut8803`. Needs the meter. (#3)
 
 ## Modes and ranges
 

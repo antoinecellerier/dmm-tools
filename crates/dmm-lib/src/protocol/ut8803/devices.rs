@@ -13,7 +13,8 @@ const LINKS: &[&str] = &[cp2110::NAME];
 
 pub(crate) const ACTIVATION: &str = "\
 1. Connect the USB cable to the meter
-2. Turn the meter on";
+2. Turn the meter on
+3. If no readings arrive, press REL/USB until the display shows USB";
 
 pub(crate) static UT8803: SelectableDevice = SelectableDevice {
     id: "ut8803",

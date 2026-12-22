@@ -73,8 +73,8 @@ UT202BT has been run on a meter yet
 
 Bench. Cable: the USB cable supplied with the meter, into its rear USB
 port, per UNI-T's UT8803E datasheet and UT8802N manual. Switch on: connect
-the cable and turn the meter on; on a UT8802, press USB if no readings
-arrive.
+the cable and turn the meter on; if no readings arrive, press USB on a
+UT8802, REL/USB on a UT8803.
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
