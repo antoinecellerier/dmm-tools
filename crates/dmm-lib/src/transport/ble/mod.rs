@@ -61,7 +61,7 @@ use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 #[cfg(target_os = "windows")]
 use winrt::ShortInterval;
 
@@ -1188,53 +1188,64 @@ impl Transport for Ble {
             }
         }
 
-        let timeout = Duration::from_millis(timeout_ms.max(0) as u64);
-        // The borrow is taken outside the future: nothing else touches the
-        // stream, and holding a `RefCell` guard across an await point is a
-        // deadlock waiting to happen on any runtime but this one.
-        let received = {
-            let mut stream = self.notifications.borrow_mut();
-            // The timer is created inside the runtime: built outside
-            // `block_on` it has no reactor and panics.
-            self.rt
-                .block_on(async { tokio::time::timeout(timeout, stream.next()).await })
-        };
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(0) as u64);
+        // Around a notification with nothing in it for the caller, such as
+        // the adapter's heartbeat: a read that comes back empty has waited
+        // its time, which a drain takes for an empty queue.
+        loop {
+            let timeout = deadline
+                .checked_duration_since(Instant::now())
+                .unwrap_or_default();
+            // The borrow is taken outside the future: nothing else touches the
+            // stream, and holding a `RefCell` guard across an await point is a
+            // deadlock waiting to happen on any runtime but this one.
+            let received = {
+                let mut stream = self.notifications.borrow_mut();
+                // The timer is created inside the runtime: built outside
+                // `block_on` it has no reactor and panics.
+                self.rt
+                    .block_on(async { tokio::time::timeout(timeout, stream.next()).await })
+            };
 
-        match received {
-            Ok(Some(note)) => {
-                // Only the profile's notify characteristic is subscribed, so
-                // anything else is the platform replaying a subscription we
-                // did not make; its bytes are not the meter's.
-                if note.uuid.to_string() != self.profile.notify {
-                    debug!("Bluetooth: ignoring a notification from {}", note.uuid);
-                    return Ok(0);
-                }
-                #[cfg(target_os = "android")]
-                self.request_short_interval_once();
-                let mut pending = self.pending.borrow_mut();
-                pending.extend(note.value.iter().copied());
-                if self.profile.strips_adapter_heartbeat {
-                    let stripped = strip_heartbeats(&mut pending);
-                    if stripped > 0 {
-                        self.heartbeats.set(self.heartbeats.get() + stripped);
-                        debug!("Bluetooth: adapter heartbeat ({stripped})");
+            match received {
+                Ok(Some(note)) => {
+                    // Only the profile's notify characteristic is subscribed, so
+                    // anything else is the platform replaying a subscription we
+                    // did not make; its bytes are not the meter's.
+                    if note.uuid.to_string() != self.profile.notify {
+                        debug!("Bluetooth: ignoring a notification from {}", note.uuid);
+                        continue;
                     }
+                    #[cfg(target_os = "android")]
+                    self.request_short_interval_once();
+                    let mut pending = self.pending.borrow_mut();
+                    pending.extend(note.value.iter().copied());
+                    if self.profile.strips_adapter_heartbeat {
+                        let stripped = strip_heartbeats(&mut pending);
+                        if stripped > 0 {
+                            self.heartbeats.set(self.heartbeats.get() + stripped);
+                            debug!("Bluetooth: adapter heartbeat ({stripped})");
+                        }
+                    }
+                    if pending.is_empty() {
+                        continue;
+                    }
+                    let n = drain_pending(&mut pending, buf);
+                    trace!("Bluetooth RX ({n} bytes): {:02X?}", &buf[..n]);
+                    return Ok(n);
                 }
-                let n = drain_pending(&mut pending, buf);
-                trace!("Bluetooth RX ({n} bytes): {:02X?}", &buf[..n]);
-                Ok(n)
-            }
-            // The notification stream ends when the platform tears the
-            // subscription down, which only happens with the link.
-            Ok(None) => Err(Error::LinkLost),
-            Err(_elapsed) => {
-                // Silence is normal — the meter answers when it answers. A
-                // dropped link looks exactly the same from here, so this one
-                // check is the whole disconnect detection.
-                if self.is_connected() {
-                    Ok(0)
-                } else {
-                    Err(Error::LinkLost)
+                // The notification stream ends when the platform tears the
+                // subscription down, which only happens with the link.
+                Ok(None) => return Err(Error::LinkLost),
+                Err(_elapsed) => {
+                    // Silence is normal — the meter answers when it answers. A
+                    // dropped link looks exactly the same from here, so this one
+                    // check is the whole disconnect detection.
+                    return if self.is_connected() {
+                        Ok(0)
+                    } else {
+                        Err(Error::LinkLost)
+                    };
                 }
             }
         }
