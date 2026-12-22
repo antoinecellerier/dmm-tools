@@ -545,6 +545,10 @@ meaning is [UNVERIFIED] (cross-reference §14).
   with the point inserted (MC:1626-1656; R2W:400-472) [VENDOR, both]; the
   digits differ by program for code 20 (§1). Neither program changes the
   number itself.
+- **The count can outlast its range.** A CM2100B leaving a range in Ω sent the
+  old count once with the next function/range word, then zeros until it
+  settled: `22 F1 04 00 17 07` (18.15 Ω), `2A F1 04 00 17 07` (which reads
+  18.15 kΩ) [HARDWARE, issue #44, Bluetooth]. Nothing in the frame marks it.
 
 ### 6.6 Status word
 

@@ -10,6 +10,7 @@ use crate::flags::StatusFlags;
 use crate::measurement::{AuxValue, MainLabel, MeasuredValue, Measurement};
 use crate::protocol::command as cmd;
 use crate::protocol::framing::{self, FrameErrorRecovery};
+use crate::protocol::held::HeldDigits;
 use crate::protocol::registry::{DEVICES, SelectableDevice};
 use crate::protocol::unrecognised::report_unknown;
 use crate::protocol::{
@@ -105,6 +106,7 @@ pub(crate) struct Ut61PlusProtocol {
     /// after 500 ms as UNI-T's app does, and a command leaves it held. A
     /// replay records each reading's own frame, so it plays none back.
     secondary: Option<AuxValue>,
+    held: HeldDigits,
 }
 
 impl Default for Ut61PlusProtocol {
@@ -169,6 +171,7 @@ impl Ut61PlusProtocol {
             dial: cycle::DialState::default(),
             streaming: false,
             secondary: None,
+            held: HeldDigits::default(),
             profile: DeviceProfile {
                 id: entry.id,
                 stability,
@@ -201,6 +204,30 @@ impl Ut61PlusProtocol {
         debug!("sending measurement request");
         transport.write(&Command::GetMeasurement.encode())?;
         self.read_measurement(transport)
+    }
+
+    /// The next reading as the meter sends it, old digits included
+    /// ([`HeldDigits`]).
+    fn next_reading(&mut self, transport: &dyn Transport) -> Result<Measurement> {
+        let m = if self.streaming {
+            match self.read_measurement(transport) {
+                // A start command can be lost on the adapter, so a silent
+                // stream is started again — and polled, because an adapter
+                // that ignores 0x5D (none seen yet) still answers a poll.
+                Err(Error::Timeout) => {
+                    debug!("no streamed reading: restarting the stream and polling");
+                    transport.write(&Command::StartStream.encode())?;
+                    self.poll_measurement(transport)?
+                }
+                other => other?,
+            }
+        } else {
+            self.poll_measurement(transport)?
+        };
+        // The stream is the only place the meter states its mode, so every
+        // reading is what keeps the dial position current.
+        self.dial.observe(self.table.dial, m.mode_raw);
+        Ok(m)
     }
 
     /// Read and parse a measurement response, skipping non-measurement frames.
@@ -339,25 +366,11 @@ impl Protocol for Ut61PlusProtocol {
     }
 
     fn request_measurement(&mut self, transport: &dyn Transport) -> Result<Measurement> {
-        let m = if self.streaming {
-            match self.read_measurement(transport) {
-                // A start command can be lost on the adapter, so a silent
-                // stream is started again — and polled, because an adapter
-                // that ignores 0x5D (none seen yet) still answers a poll.
-                Err(Error::Timeout) => {
-                    debug!("no streamed reading: restarting the stream and polling");
-                    transport.write(&Command::StartStream.encode())?;
-                    self.poll_measurement(transport)?
-                }
-                other => other?,
-            }
-        } else {
-            self.poll_measurement(transport)?
-        };
-        // The stream is the only place the meter states its mode, so every
-        // reading is what keeps the dial position current.
-        self.dial.observe(self.table.dial, m.mode_raw);
-        Ok(m)
+        let mut held = std::mem::take(&mut self.held);
+        // The display characters: byte 2 to 8 (spec §2.4).
+        let m = held.next(|payload| payload.get(2..9), || self.next_reading(transport));
+        self.held = held;
+        m
     }
 
     fn parse_payload(&self, payload: &[u8]) -> Result<Measurement> {
@@ -762,8 +775,10 @@ impl cycle::CycleMeter for Ut61PlusProtocol {
         self.press_command(transport, cmd)
     }
 
+    /// Old digits included: a walk reads the mode and range, which they
+    /// carry as they are now.
     fn read(&mut self, transport: &dyn Transport) -> Result<Measurement> {
-        Protocol::request_measurement(self, transport)
+        self.next_reading(transport)
     }
 
     fn mode_label(&self, mode: u16) -> Cow<'static, str> {
@@ -1276,6 +1291,30 @@ mod tests {
     /// tests check is the decoding, whichever model's table they pass.
     fn parse_measurement(payload: &[u8], table: &ModelTable) -> Result<Measurement> {
         super::parse_measurement(FALLBACK.id, payload, table)
+    }
+
+    /// A UT161E whose leads were just shorted (family spec §5.10): the digits
+    /// read in MΩ, sent on with each kΩ range, are not read as kΩ.
+    #[test]
+    fn digits_kept_while_ranging_do_not_take_the_new_unit() {
+        let sent = [
+            (0x35, b" 14.264"),
+            (0x34, b" 14.264"),
+            (0x33, b" 14.264"),
+            (0x32, b" 14.264"),
+            (0x31, b" 14.264"),
+            (0x30, b" 142.90"),
+        ];
+        let frames = sent.map(|(range, digits)| {
+            test_frame_be16(&make_payload(0x06, range, digits, (0, 0), (0, 0, 0)))
+        });
+        let mock = MockTransport::new(frames.to_vec());
+        let mut p = Ut61PlusProtocol::for_id("ut161e");
+        let read: Vec<_> = (0..3)
+            .map(|_| p.request_measurement(&mock).unwrap())
+            .map(|m| format!("{} {}", m.display_raw.unwrap().trim(), m.unit))
+            .collect();
+        assert_eq!(read, ["14.264 MΩ", "14.264 MΩ", "142.90 Ω"]);
     }
 
     /// Each flag bit alone, through the whole parse, against the whole flag

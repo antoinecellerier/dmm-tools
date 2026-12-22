@@ -6,6 +6,7 @@ pub(crate) mod cycle;
 pub(crate) mod eevblog121gw;
 mod expect;
 pub(crate) mod framing;
+pub(crate) mod held;
 pub(crate) mod owon;
 pub mod registry;
 pub(crate) mod steps;

@@ -378,6 +378,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `protocol/<family>/` | One family each: see [protocol.md](protocol.md) and its `mod.rs` |
 | `protocol/framing.rs` | The shared read loop and the frame shapes several families send |
 | `protocol/cycle.rs` | Reaching a mode, range or flag by pressing a button and reading back |
+| `protocol/held.rs` | Skipping the last range's digits sent under a new range's unit |
 | `protocol/unrecognised.rs` | `report_unknown()` and the first report it keeps, once per process |
 | `protocol/capture_step.rs` | `CaptureStep` and `Need`: what a capture step asks the user to set up |
 | `protocol/expect.rs` | `Expect`: what a correct reading looks like after a capture step |

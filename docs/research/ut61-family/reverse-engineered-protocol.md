@@ -702,6 +702,23 @@ byte leaves 0 there above 99.99 Hz is [UNVERIFIED]. A UT161D does the same
 and from LoZ (`0.0`), and with two (`0.00`, `49.98`) in a step its owner
 added, whose dial position the report does not name.
 
+### 5.10 Digits kept while ranging — [VERIFIED] (UT61E+ and UT161E)
+
+On its way down through the ranges the meter can go on sending the digits it
+had, with each new range's byte. A UT161E whose leads had just been shorted in
+Ω sent ` 14.264` at `0x35` (22MΩ), then the same seven characters at `0x34`,
+`0x33`, `0x32` and `0x31`, about 107 ms each, before ` 142.90` at `0x30`
+(issue #7, CP2110, @frixit). Our UT61E+ did the same within half a second in
+Ω; in capacitance a UT161E took up to 3.6 s, on one range for 0.4-0.85 s
+(issue #7, CH9329, @thomschlie).
+
+- No flag marks these frames. The digits belong to the range they first came
+  with: read against the later ones, 14.264 MΩ becomes 14.264 kΩ.
+- The decimal point does not tell them apart: some fit the new range's.
+- HOLD pressed on the way freezes the digits while the range byte goes on
+  changing, so the wrong pair stays until HOLD is released (our UT61E+).
+- No UT61B+ or UT161D capture holds such a walk across a unit.
+
 ## 6. Commands — [VENDOR]
 
 All models accept the same command set (same `CustomDmm.dll`), and every

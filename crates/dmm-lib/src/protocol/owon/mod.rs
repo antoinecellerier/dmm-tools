@@ -33,6 +33,7 @@ mod specs;
 use crate::error::{Error, FrameRemedy, Rejected, Result, Unsupported, WrongMeter};
 use crate::measurement::Measurement;
 use crate::protocol::framing::{self, FrameErrorRecovery};
+use crate::protocol::held::HeldDigits;
 use crate::protocol::registry::SelectableDevice;
 use crate::protocol::unrecognised::report_unknown;
 use crate::protocol::{
@@ -162,6 +163,7 @@ pub(crate) struct OwonProtocol {
     /// ([`stream_kind`]). Until then no frame is read, so a meter opened
     /// under an entry of the other kind gives no readings.
     kind_known: bool,
+    held: HeldDigits,
 }
 
 /// How far real meters have confirmed `model`. A UT217A, the CMS061, has
@@ -196,6 +198,7 @@ impl OwonProtocol {
             confirmed: Confirmation::NoInfo,
             aligned: false,
             kind_known: false,
+            held: HeldDigits::default(),
         }
     }
 
@@ -272,50 +275,9 @@ impl OwonProtocol {
     }
 }
 
-impl Protocol for OwonProtocol {
-    fn delivery(&self) -> crate::protocol::Delivery {
-        crate::protocol::Delivery::Streamed
-    }
-
-    fn discard_input(&mut self, transport: &dyn Transport) -> Result<()> {
-        self.rx_buf.clear();
-        self.aligned = false;
-        framing::discard_queued(transport)
-    }
-
-    /// Writes nothing: the meter streams once connected, and neither of
-    /// OWON's programs needs more than the FFF2 read the transport made
-    /// (spec §3). The challenge OWON's app writes is not sent: no client
-    /// that skips it has gone without readings (spec §3.4, §14.4).
-    fn init(&mut self, transport: &dyn Transport) -> Result<()> {
-        self.confirmed = match transport.info_characteristic() {
-            Some(value) => self.confirm(value)?,
-            None => {
-                debug!(
-                    "owon: no device information read; keys follow the {}",
-                    self.model.display_name()
-                );
-                Confirmation::NoInfo
-            }
-        };
-        // Both are the entry's frame kind: `confirm` refuses the other.
-        self.kind_known = matches!(
-            self.confirmed,
-            Confirmation::Matches | Confirmation::Other(_)
-        );
-        // A code naming another entry is the session's warning to give
-        // (`Dmm::named_other_model`, through `entry_named`), as for any
-        // family whose name names its model; the refused keys say why they
-        // are off. An unknown code was reported already.
-        if self.confirmed == Confirmation::NoInfo
-            && let Some(key) = self.model.keys.iter().find(|k| k.needs_confirmed)
-        {
-            warn!("owon: {}", unconfirmed(key));
-        }
-        Ok(())
-    }
-
-    fn request_measurement(&mut self, transport: &dyn Transport) -> Result<Measurement> {
+impl OwonProtocol {
+    /// The next frame's reading, old digits included ([`HeldDigits`]).
+    fn next_reading(&mut self, transport: &dyn Transport) -> Result<Measurement> {
         // The extractors never fail, so the recovery mode only matters for
         // the stream check below, and its error goes out. About 2 frames a
         // second arrive (spec §5, §14.4), 5 on a UT217A (§10.2), several
@@ -386,6 +348,62 @@ impl Protocol for OwonProtocol {
             }
             Err(e) => Err(e),
         }
+    }
+}
+
+impl Protocol for OwonProtocol {
+    fn delivery(&self) -> crate::protocol::Delivery {
+        crate::protocol::Delivery::Streamed
+    }
+
+    fn discard_input(&mut self, transport: &dyn Transport) -> Result<()> {
+        self.rx_buf.clear();
+        self.aligned = false;
+        framing::discard_queued(transport)
+    }
+
+    /// Writes nothing: the meter streams once connected, and neither of
+    /// OWON's programs needs more than the FFF2 read the transport made
+    /// (spec §3). The challenge OWON's app writes is not sent: no client
+    /// that skips it has gone without readings (spec §3.4, §14.4).
+    fn init(&mut self, transport: &dyn Transport) -> Result<()> {
+        self.confirmed = match transport.info_characteristic() {
+            Some(value) => self.confirm(value)?,
+            None => {
+                debug!(
+                    "owon: no device information read; keys follow the {}",
+                    self.model.display_name()
+                );
+                Confirmation::NoInfo
+            }
+        };
+        // Both are the entry's frame kind: `confirm` refuses the other.
+        self.kind_known = matches!(
+            self.confirmed,
+            Confirmation::Matches | Confirmation::Other(_)
+        );
+        // A code naming another entry is the session's warning to give
+        // (`Dmm::named_other_model`, through `entry_named`), as for any
+        // family whose name names its model; the refused keys say why they
+        // are off. An unknown code was reported already.
+        if self.confirmed == Confirmation::NoInfo
+            && let Some(key) = self.model.keys.iter().find(|k| k.needs_confirmed)
+        {
+            warn!("owon: {}", unconfirmed(key));
+        }
+        Ok(())
+    }
+
+    fn request_measurement(&mut self, transport: &dyn Transport) -> Result<Measurement> {
+        // The 15-byte meters have not been seen doing it.
+        if self.model.frame != FrameKind::Six {
+            return self.next_reading(transport);
+        }
+        let mut held = std::mem::take(&mut self.held);
+        // The reading word (spec §6.5).
+        let m = held.next(|frame| frame.get(4..6), || self.next_reading(transport));
+        self.held = held;
+        m
     }
 
     /// `payload` is one frame of the model's kind, as the stream delivers
@@ -629,6 +647,27 @@ mod tests {
             }
             assert!(proto.request_measurement(&mock).is_err(), "{size}");
         }
+    }
+
+    /// A CM2100B leaving the Ω range (spec §6.5): the old count under the
+    /// next range's word is not read as 18.15 kΩ.
+    #[test]
+    fn a_count_kept_while_ranging_does_not_take_the_new_unit() {
+        let frames = [
+            vec![0x22, 0xF1, 0x04, 0x00, 0x17, 0x07],
+            vec![0x2A, 0xF1, 0x04, 0x00, 0x17, 0x07],
+            vec![0x2C, 0xF1, 0x04, 0x00, 0x00, 0x00],
+        ];
+        let mock = Meter::new(Some(&info(model::CM2100B.code)), frames.to_vec());
+        let mut proto = proto(&model::CM2100B);
+        proto.init(&mock).unwrap();
+        let mut next = || proto.request_measurement(&mock).unwrap();
+        let first = next();
+        assert_eq!(
+            (first.display_raw.as_deref(), &*first.unit),
+            (Some("18.15"), "Ω")
+        );
+        assert!(matches!(next().value, crate::measurement::MeasuredValue::Normal(v) if v == 0.0));
     }
 
     /// Joining mid-frame, the bytes before the next marker are dropped and
