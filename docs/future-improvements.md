@@ -55,6 +55,20 @@ A GUI session that detected its meter runs the whole cascade again on every reco
 
 ## Data Analysis
 
+### What REL, HOLD and MAX/MIN do to the statistics
+
+**Complexity:** Low, once decided
+
+The session figures and the integral restart when the mode or the quantity changes, and never look at the meter's flags. On most meters REL, HOLD and MAX/MIN are only flags, so a difference under REL, the frozen value under HOLD and the stored extreme a UT61+ sends under MAX/MIN or Peak ([UT61E+ spec](research/ut61eplus/reverse-engineered-protocol.md)) all count as fresh readings. A UT181A restarts on REL, but only because it sends REL as a mode of its own.
+
+Needs a decision on each:
+
+- REL: restart the figures when it is turned on or off, which clears the run so far, skip its readings, which leaves no statistics under REL, or keep counting them.
+- HOLD: skip the readings until it is released, or keep counting them.
+- MAX/MIN and Peak: the same choice, for the meters that send the stored value in place of the live one.
+
+Use cases: a charge total or a mean that stays right when someone presses a key on the meter mid-run.
+
 ### Allan deviation
 
 **Complexity:** Low-medium
