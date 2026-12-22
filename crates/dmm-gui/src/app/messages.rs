@@ -355,6 +355,11 @@ impl App {
     }
 
     pub(super) fn connect(&mut self, ctx: &egui::Context) {
+        self.start_connection(ctx, false);
+    }
+
+    /// `paused` starts the thread paused.
+    fn start_connection(&mut self, ctx: &egui::Context, paused: bool) {
         self.disconnect();
         // A new attempt reports afresh: the last failure would otherwise hide
         // the Detecting and Waiting notices until this attempt fails too.
@@ -374,6 +379,11 @@ impl App {
         // background" in docs/future-improvements.md).
         let (msg_tx, msg_rx) = mpsc::channel();
         let (ctrl_tx, ctrl_rx) = mpsc::channel();
+        if paused {
+            // Queued before the thread starts: sent after, a meter that opens
+            // at once could be read first.
+            let _ = ctrl_tx.send(connection::ThreadControl::SetPaused(true));
+        }
         let (cmd_tx, cmd_rx) = mpsc::channel::<RemoteCommand>();
         let stop_flag = Arc::new(AtomicBool::new(false));
         let wake = Arc::new(AtomicBool::new(false));
@@ -582,13 +592,8 @@ impl App {
     /// controls before its first reading; the gap is already marked.
     pub(super) fn reconnect_keeping_pause(&mut self, ctx: &egui::Context) {
         let paused = self.connection.paused;
-        self.connect(ctx);
-        if paused {
-            self.connection.paused = true;
-            if let Some(worker) = &self.connection.worker {
-                worker.control(connection::ThreadControl::SetPaused(true));
-            }
-        }
+        self.start_connection(ctx, paused);
+        self.connection.paused = paused;
     }
 
     pub(super) fn disconnect(&mut self) {
