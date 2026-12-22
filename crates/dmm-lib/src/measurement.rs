@@ -309,6 +309,9 @@ pub struct Measurement {
     /// UT181A's is "T1", "Relative" or "Peak Max" in the modes that show one
     /// beside the others.
     pub main_label: Option<MainLabel>,
+    /// The main reading is the difference of two others, such as T1 minus
+    /// T2: a scale applies to it, an offset does not. REL has its own flag.
+    pub difference: bool,
     /// Raw payload bytes as received (for protocol debugging).
     pub raw_payload: Vec<u8>,
     /// Per-range resolution/accuracy for this mode+range, if the protocol provides specs.
@@ -348,6 +351,7 @@ impl Measurement {
             flags: StatusFlags::default(),
             aux_values: vec![],
             main_label: None,
+            difference: false,
             raw_payload: payload.to_vec(),
             spec: None,
             mode_spec: None,
@@ -458,6 +462,7 @@ impl Measurement {
             flags,
             aux_values: vec![],
             main_label: None,
+            difference: false,
             raw_payload: vec![],
             spec: None,
             mode_spec: None,

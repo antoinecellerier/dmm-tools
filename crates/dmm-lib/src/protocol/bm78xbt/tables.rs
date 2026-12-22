@@ -175,6 +175,11 @@ pub(super) fn function(main: u8, sub: u8) -> Result<&'static Function, Unknown> 
         .ok_or(Unknown::Sub)
 }
 
+/// Whether the function is T1-T2 (spec §9.5).
+pub(super) fn is_difference(main: u8, sub: u8) -> bool {
+    (main, sub) == (0x0C, 0x02)
+}
+
 /// A unit with each metric prefix r4 lists, −9 to 9 in steps of 3, in
 /// order (spec §6.3).
 macro_rules! prefixed {

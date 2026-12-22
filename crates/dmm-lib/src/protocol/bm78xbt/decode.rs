@@ -168,6 +168,7 @@ fn decode_reading(r: &[u8]) -> Result<Measurement> {
     // a range ID (spec §6.2) and a BM788BT sends `00` on every range
     // (spec §13.2, #33), so the range label stays empty.
     Ok(Measurement {
+        difference: tables::is_difference(main, sub),
         mode,
         mode_raw,
         unit: Cow::Borrowed(unit),

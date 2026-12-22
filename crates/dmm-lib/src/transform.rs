@@ -437,11 +437,18 @@ impl Transform {
         let raw_display = m.display_raw.take();
         let (base, mult) = si_prefix(&raw_unit);
 
-        // Under REL the main reading is a difference from a reference, so it
-        // takes the scale but not the offset: a +2.0 °C delta is +3.6 °F, not
-        // 35.6 °F. The sub-values below (the reference, the absolute reading,
-        // MIN/MAX) are absolute and keep the full offset.
-        let main_offset = if m.flags.rel { 0.0 } else { offset };
+        // Under REL, and as T1 minus T2, the main reading is a difference, so
+        // it takes the scale but not the offset: a +2.0 °C delta is +3.6 °F,
+        // not 35.6 °F. The sub-values below (the reference, the absolute
+        // reading, MIN/MAX, T1 and T2) are absolute and keep the full offset,
+        // but beside a difference only the meter's own second display is (a
+        // probe, a Brymen's AC or DC): its MIN/MAX, COMP limits and REL
+        // reference are differences too.
+        let main_offset = if m.flags.rel || m.difference {
+            0.0
+        } else {
+            offset
+        };
         match &raw_value {
             MeasuredValue::Normal(x) => {
                 (m.value, m.display_raw) = scaled(*x, mult, scale, main_offset, raw_decimals);
@@ -479,6 +486,8 @@ impl Transform {
         // Runs before the Raw sub-value is appended, so Raw always carries the
         // meter's own reading untouched.
         for aux in &mut m.aux_values {
+            let absolute = !m.difference || matches!(&*aux.label, "T1" | "T2" | "AC" | "DC");
+            let offset = if absolute { offset } else { 0.0 };
             // Empty means "same unit as the main reading" (`AuxValue::unit_or`),
             // and otherwise the base units have to match: "mV" beside a "V"
             // reading is the same quantity, "Hz" or "ms" is not.
@@ -930,6 +939,19 @@ mod tests {
         assert_eq!(raw.label, RAW_LABEL);
         assert_eq!(normal(&raw.value), 2.0);
         assert_eq!(raw.unit, "°C");
+    }
+
+    /// T1 minus T2 is a difference without REL, beside two temperatures.
+    #[test]
+    fn a_difference_of_probes_takes_no_offset_and_its_probes_do() {
+        let t = Transform::linear(1.8, 32.0, Some("°F".to_string()));
+        let mut m = reading(2.0, "°C", "2.0");
+        m.difference = true;
+        m.aux_values = vec![aux("T1", 22.0, "°C", "22.0"), aux("Max", 2.5, "", "2.5")];
+        t.apply(&mut m);
+        assert_eq!(m.aux_values[1].display_raw.as_deref(), Some("4.5"));
+        assert_eq!(m.display_raw.as_deref(), Some("3.6"));
+        assert_eq!(m.aux_values[0].display_raw.as_deref(), Some("71.6"));
     }
 
     /// The UT181A's REL frame: Relative on the main display, Reference and

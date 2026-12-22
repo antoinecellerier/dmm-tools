@@ -173,6 +173,9 @@ impl ImportedReading {
     /// The reading as a [`Measurement`] taken at session instant `timestamp`,
     /// with nothing the file lacks: no mode or range code, no spec, no frame.
     pub fn into_measurement(self, timestamp: Instant) -> Measurement {
+        // The formats name no difference but by its mode, a Brymen's MAX
+        // minus MIN not at all.
+        let difference = self.mode.contains("T1-T2") || self.mode.contains("T2-T1");
         Measurement {
             timestamp,
             wall_time: self.wall_time,
@@ -197,6 +200,7 @@ impl ImportedReading {
                 })
                 .collect(),
             main_label: None,
+            difference,
             raw_payload: Vec::new(),
             spec: None,
             mode_spec: None,
@@ -860,6 +864,20 @@ mod tests {
             .map(|(m, r)| (m, r.extra_aux, None))
             .collect();
         assert_eq!(csv_in(layout, &rows), text);
+    }
+
+    /// T1 minus T2 from a file takes a scale without its offset, as live.
+    #[test]
+    fn a_difference_reads_back_as_one() {
+        let mut m =
+            Measurement::test_fixture(MeasuredValue::Normal(2.0), "°C", StatusFlags::default());
+        m.aux_values.clear();
+        for (mode, difference) in [("°C T1-T2", true), ("°C T2-T1", true), ("°C T2", false)] {
+            m.mode = Cow::Borrowed(mode);
+            let text = csv_of(std::slice::from_ref(&m), &[None]);
+            let imported = read_csv(&text).expect("a CSV export");
+            assert_eq!(rebuilt(&imported).0[0].difference, difference, "{mode}");
+        }
     }
 
     /// JSON doesn't lay sub-values out in groups, but a CSV written from it

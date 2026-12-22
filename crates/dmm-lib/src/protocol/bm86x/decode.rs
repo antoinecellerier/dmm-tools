@@ -122,6 +122,7 @@ pub(super) fn decode(data: &[u8], series: Series) -> Result<Measurement> {
         Shown::Pending => (MeasuredValue::NoReading("---"), None),
     };
     Ok(Measurement {
+        difference: function.is_some_and(|f| matches!(f.mode, Mode::Named(MODE_DIFFERENCE))),
         mode,
         mode_raw,
         unit: Cow::Borrowed(unit),
@@ -430,6 +431,9 @@ const fn named(mode: &'static str, base: Base) -> Function {
     }
 }
 
+/// Both probes lit (spec §8.2).
+const MODE_DIFFERENCE: &str = "T1-T2";
+
 const MODE_T1: &str = "T1";
 const MODE_T2: &str = "T2";
 const LABEL_T1: &str = "T1";
@@ -504,7 +508,7 @@ fn function(lit: Lit, letter: Option<char>) -> Option<Function> {
             return None;
         }
         return match (lit.has(Ann::T1), lit.has(Ann::T2)) {
-            (true, true) => Some(named("T1-T2", base)),
+            (true, true) => Some(named(MODE_DIFFERENCE, base)),
             (true, false) => Some(named(MODE_T1, base)),
             (false, true) => Some(named(MODE_T2, base)),
             (false, false) => None,
@@ -1103,6 +1107,7 @@ pub(super) mod tests {
         for dash in [&[T1, T2, T2Sub][..], &[T1, T1T2Dash, T2, T2Sub]] {
             let m = quiet(&lcd("0400.2F", "083.2", dash));
             assert_eq!(m.mode, "T1-T2");
+            assert!(m.difference);
             assert_eq!(m.main_label, None);
         }
         // A letter with neither probe lit is no unit: the row is text.
@@ -1740,6 +1745,7 @@ pub(super) mod tests {
         for dash in [&[T1, T2, T2Sub][..], &[T1, T1T2Dash, T2, T2Sub]] {
             let m = quiet_as(&lcd8(s, "076F", "325F", dash), s);
             assert_eq!(m.mode, "T1-T2");
+            assert!(m.difference);
             assert_eq!(m.main_label, None);
         }
         // T1 on the small display beside T2 on the main one.

@@ -314,6 +314,11 @@ pub(crate) fn is_peak(word: u16) -> bool {
     )
 }
 
+/// Whether `word` is T1-T2 or T2-T1, in °C or °F (§6).
+pub(crate) fn is_difference(word: u16) -> bool {
+    matches!(word, 0x4231 | 0x4241 | 0x4331 | 0x4341)
+}
+
 /// The ranges reachable in `word`, for `Protocol::choices`.
 ///
 /// Auto first, then the family's manual ladder — which is what SET_RANGE

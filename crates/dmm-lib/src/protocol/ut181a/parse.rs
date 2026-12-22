@@ -699,6 +699,7 @@ pub(super) fn parse_measurement(payload: &[u8]) -> Result<Measurement> {
         flags,
         aux_values,
         main_label: main_label(format_type, mode_word),
+        difference: mode::is_difference(mode_word),
         ..Measurement::from_payload(payload, value)
     })
 }
