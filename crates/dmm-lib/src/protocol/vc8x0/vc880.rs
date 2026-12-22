@@ -1212,7 +1212,12 @@ raw_payload=34"#
         let (mut proto, m) = read_one(0x02);
         assert!(proto.choices(Setting::Mode, &m).is_empty());
 
-        let transport = MockTransport::new(vec![]);
+        let transport = MockTransport::new(vec![framing::test_frame_be16(&make_payload(
+            0x02,
+            0x30,
+            b"  1.234",
+            zero_status(),
+        ))]);
         let err = proto.select(&transport, Setting::Mode, 0x03).unwrap_err();
         assert!(
             matches!(
@@ -1229,7 +1234,12 @@ raw_payload=34"#
     #[test]
     fn selecting_a_mode_presses_once_and_reads_it_back() {
         let (mut proto, _) = read_one(0x06);
-        let transport = MockTransport::new(vec![]);
+        let transport = MockTransport::new(vec![framing::test_frame_be16(&make_payload(
+            0x06,
+            0x30,
+            b"  0.512",
+            zero_status(),
+        ))]);
         // The drain finds the queue empty; then the meter shows diode.
         transport.push_reply(Vec::new());
         transport.push_reply(framing::test_frame_be16(&make_payload(
@@ -1265,7 +1275,7 @@ raw_payload=34"#
         };
         for (stale, found) in [(3, true), (4, false)] {
             let (mut proto, _) = read_one(0x06);
-            let transport = MockTransport::new(vec![]);
+            let transport = MockTransport::new(vec![frame(0x06)]);
             transport.push_reply(Vec::new());
             for _ in 0..stale {
                 transport.push_reply(frame(0x06));

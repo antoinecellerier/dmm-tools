@@ -580,20 +580,17 @@ pub(crate) fn mode_choices<M: CycleMeter + ?Sized>(
 
 /// Press the meter into mode `id`, for `Protocol::select`.
 ///
-/// Everything that can be decided without touching the meter is decided
-/// first: an id on another dial position costs no I/O at all.
+/// Reads the meter first, then decides everything it can before a press: an
+/// id on another dial position presses nothing.
 pub(crate) fn select_mode<M: CycleMeter + ?Sized>(
     meter: &mut M,
     transport: &dyn Transport,
     id: u16,
 ) -> Result<()> {
     let positions = meter.dial_positions();
-    // The stream is the only place the meter states its mode, so a command
-    // issued before the first reading takes one itself.
-    let current = match meter.dial_state().last_mode() {
-        Some(mode) => mode,
-        None => read_and_observe(meter, transport)?.mode_raw,
-    };
+    // The dial may have been turned since the last reading, and the presses
+    // planned from the wrong mode would land in another function.
+    let current = read_and_observe(meter, transport)?.mode_raw;
 
     let Some(index) = resolve_position(positions, meter.dial_state().position(), current) else {
         let known = positions.iter().any(|p| p.contains(current));
@@ -1963,15 +1960,27 @@ mod tests {
     }
 
     #[test]
-    fn selecting_the_current_mode_touches_nothing() {
+    fn selecting_the_current_mode_presses_nothing() {
         let mut meter = FakeMeter::v_dc();
         select_mode(&mut meter, &NullTransport, DC_V).expect("already there");
         assert!(meter.presses.is_empty());
-        assert_eq!(meter.reads, 0);
+        assert_eq!(meter.reads, 1);
+    }
+
+    /// The dial turned with no reading since: the plan starts from the
+    /// function the meter is in, not the last one seen, so an id of the old
+    /// position presses nothing on the new one.
+    #[test]
+    fn a_dial_turned_unseen_is_read_before_pressing() {
+        let mut meter = FakeMeter::v_dc();
+        meter.mode = OHM;
+        let err = select_mode(&mut meter, &NullTransport, ACDC_V).unwrap_err();
+        assert!(matches!(err, Error::UnsupportedCommand(_)), "got {err:?}");
+        assert!(meter.presses.is_empty());
     }
 
     #[test]
-    fn an_id_on_another_dial_position_costs_no_io() {
+    fn an_id_on_another_dial_position_presses_nothing() {
         for id in [OHM, 0xAA] {
             let mut meter = FakeMeter::v_dc();
             let err = select_mode(&mut meter, &NullTransport, id).unwrap_err();
@@ -1980,7 +1989,6 @@ mod tests {
                 "got {err:?}, want UnsupportedCommand"
             );
             assert!(meter.presses.is_empty(), "{id:#04x} pressed a button");
-            assert_eq!(meter.reads, 0, "{id:#04x} read the meter");
         }
     }
 
@@ -2041,7 +2049,8 @@ mod tests {
             }
         );
         assert_eq!(meter.presses, vec![CycleButton::Hz]);
-        assert_eq!(meter.reads, 3, "a silent press is retried by reading");
+        // The one that finds the mode, then the settle reads.
+        assert_eq!(meter.reads, 1 + 3, "a silent press is retried by reading");
     }
 
     /// A ring longer than the table says, whose modes never come back to the
@@ -2077,7 +2086,7 @@ mod tests {
         meter.settle_reads = 3;
         select_mode(&mut meter, &NullTransport, ACDC_V).expect("switched");
         assert_eq!(meter.presses, vec![CycleButton::Select]);
-        assert_eq!(meter.reads, 3);
+        assert_eq!(meter.reads, 1 + 3);
         assert_eq!(meter.mode, ACDC_V);
     }
 
@@ -2093,7 +2102,8 @@ mod tests {
         assert_eq!(meter.presses, vec![CycleButton::Hz, CycleButton::Hz]);
         assert_eq!(meter.mode, AC_V);
         assert_eq!(
-            meter.reads, 4,
+            meter.reads,
+            1 + 4,
             "each press: one lost read, one that shows it"
         );
     }
@@ -2106,7 +2116,7 @@ mod tests {
         let err = select_mode(&mut meter, &NullTransport, AC_V).unwrap_err();
         assert!(matches!(err, Error::Timeout), "got {err:?}");
         assert_eq!(meter.presses, vec![CycleButton::Hz]);
-        assert_eq!(meter.reads, 3);
+        assert_eq!(meter.reads, 1 + 3);
     }
 
     #[test]
@@ -2114,7 +2124,7 @@ mod tests {
         let mut meter = FakeMeter::v_dc();
         meter.settle_reads = 0;
         select_mode(&mut meter, &NullTransport, ACDC_V).expect("switched");
-        assert_eq!(meter.reads, 1);
+        assert_eq!(meter.reads, 1 + 1);
     }
 
     // ---- the range ladder ----
