@@ -493,7 +493,7 @@ then 0x55).
 
 | Byte | Name | Data | Description |
 |------|------|------|-------------|
-| 0x00 | GetDeviceID | none | Request device identification string |
+| 0x00 | GetDeviceID | none | Request device identification string; Voltsoft picks the model by its first digits, `0009` VC880, `0010` VC650BT, `0021` VC-890, before a `-` or `_` |
 | 0x41 | ContinueLog | none | Start continuous logging |
 | 0x42 | LoadLogCompData | none | Download comparator log data |
 | 0x43 | ExitMaxMinAvg | none | Exit MAX/MIN/AVG mode |

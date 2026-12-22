@@ -19,6 +19,18 @@ const ACTIVATION: &str = "\
 2. Turn the meter on
 3. Hold REL/PC for about 2 seconds, until the interface symbol shows";
 
+/// The entry a Device ID stands for, by the number before its first `-` or
+/// `_`, as the vendor's software tells the three apart (vc880 spec §5).
+pub(super) fn entry_for_device_id(id: &str) -> Option<&'static SelectableDevice> {
+    let (number, _) = id.trim().split_once(['-', '_'])?;
+    match number {
+        "0009" => Some(&VC880),
+        "0010" => Some(&VC650BT),
+        "0021" => Some(&VC890),
+        _ => None,
+    }
+}
+
 pub(crate) static VC880: SelectableDevice = SelectableDevice {
     id: "vc880",
     model: "VC-880",
@@ -75,3 +87,18 @@ pub(crate) static VC890: SelectableDevice = SelectableDevice {
     detection_verified: &[],
     bluetooth_names: &[],
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_device_id_names_its_model_by_its_number() {
+        let id = |text| entry_for_device_id(text).map(|entry| entry.id);
+        assert_eq!(id("0009-000000000000000"), Some("vc880"));
+        assert_eq!(id("0010_000000000000000"), Some("vc650bt"));
+        assert_eq!(id("0021-000000000000000"), Some("vc890"));
+        assert_eq!(id("0011-000000000000000"), None);
+        assert_eq!(id("VC880"), None);
+    }
+}

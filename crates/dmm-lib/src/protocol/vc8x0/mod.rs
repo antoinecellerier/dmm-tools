@@ -723,6 +723,14 @@ impl<M: Vc8x0Model> Protocol for Vc8x0Protocol<M> {
         read_device_name(&mut self.rx_buf, transport, M::LOG)
     }
 
+    /// The Device ID names the model by its first digits (vc880 spec §5).
+    fn entry_named(
+        &self,
+        name: &str,
+    ) -> Option<&'static crate::protocol::registry::SelectableDevice> {
+        devices::entry_for_device_id(name)
+    }
+
     fn profile(&self) -> &DeviceProfile {
         &self.profile
     }

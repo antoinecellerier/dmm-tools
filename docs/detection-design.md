@@ -290,7 +290,7 @@ slow streamer (the UT8803) the whole walk instead of one window.
 | Misidentification from junk | Random bytes passing a lax extractor | Wrong parser, later parse errors | The [evidence ranking](#evidence-strength); the "Detected X" notice |
 | Stale frame from an earlier session | CH9329 does not purge RX on open | Family evidence before the probe reply | A name frame outranks a reading; a lone reading falls back |
 | UT181A vs UT171 ambiguity | Same framing and type byte, overlapping lengths | Wrong one of the two | Each rule declines the other's frames ([overlaps](#evidence-strength)) |
-| VC650BT reported as VC-880 | Byte-identical protocol | The wrong name, and mode switches planned over the VC-880's dial | Pick the VC650BT in the GUI, or `--device vc650bt` |
+| VC650BT reported as VC-880 | Byte-identical protocol | The wrong name, and mode switches planned over the VC-880's dial | Its Device ID names it: once it has been asked for, both apps say to pick the VC650BT |
 | UT71 or VC9x0 reported as UT804 | They send the UT804's packets | The wrong name, specs and range labels | Pick the model in the GUI once, or `--device` |
 | Unknown UT61+ name | A name not seen yet, or a future model | Reading works, tables may be off | Fallback tables, `reported_name` kept, the name to report |
 | Probe side effect on the wrong meter | The UT171 connect is UT181A start recording | A recording started, a beep, or nothing | [Probe order](#the-cascade) (`send_after`); `--device` skips probing |

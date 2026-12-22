@@ -21,6 +21,9 @@ has been read yet: every item waits on a first report.
 - Its top ranges: what 0x33 means on its 600 V voltage functions and
   low-pass, and whether capacitance ever sends 0x36 ([§4.2](reverse-engineered-protocol.md#42-range-tables-byte-5----vendor--known))
   — decides its range labels and ladder. Needs `set range` on V⎓ and ⊣⊢. (#13)
+- Its Device ID starting `0010`, the VC-880's `0009` ([§5](reverse-engineered-protocol.md#5-commands-host--meter----vendor))
+  — confirms `entry_for_device_id`, which tells an auto-detected VC650BT to
+  pick its own entry. Needs `dmm-cli info`, the ID's first four digits only. (#13)
 - Its dial: Lo under V~, °C/°F under mV, Hz % its own position ([§4.4](reverse-engineered-protocol.md#44-rotary-positions-and-shiftsetup-sub-functions----manual))
   — confirms `VC650BT_DIAL`, which is its manual's. Needs `--device vc650bt
   get mode` on each position; report any mismatch. (#13)
