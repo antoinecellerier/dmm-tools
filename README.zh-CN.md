@@ -162,7 +162,7 @@ GPL-3.0-or-later。详见 [LICENSE](LICENSE)。
 感谢以下社区项目提供参考和交叉验证：
 
 - [ljakob/unit_ut61eplus](https://github.com/ljakob/unit_ut61eplus) 和 [mwuertinger/ut61ep](https://github.com/mwuertinger/ut61ep)：UT61E+ 协议，分别用 Python 和 Go 实现
-- [gulux/Uni-T-CP2110](https://github.com/gulux/Uni-T-CP2110)：UT171 捕获数据和解析器
+- [gulux/Uni-T-CP2110](https://github.com/gulux/Uni-T-CP2110)：UT171 解析器
 - [antage/ut181a](https://github.com/antage/ut181a) 和 [libsigrok `uni-t-ut181a`](https://github.com/sigrokproject/libsigrok/tree/master/src/hardware/uni-t-ut181a)：UT181A 协议
 - [pylablib](https://github.com/AlexShkarin/pyLabLib)：VC-880 的表格和标志
 

@@ -162,7 +162,7 @@ GPL-3.0-or-later。詳しくは [LICENSE](LICENSE) をご覧ください。
 参考や照合に使った次のコミュニティ プロジェクトに感謝します:
 
 - [ljakob/unit_ut61eplus](https://github.com/ljakob/unit_ut61eplus) と [mwuertinger/ut61ep](https://github.com/mwuertinger/ut61ep): UT61E+ プロトコル (Python と Go)
-- [gulux/Uni-T-CP2110](https://github.com/gulux/Uni-T-CP2110): UT171 のキャプチャとパーサー
+- [gulux/Uni-T-CP2110](https://github.com/gulux/Uni-T-CP2110): UT171 のパーサー
 - [antage/ut181a](https://github.com/antage/ut181a) と [libsigrok `uni-t-ut181a`](https://github.com/sigrokproject/libsigrok/tree/master/src/hardware/uni-t-ut181a): UT181A プロトコル
 - [pylablib](https://github.com/AlexShkarin/pyLabLib): VC-880 のテーブルとフラグ
 

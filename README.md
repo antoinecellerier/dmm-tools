@@ -161,7 +161,7 @@ GPL-3.0-or-later. See [LICENSE](LICENSE) for details.
 Community projects whose work informed or cross-checked ours, with thanks:
 
 - [ljakob/unit_ut61eplus](https://github.com/ljakob/unit_ut61eplus) and [mwuertinger/ut61ep](https://github.com/mwuertinger/ut61ep) — UT61E+ protocol, in Python and Go
-- [gulux/Uni-T-CP2110](https://github.com/gulux/Uni-T-CP2110) — UT171 captures and parser
+- [gulux/Uni-T-CP2110](https://github.com/gulux/Uni-T-CP2110) — UT171 parser
 - [antage/ut181a](https://github.com/antage/ut181a) and [libsigrok `uni-t-ut181a`](https://github.com/sigrokproject/libsigrok/tree/master/src/hardware/uni-t-ut181a) — UT181A protocol
 - [pylablib](https://github.com/AlexShkarin/pyLabLib) — VC-880 tables and flags
 

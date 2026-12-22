@@ -24,9 +24,9 @@ backlog](verification-backlog.md).
 
 | Cable | Chip | VID:PID | Direction | Meters | Confirmed with |
 |---|---|---|---|---|---|
-| UT-D09 | CP2110 | `10C4:EA80` | both ways | UT61+/UT161, UT171, older UT181A units | UT61E+ |
+| UT-D09 | CP2110 | `10C4:EA80` | both ways | UT61+/UT161, UT171, older UT181A units | UT61E+, UT161E ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) |
 | The meter's own USB cable or adaptor | CP2110 (unconfirmed on the VC-890) | `10C4:EA80` | both ways | UT8802/UT8803, Voltcraft VC-880/VC650BT/VC-890 | — |
-| UT-D09 | CH9329 | `1A86:E429` | both ways | UT181A, UT171, UT243 per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series-2/) | UT181A (two units, [#5](https://github.com/antoinecellerier/dmm-tools/issues/5)), UT61B+ ([#19](https://github.com/antoinecellerier/dmm-tools/issues/19)), UT161E ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) |
+| UT-D09 | CH9329 | `1A86:E429` | both ways | UT181A, UT171, UT243 per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series-2/) | UT181A (two units, [#5](https://github.com/antoinecellerier/dmm-tools/issues/5)), UT61B+ ([#19](https://github.com/antoinecellerier/dmm-tools/issues/19)), UT161E and UT161D ([#7](https://github.com/antoinecellerier/dmm-tools/issues/7)) |
 | UT-D04 | CH9325 / HE2325U | `1A86:E008` | meter to PC (these meters take no commands) | UT803, UT804, and the UT71A–E per [UNI-T's accessory page](https://meters.uni-trend.com.cn/content/4381.html) | UT804 on Linux and Windows ([#16](https://github.com/antoinecellerier/dmm-tools/issues/16)), UT71D on Linux ([#22](https://github.com/antoinecellerier/dmm-tools/issues/22)) |
 | BU-86X kit (BC-86X cable) | — | `0820:0001` | both ways | Brymen BM869s, BM867s, BM829s, BM827s, BM822s, BM821s, BM525s, BM521s per Brymen's manuals; Minipa ET-2517A and ET-2615A per Minipa's manual | BM827s (Minipa ET-2517A) and BM525s (Minipa ET-2615A) on Windows ([#35](https://github.com/antoinecellerier/dmm-tools/issues/35), [#36](https://github.com/antoinecellerier/dmm-tools/issues/36)) |
 | UT-D02 | RS232 level converter | — | both ways | serial port, not USB; not supported | — |
@@ -79,7 +79,7 @@ UT8802, REL/USB on a UT8803.
 | Model | Counts | Status | Notes |
 |---|---|---|---|
 | UT8802 / UT8802N | 19999 | 🧪 Experimental ([#12](https://github.com/antoinecellerier/dmm-tools/issues/12)) | |
-| UT8803 / UT8803E / UT8803N | — | 🧪 Experimental ([#3](https://github.com/antoinecellerier/dmm-tools/issues/3)) | |
+| UT8803 / UT8803E / UT8803N | 5999 (UT8803E) | 🧪 Experimental ([#3](https://github.com/antoinecellerier/dmm-tools/issues/3)) | |
 
 Neither has been run on a meter yet (open checks:
 [UT8802](research/uci-bench-family/verification.md),
@@ -238,10 +238,11 @@ function.
 | BM525s / Minipa ET-2615A | 9999 (6000 in some functions) | 🟡 Partly verified ([#36](https://github.com/antoinecellerier/dmm-tools/issues/36)) | data logging, up to 87000 readings; T1, T2 and T1-T2 temperature |
 | BM521s | 9999 (6000 in some functions) | 🧪 Experimental ([#36](https://github.com/antoinecellerier/dmm-tools/issues/36)) | data logging, up to 10800 readings; T1 only |
 
-A BM827s (Minipa ET-2517A) has run the main modes, REC, CREST, EF and µA
-and A current ([#35](https://github.com/antoinecellerier/dmm-tools/issues/35));
-HOLD and auto-detection are still to confirm. A BM525s (Minipa
-ET-2615A) has run the main modes, AutoCheck, HOLD, REC and CREST
+A BM827s (Minipa ET-2517A) has run the main modes, REC, CREST and µA and A
+current ([#35](https://github.com/antoinecellerier/dmm-tools/issues/35)); it
+sends no reading while E.F. shows, and HOLD and auto-detection are still to
+confirm. A BM525s (Minipa ET-2615A) has run the main modes, AutoCheck, HOLD,
+REC and CREST
 ([#36](https://github.com/antoinecellerier/dmm-tools/issues/36)); AC+DC V,
 T2, µA and A current, logging and auto-detection are still to confirm. No
 BM860s has run yet. The tool reads live readings, not the logged memory.

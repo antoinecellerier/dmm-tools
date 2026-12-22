@@ -565,10 +565,10 @@ Live data is type 0x01; the other types of §3 use the same framing.
 |--------|--------|--------|
 | Communication model | Polled (request → response) | Streaming (continuous) |
 | Trigger | A request per reading | None (streams automatically) |
-| Display encoding | 7 raw bytes (sometimes non-ASCII) | 7 ASCII bytes |
-| Range encoding | Raw byte with mode-specific meaning | ASCII '0'-'7' (0x30-based) |
-| Status flags | 2 flag bytes (14 bits) | 7 flag bytes (28 named bits) |
-| Commands | 5 (hold, rel, select, etc.) | 28 (including comp mode, logging) |
+| Display encoding | 7 ASCII bytes | 7 ASCII bytes |
+| Range encoding | ASCII '0'-'7' (0x30-based) | ASCII '0'-'7' (0x30-based) |
+| Status flags | 3 flag bytes (12 named bits) | 7 flag bytes (30 named bits) |
+| Commands | 13 (UT61E+ spec §2.3) | 30 in the protocol document's list (including comp mode, logging) |
 
 ### Key differences from UT8803
 

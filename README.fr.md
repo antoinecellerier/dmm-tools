@@ -162,7 +162,7 @@ GPL-3.0-or-later. Consultez [LICENSE](LICENSE) (en anglais) pour plus de détail
 Merci aux projets communautaires dont le travail a guidé le nôtre ou a permis de le recouper :
 
 - [ljakob/unit_ut61eplus](https://github.com/ljakob/unit_ut61eplus) et [mwuertinger/ut61ep](https://github.com/mwuertinger/ut61ep) — protocole de l’UT61E+, en Python et en Go
-- [gulux/Uni-T-CP2110](https://github.com/gulux/Uni-T-CP2110) — captures et analyseur de l’UT171
+- [gulux/Uni-T-CP2110](https://github.com/gulux/Uni-T-CP2110) — analyseur de l’UT171
 - [antage/ut181a](https://github.com/antage/ut181a) et [libsigrok `uni-t-ut181a`](https://github.com/sigrokproject/libsigrok/tree/master/src/hardware/uni-t-ut181a) — protocole de l’UT181A
 - [pylablib](https://github.com/AlexShkarin/pyLabLib) — tables et indicateurs du VC-880
 

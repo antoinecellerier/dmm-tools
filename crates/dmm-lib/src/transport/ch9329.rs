@@ -34,7 +34,8 @@ fn output_report(data: &[u8]) -> Result<[u8; HID_REPORT_SIZE]> {
 /// CH9329 HID transport wrapping a `HidDevice`.
 ///
 /// The CH9329 uses a simple HID report framing for UART data:
-/// - Byte 0: Report ID (always 0x00)
+/// - Byte 0: Report ID (always 0x00), which a read may leave out
+///   (`locate_rx_payload`)
 /// - Byte 1: UART data length
 /// - Bytes 2..2+len: UART payload
 pub(crate) struct Ch9329 {
@@ -156,14 +157,16 @@ impl Transport for Ch9329 {
 /// The UART payload carried by one raw CH9329 HID report.
 ///
 /// The report layout is:
-///   byte 0: report ID (0x00) — may be stripped by hidapi on some platforms
+///   byte 0: report ID (0x00) — left out where hidapi gives none
 ///   byte 1: UART data length
 ///   bytes 2+: UART payload
 ///
-/// On Linux/hidraw, hidapi includes the report ID in the buffer. On
-/// Windows/macOS, hidapi may strip it when the report ID is 0x00. The two
-/// layouts are told apart by whether byte 0 reads as a report ID (0x00) or
-/// as a length.
+/// hidapi puts a report ID first only when the device numbers its reports,
+/// on Linux as on Windows and macOS. This one is written to with ID 0,
+/// hidapi's value for unnumbered reports, so byte 0 should be the length on
+/// all three. The two layouts are told apart by whether byte 0 reads as a
+/// report ID (0x00) or as a length, so a report without an ID whose length is
+/// 0 is taken for one with an ID.
 ///
 /// The result is clamped to the bytes that actually arrived, so a length
 /// byte claiming more than the report holds yields only what is there.
@@ -172,9 +175,9 @@ fn locate_rx_payload(report: &[u8]) -> &[u8] {
         // Report ID present: byte 0 = 0x00 (report ID), byte 1 = length
         (report[1] as usize, 2)
     } else if !report.is_empty() {
-        // Report ID stripped: byte 0 = length. This is the normal layout
-        // on Windows/macOS, not an anomaly, so it is not worth a log line
-        // of its own — it would fire on every report, and
+        // No report ID: byte 0 = length. This is the expected layout, not
+        // an anomaly, so it is not worth a log line of its own — it would
+        // fire on every report, and
         // `framing::read_uart_bytes` calls this up to MAX_EMPTY_READS
         // (256) times per frame. The `trace!` in `read_timeout` records
         // raw[0], which is what tells the two layouts apart if the data
@@ -221,14 +224,14 @@ mod tests {
         assert!(output_report(&[0x5A; MAX_UART_PAYLOAD + 1]).is_err());
     }
 
-    /// Linux/hidraw: hidapi keeps the 0x00 report ID, so byte 1 is the length.
+    /// A 0x00 report ID in front: byte 1 is the length.
     #[test]
     fn rx_payload_with_report_id() {
         let expected: &[u8] = &[0xAB, 0xCD, 0x03];
         assert_eq!(locate_rx_payload(&[0x00, 3, 0xAB, 0xCD, 0x03]), expected);
     }
 
-    /// Windows/macOS: hidapi strips the 0x00 report ID, so byte 0 is the
+    /// No report ID, as hidapi reads unnumbered reports: byte 0 is the
     /// length and the same payload sits one byte earlier.
     #[test]
     fn rx_payload_without_report_id() {

@@ -475,9 +475,9 @@ impl Vc8x0Model for Vc890Model {
     /// Write the frame the way every VC-890 exchange starts: the vendor's
     /// pre-clear ack burst, then the frame itself.
     ///
-    /// Nothing to read back here: the vendor expects the meter to echo the
-    /// command in a frame of its own, and the live-frame accept filter (type
-    /// byte 0x01) already skips it.
+    /// Nothing to read back here: the vendor waits for a Result (0xFF) after
+    /// a command (spec "Communication Model"), and the live-frame accept
+    /// filter (type byte 0x01) already skips it.
     fn write_button(
         _rx_buf: &mut Vec<u8>,
         transport: &dyn Transport,

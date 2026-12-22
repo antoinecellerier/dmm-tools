@@ -67,9 +67,9 @@ probes (`fingerprints_on`, `detect.rs`).
 
 ### Replies and names
 
-- The UT181A/UT171 payload overlap (19 bytes without aux or bargraph, against
-  11 to 23): a short frame goes to whichever probe went out last. Splitting them
-  by parse needs UT171 hardware. (#4)
+- Whether a UT181A ever sends a reading under 24 bytes (19 by its layout; 31 is
+  the shortest captured), which a UT171's 11 to 23 would overlap — decides
+  whether detection must split the two by parse. Needs a UT181A. (#5)
 - Whether a UT181A's reply ends after `WINDOW` (`detect.rs`), likelier behind a
   UT-D07B (#25), so it reads as a UT171 and gets `0x0A` (start recording) —
   decides the probe order or a longer Bluetooth window. Needs the reply timed. (#5)
@@ -146,9 +146,10 @@ each step settles is in the family's file.
 - Wall times across a suspend, each the system time its reading was taken at —
   confirms `Clock::wall_time_for`. Suspend mid-session with the mock and with
   our UT61E+, then compare the exported rows with the wall clock.
-- Whether a UT61E+ reply, capacitance included, ever comes after
-  `READ_TIMEOUT` (`framing.rs`), where it is dropped rather than taken for the
-  next request's — decides that timeout. Needs our UT61E+ on its cable.
+- Whether a UT61+ reply ever comes after `READ_TIMEOUT` (`framing.rs`), where it is
+  dropped — decides that timeout. A UT161E's gaps on [capacitance](research/ut61-family/reverse-engineered-protocol.md#54-capacitance)
+  leave it open. Needs a UT61+ on its cable, a capacitor in the mF range
+  and one poll left waiting. (#7)
 
 ## Vendor sources
 
