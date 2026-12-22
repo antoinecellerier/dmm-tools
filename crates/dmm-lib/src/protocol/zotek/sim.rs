@@ -10,11 +10,10 @@
 //! through the extractor and the decoder, and every key through the frame
 //! builder, as with a meter.
 //!
-//! The keys do what ZOTEK's app intends; a ZT-5B has confirmed HOLD, NCV
-//! and °C/°F, and §8.2 leaves the others open. Where the app's intent leaves
-//! the effect open, the choice made here is named at the key. There is no
-//! V, Ω, mV or current key, as the ZT-5B has none (§8.2): AUTO finds the
-//! battery, the mains and the resistor.
+//! The keys do what ZOTEK's app intends, and a ZT-5B acted on each of them
+//! (§8.2). Where that leaves the effect open, the choice made here is named
+//! at the key. There is no V, Ω, mV or current key, as the ZT-5B has none
+//! (§8.2): AUTO finds the battery, the mains and the resistor.
 //!
 //! The probes move on their own, as a function of session time since the
 //! function was picked: a battery, the mains and a resistor lifted off now
@@ -293,8 +292,9 @@ impl Meter {
             0xB0 => Function::Capacitance,
             0xB3 => Function::Frequency,
             // One key for diode and continuity: the first press picks the
-            // diode, the next ones swap between the two, as the meter's own
-            // SEL cycles its modes (spec §8.2).
+            // diode, the next ones swap between the two. That swap is this
+            // mock's own: on a ZT-5B the leads pick which of the two shows
+            // (spec §7.3), and what a second press does was not captured.
             0xB1 if self.function == Function::Diode => Function::Continuity,
             0xB1 => Function::Diode,
             0xB2 => Function::Ncv,

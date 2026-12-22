@@ -584,11 +584,9 @@ dmm-cli command <ACTION>          # send a command
 
 #### ZOTEK commands
 
-The keys of ZOTEK's app; on a model
-[short of verified](supported-devices.md#zotek--zoyi--bside--aneng), watch
-the reading for what a key did. The ZT-300AB offers no `hold`, `auto_function`,
-`capacitance`, `hz` or `ncv`; the ZT-5B no `volts`, `millivolts`, `ohms` or
-`current`; only the ZT-5566SE offers `minmax`.
+The keys of ZOTEK's app; watch the reading for what a key did. The ZT-300AB
+offers no `hold`, `auto_function`, `capacitance`, `hz` or `ncv`; the ZT-5B no
+`volts`, `millivolts`, `ohms` or `current`; only the ZT-5566SE offers `minmax`.
 
 | Command | Description |
 |---|---|

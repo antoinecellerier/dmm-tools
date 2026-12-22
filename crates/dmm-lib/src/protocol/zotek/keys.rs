@@ -2,8 +2,9 @@
 //! and the frame that carries it
 //! (`docs/research/zotek/reverse-engineered-protocol.md` §8).
 //!
-//! Nothing here has run on a meter: the codes and the rules for picking
-//! them are the vendor app's, and which keys a meter acts on is open.
+//! The codes and the rules for picking them are the vendor app's. A ZT-5B
+//! acted on every key type 2 offers here (spec §8.2); which keys the other
+//! types' meters act on is open.
 
 use super::frame::xor_key;
 use super::layout::{AUTO_WORD, Coupling, Function, Layout, Showing, Unit};

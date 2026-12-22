@@ -405,7 +405,9 @@ On a ZOYI ZT-5B ([#31](https://github.com/antoinecellerier/dmm-tools/issues/31),
 - The Bluetooth icon (byte 7 bit 7) was set in every packet; `power` (byte 7
   bit 6), byte 7 bits 5-4 and low battery (byte 3 bit 0) never were.
 - Continuity (byte 3 bit 3) is lit in continuity, and in diode beside the
-  diode bit, on the one continuity/diode position.
+  diode bit, on the one continuity/diode position. The leads pick which of
+  the two shows: diode OL when open, continuity when shorted, with no key
+  pressed between.
 - HOLD (byte 3 bit 1) is set by the meter's H/ZERO, whose release was not
   captured, and set and cleared by key `B4`. H/ZERO in capacitance zeroes
   the reading and lights no bit.
@@ -494,7 +496,7 @@ AB CD <cmd> <p0> <p1> <p2> <p3> <p4> <sumHi> <sumLo>
 
 `sum` is the 16-bit sum of bytes 0-7, big-endian. V2 writes it in chunks of
 up to 20 bytes (`sendData2`, V2@261945), so as one write. Neither app waits
-for a reply; a ZT-5B answered each of the eight known keys sent to it with
+for a reply; a ZT-5B answered each of the nine known keys sent to it with
 §5's `AB`-led frame, cmd `FD` (§8.2) [HARDWARE].
 
 ### 8.2 Key press, cmd `03`
@@ -526,8 +528,10 @@ Both apps offer every button to every type (V1
 `jadx-out/resources/res/layout/activity_main.xml:219-292`; V2's static
 `menuArr`, V2@891528); for type 3, V1 greys out capacitance, NCV, Hz and
 HOLD, and locks AUTO on (BMA:473-478).
-The manuals show the same remote-button screen (300AB p.29; 5BQ p.3/-2-)
-[KNOWN] and never say the meter acts on it. The set fits the auto-ranging
+The manuals show a remote screen with eight of these buttons, AUTO, °C/°F,
+capacitance, diode/continuity, NCV, Hz, ZERO and current, and no HOLD,
+MAX/MIN, V, mV or Ω (300AB p.29; 5BQ p.3/-2-; 5566SE p.33) [KNOWN], and
+never say the meter acts on it. These eight fit the auto-ranging
 pocket meters more than the ZT-300AB's rotary dial [INFERRED]: the ZT-5B's
 H/ZERO "can clean the reading" in capacitance, as `B5` is sent only there,
 and its SEL/NCV cycles the modes (5B p.1/-3-). That manual documents three
