@@ -38,6 +38,7 @@
 - **UT803 continuity reads in ohms, not ten times too high**
 - **The UT171 names MAX and AVG the right way round**
 - **A scale's offset is left out of T1 minus T2** — on UT181A and Brymen meters, a 2.0 °C difference showed as 35.6 °F, not 3.6 °F.
+- **A negative overload shows as `-OL`** — on screen and in exports; it lost its minus.
 - **A UT61E+ or UT161E in LPF V offers no range** — the meter stays on 1000V there and ignores AUTO, which `capture` reported as a failure.
 - **A Voltcraft VC650BT is offered the modes of its own dial** — the low-pass filter from V~, °C and °F from mV; it got the VC-880's.
 - **The UT171's switch-on steps name its own menu** — hold Hz% for Setup, then turn Usb on; they gave the UT181A's path.

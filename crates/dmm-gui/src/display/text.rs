@@ -5,7 +5,7 @@
 use super::ReadingState;
 use dmm_lib::alarm::Zone;
 use dmm_lib::flags::{Flag, StatusFlags};
-use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement};
+use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement, overload_str};
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::{Arg, Localizer};
 use dmm_shared::tr;
@@ -44,7 +44,7 @@ pub(super) fn format_value_display(m: &Measurement) -> String {
             Some(raw) => format_display_raw(raw),
             None => format!("{v:>7}"),
         },
-        MeasuredValue::Overload => format!("{:>7}", "OL"),
+        MeasuredValue::Overload => format!("{:>7}", overload_str(m.display_raw.as_deref())),
         MeasuredValue::NcvLevel(l) => format!("NCV {l}"),
         // Where the digits would be, like OL: never "OL", which would claim
         // an overload the meter is not showing.

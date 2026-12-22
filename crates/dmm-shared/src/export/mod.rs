@@ -100,7 +100,7 @@ pub fn write_measurement_json<W: std::io::Write + ?Sized>(
         // The reading in memory stays widened for the stats, and a `.replay`
         // keeps the float as sent, with any digits past the shown ones.
         MeasuredValue::Normal(v) => Value::from(m.value_export_str().parse().unwrap_or(*v)),
-        MeasuredValue::Overload => json!("OL"),
+        MeasuredValue::Overload => json!(m.value_export_str()),
         MeasuredValue::NcvLevel(l) => json!({"ncv_level": l}),
         // Null rather than a missing key or the word: every line keeps its
         // "value" key, as `display_raw` and `progress` stay present as null

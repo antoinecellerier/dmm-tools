@@ -541,7 +541,9 @@ fn read_value(float: f32, precision: u8) -> (MeasuredValue, Option<String>) {
     let dp = ((precision >> 4) & 0x0F) as usize;
 
     if is_overload {
-        (MeasuredValue::Overload, None)
+        // Bit 1 alone is -OL (§5.2).
+        let negative = precision & 0x03 == 0x02;
+        (MeasuredValue::Overload, negative.then(|| "-OL".to_string()))
     } else if !float.is_finite() {
         // OL is the bits' to say: a NaN or an infinity without one is no
         // number the meter measured, and nothing says it shows OL.
@@ -992,13 +994,13 @@ raw_payload=19"#
         );
     }
 
-    /// Precision bit 1 = -OL: an overload too, with no digits.
+    /// Precision bit 1 = -OL: an overload too, with its minus.
     #[test]
     fn parse_negative_overload_precision() {
         let payload = make_payload(0x5111, 0.0, 0x02, b"~\0\0\0\0\0\0\0", 0x00, 0x00);
         let m = parse_measurement(&payload).unwrap();
         assert!(matches!(m.value, MeasuredValue::Overload), "{:?}", m.value);
-        assert_eq!(m.display_raw, None);
+        assert_eq!(m.value_export_str(), "-OL");
     }
 
     #[test]

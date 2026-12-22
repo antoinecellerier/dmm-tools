@@ -276,7 +276,8 @@ fn shown(float: f32, display: u8, main: bool, mode: u8) -> (MeasuredValue, Optio
     };
     match display & 0x0F {
         // OL and -OL: the meter's own overload.
-        1 | 2 => (MeasuredValue::Overload, None),
+        1 => (MeasuredValue::Overload, None),
+        2 => (MeasuredValue::Overload, Some("-OL".to_string())),
         3 => dash_word(),
         4 if main => word("LEAD"),
         5 if main => word("DISC"),
@@ -791,7 +792,8 @@ raw_payload=11"#
                 format!("{value:?}"),
                 "state {state}"
             );
-            assert!(m.display_raw.is_none());
+            let text = (state == 2).then_some("-OL");
+            assert_eq!(m.display_raw.as_deref(), text, "state {state}");
             assert_eq!(m.unit, "Ω");
         }
         for (places, d) in [(1, "----.-"), (2, "---.--"), (4, "-.----")] {

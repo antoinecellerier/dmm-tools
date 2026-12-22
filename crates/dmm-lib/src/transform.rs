@@ -14,7 +14,7 @@
 //! beneath it — so the graph selector, the CSV aux columns and the status line
 //! show both without any of them learning about transforms.
 
-use crate::measurement::{AuxValue, MeasuredValue, Measurement, decimals_in};
+use crate::measurement::{AuxValue, MeasuredValue, Measurement, decimals_in, overload_str};
 use std::borrow::Cow;
 
 /// Label of the sub-value carrying the meter's untransformed reading.
@@ -453,6 +453,10 @@ impl Transform {
             MeasuredValue::Normal(x) => {
                 (m.value, m.display_raw) = scaled(*x, mult, scale, main_offset, raw_decimals);
             }
+            // Past the other end of the scaled series.
+            MeasuredValue::Overload if scale < 0.0 => {
+                m.display_raw = Some(flipped_overload(raw_display.as_deref()));
+            }
             // Overload, NCV, a no-reading word and a frame without a main
             // reading have no digits to scale (`display_raw` is only
             // meaningful for `Normal`), so the reading passes through with its
@@ -501,8 +505,15 @@ impl Transform {
             }
             // Overload and NCV have no digits to scale, exactly as on the main
             // path; they still take the output unit so the pair stays readable.
-            if let MeasuredValue::Normal(x) = aux.value {
-                (aux.value, aux.display_raw) = scaled(x, aux_mult, scale, offset, aux.decimals());
+            match aux.value {
+                MeasuredValue::Normal(x) => {
+                    (aux.value, aux.display_raw) =
+                        scaled(x, aux_mult, scale, offset, aux.decimals());
+                }
+                MeasuredValue::Overload if scale < 0.0 => {
+                    aux.display_raw = Some(flipped_overload(aux.display_raw.as_deref()));
+                }
+                _ => {}
             }
             // An empty unit is left empty so the sub-value keeps inheriting
             // the main reading's — now transformed — unit.
@@ -543,6 +554,15 @@ impl Transform {
         }
         out
     }
+}
+
+/// The display string of an overload seen through a negative scale.
+fn flipped_overload(display_raw: Option<&str>) -> String {
+    match overload_str(display_raw) {
+        "-OL" => "OL",
+        _ => "-OL",
+    }
+    .to_string()
 }
 
 /// The linear arithmetic for one value, and the digits it is shown with.
@@ -807,6 +827,33 @@ mod tests {
         assert_eq!(m.aux_values.len(), 1);
         assert!(matches!(m.aux_values[0].value, MeasuredValue::Overload));
         assert_eq!(m.aux_values[0].unit, "kΩ");
+    }
+
+    /// A negative scale turns the series over, and an overload's sign with
+    /// it; Raw keeps the meter's own.
+    #[test]
+    fn a_negative_scale_flips_an_overloads_sign() {
+        let t = Transform::linear(-1.0, 0.0, None);
+        for (sent, shown, raw) in [
+            (Some("- OL.  "), "OL", "-OL"),
+            (Some("  OL.  "), "-OL", "OL"),
+            (None, "-OL", "OL"),
+        ] {
+            let mut m =
+                Measurement::test_fixture(MeasuredValue::Overload, "V", StatusFlags::default());
+            m.display_raw = sent.map(str::to_string);
+            m.aux_values.push(AuxValue {
+                label: "MAX".into(),
+                value: MeasuredValue::Overload,
+                unit: Cow::Borrowed(""),
+                display_raw: m.display_raw.clone(),
+                elapsed_secs: None,
+            });
+            t.apply(&mut m);
+            assert_eq!(m.value_export_str(), shown, "{sent:?}");
+            assert_eq!(m.aux_values[0].value_export_str(), shown, "{sent:?}");
+            assert_eq!(m.aux_values[1].value_export_str(), raw, "{sent:?}");
+        }
     }
 
     #[test]

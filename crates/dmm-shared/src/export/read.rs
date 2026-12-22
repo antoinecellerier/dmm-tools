@@ -250,6 +250,9 @@ fn value_text(
     if text == "OL" {
         return Ok((Some(MeasuredValue::Overload), None));
     }
+    if text == "-OL" {
+        return Ok((Some(MeasuredValue::Overload), Some(text.to_string())));
+    }
     if let Some(level) = text.strip_prefix("NCV:") {
         let level = level
             .parse()
@@ -621,7 +624,7 @@ pub fn read_json_from(input: impl BufRead, limit: Option<usize>) -> Result<Impor
                 .as_f64()
                 .map(MeasuredValue::Normal)
                 .ok_or_else(|| at(line, ReadReason::NotAValue(n.to_string())))?,
-            serde_json::Value::String(s) if s == "OL" => MeasuredValue::Overload,
+            serde_json::Value::String(s) if s == "OL" || s == "-OL" => MeasuredValue::Overload,
             serde_json::Value::Object(o) => o
                 .get("ncv_level")
                 .and_then(|l| l.as_u64())
@@ -877,6 +880,31 @@ mod tests {
             let text = csv_of(std::slice::from_ref(&m), &[None]);
             let imported = read_csv(&text).expect("a CSV export");
             assert_eq!(rebuilt(&imported).0[0].difference, difference, "{mode}");
+        }
+    }
+
+    /// A negative overload keeps its minus through both formats, in the main
+    /// value and in a sub-value.
+    #[test]
+    fn a_negative_overload_reads_back_negative() {
+        let mut m = Measurement::test_fixture(MeasuredValue::Overload, "V", StatusFlags::default());
+        m.display_raw = Some("  -.OL ".to_string());
+        m.aux_values = vec![AuxValue {
+            label: Cow::Borrowed("Max"),
+            value: MeasuredValue::Overload,
+            unit: Cow::Borrowed(""),
+            display_raw: Some("-0L".to_string()),
+            elapsed_secs: None,
+        }];
+        let readings = [m];
+        for imported in [
+            read_csv(&csv_of(&readings, &[None])).expect("a CSV export"),
+            read_json(&json_of(&readings, &[None])).expect("a JSON export"),
+        ] {
+            let (again, _) = rebuilt(&imported);
+            assert!(matches!(again[0].value, MeasuredValue::Overload));
+            assert_eq!(again[0].value_export_str(), "-OL");
+            assert_eq!(again[0].aux_values[0].value_export_str(), "-OL");
         }
     }
 

@@ -73,6 +73,15 @@ impl std::fmt::Display for MeasuredValue {
     }
 }
 
+/// An overload's text, `-OL` when the meter's own digits carry a minus: an
+/// input past the range's negative end.
+pub fn overload_str(display_raw: Option<&str>) -> &'static str {
+    match display_raw {
+        Some(raw) if raw.trim_start().starts_with('-') => "-OL",
+        _ => "OL",
+    }
+}
+
 /// Format a measured value as a string that reads back as a number.
 ///
 /// Shared by [`Measurement::value_export_str`] and [`AuxValue::value_str`] so
@@ -95,7 +104,7 @@ fn export_value_str<'a>(value: &'a MeasuredValue, display_raw: Option<&'a str>) 
             }
             None => Cow::Owned(value.to_string()),
         },
-        MeasuredValue::Overload => Cow::Borrowed("OL"),
+        MeasuredValue::Overload => Cow::Borrowed(overload_str(display_raw)),
         MeasuredValue::NcvLevel(_) => Cow::Owned(value.to_string()),
         MeasuredValue::NoReading(_) | MeasuredValue::Absent => Cow::Borrowed(""),
     }
@@ -295,8 +304,9 @@ pub struct Measurement {
     /// directly. `None` means no display string is available — formatters then
     /// fall back to `value`.
     ///
-    /// Only meaningful for `MeasuredValue::Normal`: overload and NCV have no
-    /// digits, and consumers must decide from `value`, not from this field.
+    /// Only meaningful for `MeasuredValue::Normal`, bar an overload's sign
+    /// ([`overload_str`]): overload and NCV have no digits, and consumers must
+    /// decide from `value`, not from this field.
     pub display_raw: Option<String>,
     pub flags: StatusFlags,
     /// Auxiliary values (e.g. relative reference/absolute, min/max/avg sub-values).
@@ -378,6 +388,7 @@ impl Measurement {
     pub fn value_display_str(&self) -> Cow<'_, str> {
         match (&self.value, self.display_raw.as_deref()) {
             (MeasuredValue::Normal(_), Some(raw)) => Cow::Borrowed(raw.trim()),
+            (MeasuredValue::Overload, raw) => Cow::Borrowed(overload_str(raw)),
             _ => Cow::Owned(self.value.to_string()),
         }
     }
@@ -650,6 +661,17 @@ mod tests {
     fn export_str_labels_overload_and_ncv() {
         let mut m = Measurement::test_fixture(MeasuredValue::Overload, "Ω", StatusFlags::default());
         assert_eq!(m.value_export_str(), "OL");
+        // The UT61+'s forms, and the UT804's.
+        for (raw, shown) in [
+            ("  -.OL ", "-OL"),
+            ("- OL.  ", "-OL"),
+            ("-0L", "-OL"),
+            ("   .OL ", "OL"),
+        ] {
+            m.display_raw = Some(raw.to_string());
+            assert_eq!(m.value_export_str(), shown, "{raw:?}");
+            assert_eq!(m.value_display_str(), shown, "{raw:?}");
+        }
         m.value = MeasuredValue::NcvLevel(3);
         assert_eq!(m.value_export_str(), "NCV:3");
     }
