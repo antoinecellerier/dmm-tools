@@ -370,7 +370,7 @@ models run a version below 12 is [UNVERIFIED] (cross-reference §14).
 | A frame is 6 bytes: three 16-bit little-endian words | MC:212 (`COMMON_ONE_DATA_LENGTH = 6`), :1366-1388; BM:1155-1233; `bits_utils.dart:6-79` | [VENDOR, both] |
 | No start byte, length, sequence number or checksum | MC:1366-1733; R2W:10-147 | [VENDOR, both]; alignment is positional, so a lost byte shifts every later frame [INFERRED] |
 | Frames per notification: the PC joins notifications and carries a remainder over; the app cuts each notification into 6-byte chunks and drops a shorter remainder | MC:1374-1388, :1720-1730; BM:1155-1233 | [VENDOR, both]; whether a notification ever holds anything but whole frames is [UNVERIFIED] (cross-reference §14) |
-| Rate: the manuals give 3 samples a second (B33-UM p.50/45; B35-UM p.54/49; OW16 and OW18 p.48/43; CM2100-UM "Numerical Value Conversion Rate", p.33/30) and 2 for the B41T ("Sample rate for digital data", B35-UM p.54/49); the B41T page gives "shift rate(BLE link) 2 times/s" and "Update rate 3 times/s" | manuals, page B41T | [KNOWN]; a CM2100B's frames came about every 540 ms in most functions and 180 or 225 ms apart in DC V and DC A, every gap a whole number of 45 ms connection events, and about 1 in 30 within 50 ms of the one before [HARDWARE]; other models' rate is [UNVERIFIED] (cross-reference §14) |
+| Rate: the manuals give 3 samples a second (B33-UM p.50/45; B35-UM p.54/49; OW16 p.50/45; OW18 p.48/43; CM2100-UM "Numerical Value Conversion Rate", p.33/30) and 2 for the B41T ("Sample rate for digital data", B35-UM p.54/49); the B41T page gives "shift rate(BLE link) 2 times/s" and "Update rate 3 times/s" | manuals, page B41T | [KNOWN]; a CM2100B's frames came about every 540 ms while the reading stayed the same, OL and NCV included, and closer together while it changed: a median of 180 to 225 ms in DC V, DC A and Ω, and 315 ms in AC V and AC A; nearly every gap was a whole number of 45 ms connection events, and about 1 in 30 within 50 ms of the one before [HARDWARE]; other models' rate is [UNVERIFIED] (cross-reference §14) |
 
 A frame that close behind the one before, on a link that already runs at
 45 ms, was sent that way: the meter groups some readings itself, and a
@@ -523,8 +523,9 @@ meaning is [UNVERIFIED] (cross-reference §14).
 - Under UL both programs keep the raw count. Under OL the PC keeps it, while
   the app replaces the value with 6000 (4-digit models) or 20000 (the
   others), testing the text for "OL" alone (MC:1594-1598; R2W:378-497)
-  [VENDOR, both]. What the meter puts in the magnitude then is
-  [UNVERIFIED] (cross-reference §14).
+  [VENDOR, both]. At OL a CM2100B sends magnitude 0x7FFF, sign clear, in Ω
+  (`37 F1 04 00 FF 7F`), diode and continuity [HARDWARE]. The magnitude under
+  UL, and at OL on other models, is [UNVERIFIED] (cross-reference §14).
 - Both programs prepend the sign to any text when bit 15 is set, "-UL" and
   "-OL" included (MC:1658-1661; R2W:498-507) [VENDOR, both]; whether a meter
   sends a negative UL or OL is [UNVERIFIED].
@@ -614,7 +615,8 @@ code 1, with counts 0 to 4, and its LCD shows "EF" at 0 and four dashes at
 4: the count is the table's value whatever the decimal code [HARDWARE]. Read
 as the PC reads it, scaled and truncated, every level would be EF. A
 CM2100B sends NCV as function word 0xF360, prefix 4 and decimal code 0,
-with count 0 at EF and 2 near a live wire [HARDWARE].
+with count 0 at EF, 2 near a live wire, and 1 in two single frames, one
+shortly before the 2s and one right after them [HARDWARE].
 
 ## 7. Commands
 
@@ -718,7 +720,8 @@ The meters' own keys (§9.1) [KNOWN]: B33 Select, Range, Hz/Duty, Hold, ☀ and
 (p.25/20) offer Max/Min; B35 and B41T Select, Range, Hz/Duty, Max/Min, ☀/H
 and △/ᛒ; OW16 and OW18 Select, Range, ☀/H and Hz/Duty△/ᛒ; CM2100 ZERO/ᛒ,
 HOLD/☀ and SELECT. The CM2100's SELECT held 2 s toggles VFC mode on AC
-(CM2100-UM p.9/6-10/7) [KNOWN].
+(CM2100-UM p.9/6-10/7) [KNOWN]; the app's Select there has that long press,
+`01 00` (MD:4951-4957) [VENDOR, app].
 
 ## 8. Offline records
 
@@ -989,10 +992,11 @@ sub-value, and its LCD shows Hz in the large digits [HARDWARE]. The AC A
 takes AC A's own scale: clamped around a conductor, `C1 01` read 4.49 A
 beside 49.99 Hz, as its LCD showed, and entering Hz/A carried on the 3.61 A
 the main reading had just shown (#45, UT217A over Bluetooth, @jkay-png)
-[HARDWARE]. Also the frequency or duty beside AC V and Hz; W with VA, V, A, PF
-or Hz on the power functions; VAC or VDC beside AC+DC (VC915-UM p.73); the
-voltage in Motor (p.76); irradiance or temperature in PV mode (VC925-UM
-p.69). Cites: OW65-UM p.26/21-27/22; OW67-UM p.14/9, p.27/22-32/27;
+[HARDWARE]. Also the frequency or duty beside AC V and Hz; W with VA in AC
+power and W with A in DC and USB power, where Display (F1) changes the readings
+to V and A, or PF and Hz, in AC and to V in DC and USB; VAC or VDC beside
+AC+DC (VC915-UM p.73); the voltage in Motor (p.76); irradiance or temperature
+in PV mode (VC925-UM p.69). Cites: OW65-UM p.26/21-27/22; OW67-UM p.14/9, p.27/22-32/27;
 VC871-UM p.78, p.85-88.
 
 **Keys on the meter.** The CMS has a power key (DMM/OSC), HOLD (held: "DCA
@@ -1129,6 +1133,10 @@ digits is no reading; NCV (13) uses §6.7's texts; Time (19) is seconds shown
 3 "3-2-1" (PE:1318-1393; other values throw); decimal codes 6 and 7 give
 "UL" and "OL".
 
+- **A negative status.** The app masks the status to bits 20-22 before it
+  tests it, so the sign plays no part: a negative word with status 1 shows
+  "OL", without a minus (R10W:326-369) [VENDOR, app]. Whether a meter sends
+  one is [UNVERIFIED].
 - **Motor's meanings** come from the app's speech, which tells 0 and 1
   apart although their display text is the same: 0 "Phase locking in
   progress", 1 "Phase lock", 2 "Clockwise", 3 "Counter-clockwise", under

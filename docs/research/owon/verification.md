@@ -113,8 +113,9 @@ and each still wants a capture of our own.
   and OW18B data, §14.4) — settles §6.3. Needs those functions.
 - Decimal code 5, and the magnitude and sign sent with UL and OL; what UL
   means ([§6.4](reverse-engineered-protocol.md#64-decimal-point-ul-ol); OL
-  sends magnitude 0, sign clear, on a B35T+ and B41T+; UL and code 5 unseen,
-  §14.4) — settles §6.4. Needs Ω with open leads, and a reversed diode.
+  sends magnitude 0 on a B35T+ and B41T+ and 0x7FFF on a CM2100B, sign clear
+  on all three; UL and code 5 unseen, §14.4) — settles §6.4. Needs Ω with
+  open leads, and a reversed diode.
 - The 0x6FFF magnitude as a no-reading marker
   ([§6.5](reverse-engineered-protocol.md#65-reading-word); unseen in 840
   B35T+ frames, §14.4) — settles §6.5. Needs a function change and power-up
@@ -135,9 +136,9 @@ and each still wants a capture of our own.
   functions 14-15 (Power W/VA or nothing) ([§6.2](reverse-engineered-protocol.md#62-function-codes);
   the app's full-scale tables prove neither; W and VA on a VC871, §14.5) —
   decides those codes' names. Needs a B35 or B41T in every position.
-- NCV levels 1, 3 and 4 on a 6-byte meter, and the decimal code on the
+- NCV levels 3 and 4 on a 6-byte meter, and the decimal code on the
   OW16B and OW18B/E ([§6.7](reverse-engineered-protocol.md#67-ncv); OW18B
-  word 0xF360, values 0-4, §14.2; 0 and 2 on a CM2100B) — settles §6.7.
+  word 0xF360, values 0-4, §14.2; 0, 1 and 2 on a CM2100B) — settles §6.7.
   Needs NCV at several distances from a live conductor.
 - Function 9 on an OW18E: whether the count is in ℉, as every vendor source
   takes it, or, as one project says, in ℃ (§6.2, §14.3 D10) — decides the ℉

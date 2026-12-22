@@ -4,15 +4,15 @@
 //!
 //! A press is `[key code, 01]` short or `[key code, 00]` long, written to
 //! FFF3 with no reply (spec §7.1, §10.8). Each model offers the keys OWON's
-//! app lists for it, plus the long presses its manual gives those keys. A
-//! long press of the key that also carries ᛒ switches Bluetooth on the meter
-//! (spec §9.1), so it is never offered: code 4 on the B series and the
-//! CM2100B, code 5 on the OW16/OW18. The 15-byte meters' BLE key has no
-//! known code (spec §10.8), so they take taps, and the long presses their
-//! own manuals give; one of those, REL held, is code 4, which goes out only
-//! once FFF2 has named the model ([`Key::needs_confirmed`]). The app's
-//! Hold/Light long press, `09 01`, is never sent: what code 9 does is
-//! inferred from a label (spec §10.8).
+//! app lists for it, plus the long presses its manual gives those keys. The
+//! CM2100B's held SELECT is left out ([`CM2100`]). A long press of the key that
+//! also carries ᛒ switches Bluetooth on the meter (spec §9.1), so it is never
+//! offered: code 4 on the B series and the CM2100B, code 5 on the OW16/OW18.
+//! The 15-byte meters' BLE key has no known code (spec §10.8), so they take
+//! taps, and the long presses their own manuals give; one of those, REL held,
+//! is code 4, which goes out only once FFF2 has named the model
+//! ([`Key::needs_confirmed`]). The app's Hold/Light long press, `09 01`, is
+//! never sent: what code 9 does is inferred from a label (spec §10.8).
 
 use super::decode::function;
 use super::decode15::code;
@@ -119,8 +119,9 @@ pub(super) static B35_B41_COMMANDS: [&str; 9] = commands(&B35_B41);
 pub(super) const B_BLUETOOTH_KEY: u8 = 0x04;
 
 /// The CM2100B: Select, Hold/Light and Zero, no Range (spec §7.3). Its
-/// SELECT held 2 s toggles VFC (CM2100-UM p.9/6), which OWON's app does
-/// not send, so it is not offered.
+/// SELECT held 2 s toggles VFC (CM2100-UM p.9/6). OWON's app can send that
+/// press, `01 00` (spec §7.3), but it is not offered: no capture shows what
+/// the meter does with it.
 pub(super) static CM2100: [Key; 4] = [SELECT, HOLD, LIGHT, key("zero", 0x04, SHORT)];
 pub(super) static CM2100_COMMANDS: [&str; 4] = commands(&CM2100);
 /// ZERO/ᛒ (spec §9.1).
