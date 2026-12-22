@@ -356,8 +356,8 @@ fn flags(status_a: u8, status_b: u8) -> StatusFlags {
         low_battery: status_a & LOW_BATTERY != 0,
         auto_range: status_b & AUTO_RANGE != 0,
         hv_warning: status_b & HIGH_VOLTAGE != 0,
-        max: !bit5 && bit6,
-        avg: bit5 && !bit6,
+        max: bit5 && !bit6,
+        avg: !bit5 && bit6,
         min: bit5 && bit6,
         ..Default::default()
     }
@@ -883,7 +883,7 @@ raw_payload=11"#
         assert_flag_bits(0xF6, none, byte5, |bit| flagged(bit as u8, 0));
         let byte6: FlagBits = &[(0x01, &[AutoRange]), (0x02, &[HvWarning])];
         assert_flag_bits(0x07, none, byte6, |bit| flagged(0, bit as u8));
-        let aggregate: FlagCases<u8> = &[(0x40, &[Max]), (0x20, &[Avg]), (0x60, &[Min])];
+        let aggregate: FlagCases<u8> = &[(0x20, &[Max]), (0x40, &[Avg]), (0x60, &[Min])];
         assert_flag_cases(aggregate, |b| flagged(0, b));
     }
 

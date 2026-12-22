@@ -462,7 +462,7 @@ below comes from a scan of all 35 loads of that array's pointer in `.text`
 | 6 | 1 | 0x02 | Shows a lightning-bolt image, the manual's "Alarm for high voltage" (LCD item 7) | 0xBBFCF6, 0xBC17D5 |
 | 6 | 2 | 0x04 | The reading is not logged; meaning unknown | 0xBC0D62 |
 | 6 | 3, 4, 7 | 0x18, 0x80 | No reader | none |
-| 6 | 5, 6 | 0x60 | Aggregate: bit 6 alone MAX, bit 5 alone AVG, both MIN, neither hidden | 0xBBFD12, 0xBBFD28, 0xBC17F4, 0xBC180A |
+| 6 | 5, 6 | 0x60 | Aggregate: bit 5 alone MAX, bit 6 alone AVG, both MIN, neither hidden. The app joins bit 6 then bit 5 as text and compares it with `01`, `10` and `11` (0xBBFD5B, 0xBBFD7C, 0xBBFD9D) | 0xBBFD12, 0xBBFD28, 0xBC17F4, 0xBC180A |
 
 The manual's MAX MIN key steps MAX → AVG → MIN, and its Peak (long press
 of the same key, AC V and AC I only) shows "Peak" with P-Max and P-Min.
