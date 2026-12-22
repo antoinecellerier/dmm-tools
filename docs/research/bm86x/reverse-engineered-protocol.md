@@ -625,7 +625,7 @@ neither is in the data [INFERRED from the map]. Community: see §13.5.
 | 9.4 | @ | none found in the manual text, 2026-09-27 |
 | 14.4 | %4~20mA | a %4-20mA function: none found in the BM820s manual, 2026-09-27 (the current functions, p.12, list none); the segment is in the map |
 | 15.3 | ② D% | — |
-| 24.7-24.4 | [H], [C], [R], [AUTO] | HOLD, CREST, REC, auto-ranging (p.13-14); Recall lights R and C together (p.16); a BM827s lights 24.5 in REC, 24.6 in CREST, and 24.4 until RANGE is pressed [HARDWARE] |
+| 24.7-24.4 | [H], [C], [R], [AUTO] | HOLD, CREST, REC, auto-ranging (p.13-14); Recall lights R and C together (p.16); a BM827s lights 24.5 in REC, 24.6 in CREST, and 24.4 until RANGE is pressed; 24.7 came beside 24.5 in 35 replies, in a step that asked for CREST MIN, the LCD not noted [HARDWARE] |
 
 [KNOWN] for the labels (BM820 p.1). The disabled Bs8252x reader rejects a
 reply with 9.4 (@) set, with both 15.7 and 15.6 (sub m and µ) set, or with
@@ -712,7 +712,7 @@ entry of its own and draws as 0; "S" draws as 5 [INFERRED: same segments].
 | t0.05 … | logging interval (BM820s manual p.15) | renders [VENDOR] |
 | LEFt, Strt, PAUS, Cont, StoP | logging (BM820s manual p.15-16) | "LEFt", "5trt", "PAU5", "Cont", "5toP" [VENDOR] |
 | P.001-P.999 | Recall session page (BM820s manual p.16) | renders [VENDOR] |
-| dashes | EF field strength (BM820s manual p.12) [KNOWN]. The figures (p.13) show a short mark where the minus sits, then three or four dashes, with no point, no annunciator and a blank small display [KNOWN]. How many marks light at each strength is [UNVERIFIED] | "-" renders [VENDOR] |
+| dashes | EF field strength (BM820s manual p.12) [KNOWN]. The figures (p.13) show a short mark where the minus sits, then three or four dashes, with no point, no annunciator and a blank small display [KNOWN]. The specification's "Bar Graph Indication" goes from one mark at 20 V to two at 55 V, three at 110 V, four at 220 V and five at 440 V, typical, with wide tolerances (p.23) [KNOWN]; that it counts these dashes is [INFERRED from the p.13 figures]. Which segments the meter sends for each is [UNVERIFIED] | "-" renders [VENDOR] |
 
 Dashes beside a lit unit appear in no manual. A BM827s (Minipa ET-2517A)
 shows them for 0.3-1 s after RANGE or SELECT, before the reading: `-.---`

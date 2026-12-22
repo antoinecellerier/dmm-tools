@@ -88,12 +88,13 @@ impl Series {
     }
 
     /// How far real meters have confirmed the series. A BM827s has run the
-    /// BM82x's main modes, REC, CREST, EF, InEr, µA and A on 0.9.0 (#35);
-    /// HOLD, EF near a live wire and auto-detection after a restart have not
-    /// run on one. A BM525s
-    /// has run the BM52x's main modes, AutoCheck, HOLD, REC and CREST
-    /// (#36); AC+DC V, T2, µA, A, InEr, logging, Recall and auto-detection
-    /// after a restart have not. PartlyVerified keeps the warning and the
+    /// BM82x's main modes, REC, CREST, µA and A on 0.9.0 (#35). It sent no
+    /// reply while E.F. showed, nor most likely while InEr did (spec §3.3),
+    /// and HOLD's bit came beside REC's in another step, the LCD not noted
+    /// (spec §6.5); EF near a live wire and auto-detection after a restart
+    /// have not run on one. A BM525s has run the BM52x's main modes,
+    /// AutoCheck, HOLD, REC and CREST (#36); AC+DC V, T2, µA, A, InEr,
+    /// logging, Recall and auto-detection after a restart have not. PartlyVerified keeps the warning and the
     /// badge linking to the issue. The catalog keeps the BM829s, BM822s,
     /// BM821s and BM521s Experimental until one runs. No BM86x has run the
     /// tool.

@@ -8,11 +8,12 @@ three all-zero 32-byte blocks. The reading is numeric (a signed 24-bit count,
 a decimal-point position, a power-of-ten prefix, a unit code and two function
 IDs), not LCD segments. Commands are 32-byte packets written to a second
 characteristic. Every framed packet runs `FF 01` or `FF 02` … `FF 03` and
-carries a CRC-16/MODBUS. It is implemented, experimentally
-(`crates/dmm-lib/src/protocol/bm78xbt/`), and no BM78xBT has been on our
-bench: every fact in §1-11 comes from Brymen's protocol document (two
-revisions), Brymen's app and the two user manuals, and §12 compares them with
-community sources. The approach doc beside it records the sources, the method
+carries a CRC-16/MODBUS. It is implemented
+(`crates/dmm-lib/src/protocol/bm78xbt/`) and has run on a BM788BT (#33), not
+on a BM787BT. The facts in §1-11 come from Brymen's protocol document (two
+revisions), Brymen's app and the two user manuals, and from that BM788BT where
+tagged [HARDWARE]; §12 compares them with community sources and §13 describes
+the BM788BT's packets. The approach doc beside it records the sources, the method
 and the clean-room boundary.
 
 Based on:
@@ -774,7 +775,7 @@ figures) is not transmitted [INFERRED from r4 p.10-12].
 | temperature T1 | T1/T2 | yes | yes | `0C`/`00` |
 | temperature T2, T1-T2 | T1/T2 | yes | **no** | `0C`/`01`, `0C`/`02` |
 | A, mA, µA: DC, AC, DC+AC | A/mA, µA | yes | yes | `07`, `06`, `05` / `01`, `00`, `02` |
-| %4-20mA | mA | yes | **no** | `06`/`08`, unit `4F` |
+| %4-20mA | mA | yes | **no** | `06`/`08`, unit `4F`; a BM788BT sends `0A` (§6.4) |
 | line Hz | ~Hz key in V, VFD, current | yes | yes | `23`/`00` or a struck `03` sub (§6.5); `17`/`00` in VFD |
 | EF-H, EF-L | EF key | yes | yes | `22`/`01`, `22`/`00`; ASCII `0A`, `0B`, dashes |
 | dBm | V~, mV | no (BM789 only) | no | none |
@@ -1090,12 +1091,12 @@ clock, median:
 | Function | Spacing |
 |---|---|
 | EF | 26 ms |
-| temperature; DC V in REC | 100 ms |
-| AC and DC V, mV, µA, mA, A; Ω; diode; %4-20mA | 200 ms |
+| T1; T2; T1-T2 in overload; DC V in REC | 100 ms |
+| AC and DC V, mV, µA, mA, A; Ω in MΩ or overload; diode; %4-20mA | 200 ms |
 | VFD AC V; AC V in CREST; "InEr" | 215 to 250 ms |
 | capacitance, leads open | 365 ms |
-| AutoV; AC+DC V; continuity | 400 ms |
-| nS; AC+DC mV | 0.8 s; 0.8 to 1.4 s |
+| AutoV; AC+DC V; Ω at XXX.XX Ω; continuity; nS in overload | 400 ms |
+| T1-T2 with a value; nS with a value; AC+DC mV | 0.8 s; 0.8 s; 0.8 to 1.4 s |
 | line, logic and VFD Hz; duty | 1.17 s |
 | AC+DC µA, mA, A | 1.6 s |
 

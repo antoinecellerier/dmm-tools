@@ -2,10 +2,11 @@
 
 Scope: the Brymen BM78xBT Bluetooth LE multimeters, the BM788BT and the
 BM787BT that EEVblog sells, from the advertisement to the packets they send
-and the commands they accept. It is implemented, experimentally; this pair of
-documents records what the meters do on the wire. §1-11 of the spec come from vendor
-sources only; §12 compares them with community sources, read after the
-boundary was opened.
+and the commands they accept. It is implemented and has run on a BM788BT
+(#33); this pair of documents records what the meters do on the wire. §1-11 of
+the spec come from vendor sources, and from that BM788BT where tagged
+[HARDWARE]; §12 compares them with community sources, read after the boundary
+was opened.
 
 Brymen publishes the protocol, so the question was not what the packets are
 but how far the published document can be taken at its word. The answer:

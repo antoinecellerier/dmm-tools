@@ -101,6 +101,9 @@ captures (spec §13) narrow many of these; each still wants a reporter's meter.
 - What an open thermocouple shows on a BM86x, in neither manual; a BM827s
   and a BM525s show `---C` (§11.6) — dashes with the unit letter read as no
   reading. Needs `t1_open`. (#34)
+- HOLD on a BM827s: `hold` ran twice without its bit, which came once beside
+  REC's in another step (§6.5) — confirms the `hold` flag. Needs `hold`, noting
+  the LCD. (#35)
 - △ read as REL on a BM86x, as a BM827s lights it (§5.5, §6.5, §13.5) —
   confirms the `rel` flag. Needs `rel`. (#34)
 - Silent segments: BM860s bar scale, ③, ④, the "1" by 1g; BM820s Hi, Lo, LPF,
