@@ -167,13 +167,16 @@ UT171A/B/C was fetched the same day (`references/ut171/vendor-software-2023/`):
 its setup is version 2.00 against the 1.00 traced here. Installed
 2026-12-12 in a scratch Wine prefix with no network, its `UT171C.exe`
 (built 2022-03-21, against 2015-01-27) was compared with the traced one by
-strings and byte patterns, not traced:
+strings and byte patterns, and traced only where an address is given:
 
 - the same 44 complete command frames and the same 28 function-command
   mode bytes;
-- the same range rows, but for conductance, labelled "0 to 6" where the
-  first build and the manual have 60 nS; the clamp rows are captioned "ADC"
-  and "AAC" for "ADC600A" and "AAC600A", and temperature "oC" and "oF";
+- the same range rows, with three exceptions. The 4-20 mA % row spans 4..20
+  (VA 0xC3DE67) where the first build has 0..100. Temperature has none; its unit
+  strings read "oC" and "oF". Conductance has two, 0..6 and 0..60, picked by
+  the range byte (VA 0xC3D6F6–0xC3D73E, read 2026-12-22) and both labelled
+  "0 to 6", where the first build and the manual have 60 nS. The clamp rows
+  are captioned "ADC" and "AAC" for "ADC600A" and "AAC600A";
 - a second cable library beside the CP2110 one: it ships `CH9329DLL.dll`
   and imports its open, configure, read and write calls.
 

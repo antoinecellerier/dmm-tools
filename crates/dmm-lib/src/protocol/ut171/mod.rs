@@ -460,7 +460,7 @@ fn recognise(buf: &[u8], probing: &Probing) -> Option<Evidence> {
             // session. The UT171 is the likelier one, but say so out loud.
             warn!(
                 "detect: a short LE16 measurement frame arrived before any trigger; \
-                 assuming a UT171 (a UT181A left streaming looks the same)"
+                 assuming a UT171 (a UT181A left streaming may look the same)"
             );
         }
         return Some(Evidence::Model {

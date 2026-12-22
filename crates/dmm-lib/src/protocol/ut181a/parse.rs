@@ -503,7 +503,7 @@ pub(super) fn all_labels(out: &mut crate::text::Labels, by: &'static str) {
 /// - byte 1:   misc (flags: bit7=HOLD, bits4-6=format, bit3=bargraph, etc.)
 /// - byte 2:   misc2 (bit0=auto, bit1=HV, bit3=lead_error, bit4=COMP, bit5=record)
 /// - bytes 3-4: mode word (uint16 LE)
-/// - byte 5:   range (0x00=auto, 0x01-0x08=manual)
+/// - byte 5:   range (0x01-0x08, the active rung, in auto too)
 ///
 /// After header, the format-dependent value section starts at byte 6.
 ///
@@ -633,8 +633,8 @@ pub(super) fn parse_measurement(payload: &[u8]) -> Result<Measurement> {
             format_args!("mode {mode_word:#06x} range {range:#04x}"),
         );
     }
-    // §5.1 defines neither misc bit 0, which every MIN/MAX frame sets, nor
-    // misc2 bits 2, 6 and 7.
+    // Misc bit 0 is set in every MIN/MAX frame and seen in no other; §5.1
+    // doesn't define misc2 bits 2, 6 and 7.
     if (misc & 0x01 != 0 && format_type != 0x02) || misc2 & 0xC4 != 0 {
         report_unknown(
             "ut181a",

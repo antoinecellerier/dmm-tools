@@ -66,6 +66,9 @@ frames is what UNI-T's software reads.
 - A UT171A's range bytes: the app's rows and our labels are the 60,000-count
   B/C's (6/60/600), the A's manual column 4/40/400 (§5.4) — decides the A's
   labels. Needs a UT171A across ranges. (#4)
+- The range byte on nS: UNI-T's first software build has one row, 0..60, its
+  2022 build 0..6 and 0..60 (§5.4), the manual 60 nS alone — decides the fixed
+  `60nS` label. Needs `ns` with readings below and above 6 nS. (#4)
 - The manual's 10 A and 10 MHz tops against the app's 20 A and 60 MHz rows
   (§5.4) — decides the last A and Hz labels. Needs `adc`, `aac` and `hz` on
   their top range. (#4)

@@ -36,9 +36,8 @@ Confidence levels:
 | Display count | 40,000 (39,999) | 60,000 (59,999) | 60,000 (59,999) |
 | Display type | LCD | VT-WLCD | OLED ("TFT" in the display figure's caption) |
 | Battery | AAA x6 | Li-Ion 7.4V/1800mAh | Li-Ion 7.4V/1800mAh |
-| Operating temp | 0-40C | 0-40C | -30C to 40C |
+| Operating temp | 0-40C | 0-40C | 0-40C |
 | Safety | CAT III 1000V / CAT IV 600V | Same | Same |
-| IP rating | IP67 | IP67 | IP67 |
 | Data logging | Yes | Yes | Yes |
 | USB | CP2110 | CP2110 | CP2110 |
 | Bluetooth | optional (UT-D07A/B) | optional (UT-D07A/B) | optional (UT-D07A/B) |
@@ -425,7 +424,7 @@ its bit of byte 5 is set:
 |-------|--------------|--------|---------|----|
 | Aux | Byte 5 bit 0 | 15–20 | Float32 LE at 15–18; byte 19 decimals and state, as byte 13 (§5.5); byte 20 the aux unit code (§5.6) | 0xBC05D9–0xBC06A7 |
 | Bar | Byte 5 bit 3 | 15–18, or 21–24 after the aux | Float32 LE, drawn on the linear gauge after rounding to 4 decimals; no unit, never logged | 0xBC0980, 0xBC09AB–0xBC09C7 |
-| STO minutes | Byte 5 bit 1 | k, k+1 with k = 15 + 6 (aux) + 4 (bar) | Big-endian u16, minutes, shown as "H 00:mm", "H 01:00" or "H h: m" | 0xBC0B7B–0xBC0C64 |
+| STO minutes | Byte 5 bit 1 | k, k+1 with k = 15 + 6 (aux) + 4 (bar) | Little-endian u16, minutes, shown as "H 00:mm", "H 01:00" or "H h: m" | 0xBBF92C, 0xBC0B7B–0xBC0C64 |
 
 So the payload is 11, 13, 15, 17, 19, 21 or 23 bytes, by which blocks are
 present (§3.4). The app reads the aux only when the frame has more than 20
@@ -527,7 +526,10 @@ label names:
   0..6, 0..60 and 0..600 steps; 0x0F repeats the same pattern (VA 0xBBDB10).
 - 0x19's name is empty because its branch tests `cmp eax,0x18` a second
   time (VA 0xBBDF70) where 0x19 was meant.
-- 0x0E has no range check. 0x00, 0x0D, 0x10, 0x1A and 0x1D have no rows.
+- 0x0E has no range check here. The 2022 build of the app picks its row by
+  the range byte: row 1 0..6 /1, row 2 0..60 /10. It has no rows for 0x08 and
+  0x09. Which range byte a meter sends on nS is [UNVERIFIED].
+- 0x00, 0x0D, 0x10, 0x1A and 0x1D have no rows.
 
 Against the manual (spec tables, page renders): the ADC and AAC row 2 top
 of 20 A conflicts with the manual's 10.000 A on every model, and the
@@ -557,7 +559,7 @@ Low nibble, display state (jump table VA 0xBC0853):
 | 5 | `DISC` | Dashes |
 | 6 | `Lo` | Dashes |
 | 7 | `Hi` | Dashes |
-| 8–15 | The formatted value is kept | The label is left as it was |
+| 8–15 | The formatted value is kept | The formatted value is kept |
 
 For any state other than 0 the app sets the value to 0.0 (VA 0xBC0942, aux
 0xBC07A9) and does not log it. The manual documents `OL` (overrange, open
@@ -617,8 +619,8 @@ reports nothing on any of these paths:
   panel, disables the ribbon's function items, hides the bar gauge and
   returns (VA 0xBBFE4E). It reads nothing after byte 7. What a meter sends after the
   mode, and how long the frame is, is unknown.
-- Stored record (§5.10): mode 0x1A shows `EF` with the unit `NCV`
-  (VA 0xBC18F6–0xBC1940).
+- Stored record (§5.10): on mode 0x1A the app writes `EF` with the unit
+  `NCV` (VA 0xBC18F6–0xBC1940), then overwrites the `EF`.
 - Manual [KNOWN]: at or below a critical voltage V1 the main display shows
   "EF"; above it, one to five dash segments by steps of a section voltage
   Vd, with a buzzer tempo and the red light. It shows no number. V1 and Vd
@@ -669,7 +671,9 @@ a timestamp:
 | 23 | Aux decimals and state |
 | 24 | Aux unit code |
 
-Mode 0x1A shows `EF` / `NCV` (§5.8); mode 0x1F shows `Error` (VA 0xBC1948).
+Mode 0x1A writes `EF` to the value label (§5.8) and mode 0x1F `Error` (VA
+0xBC1948), but neither stays: before the handler ends it writes the formatted
+value, or the display state's word, to the same label (VA 0xBC1E6B, 0xBBC76B).
 The record handler also reads the aux and bar bits (§5.3); where it takes
 the bar float and whether a record carries STO minutes was not traced.
 
@@ -688,11 +692,9 @@ Type 0x72 (VA 0xBC2800), with a sub-code in byte 5:
 
 | Sub-code | Content |
 |----------|---------|
-| 0x11 | Record count, big-endian u16 in bytes 6–7 |
+| 0x11 | Record count, little-endian u16 in bytes 6–7 (VA 0xBC2855–0xBC2890) |
 | 0x12 | Memory state in byte 6: 0 "Free", 1 "Auto Save", 2 "Local Read", 3 "Format", 4 "Memory Failure" |
 | 0x16 | ASCII model text in bytes 6–16, ending at a 00, and an ID as u32 LE in bytes 17–20; shown, never compared |
-
-The count is big-endian, unlike the frame's other multi-byte fields.
 
 ---
 
@@ -722,12 +724,12 @@ range rows (§5.4) and the record handler (§5.10).
 | 0x11–0x13 | µA DC, AC, AC+DC | Buttons "uADC", "uAAC", "uAAC+DC" → `01 11`–`01 13` |
 | 0x14–0x16 | mA DC, AC, AC+DC | Buttons "mADC", "mAAC", "mAAC+DC" → `01 14`–`01 16` |
 | 0x17–0x19 | A DC, AC, AC+DC | Buttons "ADC", "AAC", "AAC+DC" → `01 17`–`01 19` |
-| 0x1A | NCV | No button; live frame blanks the display, record shows `EF` / `NCV` (§5.8) |
+| 0x1A | NCV | No button; live frame blanks the display, record writes `EF` / `NCV` (§5.8) |
 | 0x1B | 600 A DC clamp | 600A bar "ADC" → `01 1B`; rows and unit "ADC600A"; clamp image shown |
 | 0x1C | 600 A AC clamp | 600A bar "AAC" → `01 1C`; rows and unit "AAC600A" |
 | 0x1D | Square-wave output | Button "PLUSE_O" → `01 1D`; its own layout (§5.9) |
 | 0x1E | VFC | Button "VFC" → `01 1E`; VFC label shown (VA 0xBBD00B); rows "VFC" |
-| 0x1F | % (4-20 mA) | No button; rows "%" "4 to 20"; record shows `Error` |
+| 0x1F | % (4-20 mA) | No button; rows "%" "4 to 20"; record writes `Error` (§5.10) |
 
 Duty cycle has no mode byte: the app sends the Hz% key (`03 5A`) and has a
 unit code for % (0x15). The bytes 0x00 (no button, no rows), 0x10 and 0x24
@@ -839,7 +841,7 @@ What UNI-T's copy of Silicon Labs' HID-to-UART library does with the bridge:
 | Values | 7x ASCII | LE float32 + unit code byte | LE float32 | 5 raw bytes |
 | Mode encoding | 1 byte (0x00-0x19) | 1 byte (0x01-0x1F) | 2 bytes LE (0x1111-0xA231) | UCI functional code |
 | Checksum | 16-bit BE | 16-bit LE | 16-bit LE | Alternating-byte |
-| Range byte | 0x30 prefix, mask & 0x0F | Raw (1-based row) | Raw (0x00-0x08) | 0x30 prefix |
+| Range byte | 0x30 prefix, mask & 0x0F | Raw (1-based row) | Raw (0x01-0x08) | 0x30 prefix |
 | AUTO flag | Inverted (clear=ON) | Byte 6 bit 0 (set=ON) | misc2 bit 0 | Inverted |
 | Data logging | None | On-meter records (§7) | 20,000 records | None |
 | USB library | Raw HID | SLABHIDtoUART.dll | cp211x_uart crate | uci.dll |

@@ -480,9 +480,9 @@ mod tests {
 
     // --- Remote control: mode selection, REL, range, replies ---------------
     //
-    // Every command below is traced from the vendor Windows app and has never
-    // run against a meter (research spec §6.1), so these tests pin the bytes
-    // we chose to send, not behaviour anyone has observed.
+    // The commands below are traced from the vendor Windows app. A real meter
+    // has answered SET_MODE, SET_RANGE, SET_MIN_MAX and HOLD (research spec
+    // §4.2); these tests pin the bytes we send.
 
     use crate::transport::mock::MockTransport;
     use std::cell::RefCell;

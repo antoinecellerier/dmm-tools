@@ -106,11 +106,12 @@ All three implementations were compared for agreement on:
 - Mode word values (79 modes; the figure was 97 in the first draft of
   this document and was corrected in the 2026-06 review — both sigrok
   and antage define 79)
-- Range byte values (0x00-0x08)
+- Range byte values (0x01-0x08; 0x00 is auto in SET_RANGE)
 - Recording protocol (start, info, data download)
 - Timestamp format (packed 32-bit)
 
-All three agree on every detail. This gives [KNOWN] confidence.
+They agree, which gives [KNOWN] confidence, except where the spec says
+otherwise (§4.2, §6.1).
 
 ### 2. Header Byte Clarification
 
@@ -148,7 +149,7 @@ Checked existing project files:
 | Checksum = byte sum of length field + payload | 3 implementations agree |
 | All 15 command codes (0x01-0x12) | antage + sigrok + loblab |
 | All 79 mode words (0x1111-0xA231) | antage + sigrok |
-| Range bytes 0x00-0x08 | antage + sigrok + loblab |
+| Range bytes 0x01-0x08, 0x00 for auto in SET_RANGE | antage + sigrok + loblab |
 | Measurement packet format (all 4 variants) | antage + sigrok |
 | COMP mode fields | sigrok driver |
 | Unit strings (sent by device in packets) | antage + sigrok |

@@ -31,8 +31,9 @@ hardware has confirmed, is in [What each family is probed with](#what-each-famil
   recording* ([ut181 §10.1](research/ut181/reverse-engineered-protocol.md)). A UT181A with
   Communication OFF ignores it, as it ignores everything; [the cascade](#the-cascade) says how
   the probe order keeps it off one with Communication ON.
-- UT181A and UT171 payload lengths overlap (UT181A normal format 19 bytes without aux or
-  bargraph, UT171 measurements 11 to 23): length alone cannot split them.
+- UT181A and UT171 payload lengths may overlap: by its layout a UT181A normal frame without aux or
+  bargraph is 19 bytes, and UT171 measurements are 11 to 23. No such frame has been captured; the
+  shortest in the two UT181A captures (issue #5) is 31 bytes.
 
 ## The cascade
 
@@ -102,7 +103,7 @@ The overlaps the ranking arbitrates, each rule declining what is not its own:
 - `ut8803` — a measurement frame whose checksum holds. A UT61+ DC V frame has the UT8803's type
   byte in the same place, but it is shorter, so the UT8803 checksum fails on it.
 - `ut181a` and `ut171` — the 2-byte-LE pair: identical framing and measurement type byte, and
-  payload lengths that overlap. The UT181A takes a payload only it can send and anything its own
+  payload lengths that may overlap. The UT181A takes a payload only it can send and anything its own
   trigger elicited. The UT171 declines exactly those two: such a payload is longer than its own
   longest measurement ([ut171 §3.4](research/ut171/reverse-engineered-protocol.md#34-valid-frame-sizes----vendor)), and a frame
   arriving right after SET_MONITOR is the one that command asked for. It takes the rest, with a
@@ -289,7 +290,7 @@ slow streamer (the UT8803) the whole walk instead of one window.
 | Nothing answers | Meter off or not transmitting; wrong cable or baud | `DeviceNotIdentified` after the last window | Activation help for the bridge; `--device <id>` skips probing |
 | Misidentification from junk | Random bytes passing a lax extractor | Wrong parser, later parse errors | The [evidence ranking](#evidence-strength); the "Detected X" notice |
 | Stale frame from an earlier session | CH9329 does not purge RX on open | Family evidence before the probe reply | A name frame outranks a reading; a lone reading falls back |
-| UT181A vs UT171 ambiguity | Same framing and type byte, overlapping lengths | Wrong one of the two | Each rule declines the other's frames ([overlaps](#evidence-strength)) |
+| UT181A vs UT171 ambiguity | Same framing and type byte, lengths that may overlap | Wrong one of the two | Each rule declines the other's frames ([overlaps](#evidence-strength)) |
 | VC650BT reported as VC-880 | Byte-identical protocol | The wrong name, and mode switches planned over the VC-880's dial | Its Device ID names it: once it has been asked for, both apps say to pick the VC650BT |
 | UT71 or VC9x0 reported as UT804 | They send the UT804's packets | The wrong name, specs and range labels | Pick the model in the GUI once, or `--device` |
 | Unknown UT61+ name | A name not seen yet, or a future model | Reading works, tables may be off | Fallback tables, `reported_name` kept, the name to report |

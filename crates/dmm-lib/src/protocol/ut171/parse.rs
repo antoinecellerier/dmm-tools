@@ -218,8 +218,8 @@ pub(super) fn range_rows(mode: u8) -> &'static [&'static str] {
 /// a mode's rows is reported: it no longer decides the scale, so the reading
 /// keeps its unit.
 fn range_label(mode: u8, range: u8) -> &'static str {
-    // nS has one row and the software doesn't check the byte against it
-    // (§5.4), as it ignores the byte in % 4-20mA.
+    // The manual gives nS 60 nS alone. The software's builds disagree on its
+    // rows, and which byte a meter sends is unknown (§5.4).
     if mode == MODE_NS {
         return "60nS";
     }
@@ -571,10 +571,11 @@ pub(super) mod tests {
         p
     }
 
-    /// `p` with the auto-save minutes: status A bit 1 and two more bytes.
+    /// `p` with the auto-save minutes: status A bit 1 and two more bytes, LE
+    /// (§5.2).
     fn with_auto_save(mut p: Vec<u8>, minutes: u16) -> Vec<u8> {
         p[1] |= AUTO_SAVE;
-        p.extend_from_slice(&minutes.to_be_bytes());
+        p.extend_from_slice(&minutes.to_le_bytes());
         p
     }
 
@@ -858,7 +859,7 @@ raw_payload=11"#
     }
 
     /// Each status bit alone against the whole flag set, in wire literals
-    /// (§5.3). Byte 5: AUTO SAVE (bit 1, which adds the record number) is
+    /// (§5.3). Byte 5: AUTO SAVE (bit 1, which adds the minutes) is
     /// REC, bit 2 low battery, bit 4 REL, bit 7 HOLD; MAX/MIN running (bit
     /// 5) and Peak (bit 6, which says neither P-MAX nor P-MIN and goes into
     /// the mode's name) set none. Bits 0 and 3 add a block, so they stay
@@ -1192,7 +1193,7 @@ raw_payload=18"#
         assert_eq!(m.aux_values[0].unit, "V");
     }
 
-    /// The software doesn't check nS's range byte against its single row.
+    /// nS keeps the manual's one range whatever the byte (§5.4).
     #[test]
     fn ns_ignores_its_range_byte() {
         for range in [0, 1, 2, 9] {

@@ -5,8 +5,9 @@ Based on cross-referencing three independent community implementations:
 - [loblab/ut181a](https://github.com/loblab/ut181a) (C++)
 - [sigrok uni-t-ut181a](https://github.com/sigrokproject/libsigrok/tree/master/src/hardware/uni-t-ut181a) (C)
 
-All three implementations agree on every protocol detail documented
-here.
+The sections below say where the three differ (HOLD in §4.2, mV DC Peak in
+§6.1), where the vendor app contradicts them (SET_MIN_MAX, §4.2) or adds to
+them (DEL_RECORDING, §4.2), and where fewer than three cover a fact (§12).
 
 Confidence levels:
 - **[KNOWN]** -- confirmed by 3 independent implementations or official manual
@@ -144,11 +145,14 @@ and calls it.
 | 0x05 | Record Data | Recording samples (batched) |
 | 0x72 | Reply Data | Generic data reply (e.g., saved/recording counts) |
 
-Hardware-confirmed 2026-09-27 (issue #5): the meter answers every command
-in §4.2 it was sent with a type 0x01 reply — `AB CD 05 00 01 4F 4B A0 00`
-("OK") or the same frame carrying `45 52` ("ER") — within about 70 ms,
-interleaved with the measurement stream. A SET_MODE's OK can arrive after
-one more frame in the old mode.
+Hardware-confirmed 2026-09-27 (issue #5): the meter answered every SET_MODE,
+SET_RANGE, SET_MIN_MAX and HOLD with a type 0x01 reply — `AB CD 05 00 01 4F
+4B A0 00` ("OK") or the same frame carrying `45 52` ("ER") — interleaved
+with the measurement stream. Of the 95 replies in the captures of 2026-09-27
+and 2026-09-28, 92 came within 70 ms and the others after 73, 105 and 110 ms.
+Neither capture records an answer to SET_MONITOR; both stop recording the
+connect at its first reading. A SET_MODE's OK can arrive after one more frame
+in the old mode.
 
 ### 4.2 Commands (Host -> Device)
 
@@ -198,13 +202,13 @@ What a real meter did with them (2026-09-27, issue #5, CH9329 cable):
 | 0 | 1 | misc | Bit flags (see below) |
 | 1 | 1 | misc2 | Bit flags (see below) |
 | 2 | 2 | mode | uint16 LE mode word |
-| 4 | 1 | range | 0x00 = auto, 0x01-0x08 = manual |
+| 4 | 1 | range | 0x01-0x08, the active rung, in auto too; misc2 bit 0 says auto (§7) |
 
 **misc byte**:
 
 | Bit | Mask | Meaning |
 |-----|------|---------|
-| 0 | 0x01 | Set in every min/max frame, meaning unknown (see below) |
+| 0 | 0x01 | Set in every min/max frame and in no other (see below) |
 | 1 | 0x02 | Has aux1 display value |
 | 2 | 0x04 | Has aux2 display value |
 | 3 | 0x08 | Has bargraph / fast mode |
@@ -214,7 +218,9 @@ What a real meter did with them (2026-09-27, issue #5, CH9329 cable):
 In the formats other than normal the presence bits do not describe the
 layout (2026-09-27 capture): relative frames always set bits 1 and 2,
 peak frames bit 1, and min/max frames bits 0, 1 and 2, with bit 3 kept
-from the mode although no min/max frame carries a bargraph.
+from the mode although no min/max frame carries a bargraph. The vendor app
+reads bits 0, 1 and 2 as three aux-present flags, `FAux1`, `FAux2` and `FAux3`
+(`0x865230`) [VENDOR]; this spec's aux1 and aux2 are its second and third.
 
 **misc2 byte**:
 
@@ -623,7 +629,6 @@ primary radio.
 
 | Value | mV | V | uA | mA | A | Ohm | Hz | Cap |
 |-------|-----|------|------|------|-----|---------|---------|------|
-| 0x00 | Auto | Auto | Auto | Auto | Auto | Auto | Auto | Auto |
 | 0x01 | 60mV | 6V | 600uA | 60mA | -- | 600R | 60Hz | 6nF |
 | 0x02 | 600mV | 60V | 6000uA | 600mA | -- | 6kR | 600Hz | 60nF |
 | 0x03 | -- | 600V | -- | -- | -- | 60kR | 6kHz | 600nF |
@@ -634,6 +639,11 @@ primary radio.
 | 0x08 | -- | -- | -- | -- | -- | -- | -- | 60mF |
 
 Temperature: fixed range. Current A: fixed at 10A.
+
+0x00 is auto in the SET_RANGE command (§4.2) only. [HARDWARE] A measurement
+frame carries the active rung in auto too, with misc2 bit 0 set: none of the
+15,781 frames in the captures of 2026-09-27 and 2026-09-28 has range byte
+0x00 (@diego351, issue #5, CH9329 / UT-D09).
 
 Hardware-confirmed 2026-09-27 (issue #5):
 
@@ -831,8 +841,8 @@ UT8803. What sets it apart on the wire:
 2. **Monitor mode**: after command 0x05 (SET_MONITOR, enable) a UT181A
    streams type 0x02 packets.
 
-A UT171 stream has the same framing and type byte, and its payload
-lengths overlap the UT181A's; detection is written up in
+A UT171 stream has the same framing and type byte, and by §5.3 its payload
+lengths can overlap the UT181A's; detection is written up in
 [docs/detection-design.md](../../detection-design.md).
 
 ### 11.2 Communication Mode
@@ -883,13 +893,13 @@ run against one. The open checks are in [verification.md](verification.md).
 | Aspect | Status | Sources |
 |--------|--------|---------|
 | Frame format (header, length, checksum) | [KNOWN] | 3 implementations + `UT181A.exe` `0x870408` |
-| All 15 commands (0x01-0x12) | [KNOWN] | antage + sigrok + loblab |
+| Commands 0x01-0x0E, 0x12 | [KNOWN] | antage + sigrok + loblab |
 | Command payload sizes (0x01-0x0F, 0x12) | [VENDOR] | `UT181A.exe` send wrappers |
 | SET_MIN_MAX payload is 1 byte, not 4 | [VENDOR] | `UT181A.exe` `0x870588` |
 | Mode word nibble layout (family / primary / secondary) | [VENDOR] | `UT181A.exe` `0x86d700` + `0x86cfc0` |
 | Per-family mode variants and captions (§6.1) | [VENDOR] | `TfrmSetting` resource + click handlers |
 | All 79 mode words | [KNOWN] | antage + sigrok; 58 from a real meter (2026-09-27) |
-| Range bytes 0x00-0x08 | [KNOWN] | 3 implementations |
+| Range bytes 0x01-0x08 | [KNOWN] | 3 implementations |
 | Range ladders per family, 1-based index (§7.1) | [VENDOR] | `TfrmSetting` range combos + real meter, six ladders (2026-09-27) |
 | Measurement packet (all 4 variants) | [KNOWN] | antage + sigrok + real meter (2026-09-27) |
 | COMP mode extension | [KNOWN] | sigrok driver + real meter (2026-09-27) |
