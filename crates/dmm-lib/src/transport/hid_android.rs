@@ -155,24 +155,6 @@ impl HidApi {
         self.devices.iter()
     }
 
-    /// The first device with these ids that opens. Of the reasons none
-    /// did, the one the user can act on is kept: a cable not allowed.
-    pub(crate) fn open(&self, vid: u16, pid: u16) -> HidResult<HidDevice> {
-        let mut why = failed("USB cable", "not attached");
-        for info in self
-            .devices
-            .iter()
-            .filter(|info| info.cable.vid == vid && info.cable.pid == pid)
-        {
-            match HidDevice::open(info) {
-                Ok(device) => return Ok(device),
-                Err(e) if !matches!(why, HidError::NotAllowed) => why = e,
-                Err(_) => {}
-            }
-        }
-        Err(why)
-    }
-
     /// No cable is known by its serial number here: Android keeps it from
     /// an application until the user has allowed the device, and asks again
     /// each time the cable is plugged in.

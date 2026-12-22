@@ -8,7 +8,7 @@ use crate::error::{BluetoothIssue, BluetoothOnlyMiss, Error, Result};
 use crate::protocol::registry::{self, SelectableDevice};
 use crate::transport::{BluetoothPeers, Transport, ble, bu86x, ch9325, ch9329, cp2110, hid};
 use crate::{BLUETOOTH, BLUETOOTH_SUPPORTED, DeviceInfo, OpenOptions};
-use log::info;
+use log::{info, warn};
 use std::ffi::CString;
 #[cfg(not(target_os = "android"))]
 use std::sync::OnceLock;
@@ -442,8 +442,17 @@ fn open_with_adapter(
 ) -> Result<(hid::HidDevice, &'static KnownTransport)> {
     // Try serial number first — fast, no enumeration needed.
     for kt in KNOWN_TRANSPORTS {
-        if let Ok(device) = api.open_serial(kt.vid, kt.pid, adapter) {
-            return Ok((device, kt));
+        match api.open_serial(kt.vid, kt.pid, adapter) {
+            Ok(device) => return Ok((device, kt)),
+            // Plugged in and would not open: the reason, not "not found".
+            Err(e)
+                if api
+                    .device_list()
+                    .any(|dev| kt.matches(dev) && dev.serial_number() == Some(adapter)) =>
+            {
+                return Err(open_failure(e));
+            }
+            Err(_) => {}
         }
     }
 
@@ -487,24 +496,26 @@ fn open_first_match(
     let mut waiting_to_be_allowed = false;
     let mut would_not_open = None;
     for &kt in &candidates {
-        match api.open(kt.vid, kt.pid) {
-            Ok(device) => {
-                if cables > 1 {
-                    // What was found, for the log: both apps say it
-                    // themselves, with how to pick another
-                    // (`cables-at-open`).
-                    info!(
-                        "{cables} USB cables this session could open are plugged in; it took the first it found."
-                    );
-                }
-                return Ok((device, kt));
+        let mut tried = std::collections::HashSet::new();
+        for dev in api.device_list().filter(|dev| kt.matches(dev)) {
+            if !tried.insert(dev.path()) {
+                continue;
             }
-            Err(e) => {
-                waiting_to_be_allowed |= not_allowed(&e);
-                // On Android alone: there the next thing said would be
-                // that no cable is plugged in.
-                if cfg!(target_os = "android") && api.device_list().any(|dev| kt.matches(dev)) {
-                    would_not_open = Some(e);
+            match api.open_path(dev.path()) {
+                Ok(device) => {
+                    if cables > 1 {
+                        // What was found, for the log: both apps say it
+                        // themselves, with how to pick another
+                        // (`cables-at-open`).
+                        info!(
+                            "{cables} USB cables this session could open are plugged in; it took the first that opened."
+                        );
+                    }
+                    return Ok((device, kt));
+                }
+                Err(e) => {
+                    waiting_to_be_allowed |= not_allowed(&e);
+                    would_not_open = Some((kt.name, e));
                 }
             }
         }
@@ -512,8 +523,14 @@ fn open_first_match(
     if waiting_to_be_allowed {
         return Err(Error::CableNotAllowed);
     }
-    if let Some(e) = would_not_open {
-        return Err(Error::Hid(e));
+    if let Some((name, e)) = would_not_open {
+        // On Android alone: there the next thing said would be that no cable
+        // is plugged in. Elsewhere the error stays "not found", whose help
+        // has the steps that fix most of these, and the log has the reason.
+        if cfg!(target_os = "android") {
+            return Err(Error::Hid(e));
+        }
+        warn!("a {name} cable is plugged in but would not open: {e}");
     }
 
     // The bus alone was looked at here; [`open_links`] marks the error
