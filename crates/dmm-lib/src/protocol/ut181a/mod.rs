@@ -88,8 +88,8 @@ impl Ut181aProtocol {
                 // and docs/supported-devices.md say the same.
                 stability: Stability::PartlyVerified,
                 supported_commands: UT181A_COMMANDS,
-                // aux1 + aux2 + COMP High + COMP Low.
-                max_aux_values: 4,
+                // aux1 + aux2 + COMP's result, high and low limits.
+                max_aux_values: 5,
                 verification_issue: Some(5),
                 meter_keys: command::METER_KEYS,
             },

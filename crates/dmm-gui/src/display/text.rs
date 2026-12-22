@@ -50,8 +50,8 @@ pub(super) fn format_value_display(m: &Measurement) -> String {
         // an overload the meter is not showing.
         MeasuredValue::NoReading(word) => format!("{word:>7}"),
         // No main reading in this frame: blank digits at the usual width,
-        // its sub-values in the rows below.
-        MeasuredValue::Absent => format!("{:>7}", ""),
+        // its sub-values in the rows below. A verdict is always one of those.
+        MeasuredValue::Verdict { .. } | MeasuredValue::Absent => format!("{:>7}", ""),
     }
 }
 
@@ -84,7 +84,7 @@ pub(super) fn live_region_label(
         MeasuredValue::NoReading(word) => spoken_no_reading(l10n, word),
         MeasuredValue::Normal(_) => Cow::Owned(format_value_display(m).trim().to_string()),
         // Nothing to say before the mode: the sub-values carry it.
-        MeasuredValue::Absent => Cow::Borrowed(""),
+        MeasuredValue::Verdict { .. } | MeasuredValue::Absent => Cow::Borrowed(""),
     };
     if !value.is_empty() {
         let value = spoken_amount(l10n, &value, &m.unit);
@@ -528,6 +528,10 @@ fn hash_value(value: &MeasuredValue, display_raw: Option<&str>, h: &mut impl Has
             word.hash(h);
         }
         MeasuredValue::Absent => 4u8.hash(h),
+        MeasuredValue::Verdict { pass } => {
+            5u8.hash(h);
+            pass.hash(h);
+        }
     }
 }
 

@@ -585,7 +585,10 @@ impl Alarm {
         let v = match m.value {
             MeasuredValue::Normal(v) => v,
             // Nothing to show past a limit while the meter shows no number.
-            MeasuredValue::Overload | MeasuredValue::NoReading(_) | MeasuredValue::NcvLevel(_) => {
+            MeasuredValue::Overload
+            | MeasuredValue::NoReading(_)
+            | MeasuredValue::NcvLevel(_)
+            | MeasuredValue::Verdict { .. } => {
                 self.reading_zone = None;
                 return None;
             }

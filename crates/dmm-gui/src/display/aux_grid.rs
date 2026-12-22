@@ -41,10 +41,11 @@ fn aux_cells(
     let label = RichText::new(l10n.label(TextKind::Aux, &aux.label))
         .font(FontId::proportional(size))
         .color(ui.visuals().weak_text_color());
-    // Overload in the error color, as the main value is — and the text
-    // still reads "OL", so the state is never signalled by color alone.
+    // Overload in the error color, as the main value is, and so a failed
+    // comparison — and the text still reads "OL" or "FAIL", so the state is
+    // never signalled by color alone.
     let value_color = match aux.value {
-        MeasuredValue::Overload => tc.status_error(),
+        MeasuredValue::Overload | MeasuredValue::Verdict { pass: false } => tc.status_error(),
         _ => tc.reading(),
     };
     // Value and unit are one label, not a nested `ui.horizontal`. A
@@ -105,7 +106,7 @@ pub(super) fn aux_summary_job(
         }
         job.append(&l10n.label(TextKind::Aux, &aux.label), 0.0, format(weak));
         let value_color = match aux.value {
-            MeasuredValue::Overload => tc.status_error(),
+            MeasuredValue::Overload | MeasuredValue::Verdict { pass: false } => tc.status_error(),
             _ => tc.reading(),
         };
         job.append(" ", 0.0, format(weak));

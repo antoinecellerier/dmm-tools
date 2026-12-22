@@ -26,6 +26,11 @@ pub enum MeasuredValue {
     /// no number to give. Carries no number, so it starts no series, feeds no
     /// statistics and exports an empty value cell.
     NoReading(&'static str),
+    /// Whether the reading passed the comparison the meter makes of it (the
+    /// UT181A's COMP). Only a sub-value: it is no number, so nothing plots or
+    /// counts it, but unlike a [`NoReading`](Self::NoReading) word it is an
+    /// answer, exported as `PASS` or `FAIL`.
+    Verdict { pass: bool },
     /// This frame carries no main reading, only sub-values: the meter sends
     /// the parts of one reading in frames of their own, and this is one of
     /// the others.
@@ -68,9 +73,15 @@ impl std::fmt::Display for MeasuredValue {
             MeasuredValue::Overload => write!(f, "OL"),
             MeasuredValue::NcvLevel(level) => write!(f, "NCV:{level}"),
             MeasuredValue::NoReading(word) => f.write_str(word),
+            MeasuredValue::Verdict { pass } => f.write_str(verdict_str(*pass)),
             MeasuredValue::Absent => Ok(()),
         }
     }
+}
+
+/// A [`MeasuredValue::Verdict`]'s word, as the meter's manual writes it.
+fn verdict_str(pass: bool) -> &'static str {
+    if pass { "PASS" } else { "FAIL" }
 }
 
 /// An overload's text, `-OL` when the meter's own digits carry a minus: an
@@ -106,6 +117,7 @@ fn export_value_str<'a>(value: &'a MeasuredValue, display_raw: Option<&'a str>) 
         },
         MeasuredValue::Overload => Cow::Borrowed(overload_str(display_raw)),
         MeasuredValue::NcvLevel(_) => Cow::Owned(value.to_string()),
+        MeasuredValue::Verdict { pass } => Cow::Borrowed(verdict_str(*pass)),
         MeasuredValue::NoReading(_) | MeasuredValue::Absent => Cow::Borrowed(""),
     }
 }

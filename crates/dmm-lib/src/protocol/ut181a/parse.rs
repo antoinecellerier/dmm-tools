@@ -4,11 +4,10 @@
 use super::mode;
 use crate::error::{Error, Result};
 use crate::flags::StatusFlags;
-use crate::measurement::{AuxValue, MainLabel, MeasuredValue, Measurement};
+use crate::measurement::{AuxValue, MainLabel, MeasuredValue, Measurement, NO_UNIT};
 use crate::protocol::unrecognised::report_unknown;
 use crate::protocol::{check_len, unknown_mode16};
 use crate::text::qualify;
-use log::debug;
 use std::borrow::Cow;
 use std::sync::OnceLock;
 
@@ -464,7 +463,10 @@ const AVERAGE: &str = "Average";
 const MIN: &str = "Min";
 /// The sub-value the peak format carries beside the highest peak.
 const PEAK_MIN: &str = "Peak Min";
-/// The limits of the normal format's COMP extension.
+/// The result of the normal format's COMP extension, under the name of the
+/// comparison the meter made, by its byte (spec §5.4).
+const COMP_MODES: [&str; 4] = ["COMP INNER", "COMP OUTER", "COMP BELOW", "COMP ABOVE"];
+/// Its limits.
 const COMP_HIGH: &str = "COMP High";
 const COMP_LOW: &str = "COMP Low";
 
@@ -491,7 +493,7 @@ pub(super) fn all_labels(out: &mut crate::text::Labels, by: &'static str) {
     let formats = [
         REFERENCE, ABSOLUTE, MAX, AVERAGE, MIN, PEAK_MIN, COMP_HIGH, COMP_LOW,
     ];
-    for label in formats {
+    for label in formats.into_iter().chain(COMP_MODES) {
         out.add(TextKind::Aux, label, by);
     }
 }
@@ -775,8 +777,9 @@ fn parse_normal(payload: &[u8], misc: u8, mode_word: u16, comp_active: bool) -> 
 }
 
 /// The COMP extension (research spec §5.4) at the start of `comp`, at least
-/// 7 bytes: its high limit, and its low limit for the INNER and OUTER modes,
-/// in the reading's `unit`.
+/// 7 bytes: its result, its high limit, and its low limit for the INNER and
+/// OUTER modes, the limits in the reading's `unit`. A mode or a result §5.4
+/// doesn't list gives no result.
 fn parse_comp(comp: &[u8], unit: Cow<'static, str>) -> Vec<AuxValue> {
     let comp_mode = comp[0];
     let comp_result = comp[1];
@@ -803,21 +806,18 @@ fn parse_comp(comp: &[u8], unit: Cow<'static, str>) -> Vec<AuxValue> {
     // COMP digits live in the LOW nibble, unshifted — unlike
     // the other precision fields (spec §5.4).
     let dp = (comp_prec & 0x0F) as usize;
-    let comp_mode_str = match comp_mode {
-        0 => "INNER",
-        1 => "OUTER",
-        2 => "BELOW",
-        3 => "ABOVE",
-        _ => "?",
-    };
-    let result_str = if comp_result == 0 { "PASS" } else { "FAIL" };
+    let mut aux = Vec::with_capacity(3);
+    if let (Some(&label), 0 | 1) = (COMP_MODES.get(usize::from(comp_mode)), comp_result) {
+        let pass = comp_result == 0;
+        let result = MeasuredValue::Verdict { pass };
+        aux.push(make_aux(label, result, NO_UNIT.into(), None, None));
+    }
     let (high, high_digits) = comp_limit(high_float, dp);
-    let mut aux = vec![make_aux(COMP_HIGH, high, unit.clone(), high_digits, None)];
+    aux.push(make_aux(COMP_HIGH, high, unit.clone(), high_digits, None));
     if let Some(low_float) = low_float {
         let (low, low_digits) = comp_limit(low_float, dp);
         aux.push(make_aux(COMP_LOW, low, unit, low_digits, None));
     }
-    debug!("ut181a: COMP {comp_mode_str} {result_str} high={high_float}");
     aux
 }
 
@@ -1589,8 +1589,8 @@ raw_payload=32"#
         }
     }
 
-    /// A normal-format frame with COMP active carries the two limits as
-    /// sub-values: INNER, PASS, high 10.0 and low 1.0, with the limits'
+    /// A normal-format frame with COMP active carries the result and the two
+    /// limits as sub-values: INNER, PASS, high 10.0 and low 1.0, with the limits'
     /// digits in the low nibble as spec §5.4 has them, `0x04` as captured
     /// on V DC.
     #[test]
@@ -1608,10 +1608,12 @@ unit=V
 range_label=Auto
 display_raw=Some("5.000")
 flags=auto_range,comp
-aux=2
-aux1=COMP High value=Normal(10.0) unit=V display_raw=Some("10.0000") elapsed_secs=None
-aux2=COMP Low value=Normal(1.0) unit=V display_raw=Some("1.0000") elapsed_secs=None
+aux=3
+aux1=COMP INNER value=Verdict { pass: true } unit=\0 display_raw=None elapsed_secs=None
+aux2=COMP High value=Normal(10.0) unit=V display_raw=Some("10.0000") elapsed_secs=None
+aux3=COMP Low value=Normal(1.0) unit=V display_raw=Some("1.0000") elapsed_secs=None
 raw_payload=30"#
+                .replace("\\0", "\0")
         );
     }
 
@@ -1619,7 +1621,11 @@ raw_payload=30"#
     /// have the high limit alone (spec §5.4).
     #[test]
     fn only_inner_and_outer_carry_a_low_limit() {
-        for (comp_mode, labels) in [(1, &["COMP High", "COMP Low"][..]), (2, &["COMP High"][..])] {
+        for (comp_mode, labels) in [
+            (1, &["COMP OUTER", "COMP High", "COMP Low"][..]),
+            (2, &["COMP BELOW", "COMP High"][..]),
+            (3, &["COMP ABOVE", "COMP High"][..]),
+        ] {
             let (m, reports) = parse_reporting(&comp_payload(comp_mode, 0, 0x04, 10.0, Some(1.0)));
             assert!(reports.is_empty(), "{reports:?}");
             let m = m.unwrap();
@@ -1638,7 +1644,10 @@ raw_payload=30"#
         for (payload, labels) in [
             (frame(0x02, 0x01, 0x4211, 0, &[&t1]), &[][..]),
             (frame(0x06, 0x01, 0x4211, 0, &[&t1, &t2]), &["T2"][..]),
-            (comp_payload(0, 0, 0x04, 10.0, None), &["COMP High"][..]),
+            (
+                comp_payload(0, 0, 0x04, 10.0, None),
+                &["COMP INNER", "COMP High"][..],
+            ),
         ] {
             let (m, reports) = parse_reporting(&payload);
             assert!(reports.is_empty(), "{reports:?}");
@@ -2042,35 +2051,36 @@ raw_payload=30"#
         let (m, _) = parse_reporting(&comp_payload(2, 0, 0x03, f32::INFINITY, None));
         let m = m.unwrap();
         assert!(matches!(
-            m.aux_values[0].value,
-            MeasuredValue::NoReading("?")
-        ));
-        assert_eq!(m.aux_values[0].display_raw, None);
-
-        let (m, _) = parse_reporting(&comp_payload(0, 1, 0x03, 10.0, Some(f32::NAN)));
-        let m = m.unwrap();
-        assert!(matches!(m.aux_values[0].value, MeasuredValue::Normal(v) if v == 10.0));
-        assert_eq!(m.aux_values[0].display_raw.as_deref(), Some("10.000"));
-        assert!(matches!(
             m.aux_values[1].value,
             MeasuredValue::NoReading("?")
         ));
         assert_eq!(m.aux_values[1].display_raw, None);
+
+        let (m, _) = parse_reporting(&comp_payload(0, 1, 0x03, 10.0, Some(f32::NAN)));
+        let m = m.unwrap();
+        assert!(matches!(m.aux_values[1].value, MeasuredValue::Normal(v) if v == 10.0));
+        assert_eq!(m.aux_values[1].display_raw.as_deref(), Some("10.000"));
+        assert!(matches!(
+            m.aux_values[2].value,
+            MeasuredValue::NoReading("?")
+        ));
+        assert_eq!(m.aux_values[2].display_raw, None);
     }
 
     /// A COMP mode past ABOVE, a result past FAIL, digits past the low
-    /// nibble or a non-finite limit (§5.4) keep each limit's row.
+    /// nibble or a non-finite limit (§5.4) keep each limit's row; the first two
+    /// give no result.
     #[test]
     fn undocumented_comp_fields_are_reported() {
-        for (p, limits) in [
+        for (p, rows) in [
             (comp_payload(4, 0, 0x03, 10.0, None), 1),
             (comp_payload(2, 2, 0x03, 10.0, None), 1),
-            (comp_payload(3, 0, 0x13, 10.0, None), 1),
-            (comp_payload(2, 0, 0x03, f32::INFINITY, None), 1),
-            (comp_payload(0, 1, 0x03, 10.0, Some(f32::NAN)), 2),
+            (comp_payload(3, 0, 0x13, 10.0, None), 2),
+            (comp_payload(2, 0, 0x03, f32::INFINITY, None), 2),
+            (comp_payload(0, 1, 0x03, 10.0, Some(f32::NAN)), 3),
         ] {
             let (m, reports) = parse_reporting(&p);
-            assert_eq!(m.unwrap().aux_values.len(), limits, "{p:02X?}");
+            assert_eq!(m.unwrap().aux_values.len(), rows, "{p:02X?}");
             assert_eq!(
                 reports,
                 [format!(

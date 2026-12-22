@@ -384,9 +384,17 @@ aux-battery = Battery
 # Used by: 121GW
 aux-burden-voltage = Burden voltage
 # Used by: UT181A
+aux-comp-above = COMP ABOVE
+# Used by: UT181A
+aux-comp-below = COMP BELOW
+# Used by: UT181A
 aux-comp-high = COMP High
 # Used by: UT181A
+aux-comp-inner = COMP INNER
+# Used by: UT181A
 aux-comp-low = COMP Low
+# Used by: UT181A
+aux-comp-outer = COMP OUTER
 # Used by: 10 meters
 aux-capacitance = Capacitance
 # Used by: UT202BT

@@ -10,6 +10,9 @@ progress: 0
 flags:
   comp: true
 aux:
+  - label: COMP INNER
+    value: "FAIL"
+    unit: ""
   - label: COMP High
     value: "3.0000"
     unit: V

@@ -2,7 +2,7 @@
 //! the software transform, the session statistics, the graph, the history
 //! and the recording — in that order, and the stores it is kept in.
 
-use dmm_lib::measurement::Measurement;
+use dmm_lib::measurement::{MeasuredValue, Measurement};
 use dmm_lib::stats::SeriesStats;
 use dmm_lib::transform::Transform;
 use dmm_lib::transport::Link;
@@ -233,6 +233,8 @@ fn plot(graph: &mut Graph, m: &Measurement) {
     // UT61E+'s AC+DC V AC component) is not offered.
     let options: Vec<(&str, &str)> = m
         .present_aux()
+        // A comparison's result has nothing to plot.
+        .filter(|aux| !matches!(aux.value, MeasuredValue::Verdict { .. }))
         .map(|aux| (aux.label.as_ref(), aux.unit_or(&m.unit)))
         .collect();
     graph.set_series_options(&options, m.timestamp);
@@ -297,7 +299,6 @@ fn plot(graph: &mut Graph, m: &Measurement) {
 mod tests {
     use super::*;
     use dmm_lib::flags::StatusFlags;
-    use dmm_lib::measurement::MeasuredValue;
 
     /// The transform comes first: the statistics, the graph, the history and
     /// the reading handed back for the display all see the scaled value in

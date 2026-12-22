@@ -106,6 +106,7 @@ pub fn write_measurement_json<W: std::io::Write + ?Sized>(
         // "value" key, as `display_raw` and `progress` stay present as null
         // when absent, and the word is not a value. A frame without a main
         // reading has its sub-values in "aux".
+        MeasuredValue::Verdict { .. } => json!(m.value_export_str()),
         MeasuredValue::NoReading(_) | MeasuredValue::Absent => Value::Null,
     };
     let reading = JsonReading {

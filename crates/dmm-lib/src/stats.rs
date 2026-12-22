@@ -567,8 +567,12 @@ impl SeriesStats {
             }
             // A detection level is not a measured quantity — neither
             // accumulator has anything to do with it. A no-reading word and a
-            // frame without a main reading returned above and never get here.
-            MeasuredValue::NcvLevel(_) | MeasuredValue::NoReading(_) | MeasuredValue::Absent => {}
+            // frame without a main reading returned above and never get here,
+            // and a verdict is only ever a sub-value.
+            MeasuredValue::NcvLevel(_)
+            | MeasuredValue::NoReading(_)
+            | MeasuredValue::Verdict { .. }
+            | MeasuredValue::Absent => {}
         }
         change
     }

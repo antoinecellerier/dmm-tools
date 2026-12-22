@@ -199,17 +199,21 @@ fn format_text(
         writeln!(w, "{line}")?;
     }
     for aux in aux {
-        let unit = aux.unit_or(&m.unit);
+        // No space held for the unit of a sub-value without one.
+        let unit = match aux.unit_or(&m.unit) {
+            "" => String::new(),
+            unit => format!(" {unit}"),
+        };
         let elapsed = aux
             .elapsed_secs
             .map(|s| format!(" @{s}s"))
             .unwrap_or_default();
         writeln!(
             w,
-            "  {:<label_w$}  {} {}{elapsed}",
+            "  {:<label_w$}  {}{}{elapsed}",
             dmm_shared::export::escape_controls(&aux.label),
             dmm_shared::export::escape_controls(&aux.value_str()),
-            dmm_shared::export::escape_controls(unit),
+            dmm_shared::export::escape_controls(&unit),
         )?;
     }
     Ok(())

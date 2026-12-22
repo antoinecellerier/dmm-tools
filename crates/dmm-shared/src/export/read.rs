@@ -235,7 +235,7 @@ fn wall_time(line: usize, text: &str) -> Result<SystemTime, ReadError> {
 }
 
 /// A value as a CSV cell or a JSON sub-value string writes it: the meter's
-/// digits, `OL`, `NCV:n`, or empty. Empty is a word the meter showed or no
+/// digits, `OL`, `NCV:n`, `PASS` or `FAIL`, or empty. Empty is a word the meter showed or no
 /// value at all, which the caller tells apart. A number that is not finite is
 /// no reading, without its text. The digits are also returned as the display
 /// text, which re-export writes back unchanged.
@@ -252,6 +252,10 @@ fn value_text(
     }
     if text == "-OL" {
         return Ok((Some(MeasuredValue::Overload), Some(text.to_string())));
+    }
+    if let "PASS" | "FAIL" = text {
+        let pass = text == "PASS";
+        return Ok((Some(MeasuredValue::Verdict { pass }), None));
     }
     if let Some(level) = text.strip_prefix("NCV:") {
         let level = level
@@ -1190,6 +1194,37 @@ mod tests {
             imported.readings[0].value,
             MeasuredValue::NoReading("")
         ));
+    }
+
+    /// A comparison's result is a value of its own, so a recording made in COMP
+    /// opens, and exports the same words again.
+    #[test]
+    fn a_verdict_reads_back() {
+        for pass in [true, false] {
+            let mut m = Measurement::test_fixture(
+                MeasuredValue::Normal(5.678),
+                "V",
+                StatusFlags::default(),
+            );
+            m.aux_values = vec![dmm_lib::measurement::AuxValue {
+                label: "COMP INNER".into(),
+                value: MeasuredValue::Verdict { pass },
+                unit: dmm_lib::measurement::NO_UNIT.into(),
+                display_raw: None,
+                elapsed_secs: None,
+            }];
+            let readings = [m];
+            for imported in [
+                read_csv(&csv_of(&readings, &[None])).unwrap(),
+                read_json(&json_of(&readings, &[None])).unwrap(),
+            ] {
+                let read = &imported.readings[0].aux[0].value;
+                assert!(
+                    matches!(read, MeasuredValue::Verdict { pass: p } if *p == pass),
+                    "{read:?}"
+                );
+            }
+        }
     }
 
     /// `str::parse::<f64>` takes these, and a scale that overflowed wrote the

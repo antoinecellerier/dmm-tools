@@ -18,12 +18,14 @@
 - **The window stays fast with hundreds of markers in the recording log** — an alarm can place that many.
 - **Keys go to the previous and next marker, trigger, gap or cursor** — `Shift+Left`/`Right` for markers, `Ctrl+Left`/`Right` for all; the graph centres on it and picks it out for a moment.
 - **Every export can have a key** — JSON, replay and the marked readings, set under **Customize…** in the shortcut help; only CSV had one.
+- **A UT181A in COMP shows PASS or FAIL beside its limits** — with the type of comparison, and in exports too.
 - **The shortcut help and editor list the graph's keys as navigation and overlays**
 - **⊞ switches to the reading alone when the graph and recording are hidden** — it turned every panel back on.
 
 ### CLI
 
 - **`read --marked-only` writes only the readings that carry a marker** — an `--import` or `--replay` file's, or an alarm breach's; one row per marker. Thanks to [@thomschlie](https://github.com/thomschlie) ([#76](https://github.com/antoinecellerier/dmm-tools/pull/76)).
+- **`read` gives a UT181A's COMP result, PASS or FAIL** — CSV files from a UT181A have a fifth sub-value group for it.
 - **`capture` asks up front for a low-voltage AC source** — on the ZOTEK and Brymen steps that need one, which it then skips for whoever has none.
 - **`capture` steps name the dial position, the key and what the display then shows** — where the meter's manual gives them; the Voltcraft VC-880, VC650BT and VC-890 each get their own list.
 - **The UT803 has `manual_range` and `max_min` capture steps**

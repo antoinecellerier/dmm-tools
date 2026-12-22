@@ -254,11 +254,11 @@ JSON marker fields and a replay copy, each on the first reading played at or
 after it.
 
 Meters with more than one display (the UT181A's thermocouples, frequency and
-period, AC and DC parts, dB's voltage, REL, MIN/MAX and Peak; the UT171's
+period, AC and DC parts, dB's voltage, REL, MIN/MAX, Peak and COMP; the UT171's
 frequency, duty, period, REL reference, AC and DC parts) report those **sub-values** indented under the reading in text
 output and in an `aux` array in JSON. CSV adds one
 `auxN_label,auxN_value,auxN_unit` group per sub-value the meter family can
-send (four for the UT181A, two for the UT171, one for the UT61E+), left empty when
+send (five for the UT181A, two for the UT171, one for the UT61E+), left empty when
 a reading uses fewer. The time a sub-value carries (the
 UT181A's MIN/MAX times) is in text and JSON only.
 Single-display meters keep the six base columns. With `--integrate`, the
@@ -270,8 +270,8 @@ dmm-cli read --format csv --count 1
 ```
 $ dmm-cli read --format csv --count 1
 # device: UNI-T UT181A
-timestamp,mode,value,unit,range,flags,aux1_label,aux1_value,aux1_unit,aux2_label,aux2_value,aux2_unit,aux3_label,aux3_value,aux3_unit,aux4_label,aux4_value,aux4_unit
-2026-09-02T00:00:00+00:00,V AC Hz,239.22,V,600V,AUTO HV!,Frequency,50.01,Hz,Period,20.00,ms,,,,,,
+timestamp,mode,value,unit,range,flags,aux1_label,aux1_value,aux1_unit,aux2_label,aux2_value,aux2_unit,aux3_label,aux3_value,aux3_unit,aux4_label,aux4_value,aux4_unit,aux5_label,aux5_value,aux5_unit
+2026-09-02T00:00:00+00:00,V AC Hz,239.22,V,600V,AUTO HV!,Frequency,50.01,Hz,Period,20.00,ms,,,,,,,,,
 
 --- 1 reading | Min: 239.22 V | Max: 239.22 V | Mean: 239.22 V
 ```

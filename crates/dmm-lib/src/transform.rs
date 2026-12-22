@@ -469,6 +469,7 @@ impl Transform {
             MeasuredValue::Overload
             | MeasuredValue::NcvLevel(_)
             | MeasuredValue::NoReading(_)
+            | MeasuredValue::Verdict { .. }
             | MeasuredValue::Absent => {
                 m.display_raw = raw_display.clone();
             }

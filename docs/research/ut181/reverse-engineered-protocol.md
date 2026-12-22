@@ -386,6 +386,11 @@ When misc2 bit 4 (COMP) is set, after the bargraph unit field:
 | 3 | 4 | High limit (float32 LE) |
 | 7 | 4 | Low limit (float32 LE, only for INNER/OUTER modes) |
 
+The manual (printed p.57) names the types INNER (Low Value ≤ Input Value ≤
+High Value) and OUTER (Input Value < Low Value or > High Value), and writes
+BELOW and ABOVE as `<Value` and `>Value`; the result shows as PASS or FAIL
+[KNOWN].
+
 Hardware-confirmed 2026-09-27: on V DC, a 42-byte frame (6 + 13 + 12 +
 11) carried INNER, FAIL, digits `0x04` — the V DC 6 V range's four
 decimals, read from the low nibble — high 3.0 and low 1.0, beside a

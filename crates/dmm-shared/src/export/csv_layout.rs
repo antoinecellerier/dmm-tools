@@ -443,6 +443,17 @@ mod tests {
         assert_eq!(aux_cells(&a, "V"), ["Max", "", "V"]);
     }
 
+    /// A comparison's result is what the row is for, where a no-reading word
+    /// is not a value.
+    #[test]
+    fn a_verdict_exports_its_word_and_no_unit() {
+        for (pass, word) in [(true, "PASS"), (false, "FAIL")] {
+            let mut a = shown("COMP INNER", "", dmm_lib::measurement::NO_UNIT);
+            a.value = MeasuredValue::Verdict { pass };
+            assert_eq!(aux_cells(&a, "V"), ["COMP INNER", word, ""]);
+        }
+    }
+
     /// Labels of an export layout, `""` for an empty slot.
     fn slot_labels<'a>(slots: &[Option<&'a AuxValue>]) -> Vec<&'a str> {
         slots

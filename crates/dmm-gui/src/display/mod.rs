@@ -200,9 +200,10 @@ fn value_color(m: &Measurement, tc: &ThemeColors, state: ReadingState) -> Color3
     match &m.value {
         MeasuredValue::Normal(_) => state.reading_color(tc),
         MeasuredValue::Overload => tc.status_error(),
-        MeasuredValue::NcvLevel(_) | MeasuredValue::NoReading(_) | MeasuredValue::Absent => {
-            tc.reading()
-        }
+        MeasuredValue::NcvLevel(_)
+        | MeasuredValue::NoReading(_)
+        | MeasuredValue::Verdict { .. }
+        | MeasuredValue::Absent => tc.reading(),
     }
 }
 
