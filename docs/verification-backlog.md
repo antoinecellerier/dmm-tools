@@ -328,6 +328,9 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
   and a UT71D send nothing while HOLD shows, so `dmm-cli read` prints its
   no-response help and records gaps, and the GUI marks lost data. Fix, untried:
   after a HOLD reading, take silence from such a meter as the hold.
+- **An imported MAX minus MIN takes a scale's offset.** CSV and JSON files name a
+  T1 minus T2 by its mode, but nothing marks a Brymen's MAX minus MIN
+  (`export/read.rs`). Fix: carry `Measurement::difference` in both formats.
 
 ### Connection
 

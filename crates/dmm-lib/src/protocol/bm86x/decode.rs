@@ -122,7 +122,10 @@ pub(super) fn decode(data: &[u8], series: Series) -> Result<Measurement> {
         Shown::Pending => (MeasuredValue::NoReading("---"), None),
     };
     Ok(Measurement {
-        difference: function.is_some_and(|f| matches!(f.mode, Mode::Named(MODE_DIFFERENCE))),
+        // T1 minus T2, or REC's and CREST's MAX minus MIN, the dash lit
+        // between the two (spec §6.5).
+        difference: function.is_some_and(|f| matches!(f.mode, Mode::Named(MODE_DIFFERENCE)))
+            || (lit.has(Ann::Max) && lit.has(Ann::MaxMinDash) && lit.has(Ann::Min)),
         mode,
         mode_raw,
         unit: Cow::Borrowed(unit),
@@ -1697,6 +1700,22 @@ pub(super) mod tests {
             }
             quiet_as(&data, Series::Bm82x).flags
         });
+    }
+
+    /// MAX-MIN is a span, so an offset does not apply to it; MAX and MIN lit
+    /// without the dash are the live reading (spec §6.5).
+    #[test]
+    fn max_min_with_its_dash_is_a_difference() {
+        for (anns, difference) in [
+            (&[Record, Max, Min][..], false),
+            (&[Record, Max, MaxMinDash, Min], true),
+            (&[Crest, Max, MaxMinDash, Min], true),
+        ] {
+            let mut all = vec![Dc1, V1];
+            all.extend_from_slice(anns);
+            let m = quiet_as(&lcd8(Series::Bm82x, "12.34", BLANK, &all), Series::Bm82x);
+            assert_eq!(m.difference, difference, "{anns:?}");
+        }
     }
 
     /// Documented bits no reading shows stay silent: Hi, Lo, the MAX-MIN

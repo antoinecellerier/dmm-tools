@@ -371,10 +371,9 @@ factor survives auto-ranging between mV and V: a 10 mV/A clamp is
 `--scale 100`. Then `--offset` is added, in the same unit, and `--unit`
 relabels the result without converting it: the factor sets the prefix, so
 the same clamp in mA is `--scale 100000 --unit mA`. Without `--unit` the
-reading is shown in the base unit. Under REL, and
-for T1 minus T2, the reading is a difference, so it is scaled but takes no
-offset: a +2.0 °C REL reading
-is +3.6 °F.
+reading is shown in the base unit. Under REL, and for T1 minus T2 or a
+Brymen's MAX minus MIN, the reading is a difference, so it is scaled but
+takes no offset: a +2.0 °C REL reading is +3.6 °F.
 
 The meter's own reading is kept as a `Raw` sub-value: indented in text, in
 the JSON `aux` array, and in one extra CSV aux group, always the last.
