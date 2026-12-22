@@ -672,8 +672,13 @@ and, on the E+, `   --- ` for levels 1 to 3, and the UT61B+ `   ----` for
 level 4 (§3). One such frame, the first after the dial reached LoZ and
 2.4 s after the last reply, was
 `00 00 20 20 2D 2D 2D 2D 20 00 00 30 30 30`: a zero mode byte and a range
-byte without its 0x30 prefix. No UT61E+, UT61B+ or UT161E capture holds a
-blank frame.
+byte without its 0x30 prefix.
+
+A UT61E+ blanks with five dashes, ` ----- `, slots 1-5 — [VERIFIED] on ours
+(CP2110, `ut61eplus-verify4.yaml` and `ut61eplus-verify5.yaml`). In each run
+the first reading after Peak was pressed in AC A was
+`11 31 20 2D 2D 2D 2D 2D 20 00 00 30 34 30`, and the next, 0.9 s later, had
+digits and the P-MAX bit. No UT61B+ or UT161E capture holds a blank frame.
 
 ### 5.9 Frequency — [VENDOR-DOC]
 

@@ -50,6 +50,7 @@
 - **The VC650BT's low-pass filter offers no range** — it has one, and listed the VC-880's four.
 - **Setting a mode follows a dial turned since the last reading** — it pressed the old position's keys.
 - **PEAK on a UT171 steps from P-MAX to P-MIN** — the second press left Peak hold; `exit_peak` and **×** leave it.
+- **A UT61E+ blanks to `----` on entering Peak** — it showed `?` for a moment.
 - **REL and RANGE on a UT181A follow a quick second press** — it was worked out from the mode before the first.
 - **The UT171's switch-on steps name its own menu** — hold Hz% for Setup, then turn Usb on; they gave the UT181A's path.
 - **The Voltcraft VC-880, VC650BT and VC-890 switch-on steps say to hold REL/PC for 2 seconds** — they said to press a PC button.

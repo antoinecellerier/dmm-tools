@@ -837,14 +837,15 @@ impl cycle::CycleMeter for Ut61PlusProtocol {
 /// spec §5.7).
 const NCV_IDLE: &[&str] = &["EF", "HFLo", "HFHi", "EFLo", "EFHi"];
 
-/// The display field while the meter has nothing to show: four dashes in
-/// the middle slots, in whatever mode the frame names, briefly after a dial
-/// turn and on entering or leaving Peak (a UT161D, family spec §5.8).
+/// The display field while the meter has nothing to show (family spec §5.8):
+/// four dashes in the middle slots on a UT161D, in whatever mode the frame
+/// names, briefly after a dial turn and on entering or leaving Peak; five on
+/// a UT61E+, seen on entering Peak in AC A.
 ///
 /// In NCV too, where dashes are the level: a level's dashes never reach
 /// this far left. Our UT61E+ and a UT61B+ draw levels 1 to 3 leftwards from
 /// the sixth slot, and the UT61B+ adds the last slot for level 4.
-const BLANK_DISPLAY: &str = "  ---- ";
+const BLANK_DISPLAYS: [&str; 2] = ["  ---- ", " ----- "];
 
 /// The NCV level on the display, `None` for text that is none of its forms.
 ///
@@ -1190,7 +1191,7 @@ const AC_COMPONENT_LABEL: &str = "AC";
 /// and a secondary display (UT61E+ spec §2.4). `None` for a mode no table
 /// lists.
 fn display_value(id: &'static str, mode: Option<Mode>, display_raw: &str) -> MeasuredValue {
-    if display_raw == BLANK_DISPLAY {
+    if BLANK_DISPLAYS.contains(&display_raw) {
         return MeasuredValue::NoReading("----");
     }
     let display_compact: String = display_raw.trim().chars().filter(|c| *c != ' ').collect();
@@ -2991,6 +2992,14 @@ raw_payload=14"#
             );
             assert!(reports.is_empty(), "mode {mode:#04x}: {reports:?}");
         }
+        // Our UT61E+'s, on entering Peak in AC A (`ut61eplus-verify5.yaml`).
+        let e_plus = [
+            0x11, 0x31, 0x20, 0x2D, 0x2D, 0x2D, 0x2D, 0x2D, 0x20, 0x00, 0x00, 0x30, 0x34, 0x30,
+        ];
+        let (m, reports) =
+            crate::protocol::capture_reports(|| parse_measurement(&e_plus, &UT61E_PLUS).unwrap());
+        assert!(matches!(m.value, MeasuredValue::NoReading("----")));
+        assert!(reports.is_empty(), "{reports:?}");
         for (display, level) in [(b"   --- ", 3), (b"   ----", 4)] {
             let payload = make_payload(0x14, 0x00, display, (0x00, 0x00), (0x00, 0x00, 0x00));
             let m = parse_measurement(&payload, table).unwrap();
