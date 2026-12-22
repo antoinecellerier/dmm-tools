@@ -115,7 +115,7 @@ pub(super) fn decode(data: &[u8], series: Series) -> Result<Measurement> {
     let lead_error = matches!(shown, Shown::Word(INPUT_ERROR));
     let (value, display_raw) = match shown {
         Shown::Number(v, text) => (MeasuredValue::Normal(v), Some(text)),
-        Shown::Overload => (MeasuredValue::Overload, None),
+        Shown::Overload => (MeasuredValue::Overload, overload_text(&main)),
         Shown::Field(level) => (MeasuredValue::NcvLevel(level), None),
         Shown::Word(word) => (MeasuredValue::NoReading(word), None),
         Shown::Unread => (MeasuredValue::UNRECOGNISED, None),
@@ -207,6 +207,12 @@ impl Shown {
     }
 }
 
+/// An overload's text, kept for its minus alone, which tells which end of
+/// the range was passed.
+fn overload_text(row: &Readout) -> Option<String> {
+    row.text.starts_with('-').then(|| "-OL".to_string())
+}
+
 /// Read the main display: a number, or a word in the manuals' spelling
 /// (spec §7.3). `letter` says a temperature unit followed the row.
 fn main_shown(
@@ -232,6 +238,16 @@ fn main_shown(
         return Shown::Unread;
     }
     let dashes = !word.is_empty() && word.chars().all(|c| c == '-');
+    // The minus alone, digits and units blank: the weakest field (spec §7.3).
+    if main.text == "-"
+        && word.is_empty()
+        && series.detects_fields()
+        && !lit.has(Ann::Ac1)
+        && !lit.has(Ann::Dc1)
+        && lit.among(MAIN_UNITS).next().is_none()
+    {
+        return Shown::Field(1);
+    }
     match word {
         // OL, or .OL (BM860s manual p.10): the letters themselves (spec
         // §8.4).
@@ -641,7 +657,7 @@ fn secondary(
     }
     let (value, display_raw) = match (sub.number, sub.word.as_str()) {
         (Some(v), _) => (MeasuredValue::Normal(v), Some(sub.text.clone())),
-        (None, "0L") => (MeasuredValue::Overload, None),
+        (None, "0L") => (MeasuredValue::Overload, overload_text(sub)),
         // Dashes, or a blank row with a point, beside its unit: nothing
         // measured yet, as for a moment after a range or function change
         // (#35, spec §7.3).
@@ -1321,6 +1337,7 @@ pub(super) mod tests {
         assert_eq!(open.display_raw, None);
         let ohm = quiet(&lcd_signed("  0L  ", true, BLANK, false, &[Ohm1, Mega1]));
         assert!(matches!(ohm.value, MeasuredValue::Overload));
+        assert_eq!(ohm.value_export_str(), "-OL");
     }
 
     #[test]
@@ -1872,6 +1889,7 @@ pub(super) mod tests {
             ("----", true, 5),
             ("--- ", false, 3),
             ("-   ", false, 1),
+            (BLANK, true, 1),
         ] {
             let m = quiet_as(&lcd_on(s, text, minus, BLANK, false, &[]), s);
             assert_eq!(m.mode, "EF", "{text}");

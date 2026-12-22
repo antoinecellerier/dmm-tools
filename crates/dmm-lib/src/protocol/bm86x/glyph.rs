@@ -95,7 +95,12 @@ pub(super) fn read(cells: &[Cell], negative: bool) -> Readout {
     let Some((first, last)) = lit else {
         return Readout {
             word,
-            text: if point.is_some() { "." } else { "" }.to_string(),
+            text: match (negative, point) {
+                (true, None) => "-",
+                (_, Some(_)) => ".",
+                (false, None) => "",
+            }
+            .to_string(),
             number: None,
             odd,
         };
