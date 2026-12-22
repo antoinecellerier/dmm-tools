@@ -149,6 +149,9 @@ families are in the [verification backlog](../../verification-backlog.md).
   sent from a dev build: `command` offers this meter HOLD and RANGE only. (#27)
 - 0x41 MIN/MAX on the UT60BT, which the app disables and a community client
   sends ([§10][s10]) — offered once it sets the MIN or MAX flag. (#26)
+- Whether either answers a button with the UT61+ ack ([§6.5][s65]) — decides
+  their `acks_buttons`; without one, `press_command` waits 2.5 s. Needs any
+  button under `RUST_LOG=dmm_lib=debug`. (#26, #27)
 - REL in °C on the UT60BT, ruled out on a UT161D's refusal ([§6.2][s62]) —
   decides `REL_DEAD` for it. Needs `command rel` there. (#26)
 - 0x47 AUTO on the UT202BT, which the app never sends — decides whether it

@@ -283,7 +283,9 @@ impl Ut61PlusProtocol {
     /// Whatever arrives up to and including the ack is discarded: leaving it
     /// in the buffer would make the next measurement read start mid-stream.
     /// Waiting matters as much as discarding — see [`PRESS_ACK_TIMEOUT`].
-    fn press_command(&mut self, transport: &dyn Transport, cmd: Command) -> Result<()> {
+    /// Whether the ack came: a caller that reads the meter back learns more
+    /// from that than from a missing ack.
+    fn press_command(&mut self, transport: &dyn Transport, cmd: Command) -> Result<bool> {
         let encoded = cmd.encode();
         transport.write(&encoded)?;
 
@@ -304,8 +306,8 @@ impl Ut61PlusProtocol {
         loop {
             let n = framing::read_uart_bytes(transport, &mut tmp, deadline)?;
             if n == 0 {
-                warn!("no ack within {} ms of the command", wait.as_millis());
-                break;
+                debug!("no ack within {} ms of the command", wait.as_millis());
+                return Ok(false);
             }
             seen.extend_from_slice(&tmp[..n]);
             if seen.windows(ACK_FRAME.len()).any(|w| w == ACK_FRAME) {
@@ -313,13 +315,11 @@ impl Ut61PlusProtocol {
                     .checked_duration_since(sent)
                     .unwrap_or_default();
                 debug!("ack {} ms after the command", waited.as_millis());
-                break;
+                return Ok(true);
             }
             let keep_from = seen.len().saturating_sub(ACK_FRAME.len() - 1);
             seen.drain(..keep_from);
         }
-
-        Ok(())
     }
 
     fn command_from_name(name: &str) -> Result<Command> {
@@ -392,7 +392,18 @@ impl Protocol for Ut61PlusProtocol {
         }
         let cmd = Self::command_from_name(command)?;
         debug!("sending command: {command}");
-        self.press_command(transport, cmd)
+        // Nothing reads the meter back here, and the UT61+ and UT161 meters
+        // on record acked every press that reached them: no ack is no press.
+        // On a model whose answer is on no record it proves nothing, and an
+        // error would have the user press again and undo it.
+        if self.press_command(transport, cmd)? {
+            Ok(())
+        } else if self.table.acks_buttons {
+            Err(Error::Timeout)
+        } else {
+            warn!("the meter did not confirm {command}: check its display");
+            Ok(())
+        }
     }
 
     fn get_name(&mut self, transport: &dyn Transport) -> Result<Option<String>> {
@@ -780,7 +791,7 @@ impl cycle::CycleMeter for Ut61PlusProtocol {
             cycle::CycleButton::MinMax => Command::MinMax,
             cycle::CycleButton::Peak => Command::PeakMinMax,
         };
-        self.press_command(transport, cmd)
+        self.press_command(transport, cmd).map(drop)
     }
 
     /// A polled meter's reply that came after the wait for it would answer
@@ -831,7 +842,7 @@ impl cycle::CycleMeter for Ut61PlusProtocol {
     }
 
     fn set_auto_range(&mut self, transport: &dyn Transport) -> Result<()> {
-        self.press_command(transport, Command::Auto)
+        self.press_command(transport, Command::Auto).map(drop)
     }
 
     fn flag_states(&self, setting: cycle::FlagSetting, mode: u16) -> &'static [u16] {
@@ -840,8 +851,10 @@ impl cycle::CycleMeter for Ut61PlusProtocol {
 
     fn exit_flag(&mut self, transport: &dyn Transport, setting: cycle::FlagSetting) -> Result<()> {
         match setting {
-            cycle::FlagSetting::MinMax => self.press_command(transport, Command::ExitMinMax),
-            cycle::FlagSetting::Peak => self.press_command(transport, Command::ExitPeak),
+            cycle::FlagSetting::MinMax => {
+                self.press_command(transport, Command::ExitMinMax).map(drop)
+            }
+            cycle::FlagSetting::Peak => self.press_command(transport, Command::ExitPeak).map(drop),
             // HOLD and REL press their own button back off, so the driver
             // never asks this of them.
             other => Err(unsupported_setting(other.setting())),
@@ -2169,7 +2182,7 @@ mod tests {
         let names: Vec<&str> = table.iter().map(|&(name, _)| name).collect();
         assert_eq!(names, UT61EPLUS_COMMANDS);
         for (name, byte) in table {
-            let mock = MockTransport::new(Vec::new());
+            let mock = MockTransport::new(vec![ACK_FRAME.to_vec()]);
             Ut61PlusProtocol::new().send_command(&mock, name).unwrap();
             let written = mock.written.borrow();
             assert_eq!(written.len(), 1, "{name}");
@@ -2264,6 +2277,30 @@ mod tests {
         proto.press(&mock, CycleButton::Hold).unwrap();
         mock.push_response(frame_in(0x04));
         assert_eq!(proto.request_measurement(&mock).unwrap().mode, "Hz");
+    }
+
+    /// A command has no reading to check it by, so no ack is an error.
+    #[test]
+    fn a_command_without_an_ack_is_an_error() {
+        let mut proto = Ut61PlusProtocol::new();
+        let err = proto
+            .send_command(&MockTransport::new(vec![]), "hold")
+            .unwrap_err();
+        assert!(matches!(err, Error::Timeout), "{err:?}");
+        proto
+            .send_command(&MockTransport::new(vec![ACK_FRAME.to_vec()]), "hold")
+            .unwrap();
+    }
+
+    /// Where no capture shows what a button is answered with, silence is no
+    /// failure: pressing HOLD again would undo it.
+    #[test]
+    fn a_command_without_an_ack_on_record_is_no_error() {
+        for model in ["ut60bt", "ut202bt"] {
+            Ut61PlusProtocol::for_id(model)
+                .send_command(&MockTransport::new(vec![]), "hold")
+                .unwrap();
+        }
     }
 
     /// Before asking again after a timeout, a polled meter's late reply goes;

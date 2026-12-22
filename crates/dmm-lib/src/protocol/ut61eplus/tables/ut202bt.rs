@@ -61,6 +61,8 @@ pub(crate) static UT202BT: ModelTable = ModelTable {
     // UNI-T's app asks the name first, and a UT60BT is reported to need it
     // (family spec §6.4).
     name_before_stream: true,
+    // No capture holds its answer to a button.
+    acks_buttons: false,
     // No dial and colour-coded buttons: a list of its own.
     capture_steps: Some(capture_steps),
     ..BASE

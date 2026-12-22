@@ -952,6 +952,11 @@ impl CaptureRun {
                     Ok(()) => {}
                     // A pulled cable is no command the meter refused: the run ends on it.
                     Err(e) if link_gone(&e) => return Err(e.into()),
+                    // No ack is not no effect: a meter nobody has run may not
+                    // send one, and the readings show whether the key acted.
+                    Err(e) if e.kind() == ErrorKind::Timeout => {
+                        log::debug!("no answer to {cmd}, watching for its effect");
+                    }
                     Err(e) => {
                         eprintln!(
                             "  {}",

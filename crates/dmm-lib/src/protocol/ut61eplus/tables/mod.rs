@@ -87,6 +87,10 @@ pub(crate) struct ModelTable {
     /// Default: no, and such a frame is refused.
     pub secondary_display: bool,
 
+    /// Whether the model is known to ack a button press, so that no ack means
+    /// no press (family spec §6.5). Default: yes.
+    pub acks_buttons: bool,
+
     /// Whether the meter wants Get Name answered before it starts streaming
     /// over Bluetooth (family spec §6.4). Default: no.
     pub name_before_stream: bool,
@@ -115,6 +119,7 @@ pub(crate) const BASE: ModelTable = ModelTable {
     rel_dead_modes: &[],
     commands: super::UT61EPLUS_COMMANDS,
     secondary_display: false,
+    acks_buttons: true,
     name_before_stream: false,
     fixed_manual_modes: &[],
     step_instructions: &[],

@@ -49,6 +49,7 @@
 - **A VC650BT that Auto-detect opens as a VC-880 is named** — once its name is asked for, with the advice to pick it.
 - **The VC650BT's low-pass filter offers no range** — it has one, and listed the VC-880's four.
 - **Setting a mode follows a dial turned since the last reading** — it pressed the old position's keys.
+- **`command` fails when a UT61+ or UT161 meter does not answer** — it said the key was sent.
 - **PEAK on a UT171 steps from P-MAX to P-MIN** — the second press left Peak hold; `exit_peak` and **×** leave it.
 - **A UT61E+ blanks to `----` on entering Peak** — it showed `?` for a moment.
 - **REL and RANGE on a UT181A follow a quick second press** — it was worked out from the mode before the first.

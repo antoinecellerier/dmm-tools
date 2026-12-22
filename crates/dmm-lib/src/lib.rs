@@ -893,6 +893,7 @@ mod tests {
     #[test]
     fn dmm_send_command() {
         let mock = MockTransport::new(vec![]);
+        mock.push_reply(crate::protocol::test_support::UT61_ACK.to_vec());
         let protocol = Box::new(Ut61PlusProtocol::new());
         let mut dmm = Dmm::new(mock, protocol).unwrap();
 

@@ -59,6 +59,8 @@ pub(crate) static UT60BT: ModelTable = ModelTable {
     // UNI-T's app asks the name first, and a UT60BT is reported to need it
     // (family spec §6.4).
     name_before_stream: true,
+    // No capture holds its answer to a button.
+    acks_buttons: false,
     // Its dial (manual P1, Figure 1): one V position, DC with AC on
     // SELECT; the Ω position starts on continuity; the Hz/% position takes
     // SELECT, not the USB button (§VIII). Its manual names the HOLD mark
