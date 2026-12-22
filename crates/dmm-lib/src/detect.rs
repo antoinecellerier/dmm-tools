@@ -38,24 +38,25 @@ pub struct Detected {
 ///
 /// Real time, not the session clock: this paces physical USB. The UT61+ name
 /// frame has been seen 144–191 ms after the request on both bridges and the
-/// UT8803 streams at 2–3 Hz, so 600 ms clears both. Through the detector, the
-/// `init_frames` of a capture on our UT61E+ stamp the ack at 85 ms and the name
-/// frame at 193 ms (CP2110, #9), and with the meter off the CP2110 cascade
-/// ended in 2.7 s. Behind a UT-D07B our UT61E+'s name frame came 617 ms
-/// after the request (#25), past this window: the UT181A probe went out
-/// before it arrived, the meter ignored it, and the name still won. A step that sends nothing
-/// listens for [`LISTEN_ONLY_WINDOW`] instead.
+/// UT8803 manual gives 2–3 display updates a second, so 600 ms should clear
+/// both. Through the detector, the `init_frames` of a capture on our UT61E+
+/// stamp the ack at 85 ms and the name frame at 193 ms (CP2110, #9), and with
+/// the meter off the CP2110 cascade ended in 2.7 s. Behind a UT-D07B our
+/// UT61E+'s name frame came 617 ms after the request (#25), past this window:
+/// the UT181A probe went out before it arrived, the meter ignored it, and the
+/// name still won. A step that sends nothing listens for
+/// [`LISTEN_ONLY_WINDOW`] instead.
 const WINDOW: Duration = Duration::from_millis(600);
 
 /// How long a step that sends nothing listens: on a bridge no probe belongs
 /// to, and on a Bluetooth link whose advertised name left only meters that
 /// stream on their own.
 ///
-/// There the meter sets the pace. The slowest stream measured, issue #16's
-/// UT804, sends a packet every 656 ms, and a [`WINDOW`] holds a whole one only
-/// when it starts in the first ~554 ms — about five runs in six. 1.5 s gives
-/// two chances.
-const LISTEN_ONLY_WINDOW: Duration = Duration::from_millis(1500);
+/// There the meter sets the pace. Issue #16's UT804 sends a packet every
+/// 656 ms on most functions, and one every 1.63 s on frequency and duty cycle
+/// (ut803 spec §4.2), the slowest measured. 2 s holds a whole one of those
+/// wherever the listen starts.
+const LISTEN_ONLY_WINDOW: Duration = Duration::from_secs(2);
 
 /// Per-read timeout inside a window. Short, because a window ends on its
 /// deadline rather than on a single read, and a frame split across reads has
@@ -1134,13 +1135,14 @@ mod tests {
         assert!(mock.written.borrow().is_empty(), "nothing is sent");
     }
 
-    /// The UT804 sends a packet every 656 ms, so a listen can start just
-    /// after one and hear nothing for longer than a probe window. The window
-    /// on a bridge that sends nothing still catches the next packet.
+    /// The UT804 sends a packet every 1.63 s on frequency and duty cycle, so a
+    /// listen can start just after one and hear nothing for longer than two
+    /// probe windows. The window on a bridge that sends nothing still catches
+    /// the next packet.
     #[test]
     fn a_listen_only_window_waits_out_a_slow_meters_gap() {
         let meter = PacedStream {
-            silent_for: Duration::from_millis(700),
+            silent_for: Duration::from_millis(1630),
             packet: RefCell::new(ISSUE16_DC_V_ZERO.into()),
             first_read: OnceCell::new(),
         };

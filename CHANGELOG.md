@@ -34,6 +34,7 @@
 ### Bug fixes
 
 - **Connecting tries the next USB cable when one will not open** — it tried only the first of each kind; `--adapter` now says why a cable will not open, not that it is missing.
+- **Auto-detect finds a UT804 or UT71 measuring frequency or duty cycle** — it could stop listening before the next reading came.
 - **Auto-ranging no longer gives a reading the wrong unit** — on UT61+, UT161 and OWON meters, 14.264 MΩ could show as 14.264 kΩ for a moment, and stay there under HOLD.
 - **The 121GW's VA modes show the current in the right unit** — it read 1000 times too low in the 50 VA and 500 VA ranges and in µVA.
 - **UT803 continuity reads in ohms, not ten times too high**
