@@ -380,6 +380,8 @@ pub(crate) fn common_flags(status: &[u8]) -> (StatusFlags, bool) {
         auto_range: status[2] & 0x02 == 0, // Manual bit: 0=auto, 1=manual
         // Status byte 3: bit1=Warning
         hv_warning: status[3] & 0x02 != 0,
+        // Status byte 4: bit2=Comp, comparator mode on
+        comp: status[4] & 0x04 != 0,
         dc: false,
         peak_max: false,
         peak_min: false,
@@ -1293,8 +1295,8 @@ pub(crate) mod test_support {
     /// Byte 1 is REL, AVG, MIN and MAX (bits 0-3) and byte 2 bit 0 HOLD and
     /// bit 1 the inverted AUTO (MANUAL) on both meters; `own` lists the
     /// model's other bytes that set a flag. Every other named bit sets none:
-    /// OL1 and OL2, the signs, and the COMP bits (byte 0 bits 0-1, byte 4
-    /// bit 2), which no flag carries yet.
+    /// OL1 and OL2, the signs, and the comparator's limits and result (byte
+    /// 0 bits 0-1, byte 4 bits 0-1), which no flag carries.
     pub(crate) fn assert_status_bits<M: Vc8x0Model>(
         function: u8,
         base: StatusFlags,

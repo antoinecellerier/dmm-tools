@@ -476,6 +476,8 @@ impl Vc8x0Model for Vc880Model {
     fn extra_flags(flags: &mut StatusFlags, status: &[u8]) {
         // Status byte 3 (payload[30]): bit3=LowBatt
         flags.low_battery = status[3] & 0x08 != 0;
+        // Status byte 4 (payload[31]): bit3=MisplugWarn
+        flags.lead_error = status[4] & 0x08 != 0;
     }
 
     /// Status byte 6 (`payload[33]`) bit 1: Setup (spec §4.3).
@@ -672,7 +674,11 @@ mod tests {
             ..Default::default()
         };
         let byte3: FlagBits = &[(0x02, &[HvWarning]), (0x08, &[LowBattery])];
-        shared::assert_status_bits::<Vc880Model>(0x00, auto, &[(3, byte3)]);
+        shared::assert_status_bits::<Vc880Model>(
+            0x00,
+            auto,
+            &[(3, byte3), (4, &[(0x04, &[Comp]), (0x08, &[LeadError])])],
+        );
     }
 
     /// Only the Setup bit (byte 6 bit 1) turns a reading into the setup
@@ -940,7 +946,7 @@ value=NoReading("SETUP")
 unit=V
 range_label=40V
 display_raw=Some("-1.2345")
-flags=hold,rel,min,max,avg,low_battery,hv_warning
+flags=hold,rel,min,max,avg,low_battery,hv_warning,lead_error,comp
 aux=0
 raw_payload=34"#
         );

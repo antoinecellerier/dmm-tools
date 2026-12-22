@@ -399,6 +399,8 @@ impl Vc8x0Model for Vc890Model {
         // flags of their own (spec, Live Data Frame).
         flags.loz = status[3] & 0x04 != 0;
         flags.void = status[3] & 0x08 != 0;
+        // Spec byte 63 bits 1-0: 1 the mA, 2 the A and 3 the V input misplugged.
+        flags.lead_error = status[7] & 0x03 != 0;
         // Battery level is the low nibble of status[6], gears 0-3. No vendor
         // source calls a gear low: the vendor software only picks one of
         // four icons, empty at 0 (spec, Live Data Frame, "Battery level").
@@ -594,7 +596,15 @@ mod tests {
             ..Default::default()
         };
         let byte3: FlagBits = &[(0x02, &[HvWarning]), (0x04, &[LoZ]), (0x08, &[Void])];
-        shared::assert_status_bits::<Vc890Model>(0x02, base, &[(3, byte3)]);
+        shared::assert_status_bits::<Vc890Model>(
+            0x02,
+            base,
+            &[
+                (3, byte3),
+                (4, &[(0x04, &[Comp])]),
+                (7, &[(0x01, &[LeadError]), (0x02, &[LeadError])]),
+            ],
+        );
     }
 
     /// Only the low nibble of byte 6 is the battery gear: the high bits
@@ -735,7 +745,8 @@ mod tests {
     }
 
     /// Byte 63's bit 3, which the document gives as 0, is reported whatever
-    /// the high nibble holds, and changes nothing in the reading.
+    /// the high nibble holds, and changes nothing in the reading: bits 1-0
+    /// beside it are still the misplugged input's.
     #[test]
     fn byte_63_bit_3_is_reported() {
         for value in [0x08, 0x0F, 0x38] {
@@ -744,10 +755,9 @@ mod tests {
             let (m, reports) = shared::parse_capturing::<Vc890Model>(&make_payload(
                 0x02, 0x30, b"  1.234", status,
             ));
-            assert_eq!(
-                snapshot(&m.unwrap()),
-                snap(0x02, 0x30, b"  1.234", zero_status())
-            );
+            let mut without = zero_status();
+            without[7] = value & 0x03;
+            assert_eq!(snapshot(&m.unwrap()), snap(0x02, 0x30, b"  1.234", without));
             assert_eq!(
                 reports,
                 [format!(
@@ -895,7 +905,7 @@ value=Overload
 unit=V
 range_label=60V
 display_raw=Some("-1.2345")
-flags=hold,rel,min,max,avg,hv_warning,loz,void
+flags=hold,rel,min,max,avg,hv_warning,lead_error,comp,loz,void
 aux=0
 raw_payload=61"#
         );

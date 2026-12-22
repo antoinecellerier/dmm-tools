@@ -40,6 +40,7 @@
 - **The weakest field on a Brymen EF display reads as level 1** — it showed as `?`.
 - **NCV on a UT60BT reads 0 with no field near** — it showed as `?`.
 - **A scale's offset is left out of T1 minus T2 and MAX minus MIN** — on UT181A and Brymen meters, a 2.0 °C difference showed as 35.6 °F, not 3.6 °F.
+- **The Voltcraft VC-880, VC650BT and VC-890 show LEAD ERR and COMP** — a lead in the wrong input went unmentioned.
 - **A UT181A that is recording shows only its reading** — the recording's times could show as sub-values.
 - **A byte lost from a UT8802 gives no wrong reading**
 - **A negative overload shows as `-OL`** — on screen and in exports; it lost its minus.
