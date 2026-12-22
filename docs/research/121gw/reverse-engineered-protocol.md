@@ -439,6 +439,12 @@ the sub mode itself is a mA or µA mode (Packet:188-216, conditions at
 :203-210) [VENDOR]; so in the VA modes the secondary display shows one of the
 two operands [INFERRED].
 
+UEi's app and EEVblog's disagree on the current operand by a factor of 1000
+in AC VA and DC VA ranges 2 and 3 (codes 20 and 21: mA against A) and in the
+µVA modes (codes 16 and 17: µA against mA). The secondary display has no µ
+segment (manual pp.31-32) [KNOWN]. No capture has settled it [UNVERIFIED].
+Community (firmware 1.02 only): see §15.4.
+
 Codes of 100 and over are special displays. EEVblog's `eMode` names twelve
 (Packet:60-71); UEi's table has 25, formats included (`Protocol.java:436-460`,
 names from UEi strings.xml) [VENDOR]. The manual column is the display the
@@ -900,6 +906,7 @@ Facts §1-14 lack or mark [UNVERIFIED]. "Seen" is a meter observation; fw
 | µVA (§6.1) | MODE cycles DCµA → ACµA → DCµVA → ACµVA on the µA position (tpwrules' comment, `EEVBlog-102.c:14679-14690`) | fw 1.02 |
 | Special sub codes (§7.1) | 170-173 are the continuity settings: 170 = 30 Ω beep below, 171 = 30 Ω above (break), 172 = 300 Ω below, 173 = 300 Ω above; sigrok: "only seen during setup" (`eev121gw.c:1107-1139`); fw 1.02 writes the setting as the code (`EEVBlog-102.c:7605`). In diode, sub code 11 carries the test voltage, 3 or 15 (`:7612-7616`; sigrok `:1140-1143`). Code 155 (burden display enabled) or 156 (not enabled), point 3, value 0, is sent in the burden setup (`:7730-7744`, called at `:7634` and `:7708` with `burden_enabled_for_current_ranges` / `burden_enabled_for_power_ranges`); neither app names them. fw 1.02 never sends 101, 106, 121, 126, 131, 136, 137, 141, 142; its enum names 190 `MM_SUB_mS` (`enumerations.txt:64`). The paired codes and the burden and interval units stay open | seen (setup); fw 1.02 |
 | VA secondary (§7.1) | The secondary display alternates between volts (sub mode 1 or 2) and amps (16-21) in the VA modes (`EEVBlog-102.c:26859`, `:7784-7870`) | fw 1.02 |
+| VA secondary's current unit (§7.1) | The LCD shows mA in the µVA and mVA modes, and in ACVA/DCVA in ranges 0 and 1, the low amps ranges; ranges 2 and 3 show A (`subscr_set_power_amp_units`, `EEVBlog-102.c:5078-5094`, with `calc_power_ranges`). This agrees with EEVblog's app, not UEi's | fw 1.02 |
 | Blank secondary (§7.1) | All zeros: mode, range and value `00` (`bt_write_no_sub`, `EEVBlog-102.c:7898-7907`), which decodes as Low-Z 0 (§13). No capture shows one: both packets of §15.5 carry internal temperature | fw 1.02 |
 | Secondary frequency (§7.2) | In AC mV a meter sends sub mode 6 with sub range `0x12` (Hz, point 2): 62.97 Hz beside 1.638 mV AC (`121gwcli/README.md:166-179`). fw 1.02 sets Hz with any frequency and k from frequency range 2 (`EEVBlog-102.c:7749-7781`) | seen; fw 1.02 |
 | Continuity (§6.2) | Mode 10 carries the resistance, not the beeper state (sigrok `eev121gw.c:872-886`) | code comment |

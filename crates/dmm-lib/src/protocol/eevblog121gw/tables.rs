@@ -165,6 +165,11 @@ pub(super) fn is_va(mode: u8) -> bool {
     matches!(mode, 13..=15 | 22..=24)
 }
 
+/// AC VA and DC VA, whose ranges 2 and 3 use the 10 A range (spec §6.2).
+pub(super) fn is_plain_va(mode: u8) -> bool {
+    matches!(mode, 15 | 24)
+}
+
 /// The name a mode takes with the 1 kHz low-pass filter on, byte 15 bit 6
 /// (spec §9): the AC modes that REL held selects it in (manual p.33).
 pub(super) fn lpf_name(mode: u8) -> Option<&'static str> {

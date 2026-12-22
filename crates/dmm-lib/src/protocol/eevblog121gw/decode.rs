@@ -90,7 +90,7 @@ pub(super) fn decode(p: &[u8]) -> Result<Measurement> {
         range_label,
         display_raw,
         flags: flags(p, coupling),
-        aux_values: secondary(p, mode_raw),
+        aux_values: secondary(p, mode_raw, range_raw),
         ..Measurement::from_payload(p, value)
     })
 }
@@ -241,23 +241,27 @@ enum Secondary {
 const VOLTAGE: &str = "Voltage";
 const CURRENT: &str = "Current";
 
-/// The unit a current code of the secondary display is in: its mode's
-/// range 0 unit, as UEi's app reads it (spec §7.1), in every VA range.
-fn current_unit(code: u8) -> &'static str {
-    match code {
-        16 | 17 => "µA",
+/// The unit the current operand is in, by main mode and range: A in ranges
+/// 2 and 3 of AC VA and DC VA, which are measured on the 10 A range, and mA
+/// elsewhere, µVA included, as EEVblog's app shows it and as the operands
+/// multiply up to the reading (spec §7.1). The meter's secondary display has
+/// no µ.
+fn current_unit(mode_raw: u8, range_raw: u8) -> &'static str {
+    match (tables::is_plain_va(mode_raw), range_raw) {
+        (true, 2 | 3) => "A",
         _ => "mA",
     }
 }
 
-fn classify(code: u8, k: bool) -> Secondary {
+fn classify(code: u8, k: bool, current: &'static str) -> Secondary {
     match code {
         // The VA modes' voltage operand, in V as UEi's app reads it
         // (spec §7.1); EEVblog's app would add an "m" when the main range
         // is m/µ, so the unit waits on a capture.
         1 | 2 => Secondary::Value(VOLTAGE, "V"),
         6 => Secondary::Value("Frequency", if k { "kHz" } else { "Hz" }),
-        16..=21 => Secondary::Value(CURRENT, current_unit(code)),
+        16..=19 => Secondary::Value(CURRENT, "mA"),
+        20 | 21 => Secondary::Value(CURRENT, current),
         100 | 101 => Secondary::Value("Internal temperature", "°C"),
         105 | 106 => Secondary::Value("Internal temperature", "°F"),
         110 => Secondary::Value("Battery", "V"),
@@ -292,8 +296,9 @@ fn classify(code: u8, k: bool) -> Secondary {
 /// carries both first, voltage then current, the one it does not show
 /// [`MeasuredValue::Absent`] (both while it shows neither): each keeps its
 /// own column and trace. Anything else it shows follows them.
-fn secondary(p: &[u8], mode_raw: u8) -> Vec<AuxValue> {
-    let shown = shown(p);
+fn secondary(p: &[u8], mode_raw: u8, range_raw: u8) -> Vec<AuxValue> {
+    let current = current_unit(mode_raw, range_raw);
+    let shown = shown(p, current);
     if !tables::is_va(mode_raw) {
         return shown.into_iter().collect();
     }
@@ -304,13 +309,7 @@ fn secondary(p: &[u8], mode_raw: u8) -> Vec<AuxValue> {
         display_raw: None,
         elapsed_secs: None,
     };
-    // The current code µVA's jack sends (16-17), or mVA's and VA's (18-21)
-    // (spec §6.2 VA note).
-    let current_code = if matches!(mode_raw, 13 | 22) { 16 } else { 18 };
-    let mut values = vec![
-        absent(VOLTAGE, "V"),
-        absent(CURRENT, current_unit(current_code)),
-    ];
+    let mut values = vec![absent(VOLTAGE, "V"), absent(CURRENT, current)];
     match shown {
         Some(v) if v.label == VOLTAGE => values[0] = v,
         Some(v) if v.label == CURRENT => values[1] = v,
@@ -321,7 +320,7 @@ fn secondary(p: &[u8], mode_raw: u8) -> Vec<AuxValue> {
 }
 
 /// What the secondary display shows, if it is a sub-value.
-fn shown(p: &[u8]) -> Option<AuxValue> {
+fn shown(p: &[u8], current: &'static str) -> Option<AuxValue> {
     let code = p[9];
     let flags = p[10];
     if p[9..13] == [0; 4] {
@@ -336,7 +335,7 @@ fn shown(p: &[u8]) -> Option<AuxValue> {
     if (k || hz) && code != 6 {
         report(p, "secondary annunciators");
     }
-    let (label, unit) = match classify(code, k) {
+    let (label, unit) = match classify(code, k, current) {
         Secondary::Value(label, unit) => (label, unit),
         Secondary::Silent => return None,
         Secondary::Unknown => {
@@ -394,7 +393,7 @@ pub(crate) fn all_labels(out: &mut crate::text::Labels) {
     }
     for code in 0..=u8::MAX {
         for k in [false, true] {
-            if let Secondary::Value(label, _) = classify(code, k) {
+            if let Secondary::Value(label, _) = classify(code, k, "mA") {
                 out.add(TextKind::Aux, label, by);
             }
         }
@@ -412,8 +411,10 @@ pub(crate) fn all_units(out: &mut crate::protocol::Units) {
     }
     for code in 0..=u8::MAX {
         for k in [false, true] {
-            if let Secondary::Value(_, unit) = classify(code, k) {
-                out.insert(unit);
+            for current in ["mA", "A"] {
+                if let Secondary::Value(_, unit) = classify(code, k, current) {
+                    out.insert(unit);
+                }
             }
         }
     }
@@ -1008,8 +1009,8 @@ mod tests {
         for (code, range, label, unit, digits) in [
             (1, 3, "Voltage", "V", "1.234"),
             (2, 3, "Voltage", "V", "1.234"),
-            (16, 3, "Current", "µA", "1.234"),
-            (17, 3, "Current", "µA", "1.234"),
+            (16, 3, "Current", "mA", "1.234"),
+            (17, 3, "Current", "mA", "1.234"),
             (18, 3, "Current", "mA", "1.234"),
             (19, 3, "Current", "mA", "1.234"),
             (20, 3, "Current", "mA", "1.234"),
@@ -1094,20 +1095,21 @@ mod tests {
         assert_eq!(volts.aux_values[0].display_raw.as_deref(), Some("12.345"));
         assert!(matches!(volts.aux_values[1].value, MeasuredValue::Absent));
         assert_eq!(
-            volts.aux_values[1].unit, "mA",
-            "UEi's unit on the 10 A range of DC VA too"
+            volts.aux_values[1].unit, "A",
+            "150 VA at 30 V is 5 A, not 5 mA"
         );
 
         let amps = quiet(&with_secondary(24, 3, 21, 3, 5000));
         assert!(matches!(amps.aux_values[0].value, MeasuredValue::Absent));
         assert_eq!(amps.aux_values[0].unit, "V");
-        assert_eq!(amps.aux_values[1].unit, "mA");
+        assert_eq!(amps.aux_values[1].unit, "A");
         assert_eq!(amps.aux_values[1].display_raw.as_deref(), Some("5.000"));
 
-        // Every range of VA and mVA is in mA, µVA's in µA.
-        for range in 0..4 {
+        // VA's 10 A ranges alone are in A, every other range in mA.
+        for (range, unit) in ["mA", "mA", "A", "A"].into_iter().enumerate() {
+            let range = range as u8;
             let m = quiet(&with_secondary(15, range, 20, 2, 5000));
-            assert_eq!(m.aux_values[1].unit, "mA", "AC VA range {range}");
+            assert_eq!(m.aux_values[1].unit, unit, "AC VA range {range}");
         }
         assert_eq!(
             quiet(&with_secondary(15, 1, 1, 2, 5)).aux_values[1].unit,
@@ -1115,13 +1117,13 @@ mod tests {
         );
         assert_eq!(
             quiet(&with_secondary(22, 0, 1, 2, 5)).aux_values[1].unit,
-            "µA"
+            "mA"
         );
         // AC µVA too.
         let ac_uva = quiet(&with_secondary(13, 0, 1, 2, 5));
         let labels: Vec<&str> = ac_uva.aux_values.iter().map(|a| a.label.as_ref()).collect();
         assert_eq!(labels, ["Voltage", "Current"]);
-        assert_eq!(ac_uva.aux_values[1].unit, "µA");
+        assert_eq!(ac_uva.aux_values[1].unit, "mA");
         assert_eq!(
             quiet(&with_secondary(14, 0, 2, 2, 5)).aux_values[1].unit,
             "mA"

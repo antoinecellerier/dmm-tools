@@ -62,9 +62,10 @@ that ASCII-era firmware; each still wants a current meter.
 - How µVA (13/22) is reached, MODE on µA in firmware 1.02, and how mVA/VA
   picks DC or AC (§6.1, §15.4) — decides the `dcuva`, `acuva`, `dcva`, `acva`,
   `dcmva` and `acmva` steps, which ask with a skip. (#32)
-- VA ranges 0-3 as current × voltage (§6.2); operand units UEi's V/µA/mA,
-  EEVblog's mV (§7.1); fw 1.02's 10 A in ACVA/DCVA ranges 2-3 (§15.4), perhaps
-  A, not mA — decides `decode::current_unit`. Needs each VA range. (#32)
+- VA ranges 0-3 as current × voltage (§6.2) and the operands' units: V
+  against EEVblog's mV, and the current in mA, or A in AC VA and DC VA ranges
+  2-3 (§7.1) — confirms `decode::current_unit`. Needs each VA range with a load,
+  the LCD noted. (#32)
 - Whether the secondary display switches operand every packet or on a slower
   clock (§15.4) — at a longer sample interval a reading carries whichever one
   its packet showed. Needs a VA capture at `--interval-ms 2000`. (#32)
