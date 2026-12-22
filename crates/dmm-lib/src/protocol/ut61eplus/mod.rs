@@ -877,9 +877,10 @@ impl cycle::CycleMeter for Ut61PlusProtocol {
     /// same table `range_label` reads, so a rung is named exactly as the
     /// reading that lands on it will be.
     fn range_ladder(&self, mode: u16) -> Vec<Cow<'static, str>> {
-        // The ladder comes with an Auto rung, which AUTO sets: a model that
-        // does not take it has no way back from a manual rung (family spec
-        // §6.5), so it is offered none.
+        // The ladder comes with an Auto rung, which AUTO sets, so a model
+        // whose command set lacks AUTO is offered none. That is the UT202BT:
+        // its manual has RANGE itself go back to auto, which no meter has
+        // confirmed for the command (family spec §6.5).
         if !self.profile.supported_commands.contains(&cmd::AUTO) {
             return Vec::new();
         }
@@ -929,9 +930,9 @@ const BLANK_DISPLAYS: [&str; 2] = ["  ---- ", " ----- "];
 /// The NCV level on the display, `None` for text that is none of its forms.
 ///
 /// The level is drawn as "-" segments, not a digit: "EF" while no field is
-/// detected, one more "-" per level as it grows (manual §13; "   EF  " and
-/// "     - " observed on 2026-09-07). Dashes mixed with anything else, or a
-/// number, are none of its forms.
+/// detected, one more "-" per level as it grows (§2.4, which has the levels
+/// seen on a meter). Dashes mixed with anything else, or a number, are none
+/// of its forms.
 fn ncv_level(display_compact: &str) -> Option<u8> {
     if NCV_IDLE.contains(&display_compact) {
         Some(0)

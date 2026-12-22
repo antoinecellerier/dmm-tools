@@ -153,10 +153,9 @@ pub(crate) const FAMILY_FIXED_RANGE_MODES: &[Mode] = &[Mode::Capacitance, Mode::
 
 /// The AC modes where Peak is offered on the models that have it.
 ///
-/// Verified on a UT61E+ only for AC mV and AC V, where 0x4D activates while
-/// DC V ignores it (`docs/research/ut61eplus/reverse-engineered-protocol.md`
-/// §2.7, ut61-family spec §6.1). The manual describes Peak as an AC-waveform
-/// measurement, so the other pure-AC modes are offered with it; the AC+DC
+/// `[VERIFIED]` in all five on a UT61E+, a UT161E and a UT161D (ut61-family
+/// spec §6.1), while DC V ignores 0x4D on the UT61E+
+/// (`docs/research/ut61eplus/reverse-engineered-protocol.md` §2.7). The AC+DC
 /// and LPF variants are left out until a meter says otherwise
 /// (`docs/research/ut61-family/verification.md`, "Flag settings").
 pub(crate) const AC_PEAK_MODES: &[Mode] =

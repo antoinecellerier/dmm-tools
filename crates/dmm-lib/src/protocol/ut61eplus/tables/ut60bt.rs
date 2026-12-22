@@ -8,7 +8,8 @@ use crate::protocol::ut61eplus::mode::Mode;
 /// range-byte order and units come from UNI-T's iDMM2.0 app, which ships the
 /// table as a data file. The labels are the UT60BT
 /// manual's printed ranges (§X, P2) where it prints the rung, the asset's
-/// otherwise. No UT60BT has been connected; see
+/// otherwise; duty cycle, diode and continuity take the family's names for
+/// the function. No UT60BT has been connected; see
 /// `docs/research/ut61-family/reverse-engineered-protocol.md` §9.
 ///
 /// Key differences from the UT61E+ (22,000-count):

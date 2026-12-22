@@ -95,20 +95,21 @@ community implementations.
 ### Findings that could improve the repo
 
 1. **Bar graph full-scale table** — The vendor software stores the
-   bar graph full-scale count for each mode/range entry:
+   bar graph full scale for each mode/range entry, in the range's own
+   unit. From its 6,000-count list:
 
    | Mode/Range | Full-scale |
    |------------|-----------|
-   | ACV 220mV (0x00/0x30) | 6 |
-   | ACV 2.2V (0x00/0x31) | 60 |
-   | ACV 22V (0x00/0x32) | 600 |
-   | ACV 220V (0x00/0x33) | 1000 |
-   | DCV 220mV (0x02/0x30) | 6 |
-   | DCV 2.2V (0x02/0x31) | 60 |
-   | DCV 22V (0x02/0x32) | 600 |
-   | DCV 220V (0x02/0x33) | 1000 |
-   | Ohm 220Ω (0x06/0x30) | 600 |
-   | Ohm 2.2kΩ (0x06/0x31) | 6 |
+   | ACV 6V (0x00/0x30) | 6 |
+   | ACV 60V (0x00/0x31) | 60 |
+   | ACV 600V (0x00/0x32) | 600 |
+   | ACV 1000V (0x00/0x33) | 1000 |
+   | DCV 6V (0x02/0x30) | 6 |
+   | DCV 60V (0x02/0x31) | 60 |
+   | DCV 600V (0x02/0x32) | 600 |
+   | DCV 1000V (0x02/0x33) | 1000 |
+   | Ohm 600Ω (0x06/0x30) | 600 |
+   | Ohm 6kΩ (0x06/0x31) | 6 |
    | ... | ... |
 
    This could be used to scale bar graph display in the GUI.
@@ -124,10 +125,9 @@ community implementations.
    substrings in the display string, with separate handling for
    negative OL (display contains "-" as well).
 
-5. **Vendor command set is minimal** — V2.02 only sends 0x5E
-   (GetMeasurement), 0x4A (Hold), 0x46 (Range). The 10 other commands
-   in the repo were discovered through direct device testing, which is
-   more thorough than the vendor software.
+5. **Vendor command set** — V2.02 sends 0x5E (GetMeasurement), and
+   its command buttons send 0x46-0x4E, 0x41 and 0x42
+   ([§2.3](reverse-engineered-protocol.md#23-command-format-host--meter--vendor)).
 
 ### Findings that confirm repo decisions
 

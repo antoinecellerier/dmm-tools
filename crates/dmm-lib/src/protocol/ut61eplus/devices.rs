@@ -11,8 +11,8 @@ use crate::transport::{ch9329, cp2110};
 /// The links the UT61+/UT161 meters are found on, most likely first. The
 /// CP2110 UT-D09 covers the UT61x+ and UT161x (the cable table in
 /// `docs/supported-devices.md`), and the CH9329 variant is confirmed on a
-/// UT61B+ (issue #19). The UT-D07B Bluetooth adapter names the UT61+ and
-/// UT161 series on UNI-T's accessory page
+/// UT61B+ (issue #19), a UT161D and a UT161E (issue #7). The UT-D07B
+/// Bluetooth adapter names the UT61+ and UT161 series on UNI-T's accessory page
 /// (<https://meters.uni-trend.com/product/ut-d-series/>, read 2026-09-22).
 /// The adapter is last: it is a transparent bridge, so any meter with the
 /// matching socket can sit behind it, but the cable is what is usually plugged

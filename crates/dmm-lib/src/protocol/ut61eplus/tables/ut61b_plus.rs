@@ -5,12 +5,11 @@ use crate::protocol::ut61eplus::mode::Mode;
 /// Device table for the UNI-T UT61B+ (and UT161B).
 ///
 /// 6,000-count (3¾ digit) model. Range values from the UT61+ Series User
-/// Manual. Ascending index order is `[VERIFIED]` at the rungs four UT61B+
-/// captures reached (2026-09-09 to 2026-09-11, issue #19): every Ω rung,
-/// every DC V rung, AC V 0 and 2, capacitance 0 and 5, both mV rung 0s, and
-/// µA, mA and A 0-1. The rungs left over sit *between* measured ends of an
-/// ascending ladder, so they have nowhere else to be: AC V 1 and 3,
-/// capacitance 1-4 and 6, mV 1. `hz` is the protocol deck's ladder, seen
+/// Manual. Ascending index order is `[VERIFIED]` at the rungs five UT61B+
+/// captures reached (2026-09-09 to 2026-09-14, issues #19 and #20): every Ω,
+/// DC V, AC V and AC mV rung, capacitance 0 and 5, DC mV 0, and µA, mA and A
+/// 0-1. The rungs left over, capacitance 1-4 and 6 and DC mV 1, follow the
+/// order the vendor sources give. `hz` is the protocol deck's ladder, seen
 /// on a meter at rung 0 only — see
 /// `docs/research/ut61-family/verification.md`.
 ///
@@ -104,7 +103,7 @@ static AC_A: [RangeInfo; 2] = [r("6A", "A"), r("10A", "A")];
 /// §VII "Function Dial" (printed page 9).
 ///
 /// Membership only: the driver presses until the target shows, so no ring
-/// here claims a press order. No press has been observed on this model; see
+/// here claims a press order. The legs pressed on a UT61B+ are in
 /// `docs/research/ut61-family/reverse-engineered-protocol.md` §3.1.
 pub(super) const DIAL: &[DialPosition] = &[
     // Hz/% — the dedicated frequency position, listed first because it is the

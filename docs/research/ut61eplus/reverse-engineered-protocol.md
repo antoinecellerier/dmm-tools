@@ -208,8 +208,13 @@ total_frame_size = length + 3        // header(2) + length_byte(1) + length
 checksum_offset = total_frame_size - 2
 computed = sum(buf[0:checksum_offset]) & 0xFFFF
 received = (buf[checksum_offset] << 8) | buf[checksum_offset + 1]
-if computed != received: reject frame
+if (computed == 0) == received: reject frame   // not "computed != received"
 ```
+
+The last line is a slip in the software: every real frame has a non-zero sum,
+so V2.02 rejects one only when its checksum bytes read 0x0000, and takes any
+other checksum as good. The comparison is the same in DMM.exe and
+CustomDmm.dll.
 
 **[VENDOR-DOC]** The deck describes the same frame in both directions:
 header `AB CD`, a length byte counting from the command (or first data
@@ -256,10 +261,11 @@ The length byte is always 0x03 (1 byte command + 2 bytes checksum).
 the rung showing and then one rung up per press with the mode byte never
 moving, is **[VERIFIED]** in the family spec §6.1.
 
-**Further commands** — first inferred from DMM.exe UI action names (not
-seen in decompiled code; the DMM.exe decompilation was incomplete), now
-**[VENDOR-DOC]**: every byte below, and the three above, is in the
-protocol deck's command table (命令表一) with the same meaning.
+**Further commands** — **[VENDOR-DOC]**: every byte below, and the three
+above, is in the protocol deck's command table (命令表一) with the same
+meaning. **[VENDOR]** DMM.exe holds all of them but 0x5F: it gives eleven
+command buttons their byte as data, 0x46-0x4E, 0x41 and 0x42, and a press
+passes that byte on as a one-byte command.
 
 | Byte | Name | UI Action | Hardware Status |
 |--------------|------|-----------|-----------------|
@@ -355,24 +361,27 @@ length byte counting the checksum.
 3. Strip all spaces: `replace(" ", "")`
 4. Parse as `double`
 5. For modes with SI prefix (Hz, Ohm, Continuity, Cap, hFE, Live, NCV,
-   LozV): multiply by the range's SI multiplier
+   and 0x16, which V2.02 lists as FREQ): multiply by the range's SI
+   multiplier
 
 **[VERIFIED]** The 7-char field is right-aligned with leading space
 padding on the real device. Examples observed: `" 12.345"` (normal
-reading), `"-12.345"` (negative value), `"    OL "` (overload).
+reading), `"-12.345"` (negative value), `"  OL.  "` (overload, one of the
+shapes in the family spec §5.8).
 
 **NCV display format** — the NCV mode (0x14) draws a level, not a number:
 `"   EF  "` while no field is detected, and one `-` segment per level as
-the detected field grows, so the level is the dash count.
+the detected field grows (manual §13), so the level is the dash count.
 **[VERIFIED]** `"   EF  "` (no field) and `"     - "` (level 1, meter
-beeping at a mains cable) on 2026-09-07; **[MANUAL]** §13 for the further
-segments, not yet observed on the E+; a UT61B+ sent four (#19, ut61-family
+beeping at a mains cable) on 2026-09-07, `"    -- "` and `"   --- "`
+(levels 2 and 3) on 2026-10-08; a UT61B+ sent four (#19, ut61-family
 spec). The decompilation's `-` check for
 `cVar1 == '\x14'` (§2.5) is the same display.
 
 **Overload detection** (from `FUN_100026a0`):
 - If display contains "O" AND "L" → OL (overload)
-- If display also contains "-" → negative OL
+- If display also contains "-" → negative OL. **[VERIFIED]** our UT61E+ sent
+  `"- OL.  "` in DC mV with a battery reversed, and its LCD showed the minus
 - Returns: 0 = normal, 1 = negative OL, 2 = positive OL
 
 ### 2.5 Mode Byte Values — [VENDOR]
@@ -499,7 +508,8 @@ directly in the table with no transformation.
 
 **[VENDOR]** The bar graph bytes at offsets 12-13 are NOT parsed by the
 vendor software's main display function. The bar graph full-scale range
-is stored in the mode/range table (e.g., ACV 220mV → 6, ACV 2.2V → 60).
+is stored in the mode/range table (e.g., in the 6,000-count list, ACV
+6V → 6 and ACV 60V → 60).
 The actual bar graph position data from the response bytes is unused
 by the PC software.
 
@@ -527,11 +537,15 @@ Measured on DC V:
 | 20 V | 22V | 3 | 9 | 39 |
 | 1 V | 2.2V | 2 | 0 | 20 |
 
-Consistent with `segments ≈ |value| / range_max * 46`.
+Within one segment of `|value| / range_max * 44`, rounded down. Steady
+readings in the UT61E+ and UT161E captures fit the same factor: 1.6107 V
+on 2.2V sent 32, 9.330 V on 22V sent 18, and 80.45 kΩ on 220kΩ sent 16.
 
 For negative values the bar graph holds the *magnitude* and flag byte 16
-bit 0 (`bar_pol`) is set instead. On overload (OL), the bar graph reads
-44 (near full scale).
+bit 0 (`bar_pol`) is set instead. On overload (OL) in Ω the bar mostly reads
+44, the same full scale. In continuity and diode our UT61E+ sent OL with 44
+in some captures and with a steady 0 in others (`ut61eplus-verify2.yaml`,
+`ut61eplus-verify4.yaml`, `ut61eplus-verify5.yaml`).
 
 ### 2.7 Flag Bytes — [VENDOR]
 
@@ -564,7 +578,7 @@ AUTO flag is cleared (range locked) for the duration of MIN/MAX mode.
 | Bit | Mask | Flag | Status | Evidence |
 |-----|------|------|--------|----------|
 | 0 | 0x01 | **HV warning** | **[VERIFIED]** | Set at 31V on DC V (manual: >30V), and with 239 V mains on AC V, AC+DC V and Hz (recorded 2026-10-23). DmmData offset 0x3d — stored but not displayed by PC UI. |
-| 1 | 0x02 | **Low battery** | **[VERIFIED]** | Intermittent on real device. DmmData offset 0x3c — passed to a UI indicator widget. |
+| 1 | 0x02 | **Low battery** | **[VENDOR-DOC]** | The deck's `Bat_flag`, a battery symbol when set. DmmData offset 0x3c — passed to a UI indicator widget. Clear in every captured frame of the family; our 2026-03-18 notes have it coming and going on our UT61E+, no frame kept. |
 | 2 | 0x04 | **!AUTO** (inverted) | **[VERIFIED]** | DmmData offset 0x3b. Bit CLEAR = auto-range ON. DMM.exe hides "AUTO" label when set. |
 | 3 | 0x08 | **APO** (auto power-off) | **[VENDOR-DOC]** | The deck names it `APO_flag`. Stored at DmmData offset 0x3a; never read by PC UI. Never seen set (below). |
 
@@ -593,7 +607,7 @@ So bit2 SET = manual range (no AUTO label), bit2 CLEAR = auto range (show AUTO).
 | 0 | 0x01 | bar_pol | **[VERIFIED]** | Set when the reading is negative; bar graph then holds the magnitude. Not in AC+DC V: there it was set on both components' frames across a 1.6 V cell either way round, the display text carrying the sign (2026-09-19), and on some open-lead frames. |
 | 1 | 0x02 | P-MIN | **[VERIFIED]** | `(bVar3 & 2) → "P-MIN"` |
 | 2 | 0x04 | P-MAX | **[VERIFIED]** | `(bVar3 & 4) → "P-MAX"` |
-| 3 | 0x08 | AC/DC (set = AC) | **[VERIFIED]** + **[VENDOR-DOC]** | `(bVar3 & 8)`; the deck's `AC_DC flag`, "AC" when set and "DC" when clear. In AC+DC V (0x19) the meter alternates frames between the AC and DC components, as the LCD blinks AC/DC, and this bit is set on the AC one: across a 1.6 V cell (2026-09-19) the ±1.61 V frames had it clear and the 0.0000 V frames set. Clear in every DC V and AC-mode capture, so it only tells the components apart. The meter changes component on its own clock, not per request: polled as fast as it answers (about every 0.67 s in AC+DC V) the frames alternate strictly, a 1 s poll reads DC, AC, AC, DC, DC, AC, AC, DC and a 1.5 s poll runs of three or four (2026-09-26). HOLD freezes whichever component was on screen, and only that component's frames follow; under MIN/MAX both keep alternating, each with its own extreme (2026-09-26). |
+| 3 | 0x08 | AC/DC (set = AC) | **[VERIFIED]** + **[VENDOR-DOC]** | `(bVar3 & 8)`; the deck's `AC_DC flag`, "AC" when set and "DC" when clear. In AC+DC V (0x19) the meter alternates frames between the AC and DC components, as the LCD blinks AC/DC, and this bit is set on the AC one: across a 1.6 V cell (2026-09-19) the ±1.61 V frames had it clear and the 0.0000 V frames set. In any other mode it says nothing: a UT60BT sets it in AC, Hz, Duty % and NCV (family spec §4), the other captures have it clear there, but one UT161E (issue #7, CH9329, @thomschlie, 2026-12-04) kept it set after leaving AC+DC V, in every mode it went through to the end of the run, DC V included. The meter changes component on its own clock, not per request: polled as fast as it answers (about every 0.67 s in AC+DC V) the frames alternate strictly, a 1 s poll reads DC, AC, AC, DC, DC, AC, AC, DC and a 1.5 s poll runs of three or four (2026-09-26). HOLD freezes whichever component was on screen, and only that component's frames follow; under MIN/MAX both keep alternating, each with its own extreme (2026-09-26). |
 
 **[VERIFIED] Peak cycle:** P-MAX only → P-MIN only → P-MAX (2-state,
 bits never both set). When set, the `display` field contains the stored
@@ -733,7 +747,7 @@ What is still open is in [verification.md](verification.md), not here.
 | Mode byte: raw, no masking | **VENDOR** | Table builder + parser code |
 | Range byte: 0x30 prefix confirmed | **VENDOR** | Table builder stores 0x30+index |
 | Full mode/range table with bar graph ranges | **VENDOR** | FUN_00413f30 disassembly |
-| Only 3 commands in vendor software | **VENDOR** | Searched all 4 decompiled binaries |
+| 12 command bytes in vendor software: 0x5E, 0x46-0x4E, 0x41, 0x42 | **VENDOR** | 0x5E from the polling loop, the rest from DMM.exe's command buttons (§2.3) |
 | Command table 0x41-0x4F, 0x5E, 0x5F | **VENDOR-DOC** | Protocol deck, 命令表一 |
 | Frame layout, bar graph digits, flag bits 0-2 | **VENDOR-DOC** | Protocol deck |
 | Byte15 bit2 = !AUTO (inverted) | **VENDOR** | DMM.exe UI hides "AUTO" when set |
@@ -741,7 +755,7 @@ What is still open is in [verification.md](verification.md), not here.
 | Byte15 bits 0,3 = stored, not displayed | **VENDOR** | DMM.exe never reads back |
 | Bar graph bytes (12-13) not used by vendor | **VENDOR** | No reads in display function |
 | Byte15 bit0 = HV warning | **VERIFIED** | Set at 31V on DC V, and at mains on AC V, AC+DC V and Hz (real device) |
-| Byte15 bit1 = Low Battery | **VERIFIED** | Observed intermittently on real device |
+| Byte15 bit1 = Low Battery | **VENDOR-DOC** | Protocol deck; in no captured frame, an early note aside (§2.7) |
 | Byte15 bit3 = APO | **VENDOR-DOC** | Protocol deck; never seen set |
 | Bar graph position encoding (bytes 12-13) | **VERIFIED** | `byte12*10 + byte13` decimal, real device |
 | Commands 0x41/0x42/0x47/0x48/0x49/0x4B/0x4C/0x4D/0x4E | **VERIFIED** | Exercised against real UT61E+ via CLI |

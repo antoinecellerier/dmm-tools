@@ -167,8 +167,10 @@ Key functions identified in DMM.exe:
   - offset 0x3b → "AUTO" (inverted: field set = hide label)
   - offset 0x3c → passed to widget method (likely LowBat indicator)
   - offsets 0x3a, 0x3d → stored but never read by UI
-- Exhaustive search of all `QByteArray::append` calls in all 4 binaries
-  confirmed only 3 command bytes are ever constructed: 0x5E, 0x4A, 0x46
+- A search of all `QByteArray::append` calls in all 4 binaries found
+  3 command bytes written as literals: 0x5E, 0x4A, 0x46. DMM.exe's
+  buttons carry the others as data (see "Exhaustive search for command
+  bytes")
 
 **4. Ghidra headless disassembly** (Java postScript):
 - The mode/range table builder (`FUN_00413f30` in DMM.exe, equivalent
@@ -380,6 +382,12 @@ grep "append.*'[A-Z^_]'" \
 
 Result: only `'^'` (0x5E), `'J'` (0x4A), `'F'` (0x46) found.
 
+The search misses bytes that reach `append` through a variable. DMM.exe's
+`FUN_00405610` stores 0x46-0x4E, 0x41 and 0x42 in eleven `QAction`s with
+`QAction::setData`, and `FUN_0040ba10` appends the triggered action's value
+to a one-byte command. The buttons read Manual, Auto, Rel, Hz %, Hold, Light,
+Select, PEAK Max/Min, Exit PEAK Max/Min, Max/Min and Exit Max/Min.
+
 ### Tracing DmmData flag field semantics
 
 The response parser writes flag bits to DmmData struct fields via
@@ -463,7 +471,7 @@ grep -n -C 3 'FUN_0040d3a0' DMM_decompiled.txt
 | Mode values | 0x00-0x19 table (26 modes) | Table builder rows + code path checks (re-read 2026-11-07; see the family approach doc) |
 | SI prefix table | T/G/M/k/K/space/empty/m/µ/n/p | Ghidra decompilation: static initializer |
 | Complete mode/range table | All entries with bar graph ranges | Ghidra disassembly: table builder |
-| Vendor command set | Only 3 commands (0x5E, 0x4A, 0x46) | Exhaustive search of all 4 binaries |
+| Vendor command set | 0x5E, 0x46-0x4E, 0x41, 0x42 | `QByteArray::append` literals, and `QAction::setData` in DMM.exe |
 | Bar graph response bytes | Not used by vendor software | Exhaustive search of response parser |
 
 ### What Still Requires Real Device Verification

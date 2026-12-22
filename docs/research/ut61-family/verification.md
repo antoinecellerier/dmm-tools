@@ -36,8 +36,8 @@ families are in the [verification backlog](../../verification-backlog.md).
 
 ## Flag settings
 
-- Peak in AC+DC V and LPF V — AC V, AC mV and, on a UT161E, AC µA, mA and A
-  enter it, DC V ignores it ([§6.1][s61], [UT61E+ spec §2.7][e27]); decides
+- Peak in AC+DC V and LPF V — AC V, AC mV, AC µA, AC mA and AC A enter it,
+  DC V ignores it ([§6.1][s61], [UT61E+ spec §2.7][e27]); decides
   `AC_PEAK_MODES`. Needs `command peak` in each, as `set peak` offers neither.
 - REL and MIN/MAX in hFE, refused on a UT161E with the socket empty (`0 β`,
   [§6.2][s62]) — decides `REL_DEAD` and `MINMAX_DEAD`. Needs a transistor in
@@ -69,9 +69,6 @@ families are in the [verification backlog](../../verification-backlog.md).
 
 ## Range tables
 
-- UT61B+ AC V rungs 1 (60V) and 3 (1000V), the vendor sources' order only
-  ([§5.1][s51]) — only `range_label` rides on them, the unit being V. Needs
-  `capture --steps acv`, leads open. (#7)
 - UT61B+ capacitance rungs 1-4 and 6, the vendor sources' order only
   ([§5.4][s54]) — the unit changes along the ladder, so a wrong rung is a 1000x
   error. Needs a capacitor per decade: RANGE does nothing there. (#7)
@@ -87,9 +84,9 @@ families are in the [verification backlog](../../verification-backlog.md).
 - UT161D capacitance rungs 1-6, the vendor sources' order only
   ([§5.4][s54]) — the unit changes along the ladder. Needs a capacitor per
   decade: RANGE does nothing there. (#7)
-- UT61E+ capacitance rungs 1-7, above 22 nF, none seen on a meter
-  ([§5.4][s54]) — the unit changes along the ladder. Needs a capacitor per
-  decade on our UT61E+: RANGE does nothing there. (#6)
+- UT61E+ capacitance rungs 1-7, above 22 nF: a UT161E sent the table's
+  decimals, its values unchecked ([§5.4][s54]) — the unit changes along the
+  ladder. Needs a capacitor per decade: RANGE does nothing there. (#6)
 - UT61E+ A range byte 0, never sent, whose `20A` placeholder no source backs
   (V2.02 has 2 A, the deck and iDMM2.0 none; [§5.5][s55]) — decides index 0 of
   `ut61e_plus.rs`'s current tables. Needs any A frame with byte 0. (#6)
@@ -110,8 +107,6 @@ families are in the [verification backlog](../../verification-backlog.md).
 - Duty % — only the mode byte seen. Needs a PWM signal. (#6)
 - The UT61B+ bar graph against a moving input ([§4][s4]) — confirms the
   0-30 count between the fixed readings seen. Needs a slowly swept DC V. (#7)
-- The UT61B+ NCV display with no field near ([§3][s3]) — the E+ idles at
-  `EF`; decides `ncv_level` there. Needs step `ncv` away from any cable. (#7)
 
 ## The UT61D+ and UT161D
 
@@ -157,9 +152,9 @@ families are in the [verification backlog](../../verification-backlog.md).
   button under `RUST_LOG=dmm_lib=debug`. (#26, #27)
 - REL in °C on the UT60BT, ruled out on a UT161D's refusal ([§6.2][s62]) —
   decides `REL_DEAD` for it. Needs `command rel` there. (#26)
-- 0x47 AUTO on the UT202BT, which the app never sends — decides whether it
-  gets a range ladder. Needs 0x47 sent after a RANGE press, from a dev build:
-  `command` offers this meter HOLD and RANGE only. (#27)
+- The UT202BT's way back to auto: more RANGE presses, as its manual has it, or
+  0x47, which the app never sends ([§6.5][s65]) — decides whether it gets a range
+  ladder. Needs `command range` repeated, then 0x47 from a dev build. (#27)
 - The UT60BT's SELECT ring and the UT202BT's 0x31/0x33/0x35 buttons
   ([§6.5][s65]) — decide a dial table, so remote mode selection. Needs each
   sent through its functions: `command select` on the UT60BT, a dev build on
@@ -214,10 +209,8 @@ a later manual or UNI-T's word.
 [s10]: reverse-engineered-protocol.md#10-cross-reference-with-community-sources-community
 [s22]: reverse-engineered-protocol.md#22-ut61-vs-ut161--vendor
 [s23]: reverse-engineered-protocol.md#23-secondary-display-frame--vendor--vendor-doc--manual
-[s3]: reverse-engineered-protocol.md#3-available-modes-per-model--manual--vendor--vendor-doc
 [s31]: reverse-engineered-protocol.md#31-function-dial-positions-and-cycle-rings--manual
 [s4]: reverse-engineered-protocol.md#4-flag-byte-differences--manual--vendor
-[s51]: reverse-engineered-protocol.md#51-dc-voltage
 [s54]: reverse-engineered-protocol.md#54-capacitance
 [s55]: reverse-engineered-protocol.md#55-current
 [s510]: reverse-engineered-protocol.md#510-digits-kept-while-ranging--verified-ut61e-and-ut161e
