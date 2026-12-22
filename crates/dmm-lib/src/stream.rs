@@ -92,6 +92,11 @@ pub struct MeasurementStream<'a, T: Transport> {
     /// Readings seen arriving two at a time, for [`Self::take_late_readings`].
     pairs: Pairs,
     consecutive_timeouts: u32,
+    /// A silence or the link's error, held back one tick for the frame read
+    /// before it.
+    failure: Option<Error>,
+    /// This interval has already handed over the frame before a silence.
+    silence_seen: bool,
     /// `'static` rather than `'a`: a borrowed predicate would make the struct
     /// invariant in `'a`, which stops callers shortening the `&mut Dmm` borrow
     /// (the GUI reassigns `dmm` after a reconnect). Both callers hand over an
@@ -209,6 +214,8 @@ impl<'a, T: Transport> MeasurementStream<'a, T> {
             spacing: Spacing::default(),
             pairs: Pairs::default(),
             consecutive_timeouts: 0,
+            failure: None,
+            silence_seen: false,
             cancel: None,
             wake: None,
         }
@@ -308,7 +315,8 @@ impl<'a, T: Transport> MeasurementStream<'a, T> {
         self.pairs.notice.take()
     }
 
-    /// Number of consecutive timeouts since the last successful measurement.
+    /// Number of consecutive timeouts since the last successful measurement,
+    /// handed over or not.
     pub fn consecutive_timeouts(&self) -> u32 {
         self.consecutive_timeouts
     }
@@ -331,7 +339,16 @@ impl<'a, T: Transport> MeasurementStream<'a, T> {
     /// [`Next::Ended`] once the source has ended with nothing left to hand
     /// over; the last frame of a replay is kept whatever the tick. The wake
     /// predicate is heard between frames.
+    ///
+    /// A silence or a lost link does not cost the frame already read: it is
+    /// handed over first, before its tick if need be, so readings and silences
+    /// come out in the order they happened. A silence does that once an
+    /// interval, which leaves the tick to the next frame: two readings in the
+    /// interval at most.
     fn next_streamed(&mut self) -> Result<Next> {
+        if let Some(e) = self.failure.take() {
+            return Err(e);
+        }
         let mut dropped: Option<Measurement> = None;
         let mut skipped = 0u32;
         loop {
@@ -351,6 +368,7 @@ impl<'a, T: Transport> MeasurementStream<'a, T> {
             }
             match self.dmm.request_measurement() {
                 Ok(m) => {
+                    self.consecutive_timeouts = 0;
                     let gap = self.spacing.observe(m.timestamp);
                     self.watch_pairs(m.timestamp, gap);
                     if self.keep(m.timestamp) {
@@ -364,15 +382,30 @@ impl<'a, T: Transport> MeasurementStream<'a, T> {
                     skipped += 1;
                 }
                 Err(e) => {
-                    if e.kind() == ErrorKind::Protocol && !self.tick.is_zero() {
-                        // The tick has come with only an error in hand: a
-                        // good frame from this window stands for it instead.
-                        self.advance(self.clock.now());
-                        if let Some(m) = dropped {
-                            return Ok(Next::Reading(m));
-                        }
+                    let due = self.due(self.clock.now());
+                    let protocol = e.kind() == ErrorKind::Protocol;
+                    let silent = e.kind() == ErrorKind::Timeout;
+                    // A silence with no frame to hand over uses nothing up.
+                    if silent
+                        && !due
+                        && dropped.is_some()
+                        && std::mem::replace(&mut self.silence_seen, true)
+                    {
+                        dropped = None;
                     }
-                    return Err(e);
+                    // The tick has come with only an error in hand: a good
+                    // frame from this window stands for it instead. A silence
+                    // with none leaves the tick to the next frame.
+                    if !self.tick.is_zero() && due && (protocol || (silent && dropped.is_some())) {
+                        self.advance(self.clock.now());
+                    }
+                    let Some(m) = dropped else {
+                        return Err(e);
+                    };
+                    if !protocol {
+                        self.failure = Some(e);
+                    }
+                    return Ok(Next::Reading(m));
                 }
             }
         }
@@ -468,6 +501,7 @@ impl<'a, T: Transport> MeasurementStream<'a, T> {
         // tick stands rather than a panic.
         if let Some(next) = anchor.checked_add(offset) {
             self.next_tick = Some(next);
+            self.silence_seen = false;
         }
     }
 
@@ -749,6 +783,8 @@ mod tests {
         start: Instant,
         offsets: Vec<Duration>,
         corrupt: Vec<usize>,
+        /// The frames that come out as an error of the link instead.
+        failing: Vec<(usize, fn() -> Error)>,
         next: usize,
         groups: bool,
     }
@@ -773,6 +809,9 @@ mod tests {
                 self.clock.sleep(wait);
             }
             self.next += 1;
+            if let Some((_, error)) = self.failing.iter().find(|(at, _)| *at == k) {
+                return Err(error());
+            }
             if self.corrupt.contains(&k) {
                 return Err(Error::invalid_response_msg("corrupt frame"));
             }
@@ -833,12 +872,32 @@ mod tests {
         corrupt: Vec<usize>,
         groups: bool,
     ) -> (Dmm<T>, Clock) {
+        failing_dmm_on(transport, offsets, corrupt, vec![], groups)
+    }
+
+    /// A meter sending every 100 ms whose frames in `failing` come out as
+    /// that error.
+    fn failing_dmm(
+        failing: Vec<(usize, fn() -> Error)>,
+    ) -> (Dmm<crate::transport::NullTransport>, Clock) {
+        let link = crate::transport::NullTransport;
+        failing_dmm_on(link, jittered(100, 60), vec![], failing, false)
+    }
+
+    fn failing_dmm_on<T: Transport>(
+        transport: T,
+        offsets: Vec<Duration>,
+        corrupt: Vec<usize>,
+        failing: Vec<(usize, fn() -> Error)>,
+        groups: bool,
+    ) -> (Dmm<T>, Clock) {
         let clock = Clock::manual();
         let meter = TimedMeter {
             start: clock.now(),
             clock: clock.clone(),
             offsets,
             corrupt,
+            failing,
             next: 0,
             groups,
         };
@@ -1021,6 +1080,80 @@ mod tests {
         let err = stream.tick().unwrap_err();
         assert_eq!(err.kind(), ErrorKind::Protocol);
         assert!(matches!(stream.tick(), Ok(StreamEvent::Measurement(_))));
+    }
+
+    /// Silences reported within one interval are not consecutive while good
+    /// frames come between them, skipped by the tick or not.
+    #[test]
+    fn a_skipped_frame_ends_a_run_of_timeouts() {
+        let (mut dmm, _) = failing_dmm(vec![(3, || Error::Timeout), (6, || Error::Timeout)]);
+        let mut stream = MeasurementStream::new(&mut dmm, Duration::from_secs(1));
+        assert_eq!(frame_index(stream.tick().unwrap()), 0);
+        assert_eq!(frame_index(stream.tick().unwrap()), 2);
+        for _ in 0..2 {
+            let event = stream.tick().unwrap();
+            assert!(matches!(event, StreamEvent::Timeout { consecutive: 1 }));
+        }
+    }
+
+    /// A silence that starts within the interval and outlasts it: the frame
+    /// read before it comes out ahead of it, never after, and the silence is
+    /// counted through to the end.
+    #[test]
+    fn the_frame_before_a_silence_comes_out_ahead_of_it() {
+        let silent = (5..=12).map(|k| (k, (|| Error::Timeout) as fn() -> Error));
+        let (mut dmm, _) = failing_dmm(silent.collect());
+        let mut stream = MeasurementStream::new(&mut dmm, Duration::from_secs(1));
+        assert_eq!(frame_index(stream.tick().unwrap()), 0);
+        assert_eq!(frame_index(stream.tick().unwrap()), 4);
+        for n in 1..=8 {
+            let event = stream.tick().unwrap();
+            assert!(
+                matches!(event, StreamEvent::Timeout { consecutive } if consecutive == n),
+                "{n}: {event:?}"
+            );
+        }
+        // The tick it outlasted goes to the next frame.
+        assert_eq!(frame_index(stream.tick().unwrap()), 13);
+    }
+
+    /// A silence that comes at the tick: the frame stands for it, and the
+    /// silence follows.
+    #[test]
+    fn a_silence_at_the_tick_follows_the_frame() {
+        let (mut dmm, _) = failing_dmm(vec![(10, || Error::Timeout)]);
+        let mut stream = MeasurementStream::new(&mut dmm, Duration::from_secs(1));
+        assert_eq!(frame_index(stream.tick().unwrap()), 0);
+        assert_eq!(frame_index(stream.tick().unwrap()), 9);
+        assert!(matches!(
+            stream.tick(),
+            Ok(StreamEvent::Timeout { consecutive: 1 })
+        ));
+        assert_eq!(frame_index(stream.tick().unwrap()), 20);
+    }
+
+    /// A silence at the start of the interval, with no frame read yet, does
+    /// not cost the frame before the next one.
+    #[test]
+    fn a_silence_with_no_frame_before_it_leaves_the_next_its_frame() {
+        let silent = [1, 5].map(|k| (k, (|| Error::Timeout) as fn() -> Error));
+        let (mut dmm, _) = failing_dmm(silent.to_vec());
+        let mut stream = MeasurementStream::new(&mut dmm, Duration::from_secs(1));
+        assert_eq!(frame_index(stream.tick().unwrap()), 0);
+        assert!(matches!(stream.tick(), Ok(StreamEvent::Timeout { .. })));
+        assert_eq!(frame_index(stream.tick().unwrap()), 4);
+        assert!(matches!(stream.tick(), Ok(StreamEvent::Timeout { .. })));
+    }
+
+    /// The link goes mid-interval: the frame read before is handed over,
+    /// then the error.
+    #[test]
+    fn a_lost_link_hands_over_the_frame_read_before_it() {
+        let (mut dmm, _) = failing_dmm(vec![(5, || Error::LinkLost)]);
+        let mut stream = MeasurementStream::new(&mut dmm, Duration::from_secs(1));
+        assert_eq!(frame_index(stream.tick().unwrap()), 0);
+        assert_eq!(frame_index(stream.tick().unwrap()), 4);
+        assert!(matches!(stream.tick(), Err(Error::LinkLost)));
     }
 
     #[test]
