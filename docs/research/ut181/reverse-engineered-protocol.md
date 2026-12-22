@@ -385,6 +385,23 @@ Hardware-confirmed 2026-09-27: on V DC, a 42-byte frame (6 + 13 + 12 +
 decimals, read from the low nibble — high 3.0 and low 1.0, beside a
 0.0033 V reading outside that window.
 
+### 5.5 Recording Frames -- [VENDOR]
+
+While the meter records (misc2 bit 5), the vendor app reads a frame that is
+neither MIN/MAX nor COMP with a layout of its own, whatever misc's aux, bar
+and format bits say. No frame has been captured while recording
+[UNVERIFIED]. Offsets count from the payload's type byte:
+
+| Offset | Size | Field |
+|--------|------|-------|
+| 6 | 13 | Main value ([§5.2](#52-value-encoding)) |
+| 19 | 4 | Elapsed time (uint32 LE) |
+| 23 | 4 | Remaining time (uint32 LE) |
+| 27 | 4 | Samples taken (uint32 LE) |
+| 31 | 4 | Start time ([§9](#9-timestamp-format----known)) |
+
+The manual's recording screen (printed p.59) shows the same four figures.
+
 ---
 
 ## 6. Mode Word Table -- [KNOWN]

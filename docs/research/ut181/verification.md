@@ -41,8 +41,9 @@ checks that span families are in the [verification backlog](../../verification-b
 - misc2 bit 3 ([§5.1](reverse-engineered-protocol.md#51-common-header-5-bytes))
   — which LCD warning, if any, goes with it; decides its `LEAD ERR` label.
   Needs the A DC dial and the LCD. (#5)
-- misc2 bit 5 (record) — never seen set; decides the `record` flag. Needs a
-  recording started on the meter while it streams. (#5)
+- misc2 bit 5 (record) — never seen set; decides the `record` flag, and the
+  [recording layout](reverse-engineered-protocol.md#55-recording-frames----vendor)
+  `parse_recording` reads. Needs one started as it streams, V AC Hz and REL. (#5)
 - COMP OUTER, BELOW and ABOVE, and a PASS result ([§5.4](reverse-engineered-protocol.md#54-comp-mode-extension))
   — only INNER/FAIL has come from a meter; decides parse.rs's COMP decoding.
   Needs COMP set on the meter in each. (#5)

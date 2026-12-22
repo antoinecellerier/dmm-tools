@@ -612,6 +612,9 @@ pub(super) fn parse_measurement(payload: &[u8]) -> Result<Measurement> {
     let comp_active = misc2 & 0x10 != 0;
     let record = misc2 & 0x20 != 0;
 
+    // MIN/MAX and COMP frames keep their own layout (spec §5.5).
+    let recording = record && !comp_active && format_type != 0x02;
+
     let mode = decode_mode_word(mode_word);
     // Research spec §6 lists 79 mode words; any other decodes to a label the
     // nibble rule guesses, or to Unknown.
@@ -646,6 +649,7 @@ pub(super) fn parse_measurement(payload: &[u8]) -> Result<Measurement> {
         unit,
         aux_values,
     } = match format_type {
+        _ if recording => parse_recording(payload)?,
         // COMP extension can also apply to relative/peak, but only documented
         // for normal format. Parse it there only; for other formats, just set
         // the flag.
@@ -700,9 +704,30 @@ pub(super) fn parse_measurement(payload: &[u8]) -> Result<Measurement> {
         display_raw,
         flags,
         aux_values,
-        main_label: main_label(format_type, mode_word),
+        main_label: if recording {
+            None
+        } else {
+            main_label(format_type, mode_word)
+        },
         difference: mode::is_difference(mode_word),
         ..Measurement::from_payload(payload, value)
+    })
+}
+
+/// A frame sent while the meter records (spec §5.5): the reading, then the
+/// recording's times and sample count, whatever misc says of sub-values.
+fn parse_recording(payload: &[u8]) -> Result<Parsed> {
+    check_len(
+        "ut181a recording format",
+        payload,
+        HEADER_LEN + FULL_VALUE_LEN,
+    )?;
+    let (value, display_raw, unit) = parse_full_value(&payload[HEADER_LEN..])?;
+    Ok(Parsed {
+        value,
+        display_raw,
+        unit,
+        aux_values: vec![],
     })
 }
 
@@ -1542,6 +1567,26 @@ raw_payload=32"#
         let payload = make_payload(0x3111, 1.0, 0x00, b"VDC\0\0\0\0\0", 0x00, 0x20);
         let m = parse_measurement(&payload).unwrap();
         assert!(m.flags.record);
+    }
+
+    /// While recording, the times after the reading are not sub-values,
+    /// whatever the aux, bar and REL bits say (spec §5.5): V AC Hz one hour
+    /// in with one to go, and the same in REL.
+    #[test]
+    fn a_recording_s_times_are_no_sub_values() {
+        for misc in [0x0E, 0x1E] {
+            let mut payload = make_payload(0x1121, 230.5, 0x10, b"VAC\0\0\0\0\0", misc, 0x21);
+            payload.truncate(HEADER_LEN + FULL_VALUE_LEN);
+            for field in [3600u32, 3600, 720, 0] {
+                payload.extend_from_slice(&field.to_le_bytes());
+            }
+            let (m, reports) = parse_reporting(&payload);
+            let m = m.unwrap();
+            assert!(reports.is_empty(), "{reports:?}");
+            assert!(m.flags.record);
+            assert_eq!(m.display_raw.as_deref(), Some("230.5"));
+            assert!(m.aux_values.is_empty(), "{:?}", m.aux_values);
+        }
     }
 
     /// A normal-format frame with COMP active carries the two limits as
