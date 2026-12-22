@@ -432,7 +432,8 @@ impl Vc8x0Model for Vc880Model {
     const SETTLE: Settle = SETTLE;
     const FUNCTION_TABLE: &'static [(u8, &'static str, &'static str)] = FUNCTION_TABLE;
     // Spec §4.2: no source gives ACV LPF's range byte, and the vendor fixes
-    // it at 1000 V without reading the byte. The voltage table still labels it.
+    // it at 1000 V without reading the byte. The voltage table still labels it
+    // on the VC-880; the VC650BT has its one `fixed_range`.
     const LOW_PASS: u8 = 0x12;
     // Spec §4.3: bits 0-3 of frame bytes 30-35, bits 0-5 of byte 36.
     const NAMED_STATUS_BITS: &'static [u8] = &[0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x3F];
@@ -453,6 +454,12 @@ impl Vc8x0Model for Vc880Model {
 
     fn range_table(function: u8) -> &'static [RangeEntry] {
         range_table(function)
+    }
+
+    /// The VC650BT's low-pass has one range in its manual, and its LCD shows
+    /// 1000 there, as the vendor's software does (spec §4.2).
+    fn fixed_range(id: &str, function: u8) -> Option<&'static str> {
+        (id == super::devices::VC650BT.id && function == Self::LOW_PASS).then_some("1000V")
     }
 
     /// The VC650BT shares this protocol but not the VC-880's dial.
@@ -911,6 +918,20 @@ mod tests {
             let payload = make_payload(func, 0x32, b"  123.4", zero_status());
             let m = parse_measurement(&payload).unwrap();
             assert_eq!(m.range_label, "400V", "function {func:#04x}");
+        }
+    }
+
+    /// Whatever the range byte says, and with no ladder to step through.
+    #[test]
+    fn a_vc650bt_low_pass_has_the_one_range() {
+        let vc650bt = super::super::devices::VC650BT.id;
+        for range in [0x30, 0x32, 0x39] {
+            let payload = make_payload(0x12, range, b"  123.4", zero_status());
+            let m = super::super::parse_measurement::<Vc880Model>(vc650bt, &payload).unwrap();
+            assert_eq!((m.unit.as_ref(), m.range_label.as_ref()), ("V", "1000V"));
+            let choices = |p: Vc880Protocol| p.choices(Setting::Range, &m).len();
+            assert_eq!(choices(Vc880Protocol::for_model(vc650bt)), 0);
+            assert_ne!(choices(Vc880Protocol::new()), 0);
         }
     }
 

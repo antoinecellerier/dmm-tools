@@ -46,6 +46,7 @@
 - **A negative overload shows as `-OL`** — on screen and in exports; it lost its minus.
 - **A UT61E+ or UT161E in LPF V offers no range** — the meter stays on 1000V there and ignores AUTO, which `capture` reported as a failure.
 - **A Voltcraft VC650BT is offered the modes of its own dial** — the low-pass filter from V~, °C and °F from mV; it got the VC-880's.
+- **The VC650BT's low-pass filter offers no range** — it has one, and listed the VC-880's four.
 - **Setting a mode follows a dial turned since the last reading** — it pressed the old position's keys.
 - **PEAK on a UT171 steps from P-MAX to P-MIN** — the second press left Peak hold; `exit_peak` and **×** leave it.
 - **REL and RANGE on a UT181A follow a quick second press** — it was worked out from the mode before the first.

@@ -46,8 +46,8 @@ has been read yet: every item waits on a first report.
   — decides the range tables, and so which bytes read with no unit. Needs the
   mode steps' range sub-steps. (#13)
 - The range byte in ACV low-pass, which no source gives and the vendor never
-  reads (§4.2) — decides whether the voltage table labels it (`LOW_PASS`).
-  Needs `lpf`. (#13)
+  reads (§4.2) — decides whether the voltage table labels it on a VC-880
+  (`LOW_PASS`), and a VC650BT's one range. Needs `lpf`, RANGE pressed. (#13)
 - Display 1's digits on capacitance 0x32, Rev 2.4's "4000 nF" (§4.2):
   `4000.0` would read 1000× high under the table's µF — decides that row's
   unit. Needs `cap` on a 1-4 µF capacitor, LCD noted. (#13)

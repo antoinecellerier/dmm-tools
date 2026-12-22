@@ -574,6 +574,12 @@ pub(crate) trait Vc8x0Model: Send + 'static {
     /// unknown function.
     fn range_table(function: u8) -> &'static [RangeEntry];
 
+    /// The one range of a function whose range byte is not read, on model
+    /// `id`: it offers no range choices.
+    fn fixed_range(_id: &str, _function: u8) -> Option<&'static str> {
+        None
+    }
+
     /// Unit and range label for a function's range index, `None` when the
     /// index is past that function's table.
     fn lookup_range(function: u8, range_idx: u8) -> Option<(&'static str, &'static str)> {
@@ -780,6 +786,7 @@ impl<M: Vc8x0Model> CycleMeter for Vc8x0Protocol<M> {
 
     fn range_ladder(&self, mode: u16) -> Vec<Cow<'static, str>> {
         match u8::try_from(mode) {
+            Ok(function) if M::fixed_range(self.profile.id, function).is_some() => Vec::new(),
             Ok(function) => range_ladder(M::range_table(function)),
             Err(_) => Vec::new(),
         }
@@ -931,6 +938,9 @@ fn unit_and_range<M: Vc8x0Model>(
     range_raw: u8,
     base_unit: &'static str,
 ) -> (&'static str, &'static str) {
+    if let Some(label) = M::fixed_range(id, function) {
+        return (base_unit, label);
+    }
     if let Some(found) = M::lookup_range(function, range_raw.wrapping_sub(0x30)) {
         return found;
     }

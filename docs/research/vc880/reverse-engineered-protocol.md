@@ -303,7 +303,8 @@ software's. The manual (page 64) has two rows: "10 Hz - 40 MHz" and
 runs it through the VC-880 class with no model test [VENDOR]. Its own
 manual and datasheet disagree with the tables above [MANUAL]: DC, AC and
 AC+DC voltage top out at 600 V (manual printed pages 68-70, datasheet
-pp.2-3), low-pass has one row, 600 V (printed page 73), and capacitance
+pp.2-3), low-pass has one row, 600 V (printed page 73), where the
+datasheet's photo shows Lo with range 1000 (p.1), and capacitance
 stops at 4000 µF with no 40 mF row (printed page 72, datasheet p.4),
 though its text mentions measuring "at mF range" (printed page 57). What a
 VC650BT sends at voltage index 3 (0x33), and whether it ever sends
