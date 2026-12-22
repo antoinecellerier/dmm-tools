@@ -92,6 +92,7 @@ impl Ut181aProtocol {
         frame: &[u8],
         what: &Sent,
     ) -> Result<()> {
+        self.forget_last();
         framing::send_le16_command(&mut self.rx_buf, transport, frame, what, &REPLY_WAIT)
     }
 

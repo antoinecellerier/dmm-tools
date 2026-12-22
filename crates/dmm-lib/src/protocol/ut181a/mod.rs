@@ -96,6 +96,13 @@ impl Ut181aProtocol {
         }
     }
 
+    /// Drop what the last reading said of the mode and range: a command or a
+    /// pause may have changed them, and REL and RANGE are built from them.
+    pub(super) fn forget_last(&mut self) {
+        self.last_mode_raw = None;
+        self.last_range_raw = None;
+    }
+
     /// The mode word the last measurement reported, taking a reading first if
     /// none has arrived yet.
     ///
@@ -123,6 +130,7 @@ impl Protocol for Ut181aProtocol {
 
     fn discard_input(&mut self, transport: &dyn Transport) -> Result<()> {
         self.rx_buf.clear();
+        self.forget_last();
         crate::protocol::framing::discard_queued(transport)
     }
 
@@ -578,7 +586,34 @@ mod tests {
         // 0x1111 -> 0x1112. A fresh protocol has no other source for that
         // word than the queued frame, so the read landed before the write.
         assert_eq!(only_write(&mock.written), hex("AB CD 05 00 01 12 11 29 00"));
-        assert_eq!(proto.last_mode_raw, Some(0x1111));
+        // The press may change the mode, so the word is not kept.
+        assert_eq!(proto.last_mode_raw, None);
+    }
+
+    /// A second REL before any reading toggles from the word the meter now
+    /// sends, not from the one the first press was built on; a pause
+    /// ([`Protocol::discard_input`]) forgets it too.
+    #[test]
+    fn a_second_rel_reads_the_mode_again() {
+        let reading =
+            |word| build_abcd_le16(&make_payload(word, 1.0, 0x20, b"VAC\0\0\0\0\0", 0x00, 0x01));
+        let mock = MockTransport::new(vec![reading(0x1111)]);
+        let mut proto = Ut181aProtocol::new();
+        proto.send_command(&mock, "rel").unwrap();
+        mock.push_response(reading(0x1112));
+        proto.send_command(&mock, "rel").unwrap();
+        proto
+            .request_measurement(&MockTransport::new(vec![reading(0x1111)]))
+            .unwrap();
+        proto.discard_input(&mock).unwrap();
+        assert_eq!(proto.last_mode_raw, None);
+        assert_eq!(
+            *mock.written.borrow(),
+            [
+                hex("AB CD 05 00 01 12 11 29 00"),
+                hex("AB CD 05 00 01 11 11 28 00")
+            ]
+        );
     }
 
     /// ...and with the stream silent, the read's timeout is the error: no
