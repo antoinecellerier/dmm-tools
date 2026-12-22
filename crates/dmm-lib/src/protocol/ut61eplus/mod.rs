@@ -783,6 +783,15 @@ impl cycle::CycleMeter for Ut61PlusProtocol {
         self.press_command(transport, cmd)
     }
 
+    /// A polled meter's reply that came after the wait for it would answer
+    /// the next request, and every one after would be one behind.
+    fn drop_late_reply(&mut self, transport: &dyn Transport) -> Result<()> {
+        if self.streaming {
+            return Ok(());
+        }
+        self.discard_input(transport)
+    }
+
     /// Old digits included: a walk reads the mode and range, which they
     /// carry as they are now.
     fn read(&mut self, transport: &dyn Transport) -> Result<Measurement> {
@@ -2255,6 +2264,21 @@ mod tests {
         proto.press(&mock, CycleButton::Hold).unwrap();
         mock.push_response(frame_in(0x04));
         assert_eq!(proto.request_measurement(&mock).unwrap().mode, "Hz");
+    }
+
+    /// Before asking again after a timeout, a polled meter's late reply goes;
+    /// a stream's frames are all wanted.
+    #[test]
+    fn a_late_reply_is_dropped_only_when_polling() {
+        let late = MockTransport::new(vec![frame_in(0x02)]);
+        let mut proto = Ut61PlusProtocol::new();
+        CycleMeter::drop_late_reply(&mut proto, &late).unwrap();
+        late.push_response(frame_in(0x04));
+        assert_eq!(proto.request_measurement(&late).unwrap().mode, "Hz");
+
+        let (mock, mut p) = streaming(vec![frame_in(0x02)]);
+        CycleMeter::drop_late_reply(&mut p, &mock).unwrap();
+        assert_eq!(p.request_measurement(&mock).unwrap().mode, "DC V");
     }
 
     #[test]

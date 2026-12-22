@@ -242,6 +242,12 @@ pub(crate) trait CycleMeter {
     /// [`Observable`] cares about.
     fn read(&mut self, transport: &dyn Transport) -> Result<Measurement>;
 
+    /// After a [`read`](Self::read) that timed out, before the next: drop a
+    /// reply that has come since. For a family that asks for each reading.
+    fn drop_late_reply(&mut self, _transport: &dyn Transport) -> Result<()> {
+        Ok(())
+    }
+
     /// Display name in the same vocabulary as `Measurement::mode`.
     fn mode_label(&self, mode: u16) -> Cow<'static, str>;
 
@@ -823,11 +829,15 @@ fn observe_after_press<M: CycleMeter + ?Sized, O: Observable<M> + ?Sized>(
     settle: Settle,
 ) -> Result<(u16, Measurement)> {
     let mut reads_left = settle.reads.max(1);
+    let mut timed_out = false;
     loop {
         if !settle.delay.is_zero() {
             // Real time, not the session clock: this waits for the meter's own
             // display to settle, which no clock flag makes faster.
             std::thread::sleep(settle.delay);
+        }
+        if timed_out {
+            meter.drop_late_reply(transport)?;
         }
         reads_left -= 1;
         let reading = match read_and_observe(meter, transport) {
@@ -836,6 +846,7 @@ fn observe_after_press<M: CycleMeter + ?Sized, O: Observable<M> + ?Sized>(
             // press itself landed (issue #20): ask again.
             Err(Error::Timeout) if reads_left > 0 => {
                 warn!("cycle: no reading after the press, reading again");
+                timed_out = true;
                 continue;
             }
             Err(e) => return Err(e),
@@ -1408,6 +1419,7 @@ mod tests {
         mode: u16,
         presses: Vec<CycleButton>,
         reads: usize,
+        late_drops: usize,
         /// Readings after a press that still report the pre-press state.
         stale: usize,
         stale_left: usize,
@@ -1464,6 +1476,7 @@ mod tests {
                 mode,
                 presses: Vec::new(),
                 reads: 0,
+                late_drops: 0,
                 stale: 0,
                 stale_left: 0,
                 unanswered: 0,
@@ -1642,6 +1655,11 @@ mod tests {
                 return Ok(reading_with(mode, rung, self.stale_flags));
             }
             Ok(reading_with(self.mode, self.rung, self.flags))
+        }
+
+        fn drop_late_reply(&mut self, _transport: &dyn Transport) -> Result<()> {
+            self.late_drops += 1;
+            Ok(())
         }
 
         fn flag_states(&self, setting: FlagSetting, _mode: u16) -> &'static [u16] {
@@ -2106,6 +2124,7 @@ mod tests {
             1 + 4,
             "each press: one lost read, one that shows it"
         );
+        assert_eq!(meter.late_drops, 2, "before each second read");
     }
 
     #[test]
