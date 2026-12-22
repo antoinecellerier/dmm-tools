@@ -68,8 +68,9 @@ enum Candidate {
 ///
 /// Its XOR must hold and byte 13 be binary. `strict` also requires a mode
 /// and range in the tables and no reserved bit set: past where the previous
-/// packet ended, an 18-byte window of a partial packet passes the XOR one
-/// time in 256, and these are what else tells a packet from one.
+/// packet ended, an 18-byte window of unrelated bytes passes the XOR one
+/// time in 256, and one across two alike packets sent without `F2` always
+/// does; these are what else tells a packet from one.
 fn packet(body: &[u8], strict: bool) -> Option<[u8; LEN]> {
     let mut p = [0u8; LEN];
     p[0] = START;
@@ -103,6 +104,17 @@ fn candidate(buf: &[u8], at: usize, strict: bool) -> Candidate {
     }
 }
 
+/// The length of a key press sent back at the start of `buf`: `F4` and the
+/// key code twice in ASCII hex (spec §11.1). Firmware 1.02 echoes each key it
+/// takes (spec §15.4); without `F2` to find the next packet by, its five
+/// bytes would put a stream out of step.
+fn key_echo(buf: &[u8]) -> Option<usize> {
+    let [0xF4, a, b, c, d, ..] = buf else {
+        return None;
+    };
+    (a.is_ascii_hexdigit() && b.is_ascii_hexdigit() && (a, b) == (c, d)).then_some(5)
+}
+
 /// Find the first packet in `buf`, for [`crate::protocol::framing::read_frame`].
 ///
 /// Returns it as 19 bytes, `F2` first, with the offset just past it, so
@@ -118,7 +130,14 @@ fn candidate(buf: &[u8], at: usize, strict: bool) -> Candidate {
 /// do not cover back in step after joining mid-packet, and its next packet
 /// is at offset 0 again. Waiting for that second window lasts at most one
 /// packet's worth of bytes.
+///
+/// That second window proves nothing in a repeated packet sent without `F2`,
+/// where every one passes. Bluetooth values arrive whole, which leaves a key
+/// echo as the known way out of step ([`key_echo`]).
 pub(super) fn extract_packet(buf: &[u8]) -> Result<Option<(Vec<u8>, usize)>> {
+    if let Some(echo) = key_echo(buf) {
+        return Ok(extract_packet(&buf[echo..])?.map(|(p, consumed)| (p, echo + consumed)));
+    }
     for at in 0..buf.len() {
         match candidate(buf, at, at > 0) {
             Candidate::Wait => return Ok(None),
@@ -232,6 +251,23 @@ pub(super) mod tests {
                 extract_packet(&p[1..]).unwrap(),
                 Some((p.to_vec(), BODY_LEN)),
                 "18-byte value"
+            );
+        }
+    }
+
+    /// A key press sent back between packets without `F2` is dropped, not
+    /// taken for the head of the next packet, which would shift every one
+    /// after it.
+    #[test]
+    fn a_key_echo_goes_with_the_packet_behind_it() {
+        for p in all_packets() {
+            let mut buf = vec![0xF4, 0x30, 0x32, 0x30, 0x32];
+            assert_eq!(extract_packet(&buf).unwrap(), None);
+            buf.extend_from_slice(&p[1..]);
+            buf.extend_from_slice(&p[1..]);
+            assert_eq!(
+                extract_packet(&buf).unwrap(),
+                Some((p.to_vec(), 5 + BODY_LEN))
             );
         }
     }
