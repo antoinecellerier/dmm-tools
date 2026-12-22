@@ -434,10 +434,11 @@ and takes that range's unit string (`:502-511`), so V for sub modes 1 and 2,
 EEVblog's screen lights
 unit segments on the secondary display by sub mode, e.g. V for sub modes 0-4
 and 11, A for 16-21, V and A for 15 and 22-24 (Screen:565-654). In the VA main
-modes, `Subm` adds an "m" when the main range's prefix is m, n or u, or when
-the sub mode itself is a mA or µA mode (Packet:188-216, conditions at
-:203-210) [VENDOR]; so in the VA modes the secondary display shows one of the
-two operands [INFERRED].
+modes, `Subm` adds an "m" to a current, sub modes 16-21 only, when the main
+range's prefix is m, n or u, or when the sub mode itself is a mA or µA mode
+(Packet:188-216, conditions at :201-210) [VENDOR]. So a voltage in sub mode 1
+or 2 is plain V in both apps [VENDOR], and in the VA modes the secondary
+display shows one of the two operands [INFERRED].
 
 UEi's app and EEVblog's disagree on the current operand by a factor of 1000
 in AC VA and DC VA ranges 2 and 3 (codes 20 and 21: mA against A) and in the

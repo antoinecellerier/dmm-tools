@@ -255,9 +255,7 @@ fn current_unit(mode_raw: u8, range_raw: u8) -> &'static str {
 
 fn classify(code: u8, k: bool, current: &'static str) -> Secondary {
     match code {
-        // The VA modes' voltage operand, in V as UEi's app reads it
-        // (spec §7.1); EEVblog's app would add an "m" when the main range
-        // is m/µ, so the unit waits on a capture.
+        // The VA modes' voltage operand, in V in both apps (spec §7.1).
         1 | 2 => Secondary::Value(VOLTAGE, "V"),
         6 => Secondary::Value("Frequency", if k { "kHz" } else { "Hz" }),
         16..=19 => Secondary::Value(CURRENT, "mA"),

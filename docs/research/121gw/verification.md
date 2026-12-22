@@ -56,16 +56,19 @@ that ASCII-era firmware; each still wants a current meter.
   manual gives "in AC mode" (p.33, §9) — decides steps for `LPF mV`, `LPF µA`,
   `LPF mA` and `LPF A`, which the decoder builds. Needs those positions with REL
   held. (#32)
+- Whether REL held a second time turns the 1 kHz filter off; the manual says
+  only that holding it "selects" the filter (p.33) — decides the `lpf` and
+  `key_lpf` steps' closing instruction. Needs `lpf`. (#32)
 
 ## VA modes
 
 - How µVA (13/22) is reached, MODE on µA in firmware 1.02, and how mVA/VA
   picks DC or AC (§6.1, §15.4) — decides the `dcuva`, `acuva`, `dcva`, `acva`,
   `dcmva` and `acmva` steps, which ask with a skip. (#32)
-- VA ranges 0-3 as current × voltage (§6.2) and the operands' units: V
-  against EEVblog's mV, and the current in mA, or A in AC VA and DC VA ranges
-  2-3 (§7.1) — confirms `decode::current_unit`. Needs each VA range with a load,
-  the LCD noted. (#32)
+- VA ranges 0-3 as current × voltage (§6.2) and the current's unit: codes
+  16-17 in mA or UEi's µA, and 20-21 in A or UEi's mA in AC VA and DC VA ranges
+  2-3 (§7.1) — confirms `decode::classify` and `current_unit`. Needs each VA
+  range with a load, the LCD noted. (#32)
 - Whether the secondary display switches operand every packet or on a slower
   clock (§15.4) — at a longer sample interval a reading carries whichever one
   its packet showed. Needs a VA capture at `--interval-ms 2000`. (#32)

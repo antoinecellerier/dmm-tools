@@ -121,7 +121,8 @@ corner and expire on their own, pausing while the pointer is over them.
   reconnected and other meters keep the plain label.
 - On ZOTEK meters the mode label is a dropdown of the meter's function keys,
   the key for the function shown marked `●`. Picking one presses that key,
-  the marked one too, which switches between diode and continuity or °C and °F.
+  the marked one too, which switches between °C and °F and, on the ZT-5566SE,
+  between diode and continuity.
   A replay, or a meter being reconnected, keeps the plain label.
 - Active flags shown as colored badges, in this order:
   - **HV!** — high voltage warning (red)
@@ -151,11 +152,11 @@ A row of buttons shown when connected and receiving data (visible in the
 | **RANGE** | Press RANGE on the meter: one step through the manual ranges. To jump to a range, use the range dropdown under the reading. | `range` |
 | **AUTO** | Return to auto-range | `auto` |
 | **MAX/MIN** | Click to enter or cycle MAX ↔ MIN. Shows stored value. **x** exits. On the OWON OW65B, OW67B and OW69B, the Voltcraft VC871, VC891 and VC915, and the ZOTEK ZT-300AB and ZT-5566SE, no **x**: leave MAX/MIN on the meter. Reads **MAX/MIN/AVG** on the VC-880, VC650BT and VC-890 and **MIN/MAX/AVG** on the 121GW, which cycle AVG too, as the UT171 does. | `minmax`, **x** `exit_minmax` |
-| **PEAK** | Click to enter or cycle P-MAX ↔ P-MIN. Shows stored peak. **x** exits. On the OW67B, OW69B, VC871 and VC891, a press of the Peak key only. Reads **1ms PEAK** on the 121GW, AC V only. On the UT171, AC V and AC A only. | `peak`, **x** `exit_peak` |
+| **PEAK** | Click to enter or cycle P-MAX ↔ P-MIN. Shows stored peak. **x** exits. On the OW67B, OW69B, VC871 and VC891, a press of the Peak key only. Reads **1ms PEAK** on the 121GW, AC V only. On the UT171, AC V and AC A only, and a click at P-MIN leaves. | `peak`, **x** `exit_peak` |
 | **SELECT** | Cycle sub-modes. Reads **SHIFT** on the VC-880, VC650BT and VC-890 and **MODE** on the 121GW. | `select` |
 | **LIGHT** | Toggle backlight, and the flashlight on an OW18 | `light` |
 | **ZERO** | Zero the reading (shown in capacitance on ZOTEK meters, and in DC A, capacitance and voltage on the OWON CM2100B) | `zero` |
-| **1kHz** | Switch the 1 kHz low-pass filter on or off (121GW, shown in AC modes only) | `lpf` |
+| **1kHz** | Select the 1 kHz low-pass filter (121GW, shown in AC modes only) | `lpf` |
 | **Hz/Duty** | Step through frequency and duty (OWON meters and the Voltcraft VC891 with a Hz/Duty key, shown in AC V, AC A, Hz and duty only) | `hz_duty` |
 | **Hz/%** | Step through frequency and duty (UT61+ and UT161 series, shown in AC V, AC mV, AC µA, AC mA, AC A, Hz and duty only; UT171, shown in AC and AC+DC V and A, LoZ, VFC and Hz only) | `select2`; `hz` on the UT171 |
 | **SAVE** | Save the reading to the meter's memory (UT181A; reads **STORE** on the UT171) | `save` |
