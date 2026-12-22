@@ -34,25 +34,24 @@ pub(crate) enum Verdict {
 }
 
 /// The parts of a reading that say which state the meter is in rather than
-/// what it is measuring, so moving digits don't read as a state change.
+/// what it is measuring, so moving digits don't read as a state change. Not
+/// the payload's length: a UT202BT's second display comes with some readings
+/// and not others.
 #[derive(Clone, PartialEq, Eq)]
 struct Signature {
     mode_raw: u16,
     range_raw: u8,
     flags: StatusFlags,
-    /// Payload length: a frame of a different shape is a different state.
-    len: usize,
     /// The payload bytes at the baseline's constant positions; empty with no
     /// baseline, where the parsed fields above carry the whole signature.
     stable: Vec<u8>,
 }
 
 impl Signature {
-    /// The same mode, range and payload shape: only the flags may differ.
+    /// The same mode, range and constant bytes: only the flags may differ.
     fn same_rung(&self, other: &Signature) -> bool {
         self.mode_raw == other.mode_raw
             && self.range_raw == other.range_raw
-            && self.len == other.len
             && self.stable == other.stable
     }
 
@@ -61,7 +60,6 @@ impl Signature {
             mode_raw: m.mode_raw,
             range_raw: m.range_raw,
             flags: m.flags,
-            len: m.raw_payload.len(),
             stable: baseline.map(|b| b.pick(&m.raw_payload)).unwrap_or_default(),
         }
     }
@@ -74,7 +72,7 @@ impl Signature {
 /// UT61E+'s AC+DC frames taking turns, still settles.
 #[derive(Clone, PartialEq)]
 pub(super) struct State {
-    /// Mode, range, flags and payload shape, with no baseline bytes.
+    /// Mode, range and flags, with no baseline bytes.
     signature: Signature,
     /// The mode as parsed, beside its raw code: some decoders name a key's
     /// effect only there, as OWON's LPF, Peak and Inrush do.
@@ -448,6 +446,18 @@ mod tests {
         let mut w = StateWatcher::for_step(Some(Expect::mode("DC V")), None, true);
         assert_eq!(w.feed(&dcv(b"  1.234")), Verdict::Waiting);
         assert_eq!(w.feed(&dcv(b"  1.235")), Verdict::Waiting);
+        assert_eq!(w.feed(&dcv(b"  1.236")), Verdict::Ready);
+    }
+
+    /// A UT202BT sends its second display with some readings only, which
+    /// makes their payload longer.
+    #[test]
+    fn a_second_display_that_comes_and_goes_still_settles() {
+        let mut w = StateWatcher::for_step(Some(Expect::mode("DC V")), None, true);
+        let mut with_second = dcv(b"  1.235");
+        with_second.raw_payload.extend_from_within(..);
+        assert_eq!(w.feed(&dcv(b"  1.234")), Verdict::Waiting);
+        assert_eq!(w.feed(&with_second), Verdict::Waiting);
         assert_eq!(w.feed(&dcv(b"  1.236")), Verdict::Ready);
     }
 

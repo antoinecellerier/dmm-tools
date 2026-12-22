@@ -103,9 +103,10 @@ pub(crate) struct Ut61PlusProtocol {
     /// The secondary display last sent, held for the next main reading
     /// (family spec §2.3). That reading takes it, so a main frame with no
     /// secondary since the one before it carries none. Nothing blanks it
-    /// after 500 ms as UNI-T's app does, and a command leaves it held. A
-    /// replay records each reading's own frame, so it plays none back.
-    secondary: Option<AuxValue>,
+    /// after 500 ms as UNI-T's app does, and a command leaves it held. Its
+    /// payload goes into the reading's own, after the main frame's, so a
+    /// recording plays it back ([`split_secondary`]).
+    secondary: Option<(AuxValue, Vec<u8>)>,
     held: HeldDigits,
 }
 
@@ -266,13 +267,19 @@ impl Ut61PlusProtocol {
         if self.table.secondary_display && is_secondary(payload) {
             // An unrecognised one clears the held value too: it is older
             // than what the meter now shows beside the next reading.
-            self.secondary = parse_secondary(self.profile.id, payload, self.table);
+            self.secondary = parse_secondary(self.profile.id, payload, self.table).map(|aux| {
+                let frame = &payload[..UT61EPLUS_MEASUREMENT_PAYLOAD_LEN];
+                (aux, frame.to_vec())
+            });
             return None;
         }
         let secondary = self.secondary.take();
         Some(
             parse_measurement(self.profile.id, payload, self.table).map(|mut m| {
-                m.aux_values.extend(secondary);
+                if let Some((aux, frame)) = secondary {
+                    m.aux_values.push(aux);
+                    m.raw_payload.extend(frame);
+                }
                 m
             }),
         )
@@ -391,7 +398,14 @@ impl Protocol for Ut61PlusProtocol {
     }
 
     fn parse_payload(&self, payload: &[u8]) -> Result<Measurement> {
-        parse_measurement(self.profile.id, payload, self.table)
+        let (main, secondary) = split_secondary(payload, self.table);
+        let mut m = parse_measurement(self.profile.id, main, self.table)?;
+        if let Some(frame) = secondary {
+            m.aux_values
+                .extend(parse_secondary(self.profile.id, frame, self.table));
+            m.raw_payload.extend(frame);
+        }
+        Ok(m)
     }
 
     fn send_command(&mut self, transport: &dyn Transport, command: &str) -> Result<()> {
@@ -1062,6 +1076,21 @@ const SECONDARY: u8 = 0x80;
 /// Whether a measurement-sized payload is a secondary-display frame.
 fn is_secondary(payload: &[u8]) -> bool {
     payload[0] & SECONDARY != 0
+}
+
+/// A recorded payload's main frame, and the secondary-display frame a model
+/// with that display carries behind it ([`Ut61PlusProtocol::take_reading`]).
+fn split_secondary<'a>(payload: &'a [u8], table: &ModelTable) -> (&'a [u8], Option<&'a [u8]>) {
+    match payload.split_at_checked(UT61EPLUS_MEASUREMENT_PAYLOAD_LEN) {
+        Some((main, rest))
+            if table.secondary_display
+                && rest.len() == UT61EPLUS_MEASUREMENT_PAYLOAD_LEN
+                && is_secondary(rest) =>
+        {
+            (main, Some(rest))
+        }
+        _ => (payload, None),
+    }
 }
 
 /// The sub-value a secondary-display frame carries, or `None` for a function
@@ -1987,6 +2016,11 @@ mod tests {
         assert_eq!(aux.value_str(), "50.02");
         assert_eq!(aux.unit, "Hz");
         assert_eq!(m.aux_summary(), "Frequency 50.02 Hz");
+        // Its payload holds both frames, so a recording plays both back.
+        let replayed = p.parse_payload(&m.raw_payload).unwrap();
+        assert_eq!(snapshot(&replayed), snapshot(&m));
+        assert_eq!(replayed.raw_payload, m.raw_payload);
+        assert_eq!(replayed.aux_summary(), "Frequency 50.02 Hz");
     }
 
     /// °F beside °C (manual P11/19), the unit from the table's °F row.

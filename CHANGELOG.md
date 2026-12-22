@@ -46,6 +46,7 @@
 - **A byte lost from a UT8802 gives no wrong reading**
 - **The last reading before a silence or a lost link is kept** — on a meter that sends on its own, up to one sample interval went missing.
 - **A BM78xBT's slowest readings no longer count as a silence** — some come 3 seconds apart, and each pause was reported as a timeout.
+- **A UT202BT's second display is kept in a replay file** — only CSV and JSON had it.
 - **A negative overload shows as `-OL`** — on screen and in exports; it lost its minus.
 - **A UT61E+ or UT161E in LPF V offers no range** — the meter stays on 1000V there and ignores AUTO, which `capture` reported as a failure.
 - **A Voltcraft VC650BT is offered the modes of its own dial** — the low-pass filter from V~, °C and °F from mV; it got the VC-880's.
