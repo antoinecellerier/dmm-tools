@@ -73,6 +73,10 @@ pub(crate) struct ModelTable {
     /// "No effect".
     pub peak_modes: &'static [Mode],
 
+    /// Modes that take no REL press on this model alone, beside the family's
+    /// (`REL_DEAD`). Default: none.
+    pub rel_dead_modes: &'static [Mode],
+
     /// The commands this model's buttons take, by the names `send_command`
     /// answers. Default: the family's whole list; a model whose buttons are
     /// known to take fewer sets its own.
@@ -108,6 +112,7 @@ pub(crate) const BASE: ModelTable = ModelTable {
     dial: &[],
     modes: &[],
     peak_modes: &[],
+    rel_dead_modes: &[],
     commands: super::UT61EPLUS_COMMANDS,
     secondary_display: false,
     name_before_stream: false,

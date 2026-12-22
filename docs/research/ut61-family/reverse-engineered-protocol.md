@@ -633,7 +633,9 @@ Same across all models:
   range bytes 0 and 1, with no unit, in both lists [VENDOR]; what byte 1
   stands for is [UNVERIFIED]: the UT61E+, UT161E and UT61B+ NCV frames
   captured, the B+'s at level 4 included, and a UT161D's all carry
-  byte 0.
+  byte 0. The UT60BT's manual calls its two sensitivities `HFLo` and
+  `HFHi` (§IX.10; Figure 5 draws `HFLo`), and `EFLo` and `EFHi` in §II
+  [MANUAL]; what it sends is [UNVERIFIED].
 
 ---
 

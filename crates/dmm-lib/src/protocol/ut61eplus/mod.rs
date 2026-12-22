@@ -736,7 +736,7 @@ pub(crate) fn flag_states_for(
     let dead = |modes: &[Mode]| named.is_some_and(|m| modes.contains(&m));
     match setting {
         cycle::FlagSetting::Hold if dead(HOLD_DEAD) => &[],
-        cycle::FlagSetting::Rel if dead(REL_DEAD) => &[],
+        cycle::FlagSetting::Rel if dead(REL_DEAD) || dead(table.rel_dead_modes) => &[],
         cycle::FlagSetting::MinMax if dead(MINMAX_DEAD) => &[],
         cycle::FlagSetting::Hold | cycle::FlagSetting::Rel => &[0, 1],
         // MAX then MIN, the order the meter's own 2-state ring cycles in.
@@ -832,8 +832,10 @@ impl cycle::CycleMeter for Ut61PlusProtocol {
     }
 }
 
-/// What the NCV display shows while no field is detected.
-const NCV_IDLE: &str = "EF";
+/// What the NCV display shows while no field is detected: a UT60BT names its
+/// sensitivity too, in the letters of its manual's Figure 5 or §II (family
+/// spec §5.7).
+const NCV_IDLE: &[&str] = &["EF", "HFLo", "HFHi", "EFLo", "EFHi"];
 
 /// The display field while the meter has nothing to show: four dashes in
 /// the middle slots, in whatever mode the frame names, briefly after a dial
@@ -851,7 +853,7 @@ const BLANK_DISPLAY: &str = "  ---- ";
 /// "     - " observed on 2026-09-07). Dashes mixed with anything else, or a
 /// number, are none of its forms.
 fn ncv_level(display_compact: &str) -> Option<u8> {
-    if display_compact == NCV_IDLE {
+    if NCV_IDLE.contains(&display_compact) {
         Some(0)
     } else if !display_compact.is_empty() && display_compact.chars().all(|c| c == '-') {
         // A 7-character field: at most 7 dashes.
@@ -3001,8 +3003,21 @@ raw_payload=14"#
     }
 
     #[test]
+    fn a_ut60bt_offers_no_rel_in_ohms() {
+        use super::tables::{ut60bt::UT60BT, ut61e_plus::UT61E_PLUS};
+        let rel = |table, mode: Mode| {
+            flag_states_for(table, cycle::FlagSetting::Rel, mode as u16).is_empty()
+        };
+        assert!(rel(&UT60BT, Mode::Ohm));
+        assert!(!rel(&UT60BT, Mode::DcV));
+        assert!(!rel(&UT61E_PLUS, Mode::Ohm));
+    }
+
+    #[test]
     fn ncv_level_reads_every_known_form() {
         assert_eq!(ncv_level("EF"), Some(0));
+        assert_eq!(ncv_level("HFLo"), Some(0));
+        assert_eq!(ncv_level("HFHi"), Some(0));
         assert_eq!(ncv_level("-"), Some(1));
         assert_eq!(ncv_level("----"), Some(4));
         assert_eq!(ncv_level("3"), None);

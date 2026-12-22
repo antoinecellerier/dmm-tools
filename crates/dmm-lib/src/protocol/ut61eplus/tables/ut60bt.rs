@@ -43,6 +43,9 @@ pub(crate) static UT60BT: ModelTable = ModelTable {
         Mode::AcMa,
         Mode::Ncv,
     ],
+    // Its manual lists REL for V, mV, capacitance and current (P1, §VIII),
+    // and UNI-T's app disables it in Ω.
+    rel_dead_modes: &[Mode::Ohm],
     // The bytes UNI-T's app sends this meter (family spec §6.5): HOLD,
     // RANGE and its long press, REL and SELECT. It disables MAX/MIN, and
     // sends no Peak, SELECT2 or backlight.
