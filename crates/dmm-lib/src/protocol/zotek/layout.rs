@@ -32,17 +32,15 @@ pub(super) enum Unit {
 }
 
 impl Unit {
-    /// The unit a reading is in when several are lit, most specific first:
-    /// frequency and duty over the V they are measured on, and so on.
-    const PRIORITY: [Unit; 8] = [
+    const ALL: [Unit; 8] = [
+        Unit::Volt,
+        Unit::Amp,
+        Unit::Ohm,
+        Unit::Farad,
+        Unit::Hertz,
+        Unit::Percent,
         Unit::Celsius,
         Unit::Fahrenheit,
-        Unit::Percent,
-        Unit::Hertz,
-        Unit::Farad,
-        Unit::Ohm,
-        Unit::Amp,
-        Unit::Volt,
     ];
 
     fn bit(self) -> u8 {
@@ -737,27 +735,42 @@ impl Lit {
         self.units & unit.bit() != 0
     }
 
-    /// The unit the reading is in.
-    fn unit(&self) -> Option<Unit> {
-        Unit::PRIORITY.into_iter().find(|u| self.has(*u))
+    /// Whether more than one unit is lit.
+    fn several_units(&self) -> bool {
+        self.units.count_ones() > 1
     }
 
-    /// The prefix on `unit`. A lit prefix that attaches to no lit unit, or
-    /// two on one unit, is reported (spec §7.5).
-    fn prefix(&self, unrecognised: Unrecognised, unit: Option<Unit>) -> Option<Prefix> {
+    /// The unit the reading is in. With several lit it is unknown: the
+    /// vendor's apps rank them differently (spec §7.5), and no meter has been
+    /// seen to light two. That is reported.
+    fn unit(&self, unrecognised: Unrecognised) -> Option<Unit> {
+        if self.several_units() {
+            unrecognised.report("unit annunciators");
+            return None;
+        }
+        Unit::ALL.into_iter().find(|u| self.has(*u))
+    }
+
+    /// The prefix on `unit`, or `None` when the annunciators leave the scale
+    /// unknown: a lit prefix that attaches to no lit unit, or two on one
+    /// unit, which is reported (spec §7.5).
+    fn prefix(&self, unrecognised: Unrecognised, unit: Option<Unit>) -> Option<Option<Prefix>> {
         let mut found = None;
+        let mut known = true;
         for (prefix, units) in self.prefixes.iter().flatten() {
             if !units.iter().any(|u| self.has(*u)) {
                 unrecognised.report("prefix annunciator");
+                known = false;
             } else if unit.is_some_and(|u| units.contains(&u)) {
                 if found.is_some() {
                     unrecognised.report("prefix annunciators");
+                    known = false;
                 } else {
                     found = Some(*prefix);
                 }
             }
         }
-        found
+        known.then_some(found)
     }
 
     fn coupling(&self) -> Coupling {
@@ -1061,18 +1074,18 @@ pub(super) fn decode_showing(packet: &[u8]) -> Result<(Measurement, Showing)> {
 
     let lit = Lit::read(layout, packet);
     let readout = glyph::read(unrecognised, row.cells(), row.negative);
-    let unit = lit.unit();
-    let prefix = lit.prefix(unrecognised, unit);
-    let shown_function = lit.function(layout, unit, prefix);
+    let unit = lit.unit(unrecognised);
+    let scale = lit.prefix(unrecognised, unit);
+    let shown_function = lit.function(layout, unit, scale.flatten());
+    // Which unit is lit is unknown, which is not the same as none.
+    let nothing_lit = shown_function == Function::None && !lit.several_units();
 
     let (value, function) = match readout.shown {
         Shown::Number(v) => (MeasuredValue::Normal(v), shown_function),
         Shown::Overload => (MeasuredValue::Overload, shown_function),
         Shown::Auto => (MeasuredValue::NoReading(AUTO_WORD), shown_function),
         // NCV, as both apps take it while no function is lit (spec §6.4).
-        Shown::Ef if shown_function == Function::None => {
-            (MeasuredValue::NcvLevel(0), Function::Ncv)
-        }
+        Shown::Ef if nothing_lit => (MeasuredValue::NcvLevel(0), Function::Ncv),
         Shown::Ef => {
             unrecognised.report("display text");
             (MeasuredValue::UNRECOGNISED, shown_function)
@@ -1084,9 +1097,7 @@ pub(super) fn decode_showing(packet: &[u8]) -> Result<(Measurement, Showing)> {
         }
         // NCV fills one to four dashes from the left (spec §11.4), taken
         // while no function is lit, as EF is (spec §6.4).
-        Shown::Dashes(n) if shown_function == Function::None => {
-            (MeasuredValue::NcvLevel(n), Function::Ncv)
-        }
+        Shown::Dashes(n) if nothing_lit => (MeasuredValue::NcvLevel(n), Function::Ncv),
         // Dashes beside any other function are no word the spec gives.
         Shown::Dashes(_) => {
             unrecognised.report("display text");
@@ -1114,7 +1125,9 @@ pub(super) fn decode_showing(packet: &[u8]) -> Result<(Measurement, Showing)> {
     let peak_bit = if lit.peak { 0x40 } else { 0 };
     let unit_text = match (function, unit) {
         (Function::Ncv, _) | (_, None) => "",
-        (_, Some(unit)) => unit_str(prefix, unit),
+        // Never the base unit under a prefix nobody can place: it would pass
+        // for a reading off by powers of a thousand.
+        (_, Some(unit)) => scale.map_or("", |prefix| unit_str(prefix, unit)),
     };
 
     let flags = StatusFlags {
@@ -1508,8 +1521,21 @@ mod tests {
     fn a_prefix_on_a_unit_outside_its_group_is_reported() {
         // Capacitance's n with V lit.
         let (m, reports) = reported(&t3("1234", None, &[(8, 0x80), (9, 0x50)]));
-        assert_eq!(m.unit, "V");
+        assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("DC V", ""));
         assert_eq!(reports.len(), 1, "{reports:?}");
+    }
+
+    /// Two units lit: the vendor's apps rank them differently (spec §7.5), so
+    /// the reading has none. Dashes there are not taken for NCV's level.
+    #[test]
+    fn two_units_lit_are_reported_and_give_none() {
+        // V and Hz, with DC.
+        let (m, reports) = reported(&t3("1234", None, &[(9, 0x51)]));
+        assert_eq!(m.unit, "");
+        assert_eq!(value(&m), 1234.0);
+        assert!(reports[0].contains("unit annunciators"), "{reports:?}");
+        let (m, _) = reported(&t3("----", None, &[(9, 0x11)]));
+        assert!(matches!(m.value, MeasuredValue::NoReading("?")), "{m:?}");
     }
 
     /// AC and DC together: no source documents it.

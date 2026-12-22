@@ -473,6 +473,12 @@ The type-3 groups are the ZT-300AB legend's: "M k Ω", "n µ/m F", "mV",
 "µ/m A" (300AB p.7-8) [KNOWN]. V1 merges them into one n/µ/m/k/M set
 (BCU:459-487, 548-607).
 
+**Several units lit.** Both apps show one unit and rank them differently past
+V: V1 takes V, A, F, Ω, Hz, then on types 1-3 °F and °C (BCU:727-771); V2
+takes V, Ω, F, Hz, A, then on types 1-3 °C, °F and % (V2@254851, @264979,
+@1830571, @855988) [VENDOR]. No packet of the two ZT-5B captures lights
+two (#31, @whymzml) [HARDWARE].
+
 ---
 
 ## 8. Commands
