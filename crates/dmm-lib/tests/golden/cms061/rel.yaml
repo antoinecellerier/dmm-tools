@@ -13,6 +13,6 @@ flags:
   rel: true
   dc: true
 aux:
-  - label: "DC V"
+  - label: "Reference"
     value: "39.30"
     unit: "V"

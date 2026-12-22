@@ -441,7 +441,7 @@ aux-peak-min = Peak Min
 aux-period = Period
 # Used by: UT171A/B/C
 aux-pulse-width = Pulse Width
-# Used by: UT171A/B/C, UT181A, VC871
+# Used by: CMS061, CMS101, UT171A/B/C, UT181A, VC871
 aux-reference = Reference
 # Used by: 9 meters
 aux-solar = Solar

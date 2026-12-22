@@ -404,7 +404,9 @@ fn sub_value(
     let label: Cow<'static, str> = match &sub {
         _ if follows && rel => Cow::Borrowed("Reference"),
         _ if follows => Cow::Borrowed("Live"),
-        // The running maximum beside a live main reading (spec §9.4).
+        // REL's reference, the running maximum beside a live main reading, and
+        // MIN's lowest (spec §9.4).
+        _ if model.cms_readings && function == main_function && rel => Cow::Borrowed("Reference"),
         _ if model.cms_readings && function == main_function && status & u32::from(MAX) != 0 => {
             Cow::Borrowed("Max")
         }
@@ -1001,6 +1003,21 @@ pub(crate) mod tests {
         assert_eq!(m.unit, "W");
         let aux = &m.aux_values[0];
         assert_eq!((aux.label.as_ref(), aux.unit_or(&m.unit)), ("PF", ""));
+    }
+
+    /// #45, a UT217A's REL entered at 28.61 V: the main reading is the
+    /// difference and the sub word the reference (spec §9.4).
+    #[test]
+    fn a_cms_labels_its_rel_sub_value_reference() {
+        let p = [
+            0x22, 0x10, 0xF0, 0, 0, 0, 0x22, 0x10, 0xF0, 0x2D, 0x0B, 0, 0x02, 0, 0,
+        ];
+        for model in [&CMS061, &CMS101] {
+            let m = quiet(&p, model);
+            assert!(m.flags.rel);
+            assert_eq!(m.display_raw.as_deref(), Some("0.00"));
+            assert_eq!(m.aux_summary(), "Reference 28.61 V");
+        }
     }
 
     /// #45, a UT217A's MaxMin: the sub word is the signed running maximum.
