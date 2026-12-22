@@ -101,6 +101,16 @@ pub(super) fn extract_frame_ut8802(buf: &[u8]) -> Result<Option<(Vec<u8>, usize)
         ));
     }
 
+    // Byte 7 is the error flag, bit 7, alone (spec §3.1). The header there
+    // is the next frame's: a byte of this one was lost, and its digits moved.
+    if frame[7] == UT8802_HEADER[0] {
+        trace!("framing: ut8802 frame runs into the next, frame={frame:02X?}");
+        return Err(Error::invalid_response(
+            "ut8802 frame a byte short".to_string(),
+            frame,
+        ));
+    }
+
     // Payload = bytes 1..8 (everything after the header)
     let payload = frame[1..UT8802_FRAME_LEN].to_vec();
     let consumed = start + UT8802_FRAME_LEN;
@@ -321,6 +331,31 @@ mod tests {
                 extract_frame_ut8802(&frame).is_err(),
                 "position {pos:#04x} should be invalid"
             );
+        }
+    }
+
+    /// A frame a byte short ends on the next one's header: its digits have
+    /// moved, so it is dropped and the next one read.
+    #[test]
+    fn ut8802_frame_a_byte_short_is_skipped() {
+        let whole = test_frame_ut8802(0x05, [1, 2, 3, 4, 5], 1, 0x02, 0x00, 0x00);
+        let next = test_frame_ut8802(0x05, [5, 4, 3, 2, 1], 1, 0x02, 0x00, 0x00);
+        for lost in 2..whole.len() {
+            let mut stream = whole.clone();
+            stream.remove(lost);
+            stream.extend_from_slice(&next);
+            let got = read_frame(
+                &mut Vec::new(),
+                &MockTransport::new(vec![stream]),
+                extract_frame_ut8802,
+                |_| true,
+                FrameErrorRecovery::SkipAndRetry {
+                    header: &UT8802_HEADER,
+                },
+                "test",
+            )
+            .unwrap();
+            assert_eq!(got, next[1..], "byte {lost} lost");
         }
     }
 
