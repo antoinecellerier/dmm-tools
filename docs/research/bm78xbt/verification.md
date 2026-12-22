@@ -94,12 +94,9 @@ checks that span families are in the
 ## Rate and gaps
 
 - The spacing in capacitance with a large capacitor and in REC's DC+AC, 1/s
-  in the manual (§9.4): AC+DC current already comes 1.6 s apart and Ω paused
-  4 s (§13.4), against a read's 2 s wait — decides whether a slow function
-  ends a read in a timeout. Needs `cap` with a large capacitor. (#33)
-- How long notifications stop on a function or range change (§12.4) —
-  decides the same. Needs a trace across a SELECT press and
-  `manual_range`. (#33)
+  in the manual (§9.4), against the 3.2 s longest pause so far (§13.4) —
+  decides whether `READ_WAIT`'s 4 s is enough. Needs `cap` with a large
+  capacitor. (#33)
 
 ## Meter behaviour
 

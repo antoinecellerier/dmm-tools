@@ -53,6 +53,7 @@ use crate::protocol::{
 };
 use crate::transport::Transport;
 use log::debug;
+use std::time::Duration;
 
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use decode::all_labels;
@@ -64,6 +65,10 @@ pub(crate) const ID: &str = "bm78xbt";
 
 /// Log label for the read loop.
 const LOG: &str = "bm78xbt";
+
+/// Wait for a reading: a BM788BT that kept its link paused up to 3.2 s, at
+/// a function change and in DC+AC µA (spec §13.4).
+const READ_WAIT: Duration = Duration::from_secs(4);
 
 /// Report what in packet `p` no spec section covers.
 fn report(p: &[u8], what: &'static str) {
@@ -116,9 +121,14 @@ impl Protocol for Bm78xbtProtocol {
         Ok(())
     }
 
+    fn read_wait(&self) -> Duration {
+        READ_WAIT
+    }
+
     fn request_measurement(&mut self, transport: &dyn Transport) -> Result<Measurement> {
         // The extractor never fails, so the recovery mode is never used.
-        let payload = framing::read_frame(
+        let payload = framing::read_frame_within(
+            READ_WAIT,
             &mut self.rx_buf,
             transport,
             packet::extract,

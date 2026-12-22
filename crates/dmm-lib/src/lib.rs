@@ -328,6 +328,12 @@ impl<T: Transport> Dmm<T> {
         self.protocol.profile()
     }
 
+    /// The longest one exchange waits on a meter that has gone silent: a read,
+    /// or a press and the read after it.
+    pub fn read_wait(&self) -> std::time::Duration {
+        self.protocol.read_wait()
+    }
+
     /// Whether the meter itself sends some readings two at a time
     /// ([`protocol::Protocol::groups_readings`]).
     pub(crate) fn groups_readings(&self) -> bool {

@@ -1099,4 +1099,5 @@ clock, median:
 | line, logic and VFD Hz; duty | 1.17 s |
 | AC+DC µA, mA, A | 1.6 s |
 
-The longest pause within one function was 4 s, in Ω.
+The longest pause within one function was 3.2 s, in AC+DC µA, and the longest
+across a function change 3.1 s, from continuity to Ω.

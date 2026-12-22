@@ -52,6 +52,7 @@ use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use crate::a11y::ResponseA11yExt;
 use crate::display;
@@ -313,6 +314,9 @@ pub(super) struct Connection {
     /// finishing an open: the next thread waits for it to close before
     /// opening, and quitting waits for it too.
     stopping: Option<mpsc::Receiver<DmmMessage>>,
+    /// [`ConnectedMeter::read_wait`] of the last thread stopped; `None` when
+    /// it had identified no meter.
+    stopping_read_wait: Option<Duration>,
     /// Reconnect on next frame (device selection changed while connected).
     pub(super) needs_reconnect: bool,
     /// The replay handed out its last frame; nothing more will come until
@@ -421,14 +425,22 @@ impl Connection {
     /// Only the error that ended the link, a pending reconnect and the
     /// stopped thread's channel survive.
     fn hang_up(&mut self) {
-        let stopping = match self.worker.take() {
-            Some(worker) => Some(worker.stop()),
-            None => self.stopping.take(),
+        let (stopping, stopping_read_wait) = match self.worker.take() {
+            Some(worker) => (
+                Some(worker.stop()),
+                // One still opening may be waiting for the thread before it.
+                self.meter
+                    .as_ref()
+                    .map(|m| m.read_wait)
+                    .or(self.stopping_read_wait),
+            ),
+            None => (self.stopping.take(), self.stopping_read_wait),
         };
         *self = Self {
             last_error: self.last_error.take(),
             needs_reconnect: self.needs_reconnect,
             stopping,
+            stopping_read_wait,
             ..Self::default()
         };
     }

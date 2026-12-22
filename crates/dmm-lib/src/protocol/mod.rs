@@ -33,6 +33,7 @@ use crate::measurement::{MeasuredValue, Measurement};
 use crate::specs::{ModeSpecInfo, SpecInfo, SpecSheetTable};
 use crate::transport::Transport;
 use std::borrow::Cow;
+use std::time::Duration;
 
 /// The length guard every parser opens with: a payload shorter than the frame
 /// its family defines cannot be indexed, so reject it before any field read.
@@ -1319,6 +1320,17 @@ pub trait Protocol: Send {
     /// Default `false`.
     fn groups_readings(&self) -> bool {
         false
+    }
+
+    /// The longest one exchange with a silent meter takes, a read or a press
+    /// and the read after it: how long a caller that stops may have to wait.
+    /// A setting change that reads the meter back more than once can outlast
+    /// it.
+    ///
+    /// Default: the wait [`framing::read_frame`] uses. A family that waits
+    /// longer for a reply, or for a press's ack before it reads, says so.
+    fn read_wait(&self) -> Duration {
+        framing::READ_TIMEOUT
     }
 
     /// Static device profile information.

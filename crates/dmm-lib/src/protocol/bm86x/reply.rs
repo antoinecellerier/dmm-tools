@@ -27,7 +27,7 @@ pub(super) const fn request(code: u8) -> [u8; 3] {
 
 /// How long a reply may take: Brymen's programs wait 4 s for the first
 /// report (spec §3.3).
-const REPLY_WAIT: Duration = Duration::from_millis(4000);
+pub(super) const REPLY_WAIT: Duration = Duration::from_millis(4000);
 
 /// The receive buffer's bound: two replies.
 const MAX_BUF: usize = 2 * REPLY_LEN;

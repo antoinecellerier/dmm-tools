@@ -43,6 +43,7 @@
 - **The Voltcraft VC-880, VC650BT and VC-890 show LEAD ERR and COMP** — a lead in the wrong input went unmentioned.
 - **A UT181A that is recording shows only its reading** — the recording's times could show as sub-values.
 - **A byte lost from a UT8802 gives no wrong reading**
+- **A BM78xBT's slowest readings no longer count as a silence** — some come 3 seconds apart, and each pause was reported as a timeout.
 - **A negative overload shows as `-OL`** — on screen and in exports; it lost its minus.
 - **A UT61E+ or UT161E in LPF V offers no range** — the meter stays on 1000V there and ignores AUTO, which `capture` reported as a failure.
 - **A Voltcraft VC650BT is offered the modes of its own dial** — the low-pass filter from V~, °C and °F from mV; it got the VC-880's.

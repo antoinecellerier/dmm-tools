@@ -20,7 +20,7 @@ pub(crate) enum FrameErrorRecovery {
 /// Real time [`read_frame`] waits for a frame: it bounds the total time spent
 /// waiting for bytes, not each individual read — see [`read_uart_bytes`] for
 /// why a single read can come back empty.
-const READ_TIMEOUT: Duration = Duration::from_millis(2000);
+pub(crate) const READ_TIMEOUT: Duration = Duration::from_millis(2000);
 
 /// Frames extracted or rejected before [`read_frame`] gives up. It counts
 /// frames, not reads: a CP2110 hands up about a byte per report, so a long
@@ -116,11 +116,38 @@ pub(crate) fn discard_queued(transport: &dyn Transport) -> Result<()> {
 /// - `recovery`: whether to skip-and-retry on frame errors or propagate them.
 /// - `label`: protocol label for log messages (e.g. `"ut8803"`).
 ///
-/// Waits up to [`READ_TIMEOUT`] and examines up to [`MAX_FRAMES_EXAMINED`]
-/// frames. The first accepted frame is the answer, oldest first: a polled
-/// meter's reply, or a streaming meter's next frame — the stream reads a
-/// streaming meter continuously, so none waits long in a queue.
+/// Waits up to [`READ_TIMEOUT`], or `wait` in [`read_frame_within`], and
+/// examines up to [`MAX_FRAMES_EXAMINED`] frames. The first accepted frame is
+/// the answer, oldest first: a polled meter's reply, or a streaming meter's
+/// next frame — the stream reads a streaming meter continuously, so none waits
+/// long in a queue.
 pub(crate) fn read_frame<F, A>(
+    rx_buf: &mut Vec<u8>,
+    transport: &dyn Transport,
+    extract_fn: F,
+    accept_fn: A,
+    recovery: FrameErrorRecovery,
+    label: &str,
+) -> Result<Vec<u8>>
+where
+    F: Fn(&[u8]) -> Result<Option<(Vec<u8>, usize)>>,
+    A: Fn(&[u8]) -> bool,
+{
+    read_frame_within(
+        READ_TIMEOUT,
+        rx_buf,
+        transport,
+        extract_fn,
+        accept_fn,
+        recovery,
+        label,
+    )
+}
+
+/// [`read_frame`] with its own `wait`, for a meter that can pause longer
+/// between frames.
+pub(crate) fn read_frame_within<F, A>(
+    wait: Duration,
     rx_buf: &mut Vec<u8>,
     transport: &dyn Transport,
     extract_fn: F,
@@ -134,7 +161,7 @@ where
 {
     // Real time, not the session clock: this bounds a USB read, and the wire
     // takes as long as it takes whatever session time is doing.
-    let deadline = Instant::now() + READ_TIMEOUT;
+    let deadline = Instant::now() + wait;
     let mut examined = 0;
     let mut reads = 0;
     while examined < MAX_FRAMES_EXAMINED {

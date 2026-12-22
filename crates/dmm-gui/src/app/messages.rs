@@ -39,11 +39,19 @@ fn copy_button(ui: &mut Ui, l10n: &Localizer) -> egui::Response {
     }
 }
 
-/// How long quitting waits for the meter to be let go: a read already in
-/// flight, or an open the stop flag calls off, then the transport's own
-/// bounded disconnect. A backstop: a Bluetooth open called off returns in
-/// about half a second.
-const EXIT_DISCONNECT_WAIT: Duration = Duration::from_secs(4);
+/// How long quitting waits, past the exchange in flight, for the transport's own
+/// bounded disconnect.
+const EXIT_CLOSE_WAIT: Duration = Duration::from_secs(2);
+
+/// The read quitting allows for while no meter is identified. A backstop: a
+/// Bluetooth open the stop flag calls off returns in about half a second.
+const EXIT_OPEN_WAIT: Duration = Duration::from_secs(2);
+
+/// How long quitting waits at most for the meter to be let go, `read_wait`
+/// being the meter's own ([`dmm_lib::Dmm::read_wait`]), where one is known.
+fn exit_wait(read_wait: Option<Duration>) -> Duration {
+    read_wait.unwrap_or(EXIT_OPEN_WAIT) + EXIT_CLOSE_WAIT
+}
 
 /// The meter a `Connected` identified for a session that was told none, or
 /// `None` when there is nothing to tell the user.
@@ -612,7 +620,7 @@ impl App {
     /// has closed. A thread stopped earlier by Disconnect is waited for the
     /// same way, and a running one only closes its channel after the one
     /// before it. Returns at once when no thread is left; one stuck past
-    /// [`EXIT_DISCONNECT_WAIT`] is left behind.
+    /// [`exit_wait`] is left behind.
     pub(super) fn disconnect_and_wait(&mut self) {
         if self.connection.worker.is_some() {
             self.disconnect();
@@ -620,19 +628,26 @@ impl App {
         let Some(rx) = self.connection.stopping.take() else {
             return;
         };
-        let deadline = Instant::now() + EXIT_DISCONNECT_WAIT;
+        let mut wait = exit_wait(self.connection.stopping_read_wait);
+        let mut deadline = Instant::now() + wait;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
                 break;
             }
             match rx.recv_timeout(left) {
+                // Identified, but not shown yet when the app quit: the thread
+                // may be in its first read.
+                Ok(DmmMessage::Connected(meter)) => {
+                    wait = exit_wait(Some(meter.read_wait));
+                    deadline = Instant::now() + wait;
+                }
                 Ok(_) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,
                 Err(mpsc::RecvTimeoutError::Timeout) => break,
             }
         }
-        warn!("the acquisition thread did not stop within {EXIT_DISCONNECT_WAIT:?}");
+        warn!("the acquisition thread did not stop within {wait:?}");
     }
 
     /// Drop everything derived from the sample stream: graph history and
@@ -2270,10 +2285,64 @@ mod tests {
         let quit = Instant::now();
         eframe::App::on_exit(&mut app, None);
         assert!(released.load(Ordering::Relaxed), "the meter was let go");
-        assert!(
-            quit.elapsed() < EXIT_DISCONNECT_WAIT,
-            "not left to time out"
-        );
+        assert!(quit.elapsed() < exit_wait(None), "not left to time out");
+        worker.join().expect("the worker ends");
+    }
+
+    /// The meter's own read wait decides how long quitting allows, though
+    /// disconnecting forgets the meter first.
+    #[test]
+    fn quitting_allows_for_the_meters_own_read() {
+        let waits = |id: &str| {
+            let entry = dmm_lib::protocol::registry::find_device(id).expect("registry");
+            let dmm = dmm_lib::Dmm::new(
+                dmm_lib::transport::mock::MockTransport::new(vec![]),
+                (entry.new_protocol)(),
+            )
+            .expect("opens");
+            let mut app = app(id, false);
+            app.connection.worker = Some(Worker::reading(mpsc::channel().1));
+            app.connection.meter = Some(ConnectedMeter {
+                read_wait: dmm.read_wait(),
+                ..ConnectedMeter::test_fixture(Some(id))
+            });
+            app.disconnect();
+            app.disconnect();
+            exit_wait(app.connection.stopping_read_wait)
+        };
+        assert_eq!(waits("ut8803"), Duration::from_secs(4));
+        // A press's ack, then the read.
+        assert_eq!(waits("ut61eplus"), Duration::from_secs(5));
+        assert_eq!(waits("bm86x"), Duration::from_secs(6));
+        assert_eq!(waits("bm78xbt"), Duration::from_secs(6));
+        assert_eq!(exit_wait(None), Duration::from_secs(4), "none identified");
+    }
+
+    /// A meter identified just before the app quits is still given its own
+    /// wait, though its `Connected` was never taken off the channel.
+    #[test]
+    fn quitting_reads_the_wait_from_an_unread_connected() {
+        let mut app = app("bm78xbt", false);
+        let (msg_tx, msg_rx) = mpsc::channel::<DmmMessage>();
+        app.connection.stopping = Some(msg_rx);
+        app.connection.stopping_read_wait = Some(Duration::ZERO);
+        let first_wait = exit_wait(Some(Duration::ZERO));
+        let released = Arc::new(AtomicBool::new(false));
+        let worker = {
+            let released = Arc::clone(&released);
+            std::thread::spawn(move || {
+                let _ = msg_tx.send(DmmMessage::Connected(ConnectedMeter {
+                    read_wait: Duration::from_secs(4),
+                    ..ConnectedMeter::test_fixture(Some("bm78xbt"))
+                }));
+                // Past what was allowed before the meter was known.
+                std::thread::sleep(first_wait + Duration::from_millis(500));
+                released.store(true, Ordering::Relaxed);
+                drop(msg_tx);
+            })
+        };
+        eframe::App::on_exit(&mut app, None);
+        assert!(released.load(Ordering::Relaxed), "the meter was let go");
         worker.join().expect("the worker ends");
     }
 
@@ -2372,7 +2441,7 @@ mod tests {
         let quit = Instant::now();
         eframe::App::on_exit(&mut app, None);
         assert!(app.connection.worker.is_none());
-        assert!(quit.elapsed() < EXIT_DISCONNECT_WAIT, "the thread ended");
+        assert!(quit.elapsed() < exit_wait(None), "the thread ended");
     }
 
     /// With nothing connected there is nothing to wait for.

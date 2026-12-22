@@ -278,6 +278,15 @@ impl Ut61PlusProtocol {
         )
     }
 
+    /// How long a press waits for its ack on this link.
+    fn press_ack_timeout(&self) -> Duration {
+        if self.streaming {
+            BLUETOOTH_PRESS_ACK_TIMEOUT
+        } else {
+            PRESS_ACK_TIMEOUT
+        }
+    }
+
     /// Write one command frame and wait for the meter's ack before returning.
     ///
     /// Whatever arrives up to and including the ack is discarded: leaving it
@@ -292,11 +301,7 @@ impl Ut61PlusProtocol {
         self.rx_buf.clear();
         // Real time, not the session clock: this waits on the meter itself.
         let sent = Instant::now();
-        let wait = if self.streaming {
-            BLUETOOTH_PRESS_ACK_TIMEOUT
-        } else {
-            PRESS_ACK_TIMEOUT
-        };
+        let wait = self.press_ack_timeout();
         let deadline = sent + wait;
         // The bytes seen so far, trimmed to the tail an ack could still start
         // in: a CP2110 can hand over `AB CD 04` and `FF 00 02 7B` in separate
@@ -347,6 +352,10 @@ impl Protocol for Ut61PlusProtocol {
         } else {
             crate::protocol::Delivery::Polled
         }
+    }
+
+    fn read_wait(&self) -> Duration {
+        self.press_ack_timeout() + framing::READ_TIMEOUT
     }
 
     fn discard_input(&mut self, transport: &dyn Transport) -> Result<()> {
