@@ -71,14 +71,14 @@ pub(super) fn decode(p: &[u8]) -> Result<Measurement> {
                 None => (unknown_mode(mode_raw), "mode code"),
             };
             report(p, what);
-            let (value, digits) = scaled(count, 0, negative);
-            (
-                mode,
-                Cow::Borrowed(""),
-                Cow::Borrowed(""),
-                MeasuredValue::Normal(value),
-                Some(digits),
-            )
+            let (value, digits) = if p[6] & 0x80 != 0 {
+                // OFL (spec §6.3).
+                (MeasuredValue::Overload, None)
+            } else {
+                let (value, digits) = scaled(count, 0, negative);
+                (MeasuredValue::Normal(value), Some(digits))
+            };
+            (mode, Cow::Borrowed(""), Cow::Borrowed(""), value, digits)
         }
     };
 
@@ -1056,6 +1056,19 @@ mod tests {
         ] {
             let m = reported(&with_secondary(1, 0, code, 0, 1), "secondary display mode");
             assert!(m.aux_values.is_empty(), "code {code}");
+        }
+    }
+
+    /// OFL counts whatever the mode and range codes say.
+    #[test]
+    fn an_overload_in_an_unknown_mode_or_range_stays_one() {
+        for (byte, what) in [(5, "mode code"), (6, "range code")] {
+            let p = example1(|p| {
+                p[byte] = if byte == 5 { 0x19 } else { 0x0F };
+                p[6] |= 0x80;
+            });
+            let m = reported(&p, what);
+            assert!(matches!(m.value, MeasuredValue::Overload), "{what}");
         }
     }
 
