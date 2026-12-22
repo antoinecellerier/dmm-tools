@@ -373,49 +373,46 @@ impl fmt::Display for Unrecognised<'_> {
     }
 }
 
-/// Build the display string and numeric value from MSD-first digit
-/// nibbles and a decimal position from the left (point after digit
-/// `dp_pos+1`). Digit nibble 0xA renders as a blank (trailing blank =
-/// 4-digit reading on the UT804's 5-digit field, its 4000-count setting).
-/// `blank` is the digit the spec documents as blank, if any; a blank
-/// anywhere else still renders as one, and is reported.
+/// Build the value and display string from MSD-first digit nibbles and a
+/// decimal position from the left (point after digit `dp_pos + 1`, none past
+/// the last). Digit nibble 0xA is a blank: `blank` is the digit the spec
+/// documents as one, if any (the UT804's digit 5 on its 4000-count setting).
+/// Any other blank is reported. Before the first digit it still reads, as
+/// the point's place does not depend on it; after one, or with no digit at
+/// all, what the packet means is unknown and the reading is `?`.
 fn assemble_value(
     unrecognised: Unrecognised,
     digits: &[u8],
     blank: Option<usize>,
     dp_pos: u8,
     negative: bool,
-) -> Result<(String, f64)> {
+) -> Result<(MeasuredValue, Option<String>)> {
+    let undocumented = |i: usize, d: u8| d == 0xA && blank != Some(i);
     // Digits are 0-9 (spec §3.2), blank only where `blank` says (§3.1).
-    if digits
-        .iter()
-        .enumerate()
-        .any(|(i, &d)| d > 0xA || (d == 0xA && blank != Some(i)))
-    {
+    if (digits.iter().enumerate()).any(|(i, &d)| d > 0xA || undocumented(i, d)) {
         unrecognised.report("digit nibble");
+    }
+    if let Some(&d) = digits.iter().find(|&&d| d > 0xA) {
+        return Err(Error::invalid_response(
+            format!("ut80x invalid digit nibble {d:#04x}"),
+            digits,
+        ));
+    }
+    let leading = digits.iter().take_while(|&&d| d == 0xA).count();
+    if leading == digits.len()
+        || (digits.iter().enumerate().skip(leading)).any(|(i, &d)| undocumented(i, d))
+    {
+        return Ok((MeasuredValue::UNRECOGNISED, None));
     }
     let mut s = String::with_capacity(digits.len() + 2);
     if negative {
         s.push('-');
     }
-    let mut digit_count = 0usize;
-    for &d in digits {
-        match d {
-            0x0..=0x9 => {
-                s.push((b'0' + d) as char);
-                digit_count += 1;
-            }
-            0xA => {} // blank digit
-            _ => {
-                return Err(Error::invalid_response(
-                    format!("ut80x invalid digit nibble {d:#04x}"),
-                    digits,
-                ));
-            }
+    for (i, &d) in digits.iter().enumerate() {
+        if d != 0xA {
+            s.push((b'0' + d) as char);
         }
-        // Insert the decimal point after digit position dp_pos+1
-        // (skipped when dp_pos points past the last digit = integer).
-        if digit_count == dp_pos as usize + 1 && digit_count < digits.len() {
+        if i == dp_pos as usize && i + 1 < digits.len() {
             s.push('.');
         }
     }
@@ -424,7 +421,7 @@ fn assemble_value(
         unrecognised.report("value");
         Error::invalid_response(format!("ut80x unparseable value {trimmed:?}"), digits)
     })?;
-    Ok((trimmed, value))
+    Ok((MeasuredValue::Normal(value), Some(trimmed)))
 }
 
 /// Packet length: 9 data bytes, CR, LF (spec §2.1).
@@ -650,13 +647,10 @@ fn mode_info_or_unknown(
         Some((name, unit, dp_pos)) => (Some(name), unit, dp_pos),
         None => {
             // The tables hold every pair the spec gives (§7.4 items 4 and 7).
-            // Position 3 is past the UT803's four digits, so no point, as its
-            // vendor app draws; on the UT804 layout it puts one after digit
-            // 4, which neither the UT804's app nor the 2005 VC920/960 app
-            // does; the UT71 apps' point comes from a leftover register
-            // (spec §3.8, ut71 spec §3.6).
+            // Position 4 is past the last digit of either layout, so no point:
+            // no source gives one (spec §3.8, ut71 spec §3.6).
             unrecognised.report("mode/range pair");
-            (None, "", 3)
+            (None, "", 4)
         }
     }
 }
@@ -827,8 +821,7 @@ fn parse_ut804_layout(model: Model, packet: &[u8]) -> Result<Measurement> {
         (MeasuredValue::UNRECOGNISED, None)
     } else {
         // Digit 5 is blank on the 4000-count display (§3.1, §5).
-        let (display, v) = assemble_value(unrecognised, &nibbles[0..5], Some(4), dp_pos, negative)?;
-        (MeasuredValue::Normal(v), Some(display))
+        assemble_value(unrecognised, &nibbles[0..5], Some(4), dp_pos, negative)?
     };
 
     let flags = StatusFlags {
@@ -961,8 +954,7 @@ pub(crate) fn parse_measurement_ut803(packet: &[u8]) -> Result<Measurement> {
         )
     } else {
         // The spec documents no UT803 blank digit (§7.4 item 4).
-        let (display, v) = assemble_value(unrecognised, &nibbles[2..6], None, dp_pos, negative)?;
-        (MeasuredValue::Normal(v), Some(display))
+        assemble_value(unrecognised, &nibbles[2..6], None, dp_pos, negative)?
     };
 
     let flags = StatusFlags {
@@ -3009,6 +3001,10 @@ raw_payload=11"#
         let p = ut804_payload(&[1, 2, 3, 4, 0xA], 0, 0x0, 0, 0x0);
         let (m, reports) = parse_reported(parse_measurement_ut804, &p);
         assert_eq!(m.unwrap().mode, "Unknown(0x00)");
+        // No point: no source gives one there (spec §3.8).
+        let five = ut804_payload(&[1, 2, 3, 4, 5], 0, 0x0, 0, 0x0);
+        let (m, _) = parse_reported(parse_measurement_ut804, &five);
+        assert_eq!(m.unwrap().display_raw.as_deref(), Some("12345"));
         assert_eq!(
             reports,
             ["ut804: unrecognised mode/range pair: nibbles 1234A0000"]
@@ -3050,20 +3046,14 @@ raw_payload=11"#
             ["ut803: unrecognised digit nibble: nibbles 01F00B008"]
         );
 
-        // Four blanks leave no number: only the UT803 can get there, as a
+        // Four blanks are no number: only the UT803 can get there, as a
         // UT804 packet with digit 1 blank is an overload.
         let p = ut803_payload(&[0xA; 4], 0, 0xB, 0x0, 0x0, 0x8);
         let (m, reports) = parse_reported(parse_measurement_ut803, &p);
-        assert_eq!(
-            m.unwrap_err().to_string(),
-            "invalid response: ut80x unparseable value \"\""
-        );
+        assert!(matches!(m.unwrap().value, MeasuredValue::NoReading("?")));
         assert_eq!(
             reports,
-            [
-                "ut803: unrecognised digit nibble: nibbles 0AAAAB008",
-                "ut803: unrecognised value: nibbles 0AAAAB008",
-            ]
+            ["ut803: unrecognised digit nibble: nibbles 0AAAAB008"]
         );
     }
 
@@ -3179,23 +3169,22 @@ raw_payload=11"#
         assert_eq!(reports.len(), 1, "{reports:?}");
     }
 
-    /// A blank inside a UT804 reading still renders as a gap; digit 5 blank
-    /// is the 4000-count display and the idle frame is known.
-    ///
-    /// Range 4 puts the decimal point after digit 4, past the blanks. A
-    /// blank just after the point's digit repeats the point ("12..45"), and
-    /// the value fails to parse: pinned as it stands, since no meter has
-    /// been seen to send it.
+    /// A blank after a UT804 reading's first digit leaves no number, as no
+    /// meter has been seen to send one; digit 5 blank is the 4000-count
+    /// display.
     #[test]
-    fn ut804_blank_inside_a_reading_is_reported() {
-        for (digits, nibbles, display) in [
-            ([1, 0xA, 3, 4, 5], "1A3454120", "1345"),
-            ([1, 2, 0xA, 4, 5], "12A454120", "1245"),
-            ([1, 2, 3, 0xA, 5], "123A54120", "1235"),
+    fn ut804_blank_inside_a_reading_is_no_number() {
+        for (digits, nibbles) in [
+            ([1, 0xA, 3, 4, 5], "1A3452120"),
+            ([1, 2, 0xA, 4, 5], "12A452120"),
+            ([1, 2, 3, 0xA, 5], "123A52120"),
+            ([1, 2, 3, 0xA, 0xA], "123AA2120"),
         ] {
-            let p = ut804_payload(&digits, 4, 0x1, 2, 0x0);
+            let p = ut804_payload(&digits, 2, 0x1, 2, 0x0);
             let (m, reports) = parse_reported(parse_measurement_ut804, &p);
-            assert_eq!(m.unwrap().display_raw.as_deref(), Some(display));
+            let m = m.unwrap();
+            assert!(matches!(m.value, MeasuredValue::NoReading("?")), "{m:?}");
+            assert_eq!(m.display_raw, None);
             assert_eq!(
                 reports,
                 [format!(
@@ -3204,20 +3193,23 @@ raw_payload=11"#
             );
         }
 
-        let p = ut804_payload(&[1, 2, 0xA, 4, 5], 2, 0x1, 2, 0x0);
-        let (m, reports) = parse_reported(parse_measurement_ut804, &p);
-        assert!(m.is_err());
-        assert_eq!(
-            reports,
-            [
-                "ut804: unrecognised digit nibble: nibbles 12A452120",
-                "ut804: unrecognised value: nibbles 12A452120"
-            ]
-        );
-
         let p = ut804_payload(&[1, 2, 3, 4, 0xA], 2, 0x1, 2, 0x0);
         let (_, reports) = parse_reported(parse_measurement_ut804, &p);
         assert!(reports.is_empty(), "{reports:?}");
+    }
+
+    /// Blanks before a UT803 reading's first digit do not move its point,
+    /// which the range places by digit position.
+    #[test]
+    fn ut803_leading_blanks_keep_the_point() {
+        let read = |digits: &[u8; 4]| {
+            let p = ut803_payload(digits, 1, 0xB, 0x0, 0x0, 0x8);
+            let (m, reports) = parse_reported(parse_measurement_ut803, &p);
+            assert_eq!(reports.len(), usize::from(digits[0] == 0xA), "{reports:?}");
+            m.unwrap().display_raw.unwrap()
+        };
+        let full = read(&[0, 2, 3, 4]);
+        assert_eq!(read(&[0xA, 2, 3, 4]), full[1..]);
     }
 
     /// An LO packet whose digits 3-5 the LCD has not been seen to draw
