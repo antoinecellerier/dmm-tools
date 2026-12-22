@@ -194,7 +194,15 @@ impl Ut61PlusProtocol {
             transport,
             framing::extract_frame_abcd_be16,
             |_| true,
-            FrameErrorRecovery::Propagate,
+            // The adapter's stream can bring a good frame in the same chunk
+            // as a bad one; a polled meter's one reply leaves nothing to keep.
+            if self.streaming {
+                FrameErrorRecovery::SkipAndRetry {
+                    header: &framing::HEADER,
+                }
+            } else {
+                FrameErrorRecovery::Propagate
+            },
             "ut61eplus",
         )
     }
@@ -1805,6 +1813,16 @@ mod tests {
         assert_eq!(p.request_measurement(&mock).unwrap().mode, "Hz");
         mock.0.push_response(tail.to_vec());
         assert_eq!(p.request_measurement(&mock).unwrap().mode, "Duty %");
+    }
+
+    /// A damaged frame costs itself, not the good one it arrived with.
+    #[test]
+    fn a_good_frame_behind_a_damaged_one_is_kept() {
+        let mut chunk = frame_in(0x02);
+        chunk[5] ^= 0x01;
+        chunk.extend(frame_in(0x04));
+        let (mock, mut p) = streaming(vec![chunk]);
+        assert_eq!(p.request_measurement(&mock).unwrap().mode, "Hz");
     }
 
     // --- The secondary display (family spec §2.3) --------------------------

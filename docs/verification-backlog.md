@@ -348,8 +348,7 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
   keeps a partial frame across a timeout, as our UT61E+ on CP2110 showed
   (`checksum mismatch: expected 0x3534, got 0x055a`); `Dmm`'s drop of a polled
   meter's late input should close that case ([its
-  check](research/ut61eplus/verification.md#power-cycle)), not the streamed
-  UT803/UT804 or UT61+ over the UT-D07B, which propagate frame errors. Fix,
+  check](research/ut61eplus/verification.md#power-cycle)). Fix if it does not,
   untried: clear `rx_buf` on the timeout, which outlasts any frame.
 - **`auto` misses a BU-86X beside another cable, and Bluetooth behind a
   silent one.** It tries the BU-86X after every other cable and stops at the
