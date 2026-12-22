@@ -192,7 +192,7 @@ impl Ut61PlusProtocol {
         framing::read_frame(
             &mut self.rx_buf,
             transport,
-            framing::extract_frame_abcd_be16,
+            extract_frame,
             |_| true,
             // The adapter's stream can bring a good frame in the same chunk
             // as a bad one; a polled meter's one reply leaves nothing to keep.
@@ -485,6 +485,32 @@ pub(crate) fn is_ack(payload: &[u8]) -> bool {
 /// length and checksum.
 const ACK_FRAME: [u8; 7] = framing::build_abcd_be16(0xFF, &[0x00]);
 
+/// Find a frame: the family's BE16 one, or a name frame whose length byte is
+/// one short.
+///
+/// UNI-T's app takes a 12-byte frame with length byte 8 (family spec §6.4):
+/// seven characters of name where the length says six, its checksum
+/// unchecked. No meter has been seen sending one. Without a checksum to go
+/// by, only a name of this family's makes it a frame.
+fn extract_frame(buf: &[u8]) -> Result<Option<(Vec<u8>, usize)>> {
+    const LEN_BYTE: u8 = 8;
+    const NAME_LEN: usize = 7;
+    const FRAME_LEN: usize = 3 + NAME_LEN + 2;
+    let found = framing::extract_frame_abcd_be16(buf);
+    if found.is_err()
+        && let Some(start) = framing::abcd_header_offsets(buf).next()
+        && let [_, _, LEN_BYTE, rest @ ..] = &buf[start..]
+        && let Some(name) = rest.get(..NAME_LEN)
+        && name_from_reply(name).is_some_and(|name| device_for_reported_name(&name).is_some())
+    {
+        if buf.len() < start + FRAME_LEN {
+            return Ok(None);
+        }
+        return Ok(Some((name.to_vec(), start + FRAME_LEN)));
+    }
+    found
+}
+
 /// The model name in a Get Name reply, `None` for a payload that is not one.
 ///
 /// The name is printable ASCII, e.g. `"UT61E+"` (§6). The length bounds are
@@ -547,7 +573,7 @@ fn send_get_name(transport: &dyn Transport) -> Result<()> {
 fn recognise(buf: &[u8], probing: &Probing) -> Option<Evidence> {
     let mut evidence = None;
     for start in framing::abcd_header_offsets(buf) {
-        let Ok(Some((payload, _))) = framing::extract_frame_abcd_be16(&buf[start..]) else {
+        let Ok(Some((payload, _))) = extract_frame(&buf[start..]) else {
             continue;
         };
         if is_ack(&payload) {
@@ -2316,6 +2342,24 @@ mod tests {
         let (mock, mut p) = streaming(vec![frame_in(0x02)]);
         CycleMeter::drop_late_reply(&mut p, &mock).unwrap();
         assert_eq!(p.request_measurement(&mock).unwrap().mode, "DC V");
+    }
+
+    /// The seven-character name with length byte 8 that UNI-T's app takes
+    /// (family spec §6.4). Its checksum is not known, so any will do.
+    #[test]
+    fn a_name_frame_one_short_in_its_length_is_a_name() {
+        let mut frame = vec![0xAB, 0xCD, 0x08];
+        frame.extend_from_slice(b"UT202BT");
+        frame.extend_from_slice(&[0x03, 0x53]);
+        for cut in 0..frame.len() {
+            assert!(extract_frame(&frame[..cut]).unwrap().is_none(), "{cut}");
+        }
+        let mut proto = Ut61PlusProtocol::new();
+        let mock = MockTransport::new(vec![ACK_FRAME.to_vec(), frame.clone()]);
+        assert_eq!(proto.get_name(&mock).unwrap().as_deref(), Some("UT202BT"));
+        // Text that names no meter of the family is a damaged frame.
+        frame[3] = b'X';
+        assert!(extract_frame(&frame).is_err());
     }
 
     #[test]

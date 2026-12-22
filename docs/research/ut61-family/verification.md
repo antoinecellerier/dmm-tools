@@ -130,6 +130,9 @@ families are in the [verification backlog](../../verification-backlog.md).
 - A first reading from each, named and under `auto` — the open sends 0x5F,
   waits, then 0x5D ([§6.4][s64]); decides that handshake. Needs the meter and
   Bluetooth. (#26, #27)
+- The UT202BT's Get Name reply: length byte 9, or the 8 the app also takes
+  ([§6.4][s64]) — decides whether `extract_frame` keeps that case. Needs
+  `info` traced over Bluetooth. (#27)
 - The range tables, the app asset's rungs under the manuals' labels, and
   where the two disagree ([§9][s9] notes) — decides each label. Needs
   `capture --unverified`. (#26, #27)

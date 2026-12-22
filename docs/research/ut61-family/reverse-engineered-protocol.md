@@ -926,6 +926,10 @@ UT161 behind a UT-D07B.
   (`../ut-d07b/reverse-engineered-protocol.md` §3).
 - **A UT60BT answers the 0x5E poll all the same**, one frame per request —
   [COMMUNITY] (§10).
+- **The app also takes a name frame whose length byte is one short**: 12
+  bytes with length byte 8, where seven characters and the checksum make 9.
+  It reads the seven characters as the name and checks no checksum. Which
+  meter sends it is [UNVERIFIED]; `UT202BT` has seven characters.
 
 ### 6.5 UT60BT and UT202BT buttons — [VENDOR]
 
