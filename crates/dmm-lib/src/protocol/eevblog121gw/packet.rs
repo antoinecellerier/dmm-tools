@@ -54,6 +54,14 @@ fn binary(p: &[u8]) -> bool {
     p[13] & 0xE0 == 0
 }
 
+/// Whether `buf` starts with a packet whose XOR holds but whose byte 13 has a
+/// bit V2 fixes at `0`. Never the start of an ASCII packet: `F2` sets bit 7
+/// and no ASCII byte does, so those never pass the XOR.
+fn refused_for_byte_13(buf: &[u8]) -> Option<&[u8]> {
+    let p = buf.get(..LEN)?;
+    (p[0] == START && checksum_holds(p) && !binary(p)).then_some(p)
+}
+
 /// What starts at an offset of the buffer.
 enum Candidate {
     /// A packet may start here, but not all of it has arrived.
@@ -138,6 +146,9 @@ pub(super) fn extract_packet(buf: &[u8]) -> Result<Option<(Vec<u8>, usize)>> {
     if let Some(echo) = key_echo(buf) {
         return Ok(extract_packet(&buf[echo..])?.map(|(p, consumed)| (p, echo + consumed)));
     }
+    if let Some(p) = refused_for_byte_13(buf) {
+        super::report(p, "byte 13 bits");
+    }
     for at in 0..buf.len() {
         match candidate(buf, at, at > 0) {
             Candidate::Wait => return Ok(None),
@@ -178,7 +189,21 @@ pub(super) fn holds_ascii_packet(buf: &[u8]) -> bool {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use crate::protocol::capture_reports;
     use crate::protocol::test_support::{GW121_EXAMPLE_1, pseudo_random};
+
+    /// A packet with a byte 13 bit V2 fixes at 0 is not read, but is
+    /// reported.
+    #[test]
+    fn a_packet_refused_for_byte_13_is_reported() {
+        let mut p = EXAMPLES[3];
+        p[13] |= 0x20;
+        let p = sealed(p);
+        let (found, reports) = capture_reports(|| extract_packet(&p).unwrap());
+        assert!(found.is_none());
+        assert_eq!(reports.len(), 1, "{reports:?}");
+        assert!(reports[0].contains("byte 13 bits"), "{reports:?}");
+    }
 
     /// Spec §13's worked examples 1-4; bytes 1-4 are the spec's invented
     /// identity.

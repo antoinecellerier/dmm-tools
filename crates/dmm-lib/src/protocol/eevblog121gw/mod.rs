@@ -250,7 +250,8 @@ pub(crate) static FINGERPRINT: Fingerprint = Fingerprint {
 
 /// One packet anywhere in `buf` whose XOR holds and whose mode and range
 /// decode, with no reserved bit set: stricter than the extractor, which
-/// reads a packet with a reserved bit and reports it.
+/// reads a packet with a reserved bit and reports it, but for byte 13's,
+/// which it reports and does not read.
 fn recognise(buf: &[u8], _probing: &Probing) -> Option<Evidence> {
     packet::first_decodable(buf).map(|_| Evidence::Model {
         device: &devices::EEVBLOG_121GW,
