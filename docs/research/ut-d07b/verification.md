@@ -36,6 +36,9 @@ built in: the UT60BT and UT202BT, in [ut61-family](../ut61-family/verification.m
 
 ## Windows
 
+- btleplug's own Balanced request, which it keeps for the connection from 0.13.6
+  on, holding 60 ms as ours does ([§5](reverse-engineered-protocol.md#5-link-parameters)) — decides whether `winrt.rs`
+  and the `windows` dependency go. Needs a trial build, Windows 11 and our adapter. (#25)
 - Windows 10, which takes no Balanced request (`winrt.rs`): whether readings
   come in pairs and both reach the host — decides the late-readings notice
   there. Needs `RUST_LOG=dmm_lib=trace dmm-cli read --count 60 --interval-ms 0`. (#25)
