@@ -35,6 +35,7 @@
 
 - **Auto-ranging no longer gives a reading the wrong unit** — on UT61+, UT161 and OWON meters, 14.264 MΩ could show as 14.264 kΩ for a moment, and stay there under HOLD.
 - **The 121GW's VA modes show the current in the right unit** — it read 1000 times too low in the 50 VA and 500 VA ranges and in µVA.
+- **UT803 continuity reads in ohms, not ten times too high**
 - **A UT61E+ or UT161E in LPF V offers no range** — the meter stays on 1000V there and ignores AUTO, which `capture` reported as a failure.
 - **A Voltcraft VC650BT is offered the modes of its own dial** — the low-pass filter from V~, °C and °F from mV; it got the VC-880's.
 - **The UT171's switch-on steps name its own menu** — hold Hz% for Setup, then turn Usb on; they gave the UT181A's path.

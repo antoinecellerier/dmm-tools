@@ -427,8 +427,10 @@ On continuity (code 5) the app lights the beeper glyph `&`, not Ω, hides
 digit 4 on its LCD and sets no point, so the LCD shows three digits as
 whole ohms; its record text keeps all four digits, also with no point
 [VENDOR]. The manual gives continuity a 600 Ω range (PDF p.24) at 1 Ω
-resolution (p.45), which fits three digits. What digit 4 carries is
-[UNVERIFIED]. Diode (code 1) also hides digit 4, with the point after
+resolution (p.45), which fits three digits, and UNI-T's `uci.dll` decodes
+code 5 with resistance's code 3, range 0 having its point after digit 3
+[VENDOR]. So digit 4 is tenths of an ohm [DEDUCED]; no meter has confirmed
+it [UNVERIFIED]. Diode (code 1) also hides digit 4, with the point after
 digit 1, at the manual's 10 mV resolution (p.45).
 
 Exact mode list [UNVERIFIED] without hardware.

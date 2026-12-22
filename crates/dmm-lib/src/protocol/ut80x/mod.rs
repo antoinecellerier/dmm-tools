@@ -325,9 +325,9 @@ fn ut803_mode_info(mode: u8, range: u8, alt: bool) -> Option<(&'static str, &'st
                 ("Temperature", "°F", 3)
             }
         }
-        // All four digits as whole ohms, where the vendor app's LCD hides
-        // digit 4; which is right is open (spec §3.4).
-        0x5 => ("Continuity", "Ω", 3),
+        // The Ω function's 600 Ω range, digits 1-3 whole ohms: digit 4, which
+        // the vendor app's LCD hides, is tenths (spec §3.4).
+        0x5 => ("Continuity", "Ω", 2),
         0x1 => ("Diode", "V", 0), // 5.999
         0x6 => match range {
             0 => ("Capacitance", "nF", 0),
@@ -1949,6 +1949,15 @@ mod tests {
         wire([
             digits[0], digits[1], digits[2], digits[3], digits[4], range, mode, acdc, status,
         ])
+    }
+
+    /// Continuity's digit 4 is tenths of an ohm (spec §3.4).
+    #[test]
+    fn ut803_continuity_reads_in_tenths_of_an_ohm() {
+        let p = ut803_payload(&[0, 0, 5, 0], 0, 0x5, 0x0, 0x0, 0x8);
+        let m = parse_measurement_ut803(&p).unwrap();
+        assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("Continuity", "Ω"));
+        assert!(matches!(m.value, MeasuredValue::Normal(v) if (v - 5.0).abs() < 1e-9));
     }
 
     /// Build a UT803 packet.
