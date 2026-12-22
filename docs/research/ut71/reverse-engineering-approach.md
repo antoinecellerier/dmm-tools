@@ -72,13 +72,20 @@ source carry URLs, sizes and MD5s.
    (`references/vc920/other/usb-adapter-120317-software-DL00.zip`); the
    executable itself is not kept. Read 2026-11-06 and 2026-11-07 by two
    independent static passes, `objdump` only, nothing run. Tagged [VENDOR]
-   (spec §4.3). The 2012 V3.00 app (`vc920-940-960-software-123296DL01.zip`)
-   was not read: its InstallShield stub yields no MSI without running it.
+   (spec §4.3).
 
-9. **A UT71D capture report** — @wanthalf's `dmm-cli capture` run of
-   2026-11-18 (#22; v0.10.0, CH9325 cable, every reading checked against
-   the LCD), compared field by field with the UT804 reports of #16. Tagged
-   [HARDWARE]. `references/ut71/issue22-wanthalf-ut71d/`.
+9. **Voltcraft's VC920/940/960 app V3.00** — `VC920_VC940_VC960.exe` (MD5
+   de6658e7…), from the installer `VC920_VC940_VC960_V3.00.exe` (dated
+   2012-01-13) in `references/vc920/other/vc920-940-960-software-123296DL01.zip`.
+   The installer's payload unpacks without running it: each file is
+   zlib-compressed and scrambled with a key made from its own name, and
+   `msiextract` opens the MSI. Its parser was compared with UT71C_D_E.exe's
+   by `objdump`, 2026-12-22; nothing was run. Tagged [VENDOR] (spec §4.3).
+
+10. **A UT71D capture report** — @wanthalf's `dmm-cli capture` run of
+    2026-11-18 (#22; v0.10.0, CH9325 cable, every reading checked against
+    the LCD), compared field by field with the UT804 reports of #16. Tagged
+    [HARDWARE]. `references/ut71/issue22-wanthalf-ut71d/`.
 
 ### Avoided (clean-room boundary)
 
@@ -139,6 +146,8 @@ and status logic and the duty override are the UT804's (spec §2, §3).
 - **The 2005 VC920/960 app is an older parser.** It has no case for code
   E, no duty override, `%` for code F, AUTO for any non-zero status bits
   1:0, no default coupling label and no LO branch (spec §4.3).
+- **The V3.00 VC920/940/960 app has the UT71C/D/E app's parser**, power,
+  duty and LO included (spec §4.3).
 - **No app has a decimal point for an unlisted code.** Each draws what a
   register left by its caller says, so the UT71 apps and UT804.exe differ
   (spec §3.6).

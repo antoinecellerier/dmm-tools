@@ -15,7 +15,9 @@
    decompilation of the form's event handlers.
 
 3. **CH9325 HID transport** — reverse engineered separately from uci.dll
-   (documented in `../uci-bench-family/`).
+   (documented in `../uci-bench-family/`). Its UT803 parser was read
+   2026-12-22 for continuity and its UT804 parser for function code 0, in the 32-bit Unicode build of UNI-T's SDK
+   V2.3 (`lib/C/Unicode/uci.dll`, MD5 222d86f1ff0916a17e27b4ee0b25a3fc).
 
 4. **UT803 operating manual** (`references/ut800/ut803/ut803-manual.pdf`)
    — RS232 port settings and data output button; the spec data, from

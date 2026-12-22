@@ -15,6 +15,8 @@ Based on:
 - Two capture reports from a UT804 walked through every dial position, its
   LCD read back beside each (issue #16, 2026-09-18)
 - CH9325 HID transport analysis (see `../uci-bench-family/reverse-engineered-protocol.md`)
+- The UT803 and UT804 parsers of UNI-T's `uci.dll` (SDK V2.3), for
+  continuity and function code 0 (§3.4)
 - UNI-T's UT804 interface protocol sheet "UT804接口协议", published on the
   UT800 series page of instruments.uni-trend.com.cn — see
   `reverse-engineering-approach.md`
@@ -393,8 +395,9 @@ continuity) and code F `%(4-20mA)`, and leaves code E blank. It adds code 0,
 `AC_mV`, `Range 0: 400mV`, which no UT804 dial position reaches: the
 manual has no AC mV position or range (Table 2-1, Table 2-3). UT804.exe
 has no case for code 0 and sets neither unit nor point (§3.8); coupling 0
-gives it the record label "DC" (§3.5). No vendor source gives code 0 a
-decimal point, 2026-11-06 (§8 has a community reading): unknown.
+gives it the record label "DC" (§3.5). UNI-T's `uci.dll` does decode it: its
+parser for this layout (0x1001DE60) treats code 0 as code 3, mV with the
+point after digit 3 (0x1001C250) [VENDOR].
 
 #### UT803 — Modes [DEDUCED]
 
@@ -427,9 +430,9 @@ On continuity (code 5) the app lights the beeper glyph `&`, not Ω, hides
 digit 4 on its LCD and sets no point, so the LCD shows three digits as
 whole ohms; its record text keeps all four digits, also with no point
 [VENDOR]. The manual gives continuity a 600 Ω range (PDF p.24) at 1 Ω
-resolution (p.45), which fits three digits, and UNI-T's `uci.dll` decodes
-code 5 with resistance's code 3, range 0 having its point after digit 3
-[VENDOR]. So digit 4 is tenths of an ohm [DEDUCED]; no meter has confirmed
+resolution (p.45), which fits three digits, and UNI-T's `uci.dll`
+(0x1001CBB0) decodes code 5 with resistance's code 3, range 0 having its point
+after digit 3 [VENDOR]. So digit 4 is tenths of an ohm [DEDUCED]; no meter has confirmed
 it [UNVERIFIED]. Diode (code 1) also hides digit 4, with the point after
 digit 1, at the manual's 10 mV resolution (p.45).
 
@@ -583,6 +586,9 @@ continuously. The UT803/UT804 manuals give 2-3 display updates per
 second. Observed on a UT804 (issue #16, 2026-09-16): a packet about every
 656 ms. A 2026-09-17 run on the same meter measured 16 consecutive packets
 652-684 ms apart, with one 1236 ms gap while the dial was being turned.
+Frequency and duty cycle are slower [HARDWARE]: a packet every 1.63 s
+(median of 48 intervals), where every other function's median is 652-688 ms
+(issue #16's reports of 2026-09-17 to 2026-09-19).
 
 On the UT804 the SEND button turns the output on and the LCD shows SEND
 (manual Table 2-2, p.16) [HARDWARE]: SEND is off at power-on, and nothing
@@ -772,7 +778,7 @@ libsigrok's code unless it says "wiki".
 | Line format | 2400 baud; the app opens its port at 8N1 but reads only low nibbles, except CR (§1.2) | 2400 7O1 | 2400 7O1 | ✓ rate; 7O1 new |
 | Payload layout | Nibbles 1-11 = bytes 1-11 (§2.1, §3.1) | Bytes 0-4 digits, 5 range, 6 function, 7 coupling, 8 flags, 9-10 CR LF | Same | ✓² |
 | Function codes | 1-F (§3.4); E is power [DEDUCED], F 4-20 mA % | 0-15, 14 = power, 15 = loop current | 1-9, `:` continuity, `;` diode, `<` Hz, `=` °F, `?` 4-20 mA %; no power on the UT804 | ✓; 1 = V DC, 2 = V AC new |
-| Function 0 | The sheet's `AC_mV`; no app or manual gives it a point (§3.4) | AC mV, point after digit 3 | — | ✓ name; the point has no vendor source (2026-11-06) |
+| Function 0 | The sheet's `AC_mV`; `uci.dll` gives it mV, point after digit 3 (§3.4) | AC mV, point after digit 3 | — | ✓ |
 | Range tables | §3.7 | — | Per function | ✓ (log) |
 | Coupling (nibble 8) | 0 = per mode, 1 AC, 2 DC, 3 AC+DC (§3.5) | Bit 0 AC, bit 1 DC | Same | ✓ |
 | Status (nibble 9) | Bit 0 AUTO, bit 1 manual range [VENDOR-DOC], bit 2 sign, bit 3 unknown (§3.6) | Bit 0 AUTO, bit 1 MAN, bit 2 sign | Same | ✓; bit 1 set by RANGE (§3.6) |

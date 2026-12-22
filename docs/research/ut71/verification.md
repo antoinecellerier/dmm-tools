@@ -21,13 +21,16 @@ VC9x0 has been read.
 
 - Code E packets from a UT71E or VC940: their point, after digit 4 in the app
   (§3.2; community sources differ, [§7][xref]), VA and cos φ (§3.1), the blue
-  key on W (§3.2) — decides the Power mode. Needs `power`. (#22, #23)
+  key's frequency view on W (§3.2) — decides the Power mode. Needs `power`. (#22, #23)
 - That a VC9x0 never sends code 0 (AC mV), as a UT71D does not (§3.2) —
   decides whether it stays an unknown mode in `ut804_mode_info`. Needs every
   function swept on a VC9x0. (#23)
-- How a VC920/960 sends duty cycle: the 2005 VC app has no duty case (§4.3),
-  a UT71D sends Hz with the sign bit (§3.4) — decides the override per
-  model. Needs `duty` on a VC920/960. (#23)
+- How a VC920/960 sends duty cycle: Voltcraft's 2005 app has no duty case, its
+  V3.00 app reads Hz with the sign bit (§4.3), as a UT71D sends it (§3.4) —
+  decides the override per model. Needs `duty` on a VC920/960. (#23)
+- A VC9x0's sign, in status bit 2 by Voltcraft's V3.00 app and in bit 3 by
+  the Conrad sheets (§3.4, §4.3) — decides the sign read for the VC920 family.
+  Needs a negative DC V reading on a VC9x0. (#23)
 
 ## Ranges
 
@@ -46,7 +49,7 @@ VC9x0 has been read.
   `36551` as mV, then `36565` once as Hz — decides whether this layout needs a
   filter. Needs `debug`, blue key pressed on mV with a signal applied. (#22)
 - Digits `B`, `D`-`F`, overload patterns other than `A A 0 C A`, and HI,
-  against the LCD (§3.1; the 2005 VC app has no LO, §4.3) — decides the
+  against the LCD (§3.1; Voltcraft's 2005 app has no LO, §4.3) — decides the
   overload read. Needs `ma_percent` above 20 mA. (#22, #23)
 
 ## Buttons
@@ -57,8 +60,8 @@ VC9x0 has been read.
 ## Capture steps
 
 - AC+DC on the µA, mA and A positions, which the UT71 manual's ACA procedure
-  gives with the yellow button (§3.3) — decides the steps' `AC+DC µA`, `AC+DC mA`
-  and `AC+DC A`. Needs `acdcua`, `acdcma`, `acdca`. (#22)
+  gives with the yellow button (§3.3; µA sent coupling 3, its LCD not noted) —
+  decides those steps' mode names. Needs `acdcua`, `acdcma`, `acdca`. (#22)
 - Whether a VC9x0 of the 2009 manual ranges manually on RANGE/SETUP, as the
   2005-2006 manuals say; the 2007 calibration calls it RANGE (§4.2) — decides
   the VC920's `manual_range`, `max_min`, `auto_range` steps. Needs a VC9x0. (#23)

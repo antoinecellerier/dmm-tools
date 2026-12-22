@@ -16,8 +16,9 @@ every capture step but AC+DC current; no UT803 has been read.
 - The line, 19200 7O1 by the manual ([§1.2][s12]) — decides the UT803
   `init`'s 19200 report. Needs that capture's report: the baud it records
   and the bytes' bit 7. (#15)
-- Its packet rate, where the UT804 sends one about every 656 ms
-  ([§4.2][s42]). Needs that capture's report: its frames' times. (#15)
+- Its packet rate, where the UT804 sends one about every 656 ms, or 1.63 s
+  on frequency and duty cycle ([§4.2][s42]). Needs that capture's report: its
+  frames' times. (#15)
 
 ## UT803 payload
 
@@ -54,8 +55,8 @@ every capture step but AC+DC current; no UT803 has been read.
   decides `ut804_mode_info`'s 0xD row. Needs the °C °F position with SELECT
   for °F; no step asks. (#16)
 - Whether AC/AC+DC, an AC-mode button by the manual, acts on mV: coupling 1
-  or 3 on code 3 ([§3.5][s35]), or code 0, `AC_mV`, with no point in any
-  source ([§3.4][s34]) — decides both. Needs mV with the button pressed. (#16)
+  or 3 on code 3 ([§3.5][s35]), or code 0, `AC_mV`, whose point only `uci.dll`
+  gives ([§3.4][s34]) — decides both. Needs mV with it pressed. (#16)
 - AC+DC on the µA, mA and A positions, which the manual's AC current
   procedures give with the AC/AC+DC button — decides the steps' `AC+DC µA`,
   `AC+DC mA` and `AC+DC A`. Needs `acdcua`, `acdcma`, `acdca`. (#16)

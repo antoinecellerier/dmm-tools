@@ -30,6 +30,8 @@ Based on:
   (`references/ut71/software-notes.md`)
 - Voltcraft's 2005 VC920/960 app from the USB adapter 120317's software,
   read statically (§4.3)
+- Voltcraft's VC920/940/960 app V3.00, its parser compared with
+  UT71C_D_E.exe's (§4.3)
 
 Confidence levels:
 - **[VENDOR-DOC]** — stated in UNI-T's UT71 sheet; Conrad's sheets are
@@ -206,10 +208,11 @@ p.42) [KNOWN].
 - **[HARDWARE]** A UT71D (#22) sent codes 1-9, A-D and F, each at the dial
   position and key the table gives; every function it has was swept, and
   it never sent code 0. Duty cycle came as code C with the sign bit (§3.4).
-- Code 0 (AC mV) is on the sheet only: no UT71 or Voltcraft document has
+- Code 0 (AC mV) is on no dial: no UT71 or Voltcraft document has
   an AC mV function (EN p.59-69; VC09 p.58-60), and the app's case for it
-  is empty. Every sheet gives it `Range 0: 400mV` and no point; no vendor
-  source gives one, 2026-11-06 (§7 has a community reading). Coupling 0 on codes 0, 1, 3, 7, 8, 9 gets the app's "DC" record
+  is empty. Every sheet gives it `Range 0: 400mV` and no point; UNI-T's
+  `uci.dll` reads it as mV with the point after digit 3 (UT804 spec §3.4).
+  Coupling 0 on codes 0, 1, 3, 7, 8, 9 gets the app's "DC" record
   label (§3.3).
 - Code A `Fm` (likely 蜂鸣, buzzer) is continuity: the app lights the
   beeper and Ω annunciators [VENDOR].
@@ -218,9 +221,10 @@ p.42) [KNOWN].
   point after digit 4, and the UT71E and VC940 alone have a W position
   reading 0-2500 W (EN p.69; VC09 p.34, p.52). Not sent by any other
   model, which has no such position. On the UT71E's W position the blue
-  key selects the circuit's voltage, current or frequency (CN p.21); EN
-  Table 2-1 (p.13) gives that key no function there. What is sent then is
-  [UNVERIFIED].
+  key selects the circuit's voltage, current or frequency (CN p.21): it puts
+  the frequency on the primary display, the current on the left small display
+  and the voltage on the right one (CN p.40). EN Table 2-1 (p.13) gives that
+  key no function there. What is sent then is [UNVERIFIED].
 - Conrad's 2006 sheet (123297DS01) labels code 13 "Duty Cycle"
   beside the °F full scale 1832; the UT71 sheet and the app make 13 °F,
   and the other Conrad sheets leave its name blank.
@@ -238,8 +242,9 @@ Values 4-9 set nothing; `A`-`F` make the app's integer parse fail. Value 3
 comes from the yellow AC+DC key in AC V and AC A (EN p.20, p.31, p.33;
 VC09 p.44) [KNOWN]. A UT71D sends 0 on every DC reading (V, mV, µA, mA,
 A), as the UT804 does (UT804 spec §3.5), 1 on AC and 3 on AC+DC V
-[HARDWARE, #22]. Its run had no AC+DC current step, so 3 on µA, mA and A
-is [UNVERIFIED].
+[HARDWARE, #22]. On µA it sent 3 as well, in 11 packets on range codes 0 and
+1 as the meter was set to AC µA; the LCD was not noted for them. 3 on mA and
+A is [UNVERIFIED].
 
 **[HARDWARE]** On a change of function a UT71D can send one packet that
 carries the new function code with the old coupling: turning from AC mA to
@@ -269,9 +274,10 @@ with bit 1 or 2) would fail; if the app works, the meter keeps byte 8
 within `0`-`9` [DEDUCED].
 
 Duty cycle: code C with the sign bit set is duty in %, point after
-digit 3 [VENDOR]; Voltcraft's 2005 VC920/960 app has no duty case, and
-shows AUTO for any non-zero bits 1:0 (§4.3). HOLD, REL, MAX MIN, PEAK and low battery have no bit
-the app reads; the manuals do not say whether they change what is sent.
+digit 3 [VENDOR], in Voltcraft's V3.00 app too; its 2005 app has no duty
+case, and shows AUTO for any non-zero bits 1:0 (§4.3). HOLD, REL, MAX MIN,
+PEAK and low battery have no bit the app reads; the manuals do not say
+whether they change what is sent.
 On the UT804, HOLD stops the output and REL sends the relative reading with
 Manual set (UT804 spec §3.6, §4.2). A UT71D does the same on HOLD and REL,
 and on MAX MIN sends Manual with no other mark [HARDWARE, #22]; PEAK HOLD is
@@ -373,10 +379,10 @@ Data output:
   index or other mark, then stops [HARDWARE, #22]: only the pace tells a
   recall from live readings.
 - The primary display updates 2-3 times/s (EN p.56); the Voltcraft manual
-  gives 3 measurements/s (VC09 p.57). A UT71D sends a packet every 652-688
-  ms (median 656 ms, the UT804's rate, UT804 spec §4.2), and in the
-  blue-key 4000-count mode about every 110 ms on DC V and 130-140 ms on Ω,
-  7-9 a second [HARDWARE, #22].
+  gives 3 measurements/s (VC09 p.57). A UT71D sends a packet about every
+  656 ms on most functions (about 700 ms on Ω), the UT804's rate (UT804 spec §4.2),
+  one every 1.56 s on frequency and duty cycle, and in the blue-key 4000-count mode about
+  every 110 ms on DC V and 130-140 ms on Ω, 7-9 a second [HARDWARE, #22].
 - Not stated in any manual: whether HOLD, REL or MAX MIN change what is
   sent (§3.4 has what a UT71D does).
 
@@ -388,9 +394,10 @@ are the same code. Nothing on the wire tells the two families apart
 
 Nor does anything tell a UT71 from a UT804 [HARDWARE]: the UT71D of #22
 and the UT804 of #16, 1020 and 1623 packets, send the same line, the same
-packet rate and, for every function, range, coupling and status both
+packet rate but on frequency and duty cycle (1.56 s against 1.63 s) and, for
+every function, range, coupling and status both
 reached, the same bytes. A model shows itself only on a function the other
-lacks: code 0 (AC mV) from a UT804, code E (W) from a UT71E or VC940.
+lacks: code E (W) from a UT71E or VC940.
 
 ### 4.2 Voltcraft VC920, VC940, VC960
 
@@ -414,11 +421,11 @@ features]: VC920 ≈ UT71C, VC960 ≈ UT71D, VC940 ≈ UT71E.
 | RANGE key | RANGE: manual ranging; held, SETUP (EN p.16 Table 2-2) | VC09 names it SETUP, held long (p.45), with no range function (keys p.43-44); the 07/05 and 12/05 DE manuals (p.10) and VC06 (p.7-8) give RANGE manual ranging, VC06 setup by holding it (p.16), as does the 2007 calibration instruction (123296ML02 p.2) |
 | SEND, auto power-off | as §4.1 | same (VC09 p.43, p.52, p.54) |
 
-### 4.3 Voltcraft's 2005 VC920/960 App — [VENDOR]
+### 4.3 Voltcraft's Apps — [VENDOR]
 
-The USB adapter 120317's software download (120317DL00) installs
-`vc920_960.exe`, "vc920/960 Interface Program _Ver: 0.01", built
-2005-06-24. It names no VC940. It runs the UT804's parser and receive
+**2005, VC920/960.** The USB adapter 120317's software download
+(120317DL00) installs `vc920_960.exe`, "vc920/960 Interface Program _Ver:
+0.01", built 2005-06-24. It names no VC940. It runs the UT804's parser and receive
 paths at 2400 baud, with the same CH9325 feature report, and differs from
 the UT71 apps and UT804.exe in what it draws:
 
@@ -435,6 +442,16 @@ The VC920 and VC960 have no W position (§4.2), so the missing code E fits
 their dials. Duty does not: the 07/05 German manual lists duty cycle in %
 on the blue key, and Conrad's 2006 sheet names code 13 "Duty Cycle"
 (§3.2). How a VC920/960 of 2005 sends duty is [UNVERIFIED].
+
+**V3.00, VC920/940/960** (123296DL01, installer dated 2012-01-13).
+`VC920_VC940_VC960.exe`'s `LcdDisplay71A` (0x559990) has UT71C_D_E.exe's
+(0x559284) instructions and jump tables, addresses aside, up to the
+high and low limit comparison near its end. So its parser reads a VC9x0 as
+that app's reads a UT71: the sign in bit 2 of byte 8, with bit 3 dropped (0x55A7E7),
+code E as W with the point after digit 4 (0x55A501), code C with the sign
+bit as duty % with the point after digit 3 (0x55A84E), and `A`, `C` in
+bytes 0-1 as LO (0x559A50). No VC9x0 has been read, and the Conrad sheets
+put the sign in bit 3 (§3.4), so what the meter sends is [UNVERIFIED].
 
 ---
 
@@ -456,7 +473,8 @@ Wire facts a decoder meets:
   overload or LO packet (§3.1).
 - The sign is bit 2 of byte 8; in Hz mode it marks duty cycle (§3.4).
 - Code E carries power in W from a UT71E or VC940 [DEDUCED] (§3.2).
-- Packets come every 656 ms at 40000 counts, every 110-140 ms at 4000
+- Packets come about every 656 ms at 40000 counts, every 1.56 s on frequency and
+  duty cycle, and every 110-140 ms on DC V and Ω at 4000 counts
   (§4.1), not at the display's 2-3 updates a second.
 - The first packet after a change of function can carry the previous
   function's coupling (§3.3).
@@ -487,7 +505,7 @@ settle. A UT71D (#22) has since settled the line, the high nibble, the
 | Digits, 4000 counts | `0`-`9`; byte 4 = `A` is the blank fifth digit of a 4000-count display (§3.1) | Bytes 0-4 must be digits; byte 4 = `:` is "4000 count mode", value × 10 | ✓ |
 | Overload, LO | Byte 0 = `A`: byte 1 = `C` is LO, anything else an overload; the apps ignore bytes 2-4 (§3.1) | Only `::0<:` (A A 0 C A, over limit) and `:<0::` (A C 0 A A, under limit); other non-digits rejected | ✓ on those two; other byte-0 `A` packets unknown |
 | Functions 1-9, B-D, F | §3.2 | Same meanings; F is loop current in % | ✓ |
-| Function 0 | `AC_mV`, sheet only: no dial position, the apps set no unit or point (§3.2) | AC mV, point after digit 3 | ✓ meaning; the point has no vendor source (2026-11-06); ever sent? |
+| Function 0 | `AC_mV`: no dial position, the apps set no unit or point (§3.2) | AC mV, point after digit 3 | ✓ meaning; `uci.dll` has the same point; ever sent? |
 | Function A | Continuity, point after digit 3 (§3.2, §3.5) | Continuity, exponent −1: point after digit 4 | ✗ point; ours, by the UT71D |
 | Function E | Power in W, point after digit 4, UT71E and VC940 [DEDUCED] (§3.2) | Power in W, "Only available on UT71E (range 0-2500W)", exponent 0: no point | ✓ meaning; ✗ point |
 | Coupling | 0 OFF, 1 AC, 2 DC, 3 AC+DC (§3.3) | Bit 0 AC, bit 1 DC | ✓ |
@@ -561,6 +579,8 @@ Reference implementation:
   (120317ML03) — driver and ComSetup (p.3); its software zip 120317DL00
   holds "VC920_960 Setup.exe", whose MSI installs `vc920_960.exe` (md5
   5f6b1bcc…, 2005) — read statically 2026-11-06 and 2026-11-07 (§3.6, §4.3)
+- Voltcraft VC920/VC940/VC960 software 123296DL01, V3.00, whose MSI installs
+  `VC920_VC940_VC960.exe` (md5 de6658e7…) — read statically 2026-12-22 (§4.3)
 - Voltcraft VC920/VC960 calibration instruction 123296ML02 (2007) — the
   setup key (p.2)
 - "VC920/VC940/VC960 Computer Interface Software" (123298IN01, 2005) —
