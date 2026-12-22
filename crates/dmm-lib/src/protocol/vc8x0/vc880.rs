@@ -376,9 +376,11 @@ const VC650BT_STEPS: StepText = StepText {
 /// The drain after a press: reads of up to this timeout, until one comes
 /// back empty or the count runs out. A gap of 50 ms never occurs inside a
 /// frame at 9600 baud, so an empty read means the queue is clear; the count
-/// bounds it should the stream never pause.
+/// bounds it should the stream never pause: a full queue, one report a read,
+/// and the 7-byte Result frame behind it (spec §3), which a CP2110 hands up
+/// about a byte at a time.
 const PRESS_DRAIN_TIMEOUT_MS: i32 = 50;
-const PRESS_DRAIN_READS: usize = 8;
+const PRESS_DRAIN_READS: usize = framing::HID_QUEUE_REPORTS + 7;
 
 /// The Result frame's type byte (spec §3); its first data byte is the status.
 const MSG_TYPE_RESULT: u8 = 0xFF;
@@ -1409,19 +1411,20 @@ raw_payload=34"#
         assert_eq!(read.raw_payload, y);
     }
 
-    /// A press drains at most 8 reads, so a meter streaming without a gap
-    /// can't hold it up: the frame after the eighth is the next one read.
+    /// A press drains a bounded number of reads, so a meter streaming without
+    /// a gap can't hold it up: the frame after the last is the next one read.
     #[test]
-    fn a_press_drains_eight_reads_at_most() {
+    fn a_press_drains_a_bounded_number_of_reads() {
         let frame = |i: usize| {
             let display: [u8; 7] = format!("{i:>7}").into_bytes().try_into().unwrap();
             framing::test_frame_be16(&make_payload(0x06, 0x30, &display, zero_status()))
         };
-        let transport = MockTransport::new((0..20).map(frame).collect());
+        let transport = MockTransport::new((0..PRESS_DRAIN_READS + 4).map(frame).collect());
         let mut proto = Vc880Protocol::new();
         proto.press(&transport, CycleButton::Select).unwrap();
         let next = proto.request_measurement(&transport).unwrap();
-        assert_eq!(next.display_raw.as_deref(), Some("      8"));
+        let expected = format!("{PRESS_DRAIN_READS:>7}");
+        assert_eq!(next.display_raw.as_deref(), Some(expected.as_str()));
     }
 
     /// A link lost while draining is the press's error, not a success.

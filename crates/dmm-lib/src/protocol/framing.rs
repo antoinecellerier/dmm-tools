@@ -62,7 +62,7 @@ const DRAIN_WAIT_MS: i32 = 10;
 /// Input reports a HID queue keeps for a reader that is not reading: the
 /// hidraw ring on Linux, hidapi's buffer on Windows. More empty reads in a
 /// row than this cannot all have come from the queue.
-const HID_QUEUE_REPORTS: usize = 64;
+pub(crate) const HID_QUEUE_REPORTS: usize = 64;
 
 /// Longest [`discard_queued`] runs, real time: a stream arriving faster than
 /// it is read off ends here rather than never.
