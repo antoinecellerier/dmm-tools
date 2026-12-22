@@ -167,16 +167,16 @@ delivered, and on the analysis files:
   claims USB488 but `GET_CAPABILITIES` advertises nothing, and
   READ_STATUS_BYTE, REN_CONTROL, GO_TO_LOCAL and LOCAL_LOCKOUT are not
   handled. [VENDOR]
-- **Remote/local differs by line**: the UT8805N enters remote on any
-  query, the UT8805A on `READ?`/`FETCh?`/`MEAS?`, the UT8806 on every
-  command but `*IDN?`; `*UNREMOTE` on all but the UT8806E 0085;
+- **Remote/local differs by line**: the UT8805N and UT8805A enter remote
+  on most queries and commands but not on `*IDN?` (spec §9), the UT8806 on
+  every command but `*IDN?`; `*UNREMOTE` on all but the UT8806E 0085;
   `SYST:LOC/REM/RWL` on the UT8806 only. [VENDOR]
 - **`DATA:LAST?` is the one reading query documented as usable at any
-  time, during a measurement series included**, and the only one with a
-  unit suffix; `MEASurement:CONTinuous` + `READ:LAST?`, which the UT8805N
-  V2.0 app uses, is registered by every image but the UT8806E 0085 and
-  documented nowhere, as is the UT8805 apps' `:SYNC:DATA?`. [KNOWN]
-  [VENDOR]
+  time, during a measurement series included**; the unit suffix the manuals
+  show is in none of the images' handlers (spec §7.1).
+  `MEASurement:CONTinuous` + `READ:LAST?`, which the UT8805N V2.0 app uses,
+  is registered by every image but the UT8806E 0085 and documented nowhere,
+  as is the UT8805 apps' `:SYNC:DATA?`. [KNOWN] [VENDOR]
 - **The firmware settles the `CONFigure?` and `FUNCtion?` formats**:
   `CONF?` answers `VOLT:DC +2.00000000E+01` (unquoted, space) and
   `FUNC?` answers `"VOLT:DC"` (double-quoted); the UT8805 manuals print

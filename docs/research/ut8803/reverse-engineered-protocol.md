@@ -28,7 +28,7 @@ From the programming manual support model table:
 | USB VID | **0x10C4** | Programming manual |
 | USB PID | **0xEA80** | Programming manual |
 | USB Class | HID | Programming manual: `[T:HID]` |
-| Bridge Chip | CP2110 | Same VID/PID as UT61E+ CP2110 |
+| Bridge Chip | CP2110 | Not in the manual: uci.dll sends AN434's feature reports (§1.3) [VENDOR] |
 
 UNI-T kept the Silicon Labs default VID/PID. The same VID/PID is used
 by both the UT8802/UT8803 and the UT61E+. Device discrimination must
@@ -36,7 +36,7 @@ be done at the application layer.
 
 ### 1.2 HID Report Structure -- [KNOWN]
 
-From AN434 (same as UT61E+):
+From Silicon Labs' AN434, not the UNI-T manual (same as UT61E+):
 
 **UART Data Transfer (Interrupt Transfers):**
 - Report IDs 0x01 through 0x3F carry UART data
@@ -59,7 +59,7 @@ CP2110 HID initialization function):
 local_24[0] = 0x141;                    // Feature report 0x41: enable UART (0x01)
 HidD_SetFeature(param_2, local_24, 2);  // Send 2-byte enable report
 local_20 = 0x25000050;                  // Bytes: 0x50, 0x00, 0x00, 0x25
-local_1c = 0x3000080;                   // Bytes: 0x80, 0x00, 0x03, 0x00
+local_1c = 0x3000080;                   // Bytes: 0x80, 0x00, 0x00, 0x03
 local_18 = 0;                           // Byte:  0x00
 HidD_SetFeature(param_2, &local_20, 9); // Send 9-byte UART config report
 ```
@@ -71,8 +71,8 @@ The feature report 0x50 bytes decode per AN434 as:
 | 0 | 0x50 | Report ID: Set UART Config |
 | 1-4 | 0x00 0x00 0x25 0x80 | Baud rate: 0x00002580 = **9600** (big-endian) |
 | 5 | 0x00 | Parity: **None** |
-| 6 | 0x03 | Flow control: No flow control (0x03) |
-| 7 | 0x00 | Data bits: **8** (0x00 = 8 bits per AN434) |
+| 6 | 0x00 | Flow control: none |
+| 7 | 0x03 | Data bits: **8** (0x03 = 8 bits per AN434) |
 | 8 | 0x00 | Stop bits: **1** (short stop bit) |
 
 This is identical to the UT61E+ configuration.
@@ -101,7 +101,7 @@ From `FUN_1001d460` in uci.dll (CP2110 HID path for UT8802/UT8803):
 
 1. Open HID device matching VID 0x10C4, PID 0xEA80
 2. Send feature report 0x41: Enable UART (`[0x41, 0x01]`)
-3. Send feature report 0x50: Configure 9600/8N1 (`[0x50, 0x00, 0x00, 0x25, 0x80, 0x00, 0x03, 0x00, 0x00]`)
+3. Send feature report 0x50: Configure 9600/8N1 (`[0x50, 0x00, 0x00, 0x25, 0x80, 0x00, 0x00, 0x03, 0x00]`)
 4. Set HID input buffer count to 64 (`HidD_SetNumInputBuffers(0x40)`)
 
 (No trigger byte — see the §1.3 correction; the 0x5A belongs to the
@@ -125,7 +125,7 @@ The programming manual groups these models by transport:
 - UT803 / UT803N
 - UT804 / UT804N
 
-**Serial port (9600 8N1):**
+**Serial port (9600 baud, 7 data bits, no parity, 1 stop bit):**
 - UT805A / UT805N
 
 All share the UCI protocol layer and `data?;`/`disp?;` commands.
@@ -168,7 +168,7 @@ uci_Close(session);
 | Command | Response Type | Size | Description |
 |---------|--------------|------|-------------|
 | `data?;` | `double` | 8 bytes | Raw measurement value |
-| `disp?;` | `struct DMFRM` | 56+ bytes | Display strings, values, and flags |
+| `disp?;` | `struct DMFRM` | 64 bytes (ASCII) or 104 (Unicode) | Display strings, values, and flags |
 
 **`data?;`** returns only the numeric measurement value as an IEEE 754
 double-precision float. The return value from `uci_ReadX` encodes the
@@ -189,9 +189,9 @@ fully specifies the wire protocol:
 
 ```
 +------+------+----------+------+------------------+----------+----------+
-| 0xAB | 0xCD | mode_hi  | 0x02 | payload (17 B)   | chk_hi   | chk_lo   |
+| 0xAB | 0xCD | mode_hi  | 0x02 | payload (15 B)   | chk_hi   | chk_lo   |
 +------+------+----------+------+------------------+----------+----------+
-  byte 0 byte 1  byte 2   byte 3  bytes 4-20        byte 19    byte 20
+  byte 0 byte 1  byte 2   byte 3  bytes 4-18        byte 19    byte 20
 ```
 
 - **Header**: `0xAB 0xCD` -- same as UT61E+ [VENDOR]
@@ -222,8 +222,8 @@ UT8802 uses a single-byte `0xAC` header. [VENDOR]
 
 #### Checksum Algorithm
 
-The UT8803 checksum is an **alternating-byte sum** -- different from
-the UT61E+'s simple sequential sum:
+The UT8803 checksum is the plain sum of bytes 0-18, as on the UT61E+.
+The parser sums even and odd bytes apart, then adds the two:
 
 ```c
 // Decompiled checksum (simplified):
@@ -255,15 +255,15 @@ From the parser at `0x1001e5f0` (decompiled UT8803 parser):
 | 3 | Type | `0x02` for measurement response |
 | 4 | Mode | `(byte)param_2[2]` → mode byte (raw, max 0x16) |
 | 5 | Range | `*(byte*)((int)param_2 + 5)` → has 0x30 prefix (mask: `- 0x30`, max 6) |
-| 6 | (included in checksum) | Not directly accessed by the parser. Included in the alternating-byte checksum sum but no field extraction. Likely reserved or padding. |
+| 6 | (included in checksum) | Not directly accessed by the parser. Included in the checksum but no field extraction. Likely reserved or padding. |
 | 7-11 | Display | 5 raw bytes, appended to string buffer via `FUN_1001fce0` (buffer append, no transformation) |
-| 12-13 | (included in checksum) | Not accessed by the parser. An earlier reading put the `*(byte*)((int)param_2 + 0x11)` access here, but offset 0x11 is byte 17 |
+| 12-13 | (included in checksum) | Not accessed by the 2018 build's parser. The 2020 debug build combines them, each less 0x30, into a local it never reads (VA 0x1052D91B-0x1052D944). An earlier reading put the `*(byte*)((int)param_2 + 0x11)` access here, but offset 0x11 is byte 17 |
 | 14 | Flags | Low byte of `param_2[7]`: bit 0 = HOLD (D31), bit 1 = Over-range (D18; previously misread as unused), bit 2 = OL (D7), bit 3 = Sign (D19). Bits 4-7 are not read |
 | 15 | Flags | High byte of `param_2[7]`: bit 0 = REL (D30), bit 1 = AUTO, inverted (D6), bit 2 = Error (high D0). Bits 3-7 are not read |
 | 16 | Flags | `*(byte*)(param_2 + 8)`: bit 0 = MIN (D29), bit 1 = MAX (D28), bits 2-3 = DotPos (D24-D27). Bits 4-7 are not read |
 | 17 | Flags | `*(byte*)((int)param_2 + 0x11)`: bits 0-1 = inductance test frequency (below), bit 2 = TestMode, serial/parallel (high D1). Bits 3-7 are not read |
 | 18 | Flags | `(char)param_2[9]`: bit 0 = DiodeLR (high D3), bit 1 = DiodeRL (high D2). Bits 2-7 are not read |
-| 19-20 | Checksum | 16-bit BE, alternating-byte sum |
+| 19-20 | Checksum | 16-bit BE, sum of bytes 0-18 |
 
 The flag-byte bits are extracted at uci_dll_decompiled.txt:24985-25013;
 the "D" numbers are the status-word bits they feed (§3.2).
@@ -382,9 +382,9 @@ into the status word's AC/DC field and the reading's unit. [VENDOR]
 
 #### Inductance Test Frequency
 
-The parser checks for inductance modes (0x0B through 0x10) and
-extracts a 2-bit field (frame byte 17 bits 0-1) determining the test
-frequency:
+The parser checks for inductance and capacitance modes (0x0B through
+0x10) and extracts a 2-bit field (frame byte 17 bits 0-1) determining
+the test frequency:
 - `0` → "100Hz"
 - `1` → "1kHz"
 
@@ -445,9 +445,10 @@ The UT8803 uses a **streaming** model, not a polled model:
    read the most recently parsed measurement from internal state
 
 This differs from the UT61E+ polled model where each measurement
-requires a request command (`AB CD 03 5E 01 D9`). The UT8803 streams
-at approximately 2-3 Hz (matching the user manual's stated refresh
-rate) [UNVERIFIED].
+requires a request command (`AB CD 03 5E 01 D9`). The UT8803's frame
+rate is [UNVERIFIED]; the user manual gives the display's refresh, 2-3
+times a second, and the datasheet a "measuring rate" of 2-3 readings a second
+(p.2) [KNOWN].
 
 ---
 
@@ -515,7 +516,7 @@ uses the macro:
 | D5 | 0x1 | IndR | 1=Equivalent resistance measurement |
 | D6 | 0x1 | CapD | 1=Capacitance loss element (D) measurement |
 | D7 | 0x1 | CapR | 1=Capacitance equivalent resistance measurement |
-| D8-D15 | 0xFF | FuncPos | Functional position coding (UT8803-specific) |
+| D8-D15 | 0xFF | FuncPos | Functional position coding (UT8803 §4.2, UT8802 §4.3) |
 | D16-D31 | 0xFFFF | Reserved | Reserved (保留; the English manual has "Hold") |
 
 ---
@@ -804,10 +805,10 @@ meter can be read without the SDK:
 1. The HID device is VID 0x10C4, PID 0xEA80
 2. Feature report 0x41 enables the UART (`[0x41, 0x01]`)
 3. Feature report 0x50 sets 9600/8N1
-   (`[0x50, 0x00, 0x00, 0x25, 0x80, 0x00, 0x03, 0x00, 0x00]`)
+   (`[0x50, 0x00, 0x00, 0x25, 0x80, 0x00, 0x00, 0x03, 0x00]`)
 4. The meter streams HID interrupt reports unprompted (no trigger byte)
 5. 21-byte frames start at `0xAB 0xCD` headers, not at report boundaries
-6. The checksum is an alternating-byte sum, BE at bytes 19-20
+6. The checksum is the sum of bytes 0-18, BE at bytes 19-20
 8. Mode is byte 4, range byte 5 - 0x30, display bytes 7-11 and flags
    bytes 14-18
 
@@ -872,7 +873,7 @@ D28-D31 = 0x0 = No MAX, MIN, REL or HOLD
 | Frame header: AB CD (same as UT61E+) | **[VENDOR]** | Ghidra: parser condition `*param_2 != -0x3255` |
 | Byte 3 = 0x02 for measurement response | **[VENDOR]** | Ghidra: `byte[3] != '\x02'` |
 | Frame size: 21 bytes | **[VENDOR]** | Ghidra: `param_3 < 0x15` |
-| Checksum: alternating-byte sum, BE at bytes 19-20 | **[VENDOR]** | Ghidra: checksum loop |
+| Checksum: sum of bytes 0-18, BE at bytes 19-20 | **[VENDOR]** | Ghidra: checksum loop |
 | Mode byte at offset 4, raw (0x00-0x16) | **[VENDOR]** | Ghidra: `bVar1`, `0x16 < bVar1` |
 | Range byte at offset 5, 0x30 prefix | **[VENDOR]** | Ghidra: `bVar5 - 0x30, 6 < bVar5` |
 | UT8802 uses different header (0xAC, 8-byte frames) | **[VENDOR]** | Ghidra: discriminator |
@@ -884,9 +885,9 @@ D28-D31 = 0x0 = No MAX, MIN, REL or HOLD
 | Display bytes: raw passthrough (no 0x30 prefix) | **[VENDOR]** | Ghidra: `FUN_1001fce0` is buffer append |
 | Flag byte-to-status-word mapping | **[VENDOR]** | Ghidra: bit shifts + format string verification |
 | Byte 6: unused by parser (reserved/padding) | **[VENDOR]** | Ghidra: no access to byte offset 6 |
-| Flag bytes 14-18: bits read per byte (§2.3); bytes 12-13 not read | **[VENDOR]** | Ghidra: bit extraction in `FUN_1001e5f0` |
+| Flag bytes 14-18: bits read per byte (§2.3); bytes 12-13 not used | **[VENDOR]** | Ghidra: bit extraction in `FUN_1001e5f0` |
 | `:DISPlay:DATA?` is a never-sent local string of the PLAIN-TEXT handler (power supplies, UPO-5M4G), not DMMs | **[VENDOR]** | Ghidra: `FUN_10038a80`, UPO5000CS read routine |
-| Maximum sampling rate | **[UNVERIFIED]** | Manual says 2-3 Hz refresh |
+| Maximum sampling rate | **[UNVERIFIED]** | Manual gives the display's refresh only, 2-3 times/s |
 
 ---
 
@@ -898,7 +899,7 @@ D28-D31 = 0x0 = No MAX, MIN, REL or HOLD
 Instead:
 - The host sends nothing (the 0x5A trigger previously documented here
   belongs to the CH9325 init path — §1.3)
-- The meter sends 21-byte binary frames at ~2-3 Hz [UNVERIFIED]
+- The meter sends 21-byte binary frames; the rate is [UNVERIFIED]
 - The UCI library reads these frames in a loop; `uci_ReadX("data?;")`
   and `uci_ReadX("disp?;")` return the most recent parsed measurement
 - There is no SCPI text protocol for DMMs — the `:DISPlay:DATA?`
@@ -925,7 +926,7 @@ timeout), but the underlying transport is streaming. [VENDOR]
 
 **Answer**: **9600 baud**, confirmed from the Ghidra decompilation.
 The function `FUN_1001d460` constructs CP2110 feature report 0x50
-with bytes `[0x50, 0x00, 0x00, 0x25, 0x80, 0x00, 0x03, 0x00, 0x00]`.
+with bytes `[0x50, 0x00, 0x00, 0x25, 0x80, 0x00, 0x00, 0x03, 0x00]`.
 Bytes 1-4 encode the baud rate as 0x00002580 = 9600 in big-endian,
 matching the AN434 specification for CP2110 UART configuration.
 The rest specifies 8N1 with no flow control. [VENDOR]
@@ -946,10 +947,10 @@ The rest specifies 8N1 with no flow control. [VENDOR]
 - Byte 6: not accessed by parser (reserved/padding, included in checksum)
 - Display bytes at offsets 7-11 (raw values, appended directly to
   string buffer — no 0x30 prefix stripping)
-- Bytes 12-13: not accessed by parser (included in checksum)
+- Bytes 12-13: not used by the parser (§2.3; included in checksum)
 - Bytes 14-18: status flags (hold, OL, sign, auto, min/max, inductance
   test frequency, diode direction; bit map in §2.3)
-- Alternating-byte checksum at offsets 19-20
+- Checksum, the sum of bytes 0-18, at offsets 19-20
 
 The UCI library parses these raw 21-byte frames and constructs the
 DMFRM struct and double value returned to the application. [VENDOR]

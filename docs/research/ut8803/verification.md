@@ -15,7 +15,7 @@ read yet: everything below comes from UNI-T's uci.dll and manuals.
 ## Framing and stream
 
 - A real frame through `frame::extract_frame_ut8803`: 21 bytes, `AB CD`, type
-  `02`, the alternating sum big-endian ([§2.3](reverse-engineered-protocol.md#frame-format))
+  `02`, the sum of bytes 0-18 big-endian ([§2.3](reverse-engineered-protocol.md#frame-format))
   — decides the extractor. Needs the first report. (#3)
 - That the meter streams with nothing sent (§2.4, §2.5) — decides `init`
   sending nothing. Needs the first report. (#3)

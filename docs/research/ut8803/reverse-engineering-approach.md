@@ -340,7 +340,7 @@ decompilation produced 451,736 lines (13 MB) of C pseudocode.
 
 Key functions identified:
 - `FUN_1001e5f0` — UT8803 measurement response parser (21-byte frame,
-  AB CD header, alternating-byte checksum, mode/range/flags extraction)
+  AB CD header, byte-sum checksum, mode/range/flags extraction)
 - `FUN_1001e0a0` — UT8802 measurement response parser
 - Frame discriminator at `FUN_1001eb30`: `0xAC` → UT8802, `0xAB 0xCD` → UT8803
 - `FUN_1001ca90`, `FUN_1001c880`, `FUN_1001cdc0`, `FUN_1001cff0` — mode/range/unit lookup functions
@@ -415,11 +415,13 @@ pattern (using `param_2` as `short *`):
 - Byte 2: Part of `param_2[1]` word (bytes 2-3). Only byte 3 is
   checked (`!= '\x02'`). Byte 2 is not independently consumed.
 - Byte 6: No parser code accesses byte offset 6. It is included in
-  the alternating-byte checksum but otherwise ignored.
-- Bytes 12-13: No parser code accesses them. **Corrected 2026-09-17:**
-  this was read as `param_2[6]` supplying the inductance flags, but the
-  access is `*(byte*)((int)param_2 + 0x11)`, which is byte 17; it is
-  combined with byte 16 bit 0 into a 9-bit value. The per-byte bit map
+  the checksum but otherwise ignored.
+- Bytes 12-13: No code in the 2018 parser accesses them; the 2020 debug
+  build computes a value from them and never reads it.
+  **Corrected 2026-09-17:** bytes 12-13 were first read as `param_2[6]`
+  supplying the inductance flags, but the access is
+  `*(byte*)((int)param_2 + 0x11)`, which is byte 17; it is combined with
+  byte 16 bit 0 into a 9-bit value. The per-byte bit map
   of bytes 14-18 is in the protocol spec §2.3.
 
 **LoZ mode bytes**: Searched for 0x15 and 0x16 near mode comparisons.
@@ -489,7 +491,7 @@ defines the programming interface:
 | Frame header: AB CD (same as UT61E+) | **[VENDOR]** | Parser: `*param_2 != -0x3255` (0xCDAB LE) |
 | Byte 3 = 0x02 (measurement response type) | **[VENDOR]** | Parser: `byte[3] != '\x02'` |
 | Frame size: 21 bytes minimum | **[VENDOR]** | Parser: `param_3 < 0x15` |
-| Checksum: alternating-byte sum, BE at bytes 19-20 | **[VENDOR]** | Parser checksum loop |
+| Checksum: byte sum (even and odd bytes summed apart, then added), BE at bytes 19-20 | **[VENDOR]** | Parser checksum loop |
 | Mode byte at offset 4, raw (0x00-0x16) | **[VENDOR]** | Parser: `bVar1 = (byte)param_2[2]`, `0x16 < bVar1` |
 | Range byte at offset 5, 0x30 prefix | **[VENDOR]** | Parser: `bVar5 = bVar5 - 0x30, 6 < bVar5` |
 | Display bytes at offsets 7-11 | **[VENDOR]** | Parser: character processing loop |
@@ -504,7 +506,7 @@ defines the programming interface:
 | Streaming model: continuous, unprompted | **[VENDOR]** | `FUN_1001f170`: read loop with no write ops |
 | Display bytes: raw passthrough (no 0x30 mask) | **[VENDOR]** | `FUN_1001fce0`: buffer append function, not transform |
 | Byte 6: not accessed by parser (reserved) | **[VENDOR]** | Parser: no reference to byte offset 6 |
-| Bytes 12-13: not read; inductance flags come from byte 17 | **[VENDOR]** | Parser: `*(byte*)((int)param_2 + 0x11)` bit extraction |
+| Bytes 12-13: not used; inductance flags come from byte 17 | **[VENDOR]** | Parser: `*(byte*)((int)param_2 + 0x11)` bit extraction |
 | High-byte flags: D4-D7 from mode equality checks | **[VENDOR]** | Parser: `bVar1==0x0C/0x0D/0x0F/0x10` |
 | `:DISPlay:DATA?` is a never-sent string of the `PLAIN-TEXT` path (power supplies, UPO-5M4G), not DMM | **[VENDOR]** | Ghidra: `FUN_10038a80` |
 
@@ -578,7 +580,7 @@ Consulted after the vendor analysis above, for validation only.
 | AB CD frame header | Ghidra parser | Same | Same | ✓ |
 | 21-byte frames | Ghidra (min frame size 0x15) | "19 byte data frame" | N/A | ~¹ |
 | Streaming model | Ghidra (read-only loop, no trigger: spec §1.3) | Continuous read | N/A | ✓ |
-| Alternating-byte checksum | Ghidra | "Weighted checksum" | N/A | To verify² |
+| Byte-sum checksum | Ghidra | "Weighted checksum" | N/A | To verify² |
 | Mode/range tables | Programming manual + Ghidra | Empirical tables | N/A | To verify |
 | Inductance at range 0 (read 2026-11-06) | µH: SDK V2.3's lookup and the manual's rows | `µH`, then `mH` ×3, `H` ×3 | N/A | ✓ |
 | hFE unit (read 2026-11-06) | β: uci.dll unit type 8, programming and user manuals | Blank, marked FIXME | N/A | — |
@@ -589,7 +591,7 @@ Consulted after the vendor analysis above, for validation only.
   These are consistent.
 
 ² philpagel describes a "weighted checksum" which may refer to the
-  alternating-byte sum we found. Needs detailed comparison.
+  byte sum we found. Needs detailed comparison.
 
 Reference implementations:
 

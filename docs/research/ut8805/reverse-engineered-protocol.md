@@ -140,8 +140,8 @@ rejected; after a transfer without EOM the continuation header
 | TCP 80 | none | HTTP: LXI web page "Web-Enable UT8805" (A 0x150783) / "Web-Enable UT8806", LXI identification XML |
 | UDP 5353 | none | mDNS |
 
-The N also registers `SYSTem:COMMunication:TCPIP:CONTROL?` (handler
-0x080321B3); its reply is unknown [UNVERIFIED].
+The N also registers `SYSTem:COMMunication:TCPIP:CONTROL?`, but its
+handler (0x080321B2) only returns -1 and writes no reply [VENDOR].
 
 TCP 80 on the N line is disputed, as is the VID a UT8805E's own web page
 prints against the descriptor's 0x0483 (§14) [UNVERIFIED]. A UT8805E on
@@ -312,7 +312,10 @@ optional resolution (S6E p9). Every image registers the same RANGe set
 manuals list them per model (EP p.31-45; AP; S6E p27-32; S6A), and for
 the UT8806 the user manual lists wider ones than S6E (DCI from 2 µA, U6E
 p41; ACI from 200 µA, p46; Ω to 1 GΩ, p49; C to 100 mF, p55; U6 p8
-agrees), so they wait for hardware (§13).
+agrees), so they wait for hardware (§13). The UT8805's top capacitance
+range is "10000uF" under `CONF:CAP` and `MEAS:CAP?` (EP p.22, p.28) but
+2 mF under `CAP:RANGe` (EP p.45; AP p.48) and in the user manuals (EU
+p.26; NU p.30; AU p.26).
 
 Current terminals: `[SENSe:]CURRent:{AC|DC}:TERMinals {Small|Big}`, the
 200 mA vs 10 A jack (EP p.32; S6E p54). The UT8806 images add
@@ -325,12 +328,12 @@ Registered [VENDOR, `*.norm.txt`] and documented [KNOWN] per model:
 
 | Item | UT8805 (N, A) | UT8806 (E85, E100, B101) |
 |---|---|---|
-| NPLC | `[SENSe:]<f>:NPLC {Slow|Medium|Fast}` for `VOLTage[:DC]`, `CURRent[:DC]`, `RESistance`, `FRESistance` (EP p.43; AP); strings `Slow Medium Fast` at N 0xBEBC, A 0x191928; EP's AC NPLC headings (§6.2.6 p.32, §6.6.6 p.43) are not registered | numeric `NPLC {<PLCs>|MIN|MAX}` for the same four (S6E p36-37) |
+| NPLC | `[SENSe:]<f>:NPLC {Slow|Medium|Fast}` for `VOLTage[:DC]`, `CURRent[:DC]`, `RESistance`, `FRESistance` (EP p.32, p.35, p.43; AP); strings `Slow Medium Fast` at N 0xBEBC, A 0x191928; EP's AC NPLC headings (§6.2.6 p.32, §6.6.6 p.43) and its `TEMPerature:NPLC` (p.37) are not registered | numeric `NPLC {<PLCs>|MIN|MAX}` for the same four (S6E p36-37) |
 | `<f>:RESolution` | — | V and I AC/DC, RES, FRES (S6E p33) |
 | `ZERO:AUTO {OFF|ONCE|ON}` | — | `VOLTage|CURRent[:DC]`, `RESistance`, `FRESistance` (S6E p51-53) |
 | `FREQuency|PERiod:APERture`, `:RANGe:LOWer` | — | ✓ (S6E p53-54; p50-51) |
 | `VOLTage|CURRent:AC:BANDwidth` | — | ✓ (S6E p50) |
-| `VOLTage[:DC]:FILTer[:STATe]` | N only | — |
+| `VOLTage[:DC]:FILTer[:STATe]` | N only, and both handlers are empty (0x0801954C, 0x0801954E): the query sends no reply | — |
 | `VOLTage[:DC]:IMPedance:AUTO {ON|1|OFF|0}` | ✓; default OFF (EP p.43) | ✓; default AUTO (U6E p69) |
 | `UNIT:TEMPerature {C|F|K}`, `TEMPerature:TRANsducer:TYPE`, `TCouple:TYPE`, `RJUNction[:TYPE]`, `RTD|FRTD:RESistance[:REFerence]` | ✓ (EP p.27; R0 range 50-2000 Ω from AP p.52 only) | ✓ (S6E p49: R0 50-2100 Ω, default 100 Ω) |
 
@@ -352,10 +355,16 @@ TC types are E J K N R T on EP p.21, p.40 and B E J K N R S T on EP p.27
 | `READ?` | Arms, waits, returns the readings and erases them | EP p.6, p.17; S6E p56 |
 | `FETCh?` | Waits for the current measurement, returns all readings in memory; does not erase | EP p.4, p.6; S6E p56 |
 | `MEASure:<f>? [range[,res]]` | CONFigure defaults, then READ? | EP p.24; S6E p18 |
-| `DATA:LAST?` | "Return the latest measured results. You can execute this query at any time, even during the series of measurements." Reply carries a unit: `-4.79221344E-04 VDC`. With no data: "9.9E37 with the unit" | EP p.23; NP p.20; AP p.26; S6E p57 (no "any time" quote) |
+| `DATA:LAST?` | "Return the latest measured results. You can execute this query at any time, even during the series of measurements." The manuals' reply carries a unit, `-4.79221344E-04 VDC`, and with no data is "9.9E37 with the unit"; the images send neither (below) [VENDOR] | EP p.23; NP p.20; AP p.26; S6E p57 (no "any time" quote) |
 | `DATA:POINts?` | Readings in memory, e.g. `+20` (EP) or `100` (AP, S6E) | EP p.23; AP p.26; S6E p57 |
-| `DATA:REMove? <n> [,WAIT]` | Returns and erases n readings, comma-separated (S6E p57 has no `[,WAIT]`) | EP p.23-24; S6E p57 |
+| `DATA:REMove? <n> [,WAIT]` | Returns and erases n readings, comma-separated. With fewer than n in memory, the UT8805E returns an error, or waits if `WAIT` is given (EP p.23); the UT8806E has no `[,WAIT]` and returns as many as it holds (S6E p57) | EP p.23-24; S6E p57 |
 | `R?` | Named in prose only (EP p.5, p.24) | — |
+
+**The images send no unit on `DATA:LAST?`** [VENDOR]. The N writes
+`<value>,<range>`, two numbers (0x08014914: value via 0x08032008, range
+via 0x08067D5C and 0x08031FD8). The H7 images write the value alone (A
+0x901773F8, B101 0x90111460) and, with the reading memory empty, no value
+but error -230 (all four H7 images). The N handler has no such check.
 
 `DATA:LAST?` stands apart because it can be sent at any time, during a
 measurement series included; whether it follows the free-running
@@ -371,17 +380,28 @@ the UT8806A (D6A p10) [UNVERIFIED which].
 |---|---|---|---|---|---|---|
 | `MEASurement:CONTinuous` | 0x08019015 | 0x900EFC85 | — | ✓ | ✓ | the UT8805N V2.0 app sends it once at connect (§12) |
 | `READ:LAST?` | 0x080176F9 | 0x900EFD75 | — | ✓ | ✓ | the same app then polls it every 100-200 ms |
-| `:SYNC:DATA?` | 0x0800CCD1, enters remote | null handler | — | — | — | all three UT8805 apps send it (`ut8805_*_scpi_clean.txt`) |
+| `:SYNC:DATA?` | 0x0800CCD1 | null handler | — | — | — | all three UT8805 apps send it (`ut8805_*_scpi_clean.txt`) |
 | `R?` | 0x08017859 | null handler | null | null | null | registered on the H7 images with no handler |
 | `CREAD?`, `WREAD?` | 0x08017529, 0x08017611 | — | — | — | — | meaning unknown |
-| `READ:DISP?` | — | — | — | — | 0x9009B281 | new in B101; reply unknown |
+| `READ:DISP?` | — | — | — | — | 0x9009B281 | new in B101; two text fields per reading in memory |
 | `DATA:FORMat[?]` | — | — | — | — | 0x901116C5 | new in B101 |
 | `KEY:SET` | 0x08015995 | — | — | — | — | injects a front-panel key (summary table) |
 
-What `MEASurement:CONTinuous` changes and what `READ:LAST?`,
-`:SYNC:DATA?`, `CREAD?`, `WREAD?` and `READ:DISP?` return is
-[UNVERIFIED]; the UT8805N V2.0 app parses `READ:LAST?` as a plain number
-with `toDouble` (`ut8805_n20_decomp.c`; §12).
+`READ:LAST?` writes `<value>,<range>`; in ACV and ACI two more fields
+follow, the frequency and its unit, `Hz`, `kHz` or `MHz`:
+`<value>,<range>,<frequency>,<unit>` (N 0x080176F8, A 0x900EFD74, E100
+0x9009B9FC, B101 0x9009BAA8) [VENDOR]. The UT8805N V2.0 app splits the
+reply at the commas and reads the first field alone, as a number
+(`FUN_0041a560`; §12).
+
+What `MEASurement:CONTinuous` changes on the panel, what `:SYNC:DATA?`,
+`CREAD?` and `WREAD?` return, and what the two `READ:DISP?` fields hold is
+[UNVERIFIED]. On the N, `MEASurement:CONTinuous` clears the flag pair that
+`DATA:LAST?`, `READ:LAST?` and other queries set (0x08019014, 0x0806083C)
+[VENDOR].
+
+`ABORt` is documented (AP p.9) and has a handler on the N
+(0x0800E15C), but a null one on all four H7 images [VENDOR].
 
 ### 7.3 Trigger Model — [KNOWN]
 
@@ -408,11 +428,12 @@ registered by the N and A images only; **no UT8806 image registers it**
   contradictory]. S6E shows unnormalised mantissas such as
   `+0.20000000E-01` (S6E p20, p27).
 - **Units.** None on `READ?`, `FETCh?`, `MEAS?`, `DATA:REMove?`; the
-  function implies it. `DATA:LAST?` appends a token; `VDC` is the only
-  documented one. The images carry `uVDC` … `kVDC`, `uVAC` … `kVAC`,
-  `uADC` … `kADC`, `uAAC` … `AAC`, `OHM`, `KOHM`, `MOHM` (N 0xE48F8 and
-  0xEA798 areas; A 0x191820; B101 0x135DFC) [VENDOR]; which of them
-  `DATA:LAST?` sends per function is [UNVERIFIED].
+  function implies it. The manuals show `DATA:LAST?` with a `VDC` token
+  [KNOWN]; its handlers write none (§7.1) [VENDOR]. The images carry
+  `uVDC` … `kVDC`, `uVAC` … `kVAC`, `uADC` … `kADC`, `uAAC` … `AAC`,
+  `OHM`, `KOHM`, `MOHM` (N 0xE48F8 and 0xEA798 areas; A 0x191820 and
+  0x192AA0; B101 0x135DF4 and 0x137048, with `μ` for `u`) [VENDOR].
+  `READ:LAST?` names the unit of its frequency field only (§7.2).
 - **Overload.** The panel shows "OL" (EU p.13; U6E p29); the remote
   reply is `+9.90000000E+37` (EP p.19-22; NP p.17-20) [KNOWN]. Firmware:
   `+9.90000000E+37` / `-9.90000000E+37` by sign on the N and the UT8806
@@ -420,7 +441,8 @@ registered by the N and A images only; **no UT8806 image registers it**
   `+9.9E37`** [VENDOR, summary table]. The UT8806 manuals do not
   document the overload value [KNOWN absence].
 - **Not a number.** `9.91E37` / `+9.91000000E+37` (EP p.12, p.16);
-  `DATA:LAST?` with no data returns "9.9E37 with the unit" (EP p.23);
+  `DATA:LAST?` with no data returns "9.9E37 with the unit" (EP p.23),
+  which the images contradict (§7.1) [VENDOR];
   math results out of range become `-9.9E37`, `0` or `9.9E37` (EP p.14)
   [KNOWN].
 - **Invalid data** "is indicated by `*`" (AP p.4; S6E p4) [KNOWN]; not
@@ -428,9 +450,13 @@ registered by the N and A images only; **no UT8806 image registers it**
 - **Continuity and diode.** Queries return the measured value
   "regardless of the size" (EP p.25; S6E p24-25: `MEAS:CONT?` →
   `+9.84739065E+02`, `MEAS:DIOD?` → `+9.84733701E-01`) [KNOWN]; the
-  open-circuit reply is not stated [UNVERIFIED]. UNI-T's UT8805 app
-  shows "OL" for continuity above 1200 (V1.10 `FUN_0041aff0`, constant
-  0x45A5A0) [VENDOR]. `[SENSe:]CONTinuity:THReshold:VALue` 0-2000 Ω:
+  open-circuit reply is not stated [UNVERIFIED]. In continuity the panel
+  shows "OPEN" above 1.2 kΩ, with no beep, while `FETCh?`, `READ?` and
+  `MEAS:CONT?` still return the resistance (EP p.19) [KNOWN]; UNI-T's
+  UT8805 app shows "OPEN" above the same 1200 (V1.10 `FUN_0041aff0`,
+  constant 0x45A5A0) [VENDOR]. `CONTinuity:BEEPer:STATe` turns the
+  continuity beeper on or off (S6E p55) [KNOWN]; every image registers it
+  [VENDOR]. `[SENSe:]CONTinuity:THReshold:VALue` 0-2000 Ω:
   default 30 Ω on the UT8806 (S6E p15, p24; U6E p61, p69); 0 (EP p.45)
   or 30 Ω (EU p.28) on the UT8805 [UNVERIFIED].
 - **NULL** subtracts the relative value from every returned reading
@@ -445,11 +471,19 @@ Firmware [VENDOR, summary table; handlers in `*.scpi.txt`]:
 
 | | N | A | E85 | E100, B101 |
 |---|---|---|---|---|
-| Enters remote on | `*IDN?` and every query (`:SYNC:DATA?` included) | `READ?`, `FETCh?`, `MEAS?` | every command except `*IDN?` | same as E85 |
+| Enters remote on | most queries and commands, `CONFigure` and `FUNCtion?` included (below) | same as N | every command except `*IDN?` | same as E85 |
 | `*UNREMOTE` | 0x08018F2D, clears the remote flags | 0x900EFC79 | — | 0x9009B9B5 |
 | `SYSTem:LOCal` / `REMote` / `RWLock` | — | — | 0x90120435 / 0x90120443 / 0x9012045B (B101 addresses) | same |
 | `SYSTem:RMTote` | — | — | — | alias: same handler as `REMote` |
 | Key lock string | "The key has been remotely locked!" (0xE6D80) | present (0x1886D8) | present | present (0x12C588) |
+
+On the N and the A most handlers set the remote flag themselves (setters N
+0x08087848, A 0x900B696C). Among those that do not are `*IDN?`, `*CLS`,
+`*ESR?`, `*STB?`, `*OPC?`, `MEASurement:CONTinuous` and, on the A, `*RST`
+and `READ:LAST?`. The N's `*RST` sets it (0x08031F80), and its `:SYNC:DATA?`
+only through the error reporter (0x08032314). While the flag is set, the A's key handler
+(0x900BAB8C) sends no key to its normal key code; one key (0x900BAB60) runs
+the `*UNREMOTE` routine (0x900BAB00) [VENDOR].
 
 The UT8806 tables flag `*IDN?` alone (third column `0x1`, B101
 0x900FB430), consistent with the dispatcher exempting it [VENDOR]
@@ -475,9 +509,10 @@ text's mean, sdev, max, min) [KNOWN]; `CALCulate:RELATive` and
 registered by every image [VENDOR]; the UT8806 adds `DISPlay:TEXT[:DATA]`
 and `DISPlay:TEXT:CLEar` (S6E p72-73). The front panel's dual display
 (ACV+FREQ, ACI+FREQ, FREQ+PER/ACV, temperature + input voltage or
-resistance) has **no SCPI access**: "the data on the secondary display
-cannot be saved" (EU p.28; NU p.40; U6E p91-92) [KNOWN]; no query returns
-the displayed reading (`READ:DISP?`, B101 only, is undocumented, §7.2).
+resistance) has no documented SCPI access, and its data "cannot be saved"
+(EU p.28; NU p.40; U6E p92) [KNOWN]. The
+undocumented `READ:LAST?` does return the frequency in ACV and ACI, on
+every image but E85 (§7.2) [VENDOR].
 
 ---
 
@@ -519,13 +554,13 @@ on the N line from the manuals [INFERRED].
 | Start | nothing | `SYST:REM` (`MyDMM::open`) | `*RST` + `*OPC?` when Reset is set | `*ESE 60;*SRE 56;*CLS;`, then `SYST:LOC|REM|RWL` with an `*OPC?` loop |
 | Function | `CONF?` at connect and after changes; `:SYNC:DATA?` among the settings queries | `:CONF?` every cycle | never asked; `CONF:<f> <range>[,<res>]` then `*OPC?` | `FUNC?` |
 | Read | V1.10/E1.09: `<f>:RANG?` then `READ?`, each ≤1 s (CONT, DIOD, TEMP skip `RANG?`). **N2.0: `MEASurement:CONTinuous` once, then `READ:LAST?` every 100-200 ms** (`FUN_00416060`) | `:CONF?`, `:READ?`, 1-7 `:SENS:<f>:…?` per cycle, 1 ms interval, 200 s timeout | `READ?`, or `INIT` then `FETC?`; 60 s; first field before `,` via `atof` | `READ?`, `:FETCh?` or `DATA:LAST?` |
-| Reply | strips CR/LF; "OL" at ≥ 9.9e37 and continuity > 1200 | strips `"`, CR, LF; "OL" for two non-numeric kinds | no check | numeric parse |
+| Reply | strips CR/LF; "OL" at ≥ 9.9e37, "OPEN" for continuity > 1200 | strips `"`, CR, LF; "OL" for two non-numeric kinds | no check | numeric parse |
 | End | `*UNREMOTE` | `SYST:LOC` | — | — |
 
 Vendor bugs: IVI-C passes its resolution enum (0/1/2) as the CONF
-resolution and sends `*PSC` with no argument; IA's TEMP cycle drops
-`:CONF?`. The UNI-T SDK (`uci.dll`) has no UT8805/UT8806 entry and its
-readme routes SCPI instruments to NI-VISA (`uci-sdk.md`).
+resolution, sends `*PSC` with no argument, and asks for the serial number
+with `SYST:SER?` (`UT8806.cpp:2834`), which no image registers. The UNI-T SDK
+(`uci.dll`) has no UT8805/UT8806 entry and its readme routes SCPI instruments to NI-VISA (`uci-sdk.md`).
 
 ---
 
@@ -565,7 +600,7 @@ leans or evidence.
 | `FUNC?` quoted | 6.2 | firmware `"VOLT:DC"` | TestController passes the reply through `unQuote()` — but its Siglent file does the same, so possibly copied | agrees (weak) |
 | `*UNREMOTE` on the N line | 9 | registered | TestController `#finalCmd *UNREMOTE`, no error reported | agrees (weak) |
 | Number format on the N line | 8 | unnormalised mantissas in S6E examples | TestController lists `VOLT:DC:RANGE?` → `+0.20000000E+00`, `CAP:RANGE?` → `+0.20000000E-08`; `CURR:DC:TERM?` returns `200mA`/`2A` though set with `S`/`B` | agrees; `TERM?` reply new |
-| Range and type lists | 6.3, 6.4, 11 | EP p.36 FRES to 100 MΩ; EP p.22 CAP "10000uF"; six or eight TC types | TestController UI lists: FRES 200 Ω-2 MΩ; CAP top 2 mF; TC J K E T N R S B; `TEMP:TRAN:TYPE` also THER/FTH; R0 0-500 | disagrees (weak: UI lists, not captures) |
+| Range and type lists | 6.3, 6.4, 11 | EP p.36 FRES to 100 MΩ; CAP top "10000uF" (EP p.22) or 2 mF (EP p.45), §6.3; six or eight TC types | TestController UI lists: FRES 200 Ω-2 MΩ; CAP top 2 mF; TC J K E T N R S B; `TEMP:TRAN:TYPE` also THER/FTH; R0 0-500 | disagrees (weak: UI lists, not captures) |
 | `SYST:BEEP:STAT` | — | registered | TestController: "Continuity Test Beep disable SCPI command doesn't seems to work with actual firmware" | new |
 | H7 line MCU | 2.1 | STM32H74x/H75x-class | Kerry Wong UT8806E teardown video (2:46) and the post's tag: STM32H750 on "UT8806 KEYBOARD V0.4" (the page text says F750) | agrees |
 

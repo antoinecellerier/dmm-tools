@@ -58,7 +58,7 @@ families are in the [verification backlog](../../verification-backlog.md).
 
 ## Remote and local
 
-- What enters remote on each line, and whether the keys lock
+- What enters remote on each line, and whether the keys lock, against the images
   ([§9](reverse-engineered-protocol.md#9-remote-and-local)) — decides what a
   session does to the panel. Needs queries per line, watching the panel.
 - Whether `*UNREMOTE` releases the N line (sent without a reported error,
@@ -67,12 +67,12 @@ families are in the [verification backlog](../../verification-backlog.md).
 
 ## Readings
 
-- `DATA:LAST?` on the free-running panel without `INIT`, and its unit token
-  per function ([§7.1](reverse-engineered-protocol.md#71-documented-queries--known), §8)
-  — decides the poll query. Needs `DATA:LAST?` across the functions.
-- The undocumented commands in [§7.2](reverse-engineered-protocol.md#72-registered-but-undocumented--vendor-normtxt-scpitxt)
-  and §3.1's `SYST:COMM:TCPIP:CONTROL?`: what each returns or changes —
-  settles §7.2 and the poll query. Needs an N and an H7 unit.
+- `DATA:LAST?` on the free-running panel without `INIT`, and its form: a unit
+  in the manuals, none in the images ([§7.1](reverse-engineered-protocol.md#71-documented-queries--known))
+  — decides the poll query and its parser. Needs `DATA:LAST?` on each line.
+- The undocumented commands in [§7.2](reverse-engineered-protocol.md#72-registered-but-undocumented--vendor-normtxt-scpitxt):
+  what each returns or changes, `READ:LAST?` in ACV first — settles §7.2 and
+  the poll query. Needs an N and an H7 unit.
 - The reading-memory size: 1,000 or 10,000, 50k on the UT8806A (§7.1) —
   settles §7.1's figure. Needs `DATA:POINts?` with the memory full.
 - Overload by sign on each line, the UT8805A's `READ?` sign quirk, the `*`
@@ -87,7 +87,7 @@ families are in the [verification backlog](../../verification-backlog.md).
 
 - Range ladders per model ([§6.3](reverse-engineered-protocol.md#63-ranges-and-terminals--known)):
   the UT8806 user manual against S6E, the UT8805 capacitance top (leans 2 mF,
-  §14), the UT8806A's "2→1" figures (§11) — gate the spec tables. Needs each.
+  §6.3), the UT8806A's "2→1" figures (§11) — gate the spec tables. Needs each.
 - The UT8806A's `FRES:ZERO:AUTO` and AC bandwidth set, "2→1" too (§11) —
   settles §11's UT8806A row. Needs a UT8806A.
 - The UT8806A NPLC list and the N/E thermocouple types, EP p.21 against

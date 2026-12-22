@@ -30,15 +30,15 @@ connectivity.
 
 ### UNI-T UT632 / UT632N
 
-**Same bridge as the UT803, a different framing — and the vendor code we hold
-decodes nothing. An AC millivoltmeter, not a DMM, and discontinued.**
+**Same bridge as the UT803, its own payload, which UNI-T's `uci.dll` decodes.
+An AC millivoltmeter, not a DMM, and discontinued.**
 
 | Aspect | Details |
 |--------|---------|
 | Models | UT632, UT632N — bench AC millivoltmeter, 4 mV–400 V true RMS, per two retailers (toolboom, gotronik). UNI-T's bench programming manual is titled for "multimeters and millivoltmeters" (万用表、毫伏表) and every other model it lists is a bench DMM |
 | Connection | USB HID, driverless |
 | VID:PID | `1A86:E008` — the CH9325 bridge we already drive |
-| Protocol | Not the UT803's. The UT803 app's UT632 configuration ends each frame at a byte whose high nibble is E and decodes nothing; what the frames carry needs a capture. Spec: [research/ut632](ut632/reverse-engineered-protocol.md) |
+| Protocol | Not the UT803's. `uci.dll` parses it: four ASCII digits, a decimal point, V or mV, over and under range. Not yet confirmed by a capture. Spec: [research/ut632](ut632/reverse-engineered-protocol.md) |
 | Popularity | Low: toolboom lists it as discontinued; no rating, sales count, video or forum thread found (2026-10-06) |
 | Vendor document | UNI-T's shared bench programming manual V1.1 lists it beside the UT803/UT804/UT8802/UT8803 with the device address `[C:DM][D:T632][T:HID][PID:0xe008][VID:0x1a86]`. No UT632 protocol document exists on either Chinese site |
 
@@ -57,21 +57,10 @@ a `UT71D` box whose field nothing in the decompile reads.
 
 `H60BRData` ([research/ut632](ut632/reverse-engineered-protocol.md)) reads
 the port at 2400 baud, ends each frame at a byte whose high nibble is E and
-decodes nothing — UT803.exe holds no decoder for it. The same routine in UT804.exe requires 14 bytes whose
-high nibbles spell `123456789ABCDE` and 7-segment decodes them
-([research/ut803 §2.4](ut803/reverse-engineered-protocol.md)), so the UT632
-most likely sends 14-byte frames with index high nibbles and the data in the
-low nibbles `[DEDUCED]`. It is not the UT803/UT804's 11-byte CR LF packets,
-none of whose bytes has high nibble E. What the low nibbles encode — LCD
-segments as on the UT60A/B/C, or something else — is `[UNVERIFIED]` and needs
-a capture, as do the frame length, the line format and whether the meter needs
-a button press to send.
-
-Should the UT632 use the 14-byte index-nibble framing, the extractor for it is
-recoverable from git: `extract_frame_fs9721`, removed in 1693093 when the UT804
-turned out to send 11-byte packets instead. Only the framing is reusable — the
-parser above it read those nibbles as the UT803/UT804 structured layout, not as
-LCD segments.
+decodes nothing — UT803.exe holds no decoder for it. None of the eight bytes
+`uci.dll`'s UT632 parser decodes has that nibble, so this configuration is no
+guide to the frames. A capture must still confirm the payload, the frame length, the line
+format and whether the meter needs a button press to send.
 
 ---
 
@@ -332,7 +321,7 @@ UNI-T's manuals, firmware and tools:
 | USB | Genuine **USBTMC**: interface FE/03/01, bulk endpoints only, no interrupt IN, no USB488 features (no REN/GTL/LLO, no status byte). Two ID lines: UT8805N/E `0483:7540`; UT8805A and UT8806/A/E `0483:5740`. Both IDs are shared with generic ST products (a thermal printer, ST's virtual COM port), so neither identifies the meter on its own; the interface class and `*IDN?` do |
 | LAN | VXI-11 (`inst0`) on every line. A raw SCPI socket on **5025** on the UT8805A/UT8806 line only; that line serves HTTP too, and whether the UT8805N/E line does is disputed (spec §3.1). A UT8805E on V1.87.014 returned VXI-11 replies unpadded to 4 bytes (a strict XDR client fails; NI-VISA tolerates it), reportedly fixed in V1.87.017 |
 | RS-232 | SCPI over the DB9 reported working on a UT8805E (the manual's default line is 9600 8N1); terminator and handshake unrecorded |
-| Protocol | Plain query/response SCPI: `CONF?` gives function and range, then `READ?` or `DATA:LAST?` (the latter usable at any time, with a unit suffix). Overload is ±9.9E37. Replies end `\r\n` on the UT8805N/E, `\n` on the others. Queries can put the meter in remote (which ones varies by line: any query on the UT8805N/E, `READ?`/`FETCh?`/`MEAS?` on the UT8805A, every command but `*IDN?` on the UT8806); whether the keys lock is unverified; `*UNREMOTE` (UT8805) or `SYST:LOC` (UT8806) return it to local |
+| Protocol | Plain query/response SCPI: `CONF?` gives function and range, then `READ?` or `DATA:LAST?` (the latter usable at any time; the manuals show a unit suffix, the firmware sends none). Overload is ±9.9E37. Replies end `\r\n` on the UT8805N/E, `\n` on the others. Most queries and commands put the meter in remote, `*IDN?` excepted (spec §9); the UT8805A's firmware then ignores every key but one, unchecked on a meter; `*UNREMOTE` (UT8805) or `SYST:LOC` (UT8806) return it to local |
 | Vendor tools | UNI-T's PC apps, IVI-C and LabVIEW drivers all go through NI-VISA; the UNI-T SDK (`uci.dll`) does not cover these meters |
 
 **UNI-T's bench line splits in two.** The UT632, UT803, UT804, UT805A, UT8802
@@ -343,8 +332,8 @@ the UT8805 manuals open with `ABORt`, `FETCh?`, `INITiate`,
 `OUTPut:TRIGger:SLOPe`, `READ?`, `SAMPle:COUNt`, `UNIT:TEMPerature`, and
 every image registers those (except `OUTPut:TRIGger:SLOPe` on the
 UT8806) plus `DATA:LAST?`/`POINts?`/`REMove?` (the
-quoted `FUNC?` reply and the `DATA:LAST?` unit suffix are Truevolt's own
-behaviour, not departures; `R?` is left out — the manuals name it in prose
+quoted `FUNC?` reply and the documented `DATA:LAST?` unit suffix are
+Truevolt's own behaviour, not departures; `R?` is left out — the manuals name it in prose
 only and the UT8805A/UT8806 images give it no handler). UNI-T's real
 departures: an unquoted `CONF?` reply with no resolution field, the long
 `VOLT:DC` token, `*UNREMOTE`/`SYST:RWL`, `\r\n` replies on the UT8805N/E,
@@ -446,7 +435,7 @@ and SDM3000 give one, the DM3058 and SDM4000A none), in two lineages:
 | | Rigol DM3058/DM3068 | Rigol DM858, Siglent SDM, T3DMM | UNI-T UT8805/UT8806 |
 |---|---|---|---|
 | Select DC V | `:FUNCtion:VOLTage:DC` | `CONF:VOLT:DC`, `FUNC "VOLT"` / `"VOLT:DC"` | `CONF:VOLT:DC`, `FUNC "VOLT:DC"` |
-| One reading | `:MEASure:VOLTage:DC?` (no arguments) | `READ?`, `R?`, `DATA:LAST?` (DM858; Siglent SDM EN02A and SDM4000A §4.1) | `READ?`, `DATA:LAST?` with a unit suffix |
+| One reading | `:MEASure:VOLTage:DC?` (no arguments) | `READ?`, `R?`, `DATA:LAST?` (DM858; Siglent SDM EN02A and SDM4000A §4.1) | `READ?`, `DATA:LAST?` (unit suffix in the manuals only) |
 | Overload | not stated remotely | `9.9E37` | `±9.90000000E+37` |
 
 UNI-T's UT8805/UT8806 tree follows the same Truevolt run, so it is a third
@@ -551,7 +540,7 @@ under Lilliput, ELIT, NTL, PeakTech or Velleman; a UEi-branded 121GW.
 | Candidate | Transport | Why excluded or deprioritized |
 |-----------|-----------|-------------------------------|
 | Victor 70C/86C | USB HID | Protocol documented, but low popularity: no AliExpress listing, one 17-star tool, the 86C replaced by the 86E |
-| UNI-T UT632/UT632N | USB HID (CH9325) | An AC millivoltmeter, discontinued, with no popularity signal found; the UT803 app's UT632 configuration decodes nothing, so the payload needs a capture |
+| UNI-T UT632/UT632N | USB HID (CH9325) | An AC millivoltmeter, discontinued, with no popularity signal found; `uci.dll` gives the payload, which a capture must confirm |
 | Mooshimeter | BLE | Discontinued, shrinking user base |
 | OWON XDM series | USB serial SCPI | Already well-served by rusty_meter (100 stars, Rust/egui) |
 | Pokit Pro | BLE | The most popular pending Bluetooth meter, but already well-served by dokit (75 stars) |

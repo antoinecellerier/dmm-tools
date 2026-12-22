@@ -5,10 +5,10 @@ bench AC millivoltmeters (4 mV–400 V, per retailers; UNI-T's bench
 programming manual is titled for multimeters and millivoltmeters). No UT632 has been captured yet;
 [verification.md](verification.md) lists what a capture must settle.
 
-**In short:** UT803.exe carries a UT632 configuration. Selected, it reads
-the serial port at 2400 baud, ends each frame at a byte whose high nibble
-is E, and decodes nothing; it installs no HID handler at all. The frame
-length and the payload encoding are not in the binary.
+**In short:** uci.dll, the library of UNI-T's SDK, holds a UT632 parser:
+ASCII digits, a decimal point, a V or mV unit and three flags, in a frame
+that ends at CR (§4). UT803.exe carries a UT632 configuration that reads
+2400 baud and decodes nothing.
 
 Based on:
 - UNI-T's bench programming manual V1.1 (the UCI manual), whose device
@@ -18,7 +18,8 @@ Based on:
   seeded from the Delphi RTTI (2026-09-16), with disassembly of the
   conditions and the form resource (read 2026-09-21)
 - UT804.exe V2.00's `H60BRData`, for comparison
-- The uci.dll findings in `../uci-bench-family/reverse-engineered-protocol.md`
+- uci.dll (UNI-T SDK V2.3): its UT632 parser and the receive routine that
+  calls it (read 2026-12-22, decompile and disassembly)
 
 Confidence levels:
 - **[KNOWN]** — documented in UNI-T's UCI programming manual
@@ -34,13 +35,15 @@ Confidence levels:
 
 The UCI manual lists the UT632 as a HID device with the address
 `[C:DM][D:T632][T:HID][PID:0xe008][VID:0x1a86]`: VID 0x1A86, PID 0xE008,
-the WCH CH9325 USB-to-UART bridge of the UT803 and UT804
+the IDs of the UT803 and UT804's CH9325 USB-to-UART bridge
 (`../ut803/reverse-engineered-protocol.md` §1.1;
 `../uci-bench-family/reverse-engineered-protocol.md` §2.1).
 
 ### 1.2 UART Parameters — [VENDOR]
 
-The app's UT632 configuration runs at 2400 baud on both of its paths:
+uci.dll opens the UT632 at 2400 baud and sends one 0x5A byte
+(`../uci-bench-family/reverse-engineered-protocol.md` §4.3). UT803.exe's
+UT632 configuration also runs at 2400 baud, on both of its paths:
 
 - **Serial port.** The `UT632` branch of `FormCreate` sets no rate, so
   `COMM2` stays at the form data's `br2400`, with the component's 8 data
@@ -51,7 +54,8 @@ The app's UT632 configuration runs at 2400 baud on both of its paths:
   and the site are in `../ut803/reverse-engineered-protocol.md` §1.2).
 
 The line format on the wire — data bits and parity — is [UNVERIFIED]; the
-app's 8N1 port settings do not show it.
+app's 8N1 port settings do not show it. uci.dll compares payload bytes 4-7
+unmasked, so it expects their bit 7 clear [VENDOR].
 
 ---
 
@@ -140,32 +144,41 @@ with that check and that call removed. UT803.exe has no `LcdDisplay60B`.
 
 ## 4. Wire Format, as Far as It Follows
 
-- **[VENDOR]** UNI-T's UT632 configuration reads 2400 baud and ends each
-  frame at a byte whose high nibble is E.
-- **[DEDUCED]** It is not the UT803/UT804's 11-byte CR LF packets. None
-  of their bytes has high nibble E (data `0x3_`/`0xB_`, CR `0x0D`, LF
-  `0x0A`/`0x8A`; `../ut803/reverse-engineered-protocol.md` §2.1), so
-  `H60BRData` would never close a frame on them.
-- **[DEDUCED]** The frames are 14 bytes with high nibbles 1-E and the data
-  in the low nibbles: UT804.exe's twin requires exactly that (§3), and the
-  sibling `IFUT60E` HID handler takes 14 bytes (§2.3).
-- **[UNVERIFIED]** What the low nibbles encode — LCD segments as the
-  UT804.exe twin decodes, or not (§3).
-- **[DEDUCED]** The CH9325 passes the UART stream through unchanged: the
-  UT804's HID reports carried its RS232 packet format
-  (`../ut803/reverse-engineered-protocol.md` §2).
-- **[DEDUCED]** The UCI manual lists the UT632 on HID, but uci.dll's
-  QinHeng path recognises only `AC` and `AB CD` headers [VENDOR]
-  (`../uci-bench-family/reverse-engineered-protocol.md` §2.3). A 14-byte
-  index frame starts `1_`, so uci.dll would decode none of it either.
-- No UT632 HID path exists in UT803.exe (§2.3), so no vendor code shows
-  the UT632's HID stream.
+uci.dll's UT632 parser (`FUN_1001d960`, model index 0 = `T632`) reads
+eight bytes [VENDOR]:
+
+| Byte | Values | Meaning |
+|------|--------|---------|
+| 0-3 | ASCII digit; `;` = 0; `:` = `L`, and sets overload | Display digits |
+| 4 | `A`, `B`, `C` | Decimal point after digit 1, 2 or 3 |
+| 5 | `Q`, `R`, `;` | V, mV, no unit |
+| 6 | `;`, `a`, `b` | Nothing, over range, under range |
+| 7 | `;`, `q` | Nothing, USB communication |
+
+- **[VENDOR]** Any other value in bytes 4-7 rejects the frame. The function
+  is always voltage and always AC. The parser reads no sign. For example,
+  `31 32 33 34 42 52 3B 71` reads 12.34 mV AC.
+- **[VENDOR]** `FUN_1001c0d0` recognises the frame: it collects one-byte HID
+  reports (`F1 xx`) up to a CR and goes on only if a `q` (0x71) is among
+  them. It then needs at least ten bytes, drops the first when its low nibble
+  is A (an LF), and checks for four leading bytes with bits 4 and 5 set, and
+  bytes 4 and 7. A frame with `;` in byte 7 therefore passes only if another
+  byte is `q`.
+- **[DEDUCED]** A frame is at least nine data bytes, then CR LF: the ten
+  bytes collected are the previous frame's LF and nine more. Exactly nine
+  would make 11 bytes, as on the UT803 and UT804. No code decodes the ninth;
+  only the search for `q` covers it.
+- **[DEDUCED]** UT803.exe's UT632 configuration, which ends a frame at a
+  byte whose high nibble is E (§2.2), does not fit these frames: none of the
+  eight bytes uci.dll decodes, nor CR or LF, has that nibble. It could close
+  one only on the ninth byte.
+- No UT632 has been captured. The frame above is [UNVERIFIED] on a meter.
 
 ---
 
 ## 5. What Needs Hardware — [UNVERIFIED]
 
-The open checks, and the vendor source not yet opened, are in
+The open checks are in
 [verification.md](verification.md).
 
 ---
@@ -179,5 +192,7 @@ The open checks, and the vendor source not yet opened, are in
 - UT804.exe V2.00 (MD5: 9ef22cff570ba9e8b79e6f1867aad2e5) — its
   `H60BRData`, for comparison
 - UNI-T bench programming manual V1.1 — the device list's UT632 entry
-- uci.dll (UNI-T SDK V2.3) — QinHeng path, through
+- uci.dll (UNI-T SDK V2.3, `lib/C/Unicode/`, MD5:
+  222d86f1ff0916a17e27b4ee0b25a3fc) — `FUN_1001d960`, `FUN_1001c0d0`,
+  `FUN_1001d6b0` (2026-12-22); the rest of its QinHeng path through
   `../uci-bench-family/reverse-engineered-protocol.md`

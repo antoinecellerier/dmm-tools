@@ -12,13 +12,16 @@ seconds with a reading on the LCD; attach that log. The UT804 path leaves the
 bridge at 2400 baud and logs every UART byte as `CH9325 RX` before parsing;
 its start-up sends one 0x5A trigger byte, whose effect on a UT632 is unknown.
 
-- The payload encoding — LCD segments, as the [UT804.exe twin](reverse-engineered-protocol.md#3-the-ut804exe-twin--vendor)
-  decodes for the UT60A/B/C, or not; UT803.exe holds no decoder. Decides the
-  whole parser. Needs that capture.
-- The frame length — 14 bytes with high nibbles 1-E is [DEDUCED](reverse-engineered-protocol.md#4-wire-format-as-far-as-it-follows);
-  UT803.exe checks none. Decides the extractor (a 14-byte one,
-  `extract_frame_fs9721`, is recoverable from 1693093 —
-  [candidates](../new-device-candidates.md#uni-t-ut632--ut632n)). Needs that capture.
+- The payload against uci.dll's eight bytes ([§4](reverse-engineered-protocol.md#4-wire-format-as-far-as-it-follows)),
+  and what the unit code `;` means on the LCD — decides the parser. Needs that
+  capture on several ranges, noting the LCD.
+- The frame length, at least nine data bytes and CR LF [DEDUCED] (§4), and what
+  the ninth byte carries — decides the extractor. Needs that capture.
+- Whether every frame carries `q` in byte 7: uci.dll passes over a frame
+  without one (§4) — decides how the extractor tells a UT632 from a UT804.
+  Needs that capture.
+- How a negative value is sent, if the meter shows any: uci.dll reads no sign
+  (§4) — decides the parser. Needs that capture.
 - The line format, data bits and parity ([§1.2](reverse-engineered-protocol.md#12-uart-parameters--vendor))
   — the app's 8N1 port settings do not show it. Decides the transport's UART
   setup. Needs that capture.
@@ -31,5 +34,4 @@ its start-up sends one 0x5A trigger byte, whose effect on a UT632 is unknown.
 ## Vendor sources
 
 - Whether UNI-T's general-purpose PC software ([backlog](../../verification-backlog.md#vendor-sources))
-  drives a UT632 and how it decodes it — could settle the payload before a
-  capture.
+  drives a UT632 and how it decodes it — a second vendor source for §4.

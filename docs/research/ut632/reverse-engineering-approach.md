@@ -13,7 +13,9 @@
 5. **UNI-T's bench programming manual V1.1** — its device list, which
    gives the UT632's transport and device address (findings in
    `../uci-bench-family/`).
-6. **The uci-bench-family findings** on uci.dll's QinHeng path.
+6. **uci.dll** (UNI-T SDK V2.3) — its UT632 parser and frame recogniser,
+   read 2026-12-22 in the decompile and with objdump; the rest of its
+   QinHeng path through the uci-bench-family findings.
 
 ### Avoided (clean-room boundary)
 
@@ -40,8 +42,8 @@
    which is how the absence of any decoder on the UT632 path was
    established.
 4. **Twin comparison.** UT804.exe's `H60BRData` was read side by side
-   with UT803.exe's; the check and the call it has and UT803.exe's lacks
-   are the basis of the 14-byte deduction.
+   with UT803.exe's. Until 2026-12-22 the spec deduced 14-byte frames from
+   it; uci.dll's parser contradicts that.
 
 ## Confidence Assessment
 
@@ -52,8 +54,9 @@
   the handler's only branch, and no reader of its output on that path.
 - **No HID path for the UT632:** HIGH — `USBConClick` reads `IFUT803` and
   `IFUT60E` only.
-- **14-byte frames, index high nibbles, data in the low nibbles:** MEDIUM
-  — deduced from UT804.exe's twin and the sibling `IFUT60E` HID handler;
-  UT803.exe checks no length.
-- **Payload encoding, line format, need for a button press, UT632N
-  differences:** none — nothing in the binaries; needs a capture.
+- **Payload encoding:** HIGH for what uci.dll reads; no meter has been
+  captured.
+- **At least nine data bytes and CR LF:** MEDIUM — deduced from the recogniser's
+  byte count.
+- **Line format, need for a button press, UT632N differences:** none —
+  nothing in the binaries; needs a capture.

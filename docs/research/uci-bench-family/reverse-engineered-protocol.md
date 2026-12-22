@@ -56,6 +56,11 @@ The UCI bench DMMs use three different USB-to-serial transports:
 | QinHeng HID (CH9325) | 0x1A86:0xE008 | UT632, UT803, UT804 | FUN_1001d360 / FUN_1001d270 |
 | Serial (USB-to-COM) | N/A (COM port) | UT805A | CSerialPort class |
 
+For these HID cables the programming manual gives the USB IDs only. The
+CP2110 name comes from
+the feature reports the DLL sends (§4.6), the CH9325 name from community
+sources (§4.5).
+
 ### 2.2 Connection Dispatch -- [VENDOR]
 
 From `FUN_1001ef50` (line 25322) in uci.dll:
@@ -75,12 +80,12 @@ From `FUN_1001ef50` (line 25322) in uci.dll:
 3. If VID=0x1A86, PID=0xE008 (QinHeng):
    a. Run primary QinHeng init (FUN_1001d360, with 0x5A trigger)
    b. Sleep 500ms
-   c. Set device_type = 0 (QinHeng primary)
+   c. Set device_type = 0 (UT632)
    d. Probe: try 2 reads within 300ms
    e. If probe fails:
       - Run fallback QinHeng init (FUN_1001d270, no trigger)
       - Sleep 500ms
-      - Set device_type = 1 (QinHeng fallback)
+      - Set device_type = 1 (UT803)
       - Probe with 300ms timeout
    f. If still fails: abort
 4. Any other VID/PID: reject
@@ -88,18 +93,23 @@ From `FUN_1001ef50` (line 25322) in uci.dll:
 
 **Device type values** (stored at offset 0x10 from connection context):
 
-| Value | Meaning | Wire Format |
-|-------|---------|-------------|
-| 0 | QinHeng primary (with trigger) | Auto-detect |
-| 1 | QinHeng fallback (no trigger) | Auto-detect |
-| 4 | CP2110, UT8802 | 0xAC 8-byte |
-| 5 | CP2110, UT8803 | 0xABCD 21-byte |
+The values are the indexes of the DLL's model table (0x10222058), and
+`FUN_1001d200` picks the init from them.
+
+| Value | Model | Init | Frame parser |
+|-------|-------|------|--------------|
+| 0 | T632 | QinHeng primary (2400 baud, trigger) | FUN_1001d960 |
+| 1 | T803 | QinHeng fallback (19200 baud) | FUN_1001db70 |
+| 2 | T804 | QinHeng primary | FUN_1001de60 |
+| 3 | T805A | none in `FUN_1001d200` | — |
+| 4 | T8802 | CP2110 | 0xAC 8-byte, FUN_1001e0a0 |
+| 5 | T8803 | CP2110 | 0xABCD 21-byte, FUN_1001e5f0 |
 
 ### 2.3 Frame Auto-Detection -- [VENDOR]
 
-When the device type is QinHeng (0 or 1), or during initial probing,
-the frame discriminator (`FUN_1001eb30`, line 25103) auto-detects the
-wire format by examining frame headers:
+All CP2110 data goes through one frame discriminator (`FUN_1001eb30`, line
+25103). While probing, it detects the wire format from the frame header, as
+below; afterwards it takes only the header of the type it found:
 
 ```
 Scan incoming HID data for header bytes:
@@ -112,8 +122,21 @@ Scan incoming HID data for header bytes:
   - Otherwise: unknown (-1)
 ```
 
-This auto-detect logic applies to the UCI SDK (uci.dll) only. **The
-actual UT803 and UT804 meters do NOT use 0xAC or 0xABCD format.**
+QinHeng data never reaches that discriminator. The receive routine
+`FUN_1001d6b0` (VA 0x1001D6E6-0x1001D6FC) calls it only for types 4 and 5
+or when a flag is set that only the CP2110 path sets (`FUN_1001ef50`,
+`FUN_1001f4f0`). For the QinHeng cable it takes the UART bytes out of the
+`0xF0`+length reports and picks the parser by the shape of the data, not
+by the stored type (VA 0x1001D8BA-0x1001D8FD):
+
+| Shape | Parser |
+|-------|--------|
+| A report with 7 or more payload bytes | UT803, `FUN_1001db70` |
+| One-byte reports up to CR, at least ten with a `q` among them: exactly four leading bytes with bits 4 and 5 set (an ASCII digit has them), byte 4 `A`, `B` or `C`, byte 7 `q` or `;` | UT632, `FUN_1001d960` ([ut632 spec §4](../ut632/reverse-engineered-protocol.md#4-wire-format-as-far-as-it-follows)) |
+| One-byte reports up to CR with no `q`: more than four such leading bytes, or nine bytes | UT804, `FUN_1001de60` |
+
+`FUN_1001c0d0` makes the second and third choices. **The UT803 and UT804
+meters do NOT use 0xAC or 0xABCD format.**
 
 Ghidra decompilation of the standalone UT803.exe and UT804.exe PC
 software (2026-04-10) was first read as a **14-byte LCD segment
@@ -126,11 +149,7 @@ belong to a `Read` button the user cannot reach. The apps'
 `USB Connect` and RS232 handlers take **11-byte packets ending CR LF**
 with structured data, and UT803.exe has no 7-segment decoder
 (`../ut803/reverse-engineered-protocol.md` §2). The UT803 manual
-documents RS-232 at 19200/7/Odd [KNOWN].
-
-The UCI SDK's 0xAC/0xABCD auto-detect for QinHeng VID:PID may be
-aspirational, for a different firmware version, or may require a
-mode switch that the standalone apps do not perform. [KNOWN]
+documents RS-232 at 19200/7/Odd [MANUAL].
 
 ---
 
@@ -443,7 +462,7 @@ payload length from the low hex digit of each report's first byte and
 end a packet at the first report without payload
 (`../ut803/reverse-engineered-protocol.md` §2.2); the DLL
 tests bytes for a high nibble of 0xF with a nonzero low nibble
-(FUN_1001fcc0, FUN_1001b970; callers not traced). Issue #16's cable
+(FUN_1001fcc0, FUN_1001b970, called from the receive routine of §2.3). Issue #16's cable
 returned 8-byte reports.
 
 **TX (host→device)**: no vendor code builds a CH9325 transmit report —
@@ -551,11 +570,11 @@ From the programming manual address string:
 
 ### 5.2 Implementation Status -- [KNOWN]
 
-The programming manual explicitly notes: "query currently only support
-the device based on HID communication, COM communication does not yet
-add in query system." This means the UCI SDK's `data?;` and `disp?;`
-commands were not implemented for the UT805A serial path at the time
-of the V1.1 manual.
+The programming manual notes, under "Query Instrument" (printed page 2):
+"query currently only support the device based on HID communication, COM
+communication does not yet add in query system." The query is
+`uci_QueryNodes`, which lists connected devices, so the UT805A is not
+listed. The same page documents `data?;` for the UT805A (§5.5).
 
 ### 5.3 Serial Classes in uci.dll -- [VENDOR]
 
@@ -572,12 +591,7 @@ configured dynamically via the address string parameters. [VENDOR]
 
 ### 5.4 Serial Frame Format -- [UNVERIFIED]
 
-The DLL contains three serial frame parsers (FUN_1001d960, FUN_1001db70,
-FUN_1001de60) that handle FS9721-style protocols (0xF0|segment header
-bytes, CR/LF delimiters). However, these parsers appear to be for
-**older UNI-T models** (UT61E non-plus, UT60E, etc.) that use the
-FS9721/FS9922 chipset, not the UCI bench DMMs. No UT805A has been
-captured.
+No UT805A has been captured.
 
 The UT805A's own user manual (`references/ut800/ut805a/`, read 2026-04-10)
 documents an ASCII text protocol: 10-byte frames ending CR LF,
@@ -653,12 +667,13 @@ Notes:
 
 The programming manual lists these models in the support table with
 QinHeng HID transport but does not provide model-specific position or
-range coding tables. Their coding likely follows a subset of the UT804
-table (since they are simpler bench meters) or uses the common
-functional coding directly.
+range coding tables.
 
-Per-model user manuals would provide measurement ranges. Without them,
-the exact range tables are [UNVERIFIED].
+uci.dll has a parser for each (§2.3). The UT632's frame carries no range
+code, only a decimal point and a unit
+([ut632 spec §4](../ut632/reverse-engineered-protocol.md#4-wire-format-as-far-as-it-follows)).
+The UT803's range codes, which `uci.dll` decodes in `FUN_1001cbb0`, are not
+tabulated in its spec; §3.7 there is the UT804's.
 
 ### 6.5 Functional Coding (Common to All Models) -- [KNOWN]
 
@@ -701,7 +716,7 @@ The family reaches the host over three transport paths:
 2. **QinHeng HID** (UT632, UT803, UT804): Different chip, different
    feature report format. uci.dll runs the primary init with trigger,
    then the no-trigger one if no data arrives within 300ms (§2.2), and
-   takes the wire format from the first frame header (§2.3).
+   takes the parser from the shape of the data (§2.3).
 
 3. **Serial** (UT805A): Standard COM port at 9600 baud. Data bits may
    be 7 (per the programming manual) or 8 (per DLL default); the UT805A
@@ -710,8 +725,8 @@ The family reaches the host over three transport paths:
 ### 7.2 Wire Format Detection
 
 uci.dll's CP2110 path uses a heuristic: UT8802 parser first (shorter
-timeout), then UT8803 parser (§2.2). Its QinHeng path auto-detects from
-frame headers (§2.3). On the wire:
+timeout), then UT8803 parser (§2.2). Its QinHeng path tells the UT632,
+UT803 and UT804 apart by the shape of the data (§2.3). On the wire:
 
 1. VID:PID 10C4:EA80 carries either 0xAC or 0xABCD frames
 2. VID:PID 1A86:E008: the UT803 and UT804 send neither header (§2.3)
@@ -725,11 +740,11 @@ frame headers (§2.3). On the wire:
 | Frame size | Fixed 8 bytes | Fixed 21 bytes |
 | Display encoding | BCD nibbles (5 digits) | Raw bytes (5 bytes) |
 | Mode/range | Combined in position code | Separate mode + range bytes |
-| Checksum | None | Alternating-byte sum, 16-bit BE |
-| Decimal point | Byte 5 low nibble | Implied by range |
+| Checksum | None | Sum of bytes 0-18, 16-bit BE |
+| Decimal point | Byte 5 low nibble | Byte 16 bits 2-3 |
 | Sign | Byte 6 bit 7 | Flag byte bit |
 | Inductance support | No | Yes (L/Q/R sub-measurements) |
-| Display count | 2000 (4.5 digits) | 6000 (5999) |
+| Display count [MANUAL] | 19999 | 5999 |
 
 ### 7.4 Device Discrimination
 
@@ -771,7 +786,7 @@ exact model; detection is written up in
 | QinHeng: VID 0x1A86, PID 0xE008 | [KNOWN] | Programming manual |
 | CH9325 HID data framing: 8-byte reports, 0xF0+len RX | [VENDOR] | UT803.exe/UT804.exe USB handlers, uci.dll FUN_1001fcc0; 8-byte reports on issue #16's cable (§4.2) |
 | CH9325 feature report baud encoding: uint16 LE at bytes 1-2 | [VENDOR] | uci.dll and UT803/UT804.exe disassembly (§4.1) |
-| QinHeng wire format in UCI SDK: auto-detected 0xAC/0xABCD | [VENDOR] | Ghidra FUN_1001eb30 |
+| QinHeng wire format in UCI SDK: UT632, UT803 or UT804 parser, by the shape of the data | [VENDOR] | uci.dll FUN_1001d6b0, FUN_1001c0d0 (§2.3) |
 | UT803/UT804 wire format: 11-byte packets ending CR LF, structured data (NOT LCD segments) | [VENDOR] | UT803.exe/UT804.exe `USB Connect` and RS232 handlers (2026-09-16). The 2026-04-10 reading of 14-byte FS9721 frames came from an unused path — `../ut803/reverse-engineered-protocol.md` §2 |
 | UT803/UT804 init: CH9325 feature report, 19200 baud (UT803) or 2400 baud (UT804) | [VENDOR] | UT803.exe and UT804.exe `SetFeatureClick` (`../ut803/reverse-engineered-protocol.md` §1.2) |
 | UT804 range coding table | [KNOWN] | Programming manual page 12 |
@@ -779,7 +794,7 @@ exact model; detection is written up in
 | UT805A: serial port, 9600 baud | [KNOWN] | Programming manual |
 | UT805A: 7 data bits (per address string) | [KNOWN] | Programming manual |
 | UT805A: dual display (2x double) | [KNOWN] | Programming manual |
-| UCI serial query not implemented in SDK | [KNOWN] | Programming manual note |
+| UCI device query lists HID devices only, not the UT805A | [KNOWN] | Programming manual note (§5.2) |
 | CP2110 init: same as UT61E+ minus purge | [VENDOR] | Ghidra FUN_1001d460 |
 | Common functional coding (14 codes) | [KNOWN] | Programming manual |
 

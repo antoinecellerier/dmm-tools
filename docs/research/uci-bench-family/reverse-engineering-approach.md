@@ -95,8 +95,7 @@ The manual provides:
 - **High 32-bit status list** (page 7): UT8802/UT8803-specific flags
 - **Note**: "query currently only support the device based on HID
   communication, COM communication does not yet add in query system" --
-  UT805A serial was not yet implemented in the UCI SDK at time of
-  writing
+  the device query does not list the UT805A (spec §5.2)
 
 ### uci.dll Ghidra Decompilation (Targeted Analysis)
 
@@ -122,13 +121,17 @@ relevant to the new models:
 **Connection dispatch (FUN_1001ef50, line 25322)**:
 - CP2110 path: tries UT8802 (300ms timeout) then UT8803 (2000ms)
 - QinHeng path: tries primary init then fallback
-- Auto-detect: scans for 0xAC or 0xAB+0xCD headers in incoming data
+- CP2110 auto-detect: scans for 0xAC or 0xAB+0xCD headers in incoming data
+
+**QinHeng receive routine (FUN_1001d6b0, line 24139)**, read 2026-12-22 in
+the decompile and with `objdump`:
+- Never calls the header scan for QinHeng data; hands it to
+  FUN_1001d960 (UT632), FUN_1001db70 (UT803) or FUN_1001de60 (UT804)
+- Model indexes from the table at 0x10222058 and FUN_10001ed0 (spec §2.2)
 
 **Serial transport classes (line 48010+)**:
 - CSerialPort wraps Win32 serial API (CreateFile, BuildCommDCB)
 - Default 9600/8N1 configuration
-- FS9721-style frame parsers found but likely for older UNI-T models,
-  not UCI bench DMMs
 
 **Helper functions**:
 - FUN_1001ca30: ACDC coupling lookup per position code
@@ -188,7 +191,7 @@ manual tables:
 | Common functional coding (14 functions) | **[KNOWN]** | Programming manual |
 | Common status bits (low 32) for all models | **[KNOWN]** | Programming manual |
 | High 32-bit status for UT8802/UT8803 only | **[KNOWN]** | Programming manual |
-| UCI serial query not yet implemented | **[KNOWN]** | Programming manual note |
+| UCI device query lists HID devices only | **[KNOWN]** | Programming manual note |
 
 ### From uci.dll Decompilation
 
@@ -204,7 +207,8 @@ manual tables:
 | QinHeng fallback init: different report, no trigger | **[VENDOR]** | Ghidra: FUN_1001d270 |
 | CP2110 init: enable + config, no UART write | **[VENDOR]** | Ghidra: FUN_1001d460 (0x5A misattributed until 2026-06) |
 | CP2110 init: no purge report (unlike UT61E+) | **[VENDOR]** | Ghidra: absence of [0x43,0x02] |
-| Auto-detect: scans for 0xAC or 0xABCD headers | **[VENDOR]** | Ghidra: FUN_1001eb30 |
+| CP2110 auto-detect: scans for 0xAC or 0xABCD headers | **[VENDOR]** | Ghidra: FUN_1001eb30 |
+| QinHeng: UT632, UT803 or UT804 parser, by the shape of the data | **[VENDOR]** | FUN_1001d6b0, FUN_1001c0d0 |
 | Frame dispatch: type 4=UT8802, type 5=UT8803 | **[VENDOR]** | Ghidra: connection dispatch |
 | Serial default: 9600/8N1 (not 7 data bits) | **[VENDOR]** | Ghidra: CSerialPort defaults |
 

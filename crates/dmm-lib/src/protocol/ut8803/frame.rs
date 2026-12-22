@@ -8,7 +8,7 @@ use log::trace;
 
 /// Extract a frame using UT8803 format: AB CD byte2 0x02 payload chk_hi chk_lo.
 ///
-/// Fixed 21-byte frame. Checksum is alternating-byte sum, stored BE at bytes 19-20.
+/// Fixed 21-byte frame. Checksum is the byte sum, stored BE at bytes 19-20.
 ///
 /// Returns `Ok(Some((payload, consumed)))` where payload is bytes 2..19 (17 bytes),
 /// `Ok(None)` if incomplete.
@@ -20,8 +20,8 @@ pub(crate) fn extract_frame_ut8803(buf: &[u8]) -> Result<Option<(Vec<u8>, usize)
     };
 
     // Checksum: sum of bytes 0..19, stored BE at bytes 19-20.
-    // The RE spec describes this as an "alternating-byte sum" (even/odd
-    // accumulators), but that's equivalent to a straight sequential sum.
+    // The vendor sums even and odd bytes apart and adds the two, which is the
+    // same total (spec §2.3).
     let computed = sum16(&remaining[..19]);
     let received = u16::from_be_bytes([remaining[19], remaining[20]]);
 

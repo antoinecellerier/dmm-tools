@@ -1,7 +1,8 @@
 //! UT8803/UT8803E bench multimeter protocol.
 //!
 //! Streaming protocol: the meter streams 21-byte measurement frames
-//! continuously at ~2-3 Hz, unprompted; the host sends nothing.
+//! continuously, unprompted; the host sends nothing. The frame rate is
+//! unmeasured.
 //!
 //! Frame format:
 //!

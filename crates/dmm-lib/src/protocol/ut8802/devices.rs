@@ -30,7 +30,7 @@ pub(crate) static UT8802: SelectableDevice = SelectableDevice {
     family: DeviceFamily::Ut8802,
     new_protocol: factory::<Ut8802Protocol>,
     fingerprint: Some(&FINGERPRINT),
-    manual_url: Some("https://instruments.uni-trend.com/products/digital-multimeters/UT8802"),
+    manual_url: Some("https://instruments.uni-trend.com/products/digital-multimeters/UT8802E"),
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
