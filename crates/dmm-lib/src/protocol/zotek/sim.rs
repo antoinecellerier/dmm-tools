@@ -1176,7 +1176,7 @@ mod tests {
         assert_eq!(meter.read_timeout(&mut rest, 0).unwrap(), 6);
         let mut whole = first.to_vec();
         whole.extend_from_slice(&rest[..6]);
-        let (packet, consumed) = frame::extract_packet(&whole).unwrap().unwrap();
+        let (packet, consumed) = frame::extract_packet("zt5b", &whole).unwrap().unwrap();
         assert_eq!(consumed, 10);
         assert_eq!(packet[..3], [0x5A, 0xA5, 2]);
     }

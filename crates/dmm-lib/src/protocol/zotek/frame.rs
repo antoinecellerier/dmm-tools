@@ -9,6 +9,7 @@
 
 use super::layout;
 use crate::error::Result;
+use crate::protocol::unrecognised::report_unknown;
 use log::debug;
 
 /// The fixed key every notification is XORed with, from key byte 0
@@ -72,8 +73,9 @@ pub(super) fn packet_at(buf: &[u8], start: usize) -> Option<Vec<u8>> {
 /// Returns it descrambled (starting `5A A5 <type>`) with the offset just past
 /// it, so whatever preceded it — a partial packet from joining mid-stream —
 /// goes with it. `Ok(None)` until the first packet header's whole packet has
-/// arrived; a header whose type byte no app defines is not one. Never fails:
-/// there is no checksum to fail (spec §5).
+/// arrived; a header whose type byte no app defines is not one, and is
+/// reported where a packet should start. Never fails: there is no checksum to
+/// fail (spec §5).
 ///
 /// A partial packet can hold bytes that read as a header, and the packet cut
 /// there runs into the real one. So past the start of `buf`, a packet whose
@@ -81,7 +83,17 @@ pub(super) fn packet_at(buf: &[u8], start: usize) -> Option<Vec<u8>> {
 /// taken for one of those and the scan goes on from the next byte. At the
 /// start, where the previous packet ended, it is the meter's, and decoding
 /// reports what it shows.
-pub(super) fn extract_packet(buf: &[u8]) -> Result<Option<(Vec<u8>, usize)>> {
+pub(super) fn extract_packet(
+    device_id: &'static str,
+    buf: &[u8],
+) -> Result<Option<(Vec<u8>, usize)>> {
+    if let [a, b, raw_type, ..] = buf
+        && [*a, *b] == RAW_HEADER
+        && packet_len(raw_type ^ KEY[TYPE_AT]).is_none()
+    {
+        let packet_type = raw_type ^ KEY[TYPE_AT];
+        report_unknown(device_id, "packet type", format_args!("{packet_type:#04x}"));
+    }
     for start in 0..buf.len() {
         if candidate(buf, start) == Some(None) {
             return Ok(None);
@@ -145,7 +157,7 @@ pub(super) mod tests {
     #[test]
     fn each_worked_example_descrambles() {
         for (raw, plain) in EXAMPLES {
-            let (packet, consumed) = extract_packet(raw).unwrap().unwrap();
+            let (packet, consumed) = extract_packet("zt5b", raw).unwrap().unwrap();
             assert_eq!(packet, plain);
             assert_eq!(consumed, raw.len());
             let mut scrambled = plain.to_vec();
@@ -154,12 +166,25 @@ pub(super) mod tests {
         }
     }
 
+    /// A type no app defines, where a packet should start, is reported by its
+    /// descrambled byte; the scan goes on to the next packet.
+    #[test]
+    fn an_unknown_packet_type_is_reported() {
+        let (raw, plain) = EXAMPLES[0];
+        let mut buf = vec![0x1B, 0x84, 5 ^ KEY[TYPE_AT]];
+        buf.extend_from_slice(raw);
+        let (got, reports) =
+            crate::protocol::capture_reports(|| extract_packet("zt5b", &buf).unwrap());
+        assert_eq!(got.unwrap().0, plain);
+        assert_eq!(reports, ["zt5b: unrecognised packet type: 0x05"]);
+    }
+
     #[test]
     fn garbage_before_a_packet_goes_with_it() {
         let (raw, plain) = EXAMPLES[0];
         let mut buf = vec![0x00, 0x1B, 0xFF, 0x1B, 0x84];
         buf.extend_from_slice(raw);
-        let (packet, consumed) = extract_packet(&buf).unwrap().unwrap();
+        let (packet, consumed) = extract_packet("zt5b", &buf).unwrap().unwrap();
         assert_eq!(packet, plain);
         assert_eq!(consumed, buf.len());
     }
@@ -171,7 +196,7 @@ pub(super) mod tests {
         let (raw, plain) = EXAMPLES[3];
         let mut buf = raw[5..].to_vec();
         buf.extend_from_slice(raw);
-        let (packet, consumed) = extract_packet(&buf).unwrap().unwrap();
+        let (packet, consumed) = extract_packet("zt5b", &buf).unwrap().unwrap();
         assert_eq!(packet, plain);
         assert_eq!(consumed, buf.len());
     }
@@ -182,9 +207,13 @@ pub(super) mod tests {
     fn waits_for_the_rest_of_a_split_packet() {
         let (raw, plain) = EXAMPLES[3];
         for cut in 0..raw.len() {
-            assert_eq!(extract_packet(&raw[..cut]).unwrap(), None, "cut at {cut}");
+            assert_eq!(
+                extract_packet("zt5b", &raw[..cut]).unwrap(),
+                None,
+                "cut at {cut}"
+            );
         }
-        assert_eq!(extract_packet(raw).unwrap().unwrap().0, plain);
+        assert_eq!(extract_packet("zt5b", raw).unwrap().unwrap().0, plain);
     }
 
     /// A packet still arriving can hold a whole packet that reads as one:
@@ -195,14 +224,14 @@ pub(super) mod tests {
         let header4 = &EXAMPLES[3].0[..3];
         let (raw1, plain1) = EXAMPLES[1];
         let inside = [header4, raw1].concat();
-        assert_eq!(extract_packet(&inside).unwrap(), None);
+        assert_eq!(extract_packet("zt5b", &inside).unwrap(), None);
         // Past the start, as it stands: the stall lasts until the false
         // packet's 19 bytes are in.
         let late = [&[0xAA], header4, raw1].concat();
-        assert_eq!(extract_packet(&late).unwrap(), None);
+        assert_eq!(extract_packet("zt5b", &late).unwrap(), None);
         let more = [&late[..], raw1].concat();
         assert_eq!(
-            extract_packet(&more).unwrap(),
+            extract_packet("zt5b", &more).unwrap(),
             Some((plain1.to_vec(), 4 + raw1.len()))
         );
     }
@@ -215,12 +244,12 @@ pub(super) mod tests {
         }
         let mut at = 0;
         for (_, plain) in EXAMPLES {
-            let (packet, consumed) = extract_packet(&buf[at..]).unwrap().unwrap();
+            let (packet, consumed) = extract_packet("zt5b", &buf[at..]).unwrap().unwrap();
             assert_eq!(packet, plain);
             at += consumed;
         }
         assert_eq!(at, buf.len());
-        assert_eq!(extract_packet(&buf[at..]).unwrap(), None);
+        assert_eq!(extract_packet("zt5b", &buf[at..]).unwrap(), None);
     }
 
     /// `1B 84` followed by a type no app defines is not a header: the scan
@@ -231,7 +260,7 @@ pub(super) mod tests {
         for unknown in [0u8, 5, 0x7F, 0xFF] {
             let mut buf = vec![0x1B, 0x84, unknown ^ KEY[TYPE_AT], 0x00, 0x00];
             buf.extend_from_slice(raw);
-            let (packet, _) = extract_packet(&buf).unwrap().unwrap();
+            let (packet, _) = extract_packet("zt5b", &buf).unwrap().unwrap();
             assert_eq!(packet, plain, "type {unknown}");
         }
     }
@@ -244,13 +273,13 @@ pub(super) mod tests {
         let (raw, plain) = EXAMPLES[1];
         let mut odd = raw.to_vec();
         odd[4] ^= 0x01;
-        let (packet, _) = extract_packet(&odd).unwrap().unwrap();
+        let (packet, _) = extract_packet("zt5b", &odd).unwrap().unwrap();
         assert_eq!(packet[..4], plain[..4]);
 
         let mut buf = vec![0xAA];
         buf.extend_from_slice(&odd);
         buf.extend_from_slice(raw);
-        let (packet, consumed) = extract_packet(&buf).unwrap().unwrap();
+        let (packet, consumed) = extract_packet("zt5b", &buf).unwrap().unwrap();
         assert_eq!(packet, plain);
         assert_eq!(consumed, buf.len());
     }
@@ -258,7 +287,7 @@ pub(super) mod tests {
     #[test]
     fn a_short_tail_is_not_a_packet() {
         for tail in [&[][..], &[0x1B], &[0x1B, 0x84], &[0x1B, 0x84, 0x70, 0x41]] {
-            assert_eq!(extract_packet(tail).unwrap(), None, "{tail:02X?}");
+            assert_eq!(extract_packet("zt5b", tail).unwrap(), None, "{tail:02X?}");
         }
     }
 
@@ -285,7 +314,7 @@ pub(super) mod tests {
                 buf[at..at + 2].copy_from_slice(&RAW_HEADER);
             }
             let mut rest = buf.as_slice();
-            while let Some((packet, consumed)) = extract_packet(rest).unwrap() {
+            while let Some((packet, consumed)) = extract_packet("zt5b", rest).unwrap() {
                 assert!(packet.starts_with(&HEADER));
                 assert!(consumed <= rest.len());
                 rest = &rest[consumed..];

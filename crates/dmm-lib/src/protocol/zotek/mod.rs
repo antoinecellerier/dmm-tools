@@ -163,7 +163,7 @@ impl Protocol for ZotekProtocol {
         let packet = framing::read_frame(
             &mut self.rx_buf,
             transport,
-            frame::extract_packet,
+            |buf| frame::extract_packet(self.profile.id, buf),
             layout::shows_digits,
             FrameErrorRecovery::Propagate,
             LOG,
