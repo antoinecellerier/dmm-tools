@@ -3,7 +3,7 @@
 
 use super::Model::{self, Ut71A, Ut71B, Ut71Cde, Ut803, Ut804, Vc920};
 use crate::protocol::steps::{self, Ohms, Volts};
-use crate::protocol::{CaptureStep, Expect, Need, RangeExpect};
+use crate::protocol::{CaptureStep, Expect, Need, RangeExpect, ValueExpect};
 
 pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
     // The two parsers name the same dial position differently, and a
@@ -270,6 +270,18 @@ pub(super) fn steps(model: Model) -> Vec<CaptureStep> {
             BENCH,
             CaptureStep::basic("cont", "Ω position: press SELECT for Continuity")
                 .expect(Expect::mode("Continuity")),
+        ),
+        // The display shows whole ohms up to 600 (manual PDF pp.24, 45) and the frame
+        // a digit more, read as tenths (spec §3.4).
+        on(
+            &[Ut803],
+            CaptureStep::basic(
+                "cont_resistor",
+                "Continuity: hold the probes on a resistor of 100 to 500 Ω (skip if you have \
+                 none), then Enter.",
+            )
+            .wait_for_enter()
+            .expect(Expect::mode("Continuity").value(ValueExpect::Finite)),
         ),
         on(
             ALL,

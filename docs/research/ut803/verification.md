@@ -47,7 +47,7 @@ every capture step but AC+DC current; no UT803 has been read.
   ([§3.4][s34]) — decides that row's `hFE`, β. Needs `hfe`. (#15)
 - Continuity's digit 4, which the app hides while its record keeps it
   ([§3.4][s34]) — confirms `ut803_mode_info` reading it as tenths; whole ohms
-  would make readings ten times too low. Needs `cont` across a known resistor, LCD noted. (#15)
+  would make readings ten times too low. Needs `cont_resistor`, LCD noted. (#15)
 
 ## UT804 functions
 

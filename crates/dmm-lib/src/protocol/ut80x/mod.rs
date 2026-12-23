@@ -1613,7 +1613,7 @@ mod tests {
         );
         assert_eq!(
             waits(Ut80xProtocol::new_ut803()),
-            ["manual_range", "max_min", "hold"]
+            ["cont_resistor", "manual_range", "max_min", "hold"]
         );
 
         // #16's UT804 ran every step but AC+DC current, added after; no
@@ -1650,6 +1650,7 @@ mod tests {
                 "hz",
                 "diode",
                 "cont",
+                "cont_resistor",
                 "temp",
                 "dcua",
                 "acua",
