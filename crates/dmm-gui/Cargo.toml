@@ -50,14 +50,14 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 [target.'cfg(not(target_os = "android"))'.dependencies]
 eframe = { version = "0.38", features = ["glow", "wgpu"] }
 rfd = "0.18"
-ureq = { version = "3", default-features = false, features = ["platform-verifier", "rustls-no-provider"], optional = true }
+ureq = { version = "3", default-features = false, features = ["gzip", "platform-verifier", "rustls-no-provider"], optional = true }
 
 # winit for the type of the application handle android_main receives, on
 # the version and activity eframe uses.
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "links", "android-native-activity"] }
 winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
-ureq = { version = "3", default-features = false, features = ["rustls-webpki-roots", "rustls-no-provider"], optional = true }
+ureq = { version = "3", default-features = false, features = ["gzip", "rustls-webpki-roots", "rustls-no-provider"], optional = true }
 
 # Global keys on an X11 session (app/shortcuts/global_keys/x11.rs): key grabs on a
 # connection of our own. The version winit and arboard already build, and

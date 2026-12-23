@@ -39,7 +39,8 @@ const INTERVAL: SignedDuration = SignedDuration::from_hours(24);
 /// A page of 30 holds the seven kept dev builds and the releases between them
 /// many times over.
 const PAGE_SIZE: u32 = 30;
-/// A page of 30 releases with their notes is about 250 KB.
+/// A page of 30 releases with their notes is about 400 KB. Counted after
+/// decompression, so a small compressed answer can't unpack past it.
 #[cfg(feature = "update-check")]
 const BODY_LIMIT: u64 = 1 << 20;
 #[cfg(feature = "update-check")]
