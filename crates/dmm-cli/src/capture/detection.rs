@@ -286,12 +286,19 @@ struct Opened {
     detected: Detected,
 }
 
+/// Whether two names can be one Bluetooth peer's: the same, or one the start of
+/// the other. A UT60BT opened as `UT60BTk` came back after its restart as
+/// `UT60BT` (issue #26).
+fn same_peer_name(a: &str, b: &str) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
 /// Open the capture's bridge again and let detection loose on it, recording
 /// every byte. Nothing here fails the run: what went wrong is the finding.
 ///
 /// A reopen that lands on another bridge, or a Bluetooth peer by another
-/// name, is refused: detection would be probing some other meter, and its
-/// answer would be filed as this one's.
+/// unrelated name ([`same_peer_name`]), is refused: detection would be probing
+/// some other meter, and its answer would be filed as this one's.
 fn detect_on(
     reopen: Reopen<'_>,
     capture_bridge: &'static str,
@@ -314,7 +321,12 @@ fn detect_on(
     check.bridge = Some(bridge.to_string());
     check.advertised_name = transport.advertised_name().map(str::to_string);
     if bridge != capture_bridge
-        || (capture_name.is_some() && check.advertised_name.as_deref() != capture_name)
+        || capture_name.is_some_and(|name| {
+            !check
+                .advertised_name
+                .as_deref()
+                .is_some_and(|reopened| same_peer_name(name, reopened))
+        })
     {
         check.error = Some(format!(
             "reopened {bridge}{} rather than the capture's link",
@@ -675,6 +687,15 @@ mod tests {
             hex.contains(&"AB CD 04 FF 00 02 7B AB CD 08 55 54 36 31 45 2B 03 00"),
             "{hex:?}"
         );
+    }
+
+    #[test]
+    fn a_peer_is_known_by_a_longer_or_shorter_name() {
+        assert!(same_peer_name("UT60BTk", "UT60BT"));
+        assert!(same_peer_name("UT60BT", "UT60BTk"));
+        assert!(same_peer_name("UT-D07B", "UT-D07B"));
+        assert!(!same_peer_name("UT60BT", "UT202BT"));
+        assert!(!same_peer_name("UT-D07B", "UT60BT"));
     }
 
     #[test]

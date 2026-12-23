@@ -68,6 +68,7 @@
 - **The graph's letter keys work after a click or `Tab` leaves focus on a button** — they did nothing until `Escape`, as did every graph key with the graph itself focused.
 - **The shortcut help and hovers name the global key picked in a Wayland desktop's dialog** — they said "Desktop's choice", and on GNOME the editor spelled it `Press <Shift><Super>e`.
 - **An export started with a global key is saved while the window is minimized** — the file was written once the window came back.
+- **`capture`'s closing detection check runs on a UT60BT** — it could take the restarted meter for another one.
 - **`capture --steps` on a verified meter ends without "Covered 0 of 0 unverified steps"**
 - **`capture --list-steps` gives its `--steps` example from the meter's own steps** — it named `temp`, which some meters lack.
 
