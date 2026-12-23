@@ -613,7 +613,8 @@ pub struct DeviceInfo {
     pub path: String,
     pub product: Option<String>,
     pub serial: Option<String>,
-    /// Transport type: "CP2110", "CH9329", "CH9325", "BU-86X", or [`BLUETOOTH`].
+    /// Transport type: "CP2110", "CH9329", "CH9325", "BU-86X", "USBTMC",
+    /// or [`BLUETOOTH`].
     pub transport: &'static str,
     /// A Bluetooth adapter the platform knows (paired) that the scan did not
     /// hear: asleep, or missed by the scan. `--adapter` still tries it.
