@@ -119,6 +119,44 @@ pub(super) struct Release {
     draft: bool,
     #[serde(default)]
     published_at: Option<String>,
+    #[serde(default)]
+    assets: Vec<Asset>,
+}
+
+/// One file attached to a release.
+#[derive(Debug, Deserialize)]
+struct Asset {
+    name: String,
+}
+
+impl Release {
+    /// Whether it holds a download for `os` on `arch`, named as
+    /// [`std::env::consts`] does. A dev build goes out without macOS when
+    /// GitHub has no runner for it, and any release without the APK when the
+    /// Android build fails. The names end in a slug from `build-matrix.yml`.
+    fn has_archive_for(&self, os: &str, arch: &str) -> bool {
+        // The APK is named after Android's word for the architecture.
+        let arch = if os == "android" { "arm64" } else { arch };
+        let slug = format!("-{os}-{arch}.");
+        self.assets.iter().any(|a| a.name.contains(&slug))
+    }
+
+    /// Whether it is the dev build of commit `hash`.
+    fn is_dev_build_of(&self, hash: &str) -> bool {
+        matches!(Tag::parse(&self.tag_name), Some(Tag::Dev(other)) if same_commit(&other, hash))
+    }
+}
+
+/// Whether two abbreviated hashes name one commit: either may be the longer.
+fn same_commit(a: &str, b: &str) -> bool {
+    a.starts_with(b) || b.starts_with(a)
+}
+
+/// Drop what the build from commit `hash` could not download. Its own release
+/// stays even so: its files are gone for a moment while a rerun replaces them,
+/// and without it the dev build before it would read as the newest.
+fn keep_downloadable(releases: &mut Vec<Release>, hash: &str, os: &str, arch: &str) {
+    releases.retain(|r| r.has_archive_for(os, arch) || r.is_dev_build_of(hash));
 }
 
 /// The newest release a build of `version` from commit `hash` could move to,
@@ -165,9 +203,7 @@ pub(super) fn newer_release(version: &str, hash: &str, releases: &[Release]) -> 
         return None;
     }
     let (other, _) = newest_dev?;
-    // Either may be the longer abbreviation of the same commit.
-    let same = other.starts_with(hash) || hash.starts_with(&other);
-    (!same).then_some(Tag::Dev(other))
+    (!same_commit(&other, hash)).then_some(Tag::Dev(other))
 }
 
 /// The last check's outcome, kept beside the settings file.
@@ -352,20 +388,29 @@ fn fetch() -> Answer {
     let version = env!("CARGO_PKG_VERSION");
     let dev = version.contains("-dev");
     // A release only moves to later releases, which `latest` names on its
-    // own; it leaves out prereleases, which is every dev build.
+    // own; it leaves out prereleases, which is every dev build. Should the
+    // latest lack this platform's download, an earlier one goes unmentioned:
+    // too rare to fetch the whole list for, many times the size.
     let url = if dev {
         format!("{API}/releases?per_page={PAGE_SIZE}")
     } else {
         format!("{API}/releases/latest")
     };
     let body = get(&url)?;
-    let releases: Vec<Release> = if dev {
+    let mut releases: Vec<Release> = if dev {
         serde_json::from_slice(&body)
     } else {
         serde_json::from_slice(&body).map(|r| vec![r])
     }
     .map_err(|e| format!("unexpected response: {e}"))?;
-    Ok(newer_release(version, env!("GIT_HASH"), &releases))
+    let hash = env!("GIT_HASH");
+    keep_downloadable(
+        &mut releases,
+        hash,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+    );
+    Ok(newer_release(version, hash, &releases))
 }
 
 /// Never called: without the feature no build is published-and-checking.
@@ -430,6 +475,7 @@ mod tests {
             tag_name: tag.to_string(),
             draft: false,
             published_at: Some(published.to_string()),
+            assets: Vec::new(),
         }
     }
 
@@ -576,6 +622,7 @@ mod tests {
             tag_name: "v8.0.0".into(),
             draft: false,
             published_at: None,
+            assets: Vec::new(),
         };
         let releases = [
             draft,
@@ -595,6 +642,57 @@ mod tests {
         assert_eq!(newer_release("garbage", "f5ff045", &releases), None);
     }
 
+    /// The names are those of a real dev release.
+    #[test]
+    fn a_release_counts_only_where_it_has_a_download() {
+        let platforms = [
+            ("linux", "x86_64", "linux-x86_64.tar.gz"),
+            ("linux", "aarch64", "linux-aarch64.tar.gz"),
+            ("macos", "x86_64", "macos-x86_64.tar.gz"),
+            ("macos", "aarch64", "macos-aarch64.tar.gz"),
+            ("windows", "x86_64", "windows-x86_64.zip"),
+            ("windows", "aarch64", "windows-aarch64.zip"),
+            ("android", "aarch64", "android-arm64.apk"),
+        ];
+        for (os, arch, _) in platforms {
+            let mut full = release("dev-ea3cc65", "2026-12-21T16:15:48Z");
+            full.assets = platforms
+                .iter()
+                .map(|(_, _, file)| Asset {
+                    name: format!("dmm-tools-v0.13.0-dev-ea3cc65-{file}"),
+                })
+                .collect();
+            assert!(full.has_archive_for(os, arch), "{os} {arch}");
+            let own = platforms
+                .iter()
+                .position(|p| (p.0, p.1) == (os, arch))
+                .unwrap();
+            full.assets.remove(own);
+            assert!(!full.has_archive_for(os, arch), "{os} {arch}");
+        }
+    }
+
+    #[test]
+    fn a_nightly_without_a_download_is_passed_over_but_never_for_an_older_one() {
+        let list = || {
+            let mut older = release("dev-e3819f4", "2026-09-27T20:49:15Z");
+            older.assets.push(Asset {
+                name: "dmm-tools-v0.8.0-dev-e3819f4-macos-aarch64.tar.gz".into(),
+            });
+            vec![release("dev-f5ff045", "2026-09-28T17:37:40Z"), older]
+        };
+        let answer = |hash| {
+            let mut releases = list();
+            keep_downloadable(&mut releases, hash, "macos", "aarch64");
+            newer_release("0.8.0-dev", hash, &releases)
+        };
+        // The newest has no macOS download: a Mac hears of the one before it.
+        assert_eq!(answer("0123abc"), Some(Tag::Dev("e3819f4".into())));
+        assert_eq!(answer("e3819f4"), None);
+        // The newest itself, its files being replaced, is not sent back.
+        assert_eq!(answer("f5ff045"), None);
+    }
+
     /// Trimmed from a real `/releases` response: every other field is ignored.
     #[test]
     fn the_api_response_parses() {
@@ -603,8 +701,11 @@ mod tests {
             "id":398477742,"tag_name":"dev-f5ff045","target_commitish":"main",
             "name":"v0.8.0-dev (f5ff045)","draft":false,"immutable":false,"prerelease":true,
             "created_at":"2026-09-28T17:26:50Z","updated_at":"2026-09-28T17:37:44Z",
-            "published_at":"2026-09-28T17:37:40Z","assets":[],"body":"> [!WARNING]\n"}]"#;
+            "published_at":"2026-09-28T17:37:40Z","assets":[{"id":1,"name":"dmm-tools-v0.8.0-dev-f5ff045-macos-aarch64.tar.gz",
+            "state":"uploaded"}],"body":"> [!WARNING]\n"}]"#;
         let releases: Vec<Release> = serde_json::from_str(body).unwrap();
+        assert!(releases[0].has_archive_for("macos", "aarch64"));
+        assert!(!releases[0].has_archive_for("macos", "x86_64"));
         assert_eq!(
             newer_release("0.8.0-dev", "e3819f4", &releases),
             Some(Tag::Dev("f5ff045".into()))

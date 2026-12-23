@@ -54,6 +54,8 @@ jobs:
           #   and packages. macOS Intel rides on the macOS ARM job: both need
           #   the scarce macos-latest runners, and a job GitHub finds no
           #   runner for is cancelled, leaving a dev release without macOS.
+          # slug: dmm-gui's update check looks for it in the archive names
+          #   (Release::has_archive_for), so installed copies rely on it.
           # Linux os: the runner's glibc becomes the users' floor (GLIBC_FLOOR below).
           cat > targets.json <<'JSON'
           [

@@ -650,7 +650,7 @@ Opened via the gear icon or `Ctrl+,`. Saved to `settings.json` in:
 
 ### Update checks
 
-A downloaded build asks GitHub's public releases API once a day whether a newer release is out, and the top bar links to it. A release hears of later releases; a dev build hears of later dev builds too, and of the release that replaces it. The request carries no information about you or your meter, but GitHub sees your IP address. Untick **Check for new versions** to stop it. Builds from source never check.
+A downloaded build asks GitHub's public releases API once a day whether a newer release is out for your platform, and the top bar links to it. A release hears of later releases; a dev build hears of later dev builds too, and of the release that replaces it. The request carries no information about you or your meter, but GitHub sees your IP address. Untick **Check for new versions** to stop it. Builds from source never check.
 
 ### Color Customization
 
