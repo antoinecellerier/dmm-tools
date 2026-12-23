@@ -29,7 +29,8 @@
 - **`read` gives a UT181A's COMP result, PASS or FAIL** — CSV files from a UT181A have a fifth sub-value group for it.
 - **`capture` asks up front for a low-voltage AC source** — on the ZOTEK and Brymen steps that need one, which it then skips for whoever has none.
 - **`capture` steps name the dial position, the key and what the display then shows** — where the meter's manual gives them; the Voltcraft VC-880, VC650BT and VC-890 each get their own list.
-- **The UT803 has `manual_range` and `max_min` capture steps**
+- **`capture` covers more of the UT181A, UT171, 121GW, VC-880, VC650BT and VC-890** — recording, COMP, the lowest Peak, VA under load and misplugged leads.
+- **The UT803 has `manual_range`, `max_min` and `cont_resistor` capture steps**
 - **`capture` says when a step needs Enter and when the meter reaches what it waits for** — the last line could still name the wrong function.
 - **`r` at a `capture` step waits for Enter before reading again** — it read at once, whether or not the leads were back in place.
 - **The UT61+ and UT161 diode step of `capture` waits for Enter** — it was read before a diode could be fitted.

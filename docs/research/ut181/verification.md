@@ -43,10 +43,10 @@ checks that span families are in the [verification backlog](../../verification-b
   Needs the A DC dial and the LCD. (#5)
 - misc2 bit 5 (record) — never seen set; decides the `record` flag, and the
   [recording layout](reverse-engineered-protocol.md#55-recording-frames----vendor)
-  `parse_recording` reads. Needs one started as it streams, V AC Hz and REL. (#5)
+  `parse_recording` reads. Needs `record`, `record_off`, `record_rel`. (#5)
 - COMP OUTER, BELOW and ABOVE, and a PASS result ([§5.4](reverse-engineered-protocol.md#54-comp-mode-extension))
   — only INNER/FAIL has come from a meter; decides parse.rs's COMP decoding.
-  Needs COMP set on the meter in each. (#5)
+  Needs the `comp_*` steps. (#5)
 - The float's digits past the shown ones ([§5.2](reverse-engineered-protocol.md#52-value-encoding))
   — how stable they are; decides whether anything should offer them for trends
   or averaging. Needs a steady source on V DC or Ω over a few minutes. (#5)

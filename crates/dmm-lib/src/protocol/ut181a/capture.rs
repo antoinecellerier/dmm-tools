@@ -316,5 +316,81 @@ pub(super) fn steps() -> Vec<CaptureStep> {
             .verified()
             .samples(3)
             .expect(Expect::new().flags(&[(Flag::PeakMax, false), (Flag::PeakMin, false)])),
+        // A recording's frames carry its times where the sub-values go
+        // (spec §5.5), and V AC Hz and REL are among the modes with
+        // sub-values to mistake them for. The set interval and duration check the raw
+        // frame's times and sample count. Keys and screen: manual pp.58-59.
+        CaptureStep::basic(
+            "record",
+            "Set meter to V AC Hz: press the function key SAVE, move to Record and press the \
+             function key ENTER, set the interval to 1 second and the duration to 10 minutes, \
+             then press the function key START (REC shows; skip if the meter won't record in \
+             this mode). The recording stays in the meter's memory.",
+        )
+        .unswept()
+        .expect(Expect::mode("V AC Hz").flags(&[(Flag::Record, true)])),
+        CaptureStep::basic(
+            "record_off",
+            "Press the function key STOP, then go back to the V AC Hz display.",
+        )
+        .samples(3)
+        .unswept()
+        .expect(Expect::mode("V AC Hz").flags(&[(Flag::Record, false)])),
+        CaptureStep::basic(
+            "record_rel",
+            "Set meter to V DC and turn REL on as in the rel step, then start a recording as in \
+             the record step (skip if the meter won't record in REL).",
+        )
+        .unswept()
+        .expect(Expect::new().flags(&[(Flag::Rel, true), (Flag::Record, true)])),
+        CaptureStep::basic(
+            "record_rel_off",
+            "Press the function key STOP, go back to the V DC display, then press the function \
+             key MENU and select the basic measurement to leave relative mode.",
+        )
+        .samples(3)
+        .unswept()
+        .expect(Expect::mode("V DC").flags(&[(Flag::Rel, false), (Flag::Record, false)])),
+        // One step per comparison type, set so that both results come up; the
+        // report lists the limits and the result as sub-values (spec §5.4).
+        // Keys and types: manual pp.57-58.
+        CaptureStep::basic(
+            "comp_inner",
+            "V DC, leads on a battery between 1 V and 3 V: press the function key COMP, set the \
+             pass mode to INNER, the low value to 1 V and the high value to 3 V, press the \
+             function key START (PASS shows), then Enter. Press the function key EXIT \
+             afterwards.",
+        )
+        .needs(&[Need::DcSource])
+        .wait_for_enter()
+        .unswept()
+        .expect(Expect::mode("V DC").flags(&[(Flag::Comp, true)])),
+        CaptureStep::basic(
+            "comp_outer",
+            "V DC, leads open: press the function key COMP, set the pass mode to OUTER, the low value \
+             to 1 V and the high value to 3 V, press the function key START (PASS shows), then \
+             Enter. Press the function key EXIT afterwards.",
+        )
+        .wait_for_enter()
+        .unswept()
+        .expect(Expect::mode("V DC").flags(&[(Flag::Comp, true)])),
+        CaptureStep::basic(
+            "comp_below",
+            "V DC, leads open: press the function key COMP, set the pass mode to <Value and the value \
+             to 1 V, press the function key START (PASS shows), then Enter. Press the function \
+             key EXIT afterwards.",
+        )
+        .wait_for_enter()
+        .unswept()
+        .expect(Expect::mode("V DC").flags(&[(Flag::Comp, true)])),
+        CaptureStep::basic(
+            "comp_above",
+            "V DC, leads open: press the function key COMP, set the pass mode to >Value and the value \
+             to 1 V, press the function key START (FAIL shows), then Enter. Press the function \
+             key EXIT afterwards.",
+        )
+        .wait_for_enter()
+        .unswept()
+        .expect(Expect::mode("V DC").flags(&[(Flag::Comp, true)])),
     ]
 }
