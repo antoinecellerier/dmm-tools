@@ -70,7 +70,7 @@ notification, and no adapter heartbeat appears [COMMUNITY] (§10).
 | Range byte | offset 4, 0x30 prefix | Same |
 | Display | offsets 5-11, 7 ASCII | Same |
 | Bar graph | offsets 12-13, raw | Same |
-| Flag bytes | offsets 14-16, 0x30 prefix | Same |
+| Flag bytes | offsets 14-16, 0x30 prefix (not the UT60BT, §4) | Same |
 | Communication model | Polled (request/response) | Same |
 
 ---
@@ -436,6 +436,12 @@ A UT161D sets them too, and the Peak bits — [VERIFIED] (issue #7, CH9329,
 under RANGE and AUTO, and P-MAX (`30 34 34`) then P-MIN (`30 34 32`) in AC
 V, AC mV, AC µA, AC mA and AC A. Its bar reads 30 at OL in Ω.
 
+A UT60BT sends the same bits with no 0x30 prefix — [VERIFIED] (issue #26,
+Bluetooth, @lorf): `00 04 00` in manual DC V, `02 00 08` under HOLD in AC V;
+its range byte keeps the prefix. HOLD, REL and AUTO follow their buttons. Bit
+3 of byte 16 is set in AC V, AC µA, AC mA, Hz, Duty % and NCV. The bar graph
+bytes and the polarity bit stay 0, at `-1.503` V too.
+
 **Bar graph on the 6,000-count models** — 31 segments by the manual. A
 UT61B+ sends the bar in the UT61E+'s bytes and encoding (UT61E+ spec §2.6),
 and it tops out at 30 — [VERIFIED] (issue #19, CH9329, @ChrisTheExpie): 30
@@ -644,7 +650,10 @@ Except on NCV, the manual gives one figure for all models:
   page 30). The UT61E+ and UT161E send one digit more, `   0.13`; the UT61B+
   and UT161D send 0.1 Ω, `    0.1` and `  125.5` [VERIFIED]
 - **Diode**: ~3 V open circuit, 0.001 V resolution. The UT61E+ and UT161E
-  send four decimals, ` 0.1968`; the UT61B+ sends three, `  0.516` [VERIFIED]
+  send four decimals, ` 0.1968`; the UT61B+ sends three, `  0.516`
+  [VERIFIED]. A UT60BT sends three, `  0.580`, at range byte 1, at OL too;
+  for a frame or two after SELECT from Ω, the byte is still the Ω range's
+  [VERIFIED] (issue #26, Bluetooth, @lorf)
 - **Duty cycle**: 0.1%-99.9%, 0.1% resolution
 - **NCV** (0x14): no rungs in the manual or the deck. V2.02 lists it at
   range bytes 0 and 1, with no unit, in both lists [VENDOR]; what byte 1
@@ -652,7 +661,9 @@ Except on NCV, the manual gives one figure for all models:
   captured, the B+'s at level 4 included, and a UT161D's all carry
   byte 0. The UT60BT's manual calls its two sensitivities `HFLo` and
   `HFHi` (§IX.10; Figure 5 draws `HFLo`), and `EFLo` and `EFHi` in §II
-  [MANUAL]; what it sends is [UNVERIFIED].
+  [MANUAL]. It sends `  EFLO ` for the first, then `     - `
+  and `    -- ` near a wire [VERIFIED] (issue #26, Bluetooth, @lorf); the
+  second is [UNVERIFIED].
 
 ---
 
@@ -1219,7 +1230,7 @@ UT161D's frames fit both (§5.5). Every other table but `capacitance` and
 
 ### UT60BT (9,999 counts)
 
-Source: `ut60bt.rs` (45 ranges).
+Source: `ut60bt.rs` (50 ranges).
 
 **VENDOR + MANUAL**, unconfirmed on hardware. Which modes and rungs exist,
 their order and units are the iDMM2.0 asset `funOl1_UT60BT.json`; the labels
@@ -1268,6 +1279,11 @@ function, as in the other tables, where the asset has "100%", "3.3V" and
 | `temp_c` | TempC | 0 | -40~1000°C | °C | 1000 | -40 |
 | `temp_f` | TempF | 0 | -40~1832°F | °F | 1832 | -40 |
 | `diode` | Diode | 0 | Diode | V | 9.999 | 0 |
+| `diode` | Diode | 1 | Diode | V | 9.999 | 0 |
+| `diode` | Diode | 2 | Diode | V | 9.999 | 0 |
+| `diode` | Diode | 3 | Diode | V | 9.999 | 0 |
+| `diode` | Diode | 4 | Diode | V | 9.999 | 0 |
+| `diode` | Diode | 5 | Diode | V | 9.999 | 0 |
 | `continuity` | Continuity | 0 | Cont | Ω | 999.9 | — |
 | `dc_ua` | DcUa | 0 | 999.9µA | µA | 999.9 | -999.9 |
 | `ac_ua` | AcUa | 0 | 999.9µA | µA | 999.9 | — |
@@ -1279,10 +1295,11 @@ function, as in the other tables, where the asset has "100%", "3.3V" and
 Capacitance rung 7 and Hz rungs 0 and 7 are the asset's alone: the manual
 stops at 9.999mF and prints frequency as one "99.99Hz~9.999MHz" row. The
 asset labels its Hz rungs with a fifth digit ("9.9990Hz") and MHz as "mHz";
-the labels above follow its bounds. Ω rung 4 is "9.99MΩ" in the asset, over
-a 9.999 bound. The A rung is range byte 1 of the mA modes: the manual's A
-mA position reads past 999.9mA on the same terminal. `funOl1_UT60BT.json`
-has no DC A or AC A row; the app's button config, `anjian_config.json`,
+the labels above follow its bounds. The asset has diode at byte 0 alone;
+bytes 1 to 5 are what the meter can send for its one range (§5.7). Ω rung 4
+is "9.99MΩ" in the asset, over a 9.999 bound. The A rung is range byte 1 of
+the mA modes: the manual's A mA position reads past 999.9mA on the same
+terminal. `funOl1_UT60BT.json` has no DC A or AC A row; the app's button config, `anjian_config.json`,
 lists both for the UT60BT (`range: true`), which says nothing of rungs and
 leaves 0x10/0x11 possible.
 

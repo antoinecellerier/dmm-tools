@@ -95,6 +95,10 @@ pub(crate) struct ModelTable {
     /// over Bluetooth (family spec §6.4). Default: no.
     pub name_before_stream: bool,
 
+    /// The high nibble of the three flag bytes (family spec §4).
+    /// Default: 0x30.
+    pub flag_prefix: u8,
+
     /// Modes this model keeps on one manual range, where AUTO does nothing:
     /// with no way back from a rung, no ladder is offered there. Default: none.
     pub fixed_manual_modes: &'static [Mode],
@@ -121,6 +125,7 @@ pub(crate) const BASE: ModelTable = ModelTable {
     secondary_display: false,
     acks_buttons: true,
     name_before_stream: false,
+    flag_prefix: 0x30,
     fixed_manual_modes: &[],
     step_instructions: &[],
     capture_steps: None,

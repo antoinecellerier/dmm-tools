@@ -60,6 +60,8 @@ pub(crate) static UT60BT: ModelTable = ModelTable {
     // UNI-T's app asks the name first, and a UT60BT is reported to need it
     // (family spec §6.4).
     name_before_stream: true,
+    // `00 04 08` where the family sends `30 34 38` (family spec §4).
+    flag_prefix: 0x00,
     // No capture holds its answer to a button.
     acks_buttons: false,
     // Its dial (manual P1, Figure 1): one V position, DC with AC on
@@ -154,7 +156,10 @@ static DUTY_CYCLE: [RangeInfo; 1] = [r("Duty", "%")];
 static TEMP_C: [RangeInfo; 1] = [r("-40~1000°C", "°C")];
 static TEMP_F: [RangeInfo; 1] = [r("-40~1832°F", "°F")];
 
-static DIODE: [RangeInfo; 1] = [r("Diode", "V")];
+// One range, whatever the byte: the meter settles on 1 where the asset has
+// 0, and SELECT from Ω keeps the Ω range's byte for a frame or two, up to
+// 5 with the leads open (family spec §5.7, issue #26).
+static DIODE: [RangeInfo; 6] = [const { r("Diode", "V") }; 6];
 static CONTINUITY: [RangeInfo; 1] = [r("Cont", "Ω")];
 static DC_UA: [RangeInfo; 1] = [r("999.9µA", "µA")];
 static AC_UA: [RangeInfo; 1] = [r("999.9µA", "µA")];
@@ -215,6 +220,17 @@ mod tests {
     #[test]
     fn model_name() {
         assert_eq!(UT60BT.name, "UNI-T UT60BT");
+    }
+
+    /// Every range byte a diode frame can carry reads in volts, and the
+    /// repeated rung is no ladder to offer.
+    #[test]
+    fn diode_reads_in_volts_on_every_range_byte() {
+        for range in 0..6 {
+            let info = UT60BT.range_info(Mode::Diode, range).unwrap();
+            assert_eq!((info.label, info.unit), ("Diode", "V"), "{range}");
+        }
+        assert!(crate::protocol::ut61eplus::tables::range_ladder(&UT60BT, Mode::Diode).is_empty());
     }
 
     /// Range byte 0 on the V position is millivolts, as the asset says.

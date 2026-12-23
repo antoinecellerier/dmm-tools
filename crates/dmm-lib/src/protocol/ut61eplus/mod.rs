@@ -913,8 +913,8 @@ impl cycle::CycleMeter for Ut61PlusProtocol {
 }
 
 /// What the NCV display shows while no field is detected: a UT60BT names its
-/// sensitivity too, in the letters of its manual's Figure 5 or §II (family
-/// spec §5.7).
+/// sensitivity too, as `EFLO` where its manual writes `HFLo` and `EFLo`
+/// (family spec §5.7), so letter case is ignored.
 const NCV_IDLE: &[&str] = &["EF", "HFLo", "HFHi", "EFLo", "EFHi"];
 
 /// The display field while the meter has nothing to show (family spec §5.8):
@@ -934,7 +934,10 @@ const BLANK_DISPLAYS: [&str; 2] = ["  ---- ", " ----- "];
 /// seen on a meter). Dashes mixed with anything else, or a number, are none
 /// of its forms.
 fn ncv_level(display_compact: &str) -> Option<u8> {
-    if NCV_IDLE.contains(&display_compact) {
+    if NCV_IDLE
+        .iter()
+        .any(|idle| idle.eq_ignore_ascii_case(display_compact))
+    {
         Some(0)
     } else if !display_compact.is_empty() && display_compact.chars().all(|c| c == '-') {
         // A 7-character field: at most 7 dashes.
@@ -1022,8 +1025,8 @@ fn report_unrecognised_fields(
             format_args!("{flags:02X?}, Peak on a model without it"),
         );
     }
-    for i in PREFIXED_BYTES {
-        if payload[i] & 0xF0 != 0x30 {
+    for (i, prefix) in prefixes(table) {
+        if payload[i] & 0xF0 != prefix {
             report_unknown(
                 id,
                 "byte prefix",
@@ -1061,14 +1064,20 @@ fn report_unknown_mode(id: &'static str, payload: &[u8]) {
     }
 }
 
-/// §2.6 (range byte) and §2.7 (flag bytes): these have a 0x30 high nibble.
-const PREFIXED_BYTES: [usize; 4] = [1, 11, 12, 13];
+/// The bytes with a fixed high nibble, and that nibble: 0x30 on the range byte
+/// (§2.6), the model's own on the three flag bytes (§2.7, family §4).
+fn prefixes(table: &ModelTable) -> [(usize, u8); 4] {
+    let flags = table.flag_prefix;
+    [(1, 0x30), (11, flags), (12, flags), (13, flags)]
+}
 
 /// Whether a payload has a measurement's length and prefixes (§2.4), which
 /// is all a frame with an unlisted mode byte has to say it is a reading.
-fn shaped_as_a_reading(payload: &[u8]) -> bool {
+fn shaped_as_a_reading(payload: &[u8], table: &ModelTable) -> bool {
     payload.len() == UT61EPLUS_MEASUREMENT_PAYLOAD_LEN
-        && PREFIXED_BYTES.iter().all(|&i| payload[i] & 0xF0 == 0x30)
+        && prefixes(table)
+            .iter()
+            .all(|&(i, prefix)| payload[i] & 0xF0 == prefix)
 }
 
 /// Bit 7 of the mode byte marks a secondary-display frame (family spec §2.3).
@@ -1212,7 +1221,7 @@ pub(crate) fn parse_measurement(
     let mode = Mode::from_byte(mode_byte);
     if mode.is_none() {
         report_unknown_mode(id, payload);
-        if is_secondary(payload) || !shaped_as_a_reading(payload) {
+        if is_secondary(payload) || !shaped_as_a_reading(payload, table) {
             return Err(Error::invalid_response(
                 format!("{id} frame with mode byte {mode_byte:#04x} is no main reading"),
                 &payload[..UT61EPLUS_MEASUREMENT_PAYLOAD_LEN],
@@ -3194,6 +3203,7 @@ raw_payload=14"#
         assert_eq!(ncv_level("EF"), Some(0));
         assert_eq!(ncv_level("HFLo"), Some(0));
         assert_eq!(ncv_level("HFHi"), Some(0));
+        assert_eq!(ncv_level("EFLO"), Some(0));
         assert_eq!(ncv_level("-"), Some(1));
         assert_eq!(ncv_level("----"), Some(4));
         assert_eq!(ncv_level("3"), None);
@@ -3800,6 +3810,31 @@ raw_payload=14"#
                 "ut61eplus: unrecognised byte prefix: payload[1] = 0x01",
                 "ut61eplus: unrecognised byte prefix: payload[12] = 0x00",
             ]
+        );
+    }
+
+    /// A UT60BT's flag bytes come bare (issue #26): the same bits, no report,
+    /// and an unlisted mode still reads. The family's prefix there is news.
+    #[test]
+    fn a_ut60bt_sends_its_flags_without_the_prefix() {
+        let table = &tables::ut60bt::UT60BT;
+        let frame = |mode, flags: [u8; 3]| {
+            let mut payload = make_payload(mode, 0x00, b"  153.0", (0, 0), (0, 0, 0));
+            payload[11..14].copy_from_slice(&flags);
+            payload
+        };
+        let (m, reports) = parse_reporting(&frame(0x00, [0x02, 0x04, 0x08]), table);
+        let flags = m.unwrap().flags;
+        assert!(flags.hold && !flags.auto_range && !flags.rel);
+        assert!(reports.is_empty(), "{reports:?}");
+
+        let (m, _) = parse_reporting(&frame(0x1F, [0x00, 0x00, 0x00]), table);
+        assert_eq!(m.unwrap().mode, "Unknown(0x1f)");
+
+        let (_, reports) = parse_reporting(&frame(0x00, [0x30, 0x00, 0x00]), table);
+        assert_eq!(
+            reports,
+            ["ut61eplus: unrecognised byte prefix: payload[11] = 0x30"]
         );
     }
 

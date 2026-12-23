@@ -42,7 +42,9 @@
 - **UT803 continuity reads in ohms, not ten times too high**
 - **The UT171 names MAX and AVG the right way round**
 - **The weakest field on a Brymen EF display reads as level 1** — it showed as `?`.
+- **A UT60BT's diode readings show in volts** — they had no unit.
 - **NCV on a UT60BT reads 0 with no field near** — it showed as `?`.
+- **A UT60BT's readings raise no unrecognised-data warning** — every one did.
 - **A scale's offset is left out of T1 minus T2 and MAX minus MIN** — on UT181A and Brymen meters, a 2.0 °C difference showed as 35.6 °F, not 3.6 °F.
 - **The Voltcraft VC-880, VC650BT and VC-890 show LEAD ERR and COMP** — a lead in the wrong input went unmentioned.
 - **A UT181A that is recording shows only its reading** — the recording's times could show as sub-values.
