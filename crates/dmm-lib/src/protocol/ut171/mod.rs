@@ -360,6 +360,15 @@ impl Protocol for Ut171Protocol {
             )
             .starts_from(Expect::mode("V AC"))
             .expect(Expect::mode("Peak V AC")),
+            // The same command again steps P-Max to P-Min (spec §4.7).
+            CaptureStep::with_command(
+                "peak_min",
+                "The tool will send Peak again; the display switches from P-Max to P-Min.",
+                command::PEAK,
+                3,
+            )
+            .starts_from(Expect::mode("Peak V AC").flags(&[(Flag::PeakMin, false)]))
+            .expect(Expect::mode("Peak V AC").flags(&[(Flag::PeakMin, true)])),
             CaptureStep::with_command(
                 "peak_off",
                 "The tool will leave Peak hold.",

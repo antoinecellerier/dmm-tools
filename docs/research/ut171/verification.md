@@ -107,7 +107,7 @@ None of these has been sent to a meter. Each decides whether its button stays.
   its key, and `04 00` leave (§4.7) — decides the REL button. Needs `rel`, `rel_off`. (#4)
 - Peak as `06 01` to enter and step, `06 00` to leave, and byte 6 bits 5–6
   telling P-Max from P-Min (§4.7, §5.3) — decides the PEAK button and the
-  P-MAX/P-MIN flags. Needs `peak`, `command peak` again, `peak_off`. (#4)
+  P-MAX/P-MIN flags. Needs `peak`, `peak_min`, `peak_off`. (#4)
 - The reply: OK, ER or NO within 300 ms, and the connect frame's own reply, if
   any, which the first key's wait may take for its own
   ([§5.11](reverse-engineered-protocol.md#511-replies-types-0x01-and-0x72)) —
