@@ -384,9 +384,17 @@ aux-battery = Batería
 # Used by: 121GW
 aux-burden-voltage = Tensión de carga
 # Used by: UT181A
-aux-comp-high = COMP alto
+aux-comp-above = COMP >Value
 # Used by: UT181A
-aux-comp-low = COMP bajo
+aux-comp-below = COMP <Value
+# Used by: UT181A
+aux-comp-high = COMP High
+# Used by: UT181A
+aux-comp-inner = COMP INNER
+# Used by: UT181A
+aux-comp-low = COMP Low
+# Used by: UT181A
+aux-comp-outer = COMP OUTER
 # Used by: 10 meters
 aux-capacitance = Capacitancia
 # Used by: UT202BT
@@ -495,6 +503,8 @@ key-hover-enter-max-min-click-again-to = Entrar en el modo MAX/MIN; haz clic de 
 key-hover-hold-the-meter-s-rel-key = Mantener presionado el botón REL del multímetro (filtro de paso bajo de 1 kHz)
 # Used by: CMS061, CMS101
 key-hover-measure-inrush-current-click-again-to = Medir la corriente de arranque; haz clic de nuevo para salir
+# Used by: UT171A/B/C
+key-hover-peak-hold-in-ac-v-and = Retener los picos en AC V y A: haz clic para alternar entre el pico máximo y el pico mínimo, y en × para salir
 # Used by: OW18B/OW16B, OW18E
 key-hover-press-the-meter-s-hz-duty = Presionar brevemente el botón Hz/Duty△/ᛒ del multímetro
 # Used by: CM2100B
@@ -553,6 +563,17 @@ activation-bm52x =
     1. Fija el cable BU-86X en el puerto óptico PC-Comm de la parte trasera del multímetro y conéctalo al equipo
     2. Enciende el multímetro con el selector en una función de tensión
     Nota: el multímetro se apaga después de unos 17 minutos de inactividad en un BM869s o BM867s, y de 30 minutos en los demás. Mantén presionado SELECT mientras lo enciendes para desactivar el apagado automático.
+# Used by: UT8803
+activation-ut8803 =
+    1. Conecta el cable USB al multímetro
+    2. Enciende el multímetro
+    3. Si no llega ninguna lectura, presiona REL/USB hasta que la pantalla muestre USB
+# Used by: UT171A/B/C
+activation-ut171 =
+    1. Conecta el cable USB al multímetro
+    2. Enciende el multímetro
+    3. Mantén presionado Hz% para abrir Setup, selecciona Usb con ◁ o ▷ y actívalo con RANGE o MAX MIN
+    4. Presiona HOLD para salir de Setup
 # Used by: UT181A
 activation-ut181a =
     1. Conecta el cable USB al multímetro
@@ -576,6 +597,16 @@ activation-ut804 =
     2. Enciende el multímetro
     3. Presiona SEND; la pantalla muestra SEND
     Nota: HOLD pausa el envío de datos y EXIT desactiva SEND.
+# Used by: VC-880, VC-890, VC650BT
+activation-vc650bt =
+    1. Conecta el cable USB al multímetro
+    2. Enciende el multímetro
+    3. Mantén presionado REL/PC unos 2 segundos, hasta que aparezca en la pantalla del multímetro el símbolo de la interfaz
+# Used by: UT8802
+activation-ut8802 =
+    1. Conecta el cable USB a la toma de la parte trasera del multímetro
+    2. Enciende el multímetro
+    3. Si no llega ninguna lectura, presiona USB hasta que la pantalla muestre USB
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. Desconecta el multímetro de cualquier otra aplicación

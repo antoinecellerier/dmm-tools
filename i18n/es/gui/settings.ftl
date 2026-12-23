@@ -134,9 +134,52 @@ settings-buffer-size-chip =
 # memory it takes, e.g. ≈194 MB; $span how long it lasts, e.g. 14 h.
 settings-buffer-cost = ({ $memory }, aprox. { $span })
 
-## Which panels show, and what the Specifications panel shows: checkboxes
-## on one row.
+## The Layout section: the window has one, two or three columns by its
+## width, and each number of columns has a layout of its own, a list of the
+## panels by column. A panel's row has an up and a down arrow, which move
+## it, and a checkbox with its name, which shows or hides it.
 
+# The section's heading, which opens it.
+layout-heading = Disposición
+# After the heading while the section is closed. $count is how many
+# columns the window has now, 1 to 3; $panels lists the panels shown, a
+# " | " between columns, e.g. Reading · Statistics | Graph · Recording.
+layout-heading-caption =
+    { $count ->
+        [one] { $count } columna con este ancho: { $panels }
+       *[other] { $count } columnas con este ancho: { $panels }
+    }
+# Under the three layouts' tabs. $window is the window's width, $two and
+# $three the widths from which it has two and three columns, all in
+# points, e.g. 812.
+layout-widths = Esta ventana tiene { $window } pt de ancho: 2 columnas a partir de { $two } pt y 3 a partir de { $three } pt.
+# A layout's tab, which shows its panels. $count is its number of
+# columns, 1 to 3.
+layout-columns =
+    { $count ->
+        [one] { $count } columna
+       *[other] { $count } columnas
+    }
+# What a screen reader says of the tab of the layout the window is drawn
+# with now, which shows a dot after its name. $count as in layout-columns.
+layout-columns-in-use =
+    { $count ->
+        [one] { $count } columna, en uso
+       *[other] { $count } columnas, en uso
+    }
+# The hover of that tab.
+layout-in-use =
+    .hover = La disposición que corresponde al ancho actual de la ventana
+# Over a column's panels in a layout of two or three columns. $number
+# counts from the left, from 1.
+layout-column = Columna { $number }
+# Under the heading of a column no panel is in. An arrow on a
+# neighbouring column's panel moves it here.
+layout-column-empty = Vacía
+# The reading panel's name, and the hover of its checkbox, which is ticked
+# and cannot be changed.
+layout-reading = Lectura
+    .hover = La lectura se muestra siempre
 settings-graph = Gráfico
     .hover = Mostrar el gráfico de las lecturas, que avanza con el tiempo
 # σ is the standard deviation, as the Statistics panel writes it.
@@ -144,14 +187,49 @@ settings-statistics = Estadísticas
     .hover = Mostrar Mín. / Máx. / Media / σ / integral
 settings-recording = Grabación
     .hover = Mostrar los controles de grabación y el registro de muestras
-# The Specifications panel's checkbox. $fields is shown while the panel is
-# on and the checkboxes for its fields follow it, hidden otherwise.
+# $fields is hidden for the Specifications panel's name in a layout's
+# list, shown for the caption of the row of checkboxes for its fields,
+# which follow it.
 settings-specs =
     { $fields ->
         [shown] Especificaciones:
        *[hidden] Especificaciones
     }
     .hover = Mostrar la exactitud y la resolución del modo actual
+# The six-dot handle at the end of a panel's row: dragged to move the
+# panel, or moved by the arrow keys while it has the focus. What a screen
+# reader says of it names the panel and its place: $panel is the panel's
+# name, e.g. Statistics, $column counts the columns from the left, $row
+# the panels down the column and $rows is how many the column holds.
+layout-move =
+    .hover = Arrastra para mover el panel o usa las teclas de dirección
+    .a11y = Mover el panel { $panel } con las teclas de dirección: columna { $column }, fila { $row } de { $rows }
+# The sizes on the Reading row, 100% to 300%: how large the reading is
+# drawn in this layout. $pct is the size in percent, e.g. 150.
+layout-reading-size =
+    .hover = Tamaño de la lectura, hasta donde lo permita el ancho de su columna
+    .a11y = Tamaño de la lectura: { $pct } %
+# What a screen reader says after a panel is moved. $panel, $column, $row
+# and $rows as in layout-move.
+layout-moved = { $panel }: columna { $column }, fila { $row } de { $rows }
+# Under a layout that shows neither the graph nor the recording.
+layout-big-meter = Sin el gráfico ni la grabación, la lectura ocupa toda la ventana, con las especificaciones y las estadísticas debajo.
+# Before three buttons, 1, 2 and 3: how many columns a window as wide as
+# this one has. $count is the button's number.
+layout-use-here = Columnas con este ancho:
+    .hover =
+        { $count ->
+            [one] { $count } columna en las ventanas de este ancho
+           *[other] { $count } columnas en las ventanas de este ancho
+        }
+# At the foot of the section.
+layout-reset = Restablecer las disposiciones
+    .hover = Volver a los paneles, las columnas y los anchos predeterminados
+layout-reset-toast = Se restablecieron las disposiciones
+
+## What the Specifications panel shows: a row of checkboxes after the
+## Layout section.
+
 # The Specifications fields, as that panel names them.
 settings-specs-resolution = Resolución
     .hover = Mostrar la resolución en las especificaciones
@@ -198,6 +276,8 @@ settings-language-review-link = Ayudar a revisarla ↗
 # is always shown in English, which the app's own fonts draw: no need to
 # translate it.
 settings-language-no-chinese-font = No font for Chinese characters was found. Install a Simplified Chinese font, such as Noto Sans CJK SC, then restart dmm-gui.
+# The same toast when Japanese is picked. Always shown in English too: no
+# need to translate it.
 settings-language-no-japanese-font = No font for Japanese characters was found. Install a Japanese font, such as Noto Sans CJK JP, then restart dmm-gui.
 
 # The Zoom chips are percentages, e.g. 150%.
@@ -284,6 +364,9 @@ settings-graph-lines-patterned = Discontinuas
     .hover = Líneas discontinuas y de puntos para los valores secundarios, distinguibles sin color
 settings-graph-lines-solid = Continuas
     .hover = Líneas continuas, distinguibles por el color y la leyenda
+
+## A toast at launch, when the settings file was there but could not be
+## loaded: the window opens with the default settings.
 
 # The file could not be understood, so a copy of it was kept before it is
 # written over. $path is the copy's full path, e.g.

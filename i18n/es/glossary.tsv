@@ -68,7 +68,7 @@ over range	fuera de rango	loc.	graph-plot-a11y-over-range, graph-histogram-a11y-
 LOW BAT (flag)	LOW BAT	—	flag-low-battery	Truper MUT-202 PDF p.4 «Batería baja»; Amprobe AM-500 PDF p.51 «Indicador de batería con poca carga»	Keep, since it stands for the battery icon. Spoken: «batería baja».
 HV! (flag)	HV!	—	flag-hv-warning; spoken reading-spoken-hv-warning	Fluke 3000 FC PDF p.9 «El icono de advertencia de tensión peligrosa»	Spoken: «advertencia de tensión peligrosa».
 LEAD ERR (flag)	LEAD ERR	—	flag-lead-error; spoken reading-spoken-lead-error	Fluke 287/289 PDF p.70 «Conductores incorrectamente»; Fluke 3000 FC PDF p.9 «Aviso de conductores de prueba»	Spoken: «error de conexión de los cables de prueba».
-COMP (flag) / compare	COMP / comparación	s. f.	flag-comp, reading-spoken-comp, aux-comp-*	no approved source found	COMP High/Low → «COMP alto / COMP bajo».
+COMP (flag) / compare	COMP / comparación	s. f.	flag-comp, reading-spoken-comp, aux-comp-*	no approved source found	The UT181A's comparison types and limits (aux-comp-*) stay in English, as its menu names them: INNER, OUTER, <Value, >Value, High, Low.
 REC (flag) / record (meter memory)	REC / grabación	s. f.	flag-record, reading-spoken-record	Fluke 287/289 PDF p.22 «los modos de grabación»; MS-T «recording» → «grabación»	
 VOID (flag)	VOID / no válido	adj.	flag-void, reading-spoken-void	MS-SG-ES PDF p.49 / MS-SG-MX PDF p.47 «Dispositivo especificado no válido»; MS-T «invalid» → «no válido»	Spoken: «lectura no válida».
 annunciator / status flag	indicador	s. m.	translator comments only	Fluke 80 Series V PDF p.11 «Indicadores para el modo de grabación»; Amprobe AM-500 PDF p.51 «Indicador de batería con poca carga»	
@@ -289,3 +289,8 @@ desktop (the environment that grants global keys, Wayland)	entorno de escritorio
 the desktop's shortcut/keyboard settings	configuración de métodos abreviados de teclado del sistema	s. f.	shortcuts-edit-desktop-key, shortcuts-edit-global-granted-as, shortcuts-edit-global-left, shortcuts-reset-done-desktop	MS-T «keyboard shortcut» → «método abreviado de teclado»; «Settings» → «Configuración»	Provisional: carries the French ruling of 2026-12-07 (the desktop that grants global keys is the desktop environment; its settings are the system's keyboard shortcut settings).
 chosen by the desktop (key caption)	Según el sistema	—	shortcuts-key-desktop	no approved source found	Provisional: carries the French ruling of 2026-12-07 (the desktop that grants global keys is the desktop environment; its settings are the system's keyboard shortcut settings).
 action (what a key binding does)	acción	s. f.	shortcuts-edit-*, shortcuts-reset-*	no approved source found	
+layout (of the panels)	disposición	s. f.	layout-*	no approved source found	MS-T gives «diseño», which reads as graphic design; the README uses «disposición».
+marked reading	lectura marcada	s. f.	export-marked-*, shortcuts-export-marked-*, read-marked-*	no approved source found	
+event (on the graph)	evento	s. m.	graph-no-event-*, shortcuts-graph-event-*	no approved source found	
+overlay (on the graph)	elemento superpuesto	s. m.	shortcuts-graph-overlays, shortcuts-edit-graph-overlays	no approved source found	MS-T gives «superposición».
+plan file (capture)	archivo de plan	s. m.	capture--plan	no approved source found	

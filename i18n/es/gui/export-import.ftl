@@ -31,16 +31,18 @@ export-button = Exportar…
 export-menu =
     .hover =
         { $buffer ->
-            [recording] Guardar la grabación como archivo CSV, JSON o de reproducción
-           *[graph] Guardar las muestras del gráfico como archivo CSV, JSON o de reproducción
+            [recording] Elegir qué guardar de la grabación
+           *[graph] Elegir qué guardar del gráfico
         }
     .a11y = Tipo de archivo de exportación
 
-## The menu under the Export… arrow: one entry per file type. Each opens
-## the save dialog for that type.
+## The menu under the Export… arrow: one entry per file type, then, under a
+## line, the same CSV and JSON files holding only the readings a marker is
+## on. Each opens the save dialog for that type.
 
 # CSV is the file type's name.
 export-csv = CSV…
+    .hover = Una fila por lectura
 # JSON is the file type's name. dmm-cli read --format json is a command
 # line, kept as it is.
 export-json = JSON…
@@ -54,6 +56,17 @@ export-replay = Reproducción…
 # offers for trying it out; its samples hold none of the bytes a real meter
 # sends (its wire format), which a replay file is made of.
 export-no-wire-format = El multímetro simulado no tiene formato de transmisión que exportar. Conecta un multímetro real.
+# A CSV file of the marked readings only: one row per marker, the columns
+# of CSV… unchanged.
+export-marked-csv = Lecturas marcadas, CSV…
+    .hover = Una fila por lectura marcada
+# A JSON file of the marked readings only, as JSON… writes them.
+export-marked-json = Lecturas marcadas, JSON…
+    .hover = Un objeto por lectura marcada, como lo escribe dmm-cli read --marked-only --format json
+# The two Marked readings entries' hover while they are greyed out, and the
+# error shown if one is asked for anyway: no marker sits on the samples
+# Export… saves.
+export-no-markers = No hay lecturas marcadas que exportar. Marca primero una lectura.
 
 ## A small line under the buttons after Import…: the samples are the
 ## file's.

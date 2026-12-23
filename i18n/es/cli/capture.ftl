@@ -5,7 +5,7 @@
 ### These lines go to the terminal's error stream.
 ###
 ### Each step's own instruction, the readings (5.5687 V [AUTO]) and the
-### report file stay as they are, in English: a maintainer reads the report.
+### report file stay as they are, in English: the report is read in English.
 ### A user may translate the instructions for themselves: see
 ### --export-instructions below.
 ### Step ids (dcv, hold_on, extra_0), setting names (range, hold) and words
@@ -51,6 +51,11 @@ capture-status-partly-verified-detail = Esta ejecución es para los modos aún n
 # The protocol was worked out from the meter's traffic, not from its maker.
 capture-status-experimental = experimental: protocolo obtenido por ingeniería inversa, no confirmado
 capture-status-experimental-detail = Completa todos los pasos que puedas y comparte el informe.
+
+## The meter names another model than the one the run opened (a CMS061
+## opened as a CMS101): asked before the report file is touched, so the
+## operator can run again with the right meter. $named and $opened are
+## meter names; $id is the --device id that opens the named one.
 
 # Yellow and bold, after the status banner.
 capture-other-model = El multímetro se identifica como { $named }, no como el modelo { $opened } elegido al abrir la conexión.
@@ -98,6 +103,9 @@ capture-needs-prompt = Números de lo que no tengas (Intro = lo tengo todo):
 capture-not-a-number = { $token } no es un número entre 1 y { $max }
 capture-need-shorted-leads = cables de prueba en cortocircuito
 capture-need-dc-source = pila u otra fuente de tensión continua
+# A transformer's output or a signal generator, never mains; a clamp meter
+# reads the current in a wire instead.
+capture-need-ac-source = fuente de tensión alterna de bajo valor (nunca la red eléctrica) o, si el multímetro es una pinza, corriente alterna
 capture-need-thermocouple = termopar tipo K
 # For the non-contact voltage detector, which senses a live wire nearby.
 capture-need-live-wire = cable con tensión de la red eléctrica, a mano
@@ -225,13 +233,19 @@ capture-mismatch-value =
         [zero] una lectura de cero
        *[finite] una lectura numérica
     }
-# $value and $shown as in capture-mismatch-value. $min is the smallest
-# number the step wants, positive or negative, e.g. 1.
+# $value and $shown as in capture-mismatch-value, $value with its unit. $min
+# is the smallest number the step wants, positive or negative, with the
+# mode's base unit, e.g. 1 V.
 capture-mismatch-at-least =
     el multímetro muestra: { $shown ->
         [absent] sin lectura principal
        *[value] valor { $value }
     }, se espera al menos { $min } en valor absoluto
+
+# Dim, after one of the lines above: the meter has since reached what the
+# step expects, and only the Enter key captures it, as the user may still
+# have leads or a source to connect.
+capture-matches-now = el multímetro ya muestra lo que espera este paso: presiona Intro cuando lo tengas todo preparado
 
 ## Asking whether the reading matches the meter's screen. Each prompt waits
 ## for a line, after a space.
@@ -369,7 +383,7 @@ capture-detect-failed = comprobación de la detección automática: { $error }
 capture-complete = ¡Captura completada!
 # $path is the report file, in bold.
 capture-report-saved = Informe guardado en: { $path }
-# The run followed a list of steps a maintainer wrote (a "plan"). $plan is
+# The run followed a list of steps written for one issue (a "plan"). $plan is
 # its file; $covered and $total count its steps.
 capture-plan-covered = Plan { $plan }: { $covered } de { $total } pasos capturados
 capture-nothing-new = No se capturó ningún paso sin verificar, así que no hay nada nuevo que informar.
@@ -382,6 +396,9 @@ capture-not-finished = La captura quedó sin terminar: ejecuta el mismo comando 
 capture-steps-hint = { $flag } ejecuta solo los pasos indicados.
 # $url is the web address of the meter's issue on GitHub.
 capture-attach = Adjunta el informe en { $url }
+# After a line asking to attach the report, on a build the user compiled
+# that doesn't know its commit. "Comment" is the one on the GitHub issue.
+capture-name-commit = Indica en tu comentario a partir de qué commit compilaste la herramienta: esta compilación no lo registra.
 
 ## --export-instructions: the step instructions written to a file the user
 ## translates for themselves, then passes back with --instructions. The

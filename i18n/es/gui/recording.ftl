@@ -84,3 +84,7 @@ recording-big-meter-minimal =
 # While the reading alone is full-screen.
 recording-big-meter-off =
     .hover = Volver a la vista normal de varios paneles
+# While the reading alone is full-screen, in a layout that shows neither the
+# graph nor the recording: there is no multi-panel layout to return to.
+recording-big-meter-buttons =
+    .hover = Volver a mostrar los botones y la barra superior
