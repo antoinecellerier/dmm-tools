@@ -68,7 +68,7 @@ over range	hors plage / dépassement de plage	loc.	graph-plot-a11y-over-range, g
 LOW BAT (flag)	LOW BAT	—	flag-low-battery	Voltcraft VC920 FR PDF p.71 «Symbole de remplacement des piles»	Decided: keep since it stands for the battery icon. Spoken: «pile faible» (UT197 PDF p.10 «sous-tension des piles»).
 HV! (flag)	HV!	—	flag-hv-warning; spoken reading-spoken-hv-warning	Voltcraft VC891 FR PDF p.106 «flash pour tension dangereuse»; UNI-T UT197 FR PDF p.10 «Invite de tension dangereuse»	Spoken: «avertissement de tension dangereuse».
 LEAD ERR (flag)	LEAD ERR	—	flag-lead-error; spoken reading-spoken-lead-error	UNI-T UT197 FR PDF p.29 «mauvais branchement des cordons de mesure»; Voltcraft VC891 FR PDF p.99 «mauvais choix de borne»	Spoken: «erreur de branchement des cordons».
-COMP (flag) / compare	COMP / comparaison	n. f.	flag-comp, reading-spoken-comp, aux-comp-*	Voltcraft VC880 FR PDF p.73 «COMP Mode de comparaison»; VC891 FR PDF p.114	COMP High/Low → «COMP haut / COMP bas».
+COMP (flag) / compare	COMP / comparaison	n. f.	flag-comp, reading-spoken-comp, aux-comp-*	Voltcraft VC880 FR PDF p.73 «COMP Mode de comparaison»; VC891 FR PDF p.114	The UT181A's comparison types and limits (aux-comp-*) stay in English, as its menu names them: INNER, OUTER, <Value, >Value, High, Low.
 REC (flag) / record (meter memory)	REC / enregistrement	n. m.	flag-record, reading-spoken-record	Voltcraft VC891 FR PDF p.114 «RECORD Enregistrement automatique ... « REC »»	
 VOID (flag)	VOID / non valide	adj.	flag-void, reading-spoken-void	MS FR Style Guide p.12 «propriétés non valides» (wording)	Spoken: «non valide».
 annunciator / status flag	indicateur	n. m.	translator comments only	Voltcraft VC831 FR PDF p.97 «(3) Indicateur HOLD actif»	
@@ -267,3 +267,8 @@ the desktop's shortcut/keyboard settings	paramètres de raccourcis clavier du sy
 chosen by the desktop (key caption)	Choix du système	—	shortcuts-key-desktop	no approved source found	Ruled by the user (STYLE §0).
 run (a command that does its job and returns)	exécuter	v.	connect-*-fix, connect-detected-meter, bluetooth-off-cli-config, setup-bluetooth-scan, adapters-unavailable, config-not-an-address, help-see-long-help, command/get/set help	no approved source found	Ruled by the user (STYLE §0).
 run (a program or session that keeps running); run again	lancer; relancer	v.	read, capture, dmm-gui; mock-mode-mock-only, settings-device-*, capture-run-again	no approved source found	Ruled by the user (STYLE §0).
+layout (of the panels)	disposition	n. f.	layout-*	no approved source found	
+marked reading	mesure marquée	n. f.	export-marked-*, shortcuts-export-marked-*, read-marked-*	no approved source found	
+event (on the graph)	événement	n. m.	graph-no-event-*, shortcuts-graph-event-*	no approved source found	
+overlay (on the graph)	élément superposé	n. m.	shortcuts-graph-overlays, shortcuts-edit-graph-overlays	no approved source found	
+plan file (capture)	fichier de plan	n. m.	capture--plan	no approved source found	

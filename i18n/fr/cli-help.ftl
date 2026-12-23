@@ -39,6 +39,9 @@ read--format =
 # dmm-cli read --output
 read--output =
     .help = Fichier de sortie (stdout si non précisé). Si l’option est donnée sans nom, le fichier est nommé d’après le multimètre, son mode et le début de l’exécution
+# dmm-cli read --marked-only
+read--marked-only =
+    .help = N’écrire que les mesures qui portent un marqueur, qu’il provienne d’un fichier --import ou --replay, ou du franchissement d’une limite --alarm-high/-low. Si aucune mesure n’est marquée, rien n’est écrit
 # dmm-cli read --count
 read--count =
     .help = Nombre de mesures (0 = illimité : jusqu’à Ctrl+C, ou jusqu’à la fin d’un fichier --replay)
@@ -107,7 +110,7 @@ debug--count =
     .help = Nombre de requêtes à envoyer (0 = illimité)
 # dmm-cli debug --interval-ms
 debug--interval-ms =
-    .help = Garder au plus une mesure par intervalle, en millisecondes (0 = chaque mesure)
+    .help = Garder au plus une mesure par intervalle, en millisecondes (0 = chaque mesure que produit le multimètre)
 # dmm-cli config
 config =
     .about = Afficher ou modifier les paramètres enregistrés, partagés avec dmm-gui
@@ -180,6 +183,9 @@ capture--steps =
 # dmm-cli capture --unverified
 capture--unverified =
     .help = N’exécuter que les étapes pas encore confirmées sur un vrai multimètre, ainsi que les captures supplémentaires
+# dmm-cli capture --plan
+capture--plan =
+    .help = Exécuter les étapes d’un fichier de plan, fourni dans le ticket du multimètre, au lieu de celles de la liste propre à l’appareil
 # dmm-cli capture --sniff
 capture--sniff =
     .help = Ne se fier à rien de ce que dit l’analyseur : détecter les étapes d’après les changements des octets bruts et les confirmer une à une

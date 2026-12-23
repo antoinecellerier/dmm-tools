@@ -381,7 +381,7 @@ note-voltage-input-impedance-10mohm = Impédance d’entrée en tension ≈10MΩ
 note-when-rise-time-1us-signals-center = Quand le temps de montée est <1µs, les signaux sont centrés sur le niveau de déclenchement
 # Used by: UT803
 # In: G. Diode Testst
-note-working-current-1ma = Courant de fonctionnement ≈1mA
+note-working-current-1ma = Courant de test ≈1mA
 # Used by: VC920/VC940/VC960
 # In: AC / A; AC / V
 note-true-rms-accuracy-valid-10-pct = Précision True RMS valable sur 10%–100% de la plage

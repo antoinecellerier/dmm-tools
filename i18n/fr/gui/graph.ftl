@@ -160,6 +160,7 @@ graph-empty-no-meter = Connectez un multimètre pour tracer ses mesures
 # yet, or after Clear.
 graph-empty-waiting = En attente de la première mesure
     .a11y = En attente de la première mesure.
+
 # The × button on the readout of a crosshair that a tap on a touchscreen
 # left on the plot: it takes the crosshair and the readout away. Its name
 # for a screen reader.
@@ -181,6 +182,35 @@ graph-mean-line = Moyenne : { $value }
 # for a screen reader; a click opens the note. $number is the marker's
 # number.
 graph-marker-flag = Écrire la note du marqueur { $number }
+# What a screen reader says when a key jumps the graph to a marker, which
+# the plot then picks out: the marker's number, $number, with its note when
+# it has one. $note is what the user wrote.
+graph-landed-marker = Marqueur { $number }
+# The same for a marker with a note: $number, then $note.
+graph-landed-marker-note = Marqueur { $number } : { $note }
+# The same for the other things a key jumps to. A gap: a stretch of the
+# graph with no readings.
+graph-landed-gap = Interruption des mesures
+# A stretch where the meter read over its range.
+graph-landed-overload = Surcharge
+# A trigger marker: a point where the line goes up, or down, through a
+# reference line.
+graph-landed-trigger-rising = Déclencheur, franchissement vers le haut
+graph-landed-trigger-falling = Déclencheur, franchissement vers le bas
+# One of the two measurement cursors: $cursor is its letter, A or B.
+graph-landed-cursor = Curseur { $cursor }
+# Shown for a moment when the key for the previous or the next marker finds
+# none that way: the graph stays where it is.
+graph-no-marker-before = Aucun marqueur avant ce point
+graph-no-marker-after = Aucun marqueur après ce point
+# The same for the keys that go to a trigger marker, to a gap
+# or an overload, and to whichever of all these comes next.
+graph-no-trigger-before = Aucun déclencheur avant ce point
+graph-no-trigger-after = Aucun déclencheur après ce point
+graph-no-break-before = Aucune interruption ni surcharge avant ce point
+graph-no-break-after = Aucune interruption ni surcharge après ce point
+graph-no-event-before = Aucun événement avant ce point
+graph-no-event-after = Aucun événement après ce point
 
 ## What a screen reader hears of the plot: the sentences below, one after
 ## the other, in this order. Each ends with its own full stop.
@@ -233,7 +263,8 @@ graph-plot-a11y-state =
 graph-plot-a11y-reading = dernière mesure : { $value }.
 # The last sentence while the meter reads over range (shows OL).
 graph-plot-a11y-over-range = actuellement hors plage.
-# The last sentence before any reading.
+# The last sentence before any reading, where the plot shows neither
+# graph-empty-no-meter nor graph-empty-waiting.
 graph-plot-a11y-no-data = aucune donnée.
 
 ## The histogram, beside the plot or under the minimap.
@@ -280,7 +311,7 @@ graph-histogram-a11y-sentence = { $clauses }.
 graph-histogram-a11y-separator = {", "}
 # Before graph-histogram-a11y-interval.
 graph-histogram-a11y-interval-separator = {" ; "}
-# $count is how many samples are in view.
+# $count is how many readings are in view.
 graph-histogram-a11y =
     { $count ->
         [one] Histogramme de { $count } mesure visible
@@ -325,7 +356,8 @@ graph-minimap =
 ## naming that. Each entry's .a11y is its name for a screen reader, which
 ## does not read the headings. A cursor is one of the two vertical lines
 ## Cursors places, A and B ($cursor); a reference line is one the Ref chip
-## draws; a marker is a numbered flag on a reading, with a note.
+## draws; a marker is a numbered flag on a reading, with a note; the mean
+## is the line the Mean chip draws at the readings' average.
 
 # The heading when no reading is in view, and the hover of the entries
 # greyed out then.
@@ -388,6 +420,8 @@ graph-menu-add-ref = Ajouter une ligne de référence
 # Removes the reference line under the pointer, at $height, a number with
 # its unit.
 graph-menu-remove-ref = Retirer la ligne de référence à { $height }
+# Hides the mean's line, under the pointer, as its chip does.
+graph-menu-hide-mean = Masquer la moyenne
 # Sets one of the alarm's two limits at the height clicked: $side is high
 # for the upper limit, low for the lower. The alarm, set up beside the
 # reading, warns when a reading goes past a limit. $height as above.

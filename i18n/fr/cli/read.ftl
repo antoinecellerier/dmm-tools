@@ -36,6 +36,13 @@ read-replay-format-needs-meter = --format replay demande un vrai multimètre : 
 read-replay-format-keeps-frames = un fichier de relecture contient les trames envoyées par le multimètre : indiquez { $flag } en le relisant
 read-import-no-frames = un fichier CSV ou JSON ne contient aucune trame de multimètre à écrire dans un fichier de relecture : pour cela, donnez un fichier de relecture à --import
 read-import-no-interval = --interval-ms filtre les mesures au fur et à mesure qu’un multimètre les envoie : un fichier contient déjà toutes ses mesures
+# --marked-only writes only the readings that carry a marker; a replay
+# copies every frame the meter sent.
+read-marked-only-replay = --marked-only ne garde que certaines mesures, alors qu’un fichier de relecture les contient toutes : écrivez plutôt un fichier CSV ou JSON
+# --interval-ms keeps one reading per interval; here a file is played back.
+read-marked-only-interval = --interval-ms peut écarter une mesure marquée : retirez cette option quand vous utilisez --marked-only avec un fichier importé ou relu
+# A meter or the simulated one marks a reading only when an alarm breaches.
+read-marked-only-needs-markers = --marked-only demande des mesures qui peuvent porter un marqueur : donnez un fichier à --import ou à --replay, ou définissez --alarm-high ou --alarm-low
 
 ## Why --mock-clock-scale's value was refused, at the end of a line from the
 ## command-line parser, which stays English: "error: invalid value 'abc' for
@@ -97,8 +104,9 @@ read-unreadable-frame =
        *[other] { $error } ({ $count } trames ignorées jusqu’ici)
     }
 # After "Warning:". The cable or Bluetooth link to the meter dropped, and the
-# run keeps trying to open it again until it comes back or the user presses
-# Ctrl+C. $error says why (lib-errors.ftl).
+# run keeps trying to open it again until it comes back, the user presses
+# Ctrl+C, or it has been down for ten minutes (shared.ftl's
+# reconnect-gave-up). $error says why (lib-errors.ftl).
 read-link-lost = liaison avec le multimètre perdue ({ $error }), reconnexion en cours (Ctrl+C pour terminer l’exécution)
 # After "Note:". The link is back and the readings resume.
 read-reconnected = liaison rétablie, les mesures reprennent
@@ -170,3 +178,6 @@ read-alarm-counts =
 read-written-to = Mesures écrites dans { $path }
 # -o without a file name, and no reading came to name the file after.
 read-nothing-written = Aucune mesure reçue, aucun fichier n’a donc été écrit
+# --marked-only, and no reading carried a marker: no file was created and
+# nothing went to stdout.
+read-marked-nothing = Aucune mesure marquée, rien n’a donc été écrit

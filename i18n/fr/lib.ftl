@@ -49,17 +49,17 @@ mode-ac-ma = AC mA
 mode-ac-mv = AC mV
 # Used by: 121GW
 mode-ac-mva = AC mVA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-a = Puissance AC A
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-ah = Puissance AC Ah
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-v = Puissance AC V
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-va = Puissance AC VA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-w = Puissance AC W
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-wh = Puissance AC Wh
 # Used by: 27 meters
 mode-ac-ua = AC µA
@@ -115,17 +115,17 @@ mode-dc-ma = DC mA
 mode-dc-mv = DC mV
 # Used by: 121GW
 mode-dc-mva = DC mVA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-a = Puissance DC A
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-ah = Puissance DC Ah
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-v = Puissance DC V
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-va = Puissance DC VA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-w = Puissance DC W
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-wh = Puissance DC Wh
 # Used by: 28 meters
 mode-dc-ua = DC µA
@@ -191,9 +191,9 @@ mode-power-a = Puissance A
 mode-power-ah = Puissance Ah
 # Used by: 9 meters
 mode-power-v = Puissance V
-# Used by: 9 meters
+# Used by: 7 meters
 mode-power-va = Puissance VA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-power-w = Puissance W
 # Used by: 9 meters
 mode-power-wh = Puissance Wh
@@ -229,17 +229,17 @@ mode-temp-degc-t2-t1 = Temp °C T2-T1
 mode-temperature = Température
 # Used by: 9 meters
 mode-time = Temps
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-a = Puissance USB A
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-ah = Puissance USB Ah
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-v = Puissance USB V
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-va = Puissance USB VA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-w = Puissance USB W
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-wh = Puissance USB Wh
 # Used by: UT171A/B/C, UT181A
 mode-v-ac = V AC
@@ -269,7 +269,7 @@ mode-vfd-ac-v = VFD AC V
 mode-vfd-hz = VFD Hz
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s, BM869s/BM867s
 mode-dbm-reference = Référence dBm
-# Used by: 25 meters
+# Used by: 26 meters
 mode-hfe = hFE
 # Used by: UT171A/B/C, UT181A
 mode-ma-ac = mA AC
@@ -333,7 +333,7 @@ mode-ua-dc-peak = µA DC crête
 # Used by: 9 meters
 # $mode is the mode, already translated.
 qualifier-lpf-mode = LPF { $mode }
-# Used by: 9 meters
+# Used by: 10 meters
 # $mode is the mode, already translated.
 qualifier-peak-mode = Crête { $mode }
 # Used by: UT181A
@@ -348,7 +348,7 @@ qualifier-mode-peak = { $mode } crête
 
 # Used by: UT161E, UT61E+
 range-1000beta = 1000β
-# Used by: 12 meters
+# Used by: 13 meters
 range-auto = Auto
 # Used by: 7 meters
 range-cont = Cont
@@ -363,7 +363,7 @@ range-temp = Temp
 ## in the graph's legend and in the statistics. Keep them short: each sits next
 ## to a number.
 
-# Used by: 15 meters
+# Used by: 16 meters
 aux-ac = AC
 # Used by: 10 meters
 aux-ac-a = AC A
@@ -384,9 +384,17 @@ aux-battery = Pile
 # Used by: 121GW
 aux-burden-voltage = Chute de tension
 # Used by: UT181A
-aux-comp-high = COMP haut
+aux-comp-above = COMP >Value
 # Used by: UT181A
-aux-comp-low = COMP bas
+aux-comp-below = COMP <Value
+# Used by: UT181A
+aux-comp-high = COMP High
+# Used by: UT181A
+aux-comp-inner = COMP INNER
+# Used by: UT181A
+aux-comp-low = COMP Low
+# Used by: UT181A
+aux-comp-outer = COMP OUTER
 # Used by: 10 meters
 aux-capacitance = Capacité
 # Used by: UT202BT
@@ -399,7 +407,7 @@ aux-compass = Boussole
 aux-continuity = Continuité
 # Used by: 121GW
 aux-current = Courant
-# Used by: 12 meters
+# Used by: 13 meters
 aux-dc = DC
 # Used by: 9 meters
 aux-dc-a = DC A
@@ -407,7 +415,7 @@ aux-dc-a = DC A
 aux-dc-v = DC V
 # Used by: 9 meters
 aux-diode = Diode
-# Used by: 10 meters
+# Used by: 11 meters
 aux-duty = Rapport cyclique
 # Used by: 9 meters
 aux-frequency = Fréquence
@@ -425,9 +433,9 @@ aux-internal-temperature = Température interne
 aux-lpf-v = LPF V
 # Used by: VC871
 aux-live = Phase
-# Used by: UT181A
+# Used by: CMS061, CMS101, UT181A
 aux-max = Max
-# Used by: UT181A
+# Used by: CMS061, CMS101, UT181A
 aux-min = Min
 # Used by: 9 meters
 aux-motor = Moteur
@@ -437,11 +445,11 @@ aux-ncv = NCV
 aux-pf = PF
 # Used by: UT181A
 aux-peak-min = Crête min.
-# Used by: Mock UT61E+, UT181A
+# Used by: Mock UT61E+, UT171A/B/C, UT181A
 aux-period = Période
 # Used by: UT171A/B/C
 aux-pulse-width = Largeur d’impulsion
-# Used by: UT181A, VC871
+# Used by: CMS061, CMS101, UT171A/B/C, UT181A, VC871
 aux-reference = Référence
 # Used by: 9 meters
 aux-solar = Solaire
@@ -490,14 +498,12 @@ key-hover-change-what-the-displays-show = Changer le contenu des écrans
 key-hover-compare-the-reading-with-the-set = Comparer la mesure aux limites définies
 # Used by: CMS061, CMS101
 key-hover-enter-max-min-click-again-to = Passer en mode MAX/MIN : cliquez de nouveau pour le quitter
-
-## Meter key hovers: how to do on the meter what a remote button does.
-## Keep the meter's key names as it prints them.
-
 # Used by: 121GW
 key-hover-hold-the-meter-s-rel-key = Maintenir la touche REL du multimètre enfoncée (filtre passe-bas 1 kHz)
 # Used by: CMS061, CMS101
 key-hover-measure-inrush-current-click-again-to = Mesurer le courant d’appel : cliquez de nouveau pour quitter ce mode
+# Used by: UT171A/B/C
+key-hover-peak-hold-in-ac-v-and = Maintien des crêtes maximale et minimale en AC V et AC A : cliquez pour passer de l’une à l’autre ou sur × pour quitter
 # Used by: OW18B/OW16B, OW18E
 key-hover-press-the-meter-s-hz-duty = Appuyer brièvement sur la touche Hz/Duty△/ᛒ du multimètre
 # Used by: CM2100B
@@ -556,6 +562,17 @@ activation-bm52x =
     1. Fixez le câble BU-86X sur le port optique PC-Comm à l’arrière du multimètre et branchez-le
     2. Allumez le multimètre en position tension
     Remarque : le multimètre s’éteint après environ 17 minutes d’inactivité sur un BM869s ou un BM867s, 30 minutes sur les autres. Maintenez la touche SELECT enfoncée en allumant le multimètre pour désactiver l’arrêt automatique.
+# Used by: UT8803
+activation-ut8803 =
+    1. Branchez le câble USB sur le multimètre
+    2. Allumez le multimètre
+    3. Si aucune mesure n’arrive, appuyez sur REL/USB jusqu’à ce que l’écran affiche USB
+# Used by: UT171A/B/C
+activation-ut171 =
+    1. Branchez le câble USB sur le multimètre
+    2. Allumez le multimètre
+    3. Maintenez la touche Hz% enfoncée pour ouvrir Setup, sélectionnez Usb avec ◁ ou ▷, puis activez cette option avec RANGE ou MAX MIN
+    4. Appuyez sur HOLD pour quitter Setup
 # Used by: UT181A
 activation-ut181a =
     1. Branchez le câble USB sur le multimètre
@@ -579,6 +596,16 @@ activation-ut804 =
     2. Allumez le multimètre
     3. Appuyez sur SEND : l’écran affiche SEND
     Remarque : HOLD suspend l’envoi des données et EXIT désactive SEND.
+# Used by: VC-880, VC-890, VC650BT
+activation-vc650bt =
+    1. Branchez le câble USB sur le multimètre
+    2. Allumez le multimètre
+    3. Maintenez la touche REL/PC enfoncée pendant environ 2 secondes, jusqu’à ce que le symbole d’interface s’affiche
+# Used by: UT8802
+activation-ut8802 =
+    1. Branchez le câble USB sur la prise située à l’arrière du multimètre
+    2. Allumez le multimètre
+    3. Si aucune mesure n’arrive, appuyez sur USB jusqu’à ce que l’écran affiche USB
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. Déconnectez le multimètre de toute autre application

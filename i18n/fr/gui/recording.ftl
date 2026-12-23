@@ -81,6 +81,10 @@ recording-big-meter-on =
 # While the reading is full-screen with its buttons under it.
 recording-big-meter-minimal =
     .hover = Afficher la mesure seule, sans ses boutons
-# While the reading is full-screen.
+# While the reading alone is full-screen.
 recording-big-meter-off =
     .hover = Revenir à la disposition normale à plusieurs panneaux
+# While the reading alone is full-screen, in a layout that shows neither the
+# graph nor the recording: there is no multi-panel layout to return to.
+recording-big-meter-buttons =
+    .hover = Réafficher les boutons et la barre supérieure

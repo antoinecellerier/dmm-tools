@@ -128,7 +128,7 @@ setup-bluetooth-adapter =
     }
 setup-bluetooth-macos-privacy = Autorisez le Bluetooth dans Réglages Système > Confidentialité et sécurité > Bluetooth.
 # The device catalog's address follows.
-setup-bluetooth-catalog = Les adaptateurs et multimètres pris en charge figurent dans le catalogue des appareils :
+setup-bluetooth-catalog = Vérifiez que votre adaptateur et votre multimètre figurent dans le catalogue des appareils :
 setup-bluetooth-scan = Exécutez 'dmm-cli list' pour rechercher les adaptateurs et multimètres à portée.
 
 ## Notices both binaries show.
