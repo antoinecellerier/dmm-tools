@@ -54,6 +54,8 @@ jobs:
           #   and packages. macOS Intel rides on the macOS ARM job: both need
           #   the scarce macos-latest runners, and a job GitHub finds no
           #   runner for is cancelled, leaving a dev release without macOS.
+          # ci_checks: under the ci subset the job also runs clippy and the
+          #   tests, for the same reason: one macOS runner per push, not two.
           # slug: dmm-gui's update check looks for it in the archive names
           #   (Release::has_archive_for), so installed copies rely on it.
           # Linux os: the runner's glibc becomes the users' floor (GLIBC_FLOOR below).
@@ -62,13 +64,13 @@ jobs:
             {"name": "Linux",         "os": "ubuntu-22.04",     "target": "x86_64-unknown-linux-gnu",  "slug": "linux-x86_64",    "ext": "tar.gz", "native": true, "ci": true},
             {"name": "Windows",       "os": "windows-latest",   "target": "x86_64-pc-windows-msvc",    "slug": "windows-x86_64",  "ext": "zip",    "native": true, "ci": true},
             {"name": "macOS",         "os": "macos-latest",     "target": "aarch64-apple-darwin",      "slug": "macos-aarch64",   "ext": "tar.gz", "native": true, "ci": true,
-             "also_target": "x86_64-apple-darwin", "also_slug": "macos-x86_64"},
+             "also_target": "x86_64-apple-darwin", "also_slug": "macos-x86_64", "ci_checks": true},
             {"name": "Linux (ARM)",   "os": "ubuntu-22.04-arm", "target": "aarch64-unknown-linux-gnu", "slug": "linux-aarch64",   "ext": "tar.gz", "native": true},
             {"name": "Windows (ARM)", "os": "windows-latest",   "target": "aarch64-pc-windows-msvc",   "slug": "windows-aarch64", "ext": "zip"}
           ]
           JSON
           case "$SUBSET" in
-            all) INCLUDE=$(jq -c '.' targets.json) ;;
+            all) INCLUDE=$(jq -c '[.[] | del(.ci_checks)]' targets.json) ;;
             # CI's smoke build skips the second targets.
             ci)  INCLUDE=$(jq -c '[.[] | select(.ci) | del(.also_target, .also_slug)]' targets.json) ;;
             *)
@@ -247,7 +249,7 @@ jobs:
           path: ${{ env.APK }}
 
   build:
-    name: Build (${{ matrix.name }})
+    name: ${{ matrix.ci_checks && 'Check, Test & Build' || 'Build' }} (${{ matrix.name }})
     needs: [targets, docs]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -264,6 +266,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}${{ matrix.also_target && format(',{0}', matrix.also_target) || '' }}
+          components: ${{ matrix.ci_checks && 'clippy' || '' }}
 
       # Off by default: release and nightly builds are unattended, and the 10 GB
       # repository cache is worth more to the CI call, whose caches decide
@@ -282,6 +285,14 @@ jobs:
           sudo apt-get update && sudo apt-get install -y
           libudev-dev libgtk-3-dev libxcb-render0-dev libxcb-shape0-dev
           libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libdbus-1-dev
+
+      # What ci.yml's check-other job runs on Windows.
+      - name: Clippy
+        if: matrix.ci_checks
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        if: matrix.ci_checks
+        run: cargo test --workspace
 
       # A build whose commit matches no release would read every nightly as
       # newer, so only binaries that are published ask; see docs/development.md.

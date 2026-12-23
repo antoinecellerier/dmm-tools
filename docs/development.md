@@ -619,6 +619,10 @@ when a manual dispatch asks, and is the only caller setting `cache: true`:
 the 10 GB repository cache is worth more to pull-request turnaround than to
 unattended builds.
 
+The macOS job of that subset also runs clippy and the tests, which Windows has
+a job of its own for: GitHub's macOS runners are scarce, and a job that gets
+none fails the run.
+
 The Linux targets build on pinned Ubuntu runners rather than `ubuntu-latest`:
 the runner's glibc is the oldest the binaries run on. A step after the build
 fails if either binary needs a newer glibc than the floor set there, so a

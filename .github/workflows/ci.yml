@@ -45,21 +45,14 @@ jobs:
 
   # Clippy and the tests on the other platforms the releases ship for: code
   # behind a cfg for one OS, and a test that only fails there, pass unseen on
-  # Linux. Started once the Linux check passes, alongside the builds, so they
-  # cost runner time more than wall-clock time. Formatting is the same
-  # everywhere and stays on Linux.
+  # Linux. macOS runs them in its smoke build below (ci_checks in
+  # build-matrix.yml), as its runners are scarce. Started once the Linux check
+  # passes, alongside the builds, so it costs runner time more than wall-clock
+  # time. Formatting is the same everywhere and stays on Linux.
   check-other:
-    name: Check & Test (${{ matrix.name }})
+    name: Check & Test (Windows)
     needs: check
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Windows
-            os: windows-latest
-          - name: macOS
-            os: macos-latest
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
