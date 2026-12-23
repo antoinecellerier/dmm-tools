@@ -1,6 +1,11 @@
 > [!WARNING]
 > **This is an automated development build, not a release.** It is built from the latest commit on `main`, and may be broken. For normal use, download the [latest stable release](__REPO__/releases/latest).
 
+<!-- no-macos -->
+> [!IMPORTANT]
+> **This build has no macOS download.** GitHub had no macOS machine available to build it. On a Mac, use the newest [earlier dev build](__REPO__/releases?q=prerelease%3Atrue) that has one.
+
+<!-- /no-macos -->
 Built from commit [`__SHA__`](__REPO__/commit/__SHA__) on __DATE__.
 
 [All changes since __PREV__](__REPO__/compare/__PREV__...__SHA__)

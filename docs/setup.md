@@ -16,7 +16,7 @@ To try unreleased changes without installing a Rust toolchain, use a dev build â
 
 Find them in the [dev build listing](https://github.com/antoinecellerier/dmm-tools/releases?q=prerelease%3Atrue), newest first. Archives are named `dmm-tools-v<version>-dev-<commit>-<platform>`. Their first launch shows the same security warning on [Windows](#windows-protected-your-pc) and [macOS](#macos-wont-open-dmm-cli-or-dmm-gui).
 
-Dev builds may be broken, and only the newest seven are kept. When reporting a problem, include the version you're running, from `dmm-cli --version`.
+Dev builds may be broken, and only the newest seven are kept, along with the newest that has a macOS download. A build without one says so in its notes. When reporting a problem, include the version you're running, from `dmm-cli --version`.
 
 ### Android (experimental)
 

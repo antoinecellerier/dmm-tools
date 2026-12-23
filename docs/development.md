@@ -647,11 +647,20 @@ scripts/package-docs.py /tmp/package-docs
 
 `dev-build.yml` publishes a prerelease from `main` every night, skipping the run
 when `main` has not moved. Each build gets its own immutable `dev-<short sha>`
-tag — tags are never moved — and all but the newest few dev releases
-(`KEEP_DEV_RELEASES` in `dev-build.yml`) are deleted automatically, tag
-included. Nothing here needs doing by hand; do not create or edit `dev-*`
-tags yourself. Trigger one early with `gh workflow run dev-build.yml` (add
+tag — tags are never moved. The newest few dev releases (`KEEP_DEV_RELEASES` in
+`dev-build.yml`) and the newest with macOS archives are kept; the rest are
+deleted automatically, tag included. Nothing here needs doing by hand; do not
+create or edit `dev-*` tags yourself. Trigger one early with
+`gh workflow run dev-build.yml` (add
 `-f force=true` to rebuild a commit that already has a dev release).
+
+When GitHub has no macOS runner free, the dev build goes out without its macOS
+archives and its notes say so; any other failed desktop build holds it back
+(`scripts/dev-build-gate.sh`). The next night skips that commit too, so to add
+the archives, rerun the failed jobs of that run while its release is still the
+newest: `gh run rerun <run-id> --failed`. They land on the same release and the
+notice goes. A tagged release never goes out without a desktop target; rerun
+its failed jobs the same way.
 
 The prerelease body comes from `.github/dev-release-notes.md` with the
 `## Unreleased` changelog section appended, which is another reason to keep that

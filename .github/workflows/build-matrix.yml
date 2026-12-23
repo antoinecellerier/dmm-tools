@@ -53,7 +53,7 @@ jobs:
           # also_target, also_slug: a second target the same job cross-builds
           #   and packages. macOS Intel rides on the macOS ARM job: both need
           #   the scarce macos-latest runners, and a job GitHub finds no
-          #   runner for is cancelled, holding the dev release back.
+          #   runner for is cancelled, leaving a dev release without macOS.
           # Linux os: the runner's glibc becomes the users' floor (GLIBC_FLOOR below).
           cat > targets.json <<'JSON'
           [

@@ -115,9 +115,25 @@ jobs:
   publish:
     name: Publish dev release
     needs: [check, build]
+    # Runs after an unsuccessful build too: the first step decides whether the
+    # release can go out without the macOS archives. Not on success() alone,
+    # which a macOS job GitHub found no runner for would fail.
+    if: ${{ !cancelled() && needs.check.outputs.should_build == 'true' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
     steps:
       - uses: actions/checkout@v7
+
+      - name: Check that only a macOS runner was missing
+        if: needs.build.result != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[]' | scripts/dev-build-gate.sh
 
       - uses: actions/download-artifact@v8
         with:
@@ -143,6 +159,16 @@ jobs:
           if [ -z "$PREV" ]; then
             echo "No stable release to compare against; dropping the compare line."
             sed -i "/__PREV__/d" notes_template.md
+          fi
+          # The notice about missing macOS archives, or the advice on opening
+          # them: whichever applies. Rerunning the failed jobs of a release
+          # that went out without them comes through here again and swaps them.
+          # A forced rebuild keeps the archives its release already holds.
+          HELD=$(gh release view "dev-$SHORT_SHA" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          if [ -n "$(find artifacts -name '*-macos-*.tar.gz')" ] || [[ "$HELD" == *-macos-* ]]; then
+            sed -i '/^<!-- no-macos -->$/,/^<!-- \/no-macos -->$/d' notes_template.md
+          else
+            sed -i -e '/^<!-- \/\{0,1\}no-macos -->$/d' -e '/^- \*\*macOS\*\*/d' notes_template.md
           fi
           sed -e "s|__REPO__|${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}|g" \
               -e "s|__SHA__|${SHORT_SHA}|g" \
@@ -184,11 +210,14 @@ jobs:
           # Matches ^dev- explicitly rather than excluding ^v, so a release
           # named anything else can never be selected for deletion. Sorted on
           # publishedAt so a rewritten history cannot make this delete the
-          # release the previous step just published.
-          STALE=$(gh release list --limit 100 --json tagName,publishedAt \
-            --jq "[.[] | select(.tagName | startswith(\"dev-\"))]
-                  | sort_by(.publishedAt) | reverse | .[${KEEP_DEV_RELEASES}:]
-                  | .[].tagName")
+          # release the previous step just published. The newest one with macOS
+          # archives stays whatever its age: the notes of a build without them
+          # send Mac users to it.
+          STALE=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq "[.[] | select(.tag_name | startswith(\"dev-\"))]
+                  | sort_by(.published_at) | reverse
+                  | (map(select(any(.assets[]; .name | contains(\"-macos-\")))) | .[0].tag_name) as \$mac
+                  | .[${KEEP_DEV_RELEASES}:][].tag_name | select(. != \$mac)")
           for tag in $STALE; do
             echo "Pruning $tag"
             gh release delete "$tag" --cleanup-tag --yes
