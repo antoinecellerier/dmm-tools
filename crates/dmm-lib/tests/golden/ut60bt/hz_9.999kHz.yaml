@@ -1,0 +1,12 @@
+# Hz, 1.567 kHz picked up by the open leads
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step hz/hold~restore).
+raw_hex: "04 33 20 20 31 2E 35 36 37 00 00 00 00 08"
+mode_byte: "0x04"
+mode: "Hz"
+display_raw: "  1.567"
+value: "1.567"
+unit: "kHz"
+range_label: "9.999kHz"
+progress: 0
+flags:
+  auto_range: true

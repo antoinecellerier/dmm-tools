@@ -122,20 +122,25 @@ families are in the [verification backlog](../../verification-backlog.md).
 
 ## UT60BT and UT202BT
 
-- A first reading from each, named and under `auto` — the open sends 0x5F,
-  waits, then 0x5D ([§6.4][s64]); decides that handshake. Needs the meter and
-  Bluetooth. (#26, #27)
+- A first reading from a UT202BT, named, and from both under `auto` on a meter
+  just switched on — the open sends 0x5F, waits, then 0x5D ([§6.4][s64]);
+  decides that handshake. Needs the meter and Bluetooth. (#26, #27)
+- The UT60BT's mV position, never captured: mode bytes 0x03 and 0x01 and the
+  9.999mV and 99.99mV rungs ([§9][s9]) — decides `DC_MV` and `AC_MV`. Needs
+  steps `dcmv` and `acmv`. (#26)
+- The UT60BT's NCV text in its second sensitivity, `EFHi` by the manual
+  ([§5.7][s57]) — decides `NCV_IDLE`. Needs SELECT at NCV, no wire near. (#26)
+- The UT202BT's flag bytes, with the family's 0x30 prefix or bare as a
+  UT60BT's ([§4][s4]) — decides its `flag_prefix`. Needs any frame. (#27)
 - The UT202BT's Get Name reply: length byte 9, or the 8 the app also takes
   ([§6.4][s64]) — decides whether `extract_frame` keeps that case. Needs
   `info` traced over Bluetooth. (#27)
 - The range tables, the app asset's rungs under the manuals' labels, and
   where the two disagree ([§9][s9] notes) — decides each label. Needs
-  `capture --unverified`. (#26, #27)
+  `capture --unverified` on a UT202BT, and capacitors and a signal for the
+  UT60BT's capacitance and Hz rungs. (#26, #27)
 - UT202BT AC A as 0x11 or 0x16, the deck's naming pointing to 0x16 ([§9][s9])
   — decides which code the table keeps; the `aca` step asserts neither. (#27)
-- The UT60BT's A position: mA range byte 1, as the range asset gives it, or
-  DC/AC A (0x10/0x11), which the app's button config lists ([§9][s9]) —
-  decides `ut60bt.rs`'s A rows. Needs a reading there. (#26)
 - UT202BT LPF V and LPF A off range byte 2, °C off byte 1 ([§9][s9]) — a frame
   there reports an unrecognised range. Needs steps `lpfv`, `lpfa`, `temp`. (#27)
 - The UT202BT secondary display ([§2.3][s23]): which modes send it, before or
@@ -147,9 +152,9 @@ families are in the [verification backlog](../../verification-backlog.md).
   sent from a dev build: `command` offers this meter HOLD and RANGE only. (#27)
 - 0x41 MIN/MAX on the UT60BT, which the app disables and a community client
   sends ([§10][s10]) — offered once it sets the MIN or MAX flag. (#26)
-- Whether either answers a button with the UT61+ ack ([§6.5][s65]) — decides
-  their `acks_buttons`; without one, `press_command` waits 2.5 s. Needs any
-  button under `RUST_LOG=dmm_lib=debug`. (#26, #27)
+- Whether a UT202BT answers a button with the UT61+ ack ([§6.5][s65]) —
+  decides its `acks_buttons`; without one, `press_command` waits 2.5 s. Needs
+  any button under `RUST_LOG=dmm_lib=debug`. (#27)
 - REL in °C on the UT60BT, ruled out on a UT161D's refusal ([§6.2][s62]) —
   decides `REL_DEAD` for it. Needs `command rel` there. (#26)
 - The UT202BT's way back to auto: more RANGE presses, as its manual has it, or

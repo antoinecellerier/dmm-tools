@@ -1,0 +1,12 @@
+# AC mA, leads open
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step acma).
+raw_hex: "0F 30 20 20 20 20 30 2E 30 00 00 00 00 08"
+mode_byte: "0x0f"
+mode: "AC mA"
+display_raw: "    0.0"
+value: "0"
+unit: "mA"
+range_label: "999.9mA"
+progress: 0
+flags:
+  auto_range: true

@@ -1,0 +1,11 @@
+# Ω open, RANGE to 99.99MΩ
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step ohm_ranges/range:99.99MΩ).
+raw_hex: "06 35 20 20 20 4F 2E 4C 20 00 00 00 04 00"
+mode_byte: "0x06"
+mode: "Ω"
+display_raw: "   O.L "
+value: "OL"
+unit: "MΩ"
+range_label: "99.99MΩ"
+progress: 0
+flags: {}

@@ -1981,8 +1981,8 @@ mod tests {
                 );
                 continue;
             }
-            let ut61_sibling =
-                (d_family(id) == Some(DeviceFamily::Ut61EPlus)) && !stability.is_verified();
+            let ut61_sibling = (d_family(id) == Some(DeviceFamily::Ut61EPlus))
+                && stability == Stability::Experimental;
             if ut61_sibling {
                 assert!(
                     steps.iter().all(|s| !s.verified),

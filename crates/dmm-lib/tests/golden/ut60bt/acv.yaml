@@ -1,0 +1,12 @@
+# AC V, leads open
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step acv).
+raw_hex: "00 30 20 20 20 33 33 2E 36 00 00 00 00 08"
+mode_byte: "0x00"
+mode: "AC V"
+display_raw: "   33.6"
+value: "33.6"
+unit: "mV"
+range_label: "999.9mV"
+progress: 0
+flags:
+  auto_range: true

@@ -1547,6 +1547,18 @@ mod tests {
         }
     }
 
+    /// The UT60BT has run every step but the mV position's (issue #26).
+    #[test]
+    fn the_ut60bt_has_only_its_mv_steps_left_to_run() {
+        let left: Vec<_> = Ut61PlusProtocol::for_id("ut60bt")
+            .capture_steps()
+            .iter()
+            .filter(|s| !s.verified)
+            .map(|s| s.id)
+            .collect();
+        assert_eq!(left, ["dcmv", "acmv"]);
+    }
+
     /// The UT202BT has no dial and takes HOLD and RANGE alone of our
     /// commands, and every mode its steps assert is one its table has.
     #[test]
@@ -2361,25 +2373,25 @@ mod tests {
     /// A command has no reading to check it by, so no ack is an error.
     #[test]
     fn a_command_without_an_ack_is_an_error() {
-        let mut proto = Ut61PlusProtocol::new();
-        let err = proto
-            .send_command(&MockTransport::new(vec![]), "hold")
-            .unwrap_err();
-        assert!(matches!(err, Error::Timeout), "{err:?}");
-        proto
-            .send_command(&MockTransport::new(vec![ACK_FRAME.to_vec()]), "hold")
-            .unwrap();
+        for model in ["ut61eplus", "ut60bt"] {
+            let mut proto = Ut61PlusProtocol::for_id(model);
+            let err = proto
+                .send_command(&MockTransport::new(vec![]), "hold")
+                .unwrap_err();
+            assert!(matches!(err, Error::Timeout), "{model}: {err:?}");
+            proto
+                .send_command(&MockTransport::new(vec![ACK_FRAME.to_vec()]), "hold")
+                .unwrap();
+        }
     }
 
     /// Where no capture shows what a button is answered with, silence is no
     /// failure: pressing HOLD again would undo it.
     #[test]
     fn a_command_without_an_ack_on_record_is_no_error() {
-        for model in ["ut60bt", "ut202bt"] {
-            Ut61PlusProtocol::for_id(model)
-                .send_command(&MockTransport::new(vec![]), "hold")
-                .unwrap();
-        }
+        Ut61PlusProtocol::for_id("ut202bt")
+            .send_command(&MockTransport::new(vec![]), "hold")
+            .unwrap();
     }
 
     /// Before asking again after a timeout, a polled meter's late reply goes;

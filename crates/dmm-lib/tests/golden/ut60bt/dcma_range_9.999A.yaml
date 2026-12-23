@@ -1,0 +1,11 @@
+# DC mA, RANGE to the 9.999A range of the same position
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step dcma/range:9.999A).
+raw_hex: "0E 31 20 20 30 2E 30 30 30 00 00 00 04 00"
+mode_byte: "0x0e"
+mode: "DC mA"
+display_raw: "  0.000"
+value: "0"
+unit: "A"
+range_label: "9.999A"
+progress: 0
+flags: {}

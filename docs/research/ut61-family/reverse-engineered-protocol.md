@@ -693,7 +693,9 @@ OL string is not fixed.
 The point's position is also a second reading of the range byte: the B+'s
 `   O.L ` in Ω sits where a 60.00 MΩ rung puts its decimal, which is range
 byte 5, exactly as section 9 has it. A UT161D's six Ω rungs show the same
-three shapes in the same order (issue #7, CH9329, @Brachyurus).
+three shapes in the same order (issue #7, CH9329, @Brachyurus), and so do a
+UT60BT's (issue #26, Bluetooth, @lorf), whose °C reads `   OL  ` with no
+thermocouple.
 
 **Blank display** — [VERIFIED] on a UT161D (issue #7, CH9329, @Brachyurus):
 while it has nothing to show the meter sends `  ---- `, four dashes in slots
@@ -907,6 +909,11 @@ the mode, the UT61B+ having no such dial position. Hold and MinMax both work
 there, so it is Rel specifically: `acdcv/minmax:min` read 0.0652 V back with
 the MIN flag set.
 
+**A UT60BT** took Hold in every mode it was sent in: Ω, continuity, diode,
+capacitance, DC V, AC V, Hz, Duty %, µA, mA, °C and °F, and Rel in DC V, AC V,
+capacitance, µA and mA (issue #26, Bluetooth, @lorf). Rel leaves auto range in
+all of them but capacitance; µA has the one range.
+
 **Temperature and LoZ V** refused Rel on a UT161D (issue #7, CH9329,
 @Brachyurus, 2026-12-04), the one meter with either asked so far: the flag
 stayed off over 19.9 °C, 68.0 °F and 0.0 V of LoZ, each press acked, where
@@ -951,8 +958,11 @@ polls with 0x5E. That holds for the UT60BT and UT202BT and for the UT61+ and
 UT161 behind a UT-D07B.
 
 - **A UT60BT ignores 0x5D until it has answered 0x5F** — [COMMUNITY], a live
-  capture (UT61E+ spec §7). [UNVERIFIED] here: no UT60BT or UT202BT has been
-  connected.
+  capture (UT61E+ spec §7). [UNVERIFIED] here: the one captured was already
+  streaming when 0x5F reached it (issue #26, Bluetooth, @lorf).
+- **A UT60BT answers 0x5F with the name frame alone**, no ack before it:
+  `AB CD 08 55 54 36 30 42 54 03 25`, `UT60BT` — [VERIFIED] (issue #26,
+  Bluetooth, @lorf).
 - **Behind a UT-D07B the order does not matter** — [VERIFIED] on our UT61E+:
   0x5D alone starts the readings, the adapter acting on it itself
   (`../ut-d07b/reverse-engineered-protocol.md` §3).
@@ -966,7 +976,8 @@ UT161 behind a UT-D07B.
 ### 6.5 UT60BT and UT202BT buttons — [VENDOR]
 
 The bytes iDMM2.0's button pages send to the two meters, and no others; the
-button names are the manuals'. What each does on the meter is [UNVERIFIED].
+button names are the manuals'. What each does on the meter is [UNVERIFIED],
+save the four below the table.
 
 | Byte | UT60BT | UT202BT |
 |------|--------|---------|
@@ -981,6 +992,11 @@ button names are the manuals'. What each does on the meter is [UNVERIFIED].
 | 0x48 | REL | — |
 | 0x4A | HOLD | HOLD |
 | 0x4C | SELECT | — |
+
+On a UT60BT 0x46, 0x47, 0x48 and 0x4A do what the table says, and the meter
+answers each with the family's `FF 00` ack, 93 presses of 93 — [VERIFIED]
+(issue #26, Bluetooth, @lorf). Its own SELECT button steps the Ω position from
+continuity to Ω, diode, capacitance and round again.
 
 0x31-0x37 are in neither the protocol deck nor Software V2.02. The app
 disables MAX/MIN on the UT60BT, which has no such button. Community clients
@@ -1232,9 +1248,11 @@ UT161D's frames fit both (§5.5). Every other table but `capacitance` and
 
 Source: `ut60bt.rs` (50 ranges).
 
-**VENDOR + MANUAL**, unconfirmed on hardware. Which modes and rungs exist,
-their order and units are the iDMM2.0 asset `funOl1_UT60BT.json`; the labels
-are the UT60BT manual's printed ranges (§X, P2) where it prints the rung, the
+**VENDOR + MANUAL**. A UT60BT has sent every DC V, AC V, Ω, µA and mA rung,
+capacitance 0, Hz 0 and 3, and the one-range modes with the decimals and units
+below — [VERIFIED] (issue #26, Bluetooth, @lorf); the mV modes and the other
+rungs are [UNVERIFIED]. Which modes and rungs exist, their order and units are
+the iDMM2.0 asset `funOl1_UT60BT.json`; the labels are the UT60BT manual's printed ranges (§X, P2) where it prints the rung, the
 asset's otherwise. `Duty`, `Diode` and `Cont` are neither: they name the
 function, as in the other tables, where the asset has "100%", "3.3V" and
 "419.9Ω". The full-scale columns are the asset's bounds as it gives them.
@@ -1299,15 +1317,16 @@ the labels above follow its bounds. The asset has diode at byte 0 alone;
 bytes 1 to 5 are what the meter can send for its one range (§5.7). Ω rung 4
 is "9.99MΩ" in the asset, over a 9.999 bound. The A rung is range byte 1 of
 the mA modes: the manual's A mA position reads past 999.9mA on the same
-terminal. `funOl1_UT60BT.json` has no DC A or AC A row; the app's button config, `anjian_config.json`,
-lists both for the UT60BT (`range: true`), which says nothing of rungs and
-leaves 0x10/0x11 possible.
+terminal. `funOl1_UT60BT.json` has no DC A or AC A row; the app's button
+config, `anjian_config.json`, lists both for the UT60BT (`range: true`). The
+meter's A mA position sends
+0x0E and 0x0F on both rungs, `  0.000` at byte 1 — [VERIFIED] (issue #26).
 
 ### UT202BT (9,999 counts)
 
 Source: `ut202bt.rs` (38 ranges).
 
-**VENDOR + MANUAL**, unconfirmed on hardware, as for the UT60BT: the asset
+**VENDOR + MANUAL**, unconfirmed on hardware: the asset
 is `funOl1_UT202BT.json`, the labels are the UT202T/UT202BT manual's (spec
 tables, P14/26 to P17/31) where it prints the rung.
 

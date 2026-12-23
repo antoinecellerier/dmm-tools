@@ -5,6 +5,7 @@
 ### Devices
 
 - **The UNI-T UT8803N opens as a UT8803** — `--device ut8803n`; UNI-T's programming manual gives the two one protocol. Experimental like the UT8803.
+- **The UNI-T UT60BT is partly verified** — thanks to [@lorf](https://github.com/lorf) for the capture ([#26](https://github.com/antoinecellerier/dmm-tools/issues/26)).
 
 ### GUI
 

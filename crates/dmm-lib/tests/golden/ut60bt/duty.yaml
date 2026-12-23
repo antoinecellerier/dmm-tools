@@ -1,0 +1,12 @@
+# Duty %, on what the open leads pick up
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step duty/hold~restore).
+raw_hex: "05 30 20 20 20 39 39 2E 37 00 00 00 00 08"
+mode_byte: "0x05"
+mode: "Duty %"
+display_raw: "   99.7"
+value: "99.7"
+unit: "%"
+range_label: "Duty"
+progress: 0
+flags:
+  auto_range: true

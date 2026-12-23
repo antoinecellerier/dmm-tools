@@ -1,0 +1,12 @@
+# Ω, leads open on the 999.9Ω range
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step ohm).
+raw_hex: "06 30 20 20 20 4F 4C 2E 20 00 00 00 00 00"
+mode_byte: "0x06"
+mode: "Ω"
+display_raw: "   OL. "
+value: "OL"
+unit: "Ω"
+range_label: "999.9Ω"
+progress: 0
+flags:
+  auto_range: true

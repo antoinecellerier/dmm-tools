@@ -1,0 +1,11 @@
+# NCV, level 2 near a live wire
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step ncv).
+raw_hex: "14 30 20 20 20 20 2D 2D 20 00 00 00 04 08"
+mode_byte: "0x14"
+mode: "NCV"
+display_raw: "    -- "
+value: "NCV:2"
+unit: ""
+range_label: ""
+progress: 0
+flags: {}

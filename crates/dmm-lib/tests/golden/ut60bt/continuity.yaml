@@ -1,0 +1,11 @@
+# Continuity, probes shorted
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step continuity).
+raw_hex: "07 30 20 20 20 20 30 2E 36 00 00 00 04 00"
+mode_byte: "0x07"
+mode: "Continuity"
+display_raw: "    0.6"
+value: "0.6"
+unit: "Ω"
+range_label: "Cont"
+progress: 0
+flags: {}

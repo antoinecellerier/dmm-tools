@@ -1,0 +1,13 @@
+# DC V, HOLD on; the minus sign apart from its digits
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step hold).
+raw_hex: "02 30 20 2D 20 20 30 2E 32 00 00 02 00 00"
+mode_byte: "0x02"
+mode: "DC V"
+display_raw: " -  0.2"
+value: "-0.2"
+unit: "mV"
+range_label: "999.9mV"
+progress: 0
+flags:
+  hold: true
+  auto_range: true

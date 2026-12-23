@@ -79,10 +79,10 @@ $ dmm-cli read --interval-ms 2500 --count 5
 | UNI-T UT71A/B, UT71C/E | 🧪 Expérimental | 🧪 Expérimental (adaptateur) | [#22](https://github.com/antoinecellerier/dmm-tools/issues/22) |
 | UNI-T UT804 | ✅ Vérifié | — | [#16](https://github.com/antoinecellerier/dmm-tools/issues/16) |
 | UNI-T UT803 | 🧪 Expérimental | — | [#15](https://github.com/antoinecellerier/dmm-tools/issues/15) |
+| UNI-T UT60BT | — | 🟡 Partiellement vérifié (intégré) | [#26](https://github.com/antoinecellerier/dmm-tools/issues/26) |
+| UNI-T UT202BT | — | 🧪 Expérimental (intégré) | [#27](https://github.com/antoinecellerier/dmm-tools/issues/27) |
 | UNI-T UT181A | 🟡 Partiellement vérifié | 🧪 Expérimental (adaptateur) | [#5](https://github.com/antoinecellerier/dmm-tools/issues/5) |
 | UNI-T UT171A/B/C | 🧪 Expérimental | 🧪 Expérimental (adaptateur) | [#4](https://github.com/antoinecellerier/dmm-tools/issues/4) |
-| UNI-T UT60BT | — | 🧪 Expérimental (intégré) | [#26](https://github.com/antoinecellerier/dmm-tools/issues/26) |
-| UNI-T UT202BT | — | 🧪 Expérimental (intégré) | [#27](https://github.com/antoinecellerier/dmm-tools/issues/27) |
 | UNI-T UT8802, UT8802N | 🧪 Expérimental | — | [#12](https://github.com/antoinecellerier/dmm-tools/issues/12) |
 | UNI-T UT8803, UT8803E, UT8803N | 🧪 Expérimental | — | [#3](https://github.com/antoinecellerier/dmm-tools/issues/3) |
 | OWON CM2100B | — | ✅ Vérifié (intégré) | [#44](https://github.com/antoinecellerier/dmm-tools/issues/44) |

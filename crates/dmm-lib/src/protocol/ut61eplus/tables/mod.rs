@@ -107,6 +107,10 @@ pub(crate) struct ModelTable {
     /// list, as (step id, instruction). Default: none.
     pub step_instructions: &'static [(&'static str, &'static str)],
 
+    /// The steps no meter has run yet, for a partly verified model: it has
+    /// run every other one. Default: none.
+    pub unverified_steps: &'static [&'static str],
+
     /// The model's own capture steps, for one whose buttons the family list
     /// does not describe; `None`, the default, for the family list.
     pub capture_steps: Option<fn() -> Vec<CaptureStep>>,
@@ -128,6 +132,7 @@ pub(crate) const BASE: ModelTable = ModelTable {
     flag_prefix: 0x30,
     fixed_manual_modes: &[],
     step_instructions: &[],
+    unverified_steps: &[],
     capture_steps: None,
 };
 

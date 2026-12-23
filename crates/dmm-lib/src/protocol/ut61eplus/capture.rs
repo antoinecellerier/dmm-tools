@@ -19,8 +19,9 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
     // every step of it their dial reaches. A step a verified model has not
     // run must not ride on this flag —
     // the two ladder steps were held back that way for the B+ until it
-    // walked them on 2026-09-11.
-    let hw = profile.stability == Stability::Verified;
+    // walked them on 2026-09-11. A partly verified model names the ones it
+    // has not run in its table's `unverified_steps`.
+    let hw = profile.stability != Stability::Experimental;
     // Every step on this meter takes three samples. A step those models
     // have run carries their hardware history through `mark` (the gate
     // steps) or `ran` (the rest); a step none has run takes neither.
@@ -186,6 +187,11 @@ pub(super) fn steps(table: &ModelTable, profile: &DeviceProfile) -> Vec<CaptureS
     for (id, instruction) in table.step_instructions {
         if let Some(step) = steps.iter_mut().find(|s| s.id == *id) {
             step.instruction = instruction;
+        }
+    }
+    for step in &mut steps {
+        if table.unverified_steps.contains(&step.id) {
+            step.verified = false;
         }
     }
     // Nor is a command the model's buttons do not take (family spec §6.5).

@@ -1,0 +1,12 @@
+# DC V, leads reversed on a 1.5 V cell; no polarity bit
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step dcv_negative).
+raw_hex: "02 31 20 2D 31 2E 35 30 33 00 00 00 00 00"
+mode_byte: "0x02"
+mode: "DC V"
+display_raw: " -1.503"
+value: "-1.503"
+unit: "V"
+range_label: "9.999V"
+progress: 0
+flags:
+  auto_range: true

@@ -88,7 +88,7 @@ The CLI also opens the saved Bluetooth device (`bluetooth_device` in the setting
 | `ow67b` | `owon-ow67b` | OW67B (experimental) |
 | `ow69b` | `owon-ow69b` | OW69B (experimental) |
 | **UNI-T** |  |  |
-| `ut60bt` |  | UT60BT (experimental) |
+| `ut60bt` |  | UT60BT (partly verified) |
 | `ut61b+` | `ut61bplus`, `ut61b` | UT61B+ (verified) |
 | `ut61d+` | `ut61dplus`, `ut61d` | UT61D+ (experimental) |
 | `ut61eplus` | `ut61e+`, `ut61e` | UT61E+ (verified) |

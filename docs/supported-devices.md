@@ -61,12 +61,12 @@ shows.
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
-| UT60BT | 9999 | 🧪 Experimental ([#26](https://github.com/antoinecellerier/dmm-tools/issues/26)) | |
+| UT60BT | 9999 | 🟡 Partly verified ([#26](https://github.com/antoinecellerier/dmm-tools/issues/26)) | |
 | UT202BT | 9999 | 🧪 Experimental ([#27](https://github.com/antoinecellerier/dmm-tools/issues/27)) | clamp: 600 A AC, inrush, LPF; second display as a sub-value |
 
-A UT60BT has been reported working on Windows, with no capture yet
-([#26](https://github.com/antoinecellerier/dmm-tools/issues/26)); no
-UT202BT has been run on a meter yet
+A UT60BT has confirmed every dial position but mV, and the HOLD, REL and RANGE
+buttons; its mV ranges and auto-detection are pending. One has also been
+reported working on Windows. No UT202BT has been run yet
 ([open checks](research/ut61-family/verification.md#ut60bt-and-ut202bt)).
 
 ## UT8802 / UT8803

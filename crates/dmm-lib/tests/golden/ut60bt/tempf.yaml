@@ -1,0 +1,11 @@
+# °F, K-type thermocouple at room temperature
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step tempf).
+raw_hex: "0B 30 20 20 20 20 37 33 20 00 00 00 04 00"
+mode_byte: "0x0b"
+mode: "°F"
+display_raw: "    73 "
+value: "73"
+unit: "°F"
+range_label: "-40~1832°F"
+progress: 0
+flags: {}

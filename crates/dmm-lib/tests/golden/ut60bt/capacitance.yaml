@@ -1,0 +1,12 @@
+# Capacitance, leads open
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step capacitance).
+raw_hex: "09 30 20 20 30 2E 30 31 34 00 00 00 00 00"
+mode_byte: "0x09"
+mode: "Capacitance"
+display_raw: "  0.014"
+value: "0.014"
+unit: "nF"
+range_label: "9.999nF"
+progress: 0
+flags:
+  auto_range: true

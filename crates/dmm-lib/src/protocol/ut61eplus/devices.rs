@@ -267,11 +267,14 @@ pub(super) fn ut161e() -> Ut61PlusProtocol {
     )
 }
 
+/// Partly verified by one capture reported in issue #26, 2026-12-23: every
+/// mode but the mV position's decoded correctly, and HOLD, REL, RANGE and AUTO
+/// moved what they should. Detection after a restart has not run.
 pub(super) fn ut60bt() -> Ut61PlusProtocol {
     Ut61PlusProtocol::model(
         &UT60BT,
         &tables::ut60bt::UT60BT,
-        Stability::Experimental,
+        Stability::PartlyVerified,
         SpecModel::Untranscribed,
         Some(26),
     )

@@ -217,7 +217,8 @@ backlog's [Device auto-detection](verification-backlog.md#device-auto-detection)
 | UT161E | same | same, the name being `UT161E` | Verified on CP2110 and CH9329, [#7][i7] |
 | UT161D | same | same, the name being `UT161D` | Verified on CH9329, [#7][i7] |
 | UT61D+, UT161B | same | same, the name being the model | Unverified |
-| UT60BT, UT202BT | same, over their built-in Bluetooth | same, the name being `UT60BT` or `UT202BT` | Unverified ([ut61-family approach doc][ut61-approach]) |
+| UT60BT | same, over its built-in Bluetooth | the name frame alone, `UT60BT` | Reply verified by @lorf, [#26][i26]; detection unrun |
+| UT202BT | same, over its built-in Bluetooth | same, the name being `UT202BT` | Unverified ([ut61-family approach doc][ut61-approach]) |
 | UT181A | `AB CD 04 00 05 01 0A 00` (SET_MONITOR) | a 2-byte-LE frame of type `0x02`: payload ≥ 31 bytes, or any while SET_MONITOR is the last probe out | Reply verified, [PR #8][pr8], [#5][i5]; detection unrun |
 | UT171 | `AB CD 04 00 0A 01 0F 00` (connect) | a 2-byte-LE frame of type `0x02`, payload 11 to 23 bytes (from 4 in NCV), unless SET_MONITOR is the last probe out | Unverified |
 | UT8802 | nothing — the meter streams | two `0xAC` frames exactly 8 bytes apart | Unverified |
@@ -250,6 +251,7 @@ backlog's [Device auto-detection](verification-backlog.md#device-auto-detection)
 [i19]: https://github.com/antoinecellerier/dmm-tools/issues/19
 [i22]: https://github.com/antoinecellerier/dmm-tools/issues/22
 [i23]: https://github.com/antoinecellerier/dmm-tools/issues/23
+[i26]: https://github.com/antoinecellerier/dmm-tools/issues/26
 [i31]: https://github.com/antoinecellerier/dmm-tools/issues/31
 [i33]: https://github.com/antoinecellerier/dmm-tools/issues/33
 [i35]: https://github.com/antoinecellerier/dmm-tools/issues/35

@@ -1,0 +1,12 @@
+# Ω, body resistance
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step ohm_body).
+raw_hex: "06 33 20 20 35 30 31 2E 38 00 00 00 00 00"
+mode_byte: "0x06"
+mode: "Ω"
+display_raw: "  501.8"
+value: "501.8"
+unit: "kΩ"
+range_label: "999.9kΩ"
+progress: 0
+flags:
+  auto_range: true

@@ -1,0 +1,11 @@
+# °C, K-type thermocouple at room temperature
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, 0.13.0-dev ea3cc65 report, step temp).
+raw_hex: "0A 30 20 20 20 20 32 32 20 00 00 00 04 00"
+mode_byte: "0x0a"
+mode: "°C"
+display_raw: "    22 "
+value: "22"
+unit: "°C"
+range_label: "-40~1000°C"
+progress: 0
+flags: {}
