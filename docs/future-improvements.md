@@ -442,6 +442,14 @@ Use cases: logging sessions recorded in the field and retrieved later, as with t
 
 The UT61+ protocol sends the UT-D07B's start command on every Bluetooth link, adapter or built-in radio (`init` in `protocol/ut61eplus/mod.rs`), so the family and the link decide streaming today. Whether it belongs to the link, the peer or the family is settled when a meter needs otherwise: the UT117C/UT197/UT219PV group ([candidates](research/new-device-candidates.md)), or a UT171 or UT181A behind a UT-D07A ([UT-D07B checks](research/ut-d07b/verification.md#meters-behind-the-adapter)).
 
+### SCPI meter profiles
+
+**Complexity:** Medium-high
+
+SCPI meters share the wire-level helpers in `protocol/scpi/` (line queries, the error queue, `*IDN?`, reply fields and numbers), and each meter has its own protocol implementation, as `protocol/scpi/opendm40/` does for the DM40. A SCPI bench DMM such as the UT8805/UT8806 ([candidates](research/new-device-candidates.md)) would otherwise copy that protocol and change its poll query, function and range tables, commands and fingerprint. A descriptor-driven driver would keep those pieces as data on the registry entry, with one `Protocol` implementation reading the descriptor.
+
+Use cases: adding a SCPI DMM without writing a new protocol module.
+
 ### Known adapters first in the Bluetooth fallback
 
 **Complexity:** Low

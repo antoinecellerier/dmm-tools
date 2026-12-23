@@ -9,6 +9,7 @@ pub(crate) mod framing;
 pub(crate) mod held;
 pub(crate) mod owon;
 pub mod registry;
+pub(crate) mod scpi;
 pub(crate) mod steps;
 pub(crate) mod unrecognised;
 pub(crate) mod ut171;
@@ -134,6 +135,7 @@ pub(crate) fn all_labels(out: &mut crate::text::Labels) {
     bm78xbt::all_labels(out);
     zotek::all_labels(out);
     owon::all_labels(out);
+    scpi::all_labels(out);
     bm86x::all_labels(out);
     crate::mock::all_labels(out);
 }
@@ -162,6 +164,7 @@ pub(crate) fn all_units() -> &'static Units {
         bm78xbt::all_units(&mut out);
         zotek::all_units(&mut out);
         owon::all_units(&mut out);
+        scpi::all_units(&mut out);
         bm86x::all_units(&mut out);
         crate::mock::all_units(&mut out);
         out
@@ -1000,6 +1003,8 @@ pub enum DeviceFamily {
     Bm52x,
     /// OWON's Bluetooth frames, 6-byte or 15-byte, one entry per model code.
     Owon,
+    /// SCPI over USBTMC.
+    Scpi,
     /// Simulated device for testing and demos.
     Mock,
 }
@@ -1023,6 +1028,7 @@ impl DeviceFamily {
             DeviceFamily::Bm82x => "BM82x",
             DeviceFamily::Bm52x => "BM52x",
             DeviceFamily::Owon => "OWON",
+            DeviceFamily::Scpi => "scpi",
             DeviceFamily::Mock => "mock",
         }
     }

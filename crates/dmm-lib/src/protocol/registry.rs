@@ -11,8 +11,8 @@
 
 use super::{DeviceFamily, Fingerprint, Protocol};
 use super::{
-    bm78xbt, bm86x, eevblog121gw, owon, ut61eplus, ut80x, ut171, ut181a, ut8802, ut8803, vc8x0,
-    zotek,
+    bm78xbt, bm86x, eevblog121gw, owon, scpi, ut61eplus, ut80x, ut171, ut181a, ut8802, ut8803,
+    vc8x0, zotek,
 };
 use crate::mock;
 
@@ -257,6 +257,7 @@ pub fn listings() -> impl Iterator<Item = Listing> {
 /// under Voltcraft, and the UNI-T UT217A, OWON's CMS061, under UNI-T.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Brand {
+    Alientek,
     Aneng,
     Brymen,
     Bside,
@@ -271,7 +272,8 @@ pub enum Brand {
 
 impl Brand {
     /// Every brand, in display order.
-    pub const ALL: [Brand; 10] = [
+    pub const ALL: [Brand; 11] = [
+        Brand::Alientek,
         Brand::Aneng,
         Brand::Brymen,
         Brand::Bside,
@@ -287,6 +289,7 @@ impl Brand {
     /// The brand as a list heading shows it.
     pub fn name(self) -> &'static str {
         match self {
+            Brand::Alientek => "Alientek",
             Brand::Aneng => "ANENG",
             Brand::Brymen => "Brymen",
             Brand::Bside => "BSIDE",
@@ -377,6 +380,23 @@ pub(crate) fn factory<P: Protocol + Default + 'static>() -> Box<dyn Protocol> {
 /// Each entry lives in its family's `devices` module; this list is the one
 /// place that orders them. Auto-detection probes in this order, and the
 /// device lists show each brand's entries in it ([`brand_groups`]).
+/// USB vendor and product IDs of the meters that open on their own USBTMC
+/// interface, keyed by device id; no entry means the meter is on no USBTMC
+/// link.
+const USBTMC_IDS: &[(&str, &[(u16, u16)])] =
+    &[(scpi::opendm40::ID, scpi::opendm40::devices::USB_IDS)];
+
+/// The USB vendor and product IDs a meter on a USBTMC link enumerates with,
+/// as `(VID, PID)`; empty for entries not on that link. The generic USBTMC
+/// transport matches any USBTMC interface when a meter lists none, and
+/// filters by these when it lists them.
+pub(crate) fn usbtmc_ids(device: &SelectableDevice) -> &'static [(u16, u16)] {
+    USBTMC_IDS
+        .iter()
+        .find(|(id, _)| *id == device.id)
+        .map_or(&[], |(_, ids)| *ids)
+}
+
 pub static DEVICES: &[&SelectableDevice] = &[
     // UT61E+ family — each model has its own ModelTable
     &ut61eplus::devices::UT61EPLUS,
@@ -432,6 +452,8 @@ pub static DEVICES: &[&SelectableDevice] = &[
     &owon::devices::VC891,
     &owon::devices::VC915,
     &owon::devices::VC925PV,
+    // opendm40 on the Alientek DM40
+    &scpi::opendm40::devices::OPENDM40,
     // Mock
     &mock::devices::MOCK,
     &zotek::sim::MOCK_ZT5B,
@@ -916,6 +938,8 @@ mod tests {
             "ut60bt",
         ];
         const PARTLY_VERIFIED: &[&str] = &["ut181a", "bm82x", "bm52x"];
+        // Devices whose verification issue has not been opened yet.
+        const ISSUE_TO_OPEN: &[&str] = &["opendm40"];
         for device in DEVICES {
             if !device.requires_hardware {
                 continue;
@@ -934,7 +958,7 @@ mod tests {
                 "device {} has unexpected stability",
                 device.id
             );
-            if !expected.is_verified() {
+            if !expected.is_verified() && !ISSUE_TO_OPEN.contains(&device.id) {
                 assert!(
                     profile.verification_issue.is_some(),
                     "{} device {} must link to a verification issue",

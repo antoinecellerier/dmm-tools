@@ -16,6 +16,8 @@
 
 # The USB layer failed. $detail is what it said, in English.
 error-hid = HID error: { $detail }
+# The USB layer failed. $detail is what it said, in English.
+error-usb = USB error: { $detail }
 # The meter sent something that makes no sense. $detail says what, in
 # English, for a bug report.
 error-invalid-response = invalid response: { $detail }

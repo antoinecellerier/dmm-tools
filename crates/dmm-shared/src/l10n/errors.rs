@@ -37,6 +37,7 @@ impl Localizer {
     pub fn error(&self, e: &Error) -> String {
         match e {
             Error::Hid(hid) => tr!(self, "error-hid", detail = hid.to_string()),
+            Error::Usb(detail) => tr!(self, "error-usb", detail = detail),
             Error::InvalidResponse { message, .. } => {
                 tr!(self, "error-invalid-response", detail = message)
             }
@@ -815,7 +816,8 @@ mod tests {
     fn errors() -> Vec<Error> {
         chain(|last: Option<&Error>| match last {
             None => vec![Error::cable_pulled()],
-            Some(Error::Hid(_)) => vec![Error::InvalidResponse {
+            Some(Error::Hid(_)) => vec![Error::Usb("bulk IN failed: device disconnected".into())],
+            Some(Error::Usb(_)) => vec![Error::InvalidResponse {
                 message: "frame too short".into(),
                 raw: vec![0xAB],
             }],

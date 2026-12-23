@@ -35,9 +35,9 @@ mode-a-dc = A DC
 mode-a-dc-ac-plus-dc = A DC AC+DC
 # Used by: UT181A
 mode-a-dc-peak = A DC Peak
-# Used by: 43 meters
+# Used by: 44 meters
 mode-ac-a = AC A
-# Used by: 45 meters
+# Used by: 46 meters
 mode-ac-v = AC V
 # Used by: Mock UT61E+
 mode-ac-v-hz = AC V Hz
@@ -65,9 +65,9 @@ mode-ac-power-wh = AC power Wh
 mode-ac-ua = AC µA
 # Used by: 121GW
 mode-ac-uva = AC µVA
-# Used by: 17 meters
+# Used by: 18 meters
 mode-ac-plus-dc-a = AC+DC A
-# Used by: 30 meters
+# Used by: 31 meters
 mode-ac-plus-dc-v = AC+DC V
 # Used by: 9 meters
 mode-ac-plus-dc-ma = AC+DC mA
@@ -77,13 +77,17 @@ mode-ac-plus-dc-mv = AC+DC mV
 mode-ac-plus-dc-ua = AC+DC µA
 # Used by: VC-880, VC-890, VC650BT
 mode-acv-lpf = ACV LPF
+# Used by: DM40 (opendm40)
+mode-auto-a = AUTO A
+# Used by: DM40 (opendm40)
+mode-auto-v-2 = AUTO V
 # Used by: 9 meters
 mode-angle = Angle
 # Used by: Mock ZT-5B, ZT-300AB, ZT-5566SE, ZT-5B, ZT-5BQ
 mode-auto = Auto
 # Used by: BM525s/BM521s, BM788BT/BM787BT, BM829s/BM827s/BM822s/BM821s
 mode-auto-v = Auto V
-# Used by: 47 meters
+# Used by: 48 meters
 mode-capacitance = Capacitance
 # Used by: UT8803
 mode-capacitance-d = Capacitance D
@@ -99,13 +103,13 @@ mode-clamp-dc-a = Clamp DC A
 mode-clamp-lpf-a = Clamp LPF A
 # Used by: 9 meters
 mode-compass = Compass
-# Used by: 46 meters
+# Used by: 47 meters
 mode-continuity = Continuity
 # Used by: UT181A
 mode-continuity-open = Continuity (open)
-# Used by: 43 meters
+# Used by: 44 meters
 mode-dc-a = DC A
-# Used by: 45 meters
+# Used by: 46 meters
 mode-dc-v = DC V
 # Used by: 121GW
 mode-dc-va = DC VA
@@ -131,7 +135,7 @@ mode-dc-power-wh = DC power Wh
 mode-dc-ua = DC µA
 # Used by: 121GW
 mode-dc-uva = DC µVA
-# Used by: 46 meters
+# Used by: 47 meters
 mode-diode = Diode
 # Used by: UT181A
 mode-diode-alarm = Diode Alarm
@@ -143,7 +147,7 @@ mode-ef = EF
 mode-ef-h = EF-H
 # Used by: BM788BT/BM787BT
 mode-ef-l = EF-L
-# Used by: 9 meters
+# Used by: 10 meters
 mode-frequency = Frequency
 # Used by: 9 meters
 mode-hv-ac-v = HV AC V
@@ -183,7 +187,7 @@ mode-motor-1-2-3 = Motor 1-2-3
 mode-motor-3-2-1 = Motor 3-2-1
 # Used by: 20 meters
 mode-ncv = NCV
-# Used by: UT71A, UT71B, UT71C/D/E, UT804, VC920/VC940/VC960
+# Used by: DM40 (opendm40), UT71A, UT71B, UT71C/D/E, UT804, VC920/VC940/VC960
 mode-power = Power
 # Used by: 9 meters
 mode-power-a = Power A
@@ -348,7 +352,7 @@ qualifier-mode-peak = { $mode } peak
 
 # Used by: UT161E, UT61E+
 range-1000beta = 1000β
-# Used by: 13 meters
+# Used by: 14 meters
 range-auto = Auto
 # Used by: 7 meters
 range-cont = Cont
@@ -550,6 +554,8 @@ key-hover-zero-the-reading-to-exit = Zero the reading — × to exit
 ## Model names with words in them: the simulated meters. Keep the part
 ## number as it is.
 
+# Used by: DM40 (opendm40)
+model-dm40-opendm40 = DM40 (opendm40)
 # Used by: Mock UT61E+
 model-mock-ut61e-plus = Mock UT61E+
 # Used by: Mock ZT-5B
@@ -715,3 +721,7 @@ activation-ut202bt =
     Note: Bluetooth turns itself off after 5 minutes without a connection.
 # Used by: Mock UT61E+, Mock ZT-5B
 activation-mock = No setup required — this is a simulated device.
+# Used by: DM40 (opendm40)
+activation-opendm40 =
+    Settings > Other > USB Connect, then plug in the USB cable.
+    The meter must run opendm40; the stock firmware's Bluetooth/SPP phone-app link is not supported.

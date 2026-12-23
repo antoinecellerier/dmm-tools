@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Devices
+
+- **The Alientek DM40 on opendm40 is read over USB** — main DMM functions, experimental.
+
 ### GUI
 
 - **LIGHT changes the display brightness on an OWON CMS061 or UNI-T UT217A** — offered on the CMS101 and UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
