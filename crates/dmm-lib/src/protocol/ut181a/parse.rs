@@ -464,8 +464,9 @@ const MIN: &str = "Min";
 /// The sub-value the peak format carries beside the highest peak.
 const PEAK_MIN: &str = "Peak Min";
 /// The result of the normal format's COMP extension, under the name of the
-/// comparison the meter made, by its byte (spec §5.4).
-const COMP_MODES: [&str; 4] = ["COMP INNER", "COMP OUTER", "COMP BELOW", "COMP ABOVE"];
+/// comparison the meter made, by its byte, as the manual writes it
+/// (spec §5.4).
+const COMP_MODES: [&str; 4] = ["COMP INNER", "COMP OUTER", "COMP <Value", "COMP >Value"];
 /// Its limits.
 const COMP_HIGH: &str = "COMP High";
 const COMP_LOW: &str = "COMP Low";
@@ -1623,8 +1624,8 @@ raw_payload=30"#
     fn only_inner_and_outer_carry_a_low_limit() {
         for (comp_mode, labels) in [
             (1, &["COMP OUTER", "COMP High", "COMP Low"][..]),
-            (2, &["COMP BELOW", "COMP High"][..]),
-            (3, &["COMP ABOVE", "COMP High"][..]),
+            (2, &["COMP <Value", "COMP High"][..]),
+            (3, &["COMP >Value", "COMP High"][..]),
         ] {
             let (m, reports) = parse_reporting(&comp_payload(comp_mode, 0, 0x04, 10.0, Some(1.0)));
             assert!(reports.is_empty(), "{reports:?}");

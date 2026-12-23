@@ -384,9 +384,9 @@ aux-battery = Battery
 # Used by: 121GW
 aux-burden-voltage = Burden voltage
 # Used by: UT181A
-aux-comp-above = COMP ABOVE
+aux-comp-above = COMP >Value
 # Used by: UT181A
-aux-comp-below = COMP BELOW
+aux-comp-below = COMP <Value
 # Used by: UT181A
 aux-comp-high = COMP High
 # Used by: UT181A
