@@ -49,17 +49,17 @@ mode-ac-ma = AC mA
 mode-ac-mv = AC mV
 # Used by: 121GW
 mode-ac-mva = AC mVA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-a = AC 功率 A
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-ah = AC 功率 Ah
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-v = AC 功率 V
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-va = AC 功率 VA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-w = AC 功率 W
-# Used by: 9 meters
+# Used by: 7 meters
 mode-ac-power-wh = AC 功率 Wh
 # Used by: 27 meters
 mode-ac-ua = AC µA
@@ -115,17 +115,17 @@ mode-dc-ma = DC mA
 mode-dc-mv = DC mV
 # Used by: 121GW
 mode-dc-mva = DC mVA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-a = DC 功率 A
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-ah = DC 功率 Ah
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-v = DC 功率 V
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-va = DC 功率 VA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-w = DC 功率 W
-# Used by: 9 meters
+# Used by: 7 meters
 mode-dc-power-wh = DC 功率 Wh
 # Used by: 28 meters
 mode-dc-ua = DC µA
@@ -191,9 +191,9 @@ mode-power-a = 功率 A
 mode-power-ah = 功率 Ah
 # Used by: 9 meters
 mode-power-v = 功率 V
-# Used by: 9 meters
+# Used by: 7 meters
 mode-power-va = 功率 VA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-power-w = 功率 W
 # Used by: 9 meters
 mode-power-wh = 功率 Wh
@@ -229,17 +229,17 @@ mode-temp-degc-t2-t1 = 温度 °C T2-T1
 mode-temperature = 温度
 # Used by: 9 meters
 mode-time = 时间
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-a = USB 功率 A
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-ah = USB 功率 Ah
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-v = USB 功率 V
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-va = USB 功率 VA
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-w = USB 功率 W
-# Used by: 9 meters
+# Used by: 7 meters
 mode-usb-power-wh = USB 功率 Wh
 # Used by: UT171A/B/C, UT181A
 mode-v-ac = V AC
@@ -269,7 +269,7 @@ mode-vfd-ac-v = VFD AC V
 mode-vfd-hz = VFD Hz
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s, BM869s/BM867s
 mode-dbm-reference = dBm 参考阻抗
-# Used by: 25 meters
+# Used by: 26 meters
 mode-hfe = hFE
 # Used by: UT171A/B/C, UT181A
 mode-ma-ac = mA AC
@@ -333,7 +333,7 @@ mode-ua-dc-peak = µA DC 峰值
 # Used by: 9 meters
 # $mode is the mode, already translated.
 qualifier-lpf-mode = LPF { $mode }
-# Used by: 9 meters
+# Used by: 10 meters
 # $mode is the mode, already translated.
 qualifier-peak-mode = { $mode } 峰值
 # Used by: UT181A
@@ -348,7 +348,7 @@ qualifier-mode-peak = { $mode } 峰值
 
 # Used by: UT161E, UT61E+
 range-1000beta = 1000β
-# Used by: 12 meters
+# Used by: 13 meters
 range-auto = 自动
 # Used by: 7 meters
 range-cont = 通断
@@ -363,7 +363,7 @@ range-temp = 温度
 ## in the graph's legend and in the statistics. Keep them short: each sits next
 ## to a number.
 
-# Used by: 15 meters
+# Used by: 16 meters
 aux-ac = AC
 # Used by: 10 meters
 aux-ac-a = AC A
@@ -384,9 +384,17 @@ aux-battery = 电池
 # Used by: 121GW
 aux-burden-voltage = 负载电压
 # Used by: UT181A
-aux-comp-high = COMP 偏高
+aux-comp-above = COMP >Value
 # Used by: UT181A
-aux-comp-low = COMP 偏低
+aux-comp-below = COMP <Value
+# Used by: UT181A
+aux-comp-high = COMP High
+# Used by: UT181A
+aux-comp-inner = COMP INNER
+# Used by: UT181A
+aux-comp-low = COMP Low
+# Used by: UT181A
+aux-comp-outer = COMP OUTER
 # Used by: 10 meters
 aux-capacitance = 电容
 # Used by: UT202BT
@@ -399,7 +407,7 @@ aux-compass = 指南针
 aux-continuity = 通断
 # Used by: 121GW
 aux-current = 电流
-# Used by: 12 meters
+# Used by: 13 meters
 aux-dc = DC
 # Used by: 9 meters
 aux-dc-a = DC A
@@ -407,7 +415,7 @@ aux-dc-a = DC A
 aux-dc-v = DC V
 # Used by: 9 meters
 aux-diode = 二极管
-# Used by: 10 meters
+# Used by: 11 meters
 aux-duty = 占空比
 # Used by: 9 meters
 aux-frequency = 频率
@@ -425,9 +433,9 @@ aux-internal-temperature = 内部温度
 aux-lpf-v = LPF V
 # Used by: VC871
 aux-live = 火线
-# Used by: UT181A
+# Used by: CMS061, CMS101, UT181A
 aux-max = 最大值
-# Used by: UT181A
+# Used by: CMS061, CMS101, UT181A
 aux-min = 最小值
 # Used by: 9 meters
 aux-motor = 电机
@@ -437,11 +445,11 @@ aux-ncv = NCV
 aux-pf = PF
 # Used by: UT181A
 aux-peak-min = 峰值最小
-# Used by: Mock UT61E+, UT181A
+# Used by: Mock UT61E+, UT171A/B/C, UT181A
 aux-period = 周期
 # Used by: UT171A/B/C
 aux-pulse-width = 脉冲宽度
-# Used by: UT181A, VC871
+# Used by: CMS061, CMS101, UT171A/B/C, UT181A, VC871
 aux-reference = 参考值
 # Used by: 9 meters
 aux-solar = 太阳能
@@ -477,8 +485,8 @@ key-current = 电流
 # Used by: Mock ZT-5B, ZT-300AB, ZT-5566SE, ZT-5B, ZT-5BQ
 key-diode-continuity = 二极管/通断
 
-## Meter key hovers: how to do on the meter what a remote button does.
-## Keep the meter's key names as it prints them.
+## Meter key hovers: what a remote button does, or how to do it on the
+## meter. Keep the meter's key names as it prints them.
 
 # Used by: VC891, VC915
 key-hover-1-khz-low-pass-filter = 1 kHz 低通滤波
@@ -494,6 +502,8 @@ key-hover-enter-max-min-click-again-to = 进入 MAX/MIN，再次单击退出
 key-hover-hold-the-meter-s-rel-key = 长按万用表的 REL 键 (1 kHz 低通滤波)
 # Used by: CMS061, CMS101
 key-hover-measure-inrush-current-click-again-to = 测量浪涌电流，再次单击退出
+# Used by: UT171A/B/C
+key-hover-peak-hold-in-ac-v-and = AC V 和 AC A 模式下的峰值保持: 单击循环切换，单击 × 退出
 # Used by: OW18B/OW16B, OW18E
 key-hover-press-the-meter-s-hz-duty = 短按万用表的 Hz/Duty△/ᛒ 键
 # Used by: CM2100B
@@ -552,6 +562,17 @@ activation-bm52x =
     1. 将 BU-86X 连接线接到万用表背面的光学 PC-Comm 端口，再将另一端插入电脑
     2. 将旋钮转到电压功能档开机
     注意: BM869s 或 BM867s 万用表空闲约 17 分钟后自动关机，其他型号为 30 分钟；按住 SELECT 键的同时开机可禁用自动关机。
+# Used by: UT8803
+activation-ut8803 =
+    1. 将 USB 连接线插入万用表
+    2. 打开万用表
+    3. 如果没有收到读数，按 REL/USB 键，直到显示屏上显示 USB
+# Used by: UT171A/B/C
+activation-ut171 =
+    1. 将 USB 连接线插入万用表
+    2. 打开万用表
+    3. 长按 Hz% 键进入 Setup，按 ◁ 或 ▷ 键选择 Usb，再按 RANGE 或 MAX MIN 键开启
+    4. 按 HOLD 键退出 Setup
 # Used by: UT181A
 activation-ut181a =
     1. 将 USB 连接线插入万用表
@@ -575,6 +596,16 @@ activation-ut804 =
     2. 打开万用表
     3. 按 SEND 键，显示屏上显示 SEND
     注意: 按 HOLD 键可暂停数据发送，按 EXIT 键可关闭 SEND。
+# Used by: VC-880, VC-890, VC650BT
+activation-vc650bt =
+    1. 将 USB 连接线插入万用表
+    2. 打开万用表
+    3. 按住 REL/PC 键约 2 秒，直到显示接口符号
+# Used by: UT8802
+activation-ut8802 =
+    1. 将 USB 连接线插入万用表背面的插口
+    2. 打开万用表
+    3. 如果没有收到读数，按 USB 键，直到显示屏上显示 USB
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. 断开万用表与其他应用的连接

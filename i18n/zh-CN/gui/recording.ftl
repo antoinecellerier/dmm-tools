@@ -78,6 +78,10 @@ recording-big-meter-on =
 # While the reading is full-screen with its buttons under it.
 recording-big-meter-minimal =
     .hover = 只显示读数，不显示按钮
-# While the reading is full-screen.
+# While the reading alone is full-screen.
 recording-big-meter-off =
     .hover = 返回常规的多面板布局
+# While the reading alone is full-screen, in a layout that shows neither the
+# graph nor the recording: there is no multi-panel layout to return to.
+recording-big-meter-buttons =
+    .hover = 重新显示按钮和顶栏

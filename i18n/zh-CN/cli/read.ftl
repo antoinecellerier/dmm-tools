@@ -36,6 +36,13 @@ read-replay-format-needs-meter = --format replay 需要真实万用表，--devic
 read-replay-format-keeps-frames = 回放文件保存的是万用表的原始帧，请在回放时传入 { $flag }
 read-import-no-frames = CSV 或 JSON 文件不含万用表的帧，无法写成回放文件；需要时请用 --import 读取回放文件
 read-import-no-interval = --interval-ms 按万用表发送的节奏保留读数；文件中的读数已是全部，无法再抽取
+# --marked-only writes only the readings that carry a marker; a replay
+# copies every frame the meter sent.
+read-marked-only-replay = --marked-only 只保留部分读数，而回放文件必须包含全部读数，请改为写入 CSV 或 JSON
+# --interval-ms keeps one reading per interval; here a file is played back.
+read-marked-only-interval = --interval-ms 可能会跳过带标记的读数，对文件使用 --marked-only 时请去掉 --interval-ms
+# A meter or the simulated one marks a reading only when an alarm breaches.
+read-marked-only-needs-markers = --marked-only 只能用于可能带有标记的读数: 请用 --import 或 --replay 打开文件，或设置 --alarm-high 或 --alarm-low
 
 ## Why --mock-clock-scale's value was refused, at the end of a line from the
 ## command-line parser, which stays English: "error: invalid value 'abc' for
@@ -93,8 +100,9 @@ read-alarm-breach = { $breach } ({ $reading })
 # been skipped so far.
 read-unreadable-frame = { $error } (目前已跳过 { $count } 帧)
 # After "Warning:". The cable or Bluetooth link to the meter dropped, and the
-# run keeps trying to open it again until it comes back or the user presses
-# Ctrl+C. $error says why (lib-errors.ftl).
+# run keeps trying to open it again until it comes back, the user presses
+# Ctrl+C, or it has been down for ten minutes (shared.ftl's
+# reconnect-gave-up). $error says why (lib-errors.ftl).
 read-link-lost = 与万用表的连接已断开: { $error }。正在重新连接，按 Ctrl+C 可结束运行。
 # After "Note:". The link is back and the readings resume.
 read-reconnected = 已重新连接，继续接收读数
@@ -163,3 +171,6 @@ read-alarm-counts =
 read-written-to = 已写入 { $path }
 # -o without a file name, and no reading came to name the file after.
 read-nothing-written = 没有收到读数，因此未写入文件
+# --marked-only, and no reading carried a marker: no file was created and
+# nothing went to stdout.
+read-marked-nothing = 没有带标记的读数，因此未写入任何内容

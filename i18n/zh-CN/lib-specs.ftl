@@ -381,7 +381,7 @@ note-voltage-input-impedance-10mohm = 电压输入阻抗 ≈10MΩ
 note-when-rise-time-1us-signals-center = 上升时间 <1µs 时，信号以触发电平为中心
 # Used by: UT803
 # In: G. Diode Testst
-note-working-current-1ma = 工作电流 ≈1mA
+note-working-current-1ma = 测试电流 ≈1mA
 # Used by: VC920/VC940/VC960
 # In: AC / A; AC / V
 note-true-rms-accuracy-valid-10-pct = 真有效值准确度有效范围: 量程的 10%–100%

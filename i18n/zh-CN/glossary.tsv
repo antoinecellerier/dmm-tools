@@ -68,7 +68,7 @@ over range	超量程	n.	graph-plot-a11y-over-range, graph-histogram-a11y-over-ra
 LOW BAT (flag)	LOW BAT	—	flag-low-battery	UT61E+ CN PDF p.14L (p.25) “电池欠压符号”; PDF p.6R (p.10) “电池电量不足提示符”	Keep (fr ruling). Spoken: «电池电量不足».
 HV! (flag)	HV!	—	flag-hv-warning; spoken reading-spoken-hv-warning	UT171 CN PDF p.5R (p.6) “高压警示符”; UT61E+ CN PDF p.6R (p.10) “交直流电压高于30V警示符”	Spoken: «高压警示».
 LEAD ERR (flag)	LEAD ERR	—	flag-lead-error; spoken reading-spoken-lead-error	UT71 CN PDF p.6 “插错报警”; UT181A CN PDF p.8 (p.4) “如果表笔误插错，显示屏会显示“Lead Error!””	Spoken: «表笔插错».
-COMP (flag) / compare	COMP / 比较	n.	flag-comp, reading-spoken-comp, aux-comp-*	UT181A CN PDF p.23 (p.19) “19.比较模式COMP”	COMP High/Low → «COMP 偏高 / COMP 偏低» (no source for the pair).
+COMP (flag) / compare	COMP / 比较	n.	flag-comp, reading-spoken-comp, aux-comp-*	UT181A CN PDF p.23 (p.19) “19.比较模式COMP”	The UT181A's comparison types and limits (aux-comp-*) stay in English, as its menu names them: INNER, OUTER, <Value, >Value, High, Low.
 REC (flag) / record (meter memory)	REC / 记录	n.	flag-record, reading-spoken-record	UT181A CN PDF p.23 (p.19) “20. 记录测量数据”; PDF p.24 (p.20) “显示器上显示”REC”字符”	
 VOID (flag)	VOID / 无效	adj.	flag-void, reading-spoken-void	MS-T invalid => 无效	Spoken: «无效».
 annunciator / status flag	提示符	n.	translator comments only	UT61E+ CN PDF p.6R (p.10) every row “…提示符”; UT71 CN PDF p.13	Translator comments only.
@@ -278,3 +278,8 @@ the desktop's shortcut/keyboard settings	系统的快捷键设置	n.	shortcuts-e
 chosen by the desktop (key caption)	由系统指定	—	shortcuts-key-desktop	no approved source found	Provisional: carries the French ruling of 2026-12-07 (the desktop that grants global keys is the desktop environment; its settings are the system's keyboard shortcut settings).
 exit status / exit code	退出代码	n.	config-get (cli-help)	MS-T exit code => 退出代码	Never «状态码» (reads as an HTTP status). «退出码» is the common short form; MS-T gives «退出代码».
 settings only dmm-gui uses	dmm-gui 专用设置	n.	config-gui-settings, config-gui-settings-count, config-show--all	no approved source found	The usual compact term; never «仅供 dmm-gui 使用的设置».
+layout (of the panels)	布局	n.	layout-*	no approved source found	
+marked reading	带标记的读数	n.	export-marked-*, shortcuts-export-marked-*, read-marked-*	no approved source found	
+event (on the graph)	事件	n.	graph-no-event-*, shortcuts-graph-event-*	no approved source found	
+overlay (on the graph)	叠加内容	n.	shortcuts-graph-overlays, shortcuts-edit-graph-overlays	no approved source found	
+plan file (capture)	计划文件	n.	capture--plan	no approved source found	

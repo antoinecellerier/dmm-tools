@@ -5,7 +5,7 @@
 ### These lines go to the terminal's error stream.
 ###
 ### Each step's own instruction, the readings (5.5687 V [AUTO]) and the
-### report file stay as they are, in English: a maintainer reads the report.
+### report file stay as they are, in English: the report is read in English.
 ### A user may translate the instructions for themselves: see
 ### --export-instructions below.
 ### Step ids (dcv, hold_on, extra_0), setting names (range, hold) and words
@@ -52,8 +52,10 @@ capture-status-partly-verified-detail = 本次运行正是为了确认其余模�
 capture-status-experimental = 实验性，协议通过逆向工程得出，尚未确认
 capture-status-experimental-detail = 请尽量多完成一些步骤，并分享报告。
 
-## A report from an earlier run is already in the file: resume it, start
-## again or stop. Each prompt waits for one key, after a space.
+## The meter names another model than the one the run opened (a CMS061
+## opened as a CMS101): asked before the report file is touched, so the
+## operator can run again with the right meter. $named and $opened are
+## meter names; $id is the --device id that opens the named one.
 
 # Yellow and bold, after the status banner.
 capture-other-model = 万用表报告的型号是 { $named }，不是本次运行打开的 { $opened }。
@@ -61,6 +63,10 @@ capture-other-model-detail = 如果继续，将使用 { $opened } 的步骤和�
 # $yes and $no are the keys that answer: y and n. Any other key quits.
 capture-other-model-confirm = 仍要按 { $opened } 的步骤捕获吗? { $yes }/{ $no }:
 capture-other-model-rerun = 请使用 --device { $id } 重新运行捕获。
+
+## A report from an earlier run is already in the file: resume it, start
+## again or stop. Each prompt waits for one key, after a space.
+
 # $path is the report file. $captured and $skipped count its steps.
 capture-found-existing = 找到已有的捕获文件: { $path } (已捕获 { $captured } 个步骤，已跳过 { $skipped } 个)
 # $resume, $fresh and $abort are the keys that answer: r, n and q.
@@ -97,6 +103,9 @@ capture-needs-prompt = 缺少的物品编号 (Enter = 全都有):
 capture-not-a-number = { $token } 不是 1 到 { $max } 之间的数字
 capture-need-shorted-leads = 短接的表笔
 capture-need-dc-source = 电池或其他直流电源
+# A transformer's output or a signal generator, never mains; a clamp meter
+# reads the current in a wire instead.
+capture-need-ac-source = 低电压交流电源 (非市电)，或供钳形表测量的交流电流
 capture-need-thermocouple = K 型热电偶
 # For the non-contact voltage detector, which senses a live wire nearby.
 capture-need-live-wire = 附近的带电市电火线
@@ -224,13 +233,19 @@ capture-mismatch-value =
         [zero] 读数为零
        *[finite] 数值读数
     }
-# $value and $shown as in capture-mismatch-value. $min is the smallest
-# number the step wants, positive or negative, e.g. 1.
+# $value and $shown as in capture-mismatch-value, $value with its unit. $min
+# is the smallest number the step wants, positive or negative, with the
+# mode's base unit, e.g. 1 V.
 capture-mismatch-at-least =
     万用表显示: { $shown ->
         [absent] 没有主读数
        *[value] 值为 { $value }
     }，需要绝对值至少为 { $min }
+
+# Dim, after one of the lines above: the meter has since reached what the
+# step expects, and only the Enter key captures it, as the user may still
+# have leads or a source to connect.
+capture-matches-now = 万用表的显示已符合此步骤的要求，准备就绪后按 Enter
 
 ## Asking whether the reading matches the meter's screen. Each prompt waits
 ## for a line, after a space.
@@ -367,7 +382,7 @@ capture-detect-failed = 未能完成自动检测验证: { $error }
 capture-complete = 捕获完成!
 # $path is the report file, in bold.
 capture-report-saved = 报告已保存到: { $path }
-# The run followed a list of steps a maintainer wrote (a "plan"). $plan is
+# The run followed a list of steps written for one issue (a "plan"). $plan is
 # its file; $covered and $total count its steps.
 capture-plan-covered = 计划 { $plan }: 共 { $total } 个步骤，已捕获 { $covered } 个
 capture-nothing-new = 没有捕获到任何未验证的步骤，因此没有新内容可报告。
@@ -380,6 +395,9 @@ capture-not-finished = 未完成: 再次运行同一命令，并按 { $resume } 
 capture-steps-hint = 使用 { $flag } 可单独运行指定的步骤。
 # $url is the web address of the meter's issue on GitHub.
 capture-attach = 请将报告附加到 { $url }
+# After a line asking to attach the report, on a build the user compiled
+# that doesn't know its commit. "Comment" is the one on the GitHub issue.
+capture-name-commit = 请在评论中注明编译所用的提交 (commit)，此版本未记录该信息。
 
 ## --export-instructions: the step instructions written to a file the user
 ## translates for themselves, then passes back with --instructions. The

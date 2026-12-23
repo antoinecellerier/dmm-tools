@@ -39,6 +39,9 @@ read--format =
 # dmm-cli read --output
 read--output =
     .help = 输出文件 (未指定时输出到 stdout)。省略文件名时，按万用表、模式和运行开始时间命名文件
+# dmm-cli read --marked-only
+read--marked-only =
+    .help = 只写入带标记的读数。标记来自 --import 或 --replay 的文件，或在 --alarm-high/-low 报警时添加。没有带标记的读数时，不写入任何内容
 # dmm-cli read --count
 read--count =
     .help = 读数个数 (0 = 不限: 按 Ctrl+C 停止，或到 --replay 文件结束)
@@ -180,6 +183,9 @@ capture--steps =
 # dmm-cli capture --unverified
 capture--unverified =
     .help = 只运行尚未在真实硬件上确认的步骤，外加自由测试环节
+# dmm-cli capture --plan
+capture--plan =
+    .help = 运行万用表议题中提供的计划文件所列的步骤，代替设备自身的步骤列表
 # dmm-cli capture --sniff
 capture--sniff =
     .help = 不信任解析器的任何结论: 根据原始字节的变化检测步骤，并逐一确认

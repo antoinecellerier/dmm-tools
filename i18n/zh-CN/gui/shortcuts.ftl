@@ -1,6 +1,7 @@
 ### The shortcuts and gestures help, a dialog opened with ? or F1 or the ?
 ### button in the top bar (no screenshot in the docs): a title row, then
-### three tables (General, Graph (keys), Graph (mouse and touch)) and a note.
+### four tables (General, Graph navigation (keys), Graph overlays (keys),
+### Graph (mouse and touch)) and a note.
 ###
 ### Each table row has two columns: the keys or the gesture on the
 ### left, in a monospace font, and what they do on the right. The key
@@ -42,6 +43,10 @@ shortcuts-edit-done = 完成
 # Under the title: what the pointer does. × and + are the small buttons
 # beside each key and after an action's keys; write them as they are.
 shortcuts-edit-intro = 单击快捷键可更改，单击 × 可移除，单击 + 可添加。
+# The second and third groups' headings: the keys that move the graph's
+# view, then the keys that show or hide what is drawn over its line.
+shortcuts-edit-graph-navigation = 图表导航
+shortcuts-edit-graph-overlays = 图表叠加内容
 # Rows the tables above fold into one ("Shorter / longer time window",
 # "Scroll view") or leave out (the key that opens this dialog).
 shortcuts-edit-help = 打开快捷键和手势帮助
@@ -79,8 +84,9 @@ shortcuts-edit-add-desktop =
 shortcuts-edit-global-key =
     .a11y = { $action }: { $key }，在其他应用中也有效。按 Enter 可更改，按 Delete 或 Backspace 可移除
     .hover = 在其他应用中也有效。单击后按下要改用的键。按 Delete 或 Backspace 可移除。
-# The same for a global key the desktop picked (Wayland): $key is the key in
-# the desktop's own words, or shortcuts-key-desktop until it has said. The
+# The same for a global key the desktop picked (Wayland): $key is that key,
+# e.g. Super+Shift+E, or in the desktop's own words where the app can't read
+# them, or shortcuts-key-desktop until it has said. The
 # app cannot change this key itself; a click opens the desktop's own
 # settings for the app's shortcuts.
 shortcuts-edit-desktop-key =
@@ -136,8 +142,8 @@ shortcuts-edit-global-unsupported = 此系统不为应用提供全局快捷键�
 shortcuts-edit-global-pending = 正在等待桌面环境确认 { $key }。桌面环境可能会弹出对话框，也可以在对话框中改用其他键。
 # The desktop, or the user in its dialog, gave the action another key than
 # the one pressed here. $key is the key that was asked for and $granted the
-# key that works, in the desktop's own words, e.g. Ctrl+Alt+T; the key's
-# button shows $granted.
+# key that works, e.g. Ctrl+Alt+T, or in the desktop's own words where the
+# app can't read them; the key's button shows $granted.
 shortcuts-edit-global-granted-as = 申请的是 { $key }，但桌面环境分配了 { $granted }。可在系统的快捷键设置中更改。
 # The desktop's dialog was dismissed, or the key was left out in it.
 shortcuts-edit-global-denied = 桌面环境未批准将 { $key } 设为全局快捷键，因此该快捷键仅在此窗口获得焦点时有效。如需再次申请，请移除后重新添加。
@@ -230,6 +236,15 @@ shortcuts-clear = 清除图表和统计
 shortcuts-record = 开始/停止记录
 # Ctrl+E: opens the dialog that saves the recording as a CSV file.
 shortcuts-export = 导出 CSV…
+# The next four have no key until the user gives them one, and are listed
+# here once they have: each opens the same dialog for another file, as the
+# entries of the menu on the Export… button's arrow do (export-json and the
+# messages after it). JSON and CSV are the file types' names.
+shortcuts-export-json = 导出 JSON…
+shortcuts-export-replay = 导出回放文件…
+# Only the readings the user put a marker on.
+shortcuts-export-marked-csv = 导出带标记的读数 (CSV)…
+shortcuts-export-marked-json = 导出带标记的读数 (JSON)…
 # Ctrl+I: opens the dialog that picks a file to open.
 shortcuts-import = 导入文件…
 # N: puts a numbered marker on the reading the meter shows now.
@@ -269,9 +284,12 @@ shortcuts-quit = 退出
 # named after its button, e.g. REL ×.
 shortcuts-meter-press = 按万用表上的 { $button } 键
 
-## The Graph (keys) table: keys that act on the graph, while no button or
-## field has the keyboard.
+## The two tables of keys that act on the graph, while no button or field
+## has the keyboard: the keys that move its view, then, lower down, the keys
+## that show or hide what is drawn over its line.
 
+# The first table's heading.
+shortcuts-graph-navigation = 图表导航 (键盘)
 # [ and ]: pick the next shorter or longer span of time the graph shows.
 shortcuts-graph-window = 缩短/延长时间窗口
 # The Left and Right arrow keys: move the graph back or forward in time.
@@ -280,6 +298,28 @@ shortcuts-graph-scroll = 滚动视图
 shortcuts-graph-start = 跳到开头
 # End: shows the newest readings and follows them again.
 shortcuts-graph-live = 跳到实时数据
+# Ctrl+Left and Ctrl+Right: show whatever the graph draws before or after
+# the place it is at along the time axis, and pick it out for a moment: a
+# marker, a trigger marker, a gap or an overload, a cursor.
+shortcuts-graph-event-previous = 上一个事件
+shortcuts-graph-event-next = 下一个事件
+# Shift+Left and Shift+Right: the same for markers alone.
+shortcuts-graph-marker-previous = 上一个标记
+shortcuts-graph-marker-next = 下一个标记
+# The next six have no key until the user gives them one, and are listed
+# here once they have. A trigger: the mark where the line goes through a
+# reference line, the "trigger markers" of the T key below.
+shortcuts-graph-trigger-previous = 上一个触发标记
+shortcuts-graph-trigger-next = 下一个触发标记
+# A gap: a stretch with no readings. An overload: one where the meter read
+# over its range.
+shortcuts-graph-break-previous = 上一处间断或超量程
+shortcuts-graph-break-next = 下一处间断或超量程
+# The two measurement cursors, named A and B on the graph.
+shortcuts-graph-cursor-a = 跳到光标 A
+shortcuts-graph-cursor-b = 跳到光标 B
+# The second table's heading.
+shortcuts-graph-overlays = 图表叠加内容 (键盘)
 # M: shows or hides the line drawn at the mean of the readings.
 shortcuts-graph-mean = 显示/隐藏平均值线
 # X: shows or hides the band between the lowest and highest readings.
@@ -380,9 +420,16 @@ shortcuts-key-desktop = 由系统指定
 ## The notes in small grey text: one after the last table, one under the
 ## tables.
 
+# Space, Escape, Up/Down, PgUp/PgDn and Home/End are key names: write them
+# the way the key names above do.
+shortcuts-note-focused = 焦点在按钮或列表上时，空格键、方向键和 Home/End 只对该控件起作用，按 Esc 可取消焦点。
 # After it, while a table lists a global key: $mark is the small globe drawn
 # before such a key.
 shortcuts-note-global = { $mark } 表示在其他应用中也有效的快捷键。
+# Last, while some actions have no key: the tables above leave those out.
+# $count is how many. The word that follows it, a link that opens the
+# editor, is shortcuts-customize.
+shortcuts-note-keyless = 另有 { $count } 个操作尚未设置快捷键。
 # Shown under the tables, and only while they are too tall for the
 # dialog and scroll.
 shortcuts-note-scroll = 按向上键/向下键、Page Up/Page Down 或 Home/End 可滚动此帮助。

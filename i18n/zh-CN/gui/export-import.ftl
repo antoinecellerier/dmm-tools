@@ -31,16 +31,18 @@ export-button = 导出…
 export-menu =
     .hover =
         { $buffer ->
-            [recording] 将记录保存为 CSV、JSON 或回放文件
-           *[graph] 将图表中的样本保存为 CSV、JSON 或回放文件
+            [recording] 选择要保存记录中的哪些内容
+           *[graph] 选择要保存图表中的哪些内容
         }
     .a11y = 导出文件类型
 
-## The menu under the Export… arrow: one entry per file type. Each opens
-## the save dialog for that type.
+## The menu under the Export… arrow: one entry per file type, then, under a
+## line, the same CSV and JSON files holding only the readings a marker is
+## on. Each opens the save dialog for that type.
 
 # CSV is the file type's name.
 export-csv = CSV…
+    .hover = 每个读数一行
 # JSON is the file type's name. dmm-cli read --format json is a command
 # line, kept as it is.
 export-json = JSON…
@@ -54,6 +56,17 @@ export-replay = 回放…
 # offers for trying it out; its samples hold none of the bytes a real meter
 # sends (its wire format), which a replay file is made of.
 export-no-wire-format = 仿真万用表没有可导出的传输格式，请连接真实万用表
+# A CSV file of the marked readings only: one row per marker, the columns
+# of CSV… unchanged.
+export-marked-csv = 带标记的读数 (CSV)…
+    .hover = 每个带标记的读数一行
+# A JSON file of the marked readings only, as JSON… writes them.
+export-marked-json = 带标记的读数 (JSON)…
+    .hover = 每个带标记的读数一个对象，与 dmm-cli read --marked-only --format json 的输出相同
+# The two Marked readings entries' hover while they are greyed out, and the
+# error shown if one is asked for anyway: no marker sits on the samples
+# Export… saves.
+export-no-markers = 没有带标记的读数可导出，请先标记读数
 
 ## A small line under the buttons after Import…: the samples are the
 ## file's.

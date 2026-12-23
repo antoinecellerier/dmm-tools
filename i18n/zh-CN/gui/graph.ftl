@@ -160,6 +160,7 @@ graph-empty-no-meter = 连接万用表即可绘制读数
 # yet, or after Clear.
 graph-empty-waiting = 正在等待第一个读数
     .a11y = 正在等待第一个读数。
+
 # The × button on the readout of a crosshair that a tap on a touchscreen
 # left on the plot: it takes the crosshair and the readout away. Its name
 # for a screen reader.
@@ -181,6 +182,35 @@ graph-mean-line = 平均值: { $value }
 # for a screen reader; a click opens the note. $number is the marker's
 # number.
 graph-marker-flag = 填写标记 { $number } 的备注
+# What a screen reader says when a key jumps the graph to a marker, which
+# the plot then picks out: the marker's number, $number, with its note when
+# it has one. $note is what the user wrote.
+graph-landed-marker = 标记 { $number }
+# The same for a marker with a note: $number, then $note.
+graph-landed-marker-note = 标记 { $number }: { $note }
+# The same for the other things a key jumps to. A gap: a stretch of the
+# graph with no readings.
+graph-landed-gap = 间断，没有读数
+# A stretch where the meter read over its range.
+graph-landed-overload = 超量程
+# A trigger marker: a point where the line goes up, or down, through a
+# reference line.
+graph-landed-trigger-rising = 触发标记，上升
+graph-landed-trigger-falling = 触发标记，下降
+# One of the two measurement cursors: $cursor is its letter, A or B.
+graph-landed-cursor = 光标 { $cursor }
+# Shown for a moment when the key for the previous or the next marker finds
+# none that way: the graph stays where it is.
+graph-no-marker-before = 此处之前没有标记
+graph-no-marker-after = 此处之后没有标记
+# The same for the keys that go to a trigger marker, to a gap
+# or an overload, and to whichever of all these comes next.
+graph-no-trigger-before = 此处之前没有触发标记
+graph-no-trigger-after = 此处之后没有触发标记
+graph-no-break-before = 此处之前没有间断或超量程
+graph-no-break-after = 此处之后没有间断或超量程
+graph-no-event-before = 此处之前没有可跳转的位置
+graph-no-event-after = 此处之后没有可跳转的位置
 
 ## What a screen reader hears of the plot: the sentences below, one after
 ## the other, in this order. Each ends with its own full stop.
@@ -221,7 +251,8 @@ graph-plot-a11y-state =
 graph-plot-a11y-reading = 最新读数 { $value }。
 # The last sentence while the meter reads over range (shows OL).
 graph-plot-a11y-over-range = 当前超量程。
-# The last sentence before any reading.
+# The last sentence before any reading, where the plot shows neither
+# graph-empty-no-meter nor graph-empty-waiting.
 graph-plot-a11y-no-data = 无数据。
 
 ## The histogram, beside the plot or under the minimap.
@@ -293,7 +324,8 @@ graph-minimap =
 ## naming that. Each entry's .a11y is its name for a screen reader, which
 ## does not read the headings. A cursor is one of the two vertical lines
 ## Cursors places, A and B ($cursor); a reference line is one the Ref chip
-## draws; a marker is a numbered flag on a reading, with a note.
+## draws; a marker is a numbered flag on a reading, with a note; the mean
+## is the line the Mean chip draws at the readings' average.
 
 # The heading when no reading is in view, and the hover of the entries
 # greyed out then.
@@ -356,6 +388,8 @@ graph-menu-add-ref = 添加参考线
 # Removes the reference line under the pointer, at $height, a number with
 # its unit.
 graph-menu-remove-ref = 移除参考线 { $height }
+# Hides the mean's line, under the pointer, as its chip does.
+graph-menu-hide-mean = 隐藏平均值线
 # Sets one of the alarm's two limits at the height clicked: $side is high
 # for the upper limit, low for the lower. The alarm, set up beside the
 # reading, warns when a reading goes past a limit. $height as above.
