@@ -160,6 +160,7 @@ graph-empty-no-meter = Conecte um multímetro para plotar as leituras
 # yet, or after Clear.
 graph-empty-waiting = Aguardando a primeira leitura
     .a11y = Aguardando a primeira leitura.
+
 # The × button on the readout of a crosshair that a tap on a touchscreen
 # left on the plot: it takes the crosshair and the readout away. Its name
 # for a screen reader.
@@ -181,6 +182,35 @@ graph-mean-line = Média: { $value }
 # for a screen reader; a click opens the note. $number is the marker's
 # number.
 graph-marker-flag = Escrever a nota do marcador { $number }
+# What a screen reader says when a key jumps the graph to a marker, which
+# the plot then picks out: the marker's number, $number, with its note when
+# it has one. $note is what the user wrote.
+graph-landed-marker = Marcador { $number }
+# The same for a marker with a note: $number, then $note.
+graph-landed-marker-note = Marcador { $number }: { $note }
+# The same for the other things a key jumps to. A gap: a stretch of the
+# graph with no readings.
+graph-landed-gap = Lacuna sem leituras
+# A stretch where the meter read over its range.
+graph-landed-overload = Sobrecarga
+# A trigger marker: a point where the line goes up, or down, through a
+# reference line.
+graph-landed-trigger-rising = Gatilho na subida
+graph-landed-trigger-falling = Gatilho na descida
+# One of the two measurement cursors: $cursor is its letter, A or B.
+graph-landed-cursor = Cursor { $cursor }
+# Shown for a moment when the key for the previous or the next marker finds
+# none that way: the graph stays where it is.
+graph-no-marker-before = Nenhum marcador antes deste ponto
+graph-no-marker-after = Nenhum marcador depois deste ponto
+# The same for the keys that go to a trigger marker, to a gap
+# or an overload, and to whichever of all these comes next.
+graph-no-trigger-before = Nenhum gatilho antes deste ponto
+graph-no-trigger-after = Nenhum gatilho depois deste ponto
+graph-no-break-before = Nenhuma lacuna ou sobrecarga antes deste ponto
+graph-no-break-after = Nenhuma lacuna ou sobrecarga depois deste ponto
+graph-no-event-before = Nenhum evento antes deste ponto
+graph-no-event-after = Nenhum evento depois deste ponto
 
 ## What a screen reader hears of the plot: the sentences below, one after
 ## the other, in this order. Each ends with its own full stop.
@@ -234,7 +264,8 @@ graph-plot-a11y-state =
 graph-plot-a11y-reading = última leitura de { $value }.
 # The last sentence while the meter reads over range (shows OL).
 graph-plot-a11y-over-range = atualmente acima da faixa.
-# The last sentence before any reading.
+# The last sentence before any reading, where the plot shows neither
+# graph-empty-no-meter nor graph-empty-waiting.
 graph-plot-a11y-no-data = sem dados.
 
 ## The histogram, beside the plot or under the minimap.
@@ -330,7 +361,8 @@ graph-minimap =
 ## naming that. Each entry's .a11y is its name for a screen reader, which
 ## does not read the headings. A cursor is one of the two vertical lines
 ## Cursors places, A and B ($cursor); a reference line is one the Ref chip
-## draws; a marker is a numbered flag on a reading, with a note.
+## draws; a marker is a numbered flag on a reading, with a note; the mean
+## is the line the Mean chip draws at the readings' average.
 
 # The heading when no reading is in view, and the hover of the entries
 # greyed out then.
@@ -393,6 +425,8 @@ graph-menu-add-ref = Adicionar linha de referência
 # Removes the reference line under the pointer, at $height, a number with
 # its unit.
 graph-menu-remove-ref = Remover a linha de referência em { $height }
+# Hides the mean's line, under the pointer, as its chip does.
+graph-menu-hide-mean = Ocultar a média
 # Sets one of the alarm's two limits at the height clicked: $side is high
 # for the upper limit, low for the lower. The alarm, set up beside the
 # reading, warns when a reading goes past a limit. $height as above.

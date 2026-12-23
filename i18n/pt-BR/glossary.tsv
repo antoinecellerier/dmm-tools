@@ -68,7 +68,7 @@ over range	acima da faixa	loc.	graph-plot-a11y-over-range, graph-histogram-a11y-
 LOW BAT (flag)	LOW BAT	—	flag-low-battery	Minipa ET-1649BT PDF p.10 «Indicador de Bateria Fraca» (the icon's name)	Flag kept; spoken «bateria fraca».
 HV! (flag)	HV!	—	flag-hv-warning; spoken reading-spoken-hv-warning	Minipa ET-2587 PDF p.11 «Aviso de alta tensão»; Minipa ET-1649BT PDF p.8 «Perigo: Alta Tensão»	Spoken «alta tensão».
 LEAD ERR (flag)	LEAD ERR	—	flag-lead-error; spoken reading-spoken-lead-error	Minipa ET-2587 PDF p.11 «Advertência de Entrada Errada (Beep Guard)»	Spoken «erro de conexão das pontas de prova».
-COMP (flag) / compare	COMP / comparação	s. f.	flag-comp, reading-spoken-comp, aux-comp-*	Minipa ET-2990 PDF p.23 «para comparar o máximo e o mínimo» (verb only)	
+COMP (flag) / compare	COMP / comparação	s. f.	flag-comp, reading-spoken-comp, aux-comp-*	Minipa ET-2990 PDF p.23 «para comparar o máximo e o mínimo» (verb only)	The UT181A's comparison types and limits (aux-comp-*) stay in English, as its menu names them: INNER, OUTER, <Value, >Value, High, Low.
 REC (flag) / record (meter memory)	REC / registro	s. m.	flag-record, reading-spoken-record	Minipa ET-2517A/2615A PDF p.13 «Pressione a tecla REC momentaneamente para ativar o modo de registro MAX/MIN/AVG»	«registro» for the meter's own memory; the app's recording is «gravação».
 VOID (flag)	VOID / inválido	adj.	flag-void, reading-spoken-void	no approved source found	Flag kept; spoken «leitura inválida».
 annunciator / status flag	indicador	s. m.	translator comments only	Minipa ET-2517A/2615A PDF p.13 «Os indicadores “R” e “MAX MIN AVG*” do LCD acendem»; MS-T «annunciator» → «indicador»	
@@ -280,3 +280,8 @@ global key (works while another app has the focus)	tecla global	s. f.	shortcuts-
 desktop (the environment that grants global keys, Wayland)	ambiente de desktop	s. m.	shortcuts-edit-add-desktop, shortcuts-edit-desktop-*, shortcuts-edit-global-pending/-granted-as/-denied	no approved source found	Provisional: carries the French ruling of 2026-12-07 (the desktop that grants global keys is the desktop environment; its settings are the system's keyboard shortcut settings).
 the desktop's shortcut/keyboard settings	configurações de atalhos de teclado do sistema	s. f. pl.	shortcuts-edit-desktop-key, shortcuts-edit-global-granted-as, shortcuts-edit-global-left, shortcuts-reset-done-desktop	MS-T «keyboard shortcut» → «atalho de teclado»; «settings» → «configurações»	Provisional: carries the French ruling of 2026-12-07 (the desktop that grants global keys is the desktop environment; its settings are the system's keyboard shortcut settings).
 chosen by the desktop (key caption)	Definida pelo sistema	—	shortcuts-key-desktop	no approved source found	Provisional: carries the French ruling of 2026-12-07 (the desktop that grants global keys is the desktop environment; its settings are the system's keyboard shortcut settings).
+layout (of the panels)	layout	s. m.	layout-*	no approved source found	
+marked reading	leitura marcada	s. f.	export-marked-*, shortcuts-export-marked-*, read-marked-*	no approved source found	
+event (on the graph)	evento	s. m.	graph-no-event-*, shortcuts-graph-event-*	no approved source found	
+overlay (on the graph)	sobreposição	s. f.	shortcuts-graph-overlays, shortcuts-edit-graph-overlays	no approved source found	
+plan file (capture)	arquivo de plano	s. m.	capture--plan	no approved source found	

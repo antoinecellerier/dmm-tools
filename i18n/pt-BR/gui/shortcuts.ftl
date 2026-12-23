@@ -1,6 +1,7 @@
 ### The shortcuts and gestures help, a dialog opened with ? or F1 or the ?
 ### button in the top bar (no screenshot in the docs): a title row, then
-### three tables (General, Graph (keys), Graph (mouse and touch)) and a note.
+### four tables (General, Graph navigation (keys), Graph overlays (keys),
+### Graph (mouse and touch)) and a note.
 ###
 ### Each table row has two columns: the keys or the gesture on the
 ### left, in a monospace font, and what they do on the right. The key
@@ -42,6 +43,10 @@ shortcuts-edit-done = Concluído
 # Under the title: what the pointer does. × and + are the small buttons
 # beside each key and after an action's keys; write them as they are.
 shortcuts-edit-intro = Clique em uma tecla para alterá-la, em × para removê-la e em + para adicionar outra.
+# The second and third groups' headings: the keys that move the graph's
+# view, then the keys that show or hide what is drawn over its line.
+shortcuts-edit-graph-navigation = Navegação no gráfico
+shortcuts-edit-graph-overlays = Sobreposições no gráfico
 # Rows the tables above fold into one ("Shorter / longer time window",
 # "Scroll view") or leave out (the key that opens this dialog).
 shortcuts-edit-help = Abrir atalhos e gestos
@@ -79,8 +84,9 @@ shortcuts-edit-add-desktop =
 shortcuts-edit-global-key =
     .a11y = { $action }: { $key }, funciona mesmo com outro aplicativo em foco. Pressione Enter para alterar, Delete ou Backspace para remover
     .hover = Funciona mesmo com outro aplicativo em foco. Clique e, em seguida, pressione a nova tecla. Delete ou Backspace remove esta tecla.
-# The same for a global key the desktop picked (Wayland): $key is the key in
-# the desktop's own words, or shortcuts-key-desktop until it has said. The
+# The same for a global key the desktop picked (Wayland): $key is that key,
+# e.g. Super+Shift+E, or in the desktop's own words where the app can't read
+# them, or shortcuts-key-desktop until it has said. The
 # app cannot change this key itself; a click opens the desktop's own
 # settings for the app's shortcuts.
 shortcuts-edit-desktop-key =
@@ -136,8 +142,8 @@ shortcuts-edit-global-unsupported = Este sistema não oferece teclas globais aos
 shortcuts-edit-global-pending = Aguardando que o ambiente de desktop confirme a tecla { $key }. Ele pode exibir uma caixa de diálogo própria, na qual também é possível escolher outra tecla.
 # The desktop, or the user in its dialog, gave the action another key than
 # the one pressed here. $key is the key that was asked for and $granted the
-# key that works, in the desktop's own words, e.g. Ctrl+Alt+T; the key's
-# button shows $granted.
+# key that works, e.g. Ctrl+Alt+T, or in the desktop's own words where the
+# app can't read them; the key's button shows $granted.
 shortcuts-edit-global-granted-as = Foi pedida a tecla { $key }, mas o ambiente de desktop atribuiu { $granted } em seu lugar. Para trocá-la, use as configurações de atalhos de teclado do sistema.
 # The desktop's dialog was dismissed, or the key was left out in it.
 shortcuts-edit-global-denied = O ambiente de desktop não aceitou a tecla { $key } como global, então ela só funciona com esta janela em foco. Para pedir de novo, remova a tecla e volte a adicioná-la.
@@ -230,6 +236,15 @@ shortcuts-clear = Limpar o gráfico e as estatísticas
 shortcuts-record = Alternar a gravação
 # Ctrl+E: opens the dialog that saves the recording as a CSV file.
 shortcuts-export = Exportar CSV…
+# The next four have no key until the user gives them one, and are listed
+# here once they have: each opens the same dialog for another file, as the
+# entries of the menu on the Export… button's arrow do (export-json and the
+# messages after it). JSON and CSV are the file types' names.
+shortcuts-export-json = Exportar JSON…
+shortcuts-export-replay = Exportar arquivo de reprodução…
+# Only the readings the user put a marker on.
+shortcuts-export-marked-csv = Exportar leituras marcadas em CSV…
+shortcuts-export-marked-json = Exportar leituras marcadas em JSON…
 # Ctrl+I: opens the dialog that picks a file to open.
 shortcuts-import = Importar um arquivo…
 # N: puts a numbered marker on the reading the meter shows now.
@@ -269,9 +284,12 @@ shortcuts-quit = Sair
 # named after its button, e.g. REL ×.
 shortcuts-meter-press = Pressionar a tecla { $button } do multímetro
 
-## The Graph (keys) table: keys that act on the graph, while no button or
-## field has the keyboard.
+## The two tables of keys that act on the graph, while no button or field
+## has the keyboard: the keys that move its view, then, lower down, the keys
+## that show or hide what is drawn over its line.
 
+# The first table's heading.
+shortcuts-graph-navigation = Navegação no gráfico (teclas)
 # [ and ]: pick the next shorter or longer span of time the graph shows.
 shortcuts-graph-window = Janela de tempo mais curta / mais longa
 # The Left and Right arrow keys: move the graph back or forward in time.
@@ -280,6 +298,28 @@ shortcuts-graph-scroll = Rolar o gráfico
 shortcuts-graph-start = Ir para o início
 # End: shows the newest readings and follows them again.
 shortcuts-graph-live = Voltar ao vivo
+# Ctrl+Left and Ctrl+Right: show whatever the graph draws before or after
+# the place it is at along the time axis, and pick it out for a moment: a
+# marker, a trigger marker, a gap or an overload, a cursor.
+shortcuts-graph-event-previous = Evento anterior
+shortcuts-graph-event-next = Próximo evento
+# Shift+Left and Shift+Right: the same for markers alone.
+shortcuts-graph-marker-previous = Marcador anterior
+shortcuts-graph-marker-next = Próximo marcador
+# The next six have no key until the user gives them one, and are listed
+# here once they have. A trigger: the mark where the line goes through a
+# reference line, the "trigger markers" of the T key below.
+shortcuts-graph-trigger-previous = Gatilho anterior
+shortcuts-graph-trigger-next = Próximo gatilho
+# A gap: a stretch with no readings. An overload: one where the meter read
+# over its range.
+shortcuts-graph-break-previous = Lacuna ou sobrecarga anterior
+shortcuts-graph-break-next = Próxima lacuna ou sobrecarga
+# The two measurement cursors, named A and B on the graph.
+shortcuts-graph-cursor-a = Ir para o cursor A
+shortcuts-graph-cursor-b = Ir para o cursor B
+# The second table's heading.
+shortcuts-graph-overlays = Sobreposições no gráfico (teclas)
 # M: shows or hides the line drawn at the mean of the readings.
 shortcuts-graph-mean = Mostrar / ocultar a linha da média
 # X: shows or hides the band between the lowest and highest readings.
@@ -380,9 +420,20 @@ shortcuts-key-desktop = Definida pelo sistema
 ## The notes in small grey text: one after the last table, one under the
 ## tables.
 
+# Space, Escape, Up/Down, PgUp/PgDn and Home/End are key names: write them
+# the way the key names above do.
+shortcuts-note-focused = Quando um botão ou uma lista está em foco, Espaço, as setas e Home/End atuam nesse controle: pressione Esc para tirar o foco dele.
 # After it, while a table lists a global key: $mark is the small globe drawn
 # before such a key.
 shortcuts-note-global = { $mark } indica uma tecla que funciona mesmo com outro aplicativo em foco.
+# Last, while some actions have no key: the tables above leave those out.
+# $count is how many. The word that follows it, a link that opens the
+# editor, is shortcuts-customize.
+shortcuts-note-keyless =
+    { $count ->
+        [one] Mais { $count } ação ainda não tem tecla.
+       *[other] Mais { $count } ações ainda não têm tecla.
+    }
 # Shown under the tables, and only while they are too tall for the
 # dialog and scroll.
 shortcuts-note-scroll = Use as setas para cima/para baixo, Page Up/Page Down e Home/End para rolar esta ajuda.

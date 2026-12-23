@@ -36,6 +36,13 @@ read-replay-format-needs-meter = --format replay requer um multímetro real; --d
 read-replay-format-keeps-frames = um arquivo de reprodução contém os próprios quadros do multímetro; use { $flag } ao reproduzi-lo
 read-import-no-frames = um arquivo CSV ou JSON não contém quadros do multímetro para gravar como reprodução; para isso, use --import com um arquivo de reprodução
 read-import-no-interval = --interval-ms seleciona as leituras à medida que o multímetro as envia; um arquivo já traz todas as suas leituras
+# --marked-only writes only the readings that carry a marker; a replay
+# copies every frame the meter sent.
+read-marked-only-replay = --marked-only mantém só parte das leituras, mas um arquivo de reprodução contém todas; use o formato CSV ou JSON
+# --interval-ms keeps one reading per interval; here a file is played back.
+read-marked-only-interval = --interval-ms pode pular uma leitura marcada; não use essa opção ao ler um arquivo com --marked-only
+# A meter or the simulated one marks a reading only when an alarm breaches.
+read-marked-only-needs-markers = --marked-only requer leituras que possam ter marcador: use --import ou --replay com um arquivo, ou defina --alarm-high ou --alarm-low
 
 ## Why --mock-clock-scale's value was refused, at the end of a line from the
 ## command-line parser, which stays English: "error: invalid value 'abc' for
@@ -97,8 +104,9 @@ read-unreadable-frame =
        *[other] { $error } ({ $count } quadros ignorados até agora)
     }
 # After "Warning:". The cable or Bluetooth link to the meter dropped, and the
-# run keeps trying to open it again until it comes back or the user presses
-# Ctrl+C. $error says why (lib-errors.ftl).
+# run keeps trying to open it again until it comes back, the user presses
+# Ctrl+C, or it has been down for ten minutes (shared.ftl's
+# reconnect-gave-up). $error says why (lib-errors.ftl).
 read-link-lost = conexão com o multímetro perdida ({ $error }); reconectando (Ctrl+C encerra a execução)
 # After "Note:". The link is back and the readings resume.
 read-reconnected = conexão restabelecida; leituras retomadas
@@ -171,3 +179,6 @@ read-alarm-counts =
 read-written-to = Salvo em { $path }
 # -o without a file name, and no reading came to name the file after.
 read-nothing-written = Nenhuma leitura recebida, então nenhum arquivo foi salvo
+# --marked-only, and no reading carried a marker: no file was created and
+# nothing went to stdout.
+read-marked-nothing = Nenhuma leitura foi marcada, então nada foi gravado

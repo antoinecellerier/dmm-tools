@@ -134,9 +134,52 @@ settings-buffer-size-chip =
 # memory it takes, e.g. ≈194 MB; $span how long it lasts, e.g. 14 h.
 settings-buffer-cost = ({ $memory }, cerca de { $span })
 
-## Which panels show, and what the Specifications panel shows: checkboxes
-## on one row.
+## The Layout section: the window has one, two or three columns by its
+## width, and each number of columns has a layout of its own, a list of the
+## panels by column. A panel's row has an up and a down arrow, which move
+## it, and a checkbox with its name, which shows or hides it.
 
+# The section's heading, which opens it.
+layout-heading = Layout
+# After the heading while the section is closed. $count is how many
+# columns the window has now, 1 to 3; $panels lists the panels shown, a
+# " | " between columns, e.g. Reading · Statistics | Graph · Recording.
+layout-heading-caption =
+    { $count ->
+        [one] { $count } coluna na largura atual: { $panels }
+       *[other] { $count } colunas na largura atual: { $panels }
+    }
+# Under the three layouts' tabs. $window is the window's width, $two and
+# $three the widths from which it has two and three columns, all in
+# points, e.g. 812.
+layout-widths = Esta janela tem { $window } pt de largura: são 2 colunas a partir de { $two } pt e 3 a partir de { $three } pt.
+# A layout's tab, which shows its panels. $count is its number of
+# columns, 1 to 3.
+layout-columns =
+    { $count ->
+        [one] { $count } coluna
+       *[other] { $count } colunas
+    }
+# What a screen reader says of the tab of the layout the window is drawn
+# with now, which shows a dot after its name. $count as in layout-columns.
+layout-columns-in-use =
+    { $count ->
+        [one] { $count } coluna, em uso
+       *[other] { $count } colunas, em uso
+    }
+# The hover of that tab.
+layout-in-use =
+    .hover = Layout usado na largura atual da janela
+# Over a column's panels in a layout of two or three columns. $number
+# counts from the left, from 1.
+layout-column = Coluna { $number }
+# Under the heading of a column no panel is in. An arrow on a
+# neighbouring column's panel moves it here.
+layout-column-empty = Vazia
+# The reading panel's name, and the hover of its checkbox, which is ticked
+# and cannot be changed.
+layout-reading = Leitura
+    .hover = A leitura é sempre exibida
 settings-graph = Gráfico
     .hover = Mostrar o gráfico contínuo das leituras ao longo do tempo
 # σ is the standard deviation, as the Statistics panel writes it.
@@ -144,14 +187,49 @@ settings-statistics = Estatísticas
     .hover = Mostrar Mín. / Máx. / Média / σ / integral
 settings-recording = Gravação
     .hover = Mostrar os controles de gravação e a lista de amostras
-# The Specifications panel's checkbox. $fields is shown while the panel is
-# on and the checkboxes for its fields follow it, hidden otherwise.
+# $fields is hidden for the Specifications panel's name in a layout's
+# list, shown for the caption of the row of checkboxes for its fields,
+# which follow it.
 settings-specs =
     { $fields ->
         [shown] Especificações:
        *[hidden] Especificações
     }
     .hover = Mostrar a precisão e a resolução do modo atual
+# The six-dot handle at the end of a panel's row: dragged to move the
+# panel, or moved by the arrow keys while it has the focus. What a screen
+# reader says of it names the panel and its place: $panel is the panel's
+# name, e.g. Statistics, $column counts the columns from the left, $row
+# the panels down the column and $rows is how many the column holds.
+layout-move =
+    .hover = Arraste para mover ou use as teclas de seta
+    .a11y = Mover o painel { $panel } com as teclas de seta: coluna { $column }, linha { $row } de { $rows }
+# The sizes on the Reading row, 100% to 300%: how large the reading is
+# drawn in this layout. $pct is the size in percent, e.g. 150.
+layout-reading-size =
+    .hover = Tamanho da leitura, limitado pela largura da coluna
+    .a11y = Tamanho da leitura: { $pct }%
+# What a screen reader says after a panel is moved. $panel, $column, $row
+# and $rows as in layout-move.
+layout-moved = { $panel }: coluna { $column }, linha { $row } de { $rows }
+# Under a layout that shows neither the graph nor the recording.
+layout-big-meter = Sem o gráfico nem a gravação, a leitura ocupa a janela, com as especificações e as estatísticas abaixo dela.
+# Before three buttons, 1, 2 and 3: how many columns a window as wide as
+# this one has. $count is the button's number.
+layout-use-here = Colunas nesta largura:
+    .hover =
+        { $count ->
+            [one] { $count } coluna quando a janela tem esta largura
+           *[other] { $count } colunas quando a janela tem esta largura
+        }
+# At the foot of the section.
+layout-reset = Redefinir layouts
+    .hover = Restaurar os painéis, as colunas e as larguras padrão
+layout-reset-toast = Layouts redefinidos
+
+## What the Specifications panel shows: a row of checkboxes after the
+## Layout section.
+
 # The Specifications fields, as that panel names them.
 settings-specs-resolution = Resolução
     .hover = Mostrar a resolução nas especificações
@@ -198,6 +276,8 @@ settings-language-review-link = Ajudar a revisar ↗
 # is always shown in English, which the app's own fonts draw: no need to
 # translate it.
 settings-language-no-chinese-font = No font for Chinese characters was found. Install a Simplified Chinese font, such as Noto Sans CJK SC, then restart dmm-gui.
+# The same toast when Japanese is picked. Always shown in English too: no
+# need to translate it.
 settings-language-no-japanese-font = No font for Japanese characters was found. Install a Japanese font, such as Noto Sans CJK JP, then restart dmm-gui.
 
 # The Zoom chips are percentages, e.g. 150%.

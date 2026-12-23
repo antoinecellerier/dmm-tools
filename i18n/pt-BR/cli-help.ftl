@@ -39,6 +39,9 @@ read--format =
 # dmm-cli read --output
 read--output =
     .help = Arquivo de saída (stdout se não especificado). Usada sem nome de arquivo, a opção gera um nome com o multímetro, o modo e a hora de início da execução
+# dmm-cli read --marked-only
+read--marked-only =
+    .help = Incluir na saída só as leituras com marcador, vindo de um arquivo de --import ou --replay ou de um alarme de --alarm-high/-low. Se nenhuma leitura for marcada, nada é gravado
 # dmm-cli read --count
 read--count =
     .help = Número de leituras (0 = ilimitado: até Ctrl+C ou até o fim de um arquivo --replay)
@@ -180,6 +183,9 @@ capture--steps =
 # dmm-cli capture --unverified
 capture--unverified =
     .help = Executar apenas as etapas ainda não confirmadas em um multímetro real, além das capturas adicionais
+# dmm-cli capture --plan
+capture--plan =
+    .help = Executar as etapas de um arquivo de plano, disponível na issue do multímetro, em vez da lista própria do dispositivo
 # dmm-cli capture --sniff
 capture--sniff =
     .help = Não confiar em nada que o analisador diga: detectar as etapas pelas mudanças nos bytes brutos e confirmar cada uma

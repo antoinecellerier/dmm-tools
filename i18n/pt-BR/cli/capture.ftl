@@ -5,7 +5,7 @@
 ### These lines go to the terminal's error stream.
 ###
 ### Each step's own instruction, the readings (5.5687 V [AUTO]) and the
-### report file stay as they are, in English: a maintainer reads the report.
+### report file stay as they are, in English: the report is read in English.
 ### A user may translate the instructions for themselves: see
 ### --export-instructions below.
 ### Step ids (dcv, hold_on, extra_0), setting names (range, hold) and words
@@ -103,6 +103,9 @@ capture-needs-prompt = Números dos itens que você não tem (Enter = não falta
 capture-not-a-number = { $token } não é um número entre 1 e { $max }
 capture-need-shorted-leads = pontas de prova em curto
 capture-need-dc-source = bateria ou outra fonte de tensão contínua
+# A transformer's output or a signal generator, never mains; a clamp meter
+# reads the current in a wire instead.
+capture-need-ac-source = fonte de tensão alternada baixa ou, para um alicate amperímetro, corrente alternada
 capture-need-thermocouple = termopar tipo K
 # For the non-contact voltage detector, which senses a live wire nearby.
 capture-need-live-wire = fio energizado da rede elétrica por perto
@@ -230,13 +233,19 @@ capture-mismatch-value =
         [zero] uma leitura igual a zero
        *[finite] uma leitura numérica
     }
-# $value and $shown as in capture-mismatch-value. $min is the smallest
-# number the step wants, positive or negative, e.g. 1.
+# $value and $shown as in capture-mismatch-value, $value with its unit. $min
+# is the smallest number the step wants, positive or negative, with the
+# mode's base unit, e.g. 1 V.
 capture-mismatch-at-least =
     o multímetro mostra: { $shown ->
         [absent] nenhuma leitura principal
        *[value] valor { $value }
     }, a etapa espera pelo menos { $min } em valor absoluto
+
+# Dim, after one of the lines above: the meter has since reached what the
+# step expects, and only the Enter key captures it, as the user may still
+# have leads or a source to connect.
+capture-matches-now = agora o multímetro mostra o que a etapa espera: pressione Enter quando tudo estiver pronto
 
 ## Asking whether the reading matches the meter's screen. Each prompt waits
 ## for a line, after a space.
@@ -374,7 +383,7 @@ capture-detect-failed = verificação da detecção automática: { $error }
 capture-complete = Captura concluída!
 # $path is the report file, in bold.
 capture-report-saved = Relatório salvo em: { $path }
-# The run followed a list of steps a maintainer wrote (a "plan"). $plan is
+# The run followed a list of steps written for one issue (a "plan"). $plan is
 # its file; $covered and $total count its steps.
 capture-plan-covered =
     { $total ->
@@ -392,6 +401,9 @@ capture-not-finished = Captura não concluída: execute o mesmo comando novament
 capture-steps-hint = { $flag } executa somente as etapas indicadas.
 # $url is the web address of the meter's issue on GitHub.
 capture-attach = Anexe o relatório em { $url }
+# After a line asking to attach the report, on a build the user compiled
+# that doesn't know its commit. "Comment" is the one on the GitHub issue.
+capture-name-commit = No comentário, informe o commit que você usou para compilar o aplicativo: esta compilação não registra essa informação.
 
 ## --export-instructions: the step instructions written to a file the user
 ## translates for themselves, then passes back with --instructions. The
