@@ -127,6 +127,9 @@ families are in the [verification backlog](../../verification-backlog.md).
   that handshake. Needs the meter and Bluetooth. (#27)
 - Whether an idle UT60BT starts on 0x5D alone ([§6.4][s64]) — decides its
   `name_before_stream`. Needs a dev build that skips 0x5F. (#26)
+- A UT60BT paired in Windows, which one report seems to say is then not found
+  — decides a line in `docs/setup.md`, or a fix to the search. Needs `list`
+  and `info` on Windows, paired and unpaired. (#26)
 - The UT202BT's flag bytes, with the family's 0x30 prefix or bare as a
   UT60BT's ([§4][s4]) — decides its `flag_prefix`. Needs any frame. (#27)
 - The UT202BT's Get Name reply: length byte 9, or the 8 the app also takes
