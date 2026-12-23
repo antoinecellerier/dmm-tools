@@ -69,6 +69,10 @@ recording-big-meter-on =
 # While the reading is full-screen with its buttons under it.
 recording-big-meter-minimal =
     .hover = ボタンを隠して測定値だけを表示する
-# While the reading is full-screen.
+# While the reading alone is full-screen.
 recording-big-meter-off =
     .hover = 通常の複数パネルのレイアウトに戻す
+# While the reading alone is full-screen, in a layout that shows neither the
+# graph nor the recording: there is no multi-panel layout to return to.
+recording-big-meter-buttons =
+    .hover = ボタンとトップ バーを再び表示する

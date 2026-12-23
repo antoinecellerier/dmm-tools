@@ -5,7 +5,7 @@
 ### These lines go to the terminal's error stream.
 ###
 ### Each step's own instruction, the readings (5.5687 V [AUTO]) and the
-### report file stay as they are, in English: a maintainer reads the report.
+### report file stay as they are, in English: the report is read in English.
 ### A user may translate the instructions for themselves: see
 ### --export-instructions below.
 ### Step ids (dcv, hold_on, extra_0), setting names (range, hold) and words
@@ -103,6 +103,9 @@ capture-needs-prompt = 用意できないものの番号を入力してくださ
 capture-not-a-number = { $token } は 1 から { $max } までの数値ではありません
 capture-need-shorted-leads = 短絡したテストリード
 capture-need-dc-source = 電池などの直流電源
+# A transformer's output or a signal generator, never mains; a clamp meter
+# reads the current in a wire instead.
+capture-need-ac-source = 低電圧の交流電源、またはクランプメーターの場合は交流電流が流れている電線
 capture-need-thermocouple = K 型熱電対
 # For the non-contact voltage detector, which senses a live wire nearby.
 capture-need-live-wire = 近くにある商用電源の活線
@@ -230,13 +233,19 @@ capture-mismatch-value =
         [zero] ゼロの表示が必要です
        *[finite] 数値の表示が必要です
     }
-# $value and $shown as in capture-mismatch-value. $min is the smallest
-# number the step wants, positive or negative, e.g. 1.
+# $value and $shown as in capture-mismatch-value, $value with its unit. $min
+# is the smallest number the step wants, positive or negative, with the
+# mode's base unit, e.g. 1 V.
 capture-mismatch-at-least =
     マルチメーターの{ $shown ->
         [absent] 表示にメイン測定値がありません
        *[value] 表示は { $value } です
     }が、絶対値 { $min } 以上の値が必要です
+
+# Dim, after one of the lines above: the meter has since reached what the
+# step expects, and only the Enter key captures it, as the user may still
+# have leads or a source to connect.
+capture-matches-now = マルチメーターの表示が、このステップに必要な状態になりました。接続などの準備がすべて整ったら Enter キーを押してください。
 
 ## Asking whether the reading matches the meter's screen. Each prompt waits
 ## for a line, after a space.
@@ -373,7 +382,7 @@ capture-detect-failed = 自動検出を確認できませんでした: { $error 
 capture-complete = キャプチャが完了しました。
 # $path is the report file, in bold.
 capture-report-saved = レポートの保存先: { $path }
-# The run followed a list of steps a maintainer wrote (a "plan"). $plan is
+# The run followed a list of steps written for one issue (a "plan"). $plan is
 # its file; $covered and $total count its steps.
 capture-plan-covered = プラン { $plan }: { $total } ステップ中 { $covered } ステップをキャプチャしました
 capture-nothing-new = 検証されていないステップはキャプチャされなかったため、新たに報告する内容はありません。
@@ -386,6 +395,9 @@ capture-not-finished = 完了していません。再開するには、同じコ
 capture-steps-hint = { $flag } を使用すると、指定したステップだけを実行できます。
 # $url is the web address of the meter's issue on GitHub.
 capture-attach = レポートを { $url } に添付してください。
+# After a line asking to attach the report, on a build the user compiled
+# that doesn't know its commit. "Comment" is the one on the GitHub issue.
+capture-name-commit = このビルドにはコミットが記録されていないため、ビルドに使用したコミットをコメントに書き添えてください。
 
 ## --export-instructions: the step instructions written to a file the user
 ## translates for themselves, then passes back with --instructions. The

@@ -31,16 +31,18 @@ export-button = エクスポート…
 export-menu =
     .hover =
         { $buffer ->
-            [recording] 記録を CSV、JSON、またはリプレイ ファイルとして保存する
-           *[graph] グラフのサンプルを CSV、JSON、またはリプレイ ファイルとして保存する
+            [recording] 記録から保存する内容を選択する
+           *[graph] グラフから保存する内容を選択する
         }
     .a11y = エクスポート ファイルの種類
 
-## The menu under the Export… arrow: one entry per file type. Each opens
-## the save dialog for that type.
+## The menu under the Export… arrow: one entry per file type, then, under a
+## line, the same CSV and JSON files holding only the readings a marker is
+## on. Each opens the save dialog for that type.
 
 # CSV is the file type's name.
 export-csv = CSV…
+    .hover = 測定値 1 件につき 1 行
 # JSON is the file type's name. dmm-cli read --format json is a command
 # line, kept as it is.
 export-json = JSON…
@@ -54,6 +56,17 @@ export-replay = リプレイ…
 # offers for trying it out; its samples hold none of the bytes a real meter
 # sends (its wire format), which a replay file is made of.
 export-no-wire-format = シミュレーションのマルチメーターには、エクスポートできる通信データがありません。実際のマルチメーターを接続してください。
+# A CSV file of the marked readings only: one row per marker, the columns
+# of CSV… unchanged.
+export-marked-csv = マーカー付き測定値 (CSV)…
+    .hover = マーカー付き測定値 1 件につき 1 行
+# A JSON file of the marked readings only, as JSON… writes them.
+export-marked-json = マーカー付き測定値 (JSON)…
+    .hover = マーカー付き測定値 1 件につき 1 つのオブジェクト (dmm-cli read --marked-only --format json の出力と同じ形式)
+# The two Marked readings entries' hover while they are greyed out, and the
+# error shown if one is asked for anyway: no marker sits on the samples
+# Export… saves.
+export-no-markers = エクスポートできるマーカー付き測定値がありません。先に測定値にマーカーを追加してください。
 
 ## A small line under the buttons after Import…: the samples are the
 ## file's.

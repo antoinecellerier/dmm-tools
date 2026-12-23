@@ -39,6 +39,9 @@ read--format =
 # dmm-cli read --output
 read--output =
     .help = 出力ファイル (指定しない場合は標準出力)。名前なしで指定すると、マルチメーター、モード、実行開始時刻からファイル名を付ける
+# dmm-cli read --marked-only
+read--marked-only =
+    .help = マーカーの付いた測定値だけを書き出す。対象は、--import や --replay のファイルにあるマーカーと、--alarm-high/-low のアラームで付いたマーカー。マーカーの付いた測定値がなければ何も書き出さない
 # dmm-cli read --count
 read--count =
     .help = 測定値の件数 (0 = 無制限。Ctrl+C か --replay ファイルの終わりで停止する)
@@ -180,6 +183,9 @@ capture--steps =
 # dmm-cli capture --unverified
 capture--unverified =
     .help = 実機でまだ確認されていないステップと、最後の自由操作のステップのみ実行する
+# dmm-cli capture --plan
+capture--plan =
+    .help = 機種ごとの標準ステップの代わりに、そのマルチメーターの Issue にあるプラン ファイルのステップを実行する
 # dmm-cli capture --sniff
 capture--sniff =
     .help = パーサーの結果を一切信用せず、生のバイトの変化でステップを検出して 1 つずつ確認する

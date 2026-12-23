@@ -36,6 +36,13 @@ read-replay-format-needs-meter = --format replay には実際のマルチメー�
 read-replay-format-keeps-frames = リプレイにはマルチメーターが送ったフレームがそのまま保存されます。{ $flag } は再生時に指定してください。
 read-import-no-frames = CSV や JSON ファイルには、リプレイとして書き出せるマルチメーターのフレームがありません。リプレイが必要な場合は、リプレイ ファイルを --import してください。
 read-import-no-interval = --interval-ms はマルチメーターから届く測定値を間引くためのものです。ファイルには、記録された測定値しかありません。
+# --marked-only writes only the readings that carry a marker; a replay
+# copies every frame the meter sent.
+read-marked-only-replay = --marked-only は一部の測定値だけを書き出しますが、リプレイにはすべての測定値が保存されます。CSV または JSON で書き出してください。
+# --interval-ms keeps one reading per interval; here a file is played back.
+read-marked-only-interval = --interval-ms を指定すると、マーカーの付いた測定値が間引かれる場合があります。--marked-only でファイルを再生するときは、--interval-ms を外してください。
+# A meter or the simulated one marks a reading only when an alarm breaches.
+read-marked-only-needs-markers = --marked-only には、マーカーが付く可能性のある測定値が必要です。--import または --replay でファイルを指定するか、--alarm-high または --alarm-low を設定してください。
 
 ## Why --mock-clock-scale's value was refused, at the end of a line from the
 ## command-line parser, which stays English: "error: invalid value 'abc' for
@@ -93,8 +100,9 @@ read-alarm-breach = { $breach } ({ $reading })
 # been skipped so far.
 read-unreadable-frame = { $error } (これまでに { $count } 件をスキップ)
 # After "Warning:". The cable or Bluetooth link to the meter dropped, and the
-# run keeps trying to open it again until it comes back or the user presses
-# Ctrl+C. $error says why (lib-errors.ftl).
+# run keeps trying to open it again until it comes back, the user presses
+# Ctrl+C, or it has been down for ten minutes (shared.ftl's
+# reconnect-gave-up). $error says why (lib-errors.ftl).
 read-link-lost = マルチメーターとのリンクが切断されたため、再接続しています。終了するには Ctrl+C を押してください。原因: { $error }
 # After "Note:". The link is back and the readings resume.
 read-reconnected = 再接続しました。測定値の読み取りを再開します。
@@ -154,3 +162,6 @@ read-alarm-counts =
 read-written-to = { $path } に書き込みました
 # -o without a file name, and no reading came to name the file after.
 read-nothing-written = 測定値が届かなかったため、ファイルは書き込まれませんでした
+# --marked-only, and no reading carried a marker: no file was created and
+# nothing went to stdout.
+read-marked-nothing = マーカーの付いた測定値がなかったため、何も書き出されませんでした

@@ -120,7 +120,7 @@ graph-histogram = ヒストグラム
 # in the field after it. Short for reference.
 graph-ref = 基準
     .hover = 右のフィールドに入力した値の位置に水平の基準線を描画する
-# The field after Ref, about 80 pixels wide. The text shows greyed inside
+# The field after Ref, about 120 pixels wide. The text shows greyed inside
 # the field while it is empty; the numbers in the hover are an example of
 # what to type, kept as they are.
 graph-ref-values = 基準値
@@ -160,6 +160,7 @@ graph-empty-no-meter = マルチメーターを接続すると測定値がプロ
 # yet, or after Clear.
 graph-empty-waiting = 最初の測定値を待機中
     .a11y = 最初の測定値を待機中です。
+
 # The × button on the readout of a crosshair that a tap on a touchscreen
 # left on the plot: it takes the crosshair and the readout away. Its name
 # for a screen reader.
@@ -181,6 +182,35 @@ graph-mean-line = 平均値: { $value }
 # for a screen reader; a click opens the note. $number is the marker's
 # number.
 graph-marker-flag = マーカー { $number } のメモを書く
+# What a screen reader says when a key jumps the graph to a marker, which
+# the plot then picks out: the marker's number, $number, with its note when
+# it has one. $note is what the user wrote.
+graph-landed-marker = マーカー { $number }
+# The same for a marker with a note: $number, then $note.
+graph-landed-marker-note = マーカー { $number }: { $note }
+# The same for the other things a key jumps to. A gap: a stretch of the
+# graph with no readings.
+graph-landed-gap = 測定値の欠落
+# A stretch where the meter read over its range.
+graph-landed-overload = オーバーレンジ
+# A trigger marker: a point where the line goes up, or down, through a
+# reference line.
+graph-landed-trigger-rising = トリガー、立ち上がり
+graph-landed-trigger-falling = トリガー、立ち下がり
+# One of the two measurement cursors: $cursor is its letter, A or B.
+graph-landed-cursor = カーソル { $cursor }
+# Shown for a moment when the key for the previous or the next marker finds
+# none that way: the graph stays where it is.
+graph-no-marker-before = この位置より前にマーカーはありません。
+graph-no-marker-after = この位置より後にマーカーはありません。
+# The same for the keys that go to a trigger marker, to a gap
+# or an overload, and to whichever of all these comes next.
+graph-no-trigger-before = この位置より前にトリガーはありません。
+graph-no-trigger-after = この位置より後にトリガーはありません。
+graph-no-break-before = この位置より前に欠落やオーバーレンジはありません。
+graph-no-break-after = この位置より後に欠落やオーバーレンジはありません。
+graph-no-event-before = この位置より前に移動先はありません。
+graph-no-event-after = この位置より後に移動先はありません。
 
 ## What a screen reader hears of the plot: the sentences below, one after
 ## the other, in this order. Each ends with its own full stop.
@@ -221,7 +251,8 @@ graph-plot-a11y-state =
 graph-plot-a11y-reading = 最後の測定値 { $value }。
 # The last sentence while the meter reads over range (shows OL).
 graph-plot-a11y-over-range = 現在オーバーレンジです。
-# The last sentence before any reading.
+# The last sentence before any reading, where the plot shows neither
+# graph-empty-no-meter nor graph-empty-waiting.
 graph-plot-a11y-no-data = データなし。
 
 ## The histogram, beside the plot or under the minimap.
@@ -293,7 +324,8 @@ graph-minimap =
 ## naming that. Each entry's .a11y is its name for a screen reader, which
 ## does not read the headings. A cursor is one of the two vertical lines
 ## Cursors places, A and B ($cursor); a reference line is one the Ref chip
-## draws; a marker is a numbered flag on a reading, with a note.
+## draws; a marker is a numbered flag on a reading, with a note; the mean
+## is the line the Mean chip draws at the readings' average.
 
 # The heading when no reading is in view, and the hover of the entries
 # greyed out then.
@@ -356,6 +388,8 @@ graph-menu-add-ref = 基準線の追加
 # Removes the reference line under the pointer, at $height, a number with
 # its unit.
 graph-menu-remove-ref = 基準線 { $height } の削除
+# Hides the mean's line, under the pointer, as its chip does.
+graph-menu-hide-mean = 平均値の線の非表示
 # Sets one of the alarm's two limits at the height clicked: $side is high
 # for the upper limit, low for the lower. The alarm, set up beside the
 # reading, warns when a reading goes past a limit. $height as above.

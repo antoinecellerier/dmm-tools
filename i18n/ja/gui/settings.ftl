@@ -126,9 +126,40 @@ settings-buffer-size-chip =
 # memory it takes, e.g. ≈194 MB; $span how long it lasts, e.g. 14 h.
 settings-buffer-cost = ({ $memory }、約 { $span })
 
-## Which panels show, and what the Specifications panel shows: checkboxes
-## on one row.
+## The Layout section: the window has one, two or three columns by its
+## width, and each number of columns has a layout of its own, a list of the
+## panels by column. A panel's row has an up and a down arrow, which move
+## it, and a checkbox with its name, which shows or hides it.
 
+# The section's heading, which opens it.
+layout-heading = レイアウト
+# After the heading while the section is closed. $count is how many
+# columns the window has now, 1 to 3; $panels lists the panels shown, a
+# " | " between columns, e.g. Reading · Statistics | Graph · Recording.
+layout-heading-caption = この幅では { $count } 列: { $panels }
+# Under the three layouts' tabs. $window is the window's width, $two and
+# $three the widths from which it has two and three columns, all in
+# points, e.g. 812.
+layout-widths = このウィンドウの幅は { $window } pt です。{ $two } pt 以上で 2 列、{ $three } pt 以上で 3 列になります。
+# A layout's tab, which shows its panels. $count is its number of
+# columns, 1 to 3.
+layout-columns = { $count } 列
+# What a screen reader says of the tab of the layout the window is drawn
+# with now, which shows a dot after its name. $count as in layout-columns.
+layout-columns-in-use = { $count } 列、使用中
+# The hover of that tab.
+layout-in-use =
+    .hover = 現在のウィンドウの幅で使われるレイアウト
+# Over a column's panels in a layout of two or three columns. $number
+# counts from the left, from 1.
+layout-column = { $number } 列目
+# Under the heading of a column no panel is in. An arrow on a
+# neighbouring column's panel moves it here.
+layout-column-empty = パネルなし
+# The reading panel's name, and the hover of its checkbox, which is ticked
+# and cannot be changed.
+layout-reading = 測定値
+    .hover = 測定値は常に表示されます。
 settings-graph = グラフ
     .hover = 流れる時系列グラフを表示する
 # σ is the standard deviation, as the Statistics panel writes it.
@@ -136,14 +167,45 @@ settings-statistics = 統計
     .hover = 最小値/最大値/平均値/σ/積分を表示する
 settings-recording = 記録
     .hover = 記録の操作とサンプル ログを表示する
-# The Specifications panel's checkbox. $fields is shown while the panel is
-# on and the checkboxes for its fields follow it, hidden otherwise.
+# $fields is hidden for the Specifications panel's name in a layout's
+# list, shown for the caption of the row of checkboxes for its fields,
+# which follow it.
 settings-specs =
     { $fields ->
         [shown] 仕様:
        *[hidden] 仕様
     }
     .hover = 現在のモードの確度と分解能を表示する
+# The six-dot handle at the end of a panel's row: dragged to move the
+# panel, or moved by the arrow keys while it has the focus. What a screen
+# reader says of it names the panel and its place: $panel is the panel's
+# name, e.g. Statistics, $column counts the columns from the left, $row
+# the panels down the column and $rows is how many the column holds.
+layout-move =
+    .hover = ドラッグまたは方向キーで移動する
+    .a11y = { $panel } を方向キーで移動: { $column } 列目、{ $rows } 行中 { $row } 行目
+# The sizes on the Reading row, 100% to 300%: how large the reading is
+# drawn in this layout. $pct is the size in percent, e.g. 150.
+layout-reading-size =
+    .hover = 測定値の表示サイズ (列の幅に収まる大きさまで)
+    .a11y = 測定値の表示サイズ { $pct }%
+# What a screen reader says after a panel is moved. $panel, $column, $row
+# and $rows as in layout-move.
+layout-moved = { $panel }: { $column } 列目、{ $rows } 行中 { $row } 行目
+# Under a layout that shows neither the graph nor the recording.
+layout-big-meter = グラフと記録のどちらも表示しない場合は、測定値がウィンドウいっぱいに表示され、その下に仕様と統計が表示されます。
+# Before three buttons, 1, 2 and 3: how many columns a window as wide as
+# this one has. $count is the button's number.
+layout-use-here = この幅での列数:
+    .hover = ウィンドウがこの幅のときは { $count } 列で表示する
+# At the foot of the section.
+layout-reset = レイアウトのリセット
+    .hover = すべてのレイアウトのパネル、列、幅を既定に戻す
+layout-reset-toast = すべてのレイアウトをリセットしました。
+
+## What the Specifications panel shows: a row of checkboxes after the
+## Layout section.
+
 # The Specifications fields, as that panel names them.
 settings-specs-resolution = 分解能
     .hover = 仕様に分解能を表示する
@@ -190,6 +252,8 @@ settings-language-review-link = 確認に協力する ↗
 # is always shown in English, which the app's own fonts draw: no need to
 # translate it.
 settings-language-no-chinese-font = No font for Chinese characters was found. Install a Simplified Chinese font, such as Noto Sans CJK SC, then restart dmm-gui.
+# The same toast when Japanese is picked. Always shown in English too: no
+# need to translate it.
 settings-language-no-japanese-font = No font for Japanese characters was found. Install a Japanese font, such as Noto Sans CJK JP, then restart dmm-gui.
 
 # The Zoom chips are percentages, e.g. 150%.
@@ -272,6 +336,10 @@ settings-graph-lines-patterned = パターン
     .hover = サブ表示値の線を破線と点線にして、色に頼らずに区別する
 settings-graph-lines-solid = 実線
     .hover = サブ表示値の線を実線にして、色と凡例で区別する
+
+## A toast at launch, when the settings file was there but could not be
+## loaded: the window opens with the default settings.
+
 # The file could not be understood, so a copy of it was kept before it is
 # written over. $path is the copy's full path, e.g.
 # /home/ana/.config/dmm-tools/settings.json.bad.

@@ -333,7 +333,7 @@ mode-ua-dc-peak = µA DC ピーク
 # Used by: 9 meters
 # $mode is the mode, already translated.
 qualifier-lpf-mode = LPF { $mode }
-# Used by: 9 meters
+# Used by: 10 meters
 # $mode is the mode, already translated.
 qualifier-peak-mode = { $mode } ピーク
 # Used by: UT181A
@@ -384,9 +384,17 @@ aux-battery = 電池
 # Used by: 121GW
 aux-burden-voltage = バーデン電圧
 # Used by: UT181A
-aux-comp-high = COMP 上
+aux-comp-above = COMP >Value
 # Used by: UT181A
-aux-comp-low = COMP 下
+aux-comp-below = COMP <Value
+# Used by: UT181A
+aux-comp-high = COMP High
+# Used by: UT181A
+aux-comp-inner = COMP INNER
+# Used by: UT181A
+aux-comp-low = COMP Low
+# Used by: UT181A
+aux-comp-outer = COMP OUTER
 # Used by: 10 meters
 aux-capacitance = 静電容量
 # Used by: UT202BT
@@ -476,6 +484,10 @@ key-capacitance = 静電容量
 key-current = 電流
 # Used by: Mock ZT-5B, ZT-300AB, ZT-5566SE, ZT-5B, ZT-5BQ
 key-diode-continuity = ダイオード/導通
+
+## Meter key hovers: what a remote button does, or how to do it on the
+## meter. Keep the meter's key names as it prints them.
+
 # Used by: VC891, VC915
 key-hover-1-khz-low-pass-filter = 1 kHz ローパスフィルター
 # Used by: 121GW
@@ -486,14 +498,12 @@ key-hover-change-what-the-displays-show = ディスプレイの表示内容を�
 key-hover-compare-the-reading-with-the-set = 測定値を設定した制限値と比較する
 # Used by: CMS061, CMS101
 key-hover-enter-max-min-click-again-to = MAX/MIN モードにする (もう一度クリックで解除)
-
-## Meter key hovers: how to do on the meter what a remote button does.
-## Keep the meter's key names as it prints them.
-
 # Used by: 121GW
 key-hover-hold-the-meter-s-rel-key = マルチメーターの REL キーを長押しする (1 kHz ローパスフィルター)
 # Used by: CMS061, CMS101
 key-hover-measure-inrush-current-click-again-to = 突入電流を測定する (もう一度クリックで解除)
+# Used by: UT171A/B/C
+key-hover-peak-hold-in-ac-v-and = AC V と AC A でピークホールドを使う (クリックで切り替え、× で終了)
 # Used by: OW18B/OW16B, OW18E
 key-hover-press-the-meter-s-hz-duty = マルチメーターの Hz/Duty△/ᛒ キーを短く押す
 # Used by: CM2100B
@@ -552,6 +562,17 @@ activation-bm52x =
     1. BU-86X ケーブルをマルチメーター背面の光学式 PC-Comm ポートに取り付けて、コンピューターに接続します。
     2. ファンクションスイッチを電圧の測定機能に合わせて、マルチメーターの電源を入れます。
     注意: BM869s と BM867s では約 17 分、その他の機種では 30 分操作しないと、マルチメーターの電源が切れます。オートパワーオフを無効にするには、SELECT を押しながら電源を入れます。
+# Used by: UT8803
+activation-ut8803 =
+    1. USB ケーブルをマルチメーターに接続します。
+    2. マルチメーターの電源を入れます。
+    3. 測定値が届かない場合は、ディスプレイに USB が表示されるまで REL/USB を押します。
+# Used by: UT171A/B/C
+activation-ut171 =
+    1. USB ケーブルをマルチメーターに接続します。
+    2. マルチメーターの電源を入れます。
+    3. Hz% を長押しして Setup を開き、◁ または ▷ で Usb を選択して、RANGE または MAX MIN でオンにします。
+    4. HOLD を押して Setup を終了します。
 # Used by: UT181A
 activation-ut181a =
     1. USB ケーブルをマルチメーターに接続します。
@@ -575,6 +596,16 @@ activation-ut804 =
     2. マルチメーターの電源を入れます。
     3. SEND を押します。ディスプレイに SEND が表示されます。
     注意: HOLD を押すとデータ送信が一時停止し、EXIT を押すと SEND がオフになります。
+# Used by: VC-880, VC-890, VC650BT
+activation-vc650bt =
+    1. USB ケーブルをマルチメーターに接続します。
+    2. マルチメーターの電源を入れます。
+    3. インターフェイス マークが表示されるまで、REL/PC を約 2 秒間押し続けます。
+# Used by: UT8802
+activation-ut8802 =
+    1. USB ケーブルをマルチメーター背面のコネクタに接続します。
+    2. マルチメーターの電源を入れます。
+    3. 測定値が届かない場合は、ディスプレイに USB が表示されるまで USB キーを押します。
 # Used by: BM788BT/BM787BT
 activation-bm78xbt =
     1. ほかのアプリとマルチメーターの接続をすべて切断します。

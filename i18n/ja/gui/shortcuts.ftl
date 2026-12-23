@@ -1,6 +1,7 @@
 ### The shortcuts and gestures help, a dialog opened with ? or F1 or the ?
 ### button in the top bar (no screenshot in the docs): a title row, then
-### three tables (General, Graph (keys), Graph (mouse and touch)) and a note.
+### four tables (General, Graph navigation (keys), Graph overlays (keys),
+### Graph (mouse and touch)) and a note.
 ###
 ### Each table row has two columns: the keys or the gesture on the
 ### left, in a monospace font, and what they do on the right. The key
@@ -42,6 +43,10 @@ shortcuts-edit-done = 完了
 # Under the title: what the pointer does. × and + are the small buttons
 # beside each key and after an action's keys; write them as they are.
 shortcuts-edit-intro = 変更するにはキーを、削除するには × を、追加するには + をクリックします。
+# The second and third groups' headings: the keys that move the graph's
+# view, then the keys that show or hide what is drawn over its line.
+shortcuts-edit-graph-navigation = グラフ内の移動
+shortcuts-edit-graph-overlays = グラフの重ね表示
 # Rows the tables above fold into one ("Shorter / longer time window",
 # "Scroll view") or leave out (the key that opens this dialog).
 shortcuts-edit-help = ショートカットとジェスチャの表示
@@ -79,8 +84,9 @@ shortcuts-edit-add-desktop =
 shortcuts-edit-global-key =
     .a11y = { $action }: { $key }、ほかのアプリにフォーカスがあっても有効。Enter キーで変更、Delete キーまたは Backspace キーで削除
     .hover = ほかのアプリにフォーカスがあっても使えます。クリックしてから、代わりに使うキーを押してください。Delete キーまたは Backspace キーで削除できます。
-# The same for a global key the desktop picked (Wayland): $key is the key in
-# the desktop's own words, or shortcuts-key-desktop until it has said. The
+# The same for a global key the desktop picked (Wayland): $key is that key,
+# e.g. Super+Shift+E, or in the desktop's own words where the app can't read
+# them, or shortcuts-key-desktop until it has said. The
 # app cannot change this key itself; a click opens the desktop's own
 # settings for the app's shortcuts.
 shortcuts-edit-desktop-key =
@@ -136,8 +142,8 @@ shortcuts-edit-global-unsupported = このシステムではアプリがグロ�
 shortcuts-edit-global-pending = デスクトップ環境による { $key } の確認を待っています。デスクトップ環境のダイアログが表示される場合があり、そこで別のキーを指定することもできます。
 # The desktop, or the user in its dialog, gave the action another key than
 # the one pressed here. $key is the key that was asked for and $granted the
-# key that works, in the desktop's own words, e.g. Ctrl+Alt+T; the key's
-# button shows $granted.
+# key that works, e.g. Ctrl+Alt+T, or in the desktop's own words where the
+# app can't read them; the key's button shows $granted.
 shortcuts-edit-global-granted-as = { $key } を要求しましたが、デスクトップ環境は代わりに { $granted } を割り当てました。システムのキーボード ショートカット設定で変更できます。
 # The desktop's dialog was dismissed, or the key was left out in it.
 shortcuts-edit-global-denied = デスクトップ環境が { $key } をグローバル キーとして許可しなかったため、このウィンドウにフォーカスがあるときだけ使えます。もう一度要求するには、キーを削除してから追加し直してください。
@@ -230,6 +236,15 @@ shortcuts-clear = グラフと統計のクリア
 shortcuts-record = 記録の切り替え
 # Ctrl+E: opens the dialog that saves the recording as a CSV file.
 shortcuts-export = CSV のエクスポート…
+# The next four have no key until the user gives them one, and are listed
+# here once they have: each opens the same dialog for another file, as the
+# entries of the menu on the Export… button's arrow do (export-json and the
+# messages after it). JSON and CSV are the file types' names.
+shortcuts-export-json = JSON のエクスポート…
+shortcuts-export-replay = リプレイのエクスポート…
+# Only the readings the user put a marker on.
+shortcuts-export-marked-csv = マーカー付き測定値のエクスポート (CSV)…
+shortcuts-export-marked-json = マーカー付き測定値のエクスポート (JSON)…
 # Ctrl+I: opens the dialog that picks a file to open.
 shortcuts-import = ファイルのインポート…
 # N: puts a numbered marker on the reading the meter shows now.
@@ -269,9 +284,12 @@ shortcuts-quit = 終了
 # named after its button, e.g. REL ×.
 shortcuts-meter-press = マルチメーターの { $button } を押す
 
-## The Graph (keys) table: keys that act on the graph, while no button or
-## field has the keyboard.
+## The two tables of keys that act on the graph, while no button or field
+## has the keyboard: the keys that move its view, then, lower down, the keys
+## that show or hide what is drawn over its line.
 
+# The first table's heading.
+shortcuts-graph-navigation = グラフ内の移動 (キー)
 # [ and ]: pick the next shorter or longer span of time the graph shows.
 shortcuts-graph-window = 時間幅の短縮/延長
 # The Left and Right arrow keys: move the graph back or forward in time.
@@ -280,6 +298,28 @@ shortcuts-graph-scroll = 表示のスクロール
 shortcuts-graph-start = 先頭へ移動
 # End: shows the newest readings and follows them again.
 shortcuts-graph-live = ライブへ移動
+# Ctrl+Left and Ctrl+Right: show whatever the graph draws before or after
+# the place it is at along the time axis, and pick it out for a moment: a
+# marker, a trigger marker, a gap or an overload, a cursor.
+shortcuts-graph-event-previous = 前のイベントへ移動
+shortcuts-graph-event-next = 次のイベントへ移動
+# Shift+Left and Shift+Right: the same for markers alone.
+shortcuts-graph-marker-previous = 前のマーカーへ移動
+shortcuts-graph-marker-next = 次のマーカーへ移動
+# The next six have no key until the user gives them one, and are listed
+# here once they have. A trigger: the mark where the line goes through a
+# reference line, the "trigger markers" of the T key below.
+shortcuts-graph-trigger-previous = 前のトリガーへ移動
+shortcuts-graph-trigger-next = 次のトリガーへ移動
+# A gap: a stretch with no readings. An overload: one where the meter read
+# over its range.
+shortcuts-graph-break-previous = 前の欠落/オーバーレンジへ移動
+shortcuts-graph-break-next = 次の欠落/オーバーレンジへ移動
+# The two measurement cursors, named A and B on the graph.
+shortcuts-graph-cursor-a = カーソル A へ移動
+shortcuts-graph-cursor-b = カーソル B へ移動
+# The second table's heading.
+shortcuts-graph-overlays = グラフの重ね表示 (キー)
 # M: shows or hides the line drawn at the mean of the readings.
 shortcuts-graph-mean = 平均値の線の切り替え
 # X: shows or hides the band between the lowest and highest readings.
@@ -380,9 +420,16 @@ shortcuts-key-desktop = システムで選択
 ## The notes in small grey text: one after the last table, one under the
 ## tables.
 
+# Space, Escape, Up/Down, PgUp/PgDn and Home/End are key names: write them
+# the way the key names above do.
+shortcuts-note-focused = ボタンやリストにフォーカスがある間、Space キー、方向キー、Home/End キーは、ショートカットではなくそのボタンやリストの操作に使われます。Esc キーを押すと、フォーカスが外れます。
 # After it, while a table lists a global key: $mark is the small globe drawn
 # before such a key.
 shortcuts-note-global = { $mark } は、ほかのアプリにフォーカスがあっても使えるキーを示します。
+# Last, while some actions have no key: the tables above leave those out.
+# $count is how many. The word that follows it, a link that opens the
+# editor, is shortcuts-customize.
+shortcuts-note-keyless = まだキーが割り当てられていない操作が、ほかに { $count } 個あります。
 # Shown under the tables, and only while they are too tall for the
 # dialog and scroll.
 shortcuts-note-scroll = ↑/↓キー、PageUp/PageDown キー、Home/End キーでこのヘルプをスクロールできます。

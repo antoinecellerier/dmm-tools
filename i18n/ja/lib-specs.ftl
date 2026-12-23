@@ -381,7 +381,7 @@ note-voltage-input-impedance-10mohm = 電圧入力インピーダンス ≈10MΩ
 note-when-rise-time-1us-signals-center = 立ち上がり時間が <1µs のとき、信号はトリガーレベルを中心とする
 # Used by: UT803
 # In: G. Diode Testst
-note-working-current-1ma = 動作電流 ≈1mA
+note-working-current-1ma = テスト電流 ≈1mA
 # Used by: VC920/VC940/VC960
 # In: AC / A; AC / V
 note-true-rms-accuracy-valid-10-pct = 真の実効値の確度はレンジの 10%–100% で有効
