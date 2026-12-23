@@ -262,7 +262,7 @@ impl CaptureRun {
         step: &CaptureStep,
         last: &Measurement,
     ) -> Result<(), crate::l10n::Failure> {
-        if !self.driver.active() {
+        if !self.driver.active() || step.unswept {
             return Ok(());
         }
         let l = crate::l10n::get();
@@ -941,6 +941,17 @@ mod tests {
                     .unwrap_or_default()
             );
         }
+    }
+
+    /// HOLD or RANGE would end the recording or comparison a step set up.
+    #[test]
+    fn an_unswept_step_gets_no_key_press() {
+        let mut bench = meter(mock(dmm_lib::mock::MockMode::AcV));
+        bench.run.driver = Driver::new(true);
+        let last = bench.last.clone();
+        let step = mode_step("AC V").unswept();
+        bench.run.sweep_step(&step, &last).unwrap();
+        assert!(bench.ids().is_empty(), "{:?}", bench.ids());
     }
 
     /// The earlier take's sweep moves under the take's id, so the retake's

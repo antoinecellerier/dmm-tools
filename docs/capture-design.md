@@ -187,7 +187,8 @@ review, and they do not count toward coverage.
 
 Driving relies on reading mode, range and flags back correctly, so:
 
-- It runs only at tier 2, and only after a non-gate step the operator set by hand.
+- It runs only at tier 2, and only after a non-gate step the operator set by hand. A step whose
+  state a key press would end, such as a recording, is marked `unswept`.
 - It is fail-soft. A refusal is filed as the sub-step's error and never retried. A setting that
   already worked this run is refused because the mode lacks it (MIN/MAX in continuity), so that
   refusal is neither counted nor flagged. A few counted failures disable the sweeps for the rest
@@ -214,7 +215,7 @@ each switch starts from the mode the previous step left, which a one-off `dmm-cl
 ## Per-step verification status
 
 Each `CaptureStep` says whether hardware has confirmed it (`verified`), beside `gate`, `expect`,
-`needs`, `wait_for_enter` and `starts_from`. Around that flag:
+`needs`, `wait_for_enter`, `starts_from` and `unswept`. Around that flag:
 
 - `dmm-cli capture --unverified` runs only unverified steps, the freeform pass and the detection
   check, which it leaves out once the entry's `detection_verified` lists the run's link. This is

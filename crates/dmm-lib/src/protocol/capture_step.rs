@@ -114,6 +114,10 @@ pub struct CaptureStep {
     /// before must have cleared; one that undoes the step before waits for
     /// the state that step left; one with neither declares none.
     pub starts_from: Option<Expect>,
+    /// Not followed by the walk through the meter's flags and ranges: its
+    /// key presses would end or alter the state the step set up, such as a
+    /// recording.
+    pub unswept: bool,
 }
 
 impl CaptureStep {
@@ -131,6 +135,7 @@ impl CaptureStep {
             needs: &[],
             wait_for_enter: false,
             starts_from: None,
+            unswept: false,
         }
     }
 
@@ -192,6 +197,12 @@ impl CaptureStep {
     /// the first press's, or the previous step's clean-up.
     pub const fn wait_for_enter(mut self) -> Self {
         self.wait_for_enter = true;
+        self
+    }
+
+    /// Leave the meter alone after the step: no walk through its settings.
+    pub const fn unswept(mut self) -> Self {
+        self.unswept = true;
         self
     }
 
