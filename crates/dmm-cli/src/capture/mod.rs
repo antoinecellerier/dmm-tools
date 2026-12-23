@@ -340,6 +340,9 @@ fn capture_with(
     }
     if input.is_tty() {
         eprintln!("{}", tr!(l, "capture-attach", url = feedback_url));
+        if let Some(ask) = commit_ask(l, env!("GIT_HASH")) {
+            eprintln!("{ask}");
+        }
     } else {
         warn_no_terminal(l);
     }
@@ -400,6 +403,13 @@ fn unfinished_hint(l: &dmm_shared::l10n::Localizer, plan: bool) -> String {
     hint
 }
 
+/// Asks for the commit a report's build came from, when its `tool_version`
+/// can't say: `build.rs` stamps a debug build `dev`, and a release build made
+/// outside a git checkout `unknown`.
+fn commit_ask(l: &dmm_shared::l10n::Localizer, git_hash: &str) -> Option<String> {
+    matches!(git_hash, "dev" | "unknown").then(|| tr!(l, "capture-name-commit").into_owned())
+}
+
 /// Save the no-response file ([`write_no_response_report`]) and say where
 /// it went and where to send it, or why it could not be saved.
 fn save_no_response(
@@ -429,6 +439,9 @@ fn save_no_response(
                     url = dmm.profile().feedback_url(),
                 )
             );
+            if let Some(ask) = commit_ask(l, env!("GIT_HASH")) {
+                eprintln!("{ask}");
+            }
         }
         Err(save) => eprintln!(
             "{}",
@@ -482,6 +495,16 @@ mod tests {
     use super::*;
     use dmm_lib::transport::Transport;
     use dmm_lib::transport::mock::MockTransport;
+
+    /// Only a build that doesn't know its commit asks for it.
+    #[test]
+    fn a_build_without_its_commit_asks_for_it() {
+        let l = crate::l10n::english();
+        for hash in ["dev", "unknown"] {
+            assert!(commit_ask(l, hash).is_some(), "{hash}");
+        }
+        assert_eq!(commit_ask(l, "ea3cc65"), None);
+    }
 
     /// A capture run on a UT804 whose cable delivers `wire`, writing to
     /// `output`: the run's error, which must come at the meter check.

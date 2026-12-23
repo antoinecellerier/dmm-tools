@@ -396,6 +396,9 @@ capture-not-finished = Not finished — run the same command again and answer { 
 capture-steps-hint = { $flag } runs named steps on their own.
 # $url is the web address of the meter's issue on GitHub.
 capture-attach = Attach the report to { $url }
+# After a line asking to attach the report, on a build the user compiled
+# that doesn't know its commit. "Comment" is the one on the GitHub issue.
+capture-name-commit = In your comment, include the commit you built from: this build doesn't record it.
 
 ## --export-instructions: the step instructions written to a file the user
 ## translates for themselves, then passes back with --instructions. The
