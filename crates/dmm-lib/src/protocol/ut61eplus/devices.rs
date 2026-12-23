@@ -158,7 +158,8 @@ pub(crate) static UT60BT: SelectableDevice = SelectableDevice {
     manual_url: Some("https://meters.uni-trend.com.cn/content/1298.html"),
     // Bluetooth built in, no cable.
     links: &[crate::BLUETOOTH],
-    detection_verified: &[],
+    // Issue #26, by `info` under `auto` on a meter just switched on.
+    detection_verified: &[crate::BLUETOOTH],
     // One UT60BT advertises `UT60BTk` (docs/research/ut61-family/
     // reverse-engineering-approach.md, cross-reference).
     bluetooth_names: &["UT60BT"],
@@ -267,14 +268,14 @@ pub(super) fn ut161e() -> Ut61PlusProtocol {
     )
 }
 
-/// Partly verified by one capture reported in issue #26, 2026-12-23: every
-/// mode but the mV position's decoded correctly, and HOLD, REL, RANGE and AUTO
-/// moved what they should. Detection after a restart has not run.
+/// Verified by two captures reported in issue #26, both 2026-12-23: every
+/// mode decoded correctly, HOLD, REL, RANGE and AUTO moved what they should,
+/// and detection found the meter after a restart. SELECT has not been sent.
 pub(super) fn ut60bt() -> Ut61PlusProtocol {
     Ut61PlusProtocol::model(
         &UT60BT,
         &tables::ut60bt::UT60BT,
-        Stability::PartlyVerified,
+        Stability::Verified,
         SpecModel::Untranscribed,
         Some(26),
     )

@@ -439,8 +439,8 @@ V, AC mV, AC µA, AC mA and AC A. Its bar reads 30 at OL in Ω.
 A UT60BT sends the same bits with no 0x30 prefix — [VERIFIED] (issue #26,
 Bluetooth, @lorf): `00 04 00` in manual DC V, `02 00 08` under HOLD in AC V;
 its range byte keeps the prefix. HOLD, REL and AUTO follow their buttons. Bit
-3 of byte 16 is set in AC V, AC µA, AC mA, Hz, Duty % and NCV. The bar graph
-bytes and the polarity bit stay 0, at `-1.503` V too.
+3 of byte 16 is set in AC V, AC mV, AC µA, AC mA, Hz, Duty % and NCV. The bar
+graph bytes and the polarity bit stay 0, at `-1.503` V too.
 
 **Bar graph on the 6,000-count models** — 31 segments by the manual. A
 UT61B+ sends the bar in the UT61E+'s bytes and encoding (UT61E+ spec §2.6),
@@ -662,8 +662,9 @@ Except on NCV, the manual gives one figure for all models:
   byte 0. The UT60BT's manual calls its two sensitivities `HFLo` and
   `HFHi` (§IX.10; Figure 5 draws `HFLo`), and `EFLo` and `EFHi` in §II
   [MANUAL]. It sends `  EFLO ` for the first, then `     - `
-  and `    -- ` near a wire [VERIFIED] (issue #26, Bluetooth, @lorf); the
-  second is [UNVERIFIED].
+  and `    -- ` near a wire [VERIFIED] (issue #26, Bluetooth, @lorf). SELECT
+  takes it to the second, `EFHI` on the LCD [VERIFIED] (same report); no
+  frame of it was captured.
 
 ---
 
@@ -958,8 +959,9 @@ polls with 0x5E. That holds for the UT60BT and UT202BT and for the UT61+ and
 UT161 behind a UT-D07B.
 
 - **A UT60BT ignores 0x5D until it has answered 0x5F** — [COMMUNITY], a live
-  capture (UT61E+ spec §7). [UNVERIFIED] here: the one captured was already
-  streaming when 0x5F reached it (issue #26, Bluetooth, @lorf).
+  capture (UT61E+ spec §7). In that order an idle one starts: silent until the
+  name frame, then readings after a single 0x5D, no 0x5E sent — [VERIFIED]
+  (issue #26, Bluetooth, @lorf). 0x5D alone is [UNVERIFIED] here.
 - **A UT60BT answers 0x5F with the name frame alone**, no ack before it:
   `AB CD 08 55 54 36 30 42 54 03 25`, `UT60BT` — [VERIFIED] (issue #26,
   Bluetooth, @lorf).
@@ -996,7 +998,8 @@ save the four below the table.
 On a UT60BT 0x46, 0x47, 0x48 and 0x4A do what the table says, and the meter
 answers each with the family's `FF 00` ack, 93 presses of 93 — [VERIFIED]
 (issue #26, Bluetooth, @lorf). Its own SELECT button steps the Ω position from
-continuity to Ω, diode, capacitance and round again.
+continuity to Ω, diode, capacitance and round again, and the mV position from
+DC mV to AC mV.
 
 0x31-0x37 are in neither the protocol deck nor Software V2.02. The app
 disables MAX/MIN on the UT60BT, which has no such button. Community clients
@@ -1249,8 +1252,8 @@ UT161D's frames fit both (§5.5). Every other table but `capacitance` and
 Source: `ut60bt.rs` (50 ranges).
 
 **VENDOR + MANUAL**. A UT60BT has sent every DC V, AC V, Ω, µA and mA rung,
-capacitance 0, Hz 0 and 3, and the one-range modes with the decimals and units
-below — [VERIFIED] (issue #26, Bluetooth, @lorf); the mV modes and the other
+DC mV 0, AC mV 1, capacitance 0, Hz 0 and 3, and the one-range modes with the
+decimals and units below — [VERIFIED] (issue #26, Bluetooth, @lorf); the other
 rungs are [UNVERIFIED]. Which modes and rungs exist, their order and units are
 the iDMM2.0 asset `funOl1_UT60BT.json`; the labels are the UT60BT manual's printed ranges (§X, P2) where it prints the rung, the
 asset's otherwise. `Duty`, `Diode` and `Cont` are neither: they name the

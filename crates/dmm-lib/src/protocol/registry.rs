@@ -896,9 +896,8 @@ mod tests {
     /// one reporter's captures, all but VFC and the backlight key (issue #44,
     /// 2026-12-06 and 2026-12-08), and the Brymen BM78xBT from one
     /// reporter's BM788BT, all but Auto V on an AC source (issue #33,
-    /// 2026-12-09 and 2026-12-10). The UT60BT is PartlyVerified from one
-    /// reporter's capture, all but the mV position and detection (issue #26,
-    /// 2026-12-23). Everything else
+    /// 2026-12-09 and 2026-12-10), and the UT60BT from one reporter's two
+    /// captures, every dial position (issue #26, both 2026-12-23). Everything else
     /// must stay flagged so the GUI shows the stability badge and links to the
     /// verification issue.
     #[test]
@@ -914,8 +913,9 @@ mod tests {
             "ut71cde",
             "cm2100b",
             "bm78xbt",
+            "ut60bt",
         ];
-        const PARTLY_VERIFIED: &[&str] = &["ut181a", "bm82x", "bm52x", "ut60bt"];
+        const PARTLY_VERIFIED: &[&str] = &["ut181a", "bm82x", "bm52x"];
         for device in DEVICES {
             if !device.requires_hardware {
                 continue;

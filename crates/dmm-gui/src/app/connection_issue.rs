@@ -904,7 +904,19 @@ mod tests {
             "{}",
             n.help_text(&crate::l10n::english())
         );
-        assert!(n.feedback_link.is_some());
+        // The support-level line is for a meter short of verified.
+        assert!(n.feedback_link.is_none());
+        let ut202bt = registry::find_device("ut202bt").expect("registry entry");
+        let issue = ConnectionIssue::of(Error::BluetoothOnly {
+            model: ut202bt.display_name(),
+            activation: ut202bt.activation_instructions,
+            miss: BluetoothOnlyMiss::NotInRange,
+        });
+        assert!(
+            notice_for(&mut self::app("ut202bt"), issue)
+                .feedback_link
+                .is_some()
+        );
 
         let stack = || Error::Bluetooth(dmm_lib::error::BluetoothIssue::PoweredOff);
         let n = notice_for(

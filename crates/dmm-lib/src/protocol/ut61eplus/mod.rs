@@ -1547,16 +1547,16 @@ mod tests {
         }
     }
 
-    /// The UT60BT has run every step but the mV position's (issue #26).
+    /// The UT60BT has run every step (issue #26).
     #[test]
-    fn the_ut60bt_has_only_its_mv_steps_left_to_run() {
+    fn the_ut60bt_has_no_step_left_to_run() {
         let left: Vec<_> = Ut61PlusProtocol::for_id("ut60bt")
             .capture_steps()
             .iter()
             .filter(|s| !s.verified)
             .map(|s| s.id)
             .collect();
-        assert_eq!(left, ["dcmv", "acmv"]);
+        assert!(left.is_empty(), "{left:?}");
     }
 
     /// The UT202BT has no dial and takes HOLD and RANGE alone of our
@@ -3216,6 +3216,7 @@ raw_payload=14"#
         assert_eq!(ncv_level("HFLo"), Some(0));
         assert_eq!(ncv_level("HFHi"), Some(0));
         assert_eq!(ncv_level("EFLO"), Some(0));
+        assert_eq!(ncv_level("EFHI"), Some(0));
         assert_eq!(ncv_level("-"), Some(1));
         assert_eq!(ncv_level("----"), Some(4));
         assert_eq!(ncv_level("3"), None);

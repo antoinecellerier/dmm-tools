@@ -1,0 +1,12 @@
+# DC mV, leads open, on the mV position
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, report from a source build of main, step dcmv).
+raw_hex: "03 30 20 2D 30 2E 37 33 32 00 00 00 00 00"
+mode_byte: "0x03"
+mode: "DC mV"
+display_raw: " -0.732"
+value: "-0.732"
+unit: "mV"
+range_label: "9.999mV"
+progress: 0
+flags:
+  auto_range: true

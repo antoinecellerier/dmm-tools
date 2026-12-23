@@ -9,7 +9,7 @@ use crate::protocol::ut61eplus::mode::Mode;
 /// table as a data file. The labels are the UT60BT
 /// manual's printed ranges (§X, P2) where it prints the rung, the asset's
 /// otherwise; duty cycle, diode and continuity take the family's names for
-/// the function. One has run every position but mV (issue #26); see
+/// the function. One has run every position (issue #26); see
 /// `docs/research/ut61-family/reverse-engineered-protocol.md` §9.
 ///
 /// Key differences from the UT61E+ (22,000-count):
@@ -62,7 +62,6 @@ pub(crate) static UT60BT: ModelTable = ModelTable {
     name_before_stream: true,
     // `00 04 08` where the family sends `30 34 38` (family spec §4).
     flag_prefix: 0x00,
-    unverified_steps: &["dcmv", "acmv"],
     // Its dial (manual P1, Figure 1): one V position, DC with AC on
     // SELECT; the Ω position starts on continuity; the Hz/% position takes
     // SELECT, not the USB button (§VIII). Its manual names the HOLD mark

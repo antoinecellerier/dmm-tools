@@ -1,0 +1,12 @@
+# AC mV, leads open, on the upper of its two ranges
+# Captured 2026-12-23 from a UNI-T UT60BT over Bluetooth (issue #26, @lorf, report from a source build of main, step acmv).
+raw_hex: "01 31 20 20 31 33 2E 36 35 00 00 00 00 08"
+mode_byte: "0x01"
+mode: "AC mV"
+display_raw: "  13.65"
+value: "13.65"
+unit: "mV"
+range_label: "99.99mV"
+progress: 0
+flags:
+  auto_range: true

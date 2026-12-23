@@ -75,12 +75,12 @@ $ dmm-cli read --interval-ms 2500 --count 5
 | UNI-T UT161D | ✅ 検証済み | 🧪 試験的 (アダプター) | [#7](https://github.com/antoinecellerier/dmm-tools/issues/7) |
 | UNI-T UT161E | ✅ 検証済み | 🧪 試験的 (アダプター) | [#7](https://github.com/antoinecellerier/dmm-tools/issues/7) |
 | UNI-T UT61D+, UT161B | 🧪 試験的 | 🧪 試験的 (アダプター) | [#7](https://github.com/antoinecellerier/dmm-tools/issues/7) |
+| UNI-T UT60BT | — | ✅ 検証済み (内蔵) | [#26](https://github.com/antoinecellerier/dmm-tools/issues/26) |
+| UNI-T UT202BT | — | 🧪 試験的 (内蔵) | [#27](https://github.com/antoinecellerier/dmm-tools/issues/27) |
 | UNI-T UT71D | ✅ 検証済み | 🧪 試験的 (アダプター) | [#22](https://github.com/antoinecellerier/dmm-tools/issues/22) |
 | UNI-T UT71A/B, UT71C/E | 🧪 試験的 | 🧪 試験的 (アダプター) | [#22](https://github.com/antoinecellerier/dmm-tools/issues/22) |
 | UNI-T UT804 | ✅ 検証済み | — | [#16](https://github.com/antoinecellerier/dmm-tools/issues/16) |
 | UNI-T UT803 | 🧪 試験的 | — | [#15](https://github.com/antoinecellerier/dmm-tools/issues/15) |
-| UNI-T UT60BT | — | 🟡 一部検証済み (内蔵) | [#26](https://github.com/antoinecellerier/dmm-tools/issues/26) |
-| UNI-T UT202BT | — | 🧪 試験的 (内蔵) | [#27](https://github.com/antoinecellerier/dmm-tools/issues/27) |
 | UNI-T UT181A | 🟡 一部検証済み | 🧪 試験的 (アダプター) | [#5](https://github.com/antoinecellerier/dmm-tools/issues/5) |
 | UNI-T UT171A/B/C | 🧪 試験的 | 🧪 試験的 (アダプター) | [#4](https://github.com/antoinecellerier/dmm-tools/issues/4) |
 | UNI-T UT8802, UT8802N | 🧪 試験的 | — | [#12](https://github.com/antoinecellerier/dmm-tools/issues/12) |
