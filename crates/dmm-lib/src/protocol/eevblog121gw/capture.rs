@@ -16,7 +16,7 @@
 
 use crate::flags::Flag;
 use crate::protocol::steps::{self, Ohms, Volts};
-use crate::protocol::{CaptureStep, Expect, Need, RangeExpect, command};
+use crate::protocol::{CaptureStep, Expect, Need, RangeExpect, ValueExpect, command};
 
 const HOLD_ON: &[(Flag, bool)] = &[(Flag::Hold, true)];
 const REL_ON: &[(Flag, bool)] = &[(Flag::Rel, true)];
@@ -294,6 +294,22 @@ pub(super) fn steps() -> Vec<CaptureStep> {
             "mVA/VA position: press MODE until AC shows (skip if it never does)",
         )
         .expect(Expect::mode("AC VA")),
+        // Above 500 mA the VA range is a 10 A one, whose current operand the
+        // vendor apps read 1000 apart (spec §7.1). Wired as the manual's power
+        // figure (p.53). Twenty samples: firmware 1.02 alternates voltage and
+        // current on the secondary display (spec §15.4).
+        CaptureStep::basic(
+            "dcva_load",
+            "mVA/VA position: press MODE until DC shows and put a second red lead in VΩ. With a \
+             battery or DC supply of 12 V or less, never mains, and a load drawing 0.6 to 5 A \
+             (skip if you have none, or DC never shows): supply plus to the load and the VΩ \
+             lead, the load's other end to the A 500mA lead, COM to supply minus. Then Enter. \
+             Disconnect the supply and remove the VΩ lead afterwards.",
+        )
+        .samples(20)
+        .needs(&[Need::DcSource])
+        .wait_for_enter()
+        .expect(Expect::mode("DC VA").value(ValueExpect::Finite)),
         CaptureStep::basic(
             "dcmva",
             "mVA/VA position: move the red lead to mA µA, leads open; press MODE until DC \
@@ -326,6 +342,18 @@ pub(super) fn steps() -> Vec<CaptureStep> {
             "µA position: press MODE until µVA and DC show (skip if it never does)",
         )
         .expect(Expect::mode("DC µVA")),
+        CaptureStep::basic(
+            "dcuva_load",
+            "µA position, µVA and DC showing: put a second red lead in VΩ. With a 1.5 V battery \
+             and a resistor of 10 to 100 kΩ (skip if you have none, or µVA never shows): battery \
+             plus to the resistor and the VΩ lead, the resistor's other end to the mA µA lead, \
+             COM to battery minus. Then Enter. Disconnect the battery and remove the VΩ lead \
+             afterwards.",
+        )
+        .samples(20)
+        .needs(&[Need::DcSource])
+        .wait_for_enter()
+        .expect(Expect::mode("DC µVA").value(ValueExpect::Finite)),
         CaptureStep::basic(
             "acuva",
             "µA position: press MODE until µVA and AC show (skip if it never does)",
