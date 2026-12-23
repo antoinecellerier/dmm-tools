@@ -19,7 +19,7 @@ pub(crate) mod vc880;
 pub(crate) mod vc890;
 
 use crate::error::{Result, Unsupported};
-use crate::flags::StatusFlags;
+use crate::flags::{Flag, StatusFlags};
 use crate::measurement::{MeasuredValue, Measurement};
 use crate::protocol::cycle::{
     self, CycleButton, CycleMeter, DialPosition, DialState, RANGE_BUTTON_NAME, Settle,
@@ -27,8 +27,8 @@ use crate::protocol::cycle::{
 use crate::protocol::framing::{self, FrameErrorRecovery};
 use crate::protocol::unrecognised::report_unknown;
 use crate::protocol::{
-    ButtonLabel, CaptureStep, Choice, DeviceFamily, DeviceProfile, Evidence, Fingerprint, Probing,
-    Protocol, Setting, check_len, command as cmd, display_number, spells_ol, unknown_mode,
+    ButtonLabel, CaptureStep, Choice, DeviceFamily, DeviceProfile, Evidence, Expect, Fingerprint,
+    Probing, Protocol, Setting, check_len, command as cmd, display_number, spells_ol, unknown_mode,
     unknown_scale, unsupported_setting,
 };
 use crate::transport::Transport;
@@ -236,6 +236,8 @@ pub(crate) struct StepText {
     pub(crate) tempc: &'static str,
     pub(crate) tempf: &'static str,
     pub(crate) lpf: &'static str,
+    pub(crate) comp: &'static str,
+    pub(crate) misplug: &'static str,
 }
 
 /// Capture steps shared by the VC-880, VC650BT and VC-890, worded by `text`.
@@ -244,8 +246,8 @@ pub(crate) struct StepText {
 /// duplicated lines in each protocol. Device-specific steps are appended by
 /// the caller.
 pub(crate) fn capture_steps(text: &StepText) -> Vec<CaptureStep> {
+    use crate::protocol::Need;
     use crate::protocol::steps::{self, Ohms, Volts};
-    use crate::protocol::{Expect, Need};
 
     let [dcv, dcv_short, dcv_negative, ohm, ohm_body, ohm_short] = steps::gate_steps(
         Volts::DcV,
@@ -282,7 +284,21 @@ pub(crate) fn capture_steps(text: &StepText) -> Vec<CaptureStep> {
             .needs(&[Need::Thermocouple])
             .expect(Expect::mode("°F")),
         CaptureStep::basic("lpf", text.lpf).expect(Expect::mode("ACV LPF")),
+        CaptureStep::basic("comp", text.comp)
+            .wait_for_enter()
+            .unswept()
+            .expect(Expect::mode("DC V").flags(&[(Flag::Comp, true)])),
+        misplug_step("misplug", text.misplug),
     ]
+}
+
+/// A lead in the wrong jack, its probe touching nothing: the warning is
+/// flagged, whatever the function byte then says.
+fn misplug_step(id: &'static str, instruction: &'static str) -> CaptureStep {
+    CaptureStep::basic(id, instruction)
+        .samples(3)
+        .unswept()
+        .expect(Expect::new().flags(&[(Flag::LeadError, true)]))
 }
 
 /// Range table entry: `unit_override` replaces the function's base unit

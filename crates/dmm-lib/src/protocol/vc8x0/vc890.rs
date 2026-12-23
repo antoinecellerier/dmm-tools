@@ -18,7 +18,7 @@
 use super::{
     BUTTON_LABELS, CMD_EXIT_MAX_MIN_AVG, CMD_HOLD, CMD_LIGHT, CMD_MAX_MIN_AVG, CMD_RANGE_AUTO,
     CMD_RANGE_MANUAL, CMD_REL, CMD_SELECT, COMMANDS, RangeEntry, StepText, Vc8x0Model,
-    Vc8x0Protocol, build_command, re, read_live, resolve_range,
+    Vc8x0Protocol, build_command, misplug_step, re, read_live, resolve_range,
 };
 use crate::error::Result;
 use crate::flags::StatusFlags;
@@ -306,6 +306,11 @@ const STEPS: StepText = StepText {
     tempf: "°C°F position: press SHIFT/SETUP. The display shows the temperature in °F.",
     lpf: "Unplug the thermocouple, red lead in the °CHzVΩ jack, black in COM. \
           Turn the dial to V~ and press SHIFT/SETUP for Lo.",
+    comp: "Turn the dial to V\u{2393}, hold SHIFT/SETUP for 2 seconds (SHIFT shows) and press \
+           H/LIGHT (+/COMP); the preset limits show. Then Enter. Press H/LIGHT (+/COMP) again \
+           afterwards.",
+    misplug: "Probes touching nothing: V\u{2393} position, move the red lead to the mAµA jack. \
+              The meter beeps and shows a warning.",
 };
 
 /// What the shared Voltcraft driver needs to speak VC-890.
@@ -441,6 +446,24 @@ impl Vc8x0Model for Vc890Model {
                  display: how much charge it shows, or that it shows flat.",
             )
             .samples(3),
+            // Byte 63 has a value each for the mA, A and V inputs (spec, "Live
+            // Data Frame"), and no source says whether it names the jack or the
+            // dial position: these steps and `misplug` pair each both ways.
+            misplug_step(
+                "misplug_10a",
+                "Probes touching nothing: V\u{2393} position, move the red lead to the 10 A \
+                 jack. The meter beeps and shows a warning.",
+            ),
+            misplug_step(
+                "misplug_ma",
+                "Probes touching nothing: turn the dial to mA\u{2242} and move the red lead to \
+                 the °CHzVΩ jack. The meter beeps and shows a warning.",
+            ),
+            misplug_step(
+                "misplug_a",
+                "Probes touching nothing: turn the dial to A\u{2242}, red lead still in the \
+                 °CHzVΩ jack. The meter beeps and shows a warning.",
+            ),
         ]
     }
 

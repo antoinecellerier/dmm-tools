@@ -51,9 +51,13 @@ yet: every item waits on a first report.
 - Which battery gear, `0x30`-`0x33` (byte 62), goes with the meter's
   low-battery symbol — decides `low_battery`, set on gear 0 alone. Needs the
   `battery` step with a fresh pack and with one the meter flags as low. (#14)
-- Byte 63's misplug values, and whether Memory_Overwrite (bit 2) follows the
-  memory-type setting or a full memory — decides the misplug mask and an
-  overwrite flag. Needs each misplug warning, and memory set to overwrite. (#14)
+- Byte 63's misplug values, and whether each names the jack or the dial —
+  decides the misplug mask. Needs the `misplug*` steps. (#14)
+- Whether byte 63's Memory_Overwrite (bit 2) follows the memory-type setting or
+  a full memory — decides an overwrite flag. Needs memory set to overwrite,
+  before and after it fills. (#14)
+- Comp (byte 60 bit 2) while the meter compares — confirms the `comp` flag.
+  Needs `comp`. (#14)
 
 ## VOID with a live reading
 

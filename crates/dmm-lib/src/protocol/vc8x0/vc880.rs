@@ -24,7 +24,7 @@ use crate::flags::StatusFlags;
 use crate::protocol::cycle::{CycleButton, DialPosition, Ring, Settle};
 use crate::protocol::framing;
 use crate::protocol::unrecognised::report_unknown;
-use crate::protocol::{DeviceProfile, MeterKeys, Stability};
+use crate::protocol::{CaptureStep, DeviceProfile, Expect, MeterKeys, Stability};
 use crate::transport::Transport;
 use log::debug;
 use std::time::Duration;
@@ -334,14 +334,19 @@ const VC880_STEPS: StepText = StepText {
     tempf: "°C°F position: press SHIFT/SETUP. The display shows the temperature in °F.",
     lpf: "Unplug the thermocouple, red lead in the °CHzVΩ jack, black in COM. \
           Turn the dial to Lo.",
+    comp: "Turn the dial to V\u{2393}, hold SHIFT/SETUP for 2 seconds (SHIFT shows) and press \
+           COMP (PASS or NG shows), then Enter. Press COMP again afterwards.",
+    misplug: "Probes touching nothing: V\u{2393} position, move the red lead to the mAµA jack. \
+              The meter beeps and WARNING! flashes.",
 };
 
 /// The capture steps in the VC650BT's words, from the English part of its
 /// operating instructions: the front-panel figure (p.3), the controls and
 /// dial list (pp.48-49), the SHIFT/SLEEP button (p.53) and the measuring
 /// procedures (pp.53-58). Holding SHIFT/SLEEP puts the meter to sleep
-/// (p.63), hence "briefly". The manual says nothing of what shows for
-/// AC+DC, frequency or the low-pass filter.
+/// (p.63), hence "briefly"; holding COMP/CLEAR clears the stored readings
+/// (p.62). The manual says nothing of what shows for AC+DC, frequency or the
+/// low-pass filter, nor how to leave COMP.
 const VC650BT_STEPS: StepText = StepText {
     dcv: "Turn the dial to V\u{2393}, red lead in the →|⊣⊢VΩLo°CHz jack, black in COM. \
           Leave leads open. The display shows DC.",
@@ -371,6 +376,11 @@ const VC650BT_STEPS: StepText = StepText {
             The display shows the temperature in °F.",
     lpf: "Unplug the thermocouple, red lead in the →|⊣⊢VΩLo°CHz jack, black in COM. \
           Turn the dial to V~ and press SHIFT/SLEEP briefly for Lo.",
+    comp: "Turn the dial to V\u{2393} and press COMP/CLEAR briefly: holding it erases the \
+           meter's stored readings. PASS or NG shows. Then Enter. Press it briefly again \
+           afterwards; if PASS or NG stays, turn the dial away and back.",
+    misplug: "Probes touching nothing: V\u{2393} position, move the red lead to the mAµA jack. \
+              The meter beeps and WARNING! flashes.",
 };
 
 /// The drain after a press: reads of up to this timeout, until one comes
@@ -480,6 +490,24 @@ impl Vc8x0Model for Vc880Model {
         } else {
             &VC880_STEPS
         }
+    }
+
+    /// Which range bytes the low-pass filter sends, one or several: no
+    /// source says for the VC-880 (spec §4.2).
+    fn extra_capture_steps() -> Vec<CaptureStep> {
+        vec![
+            CaptureStep::basic(
+                "lpf_range",
+                "Move the red lead back to its V jack and set the low-pass filter as in the lpf \
+                 step. Press Enter, then press RANGE about once a second until the samples \
+                 print. Hold RANGE for 2 seconds afterwards (AUTO shows, if the meter ranges \
+                 by itself here).",
+            )
+            .samples(20)
+            .wait_for_enter()
+            .unswept()
+            .expect(Expect::mode("ACV LPF")),
+        ]
     }
 
     fn extra_flags(flags: &mut StatusFlags, status: &[u8]) {

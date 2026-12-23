@@ -200,7 +200,9 @@ no vendor source gives the range byte in ACV LPF (searched 2026-11-06; §8
 has a community reading). Rev 2.4 has no low-pass column,
 the manual no low-pass row (pages 62-65), and the vendor never reads the
 byte there, fixing the range at 1000 (`case 18`,
-DMSShare_decompiled.cs:16671-16674). What the meter sends there is
+DMSShare_decompiled.cs:16671-16674). The manual's low-pass figure (p.50)
+draws `0086.3` V with MANUAL lit [MANUAL], the 1000 V range's resolution.
+What the meter sends there is
 [UNVERIFIED] ([verification list](verification.md#frames-and-display)):
 
 | Index | Range | Resolution | Manual |

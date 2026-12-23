@@ -50,7 +50,7 @@ has been read yet: every item waits on a first report.
   mode steps' range sub-steps. (#13)
 - The range byte in ACV low-pass, which no source gives and the vendor never
   reads (§4.2) — decides whether the voltage table labels it on a VC-880
-  (`LOW_PASS`), and a VC650BT's one range. Needs `lpf`, RANGE pressed. (#13)
+  (`LOW_PASS`), and a VC650BT's one range. Needs `lpf_range`. (#13)
 - Display 1's digits on capacitance 0x32, Rev 2.4's "4000 nF" (§4.2):
   `4000.0` would read 1000× high under the table's µF — decides that row's
   unit. Needs `cap` on a 1-4 µF capacitor, LCD noted. (#13)
@@ -78,6 +78,8 @@ has been read yet: every item waits on a first report.
 - Bytes 30-35's 0x30 prefix, which Rev 2.4 documents (§4.3), in real
   frames — decides `POSSIBLE_ASCII_PREFIX` and which bits report as
   unrecognised. Needs any capture's raw frames. (#13)
+- Comp and MisplugWarn, byte 34 bits 2 and 3 (§4.3) — confirms the `comp` and
+  `lead_error` flags. Needs `comp`, `misplug`. (#13)
 - Sign1, byte 30 bit 2, against the display's `-` (§4.3) — decides where the
   sign comes from; a mismatch is reported. Needs `dcv_negative`. (#13)
 - AVG, byte 31 bit 1, lit only on the AVG step (§4.3) — decides the AVG
