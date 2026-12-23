@@ -25,6 +25,9 @@ windows = { version = "0.62", features = ["Devices_Bluetooth", "Foundation"], op
 
 [target.'cfg(target_os = "linux")'.dependencies]
 hidapi = { version = "2.6", features = ["linux-static-hidraw"] }
+# Classic Bluetooth SPP/RFCOMM (transport/spp.rs), official BlueZ bindings;
+# built only with the bluetooth feature.
+bluer = { version = "0.17", features = ["bluetoothd", "rfcomm"], optional = true }
 
 # Not on Android, where hidapi does not build.
 [target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
@@ -33,7 +36,7 @@ hidapi = { version = "2.6" }
 
 [features]
 default = ["bluetooth"]
-bluetooth = ["dep:btleplug", "dep:tokio", "dep:futures", "dep:windows"]
+bluetooth = ["dep:btleplug", "dep:tokio", "dep:futures", "dep:bluer", "dep:windows"]
 test-support = []
 
 [dev-dependencies]

@@ -81,9 +81,11 @@ pub struct SelectableDevice {
     /// capture --unverified` leaves its detection check out on these, as it
     /// does a step marked `.verified()`.
     pub detection_verified: &'static [&'static str],
-    /// The name prefixes a meter with the radio built in advertises, which
-    /// is how an open for it tells it from an adapter or another meter in
-    /// range; empty for every other entry.
+    /// The name patterns a meter with the radio built in advertises on its
+    /// Bluetooth link (BLE or classic SPP), which is how an open for it tells
+    /// it from an adapter or another meter in range; empty for every other
+    /// entry. A pattern is a prefix, with `*` matching any middle run
+    /// ([`crate::transport::name_matches`]).
     pub(crate) bluetooth_names: &'static [&'static str],
 }
 
@@ -139,9 +141,19 @@ impl SelectableDevice {
         without_brand(reported.trim()).eq_ignore_ascii_case(self.model)
     }
 
-    /// A meter with the radio built in, looked for by its own names over
-    /// Bluetooth alone, whatever the bus holds.
+    /// A meter with the radio built in and no other link, looked for by its
+    /// own names over Bluetooth alone, whatever the bus holds.
     pub fn bluetooth_only(&self) -> bool {
+        !self.links.is_empty()
+            && self
+                .links
+                .iter()
+                .all(|link| crate::transport::is_bluetooth_link(link))
+    }
+
+    /// Whether the meter has Bluetooth built in, on any of its links (the
+    /// opendm40 meter has both USB and classic SPP).
+    pub fn has_built_in_bluetooth(&self) -> bool {
         !self.bluetooth_names.is_empty()
     }
 
@@ -151,7 +163,7 @@ impl SelectableDevice {
     /// a cable, whose link's name is not the meter's, and for the address
     /// the host shows in place of a name it never heard.
     pub(crate) fn lacks_bluetooth_name(&self, advertised: &str) -> bool {
-        self.bluetooth_only()
+        self.has_built_in_bluetooth()
             && !crate::transport::is_address_alias(advertised)
             && !self
                 .bluetooth_names
@@ -1064,6 +1076,8 @@ mod tests {
             (" 121gw ", "121gw"),
             ("BM78xBT", "bm78xbt"),
             ("bm78xbt", "bm78xbt"),
+            ("C-0-ATK-DM40-CALI", "opendm40"),
+            ("C-1-ATK-DM40-CALI", "opendm40"),
         ] {
             assert_eq!(ids(name), [id], "{name:?}");
         }
@@ -1183,18 +1197,38 @@ mod tests {
         assert!(!behind_adapter.lacks_bluetooth_name("Bench meter"));
     }
 
-    /// A meter that advertises names of its own is on Bluetooth alone, and a
-    /// meter on Bluetooth alone has the radio built in: the two read as one
-    /// thing today. A meter with both a radio and a cable fails this, and
-    /// has to decide what `bluetooth_only()` means for it: the open path,
-    /// which never tries USB for such a meter, and the "built-in radio"
-    /// wording in both binaries.
+    /// A meter that advertises names of its own has a Bluetooth link, a
+    /// meter on Bluetooth alone has names of its own, and one with both a
+    /// radio and a cable (opendm40) is not Bluetooth alone: the open path,
+    /// which never tries USB for a Bluetooth-only meter, and the "built-in
+    /// radio" wording in both binaries.
     #[test]
-    fn a_built_in_radio_means_bluetooth_alone() {
+    fn a_built_in_radio_is_on_a_bluetooth_link() {
         for device in DEVICES {
+            if device.has_built_in_bluetooth() {
+                assert!(
+                    device
+                        .links
+                        .iter()
+                        .any(|link| crate::transport::is_bluetooth_link(link)),
+                    "{}",
+                    device.id
+                );
+            }
+            if device.bluetooth_only() {
+                assert!(
+                    device.has_built_in_bluetooth(),
+                    "{} is Bluetooth-only with no name of its own",
+                    device.id
+                );
+            }
             assert_eq!(
-                !device.bluetooth_names.is_empty(),
-                device.links == [crate::BLUETOOTH],
+                device.bluetooth_only(),
+                !device.links.is_empty()
+                    && device
+                        .links
+                        .iter()
+                        .all(|link| crate::transport::is_bluetooth_link(link)),
                 "{}",
                 device.id
             );

@@ -33,9 +33,10 @@ Researched, not implemented:
 
 ## Alientek
 
-- [DM40 (opendm40) — SCPI over USBTMC](research/opendm40/protocol.md)
-  — the DMM functions, the USBTMC framing and the joined poll;
-  scope, generator, logger, files and Bluetooth SPP are later phases.
+- [DM40 (opendm40) — SCPI over USBTMC and Bluetooth SPP](research/opendm40/protocol.md)
+  — the DMM functions, the USBTMC framing, the classic SPP stream and the
+  joined poll; scope, generator, logger, files and spec tables are later
+  phases.
 
 ## Voltcraft
 
@@ -94,7 +95,7 @@ that owns it.
 | [BM86x live reply](research/bm86x/reverse-engineered-protocol.md#41-reports-and-numbering) | none; three 9-byte HID reports | none, fixed 27 bytes | none |
 | [OWON readings](research/owon/reverse-engineered-protocol.md#5-live-frame-framing) | none | none, fixed 6 bytes | none |
 | [OWON 15-byte readings](research/owon/reverse-engineered-protocol.md#102-framing) | none | none, fixed 15 bytes | none |
-| [opendm40 DMM poll](research/opendm40/protocol.md#1-transport----usbtmc) | none; USBTMC transfers | 12-byte TMC header, payload length u32 LE | none |
+| [opendm40 DMM poll](research/opendm40/protocol.md#1-transport----usbtmc) | none; USBTMC transfers, or newline-terminated lines over classic SPP | 12-byte TMC header, payload length u32 LE; newline | none |
 
 A family's bytes are the same on every cable or adapter that relays them.
 Which cable and bridge chip serve which meter is the

@@ -41,6 +41,7 @@ mod search;
 mod winrt;
 
 use crate::error::{BluetoothIssue, CharacteristicRole, Error, Result};
+use crate::transport::is_bd_addr;
 use crate::transport::{BluetoothPeers, LateReadings, Link, Transport};
 use crate::{BluetoothListing, DeviceInfo};
 use btleplug::api::{
@@ -53,8 +54,8 @@ use issc::strip_heartbeats;
 use log::{debug, info, trace, warn};
 use profile::{BringUp, GattProfile, PROFILES, choose_profile, write_chunk_size, write_type};
 use search::{
-    Found, Match, Standing, Target, Unrecognised, by_address, is_bd_addr, is_uuid, printable,
-    search, short_uuid,
+    Found, Match, Standing, Target, Unrecognised, by_address, is_uuid, printable, search,
+    short_uuid,
 };
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;

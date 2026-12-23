@@ -371,12 +371,21 @@ pub(crate) fn built_in_meters(transport: &dyn Transport) -> Vec<&'static Selecta
 /// detection.
 pub const BLUETOOTH: &str = "Bluetooth";
 
+/// The classic Bluetooth serial (SPP/RFCOMM) link, as `dmm-cli list` and the
+/// registry entries name it. [`BLUETOOTH`] is the BLE link; both report
+/// [`transport::Link::Bluetooth`] to the user.
+pub const BLUETOOTH_SPP: &str = "Bluetooth SPP";
+
 /// Whether this build can reach the Bluetooth link at all.
 ///
 /// The open path answers this for itself; a binary needs it where nothing was
 /// opened — `dmm-cli list` deciding whether its "nothing found" help may
 /// offer Bluetooth steps.
 pub const BLUETOOTH_SUPPORTED: bool = cfg!(feature = "bluetooth");
+
+/// Whether this build has the classic Bluetooth SPP transport (Linux, with
+/// the `bluetooth` feature).
+pub const BLUETOOTH_SPP_SUPPORTED: bool = cfg!(all(feature = "bluetooth", target_os = "linux"));
 
 /// Whether an open of `device` with no adapter named would look over
 /// Bluetooth once no cable answered, if searching the radio is on: a meter
@@ -385,8 +394,14 @@ pub const BLUETOOTH_SUPPORTED: bool = cfg!(feature = "bluetooth");
 /// build without Bluetooth, and for a meter with the radio built in, which
 /// opens over Bluetooth alone and fails on its own terms.
 pub fn searches_bluetooth(device: Option<&SelectableDevice>) -> bool {
-    BLUETOOTH_SUPPORTED
-        && device.is_none_or(|d| !d.bluetooth_only() && d.links.contains(&BLUETOOTH))
+    match device {
+        None => BLUETOOTH_SUPPORTED || BLUETOOTH_SPP_SUPPORTED,
+        Some(d) if d.bluetooth_only() => false,
+        Some(d) => d.links.iter().any(|link| {
+            (*link == BLUETOOTH && BLUETOOTH_SUPPORTED)
+                || (*link == BLUETOOTH_SPP && BLUETOOTH_SPP_SUPPORTED)
+        }),
+    }
 }
 
 /// What a caller asks of the open path besides which meter to open.
@@ -579,7 +594,38 @@ pub fn list_devices() -> Result<Vec<DeviceInfo>> {
 /// `--adapter` takes to pin one — its address, or the peripheral identifier
 /// on a platform that exposes no address.
 pub fn list_bluetooth_devices() -> Result<BluetoothListing> {
-    ble::list(&open::bluetooth_peers(None))
+    let mut listing = BluetoothListing::default();
+    let mut first_error = None;
+    let mut any_ok = false;
+    match ble::list(&open::bluetooth_peers(None)) {
+        Ok(found) => {
+            any_ok = true;
+            listing.devices.extend(found.devices);
+            listing.unrecognised.extend(found.unrecognised);
+        }
+        Err(e) => first_error = Some(e),
+    }
+    if BLUETOOTH_SPP_SUPPORTED {
+        match transport::spp::list(&open::spp_peers(None)) {
+            Ok(found) => {
+                any_ok = true;
+                listing.devices.extend(found.devices);
+                listing.unrecognised.extend(found.unrecognised);
+            }
+            Err(e) => {
+                if first_error.is_none() {
+                    first_error = Some(e);
+                }
+            }
+        }
+    }
+    if any_ok {
+        Ok(listing)
+    } else if let Some(err) = first_error {
+        Err(err)
+    } else {
+        Ok(listing)
+    }
 }
 
 /// What a Bluetooth scan turned up, for a listing.
@@ -715,6 +761,10 @@ mod tests {
         );
         assert!(!searches_bluetooth(Some(entry("bm86x"))));
         assert!(!searches_bluetooth(Some(entry("ut60bt"))));
+        assert_eq!(
+            searches_bluetooth(Some(entry("opendm40"))),
+            BLUETOOTH_SPP_SUPPORTED
+        );
     }
 
     /// The help's answer is the open's own: for every hardware entry that
@@ -1356,7 +1406,10 @@ mod tests {
     /// that does not exist.
     #[test]
     fn no_link_lists_a_mock() {
-        let links = KNOWN_TRANSPORTS.iter().map(|kt| kt.name).chain([BLUETOOTH]);
+        let links = KNOWN_TRANSPORTS
+            .iter()
+            .map(|kt| kt.name)
+            .chain([BLUETOOTH, BLUETOOTH_SPP]);
         for link in links {
             assert!(
                 devices_on_bridge(link).iter().all(|d| d.requires_hardware),

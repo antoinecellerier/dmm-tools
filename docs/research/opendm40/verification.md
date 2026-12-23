@@ -23,6 +23,31 @@ No verification issue has been opened yet for this family. The driver is
 - Add spec tables from the manual after the first hardware capture
   (accuracy, resolution, input impedance), following the spec-data process.
 
+## Bluetooth SPP (Linux)
+
+- With Bluetooth on in the meter's settings and the phone app closed, run
+  `dmm-cli list`: the classic peer should appear as
+  `[Bluetooth SPP] — C-0-ATK-DM40-CALI` (or `C-1-ATK-DM40-CALI`) with its
+address. Confirms BlueZ
+  discovery and the name filter.
+- Unplug the USB cable and run `dmm-cli --device opendm40` (and `auto` after
+  a power cycle): it should find the meter by classic name, connect on
+  RFCOMM channel 1, and answer the joined poll. Confirms the SPP transport,
+  detection on the link and the classic name.
+- Run `dmm-cli --device opendm40 --adapter <classic address>`: it should
+  connect by address without a scan, and pin that address on reconnect.
+  Confirms the selector path and `bluetooth_selector` reopen.
+- Exercise `list`, `read`, `set mode/range` and `command minmax` over SPP:
+  same readings and screen changes as USB, with the 5 s settle budget.
+  Confirms the newline framing, line-at-a-time replies and the shared SCPI
+  behavior on the classic link.
+- Turn Bluetooth off in the meter, or hold the connection with the phone
+  app, and run `dmm-cli --device opendm40 --adapter <address>`: it should
+  report the Bluetooth stack error (typically `Host is down`), not hang.
+  Confirms the connect timeout/error path.
+- Other platforms: Windows, macOS and Android have no classic SPP transport
+  yet; the link is not claimed there.
+
 ## Platforms
 
 - Linux: install `udev/70-dmm-tools.rules`, replug the meter and confirm
@@ -57,7 +82,6 @@ _No emulator run logged yet._
 
 ## Out of scope / later
 
-- Bluetooth SPP (`C-1-ATK-DM40-CALI`, RFCOMM channel 1) is Phase 2; the
-  meter's Bluetooth is untested here.
 - Stock DM40 firmware is out of scope: it has no USBTMC/SCPI link.
-- Scope, generator, logger and `MMEMory` commands are Phase 2.
+- Scope, generator, logger, `MMEMory` commands and spec tables are later
+  phases.

@@ -1,8 +1,8 @@
 # opendm40 / Alientek DM40 — sources
 
 The Alientek DM40 running the open-source **opendm40** firmware exposes its
-DMM functions over SCPI on a USBTMC (USB488) USB interface. This is the first
-family reached over USBTMC rather than a HID cable or Bluetooth.
+DMM functions over SCPI on a USBTMC (USB488) USB interface and on the
+module's classic Bluetooth serial port (SPP, RFCOMM channel 1).
 
 ## Sources
 
@@ -14,8 +14,15 @@ Source boundary opened 2026-12-23.
   rule. Facts taken from it are tagged `[KNOWN]`.
 - **opendm40 user manual** (`docs/manual/README.md`) — the multimeter page's
   function buttons and sub-modes, the range page, the temperature unit
-  setting, the USB Connect activation path, and the Bluetooth SPP port. Facts
-  taken from it are tagged `[KNOWN]`.
+  setting, the USB Connect activation path, and the Bluetooth SPP port
+  (`C-1-ATK-DM40-CALI` in the manual; the DM40C unit checked reports
+  `C-0-ATK-DM40-CALI`; RFCOMM channel 1). Facts taken from it are tagged
+  `[KNOWN]`.
+- **opendm40 SCPI over Bluetooth notes** (`firmware/docs/bt-scpi.md`) — the
+  line framing, reply termination, one-line-at-a-time handling, throughput
+  and refused commands on the classic SPP link. Recorded as the cross
+  reference for the SPP transport; the SCPI reference alone describes the
+  command layer.
 - **opendm40 firmware USBTMC implementation** (`firmware/src/usbtmc.rs`) —
   the device side of the USB link: the exact 12-byte headers, padding, EOM,
   bulk-transfer and abort/clear semantics the host has to speak. Recorded as
@@ -36,6 +43,11 @@ secondary check, not a source of recorded fixtures.
   subclass `0x03` (USB488), protocol `0x01`, beside a USB-disk (MSC)
   interface. The USB serial number is the meter's chip UID, the same 24 hex
   digits as field 3 of `*IDN?`.
+- Classic Bluetooth serial (SPP): module classic name `C-0-ATK-DM40-CALI` on
+  the DM40C unit checked (the manual says `C-1-ATK-DM40-CALI`), RFCOMM
+  channel 1, one connection at a time; the dual-mode module also advertises a
+  BLE name for the phone app. Over SPP a SCPI message is a line ending in
+  `\n` or `\r`, replies end in `\n`, and lines are handled one at a time.
 - `*IDN?`: `Alientek,DM40C,<serial>,opendm40 <version>`; with
   `SYSTem:IDN:EMULation 34401A`, `HEWLETT-PACKARD,34401A,0,opendm40 <version>`.
 - One USBTMC message carries one or more SCPI commands separated by `;`;
@@ -68,10 +80,13 @@ secondary check, not a source of recorded fixtures.
 | `SYSTem:IDN:EMULation` changing `*IDN?` | `[KNOWN]` |
 | Behaviour on a real DM40, detection after a restart, 5 s budget in practice | `[UNVERIFIED]` |
 | Windows WinUSB (Zadig) binding of the interface, macOS IOKit | `[UNVERIFIED]` |
+| Bluetooth SPP on Linux (BlueZ), discovery by name or address, reconnect | `[UNVERIFIED]` |
 
 ## Domain terms
 
-- **opendm40** — the firmware and the device id.
+- **opendm40** — the firmware and the device id. The Bluetooth SPP transport
+  has its own transport name (`Bluetooth SPP`) and reports the Bluetooth
+  link.
 - **DM40** — the Alientek hardware model; appears in the model label and in
   the meter's own `*IDN?` reply. DM40A, DM40B and DM40C share one entry
   because opendm40 exposes the same functions and ranges on all three.

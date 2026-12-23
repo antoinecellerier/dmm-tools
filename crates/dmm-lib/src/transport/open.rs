@@ -7,10 +7,11 @@
 use crate::error::{BluetoothIssue, BluetoothOnlyMiss, Error, Result};
 use crate::protocol::registry::{self, SelectableDevice};
 use crate::transport::{
-    BluetoothPeers, Transport, ble, bu86x, ch9325, ch9329, cp2110, hid, usbtmc,
+    BluetoothPeers, Transport, ble, bu86x, ch9325, ch9329, cp2110, hid, is_bd_addr,
+    is_bluetooth_link, spp, usbtmc,
 };
 use crate::{BLUETOOTH, BLUETOOTH_SUPPORTED, DeviceInfo, OpenOptions};
-use log::{info, warn};
+use log::{debug, info, warn};
 use std::ffi::CString;
 #[cfg(not(target_os = "android"))]
 use std::sync::OnceLock;
@@ -89,10 +90,12 @@ pub(crate) fn cable_kinds(links: &[&str]) -> Vec<&'static str> {
 /// `--adapter` bypasses this: it opens whatever answers there.
 pub(crate) fn bluetooth_peers(device: Option<&SelectableDevice>) -> BluetoothPeers {
     match device {
-        Some(device) if device.bluetooth_only() => BluetoothPeers {
-            adapters: false,
-            meters: device.bluetooth_names.to_vec(),
-        },
+        Some(device) if device.links.contains(&BLUETOOTH) && !device.bluetooth_names.is_empty() => {
+            BluetoothPeers {
+                adapters: false,
+                meters: device.bluetooth_names.to_vec(),
+            }
+        }
         Some(_) => BluetoothPeers {
             adapters: true,
             meters: Vec::new(),
@@ -100,7 +103,11 @@ pub(crate) fn bluetooth_peers(device: Option<&SelectableDevice>) -> BluetoothPee
         None => {
             // Several meters may advertise one name; the search needs it once.
             let mut meters: Vec<&'static str> = Vec::new();
-            for name in registry::DEVICES.iter().flat_map(|d| d.bluetooth_names) {
+            for name in registry::DEVICES
+                .iter()
+                .filter(|d| d.links.contains(&BLUETOOTH))
+                .flat_map(|d| d.bluetooth_names)
+            {
                 if !meters.contains(name) {
                     meters.push(name);
                 }
@@ -109,6 +116,28 @@ pub(crate) fn bluetooth_peers(device: Option<&SelectableDevice>) -> BluetoothPee
                 adapters: true,
                 meters,
             }
+        }
+    }
+}
+
+/// The names of the classic Bluetooth SPP peers an open or a listing takes:
+/// the meters that list the SPP link and advertise names of their own.
+pub(crate) fn spp_peers(device: Option<&SelectableDevice>) -> Vec<&'static str> {
+    match device {
+        Some(device) if device.links.contains(&spp::NAME) => device.bluetooth_names.to_vec(),
+        Some(_) => Vec::new(),
+        None => {
+            let mut names: Vec<&'static str> = Vec::new();
+            for name in registry::DEVICES
+                .iter()
+                .filter(|d| d.links.contains(&spp::NAME))
+                .flat_map(|d| d.bluetooth_names)
+            {
+                if !names.contains(name) {
+                    names.push(name);
+                }
+            }
+            names
         }
     }
 }
@@ -157,6 +186,8 @@ fn check_cable(device: &SelectableDevice, bridge: &'static str) -> Result<()> {
     let candidates = usb_candidates(KNOWN_TRANSPORTS, device.links);
     let usable = if bridge == BLUETOOTH {
         device.links.contains(&BLUETOOTH) || candidates.iter().any(|kt| kt.relays_uart)
+    } else if bridge == spp::NAME {
+        device.links.contains(&spp::NAME)
     } else if bridge == usbtmc::NAME {
         device.links.contains(&usbtmc::NAME)
     } else {
@@ -181,6 +212,31 @@ pub(crate) fn open_bluetooth_only(
     entry: &SelectableDevice,
     opts: OpenOptions<'_>,
 ) -> Result<Box<dyn Transport>> {
+    if entry.links.contains(&spp::NAME) && !entry.links.contains(&BLUETOOTH) {
+        let miss = if !spp::SUPPORTED {
+            BluetoothOnlyMiss::NotBuilt
+        } else if let Some(selector) = opts.adapter {
+            if !ble::is_bluetooth_selector(selector) {
+                BluetoothOnlyMiss::UsbAdapter
+            } else {
+                return spp::open_selected(selector, opts.stop);
+            }
+        } else if !opts.bluetooth {
+            BluetoothOnlyMiss::SwitchedOff
+        } else if let Some(peer) = opts.bluetooth_peer {
+            return spp::open_selected(peer, opts.stop);
+        } else {
+            match spp::open_first(&spp_peers(Some(entry)), opts.stop) {
+                Err(Error::NoTransportFound { .. }) => BluetoothOnlyMiss::NotInRange,
+                opened => return opened,
+            }
+        };
+        return Err(Error::BluetoothOnly {
+            model: entry.display_name(),
+            activation: entry.activation_instructions,
+            miss,
+        });
+    }
     let miss = if !BLUETOOTH_SUPPORTED {
         BluetoothOnlyMiss::NotBuilt
     } else if let Some(selector) = opts.adapter {
@@ -218,10 +274,7 @@ pub(crate) fn open_links(
     // selector alone says which opener the user meant — and asking for one by
     // name is asking for the radio, whatever the probing setting says.
     if let Some(selector) = opts.adapter.filter(|s| ble::is_bluetooth_selector(s)) {
-        if let Some(meter) = meter {
-            check_cable(meter, BLUETOOTH)?;
-        }
-        return ble::open_selected(selector, opts.stop);
+        return open_bluetooth_selector(selector, preferred, meter, opts.stop);
     }
 
     let radio_gets_a_turn = bluetooth_is_next(preferred, opts);
@@ -237,15 +290,134 @@ pub(crate) fn open_links(
     };
     if radio_gets_a_turn && usb_failure_falls_through(&err) {
         let android = cfg!(target_os = "android");
-        match opts.bluetooth_peer {
-            Some(peer) => ble::open_selected(peer, opts.stop)
-                .map_err(|radio| no_cable_nor_peer(err, radio, android)),
-            None => ble::open_first(peers, opts.stop, opts.heard)
-                .map_err(|radio| neither_link(err, radio, android)),
-        }
+        let radio = open_radio(preferred, peers, meter, opts);
+        radio.map_err(|radio| {
+            if opts.bluetooth_peer.is_some() {
+                no_cable_nor_peer(err, radio, android)
+            } else {
+                neither_link(err, radio, android)
+            }
+        })
     } else {
         Err(err)
     }
+}
+
+/// The Bluetooth links an open for `preferred` may try: BLE and/or classic
+/// SPP, each only when this build supports it and the meter lists it (or
+/// nothing is named).
+fn radio_kinds(preferred: &[&'static str]) -> (bool, bool) {
+    let unnamed = preferred.is_empty();
+    let ble = crate::BLUETOOTH_SUPPORTED && (unnamed || preferred.contains(&BLUETOOTH));
+    let spp = crate::BLUETOOTH_SPP_SUPPORTED && (unnamed || preferred.contains(&spp::NAME));
+    (ble, spp)
+}
+
+/// Open the Bluetooth selector `selector` on the right radio link for
+/// `preferred` and `meter`, refusing a meter that cannot be reached over it.
+fn open_bluetooth_selector(
+    selector: &str,
+    preferred: &[&'static str],
+    meter: Option<&SelectableDevice>,
+    stop: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<Box<dyn Transport>> {
+    if let Some(meter) = meter {
+        if preferred.iter().any(|link| is_bluetooth_link(link)) {
+            if preferred.contains(&spp::NAME) && !preferred.contains(&BLUETOOTH) {
+                check_cable(meter, spp::NAME)?;
+                return spp::open_selected(selector, stop);
+            }
+            if preferred.contains(&BLUETOOTH) && !preferred.contains(&spp::NAME) {
+                check_cable(meter, BLUETOOTH)?;
+                return ble::open_selected(selector, stop);
+            }
+        } else {
+            check_cable(meter, BLUETOOTH)?;
+        }
+    }
+    let (try_ble, try_spp) = radio_kinds(preferred);
+    // A dual-mode module's classic address advertises Serial Port; take its
+    // SPP link directly rather than spending a BLE connect on it first.
+    if try_spp && is_bd_addr(selector) && (!try_ble || spp::advertises_spp(selector)) {
+        return spp::open_selected(selector, stop);
+    }
+    if try_ble {
+        match ble::open_selected(selector, stop) {
+            Ok(transport) => return Ok(transport),
+            Err(err) if try_spp && is_bd_addr(selector) && ble_falls_through_to_spp(&err) => {
+                debug!("Bluetooth: no BLE answer at {selector}, trying classic SPP: {err}");
+                match spp::open_selected(selector, stop) {
+                    Ok(transport) => return Ok(transport),
+                    Err(spp_err) => {
+                        debug!("Bluetooth: classic SPP at {selector} failed too: {spp_err}");
+                        // A device that answered BLE but carries no profile we
+                        // know is better explained by that than by a failed
+                        // classic connect on the same address.
+                        return Err(
+                            if matches!(
+                                err,
+                                Error::Bluetooth(BluetoothIssue::NoCharacteristic { .. })
+                            ) {
+                                err
+                            } else {
+                                spp_err
+                            },
+                        );
+                    }
+                }
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    if try_spp {
+        return spp::open_selected(selector, stop);
+    }
+    ble::open_selected(selector, stop)
+}
+
+/// Whether a BLE failure on a Bluetooth address may be answered by the same
+/// address's classic SPP link: nothing on BLE, or a BLE object with no GATT
+/// profile we know (the classic side of a dual-mode meter).
+fn ble_falls_through_to_spp(err: &Error) -> bool {
+    matches!(
+        err,
+        Error::NoTransportFound { .. }
+            | Error::AdapterNotFound(_)
+            | Error::Bluetooth(BluetoothIssue::NoCharacteristic { .. })
+    )
+}
+
+/// The radio's turn after no USB link answered: the chosen peer, or the first
+/// peer in range the meter's entry takes, over BLE and/or classic SPP.
+fn open_radio(
+    preferred: &[&'static str],
+    peers: &BluetoothPeers,
+    meter: Option<&SelectableDevice>,
+    opts: OpenOptions<'_>,
+) -> Result<Box<dyn Transport>> {
+    if let Some(peer) = opts.bluetooth_peer {
+        return open_bluetooth_selector(peer, preferred, meter, opts.stop);
+    }
+    let (try_ble, try_spp) = radio_kinds(preferred);
+    if try_ble {
+        match ble::open_first(peers, opts.stop, opts.heard) {
+            Ok(transport) => return Ok(transport),
+            Err(err @ (Error::NoTransportFound { .. } | Error::AdapterNotFound(_)))
+                if try_spp && meter.is_none_or(|m| m.links.contains(&spp::NAME)) =>
+            {
+                debug!("Bluetooth: no BLE meter answered, trying classic SPP: {err}");
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    if try_spp {
+        let names = spp_peers(meter);
+        return spp::open_first(&names, opts.stop);
+    }
+    Err(Error::NoTransportFound {
+        cables: Vec::new(),
+        bluetooth_searched: false,
+    })
 }
 
 /// Open the USBTMC link when it is one the meter lists (or nothing is named),
@@ -356,10 +528,8 @@ fn no_cable_nor_peer(usb: Error, radio: Error, android: bool) -> Error {
 /// without the feature has no radio to search, and neither has a caller that
 /// switched probing off.
 pub(crate) fn bluetooth_is_next(preferred: &[&'static str], opts: OpenOptions<'_>) -> bool {
-    cfg!(feature = "bluetooth")
-        && opts.bluetooth
-        && opts.adapter.is_none()
-        && (preferred.is_empty() || preferred.contains(&BLUETOOTH))
+    let (ble, spp) = radio_kinds(preferred);
+    opts.bluetooth && opts.adapter.is_none() && (ble || spp)
 }
 
 /// Whether this USB failure is one the radio may answer instead. `Hid` is in
@@ -835,6 +1005,7 @@ mod tests {
             for name in device.links {
                 assert!(
                     *name == BLUETOOTH
+                        || *name == spp::NAME
                         || *name == usbtmc::NAME
                         || KNOWN_TRANSPORTS.iter().any(|kt| kt.name == *name),
                     "device {} prefers unknown transport {name:?}",
@@ -1267,5 +1438,52 @@ mod tests {
             in_filter, in_code,
             "usb_cables.xml and KNOWN_TRANSPORTS disagree on vid:pid"
         );
+    }
+    /// The classic SPP link carries only the opendm40 entry, by the name its
+    /// module advertises; the BLE search does not take that name.
+    #[test]
+    fn the_spp_link_takes_only_the_opendm40_name() {
+        let opendm40 = registry::find_device("opendm40").unwrap();
+        assert_eq!(spp_peers(Some(opendm40)), ["C-*-ATK-DM40-CALI"]);
+        assert_eq!(spp_peers(None), ["C-*-ATK-DM40-CALI"]);
+        assert!(spp_peers(registry::find_device("ut61eplus")).is_empty());
+        assert!(!bluetooth_peers(None).meters.contains(&"C-*-ATK-DM40-CALI"));
+    }
+
+    /// An adapter named by address is routed to SPP for a meter that lists
+    /// it, and to BLE for one that always was; each link refuses the other's
+    /// meters before any I/O.
+    #[test]
+    fn the_spp_link_is_checked_against_the_meters_links() {
+        let opendm40 = registry::find_device("opendm40").unwrap();
+        let ut61eplus = registry::find_device("ut61eplus").unwrap();
+        assert!(check_cable(opendm40, spp::NAME).is_ok());
+        assert!(matches!(
+            check_cable(opendm40, BLUETOOTH),
+            Err(Error::WrongCable { .. })
+        ));
+        assert!(matches!(
+            check_cable(ut61eplus, spp::NAME),
+            Err(Error::WrongCable { .. })
+        ));
+        let (ble, spp) = radio_kinds(opendm40.links);
+        assert!(!ble);
+        assert_eq!(spp, crate::BLUETOOTH_SPP_SUPPORTED);
+        let (ble, spp) = radio_kinds(&[]);
+        assert_eq!(ble, crate::BLUETOOTH_SUPPORTED);
+        assert_eq!(spp, crate::BLUETOOTH_SPP_SUPPORTED);
+        assert!(ble_falls_through_to_spp(&Error::NoTransportFound {
+            cables: Vec::new(),
+            bluetooth_searched: true,
+        }));
+        assert!(ble_falls_through_to_spp(&Error::from(
+            BluetoothIssue::NoCharacteristic {
+                role: crate::error::CharacteristicRole::Write,
+            }
+        )));
+        assert!(!ble_falls_through_to_spp(&Error::from(
+            BluetoothIssue::PoweredOff
+        )));
+        assert!(!ble_falls_through_to_spp(&Error::Cancelled));
     }
 }

@@ -21,6 +21,13 @@ pub(crate) mod hid;
 #[cfg(any(target_os = "android", test))]
 mod hid_wire;
 pub(crate) mod open;
+/// Bluetooth Classic SPP/RFCOMM on Linux through BlueZ; a stand-in elsewhere
+/// or without the `bluetooth` feature.
+#[cfg(all(target_os = "linux", feature = "bluetooth"))]
+pub(crate) mod spp;
+#[cfg(not(all(target_os = "linux", feature = "bluetooth")))]
+#[path = "spp_disabled.rs"]
+pub(crate) mod spp;
 /// USBTMC over nusb; on Android the platform's USB host layer does not offer
 /// it yet, so a stand-in lists nothing and refuses to open.
 #[cfg(not(target_os = "android"))]
@@ -226,18 +233,45 @@ pub(crate) struct BluetoothPeers {
     pub(crate) meters: Vec<&'static str>,
 }
 
-/// Whether a peer that goes by `name` carries `prefix`: the name starts with
-/// it once trimmed, in any case.
+/// Whether a peer that goes by `name` carries `pattern`: the name starts with
+/// it once trimmed, in any case. A `*` in the pattern stands for any middle
+/// run, so `C-*-ATK-DM40-CALI` takes the classic module names whose leading
+/// digit varies.
 ///
 /// A prefix because one UT60BT advertises `UT60BTk`
 /// (`docs/research/ut61-family/reverse-engineering-approach.md`,
 /// cross-reference). The one rule
 /// both the search and the registry lookup of a peer's name apply
 /// (`registry::advertising`), so a peer the search took is found there too.
-pub(crate) fn name_matches(prefix: &str, name: &str) -> bool {
-    name.trim()
-        .to_ascii_uppercase()
-        .starts_with(&prefix.to_ascii_uppercase())
+pub(crate) fn name_matches(pattern: &str, name: &str) -> bool {
+    let name = name.trim().to_ascii_uppercase();
+    let pattern = pattern.trim().to_ascii_uppercase();
+    match pattern.split_once('*') {
+        Some((prefix, suffix)) => {
+            name.starts_with(prefix)
+                && name.ends_with(suffix)
+                && name.len() >= prefix.len() + suffix.len()
+        }
+        None => name.starts_with(&pattern),
+    }
+}
+
+/// Whether `bridge` names a Bluetooth transport (`BLUETOOTH` for BLE,
+/// `BLUETOOTH_SPP` for classic serial): both report [`Link::Bluetooth`].
+pub(crate) fn is_bluetooth_link(bridge: &str) -> bool {
+    bridge == crate::BLUETOOTH || bridge == crate::BLUETOOTH_SPP
+}
+
+/// Whether `s` is a `XX:XX:XX:XX:XX:XX` Bluetooth address.
+pub(crate) fn is_bd_addr(s: &str) -> bool {
+    let mut parts = 0;
+    for part in s.split(':') {
+        if part.len() != 2 || !part.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return false;
+        }
+        parts += 1;
+    }
+    parts == 6
 }
 
 /// Whether `name` is a Bluetooth address written with dashes
@@ -285,9 +319,9 @@ impl Link {
     }
 
     /// The link a bridge is on, by the bridge's name in an error or a
-    /// report: [`crate::BLUETOOTH`] is the radio, any other name a USB cable.
+    /// report: a Bluetooth transport is the radio, any other name a USB cable.
     pub fn of_bridge(bridge: &str) -> Self {
-        if bridge == crate::BLUETOOTH {
+        if is_bluetooth_link(bridge) {
             Self::Bluetooth
         } else {
             Self::UsbCable
@@ -384,6 +418,18 @@ impl Transport for NullTransport {
 mod tests {
     use super::*;
 
+    /// A name pattern is a case-insensitive prefix, with `*` standing for a
+    /// middle run; the classic DM40 module name varies in one digit.
+    #[test]
+    fn a_name_pattern_matches_a_prefix_or_wildcard_middle() {
+        assert!(name_matches("UT60BT", "UT60BTk"));
+        assert!(name_matches("C-*-ATK-DM40-CALI", "C-0-ATK-DM40-CALI"));
+        assert!(name_matches(" c-*-atk-dm40-cali ", "C-1-ATK-DM40-CALI"));
+        assert!(!name_matches("C-*-ATK-DM40-CALI", "DM40C"));
+        assert!(!name_matches("C-*-ATK-DM40-CALI", "C-0-ATK-DM40-CALI-2"));
+        assert!(!name_matches("C-*-ATK-DM40-CALI", "C-0-ATK-DM40"));
+    }
+
     /// The user plugged in a cable or switched an adapter on; either way the
     /// bridge chip must stay out of what they read.
     #[test]
@@ -404,6 +450,10 @@ mod tests {
     fn a_built_in_radio_is_no_adapter() {
         assert_eq!(bridge_link_name(crate::BLUETOOTH, true), "Bluetooth link");
         assert_eq!(Link::Bluetooth.full_name(true), "Bluetooth link");
+        for bridge in [crate::BLUETOOTH, crate::BLUETOOTH_SPP] {
+            assert_eq!(Link::of_bridge(bridge), Link::Bluetooth);
+            assert_eq!(bridge_link_name(bridge, false), "Bluetooth adapter");
+        }
     }
 
     #[test]

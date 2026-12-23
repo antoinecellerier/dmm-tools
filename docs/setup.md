@@ -167,6 +167,14 @@ A device opened by its address, either way, is taken for the meter: if it
 offers a Bluetooth service the supported meters use, it is sent that meter's
 requests. Choose only your own meter.
 
+The Alientek DM40 running opendm40 has Bluetooth built in and uses its
+classic serial port (SPP) rather than Bluetooth LE, on Linux only: turn
+Bluetooth on in **Settings > Other > Bluetooth**, close the Alientek phone
+app and connect to the meter's classic serial name (`C-0-ATK-DM40-CALI` or
+`C-1-ATK-DM40-CALI`, RFCOMM channel 1). `dmm-cli list`
+shows it as `Bluetooth SPP`; `--device opendm40` also opens it over USB when
+the cable is plugged in, and `--adapter <address>` pins it.
+
 Readings arrive as fast as the link delivers: on a UT61E+, about 3 a second
 over the adapter, against about 10 over the cable.
 

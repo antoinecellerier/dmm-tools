@@ -27,8 +27,9 @@ logic or knows a device by name, except the mock: both get their devices from th
 ## Core concepts
 
 - **Transport and link.** `Transport` is a link's byte I/O: a USB-HID bridge, a USBTMC device, a
-  Bluetooth LE peer, or a mock. `Transport::link()` says what the meter is on (`Link::UsbCable`,
-  `Link::Bluetooth`). Behaviour and user-facing wording key on the link, never on the bridge chip.
+  Bluetooth LE peer, a classic Bluetooth SPP peer, or a mock. `Transport::link()` says what the
+  meter is on (`Link::UsbCable`, `Link::Bluetooth`). Behaviour and user-facing wording key on the
+  link, never on the bridge chip.
 - **Protocol and delivery.** `Protocol` is one family's framing, parsing and commands. Every family
   produces the same `Measurement`. `Protocol::delivery()` says whether the meter answers requests
   (`Delivery::Polled`) or sends readings on its own (`Delivery::Streamed`).
@@ -130,11 +131,13 @@ sent on it.
 USB comes first: the HID cables, then a USBTMC device on its own interface (claimed through
 `nusb`, detaching the kernel `usbtmc` driver on Linux; Windows needs WinUSB on the interface,
 macOS needs no driver). If nothing answers there, the radio gets a turn, provided the entry lists
-Bluetooth and scanning is allowed. The caller names the peers it takes by advertised name, so an
-open for one meter never lands on another, and a meter with the radio built in is looked for over
-Bluetooth alone (`Error::BluetoothOnly` says why it was not found). `list_devices()` is USB only
-and instant, because it backs a GUI control; `list_bluetooth_devices()` scans, and also lists the
-named devices it heard that no entry takes, which is where a meter under an unexpected name shows.
+a Bluetooth link and scanning is allowed: Bluetooth LE (`transport/ble/`) and, on Linux, classic
+Bluetooth SPP over BlueZ/RFCOMM (`transport/spp.rs`). The caller names the peers it takes by
+advertised name, so an open for one meter never lands on another, and a meter with the radio built
+in is looked for over Bluetooth alone (`Error::BluetoothOnly` says why it was not found) unless it
+also lists a USB link. `list_devices()` is USB only and instant, because it backs a GUI control;
+`list_bluetooth_devices()` scans both radio transports, and also lists the named LE devices it
+heard that no entry takes, which is where a meter under an unexpected name shows.
 
 For `auto`, the opener takes the first bridge that answers, and `detect.rs`, the engine every
 family's `Fingerprint` plugs into, runs the fingerprints of the registry entries that list that
@@ -142,8 +145,8 @@ link. The transport reports what the link carries, such as a peer's advertised n
 characteristic its GATT profile read at bring-up, and knows no model. How those narrow the
 fingerprints, the cascade and its failure modes are in [detection-design.md](detection-design.md).
 
-Code: `transport/open.rs`, `transport/usbtmc.rs`, the open and list functions in `lib.rs`,
-`protocol/registry.rs`, `transport/ble/`, `detect.rs`.
+Code: `transport/open.rs`, `transport/usbtmc.rs`, `transport/spp.rs`, the open and list functions
+in `lib.rs`, `protocol/registry.rs`, `transport/ble/`, `detect.rs`.
 
 ### Remote control
 
@@ -332,8 +335,9 @@ each binary to ask about in its own terms, since a desktop user never sees the l
 on an unknown value would otherwise repeat it every frame.
 
 **Bluetooth runs only inside its own calls.** Behind the default-on `bluetooth` feature, the
-transport runs each `btleplug` call in `block_on` on the caller's thread: no thread, no channel, as
-with HID. So the stream reads streaming meters continuously, and `Dmm` drops what queued unread.
+transports run each `btleplug` or `bluer` call in `block_on` on the caller's thread: no thread, no
+channel, as with HID. So the stream reads streaming meters continuously, and `Dmm` drops what
+queued unread.
 
 **One login reaches into its family.** Transports use no protocol family's code, except a GATT
 profile whose bring-up is a login (`transport/ble/brymen.rs`): it builds its family's packets, and
@@ -368,6 +372,8 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `transport/bu86x.rs` | BU-86X cable, which speaks its meters' protocol itself |
 | `transport/usbtmc.rs` | USBTMC host transport over `nusb` |
 | `transport/usbtmc_disabled.rs` | Stand-in for the USBTMC transport on Android, where it is not supported yet |
+| `transport/spp.rs` | Classic Bluetooth SPP/RFCOMM transport over BlueZ (`bluer`) on Linux |
+| `transport/spp_disabled.rs` | Stand-in for the classic SPP transport without the `bluetooth` feature or off Linux |
 | `transport/ble/mod.rs` | Bluetooth LE transport: connect, pick a profile, run its bring-up, subscribe |
 | `transport/ble/search.rs` | Finding a peer by name or address |
 | `transport/ble/profile.rs` | GATT profiles and picking one from a peer's services |

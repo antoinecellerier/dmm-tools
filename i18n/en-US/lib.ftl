@@ -723,5 +723,7 @@ activation-ut202bt =
 activation-mock = No setup required — this is a simulated device.
 # Used by: DM40 (opendm40)
 activation-opendm40 =
-    Settings > Other > USB Connect, then plug in the USB cable.
-    The meter must run opendm40; the stock firmware's Bluetooth/SPP phone-app link is not supported.
+    Settings > Other > USB Connect, then plug in the USB cable, or connect over
+    Bluetooth to the meter's classic serial name (C-0-ATK-DM40-CALI or
+    C-1-ATK-DM40-CALI). The meter must run opendm40; the stock firmware's
+    Bluetooth/SPP phone-app link is not supported.

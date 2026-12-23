@@ -430,7 +430,7 @@ impl App {
             let built_in_radio = self
                 .connection
                 .detected()
-                .is_some_and(|d| d.bluetooth_only());
+                .is_some_and(|d| d.has_built_in_bluetooth());
             hover.push(link_tooltip(
                 l10n,
                 self.connection.link(),

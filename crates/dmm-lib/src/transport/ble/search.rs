@@ -277,7 +277,10 @@ pub(super) async fn by_address(_adapter: &Adapter, _selector: Option<&str>) -> O
 /// The Bluetooth address `selector` is, if it is one.
 #[cfg(any(windows, test))]
 fn named_address(selector: Option<&str>) -> Option<btleplug::api::BDAddr> {
-    selector.filter(|s| is_bd_addr(s))?.parse().ok()
+    selector
+        .filter(|s| crate::transport::is_bd_addr(s))?
+        .parse()
+        .ok()
 }
 
 /// A candidate's standing from what the platform says about it. `heard` is
@@ -590,18 +593,6 @@ pub(super) fn printable(name: &str) -> String {
     name.chars()
         .map(|c| if c.is_control() { '\u{fffd}' } else { c })
         .collect()
-}
-
-/// Whether `s` is a `XX:XX:XX:XX:XX:XX` Bluetooth address.
-pub(super) fn is_bd_addr(s: &str) -> bool {
-    let mut parts = 0;
-    for part in s.split(':') {
-        if part.len() != 2 || !part.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return false;
-        }
-        parts += 1;
-    }
-    parts == 6
 }
 
 /// Whether `s` is a hyphenated UUID, the identity CoreBluetooth hands out.

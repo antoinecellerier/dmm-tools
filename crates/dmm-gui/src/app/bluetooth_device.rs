@@ -491,7 +491,8 @@ impl App {
             // Nothing recognisable answered over the radio, where the
             // chosen device is the one that was opened.
             Diagnosis::NotIdentified { bridge, .. } => {
-                *bridge == dmm_lib::BLUETOOTH && self.bluetooth_peer().is_some()
+                (*bridge == dmm_lib::BLUETOOTH || *bridge == dmm_lib::BLUETOOTH_SPP)
+                    && self.bluetooth_peer().is_some()
             }
             _ => false,
         };

@@ -1,4 +1,4 @@
-# opendm40 SCPI over USBTMC — protocol
+# opendm40 SCPI over USBTMC and Bluetooth SPP — protocol
 
 The Alientek DM40 running opendm40 firmware (target version 0.4.1; the stock
 firmware has no USBTMC/SCPI link). Sources: the opendm40 SCPI reference and user manual, and
@@ -234,3 +234,29 @@ for manual HOLD or REL.
 - A joined text reply does not fit the 512-byte limit if many long queries
   are added; the eight-query poll above stays well under it.
 - `*CLS` before any set is queue hygiene only; `*RST` changes nothing.
+
+## 10. Transport — Bluetooth SPP (classic serial)
+
+The meter's Bluetooth module is dual-mode and appears twice in a scan: the
+classic serial port **C-0-ATK-DM40-CALI** on the checked DM40C (the manual
+says **C-1-ATK-DM40-CALI**; SPP, RFCOMM channel 1) carries
+SCPI, and the BLE device `DM40A`/`B`/`C` serves the Alientek phone app.
+The classic SPP link is the one the host opens. The module takes one
+connection at a time: close the phone app, and turn Bluetooth on in
+**Settings > Other > Bluetooth**.
+
+Over SPP the same SCPI parser and commands answer as over USBTMC, with its
+own SCPI session (error queue, pending `READ?`) and the meter's shared
+settings. Message framing differs:
+
+- One message is one line ending in `\n` or `\r` (CR LF is one message),
+  at most 256 bytes; a reply ends in `\n`. Lines are handled one at a time,
+  so the next query goes out only after the reply to the previous one.
+- Binary block replies (`#N<len><data>`) are not part of the DMM slice; in
+  the full protocol a reply must fit 6144 bytes.
+- The UART runs at 115200 baud (about 11.5 kB/s), so a reading reply takes
+  about 1 ms on the link and a long block much longer.
+- The link is untrusted: `DBG:*`, `DIAG?` and some file and logger commands
+  are refused with `-203,"Command protected"` (out of the DMM slice).
+- The module's start-up text is consumed by the firmware before SCPI;
+  `*CLS` clears any stale error queue entries from a module start.
