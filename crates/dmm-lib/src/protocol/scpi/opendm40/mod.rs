@@ -17,6 +17,7 @@
 
 mod capture;
 pub(crate) mod devices;
+mod specs;
 
 use crate::error::{Error, Result, Sent, Unsupported};
 use crate::flags::StatusFlags;
@@ -26,6 +27,7 @@ use crate::protocol::{
     AUTO_RANGE_ID, AUTO_RANGE_LABEL, CaptureStep, Choice, Delivery, DeviceFamily, DeviceProfile,
     Evidence, Fingerprint, MeterKeys, Protocol, Setting, Stability, command, unsupported_setting,
 };
+use crate::specs::{ModeSpecInfo, SpecInfo, SpecSheetTable};
 use crate::transport::Transport;
 use std::borrow::Cow;
 
@@ -401,6 +403,18 @@ impl Protocol for OpenDm40Protocol {
 
     fn capture_steps(&self) -> Vec<CaptureStep> {
         capture::steps()
+    }
+
+    fn spec_info(&self, m: &Measurement) -> Option<&'static SpecInfo> {
+        specs::row(m).map(|row| &row.spec)
+    }
+
+    fn mode_spec_info(&self, m: &Measurement) -> Option<&'static ModeSpecInfo> {
+        specs::table(m).map(|table| &table.mode)
+    }
+
+    fn spec_sheet(&self) -> Vec<SpecSheetTable> {
+        specs::ALL.iter().map(|t| t.sheet_table()).collect()
     }
 
     fn choices(&self, setting: Setting, current: &Measurement) -> Vec<Choice> {

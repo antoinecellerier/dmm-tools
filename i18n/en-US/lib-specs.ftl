@@ -51,12 +51,18 @@ band-vfc-mode = VFC mode
 
 ## Inputs: a table's input impedance or overload protection.
 
-# Used by: UT803
-# In: 6 tables
+# Used by: DM40 (opendm40), UT803
+# In: 7 tables
 input-250v-rms = 250V rms
+# Used by: DM40 (opendm40)
+# In: 6 tables
+input-cat-iv-600v-cat-iii-1000v = CAT IV 600V / CAT III 1000V
 # Used by: UT71C/D/E
 # In: L. Power Measurement (UT71E only)
 input-current-fuse-10a-1000v-voltage-1000v = Current: Fuse 10A 1000V; Voltage: 1000V
+# Used by: DM40 (opendm40)
+# In: 4 tables
+input-fuse-10a-ceramic = Fuse 10A ceramic
 # Used by: UT803
 # In: K. Transistor
 input-fuse-200ma-250v-fuse-500ma-125v = Fuse 200mA 250V; Fuse 500mA 125V
@@ -64,6 +70,12 @@ input-fuse-200ma-250v-fuse-500ma-125v = Fuse 200mA 250V; Fuse 500mA 125V
 ## Notes, under a table. Keep the exact sense, comparisons and qualifiers
 ## such as "typical" included.
 
+# Used by: DM40 (opendm40)
+# In: Continuity
+note-0l-above-1000ohm = 0L above 1000Ω
+# Used by: DM40 (opendm40)
+# In: Diode
+note-0l-above-3-1v = 0L above ~3.1V
 # Used by: VC920/VC940/VC960
 # In: Power
 note-0-1150w-continuous-1150w-2500w-max = 0–1150W continuous; >1150W–2500W max. 10s, then rest 15min
@@ -91,15 +103,27 @@ note-4ma-shows-0-pct-20ma-shows-2 = 4mA shows 0%; 20mA shows 100%
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: AutoCheck™ (Ohms)
 note-60-00mohm-tempco-0-6-accuracy = 60.00MΩ: tempco 0.6× accuracy/°C @(0°C ~ 18°C or 28°C ~ 45°C)
+# Used by: DM40 (opendm40)
+# In: Resistor
+note-600mohm-experimental-2s-per-reading = 600MΩ experimental, ~2s per reading
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: dBm
 note-600ohm-ref-typical-acmv-42-22 = 600Ω ref, typical: ACmV -42.22 to -02.22dBm, ACV -17.78 to 62.22dBm
 # Used by: UT181A
 # In: (7) Resistance
 note-60mohm-humidity-50-pct = 60MΩ: humidity <50%
+# Used by: DM40 (opendm40)
+# In: AC Voltage; DC Voltage
+note-60mv-no-accuracy-spec = 60mV: no accuracy spec
 # Used by: UT181A
 # In: (2) DC Voltage
 note-60mv-use-rel-to-compensate-bias = 60mV: use REL to compensate bias voltage
+# Used by: DM40 (opendm40)
+# In: Resistor
+note-60ohm-and-600mohm-no-accuracy-spec = 60Ω and 600MΩ: no accuracy spec
+# Used by: DM40 (opendm40)
+# In: Capacitance
+note-6mf-and-60mf-display-in-uf = 6mF and 60mF display in µF
 # Used by: UT803
 # In: H. Capacitance
 note-6nf-60nf-600nf-subtract-open-circuit = 6nF, 60nF, 600nF: subtract open-circuit test-lead capacitance
@@ -115,6 +139,12 @@ note-20ma-display-shows-hi = >20mA: display shows HI
 # Used by: 7 meters
 # In: AC Current; DC Current
 note-5a-max-10s-rest-15-min = >5A: max. 10s, then rest ≥15min
+# Used by: DM40 (opendm40)
+# In: DC Voltage
+note-a-prot-300ma-via-a-jack = A-PROT: 300mA via A jack
+# Used by: DM40 (opendm40)
+# In: AC Current; AC Voltage
+note-ac-response-10khz = AC Response 10KHz
 # Used by: UT803
 # In: B. AC Voltage; D. AC Current
 note-ac-plus-dc-range-accuracy-plus = AC+DC: range accuracy + 1%
@@ -124,6 +154,12 @@ note-above-230degc-use-the-rod-type = Above 230°C: use the rod-type probe
 # Used by: UT181A
 # In: (10) Temperature
 note-accessory-point-contact-probe-below-230degc = Accessory point-contact probe: below 230°C only
+# Used by: DM40 (opendm40)
+# In: Frequency
+note-accuracy-10hz-60mhz-reads-from-0 = Accuracy 10Hz–60MHz; reads from 0.5Hz
+# Used by: DM40 (opendm40)
+# In: AUTO Current; AUTO Voltage
+note-accuracy-follows-shown-dc-or-ac = Accuracy follows shown DC or AC part
 # Used by: Mock UT61E+, UT161E, UT61E+
 # In: AC Current; AC Voltage
 note-accuracy-valid-1-pct-100-pct-2 = Accuracy valid 1%–100% of range (1kHz–10kHz: 10%–100%)
@@ -178,6 +214,12 @@ note-crest-factor-3 = Crest factor ≤3
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: Crest mode (Instantaneous Peak Hold)
 note-crest-specified-accuracy-adds-250-digits = Crest: specified accuracy adds 250 digits for changes > 1.0 ms
+# Used by: DM40 (opendm40)
+# In: Frequency
+note-dm40c-60mhz-range-on-all-models = DM40C 60MHz range on all models
+# Used by: DM40 (opendm40)
+# In: 9 tables
+note-dm40c-ranges-and-counts-on-all = DM40C ranges and counts on all models
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: Non-Contact EF-Detection
 note-detects-50-60hz-antenna-at-the = Detects 50/60Hz; antenna at the top end of the meter
@@ -190,12 +232,18 @@ note-diode-open-circuit-3v = Diode: open circuit ≈3V
 # Used by: UT181A
 # In: (9) Capacitance
 note-display-digits-6000 = Display digits: 6000
+# Used by: DM40 (opendm40)
+# In: 4 tables
+note-do-not-measure-voltage-in-this = Do not measure voltage in this mode
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: Logic Level Frequency (⎍Hz) & Duty Cycle (D%)
 note-duty-cycle-specified-for-5hz-10khz = Duty cycle specified for 5Hz ~ 10kHz
 # Used by: 7 meters
 # In: Frequency/Duty Ratio
 note-duty-square-waves-only-1vpp-20vpp = Duty: square waves only, 1Vpp–20Vpp, ≤10kHz, 10.0%–90.0%
+# Used by: DM40 (opendm40)
+# In: Frequency
+note-extra-last-digit-depends-on-counter = Extra last digit depends on counter
 # Used by: VC920/VC940/VC960
 # In: Ω
 note-fixed-at-4000-counts = Fixed at 4000 counts
@@ -322,6 +370,30 @@ note-shows-ol-above-200-0ohm = Shows OL above 200.0Ω
 # Used by: CM2100B, CMS061, CMS101
 # In: Frequency (Hz)
 note-signal-1hz-20mhz-1v-rms = Input 1Hz–20MHz: ≥1V rms
+# Used by: DM40 (opendm40)
+# In: Temperature (°C); Temperature (°F)
+note-k-thermocouple-accuracy-only = K thermocouple accuracy only
+# Used by: DM40 (opendm40)
+# In: DC Voltage
+note-med-slow-plus-1-digit-on = MED/SLOW: +1 digit on 600mV, 6V, 60V, 600V
+# Used by: DM40 (opendm40)
+# In: Resistor
+note-med-slow-plus-1-digit-on-2 = MED/SLOW: +1 digit on 600Ω, 6kΩ, 60kΩ
+# Used by: DM40 (opendm40)
+# In: Capacitance
+note-merged-6nf-60nf-range-6nf-shows = Merged 6nF/60nF range; <6nF shows 3 decimals
+# Used by: DM40 (opendm40)
+# In: AC+DC Current; AC+DC Voltage
+note-no-accuracy-spec-for-ac-plus = No accuracy spec for AC+DC
+# Used by: DM40 (opendm40)
+# In: 4 tables
+note-ovld-fixed-ua-ma-overload-uses = OVLD: fixed µA/mA overload uses 10A shunt
+# Used by: DM40 (opendm40)
+# In: Temperature (°C); Temperature (°F)
+note-other-sensors-no-accuracy-spec = Other sensors: no accuracy spec
+# Used by: DM40 (opendm40)
+# In: Frequency
+note-recommended-input-20vrms = Recommended input ≤20Vrms
 # Used by: VC920/VC940/VC960
 # In: Temperature
 note-supplied-wire-thermocouple-max-plus-230degc = Supplied wire thermocouple: max. +230°C
@@ -382,6 +454,12 @@ note-when-rise-time-1us-signals-center = When rise time <1µs, signals center on
 # Used by: UT803
 # In: G. Diode Testst
 note-working-current-1ma = Test current ≈1mA
+# Used by: DM40 (opendm40)
+# In: AC Voltage
+note-top-range-manual-750v-opendm40-1000v = Top range: manual 750V, opendm40 1000V
+# Used by: DM40 (opendm40)
+# In: AC Current; AC Voltage
+note-true-rms = True RMS
 # Used by: VC920/VC940/VC960
 # In: AC / A; AC / V
 note-true-rms-accuracy-valid-10-pct = True RMS accuracy valid 10%–100% of range
