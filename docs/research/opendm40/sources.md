@@ -8,6 +8,15 @@ family reached over USBTMC rather than a HID cable or Bluetooth.
 
 Source boundary opened 2026-12-23.
 
+- **Alientek DM40 Multimeter User Manual V1.4** (2025/01/18; the V1.5
+  table cited by opendm40's `firmware/docs/dmm-accuracy.md` has the same
+  figures) — "Multimeter Technical Parameters", PDF page 4 (printed page 2):
+  the three model range columns, one shared accuracy column, the operating
+  conditions and the AC response row. The measurement-port figure (PDF page 9,
+  printed 7) carries the VΩ jack's CAT IV 600V / CAT III 1000V marking and
+  the A jack's 10 A ceramic fuse; the frequency note (PDF page 10, printed 8)
+  gives the 20 Vrms recommended and 250 Vrms maximum input. Facts taken from
+  it are tagged `[KNOWN]`.
 - **opendm40 SCPI reference** (`docs/manual/scpi-reference.md` in the
   opendm40 repository) — authoritative firmware documentation for every
   command, message rule, number format, sentinel, error code and settling
@@ -21,6 +30,17 @@ Source boundary opened 2026-12-23.
   bulk-transfer and abort/clear semantics the host has to speak. Recorded as
   the host-framing cross-reference; the SCPI reference alone describes the
   command layer.
+- **opendm40 firmware display, rate and accuracy notes**
+  (`firmware/src/dmm.rs`, `firmware/src/scpi.rs`,
+  `firmware/docs/dmm-accuracy.md`) — the per-range display formats and
+  resolutions, the MED/SLOW extra digit ranges, the merged 6 nF/60 nF
+  capacitance range, the absence of an accuracy row for AC+DC, 60 mV, 60 Ω,
+  600 MΩ and non-K temperature sensors, and the 10 A shunt overload. Facts
+  taken from them are tagged `[KNOWN]`; where they extend or differ from the
+  stock manual they are opendm40 behaviour.
+- **opendm40 hardware README** (`hw/README.md`) — the 10 M voltage divider
+  behind the V/Ω input (10 MΩ), the 10 A ceramic fuse and the shunt chain.
+  Recorded as the source of the input impedance shown by the app.
 
 Sources avoided: Alientek's stock PC software and phone app (not needed; the
 stock firmware has no USBTMC/SCPI link and is out of scope), and any other
@@ -53,6 +73,13 @@ secondary check, not a source of recorded fixtures.
   `-230 Data stale` accompanies sentinel replies.
 - The meter measures continuously; `init` only clears the error queue with
   `*CLS`.
+- Specification data: the official manual's Table 1.1 gives the DM40C ranges
+  and accuracy; opendm40 uses those ranges and 60000 counts on all three
+  models, adds 60 mV, 60 Ω, 600 MΩ, AC+DC and AUTO coupling, merges 6 nF and
+  60 nF into one 60 nF capacitance range, and shows the display resolution
+  and MED/SLOW extra digit described in its manual. Accuracy is shown only
+  where the manual prints a row; AC+DC, 60 mV, 60 Ω, 600 MΩ and the resistive
+  temperature sensors have no accuracy figure.
 
 ## Confidence
 

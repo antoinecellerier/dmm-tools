@@ -20,8 +20,6 @@ No verification issue has been opened yet for this family. The driver is
 - Confirm `CONF?` + the auto-range queries report the selected function's
   auto flag while the other functions' queries answer `1`; confirm a
   touch-screen function change is picked up by the next poll.
-- Add spec tables from the manual after the first hardware capture
-  (accuracy, resolution, input impedance), following the spec-data process.
 
 ## Platforms
 
@@ -60,4 +58,4 @@ _No emulator run logged yet._
 - Bluetooth SPP (`C-1-ATK-DM40-CALI`, RFCOMM channel 1) is Phase 2; the
   meter's Bluetooth is untested here.
 - Stock DM40 firmware is out of scope: it has no USBTMC/SCPI link.
-- Scope, generator, logger and `MMEMory` commands are Phase 2.
+- Scope, generator, logger and `MMEMory` commands are later phases.

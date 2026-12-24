@@ -9,6 +9,7 @@
 ### GUI
 
 - **LIGHT changes the display brightness on an OWON CMS061 or UNI-T UT217A** — offered on the CMS101 and UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
+- **The Specifications panel covers the Alientek DM40 on opendm40** — accuracy from the DM40 manual, with opendm40's ranges, resolutions and overload notes.
 
 ### CLI
 
