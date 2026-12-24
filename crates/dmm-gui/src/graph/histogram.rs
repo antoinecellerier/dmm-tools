@@ -236,7 +236,7 @@ where
                 let slack = 1e-9 + scaled.abs() * f64::from(f32::EPSILON);
                 slack < 0.05 && (scaled - scaled.round()).abs() <= slack
             })
-            .then(|| (1.0 / scale, k as usize))
+            .then_some((1.0 / scale, k as usize))
     })
 }
 
@@ -299,7 +299,7 @@ where
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| {
             (lo.min(v), hi.max(v))
         });
-    (high > low).then(|| READINGS_PER_BIN * (high - low) / n)
+    (high > low).then_some(READINGS_PER_BIN * (high - low) / n)
 }
 
 impl Histogram {
@@ -526,7 +526,7 @@ impl Histogram {
     fn beyond(&self, above: bool) -> (Option<f64>, Option<f64>) {
         let share = |c: &Counts| {
             let n = if above { c.above } else { c.below };
-            (n > 0).then(|| n as f64 / c.stats.count as f64)
+            (n > 0).then_some(n as f64 / c.stats.count as f64)
         };
         (share(&self.view), self.interval.as_ref().and_then(share))
     }
