@@ -1,83 +1,70 @@
 # Changelog
 
-## Unreleased
+## v0.13.0 — Configurable Layout, Marked-Reading Export
+
+The UNI-T UT60BT is verified. The GUI's layout can be customized, and marked readings can be exported on their own. Fixes make USB connections, auto-detect and units more dependable.
 
 ### Devices
 
-- **The UNI-T UT8803N opens as a UT8803** — `--device ut8803n`; UNI-T's programming manual gives the two one protocol. Experimental like the UT8803.
 - **The UNI-T UT60BT is verified** — thanks to [@lorf](https://github.com/lorf) for the captures ([#26](https://github.com/antoinecellerier/dmm-tools/issues/26)).
+- **The UNI-T UT8803N opens as a UT8803** — `--device ut8803n`; experimental like the UT8803.
 
 ### GUI
 
 - **Panels can be rearranged** — drag them into one, two or three columns under **Layout** in Settings, with a layout for each number of columns.
 - **Export… can also save only the marked readings, as CSV or JSON** — one row per marker, from the arrow's menu. Thanks to [@thomschlie](https://github.com/thomschlie) ([#76](https://github.com/antoinecellerier/dmm-tools/pull/76)).
 - **The reading can be drawn larger** — 100% to 300% on the Reading row of **Layout** in Settings, for each layout, as far as its column's width allows.
-- **The mode and range sit beside the reading in a wide column** — they were always on a line under it.
-- **The reading sits beside the graph in narrower windows** — a phone held sideways shows both at once.
-- **A tall window shows the large reading and the statistics table** — a phone held upright showed the one-line reading and the statistics strip.
-- **The graph responds faster with hours of readings in view** — most of all a paused session or an imported file.
-- **The window stays fast with hundreds of markers in the recording log** — an alarm can place that many.
-- **Keys go to the previous and next marker, trigger, gap or cursor** — `Shift+Left`/`Right` for markers, `Ctrl+Left`/`Right` for all; the graph centres on it and picks it out for a moment.
+- **Keys go to the previous and next marker, trigger, gap or cursor** — `Shift+Left`/`Right` for markers, `Ctrl+Left`/`Right` for all.
 - **Every export can have a key** — JSON, replay and the marked readings, set under **Customize…** in the shortcut help; only CSV had one.
 - **A UT181A in COMP shows PASS or FAIL beside its limits** — with the type of comparison, and in exports too.
-- **The shortcut help and editor list the graph's keys as navigation and overlays**
-- **⊞ switches to the reading alone when the graph and recording are hidden** — it turned every panel back on.
+- **Right-clicking a graph line's label offers to remove the line** — only the line itself did, and the mean's offered nothing.
+- **Panels make better use of wide, narrow, short and tall windows** — reading beside the graph on a phone held sideways, large reading and statistics table on one upright, mode and range beside a wide column's reading.
+- **The window responds faster with hours of readings or hundreds of markers** — most of all a paused session or an imported file.
+- **⊞ shows the reading alone when graph and recording are hidden** — with every panel hidden, it turned them all back on.
 
 ### CLI
 
 - **`read --marked-only` writes only the readings that carry a marker** — an `--import` or `--replay` file's, or an alarm breach's; one row per marker. Thanks to [@thomschlie](https://github.com/thomschlie) ([#76](https://github.com/antoinecellerier/dmm-tools/pull/76)).
 - **`read` gives a UT181A's COMP result, PASS or FAIL** — CSV files from a UT181A have a fifth sub-value group for it.
+- **`capture` covers more of seven meters** — UT181A, UT171, UT803, 121GW, VC-880, VC650BT and VC-890: recording, COMP, the lowest Peak, VA under load, continuity across a resistor, misplugged leads.
+- **`capture` steps name the dial position, key and resulting display** — where the meter's manual gives them; the Voltcraft VC-880, VC650BT and VC-890 each get their own list.
 - **`capture` asks up front for a low-voltage AC source** — on the ZOTEK and Brymen steps that need one, which it then skips for whoever has none.
-- **`capture` steps name the dial position, the key and what the display then shows** — where the meter's manual gives them; the Voltcraft VC-880, VC650BT and VC-890 each get their own list.
-- **`capture` covers more of the UT181A, UT171, 121GW, VC-880, VC650BT and VC-890** — recording, COMP, the lowest Peak, VA under load and misplugged leads.
-- **The UT803 has `manual_range`, `max_min` and `cont_resistor` capture steps**
-- **`capture` says when a step needs Enter and when the meter reaches what it waits for** — the last line could still name the wrong function.
-- **`r` at a `capture` step waits for Enter before reading again** — it read at once, whether or not the leads were back in place.
-- **The UT61+ and UT161 diode step of `capture` waits for Enter** — it was read before a diode could be fitted.
+- **`capture` says when a step needs Enter, and waits for it** — `r` read again at once, and the UT61+ and UT161 diode step was read before a diode could be fitted.
+- **`capture` says when the meter reaches what a step waits for** — the last line could still name the wrong function.
 
 ### Bug fixes
 
 - **Connecting tries the next USB cable when one will not open** — it tried only the first of each kind; `--adapter` now says why a cable will not open, not that it is missing.
 - **Auto-detect finds a UT804 or UT71 measuring frequency or duty cycle** — it could stop listening before the next reading came.
 - **Auto-ranging no longer gives a reading the wrong unit** — on UT61+, UT161 and OWON meters, 14.264 MΩ could show as 14.264 kΩ for a moment, and stay there under HOLD.
+- **The graph's letter keys work while a button has the focus** — a click or `Tab` left them dead until `Escape`, as it did every graph key with the graph itself focused.
 - **The 121GW's VA modes show the current in the right unit** — it read 1000 times too low in the 50 VA and 500 VA ranges and in µVA.
 - **UT803 continuity reads in ohms, not ten times too high**
-- **The UT171 names MAX and AVG the right way round**
-- **The weakest field on a Brymen EF display reads as level 1** — it showed as `?`.
-- **A UT60BT's diode readings show in volts** — they had no unit.
-- **NCV on a UT60BT reads 0 with no field near** — it showed as `?`.
-- **A UT60BT's readings raise no unrecognised-data warning** — every one did.
-- **A scale's offset is left out of T1 minus T2 and MAX minus MIN** — on UT181A and Brymen meters, a 2.0 °C difference showed as 35.6 °F, not 3.6 °F.
-- **The Voltcraft VC-880, VC650BT and VC-890 show LEAD ERR and COMP** — a lead in the wrong input went unmentioned.
-- **A UT181A that is recording shows only its reading** — the recording's times could show as sub-values.
-- **A byte lost from a UT8802 gives no wrong reading**
-- **The last reading before a silence or a lost link is kept** — on a meter that sends on its own, up to one sample interval went missing.
-- **A BM78xBT's slowest readings no longer count as a silence** — some come 3 seconds apart, and each pause was reported as a timeout.
-- **A UT202BT's second display is kept in a replay file** — only CSV and JSON had it.
+- **T1 minus T2 and MAX minus MIN leave out the scale's offset** — on UT181A and Brymen meters, a 2.0 °C difference showed as 35.6 °F, not 3.6 °F.
+- **A UT60BT's diode and NCV readings are right** — diode had no unit, NCV showed `?` with no field near, and every reading raised an unrecognised-data warning.
 - **A negative overload shows as `-OL`** — on screen and in exports; it lost its minus.
-- **A UT61E+ or UT161E in LPF V offers no range** — the meter stays on 1000V there and ignores AUTO, which `capture` reported as a failure.
-- **A Voltcraft VC650BT is offered the modes of its own dial** — the low-pass filter from V~, °C and °F from mV; it got the VC-880's.
-- **A VC650BT that Auto-detect opens as a VC-880 is named** — once its name is asked for, with the advice to pick it.
-- **The VC650BT's low-pass filter offers no range** — it has one, and listed the VC-880's four.
+- **The last reading before a silence or a lost link is kept** — on a meter that sends on its own, up to one sample interval went missing.
+- **A UT202BT's second display is kept in a replay file** — only CSV and JSON had it.
+- **The weakest field on a Brymen EF display reads as level 1** — it showed as `?`.
+- **A UT181A that is recording shows only its reading** — the recording's times could show as sub-values.
+- **A paused session stays paused when Settings changes the device** — it could take one reading first.
+- **A BM78xBT's slowest readings no longer count as a silence** — each pause was reported as a timeout.
+- **An export by global key is saved while the window is minimized** — the file was written once the window came back.
+- **The UT171 names MAX and AVG the right way round**
+- **The Voltcraft VC-880, VC650BT and VC-890 show LEAD ERR and COMP** — a lead in the wrong input went unmentioned.
+- **A Voltcraft VC650BT is offered the modes of its own dial** — the low-pass filter from V~, °C and °F from mV; it got the VC-880's modes and low-pass ranges.
+- **A VC650BT that Auto-detect opens as a VC-880 is recognised** — asking for its name says to pick the VC650BT.
+- **A UT61E+ or UT161E in LPF V offers no range** — AUTO does nothing there, so a picked range had no way back.
 - **Setting a mode follows a dial turned since the last reading** — it pressed the old position's keys.
 - **`command` fails when a UT61+ or UT161 meter does not answer** — it said the key was sent.
 - **PEAK on a UT171 steps from P-MAX to P-MIN** — the second press left Peak hold; `exit_peak` and **×** leave it.
-- **A UT61E+ blanks to `----` on entering Peak** — it showed `?` for a moment.
 - **REL and RANGE on a UT181A follow a quick second press** — it was worked out from the mode before the first.
-- **The UT171's switch-on steps name its own menu** — hold Hz% for Setup, then turn Usb on; they gave the UT181A's path.
-- **The UT8803's switch-on steps name REL/USB** — the key to press when no readings arrive.
-- **The Voltcraft VC-880, VC650BT and VC-890 switch-on steps say to hold REL/PC for 2 seconds** — they said to press a PC button.
-- **The graph's letter keys work after a click or `Tab` leaves focus on a button** — they did nothing until `Escape`, as did every graph key with the graph itself focused.
-- **The shortcut help and hovers name the global key picked in a Wayland desktop's dialog** — they said "Desktop's choice", and on GNOME the editor spelled it `Press <Shift><Super>e`.
-- **An export started with a global key is saved while the window is minimized** — the file was written once the window came back.
-- **`capture`'s closing detection check runs on a UT60BT** — it could take the restarted meter for another one.
-- **`capture --steps` on a verified meter ends without "Covered 0 of 0 unverified steps"**
-- **`capture --list-steps` gives its `--steps` example from the meter's own steps** — it named `temp`, which some meters lack.
+- **The switch-on steps follow each meter's manual** — for the UT171, UT8802, UT8803, VC-880, VC650BT and VC-890; the UT171's gave the UT181A's menu path.
+- **The shortcut help names the global key a Wayland desktop granted** — it and the hovers said "Desktop's choice", and on GNOME the editor spelled it `Press <Shift><Super>e`.
+- **A UT61E+ blanks to `----` on entering Peak** — it showed `?` for a moment.
+- **A byte lost from a UT8802 gives no wrong reading**
 
-### Documentation
-
-- **The device catalog names the UT8802, UT8803 and Voltcraft meters' own USB cables** — it gave them the UT-D09.
-- **The setup guide says which cables have run on a Mac** — only the CH9329 UT-D09 so far.
+**Full Changelog**: https://github.com/antoinecellerier/dmm-tools/compare/v0.12.0...v0.13.0
 
 ## v0.12.0 — Touch Density, Custom Shortcuts, Bluetooth Device Choice
 
