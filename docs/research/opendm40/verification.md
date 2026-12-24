@@ -20,8 +20,6 @@ No verification issue has been opened yet for this family. The driver is
 - Confirm `CONF?` + the auto-range queries report the selected function's
   auto flag while the other functions' queries answer `1`; confirm a
   touch-screen function change is picked up by the next poll.
-- Add spec tables from the manual after the first hardware capture
-  (accuracy, resolution, input impedance), following the spec-data process.
 
 ## Bluetooth SPP (Linux)
 
@@ -83,5 +81,4 @@ _No emulator run logged yet._
 ## Out of scope / later
 
 - Stock DM40 firmware is out of scope: it has no USBTMC/SCPI link.
-- Scope, generator, logger, `MMEMory` commands and spec tables are later
-  phases.
+- Scope, generator, logger and `MMEMory` commands are later phases.
