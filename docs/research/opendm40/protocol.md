@@ -3,8 +3,13 @@
 The Alientek DM40 running opendm40 firmware (target version 0.4.1; the stock
 firmware has no USBTMC/SCPI link). Sources: the opendm40 SCPI reference and user manual, and
 the firmware's USBTMC implementation for the host framing; see
-[sources.md](sources.md). Section
-numbers are cited from the driver code.
+[sources.md](sources.md).
+`[HARDWARE]` Our DM40C running opendm40 0.4.1 over USBTMC and classic
+Bluetooth SPP on Linux, 2026-12-24 (PR #1): the joined poll, every function,
+the driven voltage/current/capacitance ranges, temperature unit changes, the
+MIN/MAX session and detection after a restart all match this spec; the open
+edge checks are in [verification.md](verification.md). Section numbers are
+cited from the driver code.
 
 ## 1. Transport — USBTMC
 

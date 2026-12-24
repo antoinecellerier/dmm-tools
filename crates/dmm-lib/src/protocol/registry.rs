@@ -931,9 +931,10 @@ mod tests {
     /// 2026-12-06 and 2026-12-08), and the Brymen BM78xBT from one
     /// reporter's BM788BT, all but Auto V on an AC source (issue #33,
     /// 2026-12-09 and 2026-12-10), and the UT60BT from one reporter's two
-    /// captures, every dial position (issue #26, both 2026-12-23). Everything else
-    /// must stay flagged so the GUI shows the stability badge and links to the
-    /// verification issue.
+    /// captures, every dial position (issue #26, both 2026-12-23), and the
+    /// Alientek DM40 on opendm40 from our DM40C over USBTMC and Bluetooth
+    /// SPP (PR #1, 2026-12-24). Everything else must stay flagged so the GUI
+    /// shows the stability badge and links to the verification issue.
     #[test]
     fn only_hardware_backed_models_are_verified() {
         const VERIFIED: &[&str] = &[
@@ -948,10 +949,9 @@ mod tests {
             "cm2100b",
             "bm78xbt",
             "ut60bt",
+            "opendm40",
         ];
         const PARTLY_VERIFIED: &[&str] = &["ut181a", "bm82x", "bm52x"];
-        // Devices whose verification issue has not been opened yet.
-        const ISSUE_TO_OPEN: &[&str] = &["opendm40"];
         for device in DEVICES {
             if !device.requires_hardware {
                 continue;
@@ -970,7 +970,7 @@ mod tests {
                 "device {} has unexpected stability",
                 device.id
             );
-            if !expected.is_verified() && !ISSUE_TO_OPEN.contains(&device.id) {
+            if !expected.is_verified() {
                 assert!(
                     profile.verification_issue.is_some(),
                     "{} device {} must link to a verification issue",

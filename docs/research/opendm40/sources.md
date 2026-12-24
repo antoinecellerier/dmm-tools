@@ -48,14 +48,19 @@ Source boundary opened 2026-12-23.
 - **opendm40 hardware README** (`hw/README.md`) — the 10 M voltage divider
   behind the V/Ω input (10 MΩ), the 10 A ceramic fuse and the shunt chain.
   Recorded as the source of the input impedance shown by the app.
+- **Hardware captures from our DM40C running opendm40 0.4.1** over USBTMC
+  and classic Bluetooth SPP on Linux, 2026-12-24 (PR #1) — full
+  `capture --unverified` reports covering every function, the driven
+  voltage, current and capacitance ranges, temperature units, the MIN/MAX
+  session and detection after a restart.
 
 Sources avoided: Alientek's stock PC software and phone app (not needed; the
 stock firmware has no USBTMC/SCPI link and is out of scope), and any other
-community implementation of opendm40's SCPI. No hardware capture yet.
+community implementation of opendm40's SCPI.
 
 The opendm40 Renode emulator (`emu/`) was read for its USB/IP export steps;
-its run needs a private checkout with flash dumps, so it is a manual
-secondary check, not a source of recorded fixtures.
+a fully automatic run for opendm40 support regression testing is future work
+(verification.md, "Out of scope / later"), not a source of recorded fixtures.
 
 ## What the sources give
 
@@ -105,9 +110,10 @@ secondary check, not a source of recorded fixtures.
 | Settling times (up to ~3.9 s; 5 s host budget) | `[KNOWN]` |
 | Error queue format, codes, `-230 Data stale` | `[KNOWN]` |
 | `SYSTem:IDN:EMULation` changing `*IDN?` | `[KNOWN]` |
-| Behaviour on a real DM40, detection after a restart, 5 s budget in practice | `[UNVERIFIED]` |
+| Real DM40 functions, ranges, temperature units, MIN/MAX and detection after a restart over USBTMC and SPP | `[HARDWARE]` |
+| 5 s budget in practice, refused-range error path, sentinel/`Data stale` drain, phone-app-held SPP error | `[UNVERIFIED]` |
 | Windows WinUSB (Zadig) binding of the interface, macOS IOKit | `[UNVERIFIED]` |
-| Bluetooth SPP on Linux (BlueZ), discovery by name or address, reconnect | `[UNVERIFIED]` |
+| Bluetooth SPP on Linux (BlueZ), discovery, connect by address, reconnect | `[HARDWARE]` |
 
 ## Domain terms
 

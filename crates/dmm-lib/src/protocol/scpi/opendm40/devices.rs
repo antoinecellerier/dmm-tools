@@ -35,6 +35,6 @@ pub(crate) static OPENDM40: SelectableDevice = SelectableDevice {
     // Its own USBTMC USB device and its classic Bluetooth serial port; it is
     // on no HID cable.
     links: &[usbtmc::NAME, spp::NAME],
-    detection_verified: &[],
+    detection_verified: &[usbtmc::NAME, spp::NAME],
     bluetooth_names: &["C-*-ATK-DM40-CALI"],
 };

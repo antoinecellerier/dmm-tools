@@ -281,7 +281,7 @@ impl OpenDm40Protocol {
         Self {
             profile: DeviceProfile {
                 id: ID,
-                stability: Stability::Experimental,
+                stability: Stability::Verified,
                 supported_commands: &[command::MINMAX],
                 max_aux_values: 0,
                 verification_issue: None,
