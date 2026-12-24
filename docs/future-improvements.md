@@ -442,6 +442,14 @@ Use cases: logging sessions recorded in the field and retrieved later, as with t
 
 The UT61+ protocol sends the UT-D07B's start command on every Bluetooth link, adapter or built-in radio (`init` in `protocol/ut61eplus/mod.rs`), so the family and the link decide streaming today. Whether it belongs to the link, the peer or the family is settled when a meter needs otherwise: the UT117C/UT197/UT219PV group ([candidates](research/new-device-candidates.md)), or a UT171 or UT181A behind a UT-D07A ([UT-D07B checks](research/ut-d07b/verification.md#meters-behind-the-adapter)).
 
+### Classic Bluetooth SPP on macOS
+
+**Complexity:** Medium
+
+macOS classic RFCOMM is exposed through IOBluetooth and has no backend yet. On macOS 11 Big Sur through macOS 13 Ventura, IOBluetooth is not gated by the Bluetooth privacy permission, so a bare `dmm-cli` or `dmm-gui` binary may work without an `.app` bundle. Starting with macOS 14 Sonoma (and in Sequoia and later), access to IOBluetooth is gated by TCC: opening an RFCOMM channel requires the Bluetooth privacy permission, granted only to a real `.app` bundle with `NSBluetoothAlwaysUsageDescription`. A bare binary — including one invoked via `cargo run`, and even one that is ad-hoc signed — fails with `kIOReturnNotPermitted` (`0xe00002bc`) rather than receiving a permission prompt or inheriting its terminal's grant. Classic SPP would therefore need an `.app` bundle for macOS 14 and later, while macOS 11–13 could ship as bare binaries. The backend would use `objc2-io-bluetooth` and follow the Linux and Windows SPP behavior: unpaired discovery, open by name or address, RFCOMM channel 1.
+
+Use cases: reading the Alientek DM40 on opendm40 and other classic SPP meters from a Mac.
+
 ### opendm40 auxiliary controls and sub-values
 
 **Complexity:** Medium
@@ -574,7 +582,7 @@ Use cases: unverified families, where a key's effect is often in a byte the deco
 
 **Complexity:** Medium
 
-The macOS archive holds bare binaries, so Finder shows dmm-gui with the generic executable icon and opens a Terminal window before the GUI; the Dock icon only appears once it runs. Shipping `dmm-gui.app` (an `Info.plist`, an `.icns` built from `assets/icon.svg`, the whole bundle re-signed ad hoc so Apple Silicon will run it) would fix both, and the first-launch steps in [setup.md](setup.md#macos-wont-open-dmm-cli-or-dmm-gui) would change with it. dmm-cli stays a bare binary, as command-line tools are on macOS. Needs someone with a Mac to try a dev build before it ships.
+The macOS archive holds bare binaries, so Finder shows dmm-gui with the generic executable icon and opens a Terminal window before the GUI; the Dock icon only appears once it runs. Shipping `dmm-gui.app` (an `Info.plist` with `NSBluetoothAlwaysUsageDescription`, an `.icns` built from `assets/icon.svg`, the whole bundle re-signed ad hoc so Apple Silicon will run it) would fix both and would also be required for [classic Bluetooth SPP on macOS 14 Sonoma and later](#classic-bluetooth-spp-on-macos); the first-launch steps in [setup.md](setup.md#macos-wont-open-dmm-cli-or-dmm-gui) would change with it. dmm-cli stays a bare binary, as command-line tools are on macOS. Needs someone with a Mac to try a dev build before it ships.
 
 Use cases: launching dmm-gui from Finder, Launchpad or the Dock like any other Mac app.
 

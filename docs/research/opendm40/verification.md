@@ -44,7 +44,8 @@ detection after a restart on both links. No verification issue was opened.
   Bluetooth-off error path (`NoAdapter`/`PoweredOff`). Needs a Windows
   machine with Bluetooth and the DM40; untested.
 - macOS: confirm IOKit opens the interface with no driver setup. Needs a
-  Mac; untested.
+  Mac; untested. Classic Bluetooth SPP is not implemented on macOS
+  ([planned](../../future-improvements.md#classic-bluetooth-spp-on-macos)).
 - Android is deferred beyond this phase; the USBTMC link is not claimed
   there.
 

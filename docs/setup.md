@@ -174,7 +174,8 @@ the Alientek phone app and connect to the meter's classic serial name
 (`C-0-ATK-DM40-CALI` or `C-1-ATK-DM40-CALI`, RFCOMM channel 1). `dmm-cli
 list` shows it as `Bluetooth SPP`; `--device opendm40` also opens it over USB
 when the cable is plugged in, and `--adapter <address>` pins it. Windows SPP
-support is untested on hardware.
+support is untested on hardware. macOS has no classic SPP transport yet
+([planned](future-improvements.md#classic-bluetooth-spp-on-macos)).
 
 Readings arrive as fast as the link delivers: on a UT61E+, about 3 a second
 over the adapter, against about 10 over the cable.
@@ -183,10 +184,12 @@ over the adapter, against about 10 over the cable.
 
 **Windows:** nothing beyond the steps above.
 
-**macOS:** `dmm-cli list` names the adapter or meter by a UUID rather than
-an address, and the first connection asks you to allow Bluetooth for your
-terminal app (or the GUI binary). A Brymen BM788BT has run there; no
-UT-D07 adapter has yet — please
+**macOS:** Bluetooth LE only: `dmm-cli list` names the adapter or meter by a
+UUID rather than an address, and the first connection asks you to allow
+Bluetooth for your terminal app (or the GUI binary). Classic Bluetooth SPP
+is not implemented on macOS; it would need an `.app` bundle on macOS 14
+Sonoma and later ([planned](future-improvements.md#classic-bluetooth-spp-on-macos)).
+A Brymen BM788BT has run there; no UT-D07 adapter has yet — please
 [report your experience](https://github.com/antoinecellerier/dmm-tools/issues/25).
 
 ### Language

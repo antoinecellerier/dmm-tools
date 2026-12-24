@@ -52,8 +52,10 @@ serial name (`C-0-ATK-DM40-CALI` or `C-1-ATK-DM40-CALI`).
 |---|---|---|---|
 | DM40 (opendm40) | 60000 | ✅ Verified | DM40A/B/C share one entry; scope, generator, logger and `MMEMory` are not supported yet |
 
-SPP has run on Linux; Windows 10 1803+ support is untested on hardware. Open
-checks are in [verification](research/opendm40/verification.md).
+SPP has run on Linux; Windows 10 1803+ support is untested on hardware.
+macOS has no classic SPP backend yet; it would need an `.app` bundle on
+macOS 14 Sonoma and later ([planned](future-improvements.md#classic-bluetooth-spp-on-macos)).
+Open checks are in [verification](research/opendm40/verification.md).
 
 ## UT61+ / UT161
 
