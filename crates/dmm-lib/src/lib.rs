@@ -383,9 +383,12 @@ pub const BLUETOOTH_SPP: &str = "Bluetooth SPP";
 /// offer Bluetooth steps.
 pub const BLUETOOTH_SUPPORTED: bool = cfg!(feature = "bluetooth");
 
-/// Whether this build has the classic Bluetooth SPP transport (Linux, with
-/// the `bluetooth` feature).
-pub const BLUETOOTH_SPP_SUPPORTED: bool = cfg!(all(feature = "bluetooth", target_os = "linux"));
+/// Whether this build has the classic Bluetooth SPP transport (Linux and
+/// Windows, with the `bluetooth` feature).
+pub const BLUETOOTH_SPP_SUPPORTED: bool = cfg!(all(
+    feature = "bluetooth",
+    any(target_os = "linux", target_os = "windows")
+));
 
 /// Whether an open of `device` with no adapter named would look over
 /// Bluetooth once no cable answered, if searching the radio is on: a meter

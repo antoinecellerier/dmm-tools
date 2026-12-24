@@ -39,6 +39,10 @@ detection after a restart on both links. No verification issue was opened.
 - Windows: bind the DM40's USBTMC interface to WinUSB (e.g. Zadig), then
   confirm `nusb` opens it and `dmm-cli list` lists it. Needs a Windows
   machine; untested.
+- Windows 10 1803+ classic SPP: unpaired discovery/list, open by name and
+  address, detection after restart, phone-app-held error path and
+  Bluetooth-off error path (`NoAdapter`/`PoweredOff`). Needs a Windows
+  machine with Bluetooth and the DM40; untested.
 - macOS: confirm IOKit opens the interface with no driver setup. Needs a
   Mac; untested.
 - Android is deferred beyond this phase; the USBTMC link is not claimed

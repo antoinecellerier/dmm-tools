@@ -5,7 +5,7 @@
 ### Devices
 
 - **The Alientek DM40 on opendm40 is read over USB** — main DMM functions.
-- **The Alientek DM40 on opendm40 is read over Bluetooth SPP** — its classic serial link, Linux only.
+- **The Alientek DM40 on opendm40 is read over Bluetooth SPP** — its classic serial link, on Linux and on Windows 10 1803+ (untested on hardware).
 
 ### GUI
 

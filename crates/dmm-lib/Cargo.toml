@@ -18,10 +18,19 @@ tokio = { version = "1", features = ["rt", "time"], optional = true }
 futures = { version = "0.3", optional = true }
 
 # Windows only: the connection-parameter request btleplug makes but does not
-# keep (transport/ble/winrt.rs). The version btleplug already uses, so it adds
-# no build; move it when btleplug moves.
+# keep (transport/ble/winrt.rs), and the WinRT classic Bluetooth RFCOMM
+# transport (transport/spp/windows.rs). The version btleplug already uses, so
+# it adds no build; move it when btleplug moves.
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.62", features = ["Devices_Bluetooth", "Foundation"], optional = true }
+windows = { version = "0.62", features = [
+    "Devices_Bluetooth",
+    "Devices_Bluetooth_Rfcomm",
+    "Devices_Enumeration",
+    "Devices_Radios",
+    "Foundation",
+    "Networking_Sockets",
+    "Storage_Streams",
+], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 hidapi = { version = "2.6", features = ["linux-static-hidraw"] }

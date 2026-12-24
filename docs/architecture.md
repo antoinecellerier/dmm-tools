@@ -131,9 +131,10 @@ sent on it.
 USB comes first: the HID cables, then a USBTMC device on its own interface (claimed through
 `nusb`, detaching the kernel `usbtmc` driver on Linux; Windows needs WinUSB on the interface,
 macOS needs no driver). If nothing answers there, the radio gets a turn, provided the entry lists
-a Bluetooth link and scanning is allowed: Bluetooth LE (`transport/ble/`) and, on Linux, classic
-Bluetooth SPP over BlueZ/RFCOMM (`transport/spp.rs`). The caller names the peers it takes by
-advertised name, so an open for one meter never lands on another, and a meter with the radio built
+a Bluetooth link and scanning is allowed: Bluetooth LE (`transport/ble/`), and classic Bluetooth
+SPP (`transport/spp/`, BlueZ/RFCOMM on Linux and WinRT RFCOMM on Windows). The caller names the
+peers it takes by advertised name, so an open for one meter never lands on another, and a meter
+with the radio built
 in is looked for over Bluetooth alone (`Error::BluetoothOnly` says why it was not found) unless it
 also lists a USB link. `list_devices()` is USB only and instant, because it backs a GUI control;
 `list_bluetooth_devices()` scans both radio transports, and also lists the named LE devices it
@@ -145,7 +146,7 @@ link. The transport reports what the link carries, such as a peer's advertised n
 characteristic its GATT profile read at bring-up, and knows no model. How those narrow the
 fingerprints, the cascade and its failure modes are in [detection-design.md](detection-design.md).
 
-Code: `transport/open.rs`, `transport/usbtmc.rs`, `transport/spp.rs`, the open and list functions
+Code: `transport/open.rs`, `transport/usbtmc.rs`, `transport/spp/mod.rs`, the open and list functions
 in `lib.rs`, `protocol/registry.rs`, `transport/ble/`, `detect.rs`.
 
 ### Remote control
@@ -372,8 +373,10 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `transport/bu86x.rs` | BU-86X cable, which speaks its meters' protocol itself |
 | `transport/usbtmc.rs` | USBTMC host transport over `nusb` |
 | `transport/usbtmc_disabled.rs` | Stand-in for the USBTMC transport on Android, where it is not supported yet |
-| `transport/spp.rs` | Classic Bluetooth SPP/RFCOMM transport over BlueZ (`bluer`) on Linux |
-| `transport/spp_disabled.rs` | Stand-in for the classic SPP transport without the `bluetooth` feature or off Linux |
+| `transport/spp/mod.rs` | Classic Bluetooth SPP/RFCOMM transport: shared `Transport`, address parsing and peer matching |
+| `transport/spp/linux.rs` | Linux SPP backend over BlueZ/RFCOMM (`bluer`) |
+| `transport/spp/windows.rs` | Windows SPP backend over WinRT RFCOMM |
+| `transport/spp_disabled.rs` | Stand-in for the classic SPP transport without the `bluetooth` feature or on another platform |
 | `transport/ble/mod.rs` | Bluetooth LE transport: connect, pick a profile, run its bring-up, subscribe |
 | `transport/ble/search.rs` | Finding a peer by name or address |
 | `transport/ble/profile.rs` | GATT profiles and picking one from a peer's services |

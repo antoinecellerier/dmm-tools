@@ -21,11 +21,11 @@ pub(crate) mod hid;
 #[cfg(any(target_os = "android", test))]
 mod hid_wire;
 pub(crate) mod open;
-/// Bluetooth Classic SPP/RFCOMM on Linux through BlueZ; a stand-in elsewhere
-/// or without the `bluetooth` feature.
-#[cfg(all(target_os = "linux", feature = "bluetooth"))]
+/// Bluetooth Classic SPP/RFCOMM on Linux through BlueZ and on Windows through
+/// WinRT; a stand-in elsewhere or without the `bluetooth` feature.
+#[cfg(all(any(target_os = "linux", target_os = "windows"), feature = "bluetooth"))]
 pub(crate) mod spp;
-#[cfg(not(all(target_os = "linux", feature = "bluetooth")))]
+#[cfg(not(all(any(target_os = "linux", target_os = "windows"), feature = "bluetooth")))]
 #[path = "spp_disabled.rs"]
 pub(crate) mod spp;
 /// USBTMC over nusb; on Android the platform's USB host layer does not offer

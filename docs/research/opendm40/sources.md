@@ -110,10 +110,11 @@ a fully automatic run for opendm40 support regression testing is future work
 | Settling times (up to ~3.9 s; 5 s host budget) | `[KNOWN]` |
 | Error queue format, codes, `-230 Data stale` | `[KNOWN]` |
 | `SYSTem:IDN:EMULation` changing `*IDN?` | `[KNOWN]` |
-| Real DM40 functions, ranges, temperature units, MIN/MAX and detection after a restart over USBTMC and SPP | `[HARDWARE]` |
+| Real DM40 functions, ranges, temperature units, MIN/MAX and detection after a restart over USBTMC and SPP on Linux | `[HARDWARE]` |
 | 5 s budget in practice, refused-range error path, sentinel/`Data stale` drain, phone-app-held SPP error | `[UNVERIFIED]` |
 | Windows WinUSB (Zadig) binding of the interface, macOS IOKit | `[UNVERIFIED]` |
 | Bluetooth SPP on Linux (BlueZ), discovery, connect by address, reconnect | `[HARDWARE]` |
+| Bluetooth SPP on Windows 10 1803+ (WinRT), discovery, connect by name and address, reconnect | `[UNVERIFIED]` |
 
 ## Domain terms
 

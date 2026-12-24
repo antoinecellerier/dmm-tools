@@ -33,15 +33,14 @@ backlog](verification-backlog.md).
 | UT-D07B | Bluetooth LE | — | both ways | UT61+/UT161, UT171, UT181 series per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series/) | UT61E+ ([#25](https://github.com/antoinecellerier/dmm-tools/issues/25)) |
 | UT-D07A | Bluetooth LE | — | both ways | UT71, UT171, UT181 series per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series/) | — untested ([#25](https://github.com/antoinecellerier/dmm-tools/issues/25)) |
 | The meter's own USB link | USBTMC | `1209:D040` | both ways | Alientek DM40 running opendm40 | DM40C on Linux ([open checks](research/opendm40/verification.md)) |
-| The meter's built-in Bluetooth | Classic SPP (RFCOMM channel 1) | — | both ways | Alientek DM40 running opendm40 | Linux; DM40C ([open checks](research/opendm40/verification.md)) |
+| The meter's built-in Bluetooth | Classic SPP (RFCOMM channel 1) | — | both ways | Alientek DM40 running opendm40 | Linux; DM40C. Windows 10 1803+ untested ([open checks](research/opendm40/verification.md)) |
 
 ## Alientek DM40 (opendm40)
 
 Bench multimeter. Links: the meter's own USB cable over its USBTMC interface
 (VID:PID `1209:D040`), and its built-in classic Bluetooth serial port
-(`C-0-ATK-DM40-CALI` or `C-1-ATK-DM40-CALI`, RFCOMM channel 1; Linux only). The meter must run the
-open-source opendm40 firmware (target version 0.4.1); the stock firmware has
-no USB remote link and
+(`C-0-ATK-DM40-CALI` or `C-1-ATK-DM40-CALI`, RFCOMM channel 1; Linux and Windows 10 1803+). The
+meter must run the open-source opendm40 firmware (target version 0.4.1); the stock firmware has no USB remote link and
 its Bluetooth link speaks only the phone-app protocol. For USB switch on
 **Settings > Other > USB Connect**, then plug in the USB cable; Linux needs
 the udev rule and Windows needs the USBTMC interface bound to WinUSB
@@ -53,8 +52,8 @@ serial name (`C-0-ATK-DM40-CALI` or `C-1-ATK-DM40-CALI`).
 |---|---|---|---|
 | DM40 (opendm40) | 60000 | ✅ Verified | DM40A/B/C share one entry; scope, generator, logger and `MMEMory` are not supported yet |
 
-Open checks are in
-[verification](research/opendm40/verification.md).
+SPP has run on Linux; Windows 10 1803+ support is untested on hardware. Open
+checks are in [verification](research/opendm40/verification.md).
 
 ## UT61+ / UT161
 

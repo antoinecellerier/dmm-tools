@@ -3,8 +3,8 @@
 //! transport yet. The registry still names the link; opening it says it is
 //! unavailable.
 //!
-//! Same signatures as the Linux module, so the open and list paths carry no
-//! `cfg` of their own.
+//! Same signatures as the platform module, so the open and list paths carry
+//! no `cfg` of their own.
 
 use crate::BluetoothListing;
 use crate::error::{BluetoothIssue, Error, Result};

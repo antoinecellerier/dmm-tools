@@ -62,6 +62,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # Keeps the disabled classic SPP stub compiling on Windows as well.
+      - run: cargo check -p dmm-lib --no-default-features
 
   lint-workflows:
     name: Lint workflows
