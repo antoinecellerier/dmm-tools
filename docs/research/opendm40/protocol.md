@@ -265,3 +265,31 @@ settings. Message framing differs:
   are refused with `-203,"Command protected"` (out of the DMM slice).
 - The module's start-up text is consumed by the firmware before SCPI;
   `*CLS` clears any stale error queue entries from a module start.
+
+## 11. Values and controls without SCPI
+
+Several opendm40 DMM values and controls have no SCPI query or command in
+the firmware's DMM slice:
+
+- Manual HOLD and REL: neither can be set or queried, and their state is not
+  in the joined poll. `DBG:READout?` reports HOLD, but `DBG:*` is refused
+  over Bluetooth SPP.
+- AutoHold (`CALCulate:AHOLd ON|OFF / ?`): the enabled state is available,
+  but not whether it is waiting or has captured a reading. What `READ?` and
+  `FETCh?` return while AutoHold holds a reading is `[UNVERIFIED]`.
+- AC+DC and AUTO coupling: `READ?` gives the combined total (AC+DC) or the
+  part AUTO picked. The separate AC and DC parts shown on the meter have no
+  query; `VOLTage:COUPling?`/`CURRent:COUPling?` only names the part AUTO
+  shows.
+- AC V, AC A and Frequency: the secondary frequency and duty cycle shown
+  above the reading have no query; Frequency's `READ?` is frequency only.
+- DC mA: the 4–20 mA loop percentage has no query.
+- The bargraph level, the five-box history row and the low-battery state
+  have no query.
+- Power meter: `FETCh:POWer:ALL?` and the `MEASure:POWer:*?` queries cover
+  the designed values; VAh, the energy timer, measured burden voltage and
+  average power are not documented as separate queries here.
+- The Inrush page is outside the DMM slice but does have SCPI:
+  `INRush[:STATe]`, `INRush:ARM`, `INRush:THReshold`,
+  `INRush:CONDition?`, `INRush:FETCh?`, `INRush:FILE?`, `INRush:PREamble?`
+  and `INRush:DATA?` (see [sources.md](sources.md)).
