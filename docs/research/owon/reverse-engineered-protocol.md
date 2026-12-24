@@ -1235,6 +1235,7 @@ flags. OW67, which shares the VC871's key list, gets the ordinary parser.
 The VC915/925 "Hold" long press is `03 00`. That code 9 is the light is
 [INFERRED from the label "Hold/Light"]; the CMS manual gives its HOLD key's
 long press as "DCA to zero" (CMS101-UM p.13/8) and names no light key.
+A CMS061 has since been reported to take code 9 as the light (below).
 Every list key is offered both ways; none is labelled Bluetooth
 [VENDOR, app]. Which code, if any, the meters' BLE keys (§9.4) map to is
 [UNVERIFIED]. The control page
@@ -1258,6 +1259,14 @@ V,DC with the reading as the sub-value; `02 01` in V,DC cleared AUTO and went
 from decimal code 2 to 1; `06 01` in V,DC set MAX with the running maximum as
 the sub-value (§9.4); `05 01` in Hz went to duty; and `0D 01` in AC A set
 Inrush (§10.6).
+
+On an OWON CMS061 over Bluetooth (#45, @juliofernandesfreitas, reported
+without a trace or the program that sent the keys), Select, Range, Hold, Rel,
+Hz/Duty, Max/Min, Inrush (`0D`) and Light (`09`) work on FFF3 [HARDWARE]. The
+report gives no code for the first six; which press byte went with `09`, and
+what it did in DC A, is [UNVERIFIED]. Short presses of `07` to `14` never
+switched between the F1-F4 function groups [HARDWARE]; the app's list has no
+key for that either [VENDOR, app].
 
 ### 10.9 Offline words
 

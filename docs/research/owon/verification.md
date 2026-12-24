@@ -290,9 +290,12 @@ and each still wants a capture of our own.
 - Which code the 15-byte meters' BLE key is, and what its long press does
   sent remotely (§10.8) — decides whether any further long press may be
   offered. Needs a dev build that holds each key code, the ᛒ icon noted.
-- Hold/Light long `09 01` on a CMS101/061 (manual: HOLD held zeroes DC A),
-  and on the others whether it is the light (§10.8). Needs a dev build that
-  sends it, on each.
+- Code 9 on a CMS061, reported as the light (§10.8): `09 01` or `09 00`, whether it
+  toggles, and whether it zeroes DC A as HOLD held does — decides whether `light` is
+  offered. Needs the two bytes sent, or a dev build that sends them, in DC A. (#45)
+- Hold/Light long `09 01` on a CMS101 and the other 15-byte meters: the light, or
+  on the CMS101 the DC A zero (§10.8) — decides whether they offer `light`. Needs
+  a dev build that sends it, on each.
 - Whether a meter streams and keeps its clock with no `#TIMEsync` written
   (§10.8) — decides whether a client may skip it. Needs a capture, which
   writes none, on an OW67B/69B or a VC871/891/915/925 PV, its clock checked
