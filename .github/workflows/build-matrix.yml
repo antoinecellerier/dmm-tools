@@ -194,6 +194,7 @@ jobs:
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.published && '1' || '16' }}
           CARGO_PROFILE_RELEASE_LTO: ${{ inputs.published && 'fat' || 'false' }}
           CARGO_PROFILE_RELEASE_STRIP: ${{ inputs.published && 'symbols' || 'debuginfo' }}
+          CARGO_PROFILE_RELEASE_TRIM_PATHS: object
         run: scripts/android-build.sh --release
 
       # Named so that no release's file list matches it.
@@ -304,12 +305,16 @@ jobs:
           # Published binaries are also optimised as one unit across all
           # crates (fat LTO) and stripped of symbols, which takes about 38%
           # off the Linux pair at the same opt-level; the smoke build skips
-          # both, as the whole-program pass reruns on every push. The android
+          # both, as the whole-program pass reruns on every push. Trimmed paths
+          # keep the build machine's folders out of the binaries, where panic
+          # messages name their source file. Set here and not in Cargo.toml,
+          # which cargo before 1.101 would refuse to load with it. The android
           # job's Build step repeats these settings.
           CARGO_PROFILE_RELEASE_INCREMENTAL: "false"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.published && '1' || '16' }}
           CARGO_PROFILE_RELEASE_LTO: ${{ inputs.published && 'fat' || 'false' }}
           CARGO_PROFILE_RELEASE_STRIP: ${{ inputs.published && 'symbols' || 'debuginfo' }}
+          CARGO_PROFILE_RELEASE_TRIM_PATHS: object
         run: >
           cargo build --workspace --release --target ${{ matrix.target }}
           ${{ matrix.also_target && format('--target {0}', matrix.also_target) || '' }}
