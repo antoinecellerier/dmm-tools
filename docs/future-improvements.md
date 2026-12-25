@@ -450,6 +450,14 @@ macOS classic RFCOMM is exposed through IOBluetooth and has no backend yet. On m
 
 Use cases: reading the Alientek DM40 on opendm40 and other classic SPP meters from a Mac.
 
+### USBTMC on Android
+
+**Complexity:** Medium
+
+Android's USB host path is wired only for HID cables through `UsbManager` (`transport/hid_android.rs`): `nusb` cannot enumerate USB devices on Android, so USBTMC is a disabled stand-in there (`transport/usbtmc_disabled.rs`). Routing USBTMC through `UsbManager` — claiming the interface, bulk transfers, the same request/response framing as `transport/usbtmc.rs`, and the device permission prompt — would let Android read the Alientek DM40 on opendm40 and other USBTMC meters over their USB cable, beside their Bluetooth link.
+
+Use cases: a phone reading a USBTMC meter over USB without Bluetooth or pairing.
+
 ### opendm40 auxiliary controls and sub-values
 
 **Complexity:** Medium
