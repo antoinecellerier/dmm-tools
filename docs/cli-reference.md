@@ -634,7 +634,7 @@ watch the reading for what a key did. Each model offers only its own keys.
 | `range` | Range key: steps to the next manual range |
 | `auto` | Long Range: returns to auto-range |
 | `hold` | Hold key |
-| `light` | Long Hold: backlight, and the OW18B's and OW18E's flashlight |
+| `light` | Long Hold: backlight, and the OW18B's and OW18E's flashlight; on the CMS101 and CMS061, the display brightness |
 | `rel` | △ or REL key; on the OW16B, OW18B and OW18E, the same press as `hz_duty` |
 | `exit_rel` | Long REL: leaves REL |
 | `hz_duty` | Hz/Duty key: steps through frequency and duty; AC V, AC A, Hz and duty |

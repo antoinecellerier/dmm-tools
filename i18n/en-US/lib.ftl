@@ -492,6 +492,8 @@ key-diode-continuity = Diode / continuity
 key-hover-1-khz-low-pass-filter = 1 kHz low-pass filter
 # Used by: 121GW
 key-hover-capture-1-ms-peaks-in-ac = Capture 1 ms peaks in AC V
+# Used by: CMS061, CMS101
+key-hover-change-the-display-brightness = Change the display brightness
 # Used by: OW67B, VC871
 key-hover-change-what-the-displays-show = Change what the displays show
 # Used by: VC915, VC925 PV

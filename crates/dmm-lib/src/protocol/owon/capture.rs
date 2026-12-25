@@ -1395,10 +1395,10 @@ const CMS061_VERIFIED: &[&str] = &[
     "key_inrush",
 ];
 
-/// The CMS entries' keys: Select, Range, Hold, Rel, Hz/Duty, Max/Min and
-/// Inrush, all taps (spec §10.8). The CMS has no SELECT key, but Select took
-/// a UT217A from V,DC to V,AC (#45). It has no key named Hz/Duty, but Hz/Duty
-/// took the UT217A from Hz to duty.
+/// The CMS entries' keys: Select, Range, Hold, Rel, Hz/Duty, Max/Min,
+/// Inrush and Light, all taps (spec §10.8). The CMS has no SELECT key, but
+/// Select took a UT217A from V,DC to V,AC (#45). It has no key named Hz/Duty,
+/// but Hz/Duty took the UT217A from Hz to duty.
 ///
 /// Each step's instruction has the operator set the meter up, or undo the
 /// step before, so each starts from a state: #45's run sent all seven within
@@ -1437,6 +1437,13 @@ fn cms_keys() -> Vec<CaptureStep> {
         )
         .starts_from(Expect::mode("DC V").flags(HOLD_REL_OFF_AUTO))
         .expect(Expect::mode("DC V").flags(MANUAL_RANGE)),
+        key(
+            "key_light",
+            "V,DC: the tool will send Light (the display's brightness should change). The readings \
+             don't carry the brightness, so the tool may say light did nothing even when it worked.",
+            command::LIGHT,
+        )
+        .starts_from(Expect::mode("DC V")),
         key(
             "key_minmax",
             "V,DC: the tool will send Max/Min (Min, Max and Avg should show). Afterwards press Tab⇌ \
@@ -2950,6 +2957,7 @@ mod tests {
             "key_hold",
             "key_rel",
             "key_range",
+            "key_light",
             "key_minmax",
         ] {
             assert!(starts(id, &dc_v), "{id}");

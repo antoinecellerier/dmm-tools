@@ -11,8 +11,9 @@
 //! The 15-byte meters' BLE key has no known code (spec §10.8), so they take
 //! taps, and the long presses their own manuals give; one of those, REL held,
 //! is code 4, which goes out only once FFF2 has named the model
-//! ([`Key::needs_confirmed`]). The app's Hold/Light long press, `09 01`, is
-//! never sent: what code 9 does is inferred from a label (spec §10.8).
+//! ([`Key::needs_confirmed`]). The app's Hold/Light long press, `09 01`, goes
+//! to the CMS only, where a CMS061 showed it is the light (spec §10.8, #45);
+//! on the others that is inferred from a label.
 
 use super::decode::function;
 use super::decode15::code;
@@ -153,9 +154,19 @@ const EXIT_REL: Key = Key {
 
 /// The CMS101 and CMS061: the app's `_cms101Keys` (spec §10.8). HOLD held
 /// is "DCA to zero" (CMS101-UM p.13/8), not the light the app's label
-/// names, so it goes as a tap only.
-pub(super) static CMS: [Key; 7] = [SELECT, RANGE, HOLD_TAP, REL, HZ_DUTY, MINMAX, INRUSH];
-pub(super) static CMS_COMMANDS: [&str; 7] = commands(&CMS);
+/// names, so it goes as a tap only; the light is a code of its own, `09 01`,
+/// which changed a CMS061's display brightness (#45).
+pub(super) static CMS: [Key; 8] = [
+    SELECT,
+    RANGE,
+    HOLD_TAP,
+    key(command::LIGHT, 0x09, SHORT),
+    REL,
+    HZ_DUTY,
+    MINMAX,
+    INRUSH,
+];
+pub(super) static CMS_COMMANDS: [&str; 8] = commands(&CMS);
 
 /// The OW65B: the app's `_Ow65Keys` (spec §10.8); its manual gives no long
 /// press of these keys (OW65-UM p.13/8-14/9).
@@ -544,6 +555,11 @@ const CMS_BUTTON_LABELS: &[ButtonLabel] = &[
         label: None,
         hover: Some("Send Select; switches V,DC to V,AC"),
     },
+    ButtonLabel {
+        command: command::LIGHT,
+        label: None,
+        hover: Some("Change the display brightness"),
+    },
 ];
 
 /// Inrush is AC A's, F3 on the menu's second page, and F3 again leaves it; the
@@ -596,8 +612,14 @@ mod tests {
             .map(|k| k.command)
             .collect();
         assert!(confirmed.iter().all(|&c| c == "exit_rel"), "{confirmed:?}");
-        for key in MODELS.iter().flat_map(|m| m.keys) {
-            assert_ne!(frame(key), [0x09, 0x01], "Hold/Light long (spec §10.8)");
+        // Code 9 is known to be the light on the CMS alone (spec §10.8).
+        for model in MODELS {
+            assert_eq!(
+                model.keys.iter().any(|k| k.code == 0x09),
+                matches!(model.entry.id, "cms101" | "cms061"),
+                "{}",
+                model.entry.id
+            );
         }
         assert_eq!(OW_BLUETOOTH_KEY, 0x05);
         assert_eq!(B_BLUETOOTH_KEY, 0x04);
@@ -622,7 +644,7 @@ mod tests {
         ];
         let cm2100 = ["select", "hold", "light", "zero"];
         let cms = [
-            "select", "range", "hold", "rel", "hz_duty", "minmax", "inrush",
+            "select", "range", "hold", "light", "rel", "hz_duty", "minmax", "inrush",
         ];
         let ow65 = ["select", "range", "hold", "rel", "minmax"];
         let ow67 = [
@@ -753,6 +775,7 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(code(&CMS, "hold"), [0x03, 0x01]);
+        assert_eq!(code(&CMS, "light"), [0x09, 0x01]);
         assert_eq!(code(&CMS, "inrush"), [0x0D, 0x01]);
         assert_eq!(code(&VC871, "peak"), [0x08, 0x01]);
         assert_eq!(code(&VC871, "current_loop"), [0x0A, 0x01]);

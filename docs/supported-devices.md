@@ -284,8 +284,8 @@ Voltcraft meters, until the Bluetooth symbol shows.
 | VC915 | 20000 | 🧪 Experimental ([#49](https://github.com/antoinecellerier/dmm-tools/issues/49)) | AC+DC V, low-pass, motor rotation; LoZ, 4-20 mA; second display as a sub-value |
 | VC925 PV | 20000 | 🧪 Experimental ([#49](https://github.com/antoinecellerier/dmm-tools/issues/49)) | solar with its LX-925 adapter; 2 kV DC, 1.5 kV AC; no A position; second display as a sub-value |
 
-A UT217A has run the CMS061's modes, NCV, negative DC V, every remote key and
-auto-detection ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45));
+A UT217A has run the CMS061's modes, NCV, negative DC V, every remote key but
+Light, and auto-detection ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45));
 oscilloscope mode shows no reading, as the meter sends none. A CM2100B has
 run auto-detection, the SELECT, HOLD and ZERO keys and every function but
 VFC ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)); its
