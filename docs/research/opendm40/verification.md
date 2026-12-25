@@ -5,31 +5,15 @@ Bluetooth SPP on Linux from full `capture --unverified` runs on 2026-12-24
 (PR #1): every capture step, the driven voltage, current and capacitance
 ranges, both temperature units, the MIN/MAX session start and stop, and
 detection after a restart on both links. No verification issue was opened.
+On 2026-12-25 over SPP, the same DM40C also confirmed every manual resistance
+rung through `select`, a touch-screen function change, an out-of-range
+`CONFigure` refusal (`-222,"Data out of range"`) surfaced as a rejected
+command, and settling reads inside the 5 s budget (longest 3.4 s). Over USB
+the same day, a `DBG:TAP` function change to Frequency during a poll produced
+the `+9.91000000E+37` sentinel and `-230,"Data stale"`; the driver reported no
+reading (`----`) and its drain left the error queue empty.
 
-## Real meter
-
-- Refused-range error path: send a `CONFigure` range the meter refuses and
-  confirm `SYSTem:ERRor?` queues the error while `select` surfaces it.
-  Needs a way past `dmm-cli`'s local ladder check (a temporary in-crate
-  harness); decides the set-command error check.
-- Sentinel and `Data stale`: force `+9.91E37` with `-230,"Data stale"` and
-  confirm the parser reports no reading and the following drain leaves the
-  error queue empty. Open leads already produce `+9.9E37` (overload).
-- Five-second settling budget: time `READ?` after switching to resistance and
-  AUTO coupling and confirm the longest wait stays inside the 5 s host
-  budget. The captures completed within it but did not time it.
-- Touch-screen function change: change function on the meter and confirm the
-  next poll reports the new function.
-- Resistance manual rungs: the gate steps only ever ran in autorange; its
-  60Ω, 6MΩ, 60MΩ (USB) and 600kΩ (SPP) rungs were seen, not every manual rung
-  driven by `select`.
-
-## Bluetooth SPP (Linux)
-
-- Phone-app-held error path: close `dmm-cli`, hold the meter link with the
-  phone app, and run `dmm-cli --device opendm40 --adapter <address>`: it
-  should fail promptly with a stack error rather than hang. The
-  Bluetooth-off error path was verified on 2026-12-24.
+No real-meter or Linux SPP checks remain open.
 
 ## Platforms
 

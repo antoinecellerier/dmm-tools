@@ -55,7 +55,14 @@ Source boundary opened 2026-12-23.
   session and detection after a restart. On 2026-12-25 the same DM40C
   connected over classic SPP on an Android 14 phone (paired; listing, open
   by name and chosen address, readings, restart reconnect, Bluetooth-off
-  reconnect and permission-denied error).
+  reconnect and permission-denied error). On 2026-12-25 over SPP on Linux
+  the same DM40C confirmed every manual resistance rung, a touch-screen
+  function change, an out-of-range `CONFigure` refusal, settling reads inside
+  the 5 s budget (longest 3.4 s), and that a host SPP connection while the
+  Alientek phone app was connected streamed readings while the phone app
+  hung. On 2026-12-25 over USB, a `DBG:TAP` function change to Frequency
+  while a reading was pending returned the `+9.91E37` sentinel and queued
+  `-230,"Data stale"`; the driver reported no reading and drained the queue.
 
 Sources avoided: Alientek's stock PC software and phone app (not needed; the
 stock firmware has no USBTMC/SCPI link and is out of scope), and any other
@@ -114,7 +121,8 @@ a fully automatic run for opendm40 support regression testing is future work
 | Error queue format, codes, `-230 Data stale` | `[KNOWN]` |
 | `SYSTem:IDN:EMULation` changing `*IDN?` | `[KNOWN]` |
 | Real DM40 functions, ranges, temperature units, MIN/MAX and detection after a restart over USBTMC and SPP on Linux | `[HARDWARE]` |
-| 5 s budget in practice, refused-range error path, sentinel/`Data stale` drain, phone-app-held SPP error | `[UNVERIFIED]` |
+| 5 s settling budget in practice (longest 3.4 s), refused-range error path (`-222` surfaced as rejected), all manual resistance rungs, touch-screen function change, phone-app SPP preemption on Linux | `[HARDWARE]` |
+| Sentinel/`Data stale` error-queue drain (`DBG:TAP` function change to Frequency over USB) | `[HARDWARE]` |
 | Windows WinUSB (Zadig) binding of the interface, macOS IOKit | `[UNVERIFIED]` |
 | Bluetooth SPP on Linux (BlueZ), discovery, connect by address, reconnect | `[HARDWARE]` |
 | Bluetooth SPP on Windows 10 1803+ (WinRT), discovery, connect by name and address, reconnect | `[UNVERIFIED]` |

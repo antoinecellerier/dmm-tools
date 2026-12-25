@@ -7,9 +7,12 @@ the firmware's USBTMC implementation for the host framing; see
 `[HARDWARE]` Our DM40C running opendm40 0.4.1 over USBTMC and classic
 Bluetooth SPP on Linux, 2026-12-24 (PR #1): the joined poll, every function,
 the driven voltage/current/capacitance ranges, temperature unit changes, the
-MIN/MAX session and detection after a restart all match this spec; the open
-edge checks are in [verification.md](verification.md). Section numbers are
-cited from the driver code.
+MIN/MAX session and detection after a restart all match this spec. On
+2026-12-25 over SPP, every manual resistance rung, a touch-screen function
+change, an out-of-range `CONFigure` refusal and settling reads also matched;
+over USB, a `DBG:TAP` function change to Frequency produced the sentinel and
+`-230,"Data stale"`, drained cleanly. Section numbers are cited from the
+driver code.
 
 ## 1. Transport — USBTMC
 
@@ -164,7 +167,11 @@ DC V and DC A, about 2 s for resistance, up to about 3.9 s for AUTO coupling.
 read waited or between `CONFigure?` and `READ?` (so a reading is never filed
 under the wrong function). Once a function is running, `READ?` returns the
 next reading or the latest one if none arrives within 0.85 s. The host
-timeout is at least 5 s.
+timeout is at least 5 s. On our DM40C over SPP, selecting and reading took
+about 0.5 s for resistance, 3.4 s for AUTO V and 2.1 s for AUTO A, inside
+that budget. Over USB, a `DBG:TAP` change to Frequency while its first reading
+was pending replying `+9.91000000E+37` and queued `-230,"Data stale"`, which
+the driver's sentinel drain left empty.
 
 `FETCh?` returns the displayed reading without waiting for a new one;
 `MEASure:<FUNC>?` selects and reads in one step. Neither is used by the Phase
@@ -180,9 +187,13 @@ timeout is at least 5 s.
 - `SENSe:<FUNC>:RANGe` (or the `CONFigure:<FUNC>` second parameter) takes
   the same range values. `:RANGe:AUTO` takes `ON`, `OFF` or `ONCE`.
 - Continuity, diode and temperature take no range (`Undefined header`).
-- A range or resolution change is refused (`Settings conflict`) while a
-  logger session runs or the Wave view is open; `CONFigure` then only selects
-  the function.
+- The SCPI reference says a range or resolution change is refused
+  (`Settings conflict`) while a logger session runs or the Wave view is
+  open, with `CONFigure` then only selecting the function. On our DM40C over
+  SPP with Wave view open, `CONFigure:VOLT:DC 60` left the range at 6V and
+  queued no error; `dmm-cli set range 60V` reported that the meter did not
+  switch. A range value above the largest instead queues `-222,"Data out of
+  range"`, which the driver's set command reports as rejected.
 - Setting a range turns REL off. Changes take effect on the meter's screen
   as well as over SCPI.
 - The temperature unit is global, not per function: `UNIT:TEMPerature C` or
@@ -246,9 +257,13 @@ The meter's Bluetooth module is dual-mode and appears twice in a scan: the
 classic serial port **C-0-ATK-DM40-CALI** on the checked DM40C (the manual
 says **C-1-ATK-DM40-CALI**; SPP, RFCOMM channel 1) carries
 SCPI, and the BLE device `DM40A`/`B`/`C` serves the Alientek phone app.
-The classic SPP link is the one the host opens. The module takes one
-connection at a time: close the phone app, and turn Bluetooth on in
-**Settings > Other > Bluetooth**.
+The classic SPP link is the one the host opens. On our DM40C, opening it
+while the Alientek phone app was connected succeeded and streamed readings;
+the phone app stopped updating and hung, and `dmm-cli` logged one unreadable
+frame at connect. Turn Bluetooth on in **Settings > Other > Bluetooth**. A
+new connection made immediately after closing the previous one got
+`Device or resource busy` until the module released the old link after a
+moment.
 
 Over SPP the same SCPI parser and commands answer as over USBTMC, with its
 own SCPI session (error queue, pending `READ?`) and the meter's shared
