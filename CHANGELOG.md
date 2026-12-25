@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## v0.13.0 — Configurable Layout, Marked-Reading Export
 
 The UNI-T UT60BT is verified. The GUI's layout can be customized, and marked readings can be exported on their own. Fixes make USB connections, auto-detect and units more dependable.
