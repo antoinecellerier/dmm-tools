@@ -1,6 +1,7 @@
 //! Stand-in for [`usbtmc`](super::usbtmc) on Android, where the USB host
 //! layer exposes no USBTMC device list to nusb yet. The registry still names
-//! the link; opening it says it is unavailable.
+//! the link; opening it finds nothing, so an open falls through to the other
+//! links the meter lists (such as classic Bluetooth SPP).
 
 use crate::error::{Error, Result};
 use crate::transport::Transport;
@@ -18,5 +19,8 @@ pub(crate) fn list() -> Result<Vec<ListedDevice>> {
 }
 
 pub(crate) fn open(_selector: Option<&str>, _usb_ids: &[(u16, u16)]) -> Result<Box<dyn Transport>> {
-    Err(Error::Usb("USBTMC is not supported on Android yet".into()))
+    Err(Error::NoTransportFound {
+        cables: Vec::new(),
+        bluetooth_searched: false,
+    })
 }

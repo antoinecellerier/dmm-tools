@@ -3,22 +3,35 @@
 //!
 //! The registry gives the advertised names to take; the platform backend finds
 //! the peers, connects on the SPP service and hands over a byte stream. Linux
-//! goes through BlueZ and `bluer`, Windows through WinRT RFCOMM; a dual-mode
-//! module's BLE link is the BLE transport's business. Every transport call runs
-//! inside a current-thread tokio runtime the transport owns, as with BLE.
+//! goes through BlueZ and `bluer`, Windows through WinRT RFCOMM and Android
+//! through the Java Bluetooth APIs behind `SppHost`; a dual-mode module's BLE
+//! link is the BLE transport's business. Every transport call runs inside a
+//! current-thread tokio runtime the transport owns, as with BLE.
 
 use crate::error::{BluetoothIssue, Error, Result};
 use crate::transport::{Link, Transport, name_matches};
 use log::{debug, trace};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::future::Future;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+#[cfg(all(test, not(target_os = "android")))]
+#[path = "android.rs"]
+#[allow(
+    dead_code,
+    reason = "the Android backend compiles as tests on desktop targets"
+)]
+mod android_tests;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod platform;
 #[cfg(target_os = "windows")]
 #[path = "windows.rs"]
+mod platform;
+#[cfg(target_os = "android")]
+#[path = "android.rs"]
 mod platform;
 
 pub(crate) use platform::{advertises_spp, list, open_first, open_selected};
@@ -31,6 +44,7 @@ pub(crate) const SUPPORTED: bool = true;
 /// The RFCOMM channel of the SPP link: channel 1, the SPP default.
 pub(super) const CHANNEL: u8 = 1;
 /// How long to scan for classic devices before giving up on finding a name.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(super) const SCAN_WINDOW: Duration = Duration::from_secs(5);
 /// How long an open by address waits for the host stack to learn the device's
 /// name.
@@ -141,6 +155,7 @@ impl Transport for Spp {
 
 /// Run `work` unless `stop` is set first; dropping the future abandons the
 /// scan or connect in flight.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(super) async fn cancellable<F, T>(stop: Option<&AtomicBool>, work: F) -> Result<T>
 where
     F: Future<Output = Result<T>>,

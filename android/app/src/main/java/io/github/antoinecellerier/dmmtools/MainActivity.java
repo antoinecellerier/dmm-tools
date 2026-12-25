@@ -77,6 +77,60 @@ public class MainActivity extends NativeActivity {
     private final AtomicBoolean cableOffered = new AtomicBoolean();
     /** The cables of res/xml/usb_cables.xml as "vendor:product", once read. */
     private Set<String> cableIds;
+    /** Classic Bluetooth SPP scan and sockets, created on first use. */
+    private SppBridge sppBridge;
+
+    private synchronized SppBridge spp() {
+        if (sppBridge == null) {
+            sppBridge = new SppBridge(this);
+        }
+        return sppBridge;
+    }
+
+    /** The classic Bluetooth SPP bridge's status, for crates/dmm-android. */
+    public String sppPreflight() {
+        return spp().preflight();
+    }
+
+    public String sppScanStart() {
+        return spp().scanStart();
+    }
+
+    public String sppScanPeers() {
+        return spp().scanPeers();
+    }
+
+    public void sppScanStop() {
+        spp().scanStop();
+    }
+
+    public String sppNameAt(String address) {
+        return spp().nameAt(address);
+    }
+
+    public boolean sppAdvertises(String address) {
+        return spp().advertisesSpp(address);
+    }
+
+    public String sppOpenStart(String address) {
+        return spp().openStart(address);
+    }
+
+    public String sppOpenState(long handle) {
+        return spp().openState(handle);
+    }
+
+    public byte[] sppRead(long handle, int timeoutMs, int maxBytes) {
+        return spp().read(handle, timeoutMs, maxBytes);
+    }
+
+    public String sppWrite(long handle, byte[] data, int timeoutMs) {
+        return spp().write(handle, data, timeoutMs);
+    }
+
+    public void sppClose(long handle) {
+        spp().close(handle);
+    }
 
     /**
      * Shows the system's document picker and waits for the answer. Called by

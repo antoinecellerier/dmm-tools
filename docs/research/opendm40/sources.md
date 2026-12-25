@@ -52,7 +52,10 @@ Source boundary opened 2026-12-23.
   and classic Bluetooth SPP on Linux, 2026-12-24 (PR #1) — full
   `capture --unverified` reports covering every function, the driven
   voltage, current and capacitance ranges, temperature units, the MIN/MAX
-  session and detection after a restart.
+  session and detection after a restart. On 2026-12-25 the same DM40C
+  connected over classic SPP on an Android 14 phone (paired; listing, open
+  by name and chosen address, readings, restart reconnect, Bluetooth-off
+  reconnect and permission-denied error).
 
 Sources avoided: Alientek's stock PC software and phone app (not needed; the
 stock firmware has no USBTMC/SCPI link and is out of scope), and any other
@@ -115,6 +118,7 @@ a fully automatic run for opendm40 support regression testing is future work
 | Windows WinUSB (Zadig) binding of the interface, macOS IOKit | `[UNVERIFIED]` |
 | Bluetooth SPP on Linux (BlueZ), discovery, connect by address, reconnect | `[HARDWARE]` |
 | Bluetooth SPP on Windows 10 1803+ (WinRT), discovery, connect by name and address, reconnect | `[UNVERIFIED]` |
+| Bluetooth SPP on Android (Java Bluetooth API), discovery, connect by name and address, reconnect on Android 14 (paired) | `[HARDWARE]` |
 
 ## Domain terms
 

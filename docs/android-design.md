@@ -17,15 +17,19 @@ the crates surveyed and what the first experiment showed in the
 | `android/` | The Gradle project that packages the APK: the manifest and the activities, with btleplug's Java compiled in |
 | `PermissionActivity.java` | The launcher: asks for the Bluetooth permissions, then starts `MainActivity` |
 | `MainActivity.java` | A `NativeActivity` that loads the library, plus the methods only Java can do |
-| `crates/dmm-android` | The shared library: `android_main` sets the process up and calls `dmm_gui::run_android` |
+| `SppBridge.java` | Classic Bluetooth SPP scan, RFCOMM sockets and their byte streams |
+| `crates/dmm-android` | The shared library: `android_main` sets the process up, registers the USB and SPP hosts, and calls `dmm_gui::run_android` |
 | `crates/dmm-gui/src/lib.rs` | `run_android` and `AndroidStart`, the Android entry beside the desktop's `run` |
 | `transport/hid_android.rs` | `dmm-lib`'s stand-in for hidapi: the cables `UsbManager` opened, driven with `nusb` |
+| `transport/spp/android.rs` | `dmm-lib`'s classic SPP backend over the application's `SppHost` |
+| `transport/spp_host.rs` | `SppHost`, the Android application hook for classic SPP |
 | `scripts/android-build.sh` | Cross-compiles the library with `cargo-ndk` and runs Gradle |
 
 `android_main` (`crates/dmm-android/src/lib.rs`) does what a desktop `main` finds already done:
 it routes the log to logcat, names the settings folder, reads the application's language, starts
-btleplug's Java half, gives the library its way to the USB cables, and turns the `debug.dmm.*`
-system properties into an `AndroidStart`, which stands in for the command line. Then the window
+btleplug's Java half, gives the library its ways to the USB cables and classic Bluetooth SPP, and
+turns the `debug.dmm.*` system properties into an `AndroidStart`, which stands in for the command
+line. Then the window
 runs as it does everywhere. Every call into `MainActivity` goes through `with_activity` in that
 file, which attaches the calling thread and borrows the activity; `MainActivity`'s public
 methods are the whole of that interface.
@@ -115,6 +119,20 @@ scans; a scan that finds no adapter means the radio is off (`scan_error` in `ble
 a subscribe that is never answered is given up (`subscribe_until` in `ble/mod.rs`); and the
 request for a shorter interval on the UT-D07B's link is made from the reading path
 (`Ble::request_short_interval_once`).
+
+**Classic SPP through a Java bridge.** Meters with a classic serial link (the DM40 on opendm40)
+need Android's Java Bluetooth APIs, so `dmm-lib` keeps its platform-neutral SPP logic in
+`transport/spp/android.rs` and reaches the Java side through `SppHost` (`transport/spp_host.rs`),
+registered by `android_main` the way `UsbHost` is. `crates/dmm-android` implements that host with JNI
+calls to `MainActivity`'s `spp*` methods, which delegate to `SppBridge.java`: it uses insecure
+RFCOMM SPP sockets (Android asks to pair an unbonded meter through the system prompt, which the
+shared connect timeout bounds), lists the union of bonded peers and a classic discovery scan, and
+runs a reader and a writer thread per socket so reads, writes and close keep the shared SPP
+timeouts and cancellation. Android's public classic API has no connected state, so peers rank as
+heard or bonded-only, the bonded-only ones marked `not_heard`. The permissions are the ones
+`PermissionActivity` already requests for BLE; `android.hardware.bluetooth` is declared optional so
+BLE-only phones still install. On Android 11 and older, Location services must be on for discovery:
+with them off, bonded peers remain usable and an open with no match reports why.
 
 ## Files, settings and logs
 

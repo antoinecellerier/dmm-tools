@@ -20,7 +20,7 @@ Dev builds may be broken, and only the newest seven are kept, along with the new
 
 ### Android (experimental)
 
-An experimental build of the GUI runs on phones and tablets with Android 7 or later and a 64-bit ARM processor. It reaches meters over Bluetooth and, on a device that can host USB, over their cable. The [Android port note](research/android-port.md#experimental-build) lists what was tried.
+An experimental build of the GUI runs on phones and tablets with Android 7 or later and a 64-bit ARM processor. It reaches meters over Bluetooth and, on a device that can host USB, over their cable. On Android 11 and earlier, turn Location on to discover Bluetooth devices; paired ones show with Location off. The [Android port note](research/android-port.md#experimental-build) lists what was tried.
 
 1. On the phone, download the file ending in `-android-arm64.apk` from the newest [dev build](#dev-builds), or from a release from v0.11.0 on, and open it.
 2. Android asks whether the browser or file manager may install unknown apps. Allow it, then choose **Install**. Play Protect may offer to scan the app first.
@@ -168,13 +168,15 @@ offers a Bluetooth service the supported meters use, it is sent that meter's
 requests. Choose only your own meter.
 
 The Alientek DM40 running opendm40 has Bluetooth built in and uses its
-classic serial port (SPP) rather than Bluetooth LE, on Linux and Windows 10
-1803 or later: turn Bluetooth on in **Settings > Other > Bluetooth**, close
-the Alientek phone app and connect to the meter's classic serial name
-(`C-0-ATK-DM40-CALI` or `C-1-ATK-DM40-CALI`, RFCOMM channel 1). `dmm-cli
-list` shows it as `Bluetooth SPP`; `--device opendm40` also opens it over USB
-when the cable is plugged in, and `--adapter <address>` pins it. Windows SPP
-support is untested on hardware. macOS has no classic SPP transport yet
+classic serial port (SPP) rather than Bluetooth LE, on Linux, Windows 10
+1803 or later and Android: turn Bluetooth on in **Settings > Other >
+Bluetooth**, close the Alientek phone app and connect to the meter's classic
+serial name (`C-0-ATK-DM40-CALI` or `C-1-ATK-DM40-CALI`, RFCOMM channel 1).
+On Android, the first connect asks to pair the DM40; accept the prompt, or
+pair it in the phone's Bluetooth settings first. `dmm-cli list` shows it as
+`Bluetooth SPP`; `--device opendm40` also opens it over USB when the cable is
+plugged in, and `--adapter <address>` pins it. macOS has no classic SPP
+transport yet
 ([planned](future-improvements.md#classic-bluetooth-spp-on-macos)).
 
 Readings arrive as fast as the link delivers: on a UT61E+, about 3 a second

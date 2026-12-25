@@ -376,6 +376,8 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `transport/spp/mod.rs` | Classic Bluetooth SPP/RFCOMM transport: shared `Transport`, address parsing and peer matching |
 | `transport/spp/linux.rs` | Linux SPP backend over BlueZ/RFCOMM (`bluer`) |
 | `transport/spp/windows.rs` | Windows SPP backend over WinRT RFCOMM |
+| `transport/spp/android.rs` | Android SPP backend over the application's `SppHost`: peer matching, scan, open and the socket stream |
+| `transport/spp_host.rs` | `SppHost`, the Android application hook for classic Bluetooth SPP |
 | `transport/spp_disabled.rs` | Stand-in for the classic SPP transport without the `bluetooth` feature or on another platform |
 | `transport/ble/mod.rs` | Bluetooth LE transport: connect, pick a profile, run its bring-up, subscribe |
 | `transport/ble/search.rs` | Finding a peer by name or address |

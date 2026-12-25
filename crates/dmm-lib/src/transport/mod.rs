@@ -21,13 +21,24 @@ pub(crate) mod hid;
 #[cfg(any(target_os = "android", test))]
 mod hid_wire;
 pub(crate) mod open;
-/// Bluetooth Classic SPP/RFCOMM on Linux through BlueZ and on Windows through
-/// WinRT; a stand-in elsewhere or without the `bluetooth` feature.
-#[cfg(all(any(target_os = "linux", target_os = "windows"), feature = "bluetooth"))]
+/// Bluetooth Classic SPP/RFCOMM on Linux through BlueZ, on Windows through
+/// WinRT and on Android through the application's Java host; a stand-in
+/// elsewhere or without the `bluetooth` feature.
+#[cfg(all(
+    any(target_os = "linux", target_os = "windows", target_os = "android"),
+    feature = "bluetooth"
+))]
 pub(crate) mod spp;
-#[cfg(not(all(any(target_os = "linux", target_os = "windows"), feature = "bluetooth")))]
+#[cfg(not(all(
+    any(target_os = "linux", target_os = "windows", target_os = "android"),
+    feature = "bluetooth"
+)))]
 #[path = "spp_disabled.rs"]
 pub(crate) mod spp;
+/// What Android's activity gives the classic SPP transport (Java Bluetooth
+/// APIs cannot be reached from `dmm-lib` without JNI).
+#[cfg(any(target_os = "android", test))]
+pub(crate) mod spp_host;
 /// USBTMC over nusb; on Android the platform's USB host layer does not offer
 /// it yet, so a stand-in lists nothing and refuses to open.
 #[cfg(not(target_os = "android"))]

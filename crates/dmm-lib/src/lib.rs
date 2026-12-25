@@ -25,6 +25,10 @@ pub use transport::ble::set_short_interval_for_every_peer;
 /// How an Android application gives the library its USB cables.
 #[cfg(target_os = "android")]
 pub use transport::hid::{UsbCable, UsbHost, UsbRefusal, set_usb_host};
+/// How an Android application gives the library its classic Bluetooth SPP
+/// peers and RFCOMM sockets.
+#[cfg(any(target_os = "android", test))]
+pub use transport::spp_host::{SppHost, SppHostIssue, SppHostPeer, set_spp_host};
 
 use error::{Error, Result};
 use log::{debug, info, warn};
@@ -383,11 +387,15 @@ pub const BLUETOOTH_SPP: &str = "Bluetooth SPP";
 /// offer Bluetooth steps.
 pub const BLUETOOTH_SUPPORTED: bool = cfg!(feature = "bluetooth");
 
-/// Whether this build has the classic Bluetooth SPP transport (Linux and
-/// Windows, with the `bluetooth` feature).
+/// Whether this build has the classic Bluetooth SPP transport (Linux, Windows
+/// and Android, with the `bluetooth` feature).
 pub const BLUETOOTH_SPP_SUPPORTED: bool = cfg!(all(
     feature = "bluetooth",
-    any(target_os = "linux", target_os = "windows")
+    any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "android"
+    )
 ));
 
 /// Whether an open of `device` with no adapter named would look over

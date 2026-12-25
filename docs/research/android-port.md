@@ -1,7 +1,8 @@
 # Android port feasibility
 
 The design as built, and why, is in [android-design.md](../android-design.md);
-this study records how the choice was made.
+this study records how the choice was made. Classic Bluetooth SPP was added
+after the study; its Java bridge is described in `android-design.md`.
 
 *Last updated 2026-11-19. Options A and B below were built as an experiment
 and run on two phones: "Experimental build" has what they showed. The rooted
@@ -20,9 +21,9 @@ cross-compilation concerns it faces three obstacles:
    `aarch64-linux-android` in any of its supported configurations. The
    experimental build leaves it out there: `transport/hid_android.rs` stands
    in for it, over `nusb`.
-3. Bluetooth LE on Android is reachable only through the Java Bluetooth
-   API. Every Rust route found ships Java classes in the APK and needs
-   runtime permissions requested from an Activity.
+3. Bluetooth on Android (LE and classic SPP) is reachable only through the
+   Java Bluetooth API. Every Rust route found ships Java classes in the APK
+   and needs runtime permissions requested from an Activity.
 
 Rooting the device removes obstacle (1). It removes neither (2) nor (3).
 

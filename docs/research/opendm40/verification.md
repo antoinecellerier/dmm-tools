@@ -46,8 +46,10 @@ detection after a restart on both links. No verification issue was opened.
 - macOS: confirm IOKit opens the interface with no driver setup. Needs a
   Mac; untested. Classic Bluetooth SPP is not implemented on macOS
   ([planned](../../future-improvements.md#classic-bluetooth-spp-on-macos)).
-- Android is deferred beyond this phase; the USBTMC link is not claimed
-  there.
+- Android 11 and older classic SPP: Location off falls back to bonded peers
+  and reports why when none match; other Android versions beyond Android 14
+  are unrun. Needs an Android phone with Bluetooth and the DM40. The USBTMC
+  link is not claimed on Android.
 
 ## Out of scope / later
 

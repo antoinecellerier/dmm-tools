@@ -17,8 +17,8 @@
 
 use android_system_properties::AndroidSystemProperties;
 use dmm_gui::{AndroidApp, AndroidStart};
-use dmm_lib::{UsbCable, UsbHost, UsbRefusal};
-use jni::objects::{JObject, JString};
+use dmm_lib::{SppHost, SppHostIssue, SppHostPeer, UsbCable, UsbHost, UsbRefusal};
+use jni::objects::{JByteArray, JObject, JString};
 use jni::{JValue, jni_sig, jni_str};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::path::PathBuf;
@@ -69,6 +69,7 @@ fn android_main(app: AndroidApp) {
     };
 
     dmm_lib::set_usb_host(Box::new(Usb(app.clone())));
+    dmm_lib::set_spp_host(Box::new(Spp(app.clone())));
     // At each start: the process can outlive a launch.
     dmm_lib::set_short_interval_for_every_peer(
         set("debug.dmm.ble_short_interval").as_deref() == Some("1"),
@@ -281,6 +282,322 @@ fn open_usb(app: &AndroidApp, name: &str) -> Result<i32, jni::errors::Error> {
             &[JValue::Object(&name)],
         )?
         .i()
+    })
+}
+
+/// The classic Bluetooth SPP host, whose scan and socket work `SppBridge`
+/// does in Java.
+struct Spp(AndroidApp);
+
+impl SppHost for Spp {
+    fn preflight(&self) -> Result<(), SppHostIssue> {
+        let line = spp_preflight(&self.0).map_err(|e| SppHostIssue::Failed(e.to_string()))?;
+        parse_spp_status(&line)
+    }
+
+    fn scan_start(&self) -> Result<(), SppHostIssue> {
+        let line = spp_scan_start(&self.0).map_err(|e| SppHostIssue::Failed(e.to_string()))?;
+        parse_spp_status(&line)
+    }
+
+    fn scan_peers(&self) -> Vec<SppHostPeer> {
+        match spp_scan_peers(&self.0) {
+            Ok(lines) => lines.lines().filter_map(spp_peer).collect(),
+            Err(e) => {
+                log::debug!("Bluetooth SPP: peers could not be read: {e}");
+                Vec::new()
+            }
+        }
+    }
+
+    fn scan_stop(&self) {
+        if let Err(e) = spp_scan_stop(&self.0) {
+            log::debug!("Bluetooth SPP: scan could not be stopped: {e}");
+        }
+    }
+
+    fn name_at(&self, address: &str) -> Option<String> {
+        match spp_name_at(&self.0, address) {
+            Ok(name) if !name.is_empty() => Some(name),
+            Ok(_) => None,
+            Err(e) => {
+                log::debug!("Bluetooth SPP: name of {address} unavailable: {e}");
+                None
+            }
+        }
+    }
+
+    fn advertises_spp(&self, address: &str) -> bool {
+        spp_advertises(&self.0, address).unwrap_or(false)
+    }
+
+    fn open_start(&self, address: &str) -> Result<i64, SppHostIssue> {
+        let line =
+            spp_open_start(&self.0, address).map_err(|e| SppHostIssue::Failed(e.to_string()))?;
+        if let Some(id) = line.strip_prefix("ok\t") {
+            return id
+                .trim()
+                .parse()
+                .map_err(|_| SppHostIssue::Failed(format!("bad SPP handle: {line}")));
+        }
+        Err(issue_from_line(&line))
+    }
+
+    fn open_state(&self, handle: i64) -> Option<Result<(), SppHostIssue>> {
+        let line = spp_open_state(&self.0, handle).ok()?;
+        match line.as_str() {
+            "connecting" => None,
+            "connected" => Some(Ok(())),
+            other => {
+                let detail = other.strip_prefix("failed\t").unwrap_or(other).to_string();
+                Some(Err(SppHostIssue::Failed(detail)))
+            }
+        }
+    }
+
+    fn write(&self, handle: i64, data: &[u8], timeout_ms: i32) -> Result<(), String> {
+        let error = spp_write(&self.0, handle, data, timeout_ms).map_err(|e| e.to_string())?;
+        match error {
+            None => Ok(()),
+            Some(message) => Err(message),
+        }
+    }
+
+    fn read(&self, handle: i64, timeout_ms: i32, buf: &mut [u8]) -> Result<usize, String> {
+        let bytes = spp_read(&self.0, handle, timeout_ms, buf.len()).map_err(|e| e.to_string())?;
+        let Some(bytes) = bytes else {
+            return Err("the Bluetooth SPP link is closed".into());
+        };
+        let n = bytes.len().min(buf.len());
+        buf[..n].copy_from_slice(&bytes[..n]);
+        Ok(n)
+    }
+
+    fn close(&self, handle: i64) {
+        if let Err(e) = spp_close(&self.0, handle) {
+            log::debug!("Bluetooth SPP: handle {handle} could not be closed: {e}");
+        }
+    }
+}
+
+/// Parse one of `SppBridge`'s status lines.
+fn parse_spp_status(line: &str) -> Result<(), SppHostIssue> {
+    if line == "ok" {
+        Ok(())
+    } else {
+        Err(issue_from_line(line))
+    }
+}
+
+fn issue_from_line(line: &str) -> SppHostIssue {
+    match line {
+        "no_adapter" => SppHostIssue::NoAdapter,
+        "powered_off" => SppHostIssue::PoweredOff,
+        "location_off" => SppHostIssue::LocationOff,
+        other => SppHostIssue::Failed(other.strip_prefix("error\t").unwrap_or(other).to_string()),
+    }
+}
+
+/// One line of `SppBridge.scanPeers`: address, name and heard flag, tab
+/// separated.
+fn spp_peer(line: &str) -> Option<SppHostPeer> {
+    let mut fields = line.split('\t');
+    let address = fields
+        .next()
+        .filter(|address| !address.is_empty())?
+        .to_string();
+    let name = fields
+        .next()
+        .filter(|name| !name.is_empty())
+        .map(str::to_string);
+    let heard = fields.next() == Some("1");
+    Some(SppHostPeer {
+        address,
+        name,
+        heard,
+    })
+}
+
+fn spp_preflight(app: &AndroidApp) -> Result<String, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let value = env
+            .call_method(
+                activity,
+                jni_str!("sppPreflight"),
+                jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
+            .l()?;
+        let value = env.cast_local::<JString>(value)?;
+        value.try_to_string(env)
+    })
+}
+
+fn spp_scan_start(app: &AndroidApp) -> Result<String, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let value = env
+            .call_method(
+                activity,
+                jni_str!("sppScanStart"),
+                jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
+            .l()?;
+        let value = env.cast_local::<JString>(value)?;
+        value.try_to_string(env)
+    })
+}
+
+fn spp_scan_peers(app: &AndroidApp) -> Result<String, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let value = env
+            .call_method(
+                activity,
+                jni_str!("sppScanPeers"),
+                jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
+            .l()?;
+        let value = env.cast_local::<JString>(value)?;
+        value.try_to_string(env)
+    })
+}
+
+fn spp_scan_stop(app: &AndroidApp) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        env.call_method(activity, jni_str!("sppScanStop"), jni_sig!("()V"), &[])?
+            .v()
+    })
+}
+
+fn spp_name_at(app: &AndroidApp, address: &str) -> Result<String, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let address = env.new_string(address)?;
+        let name = env
+            .call_method(
+                activity,
+                jni_str!("sppNameAt"),
+                jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+                &[JValue::Object(&address)],
+            )?
+            .l()?;
+        if name.is_null() {
+            return Ok(String::new());
+        }
+        let name = env.cast_local::<JString>(name)?;
+        name.try_to_string(env)
+    })
+}
+
+fn spp_advertises(app: &AndroidApp, address: &str) -> Result<bool, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let address = env.new_string(address)?;
+        env.call_method(
+            activity,
+            jni_str!("sppAdvertises"),
+            jni_sig!("(Ljava/lang/String;)Z"),
+            &[JValue::Object(&address)],
+        )?
+        .z()
+    })
+}
+
+fn spp_open_start(app: &AndroidApp, address: &str) -> Result<String, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let address = env.new_string(address)?;
+        let line = env
+            .call_method(
+                activity,
+                jni_str!("sppOpenStart"),
+                jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+                &[JValue::Object(&address)],
+            )?
+            .l()?;
+        let line = env.cast_local::<JString>(line)?;
+        line.try_to_string(env)
+    })
+}
+
+fn spp_open_state(app: &AndroidApp, handle: i64) -> Result<String, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let line = env
+            .call_method(
+                activity,
+                jni_str!("sppOpenState"),
+                jni_sig!("(J)Ljava/lang/String;"),
+                &[JValue::Long(handle)],
+            )?
+            .l()?;
+        let line = env.cast_local::<JString>(line)?;
+        line.try_to_string(env)
+    })
+}
+
+fn spp_read(
+    app: &AndroidApp,
+    handle: i64,
+    timeout_ms: i32,
+    max_bytes: usize,
+) -> Result<Option<Vec<u8>>, jni::errors::Error> {
+    let max_bytes = max_bytes.min(i32::MAX as usize) as i32;
+    with_activity(app, |env, activity| {
+        let bytes = env
+            .call_method(
+                activity,
+                jni_str!("sppRead"),
+                jni_sig!("(JII)[B"),
+                &[
+                    JValue::Long(handle),
+                    JValue::Int(timeout_ms),
+                    JValue::Int(max_bytes),
+                ],
+            )?
+            .l()?;
+        if bytes.is_null() {
+            return Ok(None);
+        }
+        let bytes = env.cast_local::<JByteArray>(bytes)?;
+        Ok(Some(env.convert_byte_array(&bytes)?))
+    })
+}
+
+fn spp_write(
+    app: &AndroidApp,
+    handle: i64,
+    data: &[u8],
+    timeout_ms: i32,
+) -> Result<Option<String>, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let data = env.byte_array_from_slice(data)?;
+        let result = env
+            .call_method(
+                activity,
+                jni_str!("sppWrite"),
+                jni_sig!("(J[BI)Ljava/lang/String;"),
+                &[
+                    JValue::Long(handle),
+                    JValue::Object(&data),
+                    JValue::Int(timeout_ms),
+                ],
+            )?
+            .l()?;
+        if result.is_null() {
+            return Ok(None);
+        }
+        let result = env.cast_local::<JString>(result)?;
+        Ok(Some(result.try_to_string(env)?))
+    })
+}
+
+fn spp_close(app: &AndroidApp, handle: i64) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("sppClose"),
+            jni_sig!("(J)V"),
+            &[JValue::Long(handle)],
+        )?
+        .v()
     })
 }
 

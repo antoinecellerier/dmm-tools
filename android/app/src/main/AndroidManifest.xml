@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+    <!-- Classic Bluetooth SPP for the DM40: optional, so BLE-only phones
+         still install and simply report no classic adapter. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <!-- For the cabled meters, on a phone that can host a USB device. -->
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
