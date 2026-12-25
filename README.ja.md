@@ -1,4 +1,4 @@
-<!-- translated from README.md 2b3fa01b57d82f84e4d6eee393b4ba500368dd75 -->
+<!-- translated from README.md b235d726a2d580494a7fe00cab4b5447a0dc374e -->
 # dmm-tools
 
 [![CI](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml)
@@ -112,6 +112,7 @@ $ dmm-cli read --interval-ms 2500 --count 5
 | Voltcraft VC-890 | 🧪 試験的 | — | [#14](https://github.com/antoinecellerier/dmm-tools/issues/14) |
 | Voltcraft VC915/VC925 PV | — | 🧪 試験的 (内蔵) | [#49](https://github.com/antoinecellerier/dmm-tools/issues/49) |
 | Voltcraft VC920/VC940/VC960 | 🧪 試験的 | — | [#23](https://github.com/antoinecellerier/dmm-tools/issues/23) |
+| Alientek DM40 (opendm40) | ✅ 検証済み | ✅ 検証済み (内蔵) | — |
 
 ✅ = 実機でモードとコマンドを確認済み (一部の確認項目を除く)。🟡 = 接続と主なモードを確認済み。検証されていないモードやコマンドが残っています。🧪 = メーカーのソフトウェアと取扱説明書からリバース エンジニアリングしたもので、その接続方法での実機テストはまだ行われていません。— = その接続方法には対応していません。
 
@@ -127,7 +128,7 @@ Bluetooth の「アダプター」は UNI-T のオプション品 UT-D07A/B で�
      ```sh
      sudo cp udev/70-dmm-tools.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
      ```
-   - Windows: CP2110 ケーブルには [Silicon Labs のドライバー](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers)が必要な場合があります。ほかのケーブルはそのまま使えます。
+   - Windows: CP2110 ケーブルには [Silicon Labs のドライバー](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers)が必要な場合があり、Alientek DM40 (opendm40) のインターフェイスは WinUSB へのバインドが必要な場合があります。ほかのケーブルはそのまま使えます。
    - macOS: インストールするものはありません。
 3. マルチメーターのデータ転送をオンにして、次を実行します:
    ```sh

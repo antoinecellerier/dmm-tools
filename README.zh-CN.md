@@ -1,4 +1,4 @@
-<!-- translated from README.md 2b3fa01b57d82f84e4d6eee393b4ba500368dd75 -->
+<!-- translated from README.md b235d726a2d580494a7fe00cab4b5447a0dc374e -->
 # dmm-tools
 
 [![CI](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml)
@@ -112,6 +112,7 @@ $ dmm-cli read --interval-ms 2500 --count 5
 | Voltcraft VC-890 | 🧪 实验性 | — | [#14](https://github.com/antoinecellerier/dmm-tools/issues/14) |
 | Voltcraft VC915/VC925 PV | — | 🧪 实验性（内置） | [#49](https://github.com/antoinecellerier/dmm-tools/issues/49) |
 | Voltcraft VC920/VC940/VC960 | 🧪 实验性 | — | [#23](https://github.com/antoinecellerier/dmm-tools/issues/23) |
+| Alientek DM40 (opendm40) | ✅ 已验证 | ✅ 已验证（内置） | — |
 
 ✅ = 各模式和命令已在真实硬件上确认，仅剩个别细节有待检查。🟡 = 连接和主要模式已确认，仍有部分模式或命令尚未验证。🧪 = 基于对厂商软件的逆向分析和说明书实现，尚未通过该连接方式在真实硬件上测试。— = 不支持该连接方式。
 
@@ -127,7 +128,7 @@ $ dmm-cli read --interval-ms 2500 --count 5
      ```sh
      sudo cp udev/70-dmm-tools.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
      ```
-   - Windows：CP2110 连接线可能需要 [Silicon Labs 驱动程序](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers)；其他连接线无需额外驱动。
+   - Windows：CP2110 连接线可能需要 [Silicon Labs 驱动程序](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers)，Alientek DM40 (opendm40) 的接口可能需要绑定到 WinUSB；其他连接线无需额外驱动。
    - macOS：无需安装。
 3. 打开万用表的数据传输，然后运行：
    ```sh

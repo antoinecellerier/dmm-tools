@@ -1,4 +1,4 @@
-<!-- translated from README.md 2b3fa01b57d82f84e4d6eee393b4ba500368dd75 -->
+<!-- translated from README.md b235d726a2d580494a7fe00cab4b5447a0dc374e -->
 # dmm-tools
 
 [![CI](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml/badge.svg)](https://github.com/antoinecellerier/dmm-tools/actions/workflows/ci.yml)
@@ -112,6 +112,7 @@ $ dmm-cli read --interval-ms 2500 --count 5
 | Voltcraft VC-890 | 🧪 Expérimental | — | [#14](https://github.com/antoinecellerier/dmm-tools/issues/14) |
 | Voltcraft VC915/VC925 PV | — | 🧪 Expérimental (intégré) | [#49](https://github.com/antoinecellerier/dmm-tools/issues/49) |
 | Voltcraft VC920/VC940/VC960 | 🧪 Expérimental | — | [#23](https://github.com/antoinecellerier/dmm-tools/issues/23) |
+| Alientek DM40 (opendm40) | ✅ Vérifié | ✅ Vérifié (intégré) | — |
 
 ✅ = modes et commandes confirmés sur du matériel réel, à quelques vérifications ponctuelles près. 🟡 = connexion et modes principaux confirmés, mais certains modes ou commandes restent entièrement à vérifier. 🧪 = prise en charge issue de la rétro-ingénierie du logiciel et des manuels du fabricant, mais pas encore testée sur du matériel réel avec cette liaison. — = non pris en charge sur cette liaison.
 
@@ -127,7 +128,7 @@ La page [Appareils pris en charge](docs/supported-devices.md) (en anglais) déta
      ```sh
      sudo cp udev/70-dmm-tools.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
      ```
-   - Windows : le câble CP2110 peut nécessiter le [pilote Silicon Labs](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers). Les autres câbles fonctionnent sans pilote.
+   - Windows : le câble CP2110 peut nécessiter le [pilote Silicon Labs](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers), et l’interface de l’Alientek DM40 (opendm40) peut nécessiter une association à WinUSB ; les autres câbles fonctionnent sans pilote.
    - macOS : rien à installer.
 3. Activez la transmission des données du multimètre et lancez :
    ```sh
