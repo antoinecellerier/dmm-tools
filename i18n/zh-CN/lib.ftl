@@ -77,6 +77,10 @@ mode-ac-plus-dc-mv = AC+DC mV
 mode-ac-plus-dc-ua = AC+DC µA
 # Used by: VC-880, VC-890, VC650BT
 mode-acv-lpf = ACV LPF
+# Used by: DM40 (opendm40)
+mode-auto-a = 自动 A
+# Used by: DM40 (opendm40)
+mode-auto-v-2 = 自动 V
 # Used by: 9 meters
 mode-angle = 角度
 # Used by: Mock ZT-5B, ZT-300AB, ZT-5566SE, ZT-5B, ZT-5BQ
@@ -552,6 +556,8 @@ key-hover-zero-the-reading-to-exit = 将读数清零: 单击 × 退出
 model-mock-ut61e-plus = UT61E+ 仿真
 # Used by: Mock ZT-5B
 model-mock-zt-5b = ZT-5B 仿真
+# Used by: DM40 (opendm40)
+model-dm40-opendm40 = DM40 (opendm40)
 
 ## Activation steps: how to switch a meter's data transmission on, shown
 ## when a connection gets no data. Keep each step on its own line, and the
@@ -713,3 +719,8 @@ activation-ut202bt =
     注意: 蓝牙在 5 分钟内无连接时自动关闭。
 # Used by: Mock UT61E+, Mock ZT-5B
 activation-mock = 无需设置，这是一台仿真设备。
+# Used by: DM40 (opendm40)
+activation-opendm40 =
+    在 Settings > Other > USB Connect 中连接 USB 连接线，或通过蓝牙连接到
+    万用表的经典蓝牙串口名称 (C-0-ATK-DM40-CALI 或 C-1-ATK-DM40-CALI)。
+    万用表必须运行 opendm40；出厂固件供手机应用使用的蓝牙/SPP 连接不受支持。
