@@ -77,6 +77,10 @@ mode-ac-plus-dc-mv = AC+DC mV
 mode-ac-plus-dc-ua = AC+DC µA
 # Used by: VC-880, VC-890, VC650BT
 mode-acv-lpf = ACV LPF
+# Used by: DM40 (opendm40)
+mode-auto-a = Auto A
+# Used by: DM40 (opendm40)
+mode-auto-v-2 = Auto V
 # Used by: 9 meters
 mode-angle = Ângulo
 # Used by: Mock ZT-5B, ZT-300AB, ZT-5566SE, ZT-5B, ZT-5BQ
@@ -552,6 +556,8 @@ key-hover-zero-the-reading-to-exit = Zerar a leitura: × para sair
 model-mock-ut61e-plus = UT61E+ simulado
 # Used by: Mock ZT-5B
 model-mock-zt-5b = ZT-5B simulado
+# Used by: DM40 (opendm40)
+model-dm40-opendm40 = DM40 (opendm40)
 
 ## Activation steps: how to switch a meter's data transmission on, shown
 ## when a connection gets no data. Keep each step on its own line, and the
@@ -713,3 +719,10 @@ activation-ut202bt =
     Observação: o Bluetooth se desliga sozinho após 5 minutos sem conexão.
 # Used by: Mock UT61E+, Mock ZT-5B
 activation-mock = Não é preciso configurar nada: este é um dispositivo simulado.
+# Used by: DM40 (opendm40)
+activation-opendm40 =
+    Em Settings > Other > USB Connect, conecte o cabo USB ou conecte-se via
+    Bluetooth ao nome da porta serial clássica do multímetro
+    (C-0-ATK-DM40-CALI ou C-1-ATK-DM40-CALI). O multímetro deve executar o
+    opendm40; a conexão Bluetooth/SPP com o aplicativo do celular do firmware
+    de fábrica não é compatível.
