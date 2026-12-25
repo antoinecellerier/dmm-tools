@@ -77,6 +77,10 @@ mode-ac-plus-dc-mv = AC+DC mV
 mode-ac-plus-dc-ua = AC+DC µA
 # Used by: VC-880, VC-890, VC650BT
 mode-acv-lpf = ACV LPF
+# Used by: DM40 (opendm40)
+mode-auto-a = Auto A
+# Used by: DM40 (opendm40)
+mode-auto-v-2 = Auto V
 # Used by: 9 meters
 mode-angle = 角度
 # Used by: Mock ZT-5B, ZT-300AB, ZT-5566SE, ZT-5B, ZT-5BQ
@@ -552,6 +556,8 @@ key-hover-zero-the-reading-to-exit = 測定値をゼロにする (× で終了)
 model-mock-ut61e-plus = UT61E+ (シミュレーション)
 # Used by: Mock ZT-5B
 model-mock-zt-5b = ZT-5B (シミュレーション)
+# Used by: DM40 (opendm40)
+model-dm40-opendm40 = DM40 (opendm40)
 
 ## Activation steps: how to switch a meter's data transmission on, shown
 ## when a connection gets no data. Keep each step on its own line, and the
@@ -713,3 +719,10 @@ activation-ut202bt =
     注意: 接続がないまま 5 分経つと、Bluetooth は自動でオフになります。
 # Used by: Mock UT61E+, Mock ZT-5B
 activation-mock = シミュレーション用のデバイスのため、設定は不要です。
+# Used by: DM40 (opendm40)
+activation-opendm40 =
+    Settings > Other > USB Connect で USB ケーブルを接続するか、Bluetooth で
+    マルチメーターのクラシック シリアル名 (C-0-ATK-DM40-CALI または
+    C-1-ATK-DM40-CALI) に接続します。マルチメーターは opendm40 で動作している
+    必要があります。工場出荷時のファームウェアのスマートフォン アプリ用
+    Bluetooth/SPP 接続には対応していません。
