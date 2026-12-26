@@ -207,9 +207,12 @@ without the line use the query above.
 - `SENSe:<FUNC>:RANGe` (or the `CONFigure:<FUNC>` second parameter) takes
   the same range values. `:RANGe:AUTO` takes `ON`, `OFF` or `ONCE`.
 - Continuity, diode and temperature take no range (`Undefined header`).
-- A range or resolution change is refused (`Settings conflict`) while a
-  logger session runs or the Wave view is open; `CONFigure` then only selects
-  the function.
+- The SCPI reference says a range or resolution change is refused
+  (`Settings conflict`) while a logger session runs or the Wave view is
+  open, with `CONFigure` then only selecting the function. On our DM40C with
+  the Wave view open, `CONFigure:VOLT:DC 60` left the range at 6 V and queued
+  no error. A range value above the largest instead queues
+  `-222,"Data out of range"`.
 - Setting a range turns REL off. Changes take effect on the meter's screen
   as well as over SCPI.
 - The temperature unit is global, not per function: `UNIT:TEMPerature C` or
@@ -266,3 +269,31 @@ for manual HOLD or REL.
 - A joined text reply does not fit the 512-byte limit if many long queries
   are added; the eight-query poll above stays well under it.
 - `*CLS` before any set is queue hygiene only; `*RST` changes nothing.
+
+## 10. Values and controls without SCPI
+
+Several opendm40 DMM values and controls have no SCPI query or command in
+the firmware's DMM slice:
+
+- Manual HOLD and REL: neither can be set or queried, and their state is not
+  in the joined poll. `DBG:READout?` reports HOLD, but `DBG:*` is refused
+  over Bluetooth.
+- AutoHold (`CALCulate:AHOLd ON|OFF / ?`): the enabled state is available,
+  but not whether it is waiting or has captured a reading. What `READ?` and
+  `FETCh?` return while AutoHold holds a reading is `[UNVERIFIED]`.
+- AC+DC and AUTO coupling: `READ?` gives the combined total (AC+DC) or the
+  part AUTO picked. The separate AC and DC parts shown on the meter have no
+  query; `VOLTage:COUPling?`/`CURRent:COUPling?` only names the part AUTO
+  shows.
+- AC V, AC A and Frequency: the secondary frequency and duty cycle shown
+  above the reading have no query; Frequency's `READ?` is frequency only.
+- DC mA: the 4–20 mA loop percentage has no query.
+- The bargraph level, the five-box history row and the low-battery state
+  have no query.
+- Power meter: `FETCh:POWer:ALL?` and the `MEASure:POWer:*?` queries cover
+  the designed values; VAh, the energy timer, measured burden voltage and
+  average power are not documented as separate queries here.
+- The Inrush page is outside the DMM slice but does have SCPI:
+  `INRush[:STATe]`, `INRush:ARM`, `INRush:THReshold`,
+  `INRush:CONDition?`, `INRush:FETCh?`, `INRush:FILE?`, `INRush:PREamble?`
+  and `INRush:DATA?` (see [sources.md](sources.md)).
