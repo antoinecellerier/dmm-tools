@@ -80,12 +80,24 @@ pub(crate) struct Usbtmc {
     serial: Option<String>,
 }
 
+struct PendingIn {
+    tag: u8,
+    payload: Vec<u8>,
+    /// Whether the `REQUEST_DEV_DEP_MSG_IN` for the next transfer has gone
+    /// out; a timeout after it keeps the request and its tag for the next
+    /// read rather than aborting it.
+    request_sent: bool,
+}
+
 struct State {
     port: Box<dyn Port>,
     /// Payload bytes of a reply the caller's buffer did not take yet.
     rx: VecDeque<u8>,
     /// The next bTag, cycling 0..=255.
     next_tag: u8,
+    /// A reply whose `DEV_DEP_MSG_IN` transfer is still pending across
+    /// caller timeouts.
+    pending_in: Option<PendingIn>,
 }
 
 impl Usbtmc {
@@ -95,6 +107,7 @@ impl Usbtmc {
                 port,
                 rx: VecDeque::new(),
                 next_tag: 0,
+                pending_in: None,
             }),
             serial: serial.filter(|s| !s.is_empty()),
         }
@@ -108,6 +121,12 @@ impl Usbtmc {
 impl Transport for Usbtmc {
     fn write(&self, data: &[u8]) -> Result<()> {
         let mut state = self.lock();
+        if let Some(pending) = state.pending_in.take() {
+            // A new OUT message drops the device's pending response and its
+            // IN request; abort the host's one too so a late reply cannot be
+            // read as this query's.
+            abort_in(&mut *state.port, pending.tag);
+        }
         let tag = state.next_tag;
         state.next_tag = state.next_tag.wrapping_add(1);
         let message = out_message(tag, data);
@@ -122,8 +141,9 @@ impl Transport for Usbtmc {
     /// Return the payload bytes of one SCPI reply, without the USBTMC
     /// header and padding. A reply longer than `buf` keeps its tail in the
     /// transport for the next read. Returns 0 when nothing arrives in
-    /// `timeout_ms`; a timed-out read aborts the pending IN transfer so a
-    /// late reply cannot be taken for the next query's.
+    /// `timeout_ms`; the pending IN transfer and its tag stay pending so the
+    /// next read keeps waiting for a slow reply. A new OUT message or a
+    /// protocol error aborts it.
     fn read_timeout(&self, buf: &mut [u8], timeout_ms: i32) -> Result<usize> {
         let mut state = self.lock();
         if !state.rx.is_empty() {
@@ -134,50 +154,71 @@ impl Transport for Usbtmc {
             return Ok(0);
         }
         let deadline = Instant::now() + Duration::from_millis(timeout_ms as u64);
-        let tag = state.next_tag;
-        state.next_tag = state.next_tag.wrapping_add(1);
-        let mut payload = Vec::new();
-        let mut first = true;
+        if state.pending_in.is_none() {
+            let tag = state.next_tag;
+            state.next_tag = state.next_tag.wrapping_add(1);
+            state.pending_in = Some(PendingIn {
+                tag,
+                payload: Vec::new(),
+                request_sent: false,
+            });
+        }
         loop {
             let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
-                abort_in(&mut *state.port, tag);
                 return Ok(0);
             };
             if remaining.is_zero() {
-                abort_in(&mut *state.port, tag);
                 return Ok(0);
             }
-            let request = request_in_message(tag, READ_PAYLOAD as u32);
-            if first {
+            let (tag, request_sent) = {
+                let pending = state.pending_in.as_ref().expect("pending IN set above");
+                (pending.tag, pending.request_sent)
+            };
+            if !request_sent {
+                let request = request_in_message(tag, READ_PAYLOAD as u32);
                 trace!("{NAME} request {tag}: {request:02X?}");
-                first = false;
-            }
-            if let Err(err) = state.port.write_bulk(&request, remaining) {
-                abort_in(&mut *state.port, tag);
-                return Err(err);
+                match state.port.write_bulk(&request, remaining) {
+                    Ok(()) => {
+                        if let Some(pending) = state.pending_in.as_mut() {
+                            pending.request_sent = true;
+                        }
+                    }
+                    Err(Error::Timeout) => return Ok(0),
+                    Err(err) => {
+                        state.pending_in = None;
+                        abort_in(&mut *state.port, tag);
+                        return Err(err);
+                    }
+                }
             }
             let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
-                abort_in(&mut *state.port, tag);
                 return Ok(0);
             };
             let read_len = HEADER_LEN + READ_PAYLOAD + 3;
-            let bytes = match state.port.read_bulk(read_len, remaining)? {
-                Some(bytes) => bytes,
-                None => {
+            let bytes = match state.port.read_bulk(read_len, remaining) {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) | Err(Error::Timeout) => return Ok(0),
+                Err(err) => {
+                    state.pending_in = None;
                     abort_in(&mut *state.port, tag);
-                    return Ok(0);
+                    return Err(err);
                 }
             };
             trace!("{NAME} RX ({tag}, {} bytes): {bytes:02X?}", bytes.len());
             let reply = match parse_in_reply(&bytes, tag) {
                 Ok(reply) => reply,
                 Err(err) => {
+                    state.pending_in = None;
                     abort_in(&mut *state.port, tag);
                     return Err(err);
                 }
             };
-            payload.extend_from_slice(&reply.payload);
-            if payload.len() > MAX_REPLY {
+            let pending = state.pending_in.as_mut().expect("pending IN set above");
+            pending.request_sent = false;
+            pending.payload.extend_from_slice(&reply.payload);
+            if pending.payload.len() > MAX_REPLY {
+                let payload = std::mem::take(&mut pending.payload);
+                state.pending_in = None;
                 abort_in(&mut *state.port, tag);
                 return Err(Error::invalid_response(
                     format!("{NAME} reply exceeds {MAX_REPLY} bytes"),
@@ -185,11 +226,15 @@ impl Transport for Usbtmc {
                 ));
             }
             if reply.eom {
-                break;
+                let payload = state
+                    .pending_in
+                    .take()
+                    .expect("pending IN set above")
+                    .payload;
+                state.rx.extend(payload);
+                return Ok(copy_out(&mut state.rx, buf));
             }
         }
-        state.rx.extend(payload);
-        Ok(copy_out(&mut state.rx, buf))
     }
 
     fn transport_info(&self) -> Result<Option<String>> {
@@ -393,13 +438,12 @@ pub(crate) fn list() -> Result<Vec<ListedDevice>> {
 }
 
 /// Open one USBTMC device, or the one `selector` names by USB serial or
-/// listing path. `None` takes the first found. `usb_ids` narrows the choice
-/// to those vendor/product pairs; an empty slice takes any USBTMC device.
+/// listing path. `None` takes the first found. `usb_ids` is the set of
+/// vendor/product pairs the caller's registry lists; an empty slice matches
+/// no device, so auto-detect cannot open an unrelated USBTMC instrument.
 pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box<dyn Transport>> {
     let mut found = list()?;
-    found.retain(|d| {
-        usb_ids.is_empty() || usb_ids.contains(&(d.info.vendor_id(), d.info.product_id()))
-    });
+    found.retain(|d| usb_ids.contains(&(d.info.vendor_id(), d.info.product_id())));
     if let Some(selector) = selector {
         found.retain(|d| d.serial.as_deref() == Some(selector) || d.path == selector);
         if found.is_empty() {
@@ -683,15 +727,40 @@ mod tests {
     }
 
     #[test]
-    fn a_timeout_aborts_the_pending_in_transfer() {
+    fn a_timeout_keeps_the_pending_in_for_the_next_read() {
         let (port, state) = SharedPort::new(vec![]);
         let device = Usbtmc::from_port(Box::new(port), None);
         let mut buf = [0u8; 8];
         assert_eq!(device.read_timeout(&mut buf, 1).unwrap(), 0);
-        let controls = &state.lock().unwrap().controls;
-        assert_eq!(controls[0].0, INITIATE_ABORT_BULK_IN);
-        assert_eq!(controls[0].1, 0);
-        assert_eq!(controls[1].0, CHECK_ABORT_BULK_IN_STATUS);
+        {
+            let state = state.lock().unwrap();
+            assert!(state.controls.is_empty(), "a timeout must not abort IN");
+            assert_eq!(state.written.len(), 1);
+        }
+        // The late reply answers the same request and tag.
+        state
+            .lock()
+            .unwrap()
+            .replies
+            .push_back(in_transfer(0, b"OK\n", true));
+        assert_eq!(device.read_timeout(&mut buf, 100).unwrap(), 3);
+        assert_eq!(&buf[..3], b"OK\n");
+        let state = state.lock().unwrap();
+        assert_eq!(state.written.len(), 1, "the request is not sent twice");
+        assert!(state.controls.is_empty());
+    }
+
+    #[test]
+    fn a_new_out_message_aborts_a_pending_in() {
+        let (port, state) = SharedPort::new(vec![]);
+        let device = Usbtmc::from_port(Box::new(port), None);
+        let mut buf = [0u8; 8];
+        assert_eq!(device.read_timeout(&mut buf, 1).unwrap(), 0);
+        device.write(b"*IDN?\n").unwrap();
+        let state = state.lock().unwrap();
+        assert_eq!(state.controls[0].0, INITIATE_ABORT_BULK_IN);
+        assert_eq!(state.controls[1].0, CHECK_ABORT_BULK_IN_STATUS);
+        assert_eq!(state.written.last().unwrap()[1], 1, "a fresh tag");
     }
 
     #[test]
