@@ -1,13 +1,12 @@
 # DC V in autorange on the 6V rung.
-# Captured 2026-12-24 from our DM40C running opendm40 0.4.1 over USBTMC (PR #1, 0.13.0-dev dev report, step dcv).
-raw_hex: "22 56 4F 4C 54 20 2B 36 2E 30 30 30 30 30 30 45 2B 30 30 2C 2B 31 2E 30 30 30 30 30 30 45 2D 30 34 22 3B 46 3B 31 3B 31 3B 31 3B 31 3B 31 3B 30 3B 2B 32 2E 34 39 36 34 33 38 45 2D 30 34 0A"
+# Captured 2026-12-26 from our DM40C running opendm40 0.4.1 over USBTMC (0.14.0-dev dev report, step dcv).
+raw_hex: "22 56 4F 4C 54 20 2B 36 2E 30 30 30 30 30 30 45 2B 30 30 2C 2B 31 2E 30 30 30 30 30 30 45 2D 30 34 22 3B 46 3B 30 3B 31 3B 31 3B 31 3B 31 3B 30 3B 2B 34 2E 36 35 37 33 30 34 45 2D 30 35 0A"
 mode_byte: "0x01"
 mode: "DC V"
-display_raw: "0.0002"
-value: "0.0002"
+display_raw: "0.0000"
+value: "0"
 unit: "V"
 range_label: "6V"
 progress: 0
-flags:
-  auto_range: true
+flags: {}
 resolution: "0.0001V"
