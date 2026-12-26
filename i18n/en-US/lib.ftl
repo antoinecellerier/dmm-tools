@@ -723,5 +723,6 @@ activation-ut202bt =
 activation-mock = No setup required — this is a simulated device.
 # Used by: DM40 (opendm40)
 activation-opendm40 =
-    Settings > Other > USB Connect, then plug in the USB cable.
-    The meter must run opendm40; the stock firmware's Bluetooth/SPP phone-app link is not supported.
+    Settings > Other > USB Connect, then plug in the USB cable, or turn Bluetooth on
+    and connect to the meter's Bluetooth LE name (DM40A, DM40B or DM40C).
+    The meter must run opendm40; the stock firmware has no SCPI link.

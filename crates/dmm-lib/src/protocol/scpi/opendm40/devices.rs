@@ -13,8 +13,9 @@ pub(crate) const USB_PID: u16 = 0xD040;
 pub(crate) const USB_IDS: &[(u16, u16)] = &[(USB_VID, USB_PID)];
 
 const ACTIVATION: &str = "\
-Settings > Other > USB Connect, then plug in the USB cable.
-The meter must run opendm40; the stock firmware's Bluetooth/SPP phone-app link is not supported.";
+Settings > Other > USB Connect, then plug in the USB cable, or turn Bluetooth on
+and connect to the meter's Bluetooth LE name (DM40A, DM40B or DM40C).
+The meter must run opendm40; the stock firmware has no SCPI link.";
 
 const MANUAL: &str = "https://github.com/opendm40/opendm40/blob/main/docs/manual/README.md";
 
@@ -30,9 +31,10 @@ pub(crate) static OPENDM40: SelectableDevice = SelectableDevice {
     new_protocol: || Box::new(OpenDm40Protocol::new()),
     fingerprint: Some(&FINGERPRINT),
     manual_url: Some(MANUAL),
-    // The meter is its own USBTMC USB device; it is on no HID cable.
-    links: &[usbtmc::NAME],
+    // Its own USBTMC USB device and the Bluetooth LE radio built into its
+    // module; it is on no HID cable.
+    links: &[usbtmc::NAME, crate::BLUETOOTH],
     detection_verified: &[usbtmc::NAME],
-    bluetooth_names: &[],
+    bluetooth_names: &["DM40A", "DM40B", "DM40C"],
     usb_ids: USB_IDS,
 };
