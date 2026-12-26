@@ -48,13 +48,15 @@ Source boundary opened 2026-12-23.
   restart. On 2026-12-25 over USB, a `DBG:TAP` function change to Frequency
   while a reading was pending returned the `+9.91E37` sentinel and queued
   `-230,"Data stale"`; the driver reported no reading and drained the queue.
-  A full `capture` rerun on 2026-12-26 covered all 94 steps (the physical
-  `ohm_body`/`ohm_short` gate steps captured separately with leads: 1.2331
-  MΩ and 0.035 Ω), refreshed the golden fixtures, and checked `DBG:READout?`
-  against the native range units and digits. `DBG:READout?` also reported the
-  power meter's auto display as `F,mW,...` while `POW:VOLT:RANG?` and
-  `POW:CURR:RANG?` named its current 6 V and 600 µA rungs under `AUTO,AUTO`.
-  It also confirmed the 50 ms
+  A full `capture` rerun on 2026-12-26 covered all 96 steps with the gate
+  leads in place (96 captured, no errors, timeouts or skips, 73 sub-steps;
+  one `ohm_body` take retaken after drift), refreshed the golden fixtures
+  from its confirmed samples, and checked `DBG:READout?` against the native
+  range units and digits. `DBG:READout?` also reported the power meter's auto
+  display as `F,mW,...` while `POW:VOLT:RANG?` and `POW:CURR:RANG?` named its
+  current 6 V and 600 µA rungs under `AUTO,AUTO`; the capture's power step
+  read `0.0000 mW [AUTO]`, and auto-detection after a restart and replug
+  matched the Ω read-back. It also confirmed the 50 ms
   USBTMC read timeout keeping a pending IN for a slow AUTO V reply, the
   settling budget (3.37 s longest), a refused `CONFigure` range, all eight
   manual resistance rungs, and `--device auto` detection after `DBG:RESET`.

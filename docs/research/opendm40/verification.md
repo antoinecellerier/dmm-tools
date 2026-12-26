@@ -10,9 +10,15 @@ change to Frequency during a poll produced the `+9.91000000E+37` sentinel and
 left the error queue empty.
 
 A full retest on 2026-12-26 after the review changes, over USBTMC on the same
-DM40C: `capture` ran all 94 steps (94 captured, no errors, timeouts or skips;
-the two physical-lead gate steps were then captured separately with body
-resistance 1.2331 MΩ on 6 MΩ and shorted leads 0.035 Ω on 60 Ω). `DBG:READout?`
+DM40C: a full interactive `capture` run after the extended power poll covered
+all 96 steps (96 captured, no errors, timeouts or skips, including 73
+sub-steps) with the gate leads in place: DC V open, shorted, and reversed on a
+1.5 V cell; Ω open, body 2.1 MΩ on 6 MΩ, and shorted 0.023 Ω on 60 Ω. The
+first `ohm_body` take drifted to `----` and was retaken. The power step read
+`0.0000 mW [AUTO]` on the 6 V × 600 µA ranges, and the golden fixtures were
+refreshed from the confirmed samples (manual power from a 600 V × 600 µA SCPI
+probe). Auto-detection after a power cycle and cable replug found the meter as
+opendm40 over USBTMC and matched the Ω read-back (`OL MΩ`). `DBG:READout?`
 confirmed the native display units and digits across voltage, current,
 resistance, capacitance, frequency, temperature, diode, continuity and manual
 power ranges; it caught the 6000 µA range displaying in µA and manual power

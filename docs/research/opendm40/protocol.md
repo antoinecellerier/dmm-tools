@@ -10,11 +10,16 @@ voltage/current/capacitance ranges, temperature unit changes, the MIN/MAX
 session and detection after a restart all match this spec. On 2026-12-25
 over USB, a `DBG:TAP` function change to Frequency produced the sentinel and
 `-230,"Data stale"`, drained cleanly. A full USB `capture` rerun on
-2026-12-26 covered all 94 steps and refreshed the fixtures; it also verified
-the native unit/digit table below with `DBG:READout?`, the settling budget
-(3.37 s longest), a refused `CONFigure` range (`-222,"Data out of range"`),
-all eight manual resistance rungs, and auto-detection after `DBG:RESET`.
-Section numbers are cited from the driver code.
+2026-12-26 after the power-range poll extended covered all 96 steps (96
+captured, no errors, timeouts or skips; `ohm_body` retaken once after its
+first take drifted to `----`), refreshed the fixtures and confirmed the
+power meter's `0.0000 mW` autorange display; auto-detection after a power
+cycle and cable replug found opendm40 over USBTMC and its Ω read-back
+matched `OL MΩ`. It also verified the native unit/digit table below with
+`DBG:READout?`, the settling budget (3.37 s longest), a refused `CONFigure`
+range (`-222,"Data out of range"`), all eight manual resistance rungs, and
+auto-detection after `DBG:RESET`. Section numbers are cited from the driver
+code.
 
 ## 1. Transport — USBTMC
 
