@@ -80,12 +80,18 @@ What worked:
   ("Bluetooth LE on Android").
 - The permission request, made by a small Java activity before the native
   one starts.
-- Settings, kept in the application's own folder.
+- Settings, kept in the application's own folder; a language picked in the
+  app survived the application being swiped from the recent applications.
 - The language picked for the application in Android's settings, on the
   second phone: the package lists its languages (Android 13 and later
   offer them), and the activity's Java side reads the one picked, which
   the system's locale property does not hold. It applies at the next
-  start.
+  start. Simplified Chinese drew without missing-glyph boxes or the
+  missing-font notice on the Android 14 phone.
+- The Alientek DM40 on opendm40 over Bluetooth LE, on the Android 14 phone:
+  it auto-connected by name, read live DC V and Continuity, changed mode,
+  was detected as opendm40 from Auto-detect, and reconnected after the
+  meter was switched off and on.
 - Export, which writes unasked to a `dmm-tools` folder in the shared
   Documents; Import, through the system's document picker, shown by the
   activity's Java side; links, opened in the browser.
@@ -123,6 +129,11 @@ What it showed about Android:
   applications, the process ended. It ends before the native side hears
   of it, so a recording not exported goes without the question a desktop
   asks before closing.
+- Background and screen off, with the DM40 over Bluetooth LE: after
+  3 min 29 s in the background with the screen off on the Android 14 phone,
+  the process was alive and unfrozen and had queued about 1,300 readings at
+  about 5 Hz; they filled the graph with their own timestamps on return.
+  Whether a much longer stay freezes or ends it is still open.
 - The status bar covered the top bar (egui #7748), and a full-screen
   activity, the first answer to that, is not resized for the soft
   keyboard, which then covered the field being typed in. The system does
@@ -167,12 +178,12 @@ What it showed about Android:
 Not done or not tested, beyond the [open
 checks](../verification-backlog.md#android-build): two cables at once,
 choosing where an export goes, naming a saved theme, the system clipboard,
-a layout for a phone screen, Android versions other than 12 and 14, other
-meters. The texts a phone shows unasked name the phone where the reader
-has to tell it from the meter, and leave out the command-line advice;
-hovers, which a finger does not bring up, and the keys they name are the
-desktop's, as are the list of USB cables in the nothing-found error and
-What's New.
+a layout for a phone screen, Android versions other than 12 and 14, meters
+other than the UT61E+ and the DM40. The texts a phone shows unasked name the
+phone where the reader has to tell it from the meter, and leave out the
+command-line advice; hovers, which a finger does not bring up, and the keys
+they name are the desktop's, as are the list of USB cables in the
+nothing-found error and What's New.
 
 ## Scope
 

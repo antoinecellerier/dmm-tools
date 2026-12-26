@@ -288,17 +288,13 @@ Each item needs the Android build on a phone ("Building for Android" in
 - The first link after a UT-D07B was powered back on carried no data, once,
   unexplained: whether it recurs, and on a desktop too, decides a fix in
   `crates/dmm-lib/src/transport/ble/`. Needs the adapter switched off and on.
-- Whether the app comes back with its settings after it ends (swiped from the
-  recent apps) — decides whether `onDestroy`'s `System.exit` in
-  `MainActivity.java` needs a save first. No meter.
-- A long stay in the background, and a session with the screen off: whether
-  Android freezes or ends the app, or the readings queue grows — decides
+- A longer stay in the background with the screen off, after the 3 min 29 s
+  that left the process unfrozen and its readings queue growing: whether
+  Android freezes or ends it — decides
   [readings in the background](future-improvements.md#readings-while-the-android-app-is-in-the-background). Needs any meter.
 - A phone on Android 11 or older: the location permission asked for and a
   Bluetooth meter found — decides `PermissionActivity`'s pre-12 branch and the
   manifest's pre-12 permissions. Needs a UT-D07B or Bluetooth meter.
-- 简体中文 picked in Settings: Chinese draws without boxes or the missing-font
-  notice. Decides the system-font lookup (`app/system_fonts.rs`) on Android. No meter.
 
 ## Input across platforms
 
@@ -375,6 +371,11 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
 
 ### GUI and mock
 
+- **The top bar's Clear button is clipped on a narrow phone.** With the long
+  `Alientek DM40 (opendm40)` device label in portrait, the left group runs past
+  the right edge and Clear is off-screen. The left group does not wrap like the
+  right group. Fix, untried: let the left group wrap or keep Clear reachable.
+  Any Android phone in portrait with a long device label.
 - **A flat trace labels its y-axis with six decimals.** A constant 118.3 V reads
   "118.300000 V", a zero current "-0.000000 A": the y-axis formatter
   (`graph/render.rs`) takes its decimals from the grid step, presumably collapsed

@@ -61,8 +61,10 @@ No real-meter or Linux checks remain open.
   opens the DM40 too. Needs a Windows machine; untested.
 - macOS: confirm IOKit opens the interface with no driver setup, and confirm
   Bluetooth LE opens the DM40. Needs a Mac; untested.
-- Android is deferred beyond this phase; the USBTMC link is not claimed
-  there, and Bluetooth LE with the DM40 is untested.
+- Android: Bluetooth LE is verified on an Android 14 phone (2026-12-26):
+  detection and auto-detection as opendm40, live DC V and Continuity readings,
+  mode change, and reconnection after a power cycle. USBTMC is not claimed
+  there.
 
 ## Out of scope / later
 
