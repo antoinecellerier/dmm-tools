@@ -69,6 +69,9 @@ Source boundary opened 2026-12-23.
   refused. Over Bluetooth LE on 2026-12-26, our DM40C advertised as `DM40C`
   with services FFF0, FFF1 (notify), FFF2 (read, `DM40C`) and FFF3 (write);
   `dmm-cli` listed it, read the joined poll and detected opendm40 by `*IDN?`.
+  A full `capture` over Bluetooth LE on the same day ran all 94 steps (94
+  captured, no errors, timeouts or skips) and detected the meter again after
+  a power cycle, reading `OL MΩ`.
 
 Sources avoided: Alientek's stock PC software and phone app (not needed; the
 stock firmware has no SCPI link and is out of scope), and any other community

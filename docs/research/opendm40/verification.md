@@ -1,15 +1,8 @@
 # opendm40 / Alientek DM40 — open checks
 
-The DM40C running opendm40 0.4.1 is verified over USBTMC on Linux; what was
-run is recorded in the [spec](reverse-engineered-protocol.md). No
-verification issue was opened.
-
-## Bluetooth LE
-
-- A capture report whose auto-detection check runs over Bluetooth LE, with
-  the meter power-cycled: it is what adds `Bluetooth` to the entry's
-  `detection_verified` in the registry. Takes the DM40C on Bluetooth and
-  `dmm-cli --device opendm40 capture --adapter <BLE address>`.
+The DM40C running opendm40 0.4.1 is verified over USBTMC and Bluetooth LE on
+Linux, and over Bluetooth LE on Android 14; what was run is recorded in the
+[spec](reverse-engineered-protocol.md). No verification issue was opened.
 
 ## Models not yet run
 
@@ -26,8 +19,8 @@ verification issue was opened.
 - Windows: bind the DM40's USBTMC interface to WinUSB (e.g. Zadig), then
   confirm `nusb` opens it and `dmm-cli list` lists it; confirm Bluetooth LE
   opens the DM40 too. Needs a Windows machine; untested.
-- macOS: confirm IOKit opens the interface with no driver setup. Needs a
-  Mac; untested.
-- Android: the USBTMC link is a stand-in there that finds nothing (see
-  [future-improvements](../../future-improvements.md)); a USBTMC device
-  would need routing through `UsbManager` first.
+- macOS: confirm IOKit opens the interface with no driver setup, and confirm
+  Bluetooth LE opens the DM40. Needs a Mac; untested.
+- Android: USBTMC is a stand-in there that finds nothing, until it is routed
+  through `UsbManager` (see
+  [future-improvements](../../future-improvements.md#usbtmc-on-android)).
