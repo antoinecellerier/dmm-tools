@@ -7,10 +7,23 @@ the MIN/MAX session start and stop, and detection after a restart. No
 verification issue was opened. On 2026-12-25 over USB, a `DBG:TAP` function
 change to Frequency during a poll produced the `+9.91000000E+37` sentinel and
 `-230,"Data stale"`; the driver reported no reading (`----`) and its drain
-left the error queue empty. A retest on 2026-12-26 after the review changes
-confirmed `dmm-cli read` showing native-range digits rounded to `CONFigure?`'s
-resolution, a replay written with its `# query:` line and played back, and
-the `dm40` alias refused.
+left the error queue empty.
+
+A full retest on 2026-12-26 after the review changes, over USBTMC on the same
+DM40C: `capture` ran all 94 steps (94 captured, no errors, timeouts or skips;
+the two physical-lead gate steps were then captured separately with body
+resistance 1.2331 MΩ on 6 MΩ and shorted leads 0.035 Ω on 60 Ω). `DBG:READout?`
+confirmed the native display units and digits across voltage, current,
+resistance, capacitance, frequency, temperature, diode, continuity and manual
+power ranges; it caught the 6000 µA range displaying in µA and manual power
+using the firmware's mW/W/kW decimals, both fixed. A 50 ms USBTMC read timeout
+kept the pending IN and the next read received the slow AUTO V reply 1.53 s
+later; settling reads took 0.63 s (resistance), 3.37 s (AUTO V) and 2.02 s
+(AUTO A); `CONFigure` with 2000 V queued `-222,"Data out of range"`; a
+`DBG:TAP` function change was picked up by the next poll; all eight manual
+resistance rungs passed; and `--device auto --no-bluetooth read` detected the
+meter after `DBG:RESET`. The capture log drained 28 `-230,"Data stale"`
+entries.
 
 No real-meter or Linux checks remain open.
 

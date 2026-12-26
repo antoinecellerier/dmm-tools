@@ -1,5 +1,5 @@
 # Diode with open leads: overload.
-# Captured 2026-12-24 from our DM40C running opendm40 0.4.1 over USBTMC (PR #1, 0.13.0-dev dev report, step diode).
+# Captured 2026-12-26 from our DM40C running opendm40 0.4.1 over USBTMC (0.14.0-dev dev report, step diode).
 raw_hex: "22 44 49 4F 44 22 3B 46 3B 31 3B 31 3B 31 3B 31 3B 31 3B 30 3B 2B 39 2E 39 30 30 30 30 30 30 30 45 2B 33 37 0A"
 mode_byte: "0x0b"
 mode: "Diode"

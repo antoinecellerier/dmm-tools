@@ -247,7 +247,7 @@ static VOLT_RANGES: [Range; 6] = [
 
 static CURRENT_RANGES: [Range; 6] = [
     range(0.0006, "µA", 1e-6, "600µA"),
-    range(0.006, "mA", 1e-3, "6mA"),
+    range(0.006, "µA", 1e-6, "6000µA"),
     range(0.06, "mA", 1e-3, "60mA"),
     range(0.6, "mA", 1e-3, "600mA"),
     range(6.0, "A", 1.0, "6A"),
@@ -852,20 +852,35 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
         record: recording,
         ..StatusFlags::default()
     };
-    let (shown_unit, scale, resolution) = match range_raw.checked_sub(1).and_then(|i| {
-        function
-            .ranges()
-            .get(usize::from(i))
-            .map(|rung| (rung.unit, rung.scale, conf.resolution))
-    }) {
-        Some((unit, scale, resolution)) => (unit, scale, resolution),
-        None => {
-            let (unit, scale) = display_unit(function, temperature, &value, conf.range);
-            let resolution = conf.resolution.or_else(|| fixed_resolution(function));
-            (unit, scale, resolution)
+    let (shown_unit, value, display_raw) = if function == Function::Power {
+        match power_format(conf.range, conf.second_range) {
+            Some((unit, scale, decimals)) => {
+                let (value, display_raw) = format_native(value, scale, decimals);
+                (unit, value, display_raw)
+            }
+            None => {
+                let (unit, scale) = display_unit(function, temperature, &value, conf.range);
+                let (value, display_raw) = native_reading(value, scale, None);
+                (unit, value, display_raw)
+            }
         }
+    } else {
+        let (shown_unit, scale, resolution) = match range_raw.checked_sub(1).and_then(|i| {
+            function
+                .ranges()
+                .get(usize::from(i))
+                .map(|rung| (rung.unit, rung.scale, conf.resolution))
+        }) {
+            Some((unit, scale, resolution)) => (unit, scale, resolution),
+            None => {
+                let (unit, scale) = display_unit(function, temperature, &value, conf.range);
+                let resolution = fixed_resolution(function).or(conf.resolution);
+                (unit, scale, resolution)
+            }
+        };
+        let (value, display_raw) = native_reading(value, scale, resolution);
+        (shown_unit, value, display_raw)
     };
-    let (value, display_raw) = native_reading(value, scale, resolution);
     let mut m = Measurement::from_payload(payload, value);
     m.mode = Cow::Borrowed(temp);
     m.mode_raw = function.id();
@@ -898,13 +913,14 @@ fn display_unit(
     (function.unit(temperature), 1.0)
 }
 
-/// The meter's fixed resolution for a function the poll does not report one
-/// for (`CONFigure?` has no resolution for continuity and diode; the power
-/// meter has no accuracy table).
+/// The meter's fixed resolution for a function whose display does not follow
+/// `CONFigure?`'s resolution (continuity, diode, temperature), which can also
+/// briefly carry the previous function's value right after a switch.
 fn fixed_resolution(function: Function) -> Option<f64> {
     match function {
         Function::Continuity => Some(0.01),
         Function::Diode => Some(0.0001),
+        Function::Temperature => Some(0.1),
         _ => None,
     }
 }
@@ -930,15 +946,57 @@ fn native_reading(
     } else {
         0
     };
-    let scaled = base / scale;
-    let shown = if decimals == 0 && step >= 1.0 {
-        (scaled / step).round() * step
-    } else {
-        scaled
+    if decimals == 0 && step >= 1.0 {
+        let scaled = base / scale;
+        let rounded = (scaled / step).round() * step;
+        return (
+            MeasuredValue::Normal(rounded),
+            Some(format!("{rounded:.0}")),
+        );
+    }
+    format_native(value, scale, decimals)
+}
+
+/// Express a reading in `unit` with exactly `decimals` shown digits.
+fn format_native(
+    value: MeasuredValue,
+    scale: f64,
+    decimals: usize,
+) -> (MeasuredValue, Option<String>) {
+    let MeasuredValue::Normal(base) = value else {
+        return (value, None);
     };
+    let shown = base / scale;
     let text = format!("{shown:.decimals$}");
     let rounded = text.parse::<f64>().unwrap_or(shown);
     (MeasuredValue::Normal(rounded), Some(text))
+}
+
+/// The power meter's displayed unit, scale and decimals for a manual range
+/// pair (V range, I range), matching the firmware's main-value format.
+fn power_format(
+    voltage_range: Option<f64>,
+    current_range: Option<f64>,
+) -> Option<(&'static str, f64, usize)> {
+    let fs = voltage_range? * current_range?;
+    if !fs.is_finite() || fs <= 0.0 {
+        return None;
+    }
+    if fs >= 9000.0 {
+        return Some(("kW", 1e3, 3));
+    }
+    let (scale, unit) = if fs < 1.0 { (1e-3, "mW") } else { (1.0, "W") };
+    let f = fs / scale * 1.05;
+    let decimals = if f < 10.0 {
+        4
+    } else if f < 100.0 {
+        3
+    } else if f < 1000.0 {
+        2
+    } else {
+        1
+    };
+    Some((unit, scale, decimals))
 }
 
 /// The fields of a quoted `CONFigure?` reply: the function, and the
@@ -946,6 +1004,8 @@ fn native_reading(
 struct Configured {
     function: Function,
     range: Option<f64>,
+    /// The power meter's second `CONFigure?` range (its current channel).
+    second_range: Option<f64>,
     resolution: Option<f64>,
     auto: Option<bool>,
 }
@@ -970,6 +1030,7 @@ fn parse_conf(field: &str) -> Result<Configured> {
         return Ok(Configured {
             function,
             range: None,
+            second_range: None,
             resolution: None,
             auto: None,
         });
@@ -980,6 +1041,7 @@ fn parse_conf(field: &str) -> Result<Configured> {
         return Ok(Configured {
             function,
             range: None,
+            second_range: None,
             resolution: None,
             auto: Some(true),
         });
@@ -988,6 +1050,7 @@ fn parse_conf(field: &str) -> Result<Configured> {
         return Ok(Configured {
             function,
             range: None,
+            second_range: None,
             resolution: None,
             auto: Some(false),
         });
@@ -996,6 +1059,7 @@ fn parse_conf(field: &str) -> Result<Configured> {
         return Ok(Configured {
             function,
             range: None,
+            second_range: None,
             resolution: None,
             auto: None,
         });
@@ -1008,18 +1072,38 @@ fn parse_conf(field: &str) -> Result<Configured> {
             "{ID}: range {first:?} is not finite"
         )));
     }
-    let resolution = match fields.next().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(text) => {
-            let resolution: f64 = text.parse().map_err(|_| {
-                Error::invalid_response_msg(format!("{ID}: resolution {text:?} is not a number"))
-            })?;
-            resolution.is_finite().then_some(resolution)
-        }
-        None => None,
+    let second = fields.next().map(str::trim).filter(|s| !s.is_empty());
+    let (second_range, resolution) = if function == Function::Power {
+        let current_range = match second {
+            Some(text) if !text.eq_ignore_ascii_case("AUTO") => {
+                let current: f64 = text.parse().map_err(|_| {
+                    Error::invalid_response_msg(format!(
+                        "{ID}: power current range {text:?} is not a number"
+                    ))
+                })?;
+                current.is_finite().then_some(current)
+            }
+            _ => None,
+        };
+        (current_range, None)
+    } else {
+        let resolution = match second {
+            Some(text) => {
+                let resolution: f64 = text.parse().map_err(|_| {
+                    Error::invalid_response_msg(format!(
+                        "{ID}: resolution {text:?} is not a number"
+                    ))
+                })?;
+                resolution.is_finite().then_some(resolution)
+            }
+            None => None,
+        };
+        (None, resolution)
     };
     Ok(Configured {
         function,
         range: Some(value),
+        second_range,
         resolution,
         auto: Some(false),
     })
@@ -1071,6 +1155,8 @@ pub(crate) fn all_units(out: &mut crate::protocol::Units) {
     }
     out.insert("kHz");
     out.insert("MHz");
+    out.insert("mW");
+    out.insert("kW");
 }
 
 #[cfg(test)]
@@ -1161,6 +1247,14 @@ mod tests {
                 250.0,
             ),
             (
+                "CURR +6.000000E-03,+1.000000E-07",
+                "-9.444900E-06",
+                "DC A",
+                "µA",
+                "-9.4",
+                -9.4,
+            ),
+            (
                 "RES +6.000000E+03,+1.000000E+00",
                 "+2.059973E+03",
                 "Ω",
@@ -1196,6 +1290,53 @@ mod tests {
                 m.value
             );
         }
+    }
+
+    #[test]
+    fn a_manual_power_range_uses_the_firmware_unit_and_digits() {
+        for (conf, reading, unit, display) in [
+            (
+                "POW +6.000000E+00,+6.000000E-04",
+                "+1.234567E-03",
+                "mW",
+                "1.2346",
+            ),
+            (
+                "POW +6.000000E+02,+6.000000E-01",
+                "-1.234567E+00",
+                "W",
+                "-1.23",
+            ),
+            (
+                "POW +1.000000E+03,+1.000000E+01",
+                "+4.784154E+03",
+                "kW",
+                "4.784",
+            ),
+        ] {
+            let m = proto().parse_payload(&reply(conf, reading)).unwrap();
+            assert_eq!(m.unit, unit, "{conf}");
+            assert_eq!(m.display_raw.as_deref(), Some(display), "{conf}");
+        }
+        let auto = proto()
+            .parse_payload(&reply("POW AUTO,AUTO", "+1.000000E+00"))
+            .unwrap();
+        assert_eq!(
+            (auto.unit.as_ref(), auto.display_raw.as_deref()),
+            ("W", None)
+        );
+    }
+
+    #[test]
+    fn a_temperature_ignores_a_stale_configure_resolution() {
+        let m = proto()
+            .parse_payload(&reply("TEMP +6.000000E+00,+1.000000E-04", "+2.123400E+01"))
+            .unwrap();
+        assert_eq!(
+            (m.unit.as_ref(), m.display_raw.as_deref()),
+            ("°C", Some("21.2"))
+        );
+        assert!(matches!(m.value, MeasuredValue::Normal(v) if (v - 21.2).abs() < 1e-9));
     }
 
     #[test]

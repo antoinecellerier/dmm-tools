@@ -9,8 +9,12 @@ the firmware's USBTMC implementation for the host framing; see
 voltage/current/capacitance ranges, temperature unit changes, the MIN/MAX
 session and detection after a restart all match this spec. On 2026-12-25
 over USB, a `DBG:TAP` function change to Frequency produced the sentinel and
-`-230,"Data stale"`, drained cleanly. Section numbers are cited from the
-driver code.
+`-230,"Data stale"`, drained cleanly. A full USB `capture` rerun on
+2026-12-26 covered all 94 steps and refreshed the fixtures; it also verified
+the native unit/digit table below with `DBG:READout?`, the settling budget
+(3.37 s longest), a refused `CONFigure` range (`-222,"Data out of range"`),
+all eight manual resistance rungs, and auto-detection after `DBG:RESET`.
+Section numbers are cited from the driver code.
 
 ## 1. Transport — USBTMC
 
@@ -173,15 +177,19 @@ timeout is at least 5 s.
 
 The host shows a reading in the meter's own unit and digits rather than the
 SI value of `READ?`. The active range rung selects the display prefix:
-voltage `mV` below 1 V and `V` from the 6 V rung up; current `µA`, `mA` or
-`A`; resistance `Ω`, `kΩ` or `MΩ`; capacitance `nF` or `µF` (the 6 mF and
-60 mF ranges display in `µF`). The `CONFigure?` resolution field (in SI
-units) sets the displayed decimal places, including the RATE extra digit.
-Frequency uses `Hz`, `kHz` or `MHz` chosen from its reported range and its
-resolution; temperature keeps `°C` or `°F`; continuity and diode have no
-resolution in `CONFigure?`, so they use 0.01 Ω and 0.0001 V; the power meter
-has no resolution field and keeps `READ?`'s value in W. The value is rounded
-to those digits before display and export.
+voltage `mV` below 1 V and `V` from the 6 V rung up; current `µA` (both the
+600 µA and 6000 µA ranges), `mA` or `A`; resistance `Ω`, `kΩ` or `MΩ`;
+capacitance `nF` or `µF` (the 6 mF and 60 mF ranges display in `µF`). The
+`CONFigure?` resolution field (in SI units) sets the displayed decimal places,
+including the RATE extra digit. Frequency uses `Hz`, `kHz` or `MHz` chosen
+from its reported range and its resolution; temperature keeps `°C` or `°F` at
+0.1°; continuity and diode have no resolution in `CONFigure?`, so they use
+0.01 Ω and 0.0001 V. The power meter's `CONFigure?` carries its V and I
+ranges instead of a resolution; a manual range pair picks the firmware's
+mW/W/kW unit and decimals from their product (3.6 mW full scale shows 4
+decimals, 9 kW and above shows kW with 3), while `AUTO,AUTO` has no ranges in
+the reply and keeps `READ?`'s value in W. The value is rounded to those
+digits before display and export.
 
 A recording stores the poll query in its optional `# query:` header line.
 The decoder maps each reply field to its role (`CONFigure?`, temperature
