@@ -290,6 +290,7 @@ fn command_table(family: DeviceFamily) -> Option<&'static str> {
         DeviceFamily::Zotek => Some("ZOTEK commands"),
         DeviceFamily::Eevblog121gw => Some("EEVblog 121GW commands"),
         DeviceFamily::Owon => Some("OWON and Voltcraft VC871 / VC891 / VC915 / VC925 PV commands"),
+        DeviceFamily::Scpi => Some("opendm40 commands"),
         DeviceFamily::Ut8802
         | DeviceFamily::Ut8803
         | DeviceFamily::Ut80x

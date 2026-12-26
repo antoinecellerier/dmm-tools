@@ -51,6 +51,7 @@ pub struct Writer {
     device: String,
     model: Option<String>,
     link: Option<Link>,
+    query: Option<String>,
     view: Option<String>,
     /// The first frame's session time, once written.
     first: Option<Instant>,
@@ -65,10 +66,16 @@ impl Writer {
     /// A replay of the meter registered as `device`, under the name it
     /// reported (`model`), over `link`.
     pub fn new(device: impl Into<String>, model: Option<String>, link: Option<Link>) -> Self {
+        let device = device.into();
+        let query = registry::find_device(&device).and_then(|entry| {
+            let protocol = (entry.new_protocol)();
+            protocol.recording_query().map(str::to_string)
+        });
         Self {
-            device: device.into(),
+            device,
             model,
             link,
+            query,
             view: None,
             first: None,
         }
@@ -78,6 +85,12 @@ impl Writer {
     /// viewer's business, not the file's.
     pub fn set_view(&mut self, view: Option<String>) {
         self.view = view;
+    }
+
+    /// Replace the query line the writer adds; a replay re-export keeps the
+    /// query its frames were recorded under instead of today's.
+    pub fn set_query(&mut self, query: Option<String>) {
+        self.query = query;
     }
 
     /// Append `m`'s frame to `out`, with the number and note of the marker
@@ -96,11 +109,12 @@ impl Writer {
             Some(first) => first,
             None => {
                 let recorded = recorded_text(m.wall_time);
-                out.push_str(&replay::header(
+                out.push_str(&replay::header_with_query(
                     &self.device,
                     &recorded,
                     self.model.as_deref(),
                     self.link,
+                    self.query.as_deref(),
                 ));
                 if let Some(view) = &self.view {
                     out.push_str(&replay::view_line(view));
@@ -161,7 +175,8 @@ fn fixture(dir_name: &str, text: &str) -> std::result::Result<Replay, String> {
     let recorded = recorded_text(SystemTime::now());
     // The writers `Replay::parse` is kept in step with, rather than text of
     // our own.
-    let mut recording = replay::header(device.id, &recorded, None, None);
+    let query = (device.new_protocol)().recording_query();
+    let mut recording = replay::header_with_query(device.id, &recorded, None, None, query);
     recording.push_str(&replay::sample_line(Duration::ZERO, &payload));
     let mut recording = Replay::parse(&recording).map_err(|e| e.to_string())?;
     // A fixture doesn't record its link. Left alone, it would read as a cable
@@ -248,6 +263,29 @@ mod tests {
             }]
         );
         assert_eq!(out.matches("# dmm-replay").count(), 1);
+    }
+
+    /// A polled family whose query may change records it for future
+    /// decoders; a family with no such query writes no line.
+    #[test]
+    fn the_writer_records_the_polls_query() {
+        let mut m = frame_at(Instant::now(), 0);
+        m.raw_payload = b"sample".to_vec();
+        let mut writer = Writer::new("opendm40", None, Some(Link::UsbCable));
+        let mut out = String::new();
+        writer.push(&mut out, &m, None).unwrap();
+        let replay = Replay::parse(&out).expect("parses back");
+        assert_eq!(
+            replay.query.as_deref(),
+            Some(
+                "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?"
+            )
+        );
+        let mut other = String::new();
+        Writer::new("ut61eplus", None, None)
+            .push(&mut other, &m, None)
+            .unwrap();
+        assert!(!other.contains("# query:"), "{other}");
     }
 
     /// A reading with no frame writes nothing, not even the header: a file

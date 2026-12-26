@@ -1,0 +1,345 @@
+# opendm40 SCPI over USBTMC and Bluetooth LE — protocol
+
+The Alientek DM40 running opendm40 firmware (target version 0.4.1; the stock
+firmware has no SCPI link). Sources: the opendm40 SCPI reference and user
+manual, the firmware's USBTMC implementation for the host framing, and its
+Bluetooth SCPI notes; see [sources.md](sources.md).
+`[HARDWARE]` Our DM40C running opendm40 0.4.1 over USBTMC on Linux,
+2026-12-24 (PR #1): the joined poll, every function, the driven
+voltage/current/capacitance ranges, temperature unit changes, the MIN/MAX
+session and detection after a restart all match this spec. On 2026-12-25
+over USB, a `DBG:TAP` function change to Frequency produced the sentinel and
+`-230,"Data stale"`, drained cleanly. A full USB `capture` rerun on
+2026-12-26 after the power-range poll extended covered all 96 steps (96
+captured, no errors, timeouts or skips; `ohm_body` retaken once after its
+first take drifted to `----`), refreshed the fixtures and confirmed the
+power meter's `0.0000 mW` autorange display; auto-detection after a power
+cycle and cable replug found opendm40 over USBTMC and its Ω read-back
+matched `OL MΩ`. It also verified the native unit/digit table below with
+`DBG:READout?`, the settling budget (3.37 s longest), a refused `CONFigure`
+range (`-222,"Data out of range"`), all eight manual resistance rungs, and
+auto-detection after `DBG:RESET`. Over Bluetooth LE on 2026-12-26, the DM40C
+advertised as `DM40C`, listed as a supported meter, answered the joined poll
+for live readings and was detected by `*IDN?` through its FFF0 service. A
+full `capture` over Bluetooth LE ran all 94 steps (94 captured, no errors,
+timeouts or skips) and its auto-detection check found the meter again after
+a power cycle, reading `OL MΩ`. On an Android 14 phone on 2026-12-26, the
+DM40C connected over Bluetooth LE to `dmm-gui`, read live DC V and
+Continuity, changed mode, was detected as opendm40, and reconnected after a
+power cycle. Section numbers are cited from the driver code.
+
+## 1. Transports
+
+The meter has a USBTMC interface on USB and a dual-mode Bluetooth module that
+carries the same SCPI command set over Bluetooth LE and classic serial (SPP).
+This driver uses USBTMC and the module's Bluetooth LE GATT profile. Both links
+use the same messages and joined replies, each reply ending in `\n`.
+
+### 1.1 USBTMC message OUT (bulk OUT)
+
+The USBTMC interface enumerates on VID `0x1209`, PID `0xD040`, in a composite
+configuration beside a mass-storage interface: class `0xFE`, subclass `0x03`
+(USB488), protocol `0x01`, alternate setting 0, with one bulk-OUT and one
+bulk-IN endpoint. Only that interface is claimed. On Linux the kernel `usbtmc`
+driver may hold it; a host driving it through usbfs detaches that driver from
+the interface first. On Windows the interface must be bound to WinUSB.
+
+A host command is one `DEV_DEP_MSG_OUT` transfer:
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | 1 | message type `1` |
+| 1 | 1 | `bTag`, cycles 0..=255 |
+| 2 | 1 | `!bTag` |
+| 3 | 1 | 0 |
+| 4 | 4 | payload length, little-endian u32 |
+| 8 | 1 | bit 0 EOM (`1` on a complete message) |
+| 9 | 3 | 0 |
+| 12 | n | payload |
+| 12+n | 0..3 | zero padding to a multiple of 4 |
+
+The device drops a message whose tag pair is wrong. A new `DEV_DEP_MSG_OUT`
+drops a response queued for an earlier query and forgets any pending
+`REQUEST_DEV_DEP_MSG_IN` (query interrupted).
+
+### 1.2 USBTMC message IN (bulk IN)
+
+The host asks for the reply with one `REQUEST_DEV_DEP_MSG_IN` transfer:
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | 1 | message type `2` |
+| 1 | 1 | `bTag` |
+| 2 | 1 | `!bTag` |
+| 3 | 1 | 0 |
+| 4 | 4 | maximum payload bytes, little-endian u32 |
+| 8 | 4 | 0 |
+
+The device answers with `DEV_DEP_MSG_IN` transfers:
+
+| Offset | Bytes | Meaning |
+|---|---|---|
+| 0 | 1 | message type `2` |
+| 1 | 1 | the request's `bTag` |
+| 2 | 1 | `!bTag` |
+| 3 | 1 | 0 |
+| 4 | 4 | payload length, little-endian u32 |
+| 8 | 1 | bit 0 EOM (`1` on the final transfer) |
+| 9 | 3 | 0 |
+| 12 | n | payload |
+| 12+n | 0..3 | zero padding to a multiple of 4 |
+
+The transfer length `12 + n + padding` is sent in 64-byte packets, with a
+zero-length packet when it is a multiple of 64. A reply longer than one
+`REQUEST_DEV_DEP_MSG_IN` maximum arrives over further transfers (EOM `0`
+until the last). The device does not start an IN transfer until a response
+is queued, so an IN read with no reply pending times out.
+
+### 1.3 USBTMC class requests (recipient interface)
+
+| `bRequest` | Name | `wValue` | Data |
+|---|---|---|---|
+| 7 | `GET_CAPABILITIES` | 0 | 24-byte capability block, status `0x01` |
+| 1 | `INITIATE_ABORT_BULK_OUT` | `bTag` | `[status, tag]` |
+| 2 | `CHECK_ABORT_BULK_OUT_STATUS` | 0 | 8 bytes, first `0x01` |
+| 3 | `INITIATE_ABORT_BULK_IN` | `bTag` | `[status, tag]` |
+| 4 | `CHECK_ABORT_BULK_IN_STATUS` | 0 | 8 bytes: byte 0 status (`0x01` done, `0x02` pending), byte 1 bulk-IN drain needed, bytes 4-7 bytes transferred |
+| 5 | `INITIATE_CLEAR` | 0 | status `0x01` |
+| 6 | `CHECK_CLEAR_STATUS` | 0 | `[status, drain]` |
+
+`INITIATE_ABORT_BULK_IN` forgets the pending request and marks any reply the
+application was preparing as cleared, so a late reply cannot be read as the
+next query's. `INITIATE_ABORT_BULK_OUT` drops a partial OUT message. The
+device's abort statuses are `0x01` success, `0x02` pending, `0x80` no
+transfer in progress, `0x81` another tag in progress.
+
+### 1.4 Bluetooth LE
+
+The meter advertises as `DM40A`, `DM40B` or `DM40C` according to its model
+(the DM40C unit checked advertises `DM40C`) and carries the FFF0 service with
+three characteristics:
+
+| Characteristic | UUID | Use |
+|---|---|---|
+| notify | `0000fff1-0000-1000-8000-00805f9b34fb` | meter → host: replies, notified |
+| info | `0000fff2-0000-1000-8000-00805f9b34fb` | model name (`DM40C`); not read by this driver |
+| write | `0000fff3-0000-1000-8000-00805f9b34fb` | host → meter: commands, written without response |
+
+The host subscribes to FFF1, writes one `\n`-terminated SCPI line to FFF3,
+and collects notifications until a `\n`. A reply may arrive over several
+notifications. The module takes one Bluetooth connection at a time; USB and
+Bluetooth can be used at the same time, each with its own SCPI session.
+Bluetooth refuses `DBG:*` and `DIAG*`, which this driver never sends over it.
+
+## 2. SCPI message rules
+
+- One USBTMC message carries one or more commands separated by `;`. Each
+  command is a full header from the root. Query replies come back in order
+  in one response, separated by `;`. A trailing newline on a command is
+  optional; every response ends in `\n`.
+- A message is at most 256 bytes; one command at most 64 characters; a
+  joined text response at most 512 bytes.
+- Commands and headers are case-insensitive; short forms are the capital
+  letters (`CONF`, `READ?`), long forms the full word (`CONFigure`).
+- IEEE 488.2 binary blocks (`#N<len><data>`, then `\n`) exist for waveform,
+  logger and file queries; they are not part of the DMM slice.
+- Numbers in replies are SCPI NR3 with 7 significant digits in SI units
+  (`+1.234567E-03`, V, A, Ω, F, Hz, °C, °F, W). Special values:
+  - `+9.90000000E+37` — overload (`OL`).
+  - `+9.91000000E+37` — no value (no reading yet, stale, or not measured).
+
+## 3. Functions and ranges
+
+| Function | Header | Mode label | Unit | Fixed ranges |
+|---|---|---|---|---|
+| DC voltage | `VOLTage[:DC]` | `DC V` | V | 0.06, 0.6, 6, 60, 600, 1000 V |
+| AC voltage | `VOLTage:AC` | `AC V` | V | as DC voltage |
+| AC+DC voltage | `VOLTage:ACDC` | `AC+DC V` | V | as DC voltage |
+| AUTO coupling voltage | `VOLTage:AUTO` | `AUTO V` | V | as DC voltage |
+| DC current | `CURRent[:DC]` | `DC A` | A | 0.0006, 0.006, 0.06, 0.6, 6, 10 A |
+| AC current | `CURRent:AC` | `AC A` | A | as DC current |
+| AC+DC current | `CURRent:ACDC` | `AC+DC A` | A | as DC current |
+| AUTO coupling current | `CURRent:AUTO` | `AUTO A` | A | as DC current |
+| Resistance | `RESistance` (`FRESistance` is the same) | `Ω` | Ω | 60, 600, 6k, 60k, 600k, 6M, 60M Ω; above 60 MΩ selects the experimental 600 MΩ |
+| Continuity | `CONTinuity` | `Continuity` | Ω | none |
+| Diode | `DIODe` | `Diode` | V | none |
+| Capacitance | `CAPacitance` | `Capacitance` | F | 60 nF .. 60 mF (6e-8 .. 6e-2 F); the 6 nF range is the same range and `CONFigure?` can report it as `6e-9` |
+| Frequency | `FREQuency` | `Frequency` | Hz | autorange only (60 Hz .. 60 MHz) |
+| Temperature | `TEMPerature` | `°C` or `°F` | °C or °F | none |
+| Power meter | `POWer` | `Power` | W | two axes (V and I); P in W is the reading |
+
+`CONFigure?` replies with a quoted string:
+`"VOLT +6.000000E+00,+1.000000E-04"` (function, range, resolution),
+`"CONT"`, `"DIOD"`, or the power meter `"POW AUTO,AUTO"` (V and I axis
+state or range). The range is the present rung even while autoranging.
+
+`UNIT:TEMPerature?` answers `C` or `F`. The temperature reading is in that
+unit; `Settings > Multimeter > Temp unit` and the temperature page switch it.
+
+## 4. Polling and readings
+
+The reading poll is one joined query:
+
+```
+CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?
+```
+
+The reply is the eleven replies in order, separated by `;`; `CONFigure?` is
+quoted and may contain commas inside its quotes. `CALC:AVER:STAT?` answers `1`
+while the MIN/MAX/AVG statistics session is on and `0` while off. The
+auto-range query for the selected rangeable function answers `1` (autorange)
+or `0` (fixed range).
+Querying a function that is not selected is no error and answers `1`
+(`:RANGe:AUTO?`); `:RANGe?` and `:RESolution?` on another function answer
+`+9.91E37`. Continuity, diode and temperature have no range; frequency's
+range is autorange only; the power meter's `VOLT:RANG:AUTO?` and
+`CURR:RANG:AUTO?` report its V and I channels.
+
+`POW:VOLT:RANG?` and `POW:CURR:RANG?` answer `AUTO,<range>` or
+`MAN,<range>` (for example `AUTO,+6.000000E+00`), naming the present rung
+even while autoranging. Outside the power meter they still answer without an
+error, repeating the power meter's last reported or current ranges.
+
+`READ?` returns a fresh reading of the present function. After a function or
+range change it waits for the input to settle: a fraction of a second for
+DC V and DC A, about 2 s for resistance, up to about 3.9 s for AUTO coupling.
+`+9.91000000E+37` with `Data stale` is the reply when no reading comes within
+1.9 s after settling, or when the function changed on the meter while the
+read waited or between `CONFigure?` and `READ?` (so a reading is never filed
+under the wrong function). Once a function is running, `READ?` returns the
+next reading or the latest one if none arrives within 0.85 s. The host
+timeout is at least 5 s.
+
+`FETCh?` returns the displayed reading without waiting for a new one;
+`MEASure:<FUNC>?` selects and reads in one step. Neither is used by the Phase
+1 poll.
+
+The host shows a reading in the meter's own unit and digits rather than the
+SI value of `READ?`. The active range rung selects the display prefix:
+voltage `mV` below 1 V and `V` from the 6 V rung up; current `µA` (both the
+600 µA and 6000 µA ranges), `mA` or `A`; resistance `Ω`, `kΩ` or `MΩ`;
+capacitance `nF` or `µF` (the 6 mF and 60 mF ranges display in `µF`). The
+`CONFigure?` resolution field (in SI units) sets the displayed decimal places,
+including the RATE extra digit. Frequency uses `Hz`, `kHz` or `MHz` chosen
+from its reported range and its resolution; temperature keeps `°C` or `°F` at
+0.1°; continuity and diode have no resolution in `CONFigure?`, so they use
+0.01 Ω and 0.0001 V. The power meter's `CONFigure?` carries its V and I
+ranges instead of a resolution; `CONFigure?` reports `AUTO,AUTO` when both
+autorange, so the poll's `POW:VOLT:RANG?` and `POW:CURR:RANG?` replies give
+the present V and I rungs for both manual and auto operation. That range pair
+picks the firmware's mW/W/kW unit and decimals from their product (3.6 mW
+full scale shows 4 decimals, 9 kW and above shows kW with 3): on 2026-12-26
+over USB, with the meter on 6 V × 600 µA and P showing 0.0000 mW,
+`DBG:READout?` answered `F,mW,+1.730243E-09,0,AUTO` while `POW:VOLT:RANG?`
+and `POW:CURR:RANG?` answered `AUTO,+6.000000E+00` and
+`AUTO,+6.000000E-04`. The value is rounded to those digits before display
+and export.
+
+A recording stores the poll query in its optional `# query:` header line.
+The decoder maps each reply field to its role (`CONFigure?`, temperature
+unit, each auto-range query, statistics state, reading, power ranges) from
+that query, so an older recording stays readable after the poll query
+changes; recordings without the line use the original nine-field poll (the
+query above without the two power-range fields), whose auto power meter
+falls back to `READ?`'s value in W with no rounding.
+
+## 5. Selecting a function or range
+
+- `CONFigure:<FUNC>` with no range selects the function in autorange.
+- `CONFigure:<FUNC> <range>` selects function and range: a number picks the
+  smallest range that holds it (`CONF:VOLT 10` = 60 V); `AUTO`, `DEF` or no
+  range is autorange; `MIN`/`MAX` the smallest/largest; a value above the
+  largest is `Data out of range`.
+- `SENSe:<FUNC>:RANGe` (or the `CONFigure:<FUNC>` second parameter) takes
+  the same range values. `:RANGe:AUTO` takes `ON`, `OFF` or `ONCE`.
+- Continuity, diode and temperature take no range (`Undefined header`).
+- The SCPI reference says a range or resolution change is refused
+  (`Settings conflict`) while a logger session runs or the Wave view is
+  open, with `CONFigure` then only selecting the function. On our DM40C with
+  the Wave view open, `CONFigure:VOLT:DC 60` left the range at 6 V and queued
+  no error. A range value above the largest instead queues
+  `-222,"Data out of range"`.
+- Setting a range turns REL off. Changes take effect on the meter's screen
+  as well as over SCPI.
+- The temperature unit is global, not per function: `UNIT:TEMPerature C` or
+  `F` sets it. The driver's °C/°F mode choices send `CONFigure:TEMPerature`
+  and then the matching `UNIT:TEMPerature` command.
+
+## 6. Error queue
+
+Each link has an 8-entry error queue. `SYSTem:ERRor?` removes and returns
+the oldest entry as `<code>,"<text>"`, or `0,"No error"` when empty.
+`SYSTem:ERRor:COUNt?` answers the count; `*CLS` clears the queue. Set
+commands have no reply; a bad value queues one of `Missing parameter` (-109),
+`Illegal parameter value` (-224) or `Data out of range` (-222). Other codes
+used here: -100 `Command error`, -113 `Undefined header`, -221 `Settings
+conflict`, -230 `Data stale` (the reply is a sentinel or an old value, e.g.
+`+9.91E37` / `+9.9E37`), -350 `Queue overflow`. When the queue is full, the
+newest entry becomes `-350,"Queue overflow"` and further errors are lost
+until it is read.
+
+## 7. Identification and detection
+
+`*IDN?` replies with four comma-separated fields:
+`Alientek,DM40C,<serial>,opendm40 <version>`. The third field is the 24-hex
+chip UID, the same as the USB serial number. With
+`SYSTem:IDN:EMULation 34401A` the first two fields become
+`HEWLETT-PACKARD,34401A` and the serial field `0`, while the firmware field
+stays `opendm40 <version>`.
+
+Detection sends `*IDN?` and recognises the fourth field's firmware name
+`opendm40`. The stock firmware has no USBTMC interface and no SCPI link over
+Bluetooth, and answers none of these commands.
+
+## 8. Statistics (MIN/MAX/AVG)
+
+`CALCulate:AVERage:STATe ON` starts the statistics session: the statistics
+restart, the timer turns orange `REC`, and the meter does not power off while
+it runs; the statistics are otherwise computed and shown all the time.
+`CALCulate:AVERage:STATe OFF` stops it; `CALCulate:AVERage:STATe?` answers
+`1` or `0`. `CALCulate:AVERage:CLEar`
+restarts the statistics; `CALCulate:AVERage:MINimum?` and `:MAXimum?` read
+the extremes; `CALCulate:AVERage[:AVERage]?` the mean. `CALCulate:AHOLd` is
+AutoHold (long-press RUN), a different function. There is no SCPI command
+for manual HOLD or REL.
+
+## 9. Implementation notes
+
+- A reply line can contain `;` only as the field separator outside double
+  quotes; `CONFigure?` quotes its whole field. Split on `;` outside quotes.
+- The sentinels compare as floats (`|v| >= 9.905e37` for no value,
+  `|v| >= 9.895e37` for overload): the reference writes them with different
+  digit counts (`+9.9E37` and `+9.90000000E+37` both appear for overload).
+- Ranges in `CONFigure?` match a rung within 0.1 % of its value; the meter
+  prints 7 significant digits.
+- A joined text reply does not fit the 512-byte limit if many long queries
+  are added; the eight-query poll above stays well under it.
+- `*CLS` before any set is queue hygiene only; `*RST` changes nothing.
+
+## 10. Values and controls without SCPI
+
+Several opendm40 DMM values and controls have no SCPI query or command in
+the firmware's DMM slice:
+
+- Manual HOLD and REL: neither can be set or queried, and their state is not
+  in the joined poll. `DBG:READout?` reports HOLD, but `DBG:*` is refused
+  over Bluetooth.
+- AutoHold (`CALCulate:AHOLd ON|OFF / ?`): the enabled state is available,
+  but not whether it is waiting or has captured a reading. What `READ?` and
+  `FETCh?` return while AutoHold holds a reading is `[UNVERIFIED]`.
+- AC+DC and AUTO coupling: `READ?` gives the combined total (AC+DC) or the
+  part AUTO picked. The separate AC and DC parts shown on the meter have no
+  query; `VOLTage:COUPling?`/`CURRent:COUPling?` only names the part AUTO
+  shows.
+- AC V, AC A and Frequency: the secondary frequency and duty cycle shown
+  above the reading have no query; Frequency's `READ?` is frequency only.
+- DC mA: the 4–20 mA loop percentage has no query.
+- The bargraph level, the five-box history row and the low-battery state
+  have no query.
+- Power meter: `FETCh:POWer:ALL?` and the `MEASure:POWer:*?` queries cover
+  the designed values; VAh, the energy timer, measured burden voltage and
+  average power are not documented as separate queries here.
+- The Inrush page is outside the DMM slice but does have SCPI:
+  `INRush[:STATe]`, `INRush:ARM`, `INRush:THReshold`,
+  `INRush:CONDition?`, `INRush:FETCh?`, `INRush:FILE?`, `INRush:PREamble?`
+  and `INRush:DATA?` (see [sources.md](sources.md)).

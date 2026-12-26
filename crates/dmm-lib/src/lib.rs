@@ -613,7 +613,8 @@ pub struct DeviceInfo {
     pub path: String,
     pub product: Option<String>,
     pub serial: Option<String>,
-    /// Transport type: "CP2110", "CH9329", "CH9325", "BU-86X", or [`BLUETOOTH`].
+    /// Transport type: "CP2110", "CH9329", "CH9325", "BU-86X", "USBTMC",
+    /// or [`BLUETOOTH`].
     pub transport: &'static str,
     /// A Bluetooth adapter the platform knows (paired) that the scan did not
     /// hear: asleep, or missed by the scan. `--adapter` still tries it.
@@ -714,6 +715,10 @@ mod tests {
         );
         assert!(!searches_bluetooth(Some(entry("bm86x"))));
         assert!(!searches_bluetooth(Some(entry("ut60bt"))));
+        assert_eq!(
+            searches_bluetooth(Some(entry("opendm40"))),
+            BLUETOOTH_SUPPORTED
+        );
     }
 
     /// The help's answer is the open's own: for every hardware entry that
@@ -1238,10 +1243,10 @@ mod tests {
                 kt.name
             );
         }
-        // The families UNI-T's accessory page names for the UT-D07B, and the
+        // The families UNI-T's accessory page names for the UT-D07B, the
         // meters with the radio built in (ZOTEK's, the 121GW, the BM78xBT,
-        // OWON's): that is what
-        // detection probes for over it and what the help it prints offers.
+        // OWON's) and the DM40 on opendm40: that is what detection probes
+        // for over it and what the help it prints offers.
         // The UT80x is not among them — the UT71 is listed for the UT-D07A,
         // a different adapter.
         use protocol::DeviceFamily as F;
@@ -1259,6 +1264,7 @@ mod tests {
                         | F::Eevblog121gw
                         | F::Bm78xbt
                         | F::Owon
+                        | F::Scpi
                 )
             })
             .map(|d| d.id)

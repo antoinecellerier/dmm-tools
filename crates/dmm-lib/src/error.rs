@@ -1,5 +1,6 @@
 use crate::transport::hid::HidError;
 use crate::transport::open::KNOWN_TRANSPORTS;
+use crate::transport::usbtmc;
 use thiserror::Error;
 
 mod bluetooth;
@@ -13,6 +14,9 @@ pub use wrong_meter::{FrameRemedy, Unread, WrongMeter};
 pub enum Error {
     #[error("HID error: {0}")]
     Hid(#[from] HidError),
+
+    #[error("USB error: {0}")]
+    Usb(String),
 
     #[error("invalid response: {message}")]
     InvalidResponse {
@@ -222,8 +226,28 @@ fn looked_for(cables: &[&str]) -> String {
 pub fn cable_ids(cables: &[&str]) -> String {
     cables
         .iter()
-        .filter_map(|name| KNOWN_TRANSPORTS.iter().find(|kt| kt.name == *name))
-        .map(|kt| format!("{} {:#06x}:{:#06x}", kt.name, kt.vid, kt.pid))
+        .filter_map(|name| {
+            if let Some(kt) = KNOWN_TRANSPORTS.iter().find(|kt| kt.name == *name) {
+                Some(format!("{} {:#06x}:{:#06x}", kt.name, kt.vid, kt.pid))
+            } else if *name == usbtmc::NAME {
+                let ids: Vec<String> = crate::protocol::registry::DEVICES
+                    .iter()
+                    .filter(|d| d.links.contains(&usbtmc::NAME))
+                    .flat_map(|d| {
+                        d.usb_ids
+                            .iter()
+                            .map(|&(vid, pid)| format!("{vid:#06x}:{pid:#06x}"))
+                    })
+                    .collect();
+                if ids.is_empty() {
+                    Some(usbtmc::NAME.to_string())
+                } else {
+                    Some(format!("{} {}", usbtmc::NAME, ids.join(", ")))
+                }
+            } else {
+                None
+            }
+        })
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -341,7 +365,7 @@ impl Error {
                 ..
             } => ErrorKind::DeviceNotFound,
             // A lost link is the Bluetooth spelling of a pulled cable.
-            Self::Hid(_) | Self::LinkLost => ErrorKind::Transport,
+            Self::Hid(_) | Self::Usb(_) | Self::LinkLost => ErrorKind::Transport,
             // Nothing answered the probes — the same shape as a timeout, and
             // the same cure: reconnect once transmission is enabled.
             Self::Timeout | Self::DeviceNotIdentified { .. } => ErrorKind::Timeout,

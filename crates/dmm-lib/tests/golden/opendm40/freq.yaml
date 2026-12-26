@@ -1,0 +1,13 @@
+# Frequency in autorange, 50Hz mains.
+# Captured 2026-12-26 from our DM40C running opendm40 0.4.1 over USBTMC (0.14.0-dev dev report, step freq).
+raw_hex: "22 46 52 45 51 20 2B 36 2E 30 30 30 30 30 30 45 2B 30 32 2C 2B 31 2E 30 30 30 30 30 30 45 2D 30 33 22 3B 43 3B 31 3B 31 3B 31 3B 31 3B 31 3B 30 3B 2B 31 2E 31 36 37 39 31 33 45 2B 30 32 3B 41 55 54 4F 2C 2B 36 2E 30 30 30 30 30 30 45 2B 30 30 3B 41 55 54 4F 2C 2B 36 2E 30 30 30 30 30 30 45 2D 30 34 0A"
+mode_byte: "0x0d"
+mode: "Frequency"
+display_raw: "116.791"
+value: "116.791"
+unit: "Hz"
+range_label: "Auto"
+progress: 0
+flags:
+  auto_range: true
+resolution: "0.001Hz~0.001MHz"

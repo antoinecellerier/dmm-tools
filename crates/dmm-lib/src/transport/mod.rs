@@ -21,11 +21,18 @@ pub(crate) mod hid;
 #[cfg(any(target_os = "android", test))]
 mod hid_wire;
 pub(crate) mod open;
+/// USBTMC over nusb; on Android the platform's USB host layer does not offer
+/// it yet, so a stand-in lists nothing and refuses to open.
+#[cfg(not(target_os = "android"))]
+pub(crate) mod usbtmc;
+#[cfg(target_os = "android")]
+#[path = "usbtmc_disabled.rs"]
+pub(crate) mod usbtmc;
 
 use crate::error::Result;
 
-/// Abstraction over a meter link's byte I/O: a USB-HID bridge, Bluetooth LE,
-/// or a mock for tests.
+/// Abstraction over a meter link's byte I/O: a USB-HID bridge, a USBTMC
+/// device, Bluetooth LE, or a mock for tests.
 ///
 /// The `Send` bound enables `Box<dyn Transport>` to be moved across threads
 /// (required by the GUI's background device thread).
@@ -65,7 +72,8 @@ pub trait Transport: Send {
     }
 
     /// The bridge's name as `KNOWN_TRANSPORTS` spells it ("CP2110",
-    /// "CH9329", "CH9325", "BU-86X", [`crate::BLUETOOTH`]). Default:
+    /// "CH9329", "CH9325", "BU-86X"), [`crate::BLUETOOTH`], or a self-speaking
+    /// device link (`"USBTMC"`). Default:
     /// "unknown", for a transport with no bridge behind it.
     ///
     /// Detection picks its probes by it, and capture compares it with the
@@ -96,10 +104,11 @@ pub trait Transport: Send {
         None
     }
 
-    /// For a USB cable, its serial number as the [`crate::list_devices`]
-    /// listing spells it, which [`crate::OpenOptions::adapter`] opens again
-    /// across a replug, where a HID path is renumbered. `None` for a cable
-    /// with none, and for every other link. Kept out of
+    /// For a USB cable or a USBTMC device, its serial number as the
+    /// [`crate::list_devices`] listing spells it, which
+    /// [`crate::OpenOptions::adapter`] opens again across a replug, where a
+    /// HID path is renumbered. `None` for a link with none, and for every
+    /// other link. Kept out of
     /// [`transport_info`](Self::transport_info), which capture reports carry.
     fn cable_serial(&self) -> Option<&str> {
         None

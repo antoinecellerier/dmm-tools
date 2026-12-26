@@ -805,6 +805,7 @@ mod tests {
             Command::GetName.encode().to_vec(),
             set_monitor_frame(),
             connect_frame(),
+            b"*IDN?\n".to_vec(),
         ]
     }
 
@@ -816,6 +817,16 @@ mod tests {
         let meter = Advertising::ut60bt(vec![]);
         let (sent, built_in_radio) = probes_to_silent(&meter, &meter.inner);
         assert_eq!(sent, [Command::GetName.encode().to_vec()]);
+        assert!(built_in_radio);
+    }
+
+    /// The DM40's advertised name runs only the SCPI probe, not the other
+    /// families' frames.
+    #[test]
+    fn a_dm40_advertised_name_runs_only_the_scpi_probe() {
+        let meter = Advertising::new("DM40C", vec![]);
+        let (sent, built_in_radio) = probes_to_silent(&meter, &meter.inner);
+        assert_eq!(sent, [b"*IDN?\n".to_vec()]);
         assert!(built_in_radio);
     }
 
@@ -851,6 +862,7 @@ mod tests {
                     links: &[crate::BLUETOOTH],
                     detection_verified: &[],
                     bluetooth_names: &["Shared DMM"],
+                    usb_ids: &[],
                     ..*base
                 }))
             })
@@ -1307,8 +1319,8 @@ mod tests {
         assert_eq!(families("CH9325"), vec![DeviceFamily::Ut80x]);
         // The UT-D07B gets the probes of the families UNI-T lists for it, and
         // not the UT80x's — the UT71 is on the UT-D07A, a different adapter.
-        // The ZOTEK meters, the 121GW, the BM78xBT and OWON's meters have
-        // the radio built in.
+        // The ZOTEK meters, the 121GW, the BM78xBT, OWON's meters and the
+        // DM40 on opendm40 have the radio built in.
         assert_eq!(
             families(crate::BLUETOOTH),
             vec![
@@ -1319,6 +1331,7 @@ mod tests {
                 DeviceFamily::Eevblog121gw,
                 DeviceFamily::Bm78xbt,
                 DeviceFamily::Owon,
+                DeviceFamily::Scpi,
             ],
             "the registry places these families on the UT-D07B"
         );

@@ -6,7 +6,9 @@
 
 use crate::error::{BluetoothIssue, BluetoothOnlyMiss, Error, Result};
 use crate::protocol::registry::{self, SelectableDevice};
-use crate::transport::{BluetoothPeers, Transport, ble, bu86x, ch9325, ch9329, cp2110, hid};
+use crate::transport::{
+    BluetoothPeers, Transport, ble, bu86x, ch9325, ch9329, cp2110, hid, usbtmc,
+};
 use crate::{BLUETOOTH, BLUETOOTH_SUPPORTED, DeviceInfo, OpenOptions};
 use log::{info, warn};
 use std::ffi::CString;
@@ -64,12 +66,18 @@ fn usb_candidates<'a>(table: &'a [KnownTransport], preferred: &[&str]) -> Vec<&'
     ordered
 }
 
-/// The names of the cables [`usb_candidates`] gives for `links`.
+/// The names of the USB links an open tries for `links`: the HID cables
+/// [`usb_candidates`] gives, then the USBTMC link when the meter lists it
+/// (or when nothing is named).
 pub(crate) fn cable_kinds(links: &[&str]) -> Vec<&'static str> {
-    usb_candidates(KNOWN_TRANSPORTS, links)
+    let mut out: Vec<&'static str> = usb_candidates(KNOWN_TRANSPORTS, links)
         .iter()
         .map(|kt| kt.name)
-        .collect()
+        .collect();
+    if links.is_empty() || links.contains(&usbtmc::NAME) {
+        out.push(usbtmc::NAME);
+    }
+    out
 }
 
 /// The Bluetooth peers an open for `device` takes, by name: UNI-T's adapters
@@ -81,10 +89,12 @@ pub(crate) fn cable_kinds(links: &[&str]) -> Vec<&'static str> {
 /// `--adapter` bypasses this: it opens whatever answers there.
 pub(crate) fn bluetooth_peers(device: Option<&SelectableDevice>) -> BluetoothPeers {
     match device {
-        Some(device) if device.bluetooth_only() => BluetoothPeers {
-            adapters: false,
-            meters: device.bluetooth_names.to_vec(),
-        },
+        Some(device) if device.links.contains(&BLUETOOTH) && !device.bluetooth_names.is_empty() => {
+            BluetoothPeers {
+                adapters: false,
+                meters: device.bluetooth_names.to_vec(),
+            }
+        }
         Some(_) => BluetoothPeers {
             adapters: true,
             meters: Vec::new(),
@@ -92,7 +102,11 @@ pub(crate) fn bluetooth_peers(device: Option<&SelectableDevice>) -> BluetoothPee
         None => {
             // Several meters may advertise one name; the search needs it once.
             let mut meters: Vec<&'static str> = Vec::new();
-            for name in registry::DEVICES.iter().flat_map(|d| d.bluetooth_names) {
+            for name in registry::DEVICES
+                .iter()
+                .filter(|d| d.links.contains(&BLUETOOTH))
+                .flat_map(|d| d.bluetooth_names)
+            {
                 if !meters.contains(name) {
                     meters.push(name);
                 }
@@ -149,6 +163,8 @@ fn check_cable(device: &SelectableDevice, bridge: &'static str) -> Result<()> {
     let candidates = usb_candidates(KNOWN_TRANSPORTS, device.links);
     let usable = if bridge == BLUETOOTH {
         device.links.contains(&BLUETOOTH) || candidates.iter().any(|kt| kt.relays_uart)
+    } else if bridge == usbtmc::NAME {
+        device.links.contains(&usbtmc::NAME)
     } else {
         candidates.iter().any(|kt| kt.name == bridge)
     };
@@ -215,19 +231,79 @@ pub(crate) fn open_links(
     }
 
     let radio_gets_a_turn = bluetooth_is_next(preferred, opts);
+    let usbtmc_gets_a_turn = preferred.is_empty() || preferred.contains(&usbtmc::NAME);
     let hid = open_hid_transport(preferred, meter, opts.adapter);
-    match hid {
-        Ok(transport) => Ok(transport),
-        Err(err) if radio_gets_a_turn && usb_failure_falls_through(&err) => {
-            let android = cfg!(target_os = "android");
-            match opts.bluetooth_peer {
-                Some(peer) => ble::open_selected(peer, opts.stop)
-                    .map_err(|radio| no_cable_nor_peer(err, radio, android)),
-                None => ble::open_first(peers, opts.stop, opts.heard)
-                    .map_err(|radio| neither_link(err, radio, android)),
+    let err = match hid {
+        Ok(transport) => return Ok(transport),
+        Err(hid_err) if usbtmc_gets_a_turn => match open_usbtmc_transport(meter, opts.adapter) {
+            Ok(transport) => return Ok(transport),
+            Err(usb_err) => combine_usb_errors(hid_err, usb_err),
+        },
+        Err(err) => err,
+    };
+    if radio_gets_a_turn && usb_failure_falls_through(&err) {
+        let android = cfg!(target_os = "android");
+        match opts.bluetooth_peer {
+            Some(peer) => ble::open_selected(peer, opts.stop)
+                .map_err(|radio| no_cable_nor_peer(err, radio, android)),
+            None => ble::open_first(peers, opts.stop, opts.heard)
+                .map_err(|radio| neither_link(err, radio, android)),
+        }
+    } else {
+        Err(err)
+    }
+}
+
+/// Open the USBTMC link when it is one the meter lists (or nothing is named),
+/// refusing a meter that cannot be reached over it. `adapter` is the USB
+/// serial or listing path, matched by [`usbtmc::open`].
+fn open_usbtmc_transport(
+    meter: Option<&SelectableDevice>,
+    adapter: Option<&str>,
+) -> Result<Box<dyn Transport>> {
+    if let Some(meter) = meter {
+        check_cable(meter, usbtmc::NAME)?;
+    }
+    let ids: Vec<(u16, u16)> = match meter {
+        Some(meter) => meter.usb_ids.to_vec(),
+        None => registry::DEVICES
+            .iter()
+            .flat_map(|device| device.usb_ids)
+            .copied()
+            .collect(),
+    };
+    usbtmc::open(adapter, &ids)
+}
+
+/// The error after both USB links were tried: the HID cables (`hid`) and the
+/// USBTMC link (`usb`). No device found on either lists every link looked
+/// for; a real USB failure on the meter's own link is what the user acts on.
+fn combine_usb_errors(hid: Error, usb: Error) -> Error {
+    match (&hid, &usb) {
+        (
+            Error::NoTransportFound {
+                cables: hid_cables, ..
+            },
+            Error::NoTransportFound {
+                cables: usb_cables,
+                bluetooth_searched,
+            },
+        ) => {
+            let mut cables = hid_cables.clone();
+            for cable in usb_cables {
+                if !cables.contains(cable) {
+                    cables.push(*cable);
+                }
+            }
+            Error::NoTransportFound {
+                cables,
+                bluetooth_searched: *bluetooth_searched,
             }
         }
-        Err(err) => Err(err),
+        (_, Error::Usb(_)) | (Error::NoTransportFound { .. }, Error::AdapterNotFound(_)) => usb,
+        (_, Error::NoTransportFound { .. }) => hid,
+        (Error::AdapterNotFound(_) | Error::NotAnAdapter(_), Error::AdapterNotFound(_)) => usb,
+        _ => hid,
     }
 }
 
@@ -306,7 +382,7 @@ pub(crate) fn bluetooth_is_next(preferred: &[&'static str], opts: OpenOptions<'_
 fn usb_failure_falls_through(err: &Error) -> bool {
     matches!(
         err,
-        Error::NoTransportFound { .. } | Error::CableNotAllowed | Error::Hid(_)
+        Error::NoTransportFound { .. } | Error::CableNotAllowed | Error::Hid(_) | Error::Usb(_)
     )
 }
 
@@ -563,6 +639,20 @@ pub(crate) fn list_usb() -> Result<Vec<DeviceInfo>> {
         });
     }
 
+    // A USBTMC device is listed beside the HID cables; a failure to enumerate
+    // it (a machine without USB access, or an unsupported USB stack) leaves
+    // the HID listing as it was.
+    match usbtmc::list() {
+        Ok(found) => devices.extend(found.into_iter().map(|dev| DeviceInfo {
+            path: dev.path,
+            product: dev.product,
+            serial: dev.serial,
+            transport: usbtmc::NAME,
+            not_heard: false,
+        })),
+        Err(err) => log::debug!("USBTMC listing failed: {err}"),
+    }
+
     Ok(devices)
 }
 
@@ -758,7 +848,9 @@ mod tests {
         for device in registry::DEVICES {
             for name in device.links {
                 assert!(
-                    *name == BLUETOOTH || KNOWN_TRANSPORTS.iter().any(|kt| kt.name == *name),
+                    *name == BLUETOOTH
+                        || *name == usbtmc::NAME
+                        || KNOWN_TRANSPORTS.iter().any(|kt| kt.name == *name),
                     "device {} prefers unknown transport {name:?}",
                     device.id,
                 );
@@ -783,6 +875,11 @@ mod tests {
         assert!(
             !bluetooth_is_next(registry::find_device("ut804").unwrap().links, opts),
             "a cable-only family"
+        );
+        assert_eq!(
+            bluetooth_is_next(registry::find_device("opendm40").unwrap().links, opts),
+            bluetooth,
+            "a meter with both a USB link and Bluetooth"
         );
         assert!(
             !bluetooth_is_next(
@@ -822,8 +919,8 @@ mod tests {
     fn preference_orders_without_excluding() {
         assert_eq!(
             cables_for("auto"),
-            ["CP2110", "CH9329", "CH9325", "BU-86X"],
-            "every cable, the one that relays nothing last"
+            ["CP2110", "CH9329", "CH9325", "BU-86X", "USBTMC"],
+            "every USB link, the ones that relay nothing last"
         );
         assert_eq!(
             cables_for("ut804"),
@@ -845,6 +942,9 @@ mod tests {
             ("bm86x", "CP2110"),
             // No UART relay can carry a meter on a cable of its own.
             ("bm86x", BLUETOOTH),
+            ("opendm40", "CP2110"),
+            ("bm86x", "USBTMC"),
+            ("ut61eplus", "USBTMC"),
         ] {
             match check_cable(device(id), cable) {
                 Err(Error::WrongCable {
@@ -865,6 +965,8 @@ mod tests {
             // A meter on relaying cables alone, through a UART relay.
             ("ut804", BLUETOOTH),
             ("ut8802", BLUETOOTH),
+            ("opendm40", "USBTMC"),
+            ("opendm40", BLUETOOTH),
         ] {
             assert!(check_cable(device(id), cable).is_ok(), "{id} on {cable}");
         }
@@ -964,6 +1066,13 @@ mod tests {
                 }
             );
         }
+        assert_eq!(
+            peers("opendm40"),
+            BluetoothPeers {
+                adapters: false,
+                meters: vec!["DM40A", "DM40B", "DM40C"],
+            }
+        );
         for (id, own) in [
             ("ow18b", &["OW18B", "OW16B"][..]),
             ("ow18e", &["OW18E"]),
@@ -1029,7 +1138,10 @@ mod tests {
                     "OW67B",
                     "OW69B",
                     "VC8",
-                    "VC9"
+                    "VC9",
+                    "DM40A",
+                    "DM40B",
+                    "DM40C"
                 ],
             }
         );
@@ -1074,15 +1186,25 @@ mod tests {
         assert_eq!(miss(usb_adapter), usb);
     }
 
-    /// Pull the hex value out of `ATTRS{idVendor}=="1a86"` in a udev rule.
+    /// Pull the hex value out of `ATTRS{idVendor}=="1a86"` or
+    /// `ATTR{idVendor}=="1209"` in a udev rule.
     fn rule_attr(line: &str, name: &str) -> Option<u16> {
-        let value = line.split_once(&format!("ATTRS{{{name}}}==\""))?.1;
-        u16::from_str_radix(value.split_once('"')?.0, 16).ok()
+        for attr in ["ATTRS", "ATTR"] {
+            if let Some(value) = line
+                .split_once(&format!("{attr}{{{name}}}==\""))
+                .map(|(_, v)| v)
+            {
+                return u16::from_str_radix(value.split_once('"')?.0, 16).ok();
+            }
+        }
+        None
     }
 
-    /// The shipped udev rules and the transports must name the same devices.
-    /// A missing rule leaves a plugged-in meter root-only on Linux, and a stale
-    /// one hands out access to hardware nothing here opens any more.
+    /// The shipped udev rules and the transports must name the same devices:
+    /// `SUBSYSTEM=="hidraw"` rules against `KNOWN_TRANSPORTS`, and
+    /// `SUBSYSTEM=="usb"` rules against the registry's USBTMC device IDs. A missing rule
+    /// leaves a plugged-in meter root-only on Linux, and a stale one hands
+    /// out access to hardware nothing here opens any more.
     #[test]
     fn udev_rules_cover_exactly_the_known_transports() {
         // The crate is only ever tested from the repository, where the rules
@@ -1090,26 +1212,50 @@ mod tests {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../udev/70-dmm-tools.rules");
         let rules = std::fs::read_to_string(path).expect("read udev/70-dmm-tools.rules");
 
-        let mut in_rules: Vec<String> = rules
+        let mut hidraw: Vec<String> = Vec::new();
+        let mut usb: Vec<String> = Vec::new();
+        for line in rules
             .lines()
             .map(str::trim)
             .filter(|line| !line.starts_with('#'))
-            .filter_map(|line| {
-                let vid = rule_attr(line, "idVendor")?;
-                let pid = rule_attr(line, "idProduct")?;
-                Some(format!("{vid:04x}:{pid:04x}"))
-            })
-            .collect();
-        let mut in_code: Vec<String> = KNOWN_TRANSPORTS
+        {
+            let (Some(vid), Some(pid)) =
+                (rule_attr(line, "idVendor"), rule_attr(line, "idProduct"))
+            else {
+                continue;
+            };
+            let id = format!("{vid:04x}:{pid:04x}");
+            if line.contains("SUBSYSTEM==\"hidraw\"") {
+                hidraw.push(id);
+            } else if line.contains("SUBSYSTEM==\"usb\"") {
+                usb.push(id);
+            }
+        }
+        let mut hid_code: Vec<String> = KNOWN_TRANSPORTS
             .iter()
             .map(|kt| format!("{:04x}:{:04x}", kt.vid, kt.pid))
             .collect();
+        let mut usb_code: Vec<String> = registry::DEVICES
+            .iter()
+            .flat_map(|d| {
+                d.usb_ids
+                    .iter()
+                    .map(|&(vid, pid)| format!("{vid:04x}:{pid:04x}"))
+            })
+            .collect();
+        usb_code.sort_unstable();
+        usb_code.dedup();
 
-        in_rules.sort_unstable();
-        in_code.sort_unstable();
+        hidraw.sort_unstable();
+        hid_code.sort_unstable();
         assert_eq!(
-            in_rules, in_code,
-            "udev/70-dmm-tools.rules and KNOWN_TRANSPORTS disagree on vid:pid"
+            hidraw, hid_code,
+            "the hidraw rules and KNOWN_TRANSPORTS disagree on vid:pid"
+        );
+        usb.sort_unstable();
+        assert_eq!(
+            usb, usb_code,
+            "the usb rules and the USBTMC devices disagree on vid:pid"
         );
     }
 

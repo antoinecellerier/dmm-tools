@@ -442,6 +442,40 @@ Use cases: logging sessions recorded in the field and retrieved later, as with t
 
 The UT61+ protocol sends the UT-D07B's start command on every Bluetooth link, adapter or built-in radio (`init` in `protocol/ut61eplus/mod.rs`), so the family and the link decide streaming today. Whether it belongs to the link, the peer or the family is settled when a meter needs otherwise: the UT117C/UT197/UT219PV group ([candidates](research/new-device-candidates.md)), or a UT171 or UT181A behind a UT-D07A ([UT-D07B checks](research/ut-d07b/verification.md#meters-behind-the-adapter)).
 
+### USBTMC on Android
+
+**Complexity:** Medium
+
+Android's USB host path is wired only for HID cables through `UsbManager` (`transport/hid_android.rs`): `nusb` cannot enumerate USB devices on Android, so USBTMC is a disabled stand-in there (`transport/usbtmc_disabled.rs`). Routing USBTMC through `UsbManager` — claiming the interface, bulk transfers, the same request/response framing as `transport/usbtmc.rs`, and the device permission prompt — would let Android read other USBTMC meters over USB, and the Alientek DM40 on opendm40 over USB beside its Bluetooth LE link.
+
+Use cases: a phone reading a USBTMC meter over USB without Bluetooth or pairing.
+
+### opendm40 auxiliary controls and sub-values
+
+**Complexity:** Medium
+
+The Alientek DM40 on opendm40 reads DMM functions and selects modes and ranges; remotely it can only toggle the MIN/MAX/AVG statistics session. Its SCPI surface also supports stopping that session idempotently, returning to autorange and stepping ranges, toggling AutoHold (`CALCulate:AHOLd`, shown as the HOLD flag), clearing statistics, reading the statistics (MIN, MAX, AVG, sample standard deviation, count) as sub-values, and reading burden voltage (`FETCh:BURDen?`) as a sub-value. AutoHold would be a meter-specific `ahold` context key mapped to the existing HOLD flag, with the state read from a tenth poll field; the statistics, burden voltage and AutoHold readings fit the existing sub-value system.
+
+A later slice depends on upstream opendm40 SCPI additions, because the firmware has no command or query for them today: manual HOLD and REL; the AC and DC parts in AC+DC and AUTO coupling; secondary frequency and duty cycle in AC V, AC A and Frequency; the 4–20 mA loop percentage in DC mA; the bargraph level; a low-battery status bit; and any power-meter values missing from `FETCh:POWer:ALL?` (VAh, energy timer, measured burden voltage, average power, AC+DC parts). The power meter also exposes a display-format gap: `CONFigure?` answers `POW AUTO,AUTO` without the current V and I rungs, and the mW/W/kW unit and decimal rule exists only in the firmware UI, so the driver must add `POW:VOLT:RANG?;POW:CURR:RANG?` to the poll and reproduce that table; including the active ranges in `CONFigure?` and documenting the rule, or making the drawn readout queryable over all links by promoting the debug-only, USB-only `DBG:READout?`, would remove that duplication and give HOLD/REL state at the same time. All of these fit dmm-tools' existing sub-value, flag and generic command/setting models without extending the GUI or CLI concepts.
+
+Use cases: controlling the DM40's DMM helpers remotely and graphing/exporting its secondary readings like other supported meters.
+
+### opendm40 Inrush current flow
+
+**Complexity:** Medium-high
+
+opendm40 exposes its Inrush Current page over SCPI (`INRush[:STATe]`, `INRush:ARM`, `INRush:THReshold`, `INRush:CONDition?` and `INRush:FETCh?` returning `Irms(100 ms),Ipeak,Iidle,lost` in A; `INRush:PREAMble?` and `INRush:DATA?` carry the recorded trace), but the opendm40 driver covers only the DMM functions. A first slice would arm and set the trigger threshold, show the armed and captured states, and report `Irms(100 ms)` as the main reading with `Ipeak` and `Iidle` as sub-values; the trace can feed the graph later. It needs hardware-captured fixtures, capture steps, a protocol section and verification checks (the capture state timings and field limits still need hardware confirmation). Saving the `LOGS/FASTnnn` file through `MMEMory` is later work.
+
+Use cases: diagnosing motor, lamp and capacitive-supply switch-on currents with the same recordings and exports as other readings.
+
+### SCPI meter profiles
+
+**Complexity:** Medium-high
+
+SCPI meters share the wire-level helpers in `protocol/scpi/` (line queries, the error queue, `*IDN?`, reply fields and numbers), and each meter has its own protocol implementation, as `protocol/scpi/opendm40/` does for the DM40. A SCPI bench DMM such as the UT8805/UT8806 ([candidates](research/new-device-candidates.md)) would otherwise copy that protocol and change its poll query, function and range tables, commands and fingerprint. A descriptor-driven driver would keep those pieces as data on the registry entry, with one `Protocol` implementation reading the descriptor.
+
+Use cases: adding a SCPI DMM without writing a new protocol module.
+
 ### Known adapters first in the Bluetooth fallback
 
 **Complexity:** Low

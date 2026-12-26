@@ -48,7 +48,9 @@ sudo udevadm trigger
 
 Then re-plug the cable. The rule tags the device `uaccess`, so whoever is
 logged in at the local seat gets access. Check it with
-`getfacl /dev/hidrawN` — your user should appear as `user:<you>:rw-`.
+`getfacl /dev/hidrawN` — your user should appear as `user:<you>:rw-`. A
+USBTMC meter (the Alientek DM40 running opendm40) uses the `usb` rule in the
+same file instead; check `/dev/bus/usb/BBB/DDD`.
 
 The file name matters: a rule that sorts after `73-seat-late.rules` is
 applied too late and silently does nothing. If you installed an earlier
@@ -80,6 +82,8 @@ one, and append it to each rule in `/etc/udev/rules.d/70-dmm-tools.rules`:
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea80", TAG+="uaccess", GROUP="dmm", MODE="0660"
 ```
 
+For the USBTMC rule keep its `SUBSYSTEM=="usb"` and add the same `GROUP` and `MODE` there.
+
 ```sh
 sudo groupadd -f dmm
 sudo usermod -aG dmm $USER
@@ -95,11 +99,11 @@ and mouse event on the machine, a far wider grant than one multimeter cable
 
 ### Windows — driver
 
-Open Device Manager with the cable plugged in. A CP2110 cable shown with a yellow warning icon under "Other devices" needs the driver from [Silicon Labs](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers); under "Human Interface Devices" it is ready. The CH9329, CH9325 and Brymen BU-86X cables are standard HID devices and need no driver.
+Open Device Manager with the cable plugged in. A CP2110 cable shown with a yellow warning icon under "Other devices" needs the driver from [Silicon Labs](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers); under "Human Interface Devices" it is ready. The CH9329, CH9325 and Brymen BU-86X cables are standard HID devices and need no driver. The Alientek DM40 running opendm40 opens its USBTMC interface through WinUSB: bind that interface to WinUSB with a tool such as [Zadig](https://zadig.akeo.ie/) if the tool cannot open the meter.
 
 ### macOS — no driver needed
 
-Plug the cable in; it should appear automatically, as a standard HID device. Only the CH9329 UT-D09 has run on a Mac yet — please [report your experience](https://github.com/antoinecellerier/dmm-tools/issues/2) with another cable.
+Plug the cable in; it should appear automatically, as a standard HID device (or for the DM40 on opendm40, over its USBTMC interface with no driver setup). Only the CH9329 UT-D09 has run on a Mac yet — please [report your experience](https://github.com/antoinecellerier/dmm-tools/issues/2) with another cable.
 
 If the device is not detected, check **System Settings > Privacy & Security > Input Monitoring** and ensure your terminal app (or the GUI binary) has permission to access input devices.
 
@@ -130,6 +134,11 @@ The ZOTEK meters (ZOYI, BSIDE, ANENG) have Bluetooth built in too and need no
 pairing: switch Bluetooth on at the meter as
 [supported devices](supported-devices.md) lists, and it shows up as
 "Bluetooth DMM".
+
+The Alientek DM40 on opendm40 answers over its built-in Bluetooth LE radio
+as `DM40A`, `DM40B` or `DM40C`; turn Bluetooth on in **Settings > Other >
+Bluetooth** and connect to that name. Leave out `--no-bluetooth`; `--adapter`
+with the address `dmm-cli list` shows pins the meter.
 
 The EEVblog 121GW has Bluetooth built in and needs no pairing either: hold
 1ms PEAK until BT shows, and it should show up as "121GW", or possibly

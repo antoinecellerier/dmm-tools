@@ -9,6 +9,7 @@ pub(crate) mod framing;
 pub(crate) mod held;
 pub(crate) mod owon;
 pub mod registry;
+pub(crate) mod scpi;
 pub(crate) mod steps;
 pub(crate) mod unrecognised;
 pub(crate) mod ut171;
@@ -134,6 +135,7 @@ pub(crate) fn all_labels(out: &mut crate::text::Labels) {
     bm78xbt::all_labels(out);
     zotek::all_labels(out);
     owon::all_labels(out);
+    scpi::all_labels(out);
     bm86x::all_labels(out);
     crate::mock::all_labels(out);
 }
@@ -162,6 +164,7 @@ pub(crate) fn all_units() -> &'static Units {
         bm78xbt::all_units(&mut out);
         zotek::all_units(&mut out);
         owon::all_units(&mut out);
+        scpi::all_units(&mut out);
         bm86x::all_units(&mut out);
         crate::mock::all_units(&mut out);
         out
@@ -1000,6 +1003,8 @@ pub enum DeviceFamily {
     Bm52x,
     /// OWON's Bluetooth frames, 6-byte or 15-byte, one entry per model code.
     Owon,
+    /// SCPI over USBTMC.
+    Scpi,
     /// Simulated device for testing and demos.
     Mock,
 }
@@ -1023,6 +1028,7 @@ impl DeviceFamily {
             DeviceFamily::Bm82x => "BM82x",
             DeviceFamily::Bm52x => "BM52x",
             DeviceFamily::Owon => "OWON",
+            DeviceFamily::Scpi => "scpi",
             DeviceFamily::Mock => "mock",
         }
     }
@@ -1257,6 +1263,40 @@ pub trait Protocol: Send {
     /// A meter never ends; it goes quiet, which is a timeout.
     fn ended(&self) -> bool {
         false
+    }
+
+    /// The poll query whose reply each recorded frame carries, when the
+    /// family wants recordings to stay decodable after that query changes.
+    /// Recorded in a replay's optional `# query:` header line.
+    fn recording_query(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Tell a protocol, before it decodes a recording, the poll query the
+    /// recording's frames answer. Live sessions never call this.
+    fn set_recording_query(&mut self, _query: &str) {}
+
+    /// The poll query recordings from before the `# query:` line answer,
+    /// when the family has changed its poll since. `None` when such a
+    /// recording answers [`recording_query`].
+    fn legacy_recording_query(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Replace a meter's identifying data (such as its serial number) in a
+    /// capture report's human-readable text before the report is saved.
+    ///
+    /// The default leaves the text alone; a family whose serial would
+    /// otherwise reach a public issue overrides it.
+    fn redact_capture_text(&self, text: &str) -> String {
+        text.to_string()
+    }
+
+    /// Replace identifying data in one captured wire frame (the bytes behind
+    /// a report's `hex` field) before the report is saved. The default leaves
+    /// the frame alone.
+    fn redact_capture_frame(&self, payload: &[u8]) -> Vec<u8> {
+        payload.to_vec()
     }
 
     /// Parse one measurement payload off the wire, with no I/O.

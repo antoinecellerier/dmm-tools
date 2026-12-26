@@ -11,8 +11,8 @@
 
 use super::{DeviceFamily, Fingerprint, Protocol};
 use super::{
-    bm78xbt, bm86x, eevblog121gw, owon, ut61eplus, ut80x, ut171, ut181a, ut8802, ut8803, vc8x0,
-    zotek,
+    bm78xbt, bm86x, eevblog121gw, owon, scpi, ut61eplus, ut80x, ut171, ut181a, ut8802, ut8803,
+    vc8x0, zotek,
 };
 use crate::mock;
 
@@ -85,6 +85,11 @@ pub struct SelectableDevice {
     /// is how an open for it tells it from an adapter or another meter in
     /// range; empty for every other entry.
     pub(crate) bluetooth_names: &'static [&'static str],
+    /// The USB vendor and product IDs of a meter that opens on its own
+    /// USBTMC interface, as `(VID, PID)`; empty for every other entry. It
+    /// filters both a named open and an unnamed auto-detect, so the latter
+    /// cannot open an unrelated USBTMC instrument.
+    pub(crate) usb_ids: &'static [(u16, u16)],
 }
 
 /// An entry prints as its id: it is a table of function pointers, and the id
@@ -139,9 +144,15 @@ impl SelectableDevice {
         without_brand(reported.trim()).eq_ignore_ascii_case(self.model)
     }
 
-    /// A meter with the radio built in, looked for by its own names over
-    /// Bluetooth alone, whatever the bus holds.
+    /// A meter with the radio built in and no other link, looked for by its
+    /// own names over Bluetooth alone, whatever the bus holds.
     pub fn bluetooth_only(&self) -> bool {
+        !self.links.is_empty() && self.links.iter().all(|link| *link == crate::BLUETOOTH)
+    }
+
+    /// Whether the meter has Bluetooth built in, on any of its links (the
+    /// opendm40 meter has both USB and Bluetooth LE).
+    pub fn has_built_in_bluetooth(&self) -> bool {
         !self.bluetooth_names.is_empty()
     }
 
@@ -151,7 +162,7 @@ impl SelectableDevice {
     /// a cable, whose link's name is not the meter's, and for the address
     /// the host shows in place of a name it never heard.
     pub(crate) fn lacks_bluetooth_name(&self, advertised: &str) -> bool {
-        self.bluetooth_only()
+        self.has_built_in_bluetooth()
             && !crate::transport::is_address_alias(advertised)
             && !self
                 .bluetooth_names
@@ -257,6 +268,7 @@ pub fn listings() -> impl Iterator<Item = Listing> {
 /// under Voltcraft, and the UNI-T UT217A, OWON's CMS061, under UNI-T.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Brand {
+    Alientek,
     Aneng,
     Brymen,
     Bside,
@@ -271,7 +283,8 @@ pub enum Brand {
 
 impl Brand {
     /// Every brand, in display order.
-    pub const ALL: [Brand; 10] = [
+    pub const ALL: [Brand; 11] = [
+        Brand::Alientek,
         Brand::Aneng,
         Brand::Brymen,
         Brand::Bside,
@@ -287,6 +300,7 @@ impl Brand {
     /// The brand as a list heading shows it.
     pub fn name(self) -> &'static str {
         match self {
+            Brand::Alientek => "Alientek",
             Brand::Aneng => "ANENG",
             Brand::Brymen => "Brymen",
             Brand::Bside => "BSIDE",
@@ -432,6 +446,8 @@ pub static DEVICES: &[&SelectableDevice] = &[
     &owon::devices::VC891,
     &owon::devices::VC915,
     &owon::devices::VC925PV,
+    // opendm40 on the Alientek DM40
+    &scpi::opendm40::devices::OPENDM40,
     // Mock
     &mock::devices::MOCK,
     &zotek::sim::MOCK_ZT5B,
@@ -897,9 +913,10 @@ mod tests {
     /// 2026-12-06 and 2026-12-08), and the Brymen BM78xBT from one
     /// reporter's BM788BT, all but Auto V on an AC source (issue #33,
     /// 2026-12-09 and 2026-12-10), and the UT60BT from one reporter's two
-    /// captures, every dial position (issue #26, both 2026-12-23). Everything else
-    /// must stay flagged so the GUI shows the stability badge and links to the
-    /// verification issue.
+    /// captures, every dial position (issue #26, both 2026-12-23), and the
+    /// Alientek DM40 on opendm40 from our DM40C over USBTMC and Bluetooth LE
+    /// (PR #1, 2026-12-24 and 2026-12-26). Everything else must stay flagged
+    /// so the GUI shows the stability badge and links to the verification issue.
     #[test]
     fn only_hardware_backed_models_are_verified() {
         const VERIFIED: &[&str] = &[
@@ -914,6 +931,7 @@ mod tests {
             "cm2100b",
             "bm78xbt",
             "ut60bt",
+            "opendm40",
         ];
         const PARTLY_VERIFIED: &[&str] = &["ut181a", "bm82x", "bm52x"];
         for device in DEVICES {
@@ -1040,6 +1058,9 @@ mod tests {
             (" 121gw ", "121gw"),
             ("BM78xBT", "bm78xbt"),
             ("bm78xbt", "bm78xbt"),
+            ("DM40A", "opendm40"),
+            ("DM40B", "opendm40"),
+            ("DM40C", "opendm40"),
         ] {
             assert_eq!(ids(name), [id], "{name:?}");
         }
@@ -1120,16 +1141,19 @@ mod tests {
             &SelectableDevice {
                 id: "first",
                 bluetooth_names: &["Shared DMM"],
+                usb_ids: &[],
                 ..*ut60bt
             },
             &SelectableDevice {
                 id: "own",
                 bluetooth_names: &["Own DMM"],
+                usb_ids: &[],
                 ..*ut60bt
             },
             &SelectableDevice {
                 id: "second",
                 bluetooth_names: &["Own DMM", "Shared DMM"],
+                usb_ids: &[],
                 ..*ut60bt
             },
         ];
@@ -1159,18 +1183,28 @@ mod tests {
         assert!(!behind_adapter.lacks_bluetooth_name("Bench meter"));
     }
 
-    /// A meter that advertises names of its own is on Bluetooth alone, and a
-    /// meter on Bluetooth alone has the radio built in: the two read as one
-    /// thing today. A meter with both a radio and a cable fails this, and
-    /// has to decide what `bluetooth_only()` means for it: the open path,
-    /// which never tries USB for such a meter, and the "built-in radio"
-    /// wording in both binaries.
+    /// A meter that advertises names of its own has a Bluetooth link, a
+    /// meter on Bluetooth alone has names of its own, and one with both a
+    /// radio and a cable (opendm40) is not Bluetooth alone: the open path,
+    /// which never tries USB for a Bluetooth-only meter, and the "built-in
+    /// radio" wording in both binaries.
     #[test]
-    fn a_built_in_radio_means_bluetooth_alone() {
+    fn a_built_in_radio_is_on_a_bluetooth_link() {
         for device in DEVICES {
+            if device.has_built_in_bluetooth() {
+                assert!(device.links.contains(&crate::BLUETOOTH), "{}", device.id);
+            }
+            if device.bluetooth_only() {
+                assert!(
+                    device.has_built_in_bluetooth(),
+                    "{} is Bluetooth-only with no name of its own",
+                    device.id
+                );
+            }
             assert_eq!(
-                !device.bluetooth_names.is_empty(),
-                device.links == [crate::BLUETOOTH],
+                device.bluetooth_only(),
+                !device.links.is_empty()
+                    && device.links.iter().all(|link| *link == crate::BLUETOOTH),
                 "{}",
                 device.id
             );

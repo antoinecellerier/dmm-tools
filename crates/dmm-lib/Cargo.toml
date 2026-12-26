@@ -8,6 +8,9 @@ description = "Library for communicating with digital multimeters via CP2110, CH
 [dependencies]
 thiserror = "2"
 log.workspace = true
+# USB USBTMC transport (transport/usbtmc.rs) and, on Android, the HID cable
+# path (transport/hid_android.rs): pure Rust, so no libusb to cross-build.
+nusb = "0.2"
 # Bluetooth only: BlueZ/CoreBluetooth/WinRT behind one API, driven by a
 # current-thread runtime the transport owns (see transport/ble/mod.rs).
 btleplug = { version = "0.13.3", optional = true }
@@ -27,12 +30,6 @@ hidapi = { version = "2.6", features = ["linux-static-hidraw"] }
 [target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
 hidapi = { version = "2.6" }
 
-# Android only: the cable Android's UsbManager opened, driven through usbfs
-# (transport/hid_android.rs stands in for hidapi on it). nusb rather than
-# hidapi's libusb backend on the same descriptor: pure Rust, so no libusb to
-# cross-build for the NDK and no LGPL code in the APK.
-[target.'cfg(target_os = "android")'.dependencies]
-nusb = "0.2"
 
 [features]
 default = ["bluetooth"]
