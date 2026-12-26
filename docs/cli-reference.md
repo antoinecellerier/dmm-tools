@@ -57,7 +57,7 @@ The CLI also opens the saved Bluetooth device (`bluetooth_device` in the setting
 |---|---|---|
 | `auto` |  | [Detect the connected meter](detection-design.md) (default) |
 | **Alientek** |  |  |
-| `opendm40` | `dm40` | DM40 (opendm40) (experimental) |
+| `opendm40` |  | DM40 (opendm40) (verified) |
 | **ANENG** |  |  |
 | `an999s` | `an-999s` | AN999S (experimental) |
 | `an9002` | `an-9002` | AN9002 (experimental) |

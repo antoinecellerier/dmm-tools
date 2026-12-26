@@ -258,7 +258,15 @@ fn open_usbtmc_transport(
     if let Some(meter) = meter {
         check_cable(meter, usbtmc::NAME)?;
     }
-    usbtmc::open(adapter, meter.map_or(&[], registry::usbtmc_ids))
+    let ids: Vec<(u16, u16)> = match meter {
+        Some(meter) => meter.usb_ids.to_vec(),
+        None => registry::DEVICES
+            .iter()
+            .flat_map(|device| device.usb_ids)
+            .copied()
+            .collect(),
+    };
+    usbtmc::open(adapter, &ids)
 }
 
 /// The error after both USB links were tried: the HID cables (`hid`) and the
@@ -1209,7 +1217,7 @@ mod tests {
         let mut usb_code: Vec<String> = registry::DEVICES
             .iter()
             .flat_map(|d| {
-                registry::usbtmc_ids(d)
+                d.usb_ids
                     .iter()
                     .map(|&(vid, pid)| format!("{vid:04x}:{pid:04x}"))
             })

@@ -23,7 +23,7 @@ pub(crate) static OPENDM40: SelectableDevice = SelectableDevice {
     model: "DM40 (opendm40)",
     brand: Brand::Alientek,
     sold_as: &[],
-    aliases: &["dm40"],
+    aliases: &[],
     requires_hardware: true,
     activation_instructions: ACTIVATION,
     family: DeviceFamily::Scpi,
@@ -32,6 +32,7 @@ pub(crate) static OPENDM40: SelectableDevice = SelectableDevice {
     manual_url: Some(MANUAL),
     // The meter is its own USBTMC USB device; it is on no HID cable.
     links: &[usbtmc::NAME],
-    detection_verified: &[],
+    detection_verified: &[usbtmc::NAME],
     bluetooth_names: &[],
+    usb_ids: USB_IDS,
 };

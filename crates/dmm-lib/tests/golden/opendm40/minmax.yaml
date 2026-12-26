@@ -1,0 +1,14 @@
+# DC V with the MIN/MAX/AVG statistics session on (REC).
+# Captured 2026-12-24 from our DM40C running opendm40 0.4.1 over USBTMC (PR #1, 0.13.0-dev dev report, step minmax).
+raw_hex: "22 56 4F 4C 54 20 2B 36 2E 30 30 30 30 30 30 45 2B 30 30 2C 2B 31 2E 30 30 30 30 30 30 45 2D 30 34 22 3B 46 3B 31 3B 31 3B 31 3B 31 3B 31 3B 31 3B 2D 36 2E 33 38 31 37 38 31 45 2D 30 33 0A"
+mode_byte: "0x01"
+mode: "DC V"
+display_raw: ""
+value: "-0.006381781"
+unit: "V"
+range_label: "6V"
+progress: 0
+flags:
+  auto_range: true
+  record: true
+resolution: "0.0001V"

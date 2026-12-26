@@ -38,4 +38,5 @@ pub(crate) static UT171: SelectableDevice = SelectableDevice {
     links: LINKS,
     detection_verified: &[],
     bluetooth_names: &[],
+    usb_ids: &[],
 };

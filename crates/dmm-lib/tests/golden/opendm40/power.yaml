@@ -1,0 +1,12 @@
+# Power meter in autorange.
+# Captured 2026-12-24 from our DM40C running opendm40 0.4.1 over USBTMC (PR #1, 0.13.0-dev dev report, step power).
+raw_hex: "22 50 4F 57 20 41 55 54 4F 2C 41 55 54 4F 22 3B 46 3B 31 3B 31 3B 31 3B 31 3B 31 3B 30 3B 2B 32 2E 32 34 32 38 36 32 45 2D 30 39 0A"
+mode_byte: "0x0f"
+mode: "Power"
+display_raw: ""
+value: "0.000000002242862"
+unit: "W"
+range_label: "Auto"
+progress: 0
+flags:
+  auto_range: true

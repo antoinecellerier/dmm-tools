@@ -58,6 +58,7 @@ pub(crate) static MOCK_ZT5B: SelectableDevice = SelectableDevice {
     links: &[],
     detection_verified: &[],
     bluetooth_names: &[],
+    usb_ids: &[],
 };
 
 /// Every label the simulated meter's packets can decode to: the ZT-5B
