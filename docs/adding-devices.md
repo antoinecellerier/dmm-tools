@@ -178,6 +178,7 @@ The protocol code lives in `crates/dmm-lib/src/protocol/<family>/`. The CLI and 
 
 - A USB-HID bridge or cable implements the `Transport` trait in `crates/dmm-lib/src/transport/`, taking `Cp2110`, `Ch9329`, `Ch9325`, `Bu86x` and `MockTransport` as models. It takes an entry in `KNOWN_TRANSPORTS` (`transport/open.rs`) and a line in `udev/70-dmm-tools.rules`; a test in `transport/open.rs` checks that the two list the same VID:PIDs.
 - `transport/ble/` is not HID: it owns its async runtime and hands the layer above the same byte stream, for the UT-D07B and for meters with the radio built in. A Bluetooth meter on a GATT layout no profile covers takes a `GattProfile` in a file of its own under `transport/ble/`, listed in `PROFILES` (`profile.rs`).
+- A meter that is a USB device of its own speaking USBTMC uses `transport/usbtmc.rs` (`nusb`, the USBTMC interface matched by class); its entry names the link in `links` and its USB identities in `usb_ids` (matched for a named open and for unnamed auto-detect), and a `SUBSYSTEM=="usb"` rule in `udev/70-dmm-tools.rules` grants access.
 
 **Key rules:**
 - Set `Stability::Experimental` in `DeviceProfile` until verified against real hardware. The CLI prints a warning for every model short of `Stability::Verified`

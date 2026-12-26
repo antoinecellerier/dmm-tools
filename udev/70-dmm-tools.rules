@@ -1,5 +1,7 @@
 # dmm-tools — non-root access to the USB HID cables used by UNI-T,
-# Voltcraft and Brymen meters.
+# Voltcraft and Brymen meters, and to the Alientek DM40 running opendm40
+# over its USBTMC interface (a USB device opened directly, not a HID
+# cable).
 #
 # TAG+="uaccess" hands each device to whoever is logged in at the local
 # seat, through a systemd-logind ACL that is dropped again at logout.
@@ -24,3 +26,6 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="e008", TAG+="ua
 
 # Brymen multimeters — BU-86X optical USB cable (BM869s, BM867s, BM829s, BM827s, BM822s, BM821s, BM525s, BM521s)
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0820", ATTRS{idProduct}=="0001", TAG+="uaccess"
+
+# Alientek DM40 running opendm40 — USBTMC USB interface (opened through /dev/bus/usb)
+SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="d040", TAG+="uaccess"

@@ -56,6 +56,8 @@ The CLI also opens the saved Bluetooth device (`bluetooth_device` in the setting
 | Value | Aliases | Description |
 |---|---|---|
 | `auto` |  | [Detect the connected meter](detection-design.md) (default) |
+| **Alientek** |  |  |
+| `opendm40` |  | DM40 (opendm40) (verified) |
 | **ANENG** |  |  |
 | `an999s` | `an-999s` | AN999S (experimental) |
 | `an9002` | `an-9002` | AN9002 (experimental) |
@@ -649,6 +651,15 @@ watch the reading for what a key did. Each model offers only its own keys.
 | `compare` | Compare key: limit test |
 | `ac_dc` | AC/DC key |
 | `motor` | Motor key: motor rotation |
+
+#### opendm40 commands
+
+The Alientek DM40 running opendm40 takes one remote command; modes and
+ranges are driven through [`dmm-cli set`](#dmm-cli-set).
+
+| Command | Description |
+|---|---|
+| `minmax` | Toggle the MIN/MAX/AVG statistics session |
 
 #### UT8802 / UT8803 / UT803 / UT804 / UT71 / VC920 / VC940 / VC960 / Brymen
 

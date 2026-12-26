@@ -32,6 +32,20 @@ backlog](verification-backlog.md).
 | UT-D02 | RS232 level converter | — | both ways | serial port, not USB; not supported | — |
 | UT-D07B | Bluetooth LE | — | both ways | UT61+/UT161, UT171, UT181 series per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series/) | UT61E+ ([#25](https://github.com/antoinecellerier/dmm-tools/issues/25)) |
 | UT-D07A | Bluetooth LE | — | both ways | UT71, UT171, UT181 series per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series/) | — untested ([#25](https://github.com/antoinecellerier/dmm-tools/issues/25)) |
+| The meter's own USB link | USBTMC | `1209:D040` | both ways | Alientek DM40 running opendm40 | DM40C on Linux ([open checks](research/opendm40/verification.md)) |
+
+## Alientek DM40 (opendm40)
+
+Bench multimeter. Link: the meter's own USB cable, over its USBTMC interface
+(VID:PID `1209:D040`); it is no relay cable. The meter must run the open-source
+opendm40 firmware (target version 0.4.1); the stock firmware has no USB remote link. Switch on:
+**Settings > Other > USB Connect**, then plug in the USB cable. Linux needs
+the udev rule; Windows needs the USBTMC interface bound to WinUSB
+([setup](setup.md#windows--driver)).
+
+| Model | Counts | Status | Notes |
+|---|---|---|---|
+| DM40 (opendm40) | 60000 | ✅ Verified | DM40A/B/C share one entry; scope, generator, logger and `MMEMory` are not supported yet |
 
 ## UT61+ / UT161
 

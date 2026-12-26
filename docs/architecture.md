@@ -26,9 +26,9 @@ logic or knows a device by name, except the mock: both get their devices from th
 
 ## Core concepts
 
-- **Transport and link.** `Transport` is a link's byte I/O: a USB-HID bridge, a Bluetooth LE peer,
-  or a mock. `Transport::link()` says what the meter is on (`Link::UsbCable`, `Link::Bluetooth`).
-  Behaviour and user-facing wording key on the link, never on the bridge chip.
+- **Transport and link.** `Transport` is a link's byte I/O: a USB-HID bridge, a USBTMC device, a
+  Bluetooth LE peer, or a mock. `Transport::link()` says what the meter is on (`Link::UsbCable`,
+  `Link::Bluetooth`). Behaviour and user-facing wording key on the link, never on the bridge chip.
 - **Protocol and delivery.** `Protocol` is one family's framing, parsing and commands. Every family
   produces the same `Measurement`. `Protocol::delivery()` says whether the meter answers requests
   (`Delivery::Polled`) or sends readings on its own (`Delivery::Streamed`).
@@ -127,7 +127,9 @@ still connects; a cable that speaks its meters' protocol itself carries no other
 `--adapter` names that the entry cannot be on fails with `Error::WrongCable` before anything is
 sent on it.
 
-USB comes first. If nothing answers there, the radio gets a turn, provided the entry lists
+USB comes first: the HID cables, then a USBTMC device on its own interface (claimed through
+`nusb`, detaching the kernel `usbtmc` driver on Linux; Windows needs WinUSB on the interface,
+macOS needs no driver). If nothing answers there, the radio gets a turn, provided the entry lists
 Bluetooth and scanning is allowed. The caller names the peers it takes by advertised name, so an
 open for one meter never lands on another, and a meter with the radio built in is looked for over
 Bluetooth alone (`Error::BluetoothOnly` says why it was not found). `list_devices()` is USB only
@@ -140,8 +142,8 @@ link. The transport reports what the link carries, such as a peer's advertised n
 characteristic its GATT profile read at bring-up, and knows no model. How those narrow the
 fingerprints, the cascade and its failure modes are in [detection-design.md](detection-design.md).
 
-Code: `transport/open.rs`, the open and list functions in `lib.rs`, `protocol/registry.rs`,
-`transport/ble/`, `detect.rs`.
+Code: `transport/open.rs`, `transport/usbtmc.rs`, the open and list functions in `lib.rs`,
+`protocol/registry.rs`, `transport/ble/`, `detect.rs`.
 
 ### Remote control
 
@@ -194,7 +196,9 @@ are refused. The clock's wall origin is pinned to the recording's time and each 
 session time it was recorded at, so exports of a replay carry the recording's own timestamps. Past
 the last payload the session has ended (`Protocol::ended`, `StreamEvent::Ended`). The line writers
 live beside the parser, so a recorder cannot drift from it, and one `dmm_shared::replay::Writer`
-puts a file together for both binaries.
+puts a file together for both binaries. A polled family whose query changes over time records that
+query in the optional `# query:` header; the replay passes it to the protocol so old recordings keep
+decoding, and files without the line use the protocol's legacy query when it changed its poll.
 
 `MockProtocol` is the hardware-free meter the GUI, the CLI demos and the screenshots run against. It
 reuses the tables and rules of the driver it imitates rather than copying them, so it cannot drift
@@ -364,6 +368,8 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `transport/ch9329.rs` | CH9329 bridge |
 | `transport/ch9325.rs` | CH9325 bridge, with its baud probing |
 | `transport/bu86x.rs` | BU-86X cable, which speaks its meters' protocol itself |
+| `transport/usbtmc.rs` | USBTMC host transport over `nusb` |
+| `transport/usbtmc_disabled.rs` | Stand-in for the USBTMC transport on Android, where it is not supported yet |
 | `transport/ble/mod.rs` | Bluetooth LE transport: connect, pick a profile, run its bring-up, subscribe |
 | `transport/ble/search.rs` | Finding a peer by name or address |
 | `transport/ble/profile.rs` | GATT profiles and picking one from a peer's services |

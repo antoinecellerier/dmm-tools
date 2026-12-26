@@ -1,0 +1,12 @@
+# Capacitance pinned to the merged 60nF range (CONFigure? 6e-8).
+# Captured 2026-12-26 from our DM40C running opendm40 0.4.1 over USBTMC (0.14.0-dev dev report, step cap/range:60nF).
+raw_hex: "22 43 41 50 20 2B 36 2E 30 30 30 30 30 30 45 2D 30 38 2C 2B 31 2E 30 30 30 30 30 30 45 2D 31 32 22 3B 43 3B 31 3B 31 3B 31 3B 30 3B 31 3B 30 3B 2B 31 2E 31 30 39 33 37 37 45 2D 31 31 3B 41 55 54 4F 2C 2B 36 2E 30 30 30 30 30 30 45 2B 30 30 3B 41 55 54 4F 2C 2B 36 2E 30 30 30 30 30 30 45 2D 30 34 0A"
+mode_byte: "0x0c"
+mode: "Capacitance"
+display_raw: "0.011"
+value: "0.011"
+unit: "nF"
+range_label: "60nF"
+progress: 0
+flags: {}
+resolution: "0.01nF"

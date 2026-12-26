@@ -1,0 +1,829 @@
+//! USBTMC over USB, for meters that expose a SCPI link on a USBTMC (USB488)
+//! interface of their own.
+//!
+//! Only the USBTMC interface is opened and claimed; other interfaces on the
+//! same configuration are left alone. A USB host bypasses the kernel's
+//! `usbtmc` driver on Linux through nusb's `detach_and_claim_interface`;
+//! on Windows the interface has to be bound to WinUSB.
+//!
+//! Every USBTMC message has a 12-byte header and is padded to a multiple of
+//! four. A host command is a `DEV_DEP_MSG_OUT` bulk-OUT transfer; a reply is
+//! the device's `DEV_DEP_MSG_IN` bulk-IN transfer, which the host asks for
+//! with `REQUEST_DEV_DEP_MSG_IN`. `read_timeout` hands the caller the reply
+//! payload without the TMC framing, as the SCPI text the meter sent.
+
+use crate::error::{Error, Result};
+use crate::transport::{Link, Transport};
+use log::{debug, info, trace};
+use nusb::MaybeFuture;
+use nusb::descriptors::TransferType;
+use nusb::transfer::{
+    Buffer, Bulk, ControlIn, ControlType, Direction, In, Out, Recipient, TransferError,
+};
+use std::collections::VecDeque;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+/// The link's name in the registry, `dmm-cli list` and detection.
+pub(crate) const NAME: &str = "USBTMC";
+
+/// USBTMC interface class, subclass and protocol (USB488).
+const CLASS: u8 = 0xFE;
+const SUBCLASS: u8 = 0x03;
+const PROTOCOL: u8 = 0x01;
+
+// USBTMC message types (USBTMC 4.2).
+const DEV_DEP_MSG_OUT: u8 = 1;
+const REQUEST_DEV_DEP_MSG_IN: u8 = 2;
+const DEV_DEP_MSG_IN: u8 = 2;
+
+// USBTMC class requests.
+const INITIATE_ABORT_BULK_OUT: u8 = 1;
+const CHECK_ABORT_BULK_OUT_STATUS: u8 = 2;
+const INITIATE_ABORT_BULK_IN: u8 = 3;
+const CHECK_ABORT_BULK_IN_STATUS: u8 = 4;
+
+const STATUS_PENDING: u8 = 0x02;
+
+/// The TMC header, in bytes.
+const HEADER_LEN: usize = 12;
+/// The most payload bytes asked for in one `DEV_DEP_MSG_IN` transfer. Text
+/// replies fit in one transfer for common meters; larger replies and binary
+/// blocks are read in further transfers.
+const READ_PAYLOAD: usize = 1024;
+/// Cap on a reply reassembled from several TMC transfers before it is
+/// refused, so a broken device cannot grow it without bound.
+const MAX_REPLY: usize = 64 * 1024;
+/// The longest a single bulk transfer or control request may take.
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(5);
+/// The budget for a best-effort abort after a timed-out transfer.
+const ABORT_TIMEOUT: Duration = Duration::from_millis(200);
+
+/// The transport's backend: nusb in production, a queue in tests.
+trait Port: Send {
+    fn write_bulk(&mut self, data: &[u8], timeout: Duration) -> Result<()>;
+    /// Read one bulk-IN transfer, up to `max_len` bytes. `Ok(None)` is a
+    /// timeout; the transport aborts the pending transfer when it sees one.
+    fn read_bulk(&mut self, max_len: usize, timeout: Duration) -> Result<Option<Vec<u8>>>;
+    fn control_in(
+        &mut self,
+        request: u8,
+        value: u16,
+        length: u16,
+        timeout: Duration,
+    ) -> Result<Vec<u8>>;
+}
+
+/// A USBTMC device opened for a meter's SCPI link.
+pub(crate) struct Usbtmc {
+    state: Mutex<State>,
+    serial: Option<String>,
+}
+
+struct PendingIn {
+    tag: u8,
+    payload: Vec<u8>,
+    /// Whether the `REQUEST_DEV_DEP_MSG_IN` for the next transfer has gone
+    /// out; a timeout after it keeps the request and its tag for the next
+    /// read rather than aborting it.
+    request_sent: bool,
+}
+
+struct State {
+    port: Box<dyn Port>,
+    /// Payload bytes of a reply the caller's buffer did not take yet.
+    rx: VecDeque<u8>,
+    /// The next bTag, cycling 0..=255.
+    next_tag: u8,
+    /// A reply whose `DEV_DEP_MSG_IN` transfer is still pending across
+    /// caller timeouts.
+    pending_in: Option<PendingIn>,
+}
+
+impl Usbtmc {
+    fn from_port(port: Box<dyn Port>, serial: Option<String>) -> Self {
+        Self {
+            state: Mutex::new(State {
+                port,
+                rx: VecDeque::new(),
+                next_tag: 0,
+                pending_in: None,
+            }),
+            serial: serial.filter(|s| !s.is_empty()),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Transport for Usbtmc {
+    fn write(&self, data: &[u8]) -> Result<()> {
+        let mut state = self.lock();
+        if let Some(pending) = state.pending_in.take() {
+            // A new OUT message drops the device's pending response and its
+            // IN request; abort the host's one too so a late reply cannot be
+            // read as this query's.
+            abort_in(&mut *state.port, pending.tag);
+        }
+        let tag = state.next_tag;
+        state.next_tag = state.next_tag.wrapping_add(1);
+        let message = out_message(tag, data);
+        trace!("{NAME} TX: {message:02X?}");
+        if let Err(err) = state.port.write_bulk(&message, TRANSFER_TIMEOUT) {
+            abort_out(&mut *state.port, tag);
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// Return the payload bytes of one SCPI reply, without the USBTMC
+    /// header and padding. A reply longer than `buf` keeps its tail in the
+    /// transport for the next read. Returns 0 when nothing arrives in
+    /// `timeout_ms`; the pending IN transfer and its tag stay pending so the
+    /// next read keeps waiting for a slow reply. A new OUT message or a
+    /// protocol error aborts it.
+    fn read_timeout(&self, buf: &mut [u8], timeout_ms: i32) -> Result<usize> {
+        let mut state = self.lock();
+        if !state.rx.is_empty() {
+            let n = copy_out(&mut state.rx, buf);
+            return Ok(n);
+        }
+        if timeout_ms <= 0 || buf.is_empty() {
+            return Ok(0);
+        }
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms as u64);
+        if state.pending_in.is_none() {
+            let tag = state.next_tag;
+            state.next_tag = state.next_tag.wrapping_add(1);
+            state.pending_in = Some(PendingIn {
+                tag,
+                payload: Vec::new(),
+                request_sent: false,
+            });
+        }
+        loop {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                return Ok(0);
+            };
+            if remaining.is_zero() {
+                return Ok(0);
+            }
+            let (tag, request_sent) = {
+                let pending = state.pending_in.as_ref().expect("pending IN set above");
+                (pending.tag, pending.request_sent)
+            };
+            if !request_sent {
+                let request = request_in_message(tag, READ_PAYLOAD as u32);
+                trace!("{NAME} request {tag}: {request:02X?}");
+                match state.port.write_bulk(&request, remaining) {
+                    Ok(()) => {
+                        if let Some(pending) = state.pending_in.as_mut() {
+                            pending.request_sent = true;
+                        }
+                    }
+                    Err(Error::Timeout) => return Ok(0),
+                    Err(err) => {
+                        state.pending_in = None;
+                        abort_in(&mut *state.port, tag);
+                        return Err(err);
+                    }
+                }
+            }
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                return Ok(0);
+            };
+            let read_len = HEADER_LEN + READ_PAYLOAD + 3;
+            let bytes = match state.port.read_bulk(read_len, remaining) {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) | Err(Error::Timeout) => return Ok(0),
+                Err(err) => {
+                    state.pending_in = None;
+                    abort_in(&mut *state.port, tag);
+                    return Err(err);
+                }
+            };
+            trace!("{NAME} RX ({tag}, {} bytes): {bytes:02X?}", bytes.len());
+            let reply = match parse_in_reply(&bytes, tag) {
+                Ok(reply) => reply,
+                Err(err) => {
+                    state.pending_in = None;
+                    abort_in(&mut *state.port, tag);
+                    return Err(err);
+                }
+            };
+            let pending = state.pending_in.as_mut().expect("pending IN set above");
+            pending.request_sent = false;
+            pending.payload.extend_from_slice(&reply.payload);
+            if pending.payload.len() > MAX_REPLY {
+                let payload = std::mem::take(&mut pending.payload);
+                state.pending_in = None;
+                abort_in(&mut *state.port, tag);
+                return Err(Error::invalid_response(
+                    format!("{NAME} reply exceeds {MAX_REPLY} bytes"),
+                    &payload[..payload.len().min(64)],
+                ));
+            }
+            if reply.eom {
+                let payload = state
+                    .pending_in
+                    .take()
+                    .expect("pending IN set above")
+                    .payload;
+                state.rx.extend(payload);
+                return Ok(copy_out(&mut state.rx, buf));
+            }
+        }
+    }
+
+    fn transport_info(&self) -> Result<Option<String>> {
+        Ok(Some(match &self.serial {
+            Some(serial) => format!("{NAME}, serial {serial}"),
+            None => NAME.to_string(),
+        }))
+    }
+
+    fn transport_name(&self) -> &'static str {
+        NAME
+    }
+
+    fn link(&self) -> Option<Link> {
+        Some(Link::UsbCable)
+    }
+
+    fn cable_serial(&self) -> Option<&str> {
+        self.serial.as_deref()
+    }
+}
+
+fn copy_out(rx: &mut VecDeque<u8>, buf: &mut [u8]) -> usize {
+    let n = rx.len().min(buf.len());
+    for slot in &mut buf[..n] {
+        *slot = rx.pop_front().unwrap_or(0);
+    }
+    n
+}
+
+/// The 12-byte header of a `DEV_DEP_MSG_OUT`, payload, and zero padding to
+/// a multiple of four (spec §1.1).
+fn out_message(tag: u8, payload: &[u8]) -> Vec<u8> {
+    let mut message = Vec::with_capacity(HEADER_LEN + payload.len() + 3);
+    message.push(DEV_DEP_MSG_OUT);
+    message.push(tag);
+    message.push(!tag);
+    message.push(0);
+    message.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    message.push(1); // EOM
+    message.extend_from_slice(&[0, 0, 0]);
+    message.extend_from_slice(payload);
+    while message.len() % 4 != 0 {
+        message.push(0);
+    }
+    message
+}
+
+/// The 12-byte header of a `REQUEST_DEV_DEP_MSG_IN` (spec §1.2).
+fn request_in_message(tag: u8, max_payload: u32) -> [u8; HEADER_LEN] {
+    let mut message = [0u8; HEADER_LEN];
+    message[0] = REQUEST_DEV_DEP_MSG_IN;
+    message[1] = tag;
+    message[2] = !tag;
+    message[4..8].copy_from_slice(&max_payload.to_le_bytes());
+    message
+}
+
+/// One `DEV_DEP_MSG_IN` transfer, parsed.
+struct InReply {
+    payload: Vec<u8>,
+    eom: bool,
+}
+
+/// Parse a `DEV_DEP_MSG_IN` transfer that answered `expected_tag`. Padding
+/// past the payload is ignored (spec §1.2).
+fn parse_in_reply(bytes: &[u8], expected_tag: u8) -> Result<InReply> {
+    if bytes.len() < HEADER_LEN {
+        return Err(Error::invalid_response(
+            format!("{NAME} reply shorter than its 12-byte header"),
+            bytes,
+        ));
+    }
+    if bytes[0] != DEV_DEP_MSG_IN || bytes[2] != !bytes[1] {
+        return Err(Error::invalid_response(
+            format!("{NAME} reply has no DEV_DEP_MSG_IN header"),
+            bytes,
+        ));
+    }
+    if bytes[1] != expected_tag {
+        return Err(Error::invalid_response(
+            format!(
+                "{NAME} reply tag {} does not answer request {expected_tag}",
+                bytes[1]
+            ),
+            bytes,
+        ));
+    }
+    let len = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
+    let end = HEADER_LEN
+        .checked_add(len)
+        .filter(|&end| end <= bytes.len())
+        .ok_or_else(|| {
+            Error::invalid_response(
+                format!(
+                    "{NAME} reply says {len} payload bytes but the transfer carries {}",
+                    bytes.len().saturating_sub(HEADER_LEN)
+                ),
+                bytes,
+            )
+        })?;
+    Ok(InReply {
+        payload: bytes[HEADER_LEN..end].to_vec(),
+        eom: bytes[8] & 1 != 0,
+    })
+}
+
+/// Best-effort abort of a bulk-IN transfer that timed out or was cut short
+/// (spec §1.3).
+fn abort_in(port: &mut dyn Port, tag: u8) {
+    if let Err(err) = port.control_in(INITIATE_ABORT_BULK_IN, u16::from(tag), 2, ABORT_TIMEOUT) {
+        debug!("{NAME}: abort IN failed: {err}");
+        return;
+    }
+    for _ in 0..8 {
+        match port.control_in(CHECK_ABORT_BULK_IN_STATUS, 0, 8, ABORT_TIMEOUT) {
+            Ok(reply) if reply.first() == Some(&STATUS_PENDING) => {
+                // The transfer is still leaving the FIFO; drain a packet so
+                // the next query does not see it.
+                let _ = port.read_bulk(64, ABORT_TIMEOUT);
+            }
+            Ok(_) => return,
+            Err(err) => {
+                debug!("{NAME}: check abort IN failed: {err}");
+                return;
+            }
+        }
+    }
+}
+
+/// Best-effort abort of a bulk-OUT transfer that failed (spec §1.3).
+fn abort_out(port: &mut dyn Port, tag: u8) {
+    if let Err(err) = port.control_in(INITIATE_ABORT_BULK_OUT, u16::from(tag), 2, ABORT_TIMEOUT) {
+        debug!("{NAME}: abort OUT failed: {err}");
+        return;
+    }
+    for _ in 0..8 {
+        match port.control_in(CHECK_ABORT_BULK_OUT_STATUS, 0, 8, ABORT_TIMEOUT) {
+            Ok(reply) if reply.first() == Some(&STATUS_PENDING) => {}
+            Ok(_) => return,
+            Err(err) => {
+                debug!("{NAME}: check abort OUT failed: {err}");
+                return;
+            }
+        }
+    }
+}
+
+/// One USBTMC device on the bus, as [`crate::list_devices`] lists it and an
+/// open matches it.
+pub(crate) struct ListedDevice {
+    /// The selector `--adapter` can use: the USB serial when it has one, a
+    /// bus/address name otherwise.
+    pub(crate) path: String,
+    pub(crate) serial: Option<String>,
+    pub(crate) product: Option<String>,
+    info: nusb::DeviceInfo,
+}
+
+impl ListedDevice {
+    fn from_info(info: nusb::DeviceInfo) -> Self {
+        let serial = info
+            .serial_number()
+            .filter(|s| !s.is_empty())
+            .map(str::to_string);
+        let path = serial.clone().unwrap_or_else(|| fallback_path(&info));
+        Self {
+            path,
+            serial,
+            product: info.product_string().map(str::to_string),
+            info,
+        }
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+fn fallback_path(info: &nusb::DeviceInfo) -> String {
+    format!("usb {}:{}", info.bus_id(), info.device_address())
+}
+
+/// Whether a USB device exposes a USBTMC (USB488) interface. Enumeration on
+/// some systems leaves the interface list empty; those devices are kept and
+/// checked again when opened.
+fn has_usbtmc_interface(info: &nusb::DeviceInfo) -> bool {
+    let interfaces: Vec<_> = info.interfaces().collect();
+    interfaces.is_empty()
+        || interfaces
+            .iter()
+            .any(|i| i.class() == CLASS && i.subclass() == SUBCLASS && i.protocol() == PROTOCOL)
+}
+
+/// The USBTMC devices attached now, in bus order.
+pub(crate) fn list() -> Result<Vec<ListedDevice>> {
+    let devices = nusb::list_devices()
+        .wait()
+        .map_err(|e| usb_error("list USB devices", e))?;
+    Ok(devices
+        .filter(has_usbtmc_interface)
+        .map(ListedDevice::from_info)
+        .collect())
+}
+
+/// Open one USBTMC device, or the one `selector` names by USB serial or
+/// listing path. `None` takes the first found. `usb_ids` is the set of
+/// vendor/product pairs the caller's registry lists; an empty slice matches
+/// no device, so auto-detect cannot open an unrelated USBTMC instrument.
+pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box<dyn Transport>> {
+    let mut found = list()?;
+    found.retain(|d| usb_ids.contains(&(d.info.vendor_id(), d.info.product_id())));
+    if let Some(selector) = selector {
+        found.retain(|d| d.serial.as_deref() == Some(selector) || d.path == selector);
+        if found.is_empty() {
+            return Err(Error::AdapterNotFound(selector.to_string()));
+        }
+    }
+    let Some(device) = found.into_iter().next() else {
+        return Err(Error::NoTransportFound {
+            cables: vec![NAME],
+            bluetooth_searched: false,
+        });
+    };
+    let serial = device.serial.clone();
+    let info = device.info;
+    let (vid, pid) = (info.vendor_id(), info.product_id());
+    let (interface, ep_in, ep_out) = open_interface(&info)?;
+    let port = NusbPort {
+        interface,
+        ep_in,
+        ep_out,
+    };
+    info!(
+        "found USBTMC device (VID={vid:#06x} PID={pid:#06x}{})",
+        serial
+            .as_deref()
+            .map(|s| format!(" S/N {s}"))
+            .unwrap_or_default()
+    );
+    Ok(Box::new(Usbtmc::from_port(Box::new(port), serial)))
+}
+
+type OpenedInterface = (
+    nusb::Interface,
+    nusb::Endpoint<Bulk, In>,
+    nusb::Endpoint<Bulk, Out>,
+);
+
+fn open_interface(info: &nusb::DeviceInfo) -> Result<OpenedInterface> {
+    let device = info
+        .open()
+        .wait()
+        .map_err(|e| usb_error("open the device", e))?;
+    let configuration = device
+        .active_configuration()
+        .map_err(|e| usb_error("read the active configuration", e))?;
+    // The USBTMC (USB488) interface, spec §1.
+    let descriptor = configuration
+        .interface_alt_settings()
+        .find(|i| {
+            i.class() == CLASS
+                && i.subclass() == SUBCLASS
+                && i.protocol() == PROTOCOL
+                && i.alternate_setting() == 0
+        })
+        .or_else(|| {
+            configuration.interface_alt_settings().find(|i| {
+                i.class() == CLASS && i.subclass() == SUBCLASS && i.protocol() == PROTOCOL
+            })
+        })
+        .ok_or_else(|| Error::Usb(format!("{NAME}: the device has no USBTMC interface")))?;
+    let interface_number = descriptor.interface_number();
+    let mut ep_in = None;
+    let mut ep_out = None;
+    for ep in descriptor.endpoints() {
+        if ep.transfer_type() != TransferType::Bulk {
+            continue;
+        }
+        match ep.direction() {
+            Direction::In => ep_in = Some(ep.address()),
+            Direction::Out => ep_out = Some(ep.address()),
+        }
+    }
+    let (Some(ep_in), Some(ep_out)) = (ep_in, ep_out) else {
+        return Err(Error::Usb(format!(
+            "{NAME}: the interface has no bulk endpoints"
+        )));
+    };
+    let interface = device
+        .detach_and_claim_interface(interface_number)
+        .wait()
+        .map_err(|e| usb_error("claim the USBTMC interface", e))?;
+    let input = interface
+        .endpoint::<Bulk, In>(ep_in)
+        .map_err(|e| usb_error("open the bulk-IN endpoint", e))?;
+    let output = interface
+        .endpoint::<Bulk, Out>(ep_out)
+        .map_err(|e| usb_error("open the bulk-OUT endpoint", e))?;
+    debug!("{NAME}: claimed interface {interface_number}, IN {ep_in:#04x}, OUT {ep_out:#04x}");
+    Ok((interface, input, output))
+}
+
+fn usb_error(what: &str, error: impl std::fmt::Display) -> Error {
+    Error::Usb(format!("{what}: {error}"))
+}
+
+struct NusbPort {
+    interface: nusb::Interface,
+    ep_in: nusb::Endpoint<Bulk, In>,
+    ep_out: nusb::Endpoint<Bulk, Out>,
+}
+
+impl Port for NusbPort {
+    fn write_bulk(&mut self, data: &[u8], timeout: Duration) -> Result<()> {
+        let completion = self
+            .ep_out
+            .transfer_blocking(Buffer::from(data.to_vec()), timeout);
+        match completion.status {
+            Ok(()) => Ok(()),
+            Err(TransferError::Cancelled) => Err(Error::Timeout),
+            Err(error) => Err(usb_error("bulk OUT failed", error)),
+        }
+    }
+
+    fn read_bulk(&mut self, max_len: usize, timeout: Duration) -> Result<Option<Vec<u8>>> {
+        let mps = self.ep_in.max_packet_size().max(1);
+        let requested = max_len.div_ceil(mps) * mps;
+        let completion = self
+            .ep_in
+            .transfer_blocking(Buffer::new(requested), timeout);
+        match completion.status {
+            Ok(()) => {
+                let n = completion
+                    .actual_len
+                    .min(completion.buffer.len())
+                    .min(requested);
+                Ok(Some(completion.buffer[..n].to_vec()))
+            }
+            Err(TransferError::Cancelled) => Ok(None),
+            Err(error) => Err(usb_error("bulk IN failed", error)),
+        }
+    }
+
+    fn control_in(
+        &mut self,
+        request: u8,
+        value: u16,
+        length: u16,
+        timeout: Duration,
+    ) -> Result<Vec<u8>> {
+        self.interface
+            .control_in(
+                ControlIn {
+                    control_type: ControlType::Class,
+                    recipient: Recipient::Interface,
+                    request,
+                    value,
+                    index: u16::from(self.interface.interface_number()),
+                    length,
+                },
+                timeout,
+            )
+            .wait()
+            .map_err(|e| usb_error("control IN failed", e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A shared fake so a test can inspect what was written and aborted.
+    struct SharedPort(std::sync::Arc<Mutex<FakeState>>);
+
+    struct FakeState {
+        replies: VecDeque<Vec<u8>>,
+        written: Vec<Vec<u8>>,
+        controls: Vec<(u8, u16, u16)>,
+        timeout_reads: usize,
+    }
+
+    impl SharedPort {
+        fn new(replies: Vec<Vec<u8>>) -> (Self, std::sync::Arc<Mutex<FakeState>>) {
+            let state = std::sync::Arc::new(Mutex::new(FakeState {
+                replies: replies.into(),
+                written: Vec::new(),
+                controls: Vec::new(),
+                timeout_reads: 0,
+            }));
+            (Self(state.clone()), state)
+        }
+    }
+
+    impl Port for SharedPort {
+        fn write_bulk(&mut self, data: &[u8], _timeout: Duration) -> Result<()> {
+            self.0.lock().unwrap().written.push(data.to_vec());
+            Ok(())
+        }
+
+        fn read_bulk(&mut self, _max_len: usize, _timeout: Duration) -> Result<Option<Vec<u8>>> {
+            let mut state = self.0.lock().unwrap();
+            if let Some(reply) = state.replies.pop_front() {
+                Ok(Some(reply))
+            } else {
+                state.timeout_reads += 1;
+                Ok(None)
+            }
+        }
+
+        fn control_in(
+            &mut self,
+            request: u8,
+            value: u16,
+            length: u16,
+            _timeout: Duration,
+        ) -> Result<Vec<u8>> {
+            self.0
+                .lock()
+                .unwrap()
+                .controls
+                .push((request, value, length));
+            Ok(match request {
+                INITIATE_ABORT_BULK_IN | INITIATE_ABORT_BULK_OUT => vec![0x80, value as u8],
+                CHECK_ABORT_BULK_IN_STATUS | CHECK_ABORT_BULK_OUT_STATUS => {
+                    vec![0x01, 0, 0, 0, 0, 0, 0, 0]
+                }
+                _ => vec![0x01],
+            })
+        }
+    }
+
+    /// A DEV_DEP_MSG_IN transfer: header, payload, padding to 4.
+    fn in_transfer(tag: u8, payload: &[u8], eom: bool) -> Vec<u8> {
+        let mut out = vec![DEV_DEP_MSG_IN, tag, !tag, 0];
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.push(u8::from(eom));
+        out.extend_from_slice(&[0, 0, 0]);
+        out.extend_from_slice(payload);
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+        out
+    }
+
+    #[test]
+    fn an_out_message_has_its_header_payload_and_padding() {
+        let message = out_message(0x12, b"*IDN?");
+        assert_eq!(
+            &message[..12],
+            &[DEV_DEP_MSG_OUT, 0x12, !0x12, 0, 5, 0, 0, 0, 1, 0, 0, 0,]
+        );
+        assert_eq!(&message[12..], b"*IDN?\0\0\0");
+        assert_eq!(message.len() % 4, 0);
+        // A payload that is already a multiple of four gets no padding.
+        let message = out_message(0, b"*CLS");
+        assert_eq!(message.len(), 12 + 4);
+    }
+
+    #[test]
+    fn a_request_in_header_carries_the_tag_and_room() {
+        let request = request_in_message(0x34, 1024);
+        assert_eq!(request[0], REQUEST_DEV_DEP_MSG_IN);
+        assert_eq!(request[1], 0x34);
+        assert_eq!(request[2], !0x34);
+        assert_eq!(u32::from_le_bytes(request[4..8].try_into().unwrap()), 1024);
+    }
+
+    #[test]
+    fn a_small_buffer_splits_one_reply_without_losing_its_tail() {
+        let (port, state) = SharedPort::new(vec![in_transfer(0, b"VOLT\n", true)]);
+        let device = Usbtmc::from_port(Box::new(port), Some("serial".into()));
+        let mut small = [0u8; 2];
+        assert_eq!(device.read_timeout(&mut small, 100).unwrap(), 2);
+        assert_eq!(&small, b"VO");
+        let mut rest = [0u8; 8];
+        assert_eq!(device.read_timeout(&mut rest, 100).unwrap(), 3);
+        assert_eq!(&rest[..3], b"LT\n");
+        // The request went out once; the rest came from the held payload.
+        assert_eq!(state.lock().unwrap().written.len(), 1);
+    }
+
+    #[test]
+    fn a_reply_split_over_two_tmc_transfers_is_reassembled() {
+        let (port, _state) = SharedPort::new(vec![
+            in_transfer(0, b"VOLT ", false),
+            in_transfer(0, b"+1.0E+00\n", true),
+        ]);
+        let device = Usbtmc::from_port(Box::new(port), None);
+        let mut buf = [0u8; 64];
+        assert_eq!(device.read_timeout(&mut buf, 100).unwrap(), 14);
+        assert_eq!(&buf[..14], b"VOLT +1.0E+00\n");
+    }
+
+    #[test]
+    fn a_timeout_keeps_the_pending_in_for_the_next_read() {
+        let (port, state) = SharedPort::new(vec![]);
+        let device = Usbtmc::from_port(Box::new(port), None);
+        let mut buf = [0u8; 8];
+        assert_eq!(device.read_timeout(&mut buf, 1).unwrap(), 0);
+        {
+            let state = state.lock().unwrap();
+            assert!(state.controls.is_empty(), "a timeout must not abort IN");
+            assert_eq!(state.written.len(), 1);
+        }
+        // The late reply answers the same request and tag.
+        state
+            .lock()
+            .unwrap()
+            .replies
+            .push_back(in_transfer(0, b"OK\n", true));
+        assert_eq!(device.read_timeout(&mut buf, 100).unwrap(), 3);
+        assert_eq!(&buf[..3], b"OK\n");
+        let state = state.lock().unwrap();
+        assert_eq!(state.written.len(), 1, "the request is not sent twice");
+        assert!(state.controls.is_empty());
+    }
+
+    #[test]
+    fn a_new_out_message_aborts_a_pending_in() {
+        let (port, state) = SharedPort::new(vec![]);
+        let device = Usbtmc::from_port(Box::new(port), None);
+        let mut buf = [0u8; 8];
+        assert_eq!(device.read_timeout(&mut buf, 1).unwrap(), 0);
+        device.write(b"*IDN?\n").unwrap();
+        let state = state.lock().unwrap();
+        assert_eq!(state.controls[0].0, INITIATE_ABORT_BULK_IN);
+        assert_eq!(state.controls[1].0, CHECK_ABORT_BULK_IN_STATUS);
+        assert_eq!(state.written.last().unwrap()[1], 1, "a fresh tag");
+    }
+
+    #[test]
+    fn a_reply_with_another_tag_or_header_is_refused() {
+        for bad in [
+            vec![0u8; 5],
+            in_transfer(1, b"x", true),
+            in_transfer(0, b"x", true)
+                .into_iter()
+                .map(|b| if b == DEV_DEP_MSG_IN { 9 } else { b })
+                .collect::<Vec<_>>(),
+        ] {
+            let (port, _) = SharedPort::new(vec![bad]);
+            let device = Usbtmc::from_port(Box::new(port), None);
+            let mut buf = [0u8; 8];
+            assert!(matches!(
+                device.read_timeout(&mut buf, 100),
+                Err(Error::InvalidResponse { .. })
+            ));
+        }
+        // A header claiming more payload than the transfer carries.
+        let mut short = in_transfer(0, b"abc", true);
+        short.truncate(14);
+        let (port, _) = SharedPort::new(vec![short]);
+        let device = Usbtmc::from_port(Box::new(port), None);
+        let mut buf = [0u8; 8];
+        assert!(matches!(
+            device.read_timeout(&mut buf, 100),
+            Err(Error::InvalidResponse { .. })
+        ));
+    }
+
+    #[test]
+    fn reads_with_no_timeout_do_not_touch_the_bus() {
+        let (port, state) = SharedPort::new(vec![in_transfer(0, b"x", true)]);
+        let device = Usbtmc::from_port(Box::new(port), None);
+        let mut buf = [0u8; 8];
+        assert_eq!(device.read_timeout(&mut buf, 0).unwrap(), 0);
+        assert!(state.lock().unwrap().written.is_empty());
+    }
+
+    #[test]
+    fn writes_carry_one_message_and_cycle_the_tag() {
+        let (port, state) = SharedPort::new(vec![]);
+        let device = Usbtmc::from_port(Box::new(port), None);
+        device.write(b"*CLS\n").unwrap();
+        device.write(b"*IDN?\n").unwrap();
+        let written = &state.lock().unwrap().written;
+        assert_eq!(written.len(), 2);
+        assert_eq!(written[0][1], 0);
+        assert_eq!(written[1][1], 1);
+    }
+
+    #[test]
+    fn transport_reports_its_name_link_and_serial() {
+        let (port, _) = SharedPort::new(vec![]);
+        let device = Usbtmc::from_port(Box::new(port), Some("abc".into()));
+        assert_eq!(device.transport_name(), NAME);
+        assert_eq!(device.link(), Some(Link::UsbCable));
+        assert_eq!(device.cable_serial(), Some("abc"));
+        assert_eq!(
+            device.transport_info().unwrap().as_deref(),
+            Some("USBTMC, serial abc")
+        );
+    }
+}

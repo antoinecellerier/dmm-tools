@@ -71,7 +71,8 @@ impl Localizer {
         match brand {
             Brand::Simulated => tr!(self, "brand-simulated"),
             // Proper nouns, listed so a new brand has to choose.
-            Brand::Aneng
+            Brand::Alientek
+            | Brand::Aneng
             | Brand::Brymen
             | Brand::Bside
             | Brand::Eevblog
