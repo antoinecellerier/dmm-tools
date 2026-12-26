@@ -1276,6 +1276,13 @@ pub trait Protocol: Send {
     /// recording's frames answer. Live sessions never call this.
     fn set_recording_query(&mut self, _query: &str) {}
 
+    /// The poll query recordings from before the `# query:` line answer,
+    /// when the family has changed its poll since. `None` when such a
+    /// recording answers [`recording_query`].
+    fn legacy_recording_query(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Replace a meter's identifying data (such as its serial number) in a
     /// capture report's human-readable text before the report is saved.
     ///

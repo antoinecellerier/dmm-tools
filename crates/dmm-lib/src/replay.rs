@@ -120,7 +120,7 @@ pub struct Replay {
     pub link: Option<Link>,
     /// The poll query whose replies the frames are, when the recording wrote
     /// a `# query:` line. Absent from older files, which decode with the
-    /// family's current query.
+    /// family's legacy query when it has one, else its current query.
     pub query: Option<String>,
     /// The markers the recording was saved with, in offset order, and in
     /// file order among those at one offset: the order a playback reaches
@@ -294,6 +294,8 @@ impl Replay {
         let mut inner = (self.device.new_protocol)();
         if let Some(query) = &self.query {
             inner.set_recording_query(query);
+        } else if let Some(legacy) = inner.legacy_recording_query() {
+            inner.set_recording_query(legacy);
         }
         let protocol = ReplayProtocol {
             inner,

@@ -51,7 +51,10 @@ Source boundary opened 2026-12-23.
   A full `capture` rerun on 2026-12-26 covered all 94 steps (the physical
   `ohm_body`/`ohm_short` gate steps captured separately with leads: 1.2331
   MΩ and 0.035 Ω), refreshed the golden fixtures, and checked `DBG:READout?`
-  against the native range units and digits. It also confirmed the 50 ms
+  against the native range units and digits. `DBG:READout?` also reported the
+  power meter's auto display as `F,mW,...` while `POW:VOLT:RANG?` and
+  `POW:CURR:RANG?` named its current 6 V and 600 µA rungs under `AUTO,AUTO`.
+  It also confirmed the 50 ms
   USBTMC read timeout keeping a pending IN for a slow AUTO V reply, the
   settling budget (3.37 s longest), a refused `CONFigure` range, all eight
   manual resistance rungs, and `--device auto` detection after `DBG:RESET`.
@@ -112,7 +115,8 @@ a fully automatic run for opendm40 support regression testing is future work
 | Error queue format, codes, `-230 Data stale` | `[KNOWN]` |
 | `SYSTem:IDN:EMULation` changing `*IDN?` | `[KNOWN]` |
 | Real DM40 functions, ranges, temperature units, MIN/MAX and detection after a restart over USBTMC on Linux | `[HARDWARE]` |
-| Native range units/digits against `DBG:READout?`, including 6000 µA in µA and manual power mW/W/kW | `[HARDWARE]` |
+| Native range units/digits against `DBG:READout?`, including 6000 µA in µA and manual and auto power mW/W/kW | `[HARDWARE]` |
+| `POW:VOLT:RANG?` / `POW:CURR:RANG?` `AUTO|MAN,<range>` replies naming the present rungs in autorange | `[HARDWARE]` |
 | Sentinel/`Data stale` error-queue drain (`DBG:TAP` function change to Frequency over USB) | `[HARDWARE]` |
 | USBTMC pending IN across a short timeout, settling budget, refused range, auto-detect after `DBG:RESET`, all manual resistance rungs | `[HARDWARE]` |
 | Windows WinUSB (Zadig) binding of the interface, macOS IOKit | `[UNVERIFIED]` |

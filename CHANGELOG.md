@@ -4,7 +4,7 @@
 
 ### Devices
 
-- **The Alientek DM40 on opendm40 is read over USB** — main DMM functions.
+- **The Alientek DM40 on opendm40 is read over USB** — main DMM functions, with the power meter in the meter's own unit and digits.
 
 ### GUI
 

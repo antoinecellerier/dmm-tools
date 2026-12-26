@@ -40,8 +40,14 @@ pub(crate) const ID: &str = "opendm40";
 /// change (up to about 3.9 s for AUTO coupling); the host budget is 5 s.
 const SETTLE_TIMEOUT_MS: i32 = 5_000;
 
-/// The joined poll message (spec §4), without its line ending.
-const POLL_QUERY: &str = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?";
+/// The joined poll message (spec §4), without its line ending. The last two
+/// queries report the power meter's current V and I rungs while it
+/// autoranges, so its display unit and digits are known in auto too.
+const POLL_QUERY: &str = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?";
+
+/// The nine-field poll before the power ranges were added; recordings
+/// without a `# query:` line answer it.
+const LEGACY_POLL_QUERY: &str = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?";
 
 /// The mode-choice id of temperature in °F; °C uses the temperature
 /// function's own id.
@@ -404,6 +410,10 @@ impl Protocol for OpenDm40Protocol {
         self.recording_query = Some(query.to_string());
     }
 
+    fn legacy_recording_query(&self) -> Option<&'static str> {
+        Some(LEGACY_POLL_QUERY)
+    }
+
     fn send_command(&mut self, transport: &dyn Transport, command: &str) -> Result<()> {
         if !self.profile.supported_commands.contains(&command) {
             return Err(Unsupported::Command(command.to_string()).into());
@@ -671,6 +681,8 @@ enum QueryField {
     Auto(usize),
     Record,
     Reading,
+    PowerVoltageRange,
+    PowerCurrentRange,
 }
 
 /// The fields `query` asks for, in reply order.
@@ -689,6 +701,10 @@ fn query_fields(query: &str) -> Result<Vec<QueryField>> {
             || upper.starts_with("MEAS")
         {
             QueryField::Reading
+        } else if upper.starts_with("POW") && upper.contains("VOLT") && upper.contains("RANG") {
+            QueryField::PowerVoltageRange
+        } else if upper.starts_with("POW") && upper.contains("CURR") && upper.contains("RANG") {
+            QueryField::PowerCurrentRange
         } else if upper.contains("RANG") && upper.contains("AUTO") {
             let kind = if upper.contains("VOLT") {
                 Some(0)
@@ -749,9 +765,17 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
     let mut auto_values = [false; 5];
     let mut recording = None;
     let mut reading = None;
+    let mut power_voltage_range = None;
+    let mut power_current_range = None;
     for (field, role) in fields.iter().zip(roles) {
         match role {
             QueryField::Conf => conf = Some(parse_conf(field)?),
+            QueryField::PowerVoltageRange => {
+                power_voltage_range = Some(parse_power_range(field)?);
+            }
+            QueryField::PowerCurrentRange => {
+                power_current_range = Some(parse_power_range(field)?);
+            }
             QueryField::Temp => {
                 temperature = Some(match field.trim().to_ascii_uppercase().as_str() {
                     "C" => 'C',
@@ -853,13 +877,17 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
         ..StatusFlags::default()
     };
     let (shown_unit, value, display_raw) = if function == Function::Power {
-        match power_format(conf.range, conf.second_range) {
+        let (voltage_range, current_range) = match (power_voltage_range, power_current_range) {
+            (Some(v), Some(i)) => (v, i),
+            _ => (conf.range, conf.second_range),
+        };
+        match power_format(voltage_range, current_range) {
             Some((unit, scale, decimals)) => {
                 let (value, display_raw) = format_native(value, scale, decimals);
                 (unit, value, display_raw)
             }
             None => {
-                let (unit, scale) = display_unit(function, temperature, &value, conf.range);
+                let (unit, scale) = display_unit(function, temperature, &value, voltage_range);
                 let (value, display_raw) = native_reading(value, scale, None);
                 (unit, value, display_raw)
             }
@@ -1109,6 +1137,24 @@ fn parse_conf(field: &str) -> Result<Configured> {
     })
 }
 
+/// Parse a `POW:VOLT:RANG?` or `POW:CURR:RANG?` reply: `AUTO,<range>` or
+/// `MAN,<range>`, both in SI units.
+fn parse_power_range(field: &str) -> Result<Option<f64>> {
+    let field = field.trim();
+    let (state, value) = field.split_once(',').ok_or_else(|| {
+        Error::invalid_response_msg(format!(
+            "{ID}: power range {field:?} has no state and value"
+        ))
+    })?;
+    let value = parse_number(value.trim(), ID)?;
+    match state.trim().to_ascii_uppercase().as_str() {
+        "AUTO" | "MAN" | "MANUAL" => Ok(Some(value)),
+        other => Err(Error::invalid_response_msg(format!(
+            "{ID}: power range state {other:?}, expected AUTO or MAN"
+        ))),
+    }
+}
+
 /// Parse one reading: an NR3 number, or one of the two SCPI sentinels
 /// (spec §2).
 fn parse_reading(field: &str) -> Result<MeasuredValue> {
@@ -1168,7 +1214,8 @@ mod tests {
     use crate::transport::mock::MockTransport;
 
     fn reply(conf: &str, reading: &str) -> Vec<u8> {
-        format!("\"{conf}\";C;1;1;1;1;1;0;{reading}\n").into_bytes()
+        format!("\"{conf}\";C;1;1;1;1;1;0;{reading};AUTO,+6.000000E+00;AUTO,+6.000000E-04\n")
+            .into_bytes()
     }
 
     fn proto() -> OpenDm40Protocol {
@@ -1208,9 +1255,13 @@ mod tests {
             ("CAP", "Capacitance", "F"),
             ("FREQ", "Frequency", "Hz"),
             ("TEMP", "°C", "°C"),
-            ("POW", "Power", "W"),
+            // The generic payload's appended 6 V × 600 µA ranges make power
+            // show mW.
+            ("POW", "Power", "mW"),
         ] {
-            let payload = format!("\"{word} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00\n");
+            let payload = format!(
+                "\"{word} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n"
+            );
             let m = proto().parse_payload(payload.as_bytes()).unwrap();
             assert_eq!((m.mode.as_ref(), m.unit.as_ref()), (mode, unit), "{word}");
         }
@@ -1219,11 +1270,15 @@ mod tests {
     #[test]
     fn a_statistics_session_sets_the_record_flag() {
         let m = proto()
-            .parse_payload(b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;1;+1.234567E+00\n")
+            .parse_payload(
+                b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;1;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+            )
             .unwrap();
         assert!(m.flags.record);
         let off = proto()
-            .parse_payload(b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;0;+1.234567E+00\n")
+            .parse_payload(
+                b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;0;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+            )
             .unwrap();
         assert!(!off.flags.record);
         // The old eight-field reply (without the session query) is refused.
@@ -1294,36 +1349,69 @@ mod tests {
 
     #[test]
     fn a_manual_power_range_uses_the_firmware_unit_and_digits() {
-        for (conf, reading, unit, display) in [
+        for (conf, v, i, reading, unit, display) in [
             (
                 "POW +6.000000E+00,+6.000000E-04",
+                "MAN,+6.000000E+00",
+                "MAN,+6.000000E-04",
                 "+1.234567E-03",
                 "mW",
                 "1.2346",
             ),
             (
                 "POW +6.000000E+02,+6.000000E-01",
+                "MAN,+6.000000E+02",
+                "MAN,+6.000000E-01",
                 "-1.234567E+00",
                 "W",
                 "-1.23",
             ),
             (
                 "POW +1.000000E+03,+1.000000E+01",
+                "MAN,+1.000000E+03",
+                "MAN,+1.000000E+01",
                 "+4.784154E+03",
                 "kW",
                 "4.784",
             ),
         ] {
-            let m = proto().parse_payload(&reply(conf, reading)).unwrap();
+            let payload = format!("\"{conf}\";C;1;1;1;1;1;0;{reading};{v};{i}\n");
+            let m = proto().parse_payload(payload.as_bytes()).unwrap();
             assert_eq!(m.unit, unit, "{conf}");
             assert_eq!(m.display_raw.as_deref(), Some(display), "{conf}");
         }
-        let auto = proto()
-            .parse_payload(&reply("POW AUTO,AUTO", "+1.000000E+00"))
-            .unwrap();
+    }
+
+    #[test]
+    fn an_auto_power_range_formats_with_the_reported_ranges() {
+        let payload = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.730243E-09;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+        let m = proto().parse_payload(payload).unwrap();
         assert_eq!(
-            (auto.unit.as_ref(), auto.display_raw.as_deref()),
-            ("W", None)
+            (m.unit.as_ref(), m.display_raw.as_deref()),
+            ("mW", Some("0.0000"))
+        );
+        assert!(matches!(m.value, MeasuredValue::Normal(v) if v == 0.0));
+        let payload = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.234567E-03;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+        let m = proto().parse_payload(payload).unwrap();
+        assert_eq!(
+            (m.unit.as_ref(), m.display_raw.as_deref()),
+            ("mW", Some("1.2346"))
+        );
+    }
+
+    #[test]
+    fn a_legacy_recording_uses_the_nine_field_query() {
+        let mut p = proto();
+        p.set_recording_query(LEGACY_POLL_QUERY);
+        let m = p
+            .parse_payload(b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00\n")
+            .unwrap();
+        assert_eq!((m.unit.as_ref(), m.display_raw.as_deref()), ("W", None));
+        // Without that header the current poll expects its power ranges.
+        assert!(
+            proto()
+                .parse_payload(b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00\n")
+                .is_err()
         );
     }
 
@@ -1388,7 +1476,9 @@ mod tests {
     #[test]
     fn a_fahrenheit_temperature_reports_its_own_unit() {
         let m = proto()
-            .parse_payload(b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01\n")
+            .parse_payload(
+                b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+            )
             .unwrap();
         assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("°F", "°F"));
     }
@@ -1413,7 +1503,7 @@ mod tests {
 
     #[test]
     fn a_manual_range_comes_from_the_auto_query() {
-        let payload = b"\"VOLT +6.000000E+00,+1.000000E-05\";C;0;1;1;1;1;0;+1.234567E+00\n";
+        let payload = b"\"VOLT +6.000000E+00,+1.000000E-05\";C;0;1;1;1;1;0;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
         let m = proto().parse_payload(payload).unwrap();
         assert!(!m.flags.auto_range);
         let choices = proto().choices(Setting::Range, &m);
@@ -1441,13 +1531,17 @@ mod tests {
     #[test]
     fn temperature_choices_follow_the_meter_unit() {
         let f = proto()
-            .parse_payload(b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01\n")
+            .parse_payload(
+                b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+            )
             .unwrap();
         let choices = proto().choices(Setting::Mode, &f);
         assert!(choices.iter().any(|c| c.label == "°F" && c.current));
         assert!(choices.iter().any(|c| c.label == "°C" && !c.current));
         let c = proto()
-            .parse_payload(b"\"TEMP\";C;1;1;1;1;1;0;+1.000000E+01\n")
+            .parse_payload(
+                b"\"TEMP\";C;1;1;1;1;1;0;+1.000000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+            )
             .unwrap();
         let choices = proto().choices(Setting::Mode, &c);
         assert!(choices.iter().any(|c| c.label == "°C" && c.current));
@@ -1493,7 +1587,7 @@ mod tests {
         for function in Function::ALL {
             for rung in function.ranges() {
                 let payload = format!(
-                    "\"{} {:E}\";C;1;1;1;1;1;0;+1.000000E+00\n",
+                    "\"{} {:E}\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
                     function.scpi_word(),
                     rung.value
                 );
@@ -1656,10 +1750,13 @@ mod tests {
 
     #[test]
     fn the_driver_contract_holds() {
-        let held = vec![reply("VOLT +6.000000E+00,+1.000000E-05", "+1.000000E+00")];
-        let queued = vec![reply("VOLT +6.000000E+00,+1.000000E-05", "+2.000000E+00")];
-        let fresh = vec![reply("VOLT +6.000000E+00,+1.000000E-05", "+2.500000E+00")];
-        let m = assert_driver_contract(&mut proto(), held, queued, fresh);
+        let pieces = |bytes: &[u8]| bytes.chunks(64).map(<[u8]>::to_vec).collect::<Vec<_>>();
+        let x = reply("VOLT +6.000000E+00,+1.000000E-05", "+1.000000E+00");
+        let y = reply("VOLT +6.000000E+00,+1.000000E-05", "+2.000000E+00");
+        let z = reply("VOLT +6.000000E+00,+1.000000E-05", "+2.500000E+00");
+        let mut held = pieces(&x);
+        held.extend(pieces(&x));
+        let m = assert_driver_contract(&mut proto(), held, pieces(&y), pieces(&z));
         assert_eq!(m.mode, "DC V");
         assert_eq!(snapshot(&m).lines().count(), 10);
     }
@@ -1684,13 +1781,13 @@ mod tests {
         let assert_listed = crate::text::assert_listed;
         for function in Function::ALL {
             let payload = format!(
-                "\"{} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00\n",
+                "\"{} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
                 function.scpi_word()
             );
             let m = proto().parse_payload(payload.as_bytes()).unwrap();
             assert_listed(all, &proto(), &m, ID);
         }
-        let f = b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01\n";
+        let f = b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
         let m = proto().parse_payload(f).unwrap();
         assert_listed(all, &proto(), &m, ID);
     }

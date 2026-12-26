@@ -147,10 +147,10 @@ unit; `Settings > Multimeter > Temp unit` and the temperature page switch it.
 The reading poll is one joined query:
 
 ```
-CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?
+CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?
 ```
 
-The reply is the nine replies in order, separated by `;`; `CONFigure?` is
+The reply is the eleven replies in order, separated by `;`; `CONFigure?` is
 quoted and may contain commas inside its quotes. `CALC:AVER:STAT?` answers `1`
 while the MIN/MAX/AVG statistics session is on and `0` while off. The
 auto-range query for the selected rangeable function answers `1` (autorange)
@@ -160,6 +160,11 @@ Querying a function that is not selected is no error and answers `1`
 `+9.91E37`. Continuity, diode and temperature have no range; frequency's
 range is autorange only; the power meter's `VOLT:RANG:AUTO?` and
 `CURR:RANG:AUTO?` report its V and I channels.
+
+`POW:VOLT:RANG?` and `POW:CURR:RANG?` answer `AUTO,<range>` or
+`MAN,<range>` (for example `AUTO,+6.000000E+00`), naming the present rung
+even while autoranging. Outside the power meter they still answer without an
+error, repeating the power meter's last reported or current ranges.
 
 `READ?` returns a fresh reading of the present function. After a function or
 range change it waits for the input to settle: a fraction of a second for
@@ -185,17 +190,24 @@ including the RATE extra digit. Frequency uses `Hz`, `kHz` or `MHz` chosen
 from its reported range and its resolution; temperature keeps `°C` or `°F` at
 0.1°; continuity and diode have no resolution in `CONFigure?`, so they use
 0.01 Ω and 0.0001 V. The power meter's `CONFigure?` carries its V and I
-ranges instead of a resolution; a manual range pair picks the firmware's
-mW/W/kW unit and decimals from their product (3.6 mW full scale shows 4
-decimals, 9 kW and above shows kW with 3), while `AUTO,AUTO` has no ranges in
-the reply and keeps `READ?`'s value in W. The value is rounded to those
-digits before display and export.
+ranges instead of a resolution; `CONFigure?` reports `AUTO,AUTO` when both
+autorange, so the poll's `POW:VOLT:RANG?` and `POW:CURR:RANG?` replies give
+the present V and I rungs for both manual and auto operation. That range pair
+picks the firmware's mW/W/kW unit and decimals from their product (3.6 mW
+full scale shows 4 decimals, 9 kW and above shows kW with 3): on 2026-12-26
+over USB, with the meter on 6 V × 600 µA and P showing 0.0000 mW,
+`DBG:READout?` answered `F,mW,+1.730243E-09,0,AUTO` while `POW:VOLT:RANG?`
+and `POW:CURR:RANG?` answered `AUTO,+6.000000E+00` and
+`AUTO,+6.000000E-04`. The value is rounded to those digits before display
+and export.
 
 A recording stores the poll query in its optional `# query:` header line.
 The decoder maps each reply field to its role (`CONFigure?`, temperature
-unit, each auto-range query, statistics state, reading) from that query, so
-an older recording stays readable after the poll query changes; recordings
-without the line use the query above.
+unit, each auto-range query, statistics state, reading, power ranges) from
+that query, so an older recording stays readable after the poll query
+changes; recordings without the line use the original nine-field poll (the
+query above without the two power-range fields), whose auto power meter
+falls back to `READ?`'s value in W with no rounding.
 
 ## 5. Selecting a function or range
 
