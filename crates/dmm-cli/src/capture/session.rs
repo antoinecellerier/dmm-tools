@@ -186,7 +186,7 @@ fn link_word(
 ) -> &'static str {
     match link {
         Some(Link::UsbCable) => "usb",
-        Some(Link::Bluetooth) if device.bluetooth_only() => "radio",
+        Some(Link::Bluetooth) if device.has_built_in_bluetooth() => "radio",
         Some(Link::Bluetooth) => "adapter",
         None => "other",
     }

@@ -502,7 +502,9 @@ impl App {
                 // there is neither a model to name nor steps to give.
                 // Name the link the session is on: "adapter" now reads as the
                 // Bluetooth one, and over a cable it never was one.
-                let built_in_radio = self.active_device().is_some_and(|d| d.bluetooth_only());
+                let built_in_radio = self
+                    .active_device()
+                    .is_some_and(|d| d.has_built_in_bluetooth());
                 let link = link_key(self.connection.link(), built_in_radio);
                 let instructions = match self.active_listing() {
                     Some(meter) => tr!(

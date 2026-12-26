@@ -5,8 +5,10 @@
 Most supported meters talk over a USB cable; the UT-D07
 Bluetooth adapters serve the meters listed for them below, and the UT60BT,
 UT202BT, ZOTEK meters, EEVblog 121GW, Brymen BM788BT/BM787BT, OWON's meters
-(UNI-T's UT217A and UT217B among them) and the Voltcraft VC871, VC891, VC915 and VC925 PV have Bluetooth built in. The tool works out which link and which
-meter are attached from the bytes the meter sends ([how](detection-design.md)),
+(UNI-T's UT217A and UT217B among them), the Voltcraft VC871, VC891, VC915 and
+VC925 PV, and the Alientek DM40 on opendm40 have Bluetooth built in. The tool
+works out which link and which meter are attached from the bytes the meter
+sends ([how](detection-design.md)),
 so the default `auto` device finds most meters once their data transmission
 is on, as listed per family below.
 
@@ -33,15 +35,18 @@ backlog](verification-backlog.md).
 | UT-D07B | Bluetooth LE | — | both ways | UT61+/UT161, UT171, UT181 series per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series/) | UT61E+ ([#25](https://github.com/antoinecellerier/dmm-tools/issues/25)) |
 | UT-D07A | Bluetooth LE | — | both ways | UT71, UT171, UT181 series per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series/) | — untested ([#25](https://github.com/antoinecellerier/dmm-tools/issues/25)) |
 | The meter's own USB link | USBTMC | `1209:D040` | both ways | Alientek DM40 running opendm40 | DM40C on Linux ([open checks](research/opendm40/verification.md)) |
+| The meter's own Bluetooth LE | Bluetooth LE | — | both ways | Alientek DM40 running opendm40 | DM40C on Linux ([open checks](research/opendm40/verification.md)) |
 
 ## Alientek DM40 (opendm40)
 
-Bench multimeter. Link: the meter's own USB cable, over its USBTMC interface
-(VID:PID `1209:D040`); it is no relay cable. The meter must run the open-source
-opendm40 firmware (target version 0.4.1); the stock firmware has no USB remote link. Switch on:
-**Settings > Other > USB Connect**, then plug in the USB cable. Linux needs
-the udev rule; Windows needs the USBTMC interface bound to WinUSB
-([setup](setup.md#windows--driver)).
+Bench multimeter. Links: the meter's own USB cable, over its USBTMC interface
+(VID:PID `1209:D040`), or its built-in Bluetooth LE radio (advertised as
+`DM40A`, `DM40B` or `DM40C`); it is no relay cable. The meter must run the
+open-source opendm40 firmware (target version 0.4.1); the stock firmware has no
+SCPI link. For USB, switch on **Settings > Other > USB Connect** and plug in
+the cable. For Bluetooth LE, turn Bluetooth on in **Settings > Other >
+Bluetooth**. Linux needs the udev rule for USB; Windows needs the USBTMC
+interface bound to WinUSB ([setup](setup.md#windows--driver)).
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
