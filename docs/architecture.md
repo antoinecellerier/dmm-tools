@@ -196,7 +196,9 @@ are refused. The clock's wall origin is pinned to the recording's time and each 
 session time it was recorded at, so exports of a replay carry the recording's own timestamps. Past
 the last payload the session has ended (`Protocol::ended`, `StreamEvent::Ended`). The line writers
 live beside the parser, so a recorder cannot drift from it, and one `dmm_shared::replay::Writer`
-puts a file together for both binaries.
+puts a file together for both binaries. A polled family whose query changes over time records that
+query in the optional `# query:` header; the replay passes it to the protocol so old recordings keep
+decoding.
 
 `MockProtocol` is the hardware-free meter the GUI, the CLI demos and the screenshots run against. It
 reuses the tables and rules of the driver it imitates rather than copying them, so it cannot drift

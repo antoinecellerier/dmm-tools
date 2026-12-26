@@ -3,9 +3,9 @@
 raw_hex: "22 43 41 50 20 2B 36 2E 30 30 30 30 30 30 45 2D 30 33 2C 2B 31 2E 30 30 30 30 30 30 45 2D 30 37 22 3B 46 3B 31 3B 31 3B 31 3B 30 3B 31 3B 30 3B 2B 32 2E 38 36 37 35 38 32 45 2D 31 30 0A"
 mode_byte: "0x0c"
 mode: "Capacitance"
-display_raw: ""
-value: "0.0000000002867582"
-unit: "F"
+display_raw: "0.0"
+value: "0"
+unit: "µF"
 range_label: "6mF"
 progress: 0
 flags: {}

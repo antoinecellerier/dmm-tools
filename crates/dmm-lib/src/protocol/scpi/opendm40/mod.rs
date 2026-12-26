@@ -1,6 +1,6 @@
-//! The opendm40 firmware on the Alientek DM40: SCPI over USBTMC and classic
-//! SPP (`docs/research/opendm40/protocol.md`, spec §1–§9). The wire-level
-//! SCPI helpers are in the parent module.
+//! The opendm40 firmware on the Alientek DM40: SCPI over USBTMC
+//! (`docs/research/opendm40/protocol.md`, spec §1–§9). The wire-level SCPI
+//! helpers are in the parent module.
 //!
 //! Every poll is one joined SCPI message, `CONFigure?;UNIT:TEMPerature?;
 //! VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;
@@ -216,57 +216,67 @@ impl Function {
     }
 }
 
-/// One fixed range of a function: what SCPI takes and shows, and its label.
+/// One fixed range of a function: what SCPI takes and shows, the display
+/// unit and scale of that range, and its label.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Range {
     value: f64,
+    unit: &'static str,
+    /// The value in `unit` is the base SI value divided by this.
+    scale: f64,
     label: &'static str,
 }
 
-const fn range(value: f64, label: &'static str) -> Range {
-    Range { value, label }
+const fn range(value: f64, unit: &'static str, scale: f64, label: &'static str) -> Range {
+    Range {
+        value,
+        unit,
+        scale,
+        label,
+    }
 }
 
 static VOLT_RANGES: [Range; 6] = [
-    range(0.06, "60mV"),
-    range(0.6, "600mV"),
-    range(6.0, "6V"),
-    range(60.0, "60V"),
-    range(600.0, "600V"),
-    range(1000.0, "1000V"),
+    range(0.06, "mV", 1e-3, "60mV"),
+    range(0.6, "mV", 1e-3, "600mV"),
+    range(6.0, "V", 1.0, "6V"),
+    range(60.0, "V", 1.0, "60V"),
+    range(600.0, "V", 1.0, "600V"),
+    range(1000.0, "V", 1.0, "1000V"),
 ];
 
 static CURRENT_RANGES: [Range; 6] = [
-    range(0.0006, "600µA"),
-    range(0.006, "6mA"),
-    range(0.06, "60mA"),
-    range(0.6, "600mA"),
-    range(6.0, "6A"),
-    range(10.0, "10A"),
+    range(0.0006, "µA", 1e-6, "600µA"),
+    range(0.006, "mA", 1e-3, "6mA"),
+    range(0.06, "mA", 1e-3, "60mA"),
+    range(0.6, "mA", 1e-3, "600mA"),
+    range(6.0, "A", 1.0, "6A"),
+    range(10.0, "A", 1.0, "10A"),
 ];
 
 static RESISTANCE_RANGES: [Range; 8] = [
-    range(60.0, "60Ω"),
-    range(600.0, "600Ω"),
-    range(6_000.0, "6kΩ"),
-    range(60_000.0, "60kΩ"),
-    range(600_000.0, "600kΩ"),
-    range(6_000_000.0, "6MΩ"),
-    range(60_000_000.0, "60MΩ"),
-    range(600_000_000.0, "600MΩ"),
+    range(60.0, "Ω", 1.0, "60Ω"),
+    range(600.0, "Ω", 1.0, "600Ω"),
+    range(6_000.0, "kΩ", 1e3, "6kΩ"),
+    range(60_000.0, "kΩ", 1e3, "60kΩ"),
+    range(600_000.0, "kΩ", 1e3, "600kΩ"),
+    range(6_000_000.0, "MΩ", 1e6, "6MΩ"),
+    range(60_000_000.0, "MΩ", 1e6, "60MΩ"),
+    range(600_000_000.0, "MΩ", 1e6, "600MΩ"),
 ];
 
 /// The meter's 6 nF value for its merged 60 nF capacitance range.
 const CAPACITANCE_6NF: f64 = 6e-9;
 
 static CAPACITANCE_RANGES: [Range; 7] = [
-    range(6e-8, "60nF"),
-    range(6e-7, "600nF"),
-    range(6e-6, "6µF"),
-    range(6e-5, "60µF"),
-    range(6e-4, "600µF"),
-    range(6e-3, "6mF"),
-    range(6e-2, "60mF"),
+    range(6e-8, "nF", 1e-9, "60nF"),
+    range(6e-7, "nF", 1e-9, "600nF"),
+    range(6e-6, "µF", 1e-6, "6µF"),
+    range(6e-5, "µF", 1e-6, "60µF"),
+    range(6e-4, "µF", 1e-6, "600µF"),
+    // The meter shows the 6 mF and 60 mF ranges in µF.
+    range(6e-3, "µF", 1e-6, "6mF"),
+    range(6e-2, "µF", 1e-6, "60mF"),
 ];
 
 /// The opendm40 SCPI protocol.
@@ -274,6 +284,9 @@ pub(crate) struct OpenDm40Protocol {
     profile: DeviceProfile,
     /// The function the last reading or `select` saw, for range selection.
     last_function: Option<Function>,
+    /// The poll query a recording is decoded with, when it is not the live
+    /// constant (see [`Protocol::set_recording_query`]).
+    recording_query: Option<String>,
 }
 
 impl OpenDm40Protocol {
@@ -281,13 +294,14 @@ impl OpenDm40Protocol {
         Self {
             profile: DeviceProfile {
                 id: ID,
-                stability: Stability::Experimental,
+                stability: Stability::Verified,
                 supported_commands: &[command::MINMAX],
                 max_aux_values: 0,
                 verification_issue: None,
                 meter_keys: MeterKeys::NONE,
             },
             last_function: None,
+            recording_query: None,
         }
     }
 
@@ -301,7 +315,7 @@ impl OpenDm40Protocol {
             return Ok(function);
         }
         let line = self.scpi(transport).query("CONF?")?;
-        let (function, _, _) = parse_conf(&line)?;
+        let function = parse_conf(&line)?.function;
         self.last_function = Some(function);
         Ok(function)
     }
@@ -367,8 +381,27 @@ impl Protocol for OpenDm40Protocol {
         crate::protocol::framing::discard_queued(transport)
     }
 
+    fn redact_capture_text(&self, text: &str) -> String {
+        redact_serial_text(text)
+    }
+
+    fn redact_capture_frame(&self, payload: &[u8]) -> Vec<u8> {
+        redact_idn_frame(payload)
+    }
+
     fn parse_payload(&self, payload: &[u8]) -> Result<Measurement> {
-        parse_poll_reply(payload)
+        parse_poll_reply(
+            payload,
+            self.recording_query.as_deref().unwrap_or(POLL_QUERY),
+        )
+    }
+
+    fn recording_query(&self) -> Option<&'static str> {
+        Some(POLL_QUERY)
+    }
+
+    fn set_recording_query(&mut self, query: &str) {
+        self.recording_query = Some(query.to_string());
     }
 
     fn send_command(&mut self, transport: &dyn Transport, command: &str) -> Result<()> {
@@ -562,60 +595,220 @@ fn recognise(buf: &[u8], _probing: &crate::protocol::Probing) -> Option<Evidence
     None
 }
 
-/// One joined poll reply, parsed with no I/O.
-fn parse_poll_reply(payload: &[u8]) -> Result<Measurement> {
+/// Remove the meter's serial from a report text: its 24-hex chip UID
+/// wherever it appears, and whatever follows `serial ` in a transport
+/// description.
+fn redact_serial_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i..].starts_with(b"serial ") {
+            out.push_str("serial 0");
+            i += "serial ".len();
+            while i < bytes.len()
+                && !bytes[i].is_ascii_whitespace()
+                && !matches!(bytes[i], b',' | b';' | b')' | b']' | b'.')
+            {
+                i += 1;
+            }
+            continue;
+        }
+        if bytes[i].is_ascii_hexdigit() {
+            let start = i;
+            while i < bytes.len() && bytes[i].is_ascii_hexdigit() {
+                i += 1;
+            }
+            if i - start == 24 {
+                out.push('0');
+            } else {
+                out.push_str(&text[start..i]);
+            }
+            continue;
+        }
+        let ch = text[i..].chars().next().expect("character boundary");
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// Replace the serial field of a complete `*IDN?` reply line in a captured
+/// frame with `0`. Frames not holding such a reply are left unchanged.
+fn redact_idn_frame(payload: &[u8]) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(payload) else {
+        return payload.to_vec();
+    };
+    let mut out = String::with_capacity(text.len());
+    for part in text.split_inclusive('\n') {
+        let (body, ending) = match part.strip_suffix('\n') {
+            Some(rest) => match rest.strip_suffix('\r') {
+                Some(body) => (body, "\r\n"),
+                None => (rest, "\n"),
+            },
+            None => (part, ""),
+        };
+        let fields: Vec<&str> = body.splitn(4, ',').collect();
+        if fields.len() == 4 && fields[3].trim_start().starts_with("opendm40") {
+            out.push_str(fields[0]);
+            out.push(',');
+            out.push_str(fields[1]);
+            out.push_str(",0,");
+            out.push_str(fields[3]);
+        } else {
+            out.push_str(body);
+        }
+        out.push_str(ending);
+    }
+    out.into_bytes()
+}
+
+/// The role of one field in a joined poll reply, from the query that asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QueryField {
+    Conf,
+    Temp,
+    Auto(usize),
+    Record,
+    Reading,
+}
+
+/// The fields `query` asks for, in reply order.
+fn query_fields(query: &str) -> Result<Vec<QueryField>> {
+    let mut roles = Vec::new();
+    for raw in query.split(';').map(str::trim).filter(|q| !q.is_empty()) {
+        let upper = raw.to_ascii_uppercase();
+        let role = if upper.starts_with("CONF") {
+            QueryField::Conf
+        } else if upper.starts_with("UNIT:TEMP") {
+            QueryField::Temp
+        } else if upper.starts_with("CALC:AVER:STAT") {
+            QueryField::Record
+        } else if upper.starts_with("READ")
+            || upper.starts_with("FETC")
+            || upper.starts_with("MEAS")
+        {
+            QueryField::Reading
+        } else if upper.contains("RANG") && upper.contains("AUTO") {
+            let kind = if upper.contains("VOLT") {
+                Some(0)
+            } else if upper.contains("CURR") {
+                Some(1)
+            } else if upper.contains("RES") {
+                Some(2)
+            } else if upper.contains("CAP") {
+                Some(3)
+            } else if upper.contains("FREQ") {
+                Some(4)
+            } else {
+                None
+            };
+            match kind {
+                Some(kind) => QueryField::Auto(kind),
+                None => {
+                    return Err(Error::invalid_response_msg(format!(
+                        "{ID}: recording query has an unknown auto-range field {raw:?}"
+                    )));
+                }
+            }
+        } else {
+            return Err(Error::invalid_response_msg(format!(
+                "{ID}: recording query has an unknown field {raw:?}"
+            )));
+        };
+        roles.push(role);
+    }
+    if roles.is_empty() {
+        return Err(Error::invalid_response_msg(format!(
+            "{ID}: recording query asks for no fields"
+        )));
+    }
+    Ok(roles)
+}
+
+/// One joined poll reply, parsed with no I/O, according to the query that
+/// produced it.
+fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
     let text = std::str::from_utf8(payload)
         .map_err(|_| Error::invalid_response_msg(format!("{ID}: reply is not UTF-8")))?;
     let text = text.trim_end_matches(['\r', '\n']);
     let fields = split_fields(text, ID)?;
-    if fields.len() != 9 {
+    let roles = query_fields(query)?;
+    if fields.len() != roles.len() {
         return Err(Error::invalid_response(
-            format!("{ID}: joined reply has {} fields, expected 9", fields.len()),
+            format!(
+                "{ID}: joined reply has {} fields, expected {}",
+                fields.len(),
+                roles.len()
+            ),
             payload,
         ));
     }
-    let (function, conf_range, conf_auto) = parse_conf(fields[0])?;
-    let temperature = match fields[1].trim().to_ascii_uppercase().as_str() {
-        "C" => 'C',
-        "F" => 'F',
-        other => {
-            return Err(Error::invalid_response(
-                format!("{ID}: temperature unit {other:?}, expected C or F"),
-                payload,
-            ));
-        }
-    };
-    let auto_fields = &fields[2..7];
-    let mut auto_values = Vec::with_capacity(auto_fields.len());
-    for field in auto_fields {
-        match field.trim() {
-            "1" => auto_values.push(true),
-            "0" => auto_values.push(false),
-            other => {
-                return Err(Error::invalid_response(
-                    format!("{ID}: auto-range query answered {other:?}, expected 1 or 0"),
-                    payload,
-                ));
+    let mut conf = None;
+    let mut temperature = None;
+    let mut auto_values = [false; 5];
+    let mut recording = None;
+    let mut reading = None;
+    for (field, role) in fields.iter().zip(roles) {
+        match role {
+            QueryField::Conf => conf = Some(parse_conf(field)?),
+            QueryField::Temp => {
+                temperature = Some(match field.trim().to_ascii_uppercase().as_str() {
+                    "C" => 'C',
+                    "F" => 'F',
+                    other => {
+                        return Err(Error::invalid_response(
+                            format!("{ID}: temperature unit {other:?}, expected C or F"),
+                            payload,
+                        ));
+                    }
+                });
             }
+            QueryField::Auto(index) => {
+                auto_values[index] = match field.trim() {
+                    "1" => true,
+                    "0" => false,
+                    other => {
+                        return Err(Error::invalid_response(
+                            format!("{ID}: auto-range query answered {other:?}, expected 1 or 0"),
+                            payload,
+                        ));
+                    }
+                };
+            }
+            QueryField::Record => {
+                recording = Some(match field.trim() {
+                    "1" => true,
+                    "0" => false,
+                    other => {
+                        return Err(Error::invalid_response(
+                            format!("{ID}: statistics query answered {other:?}, expected 1 or 0"),
+                            payload,
+                        ));
+                    }
+                });
+            }
+            QueryField::Reading => reading = Some(parse_reading(field.trim())?),
         }
     }
-    let recording = match fields[7].trim() {
-        "1" => true,
-        "0" => false,
-        other => {
-            return Err(Error::invalid_response(
-                format!("{ID}: statistics query answered {other:?}, expected 1 or 0"),
-                payload,
-            ));
-        }
-    };
-    let value = parse_reading(fields[8].trim())?;
+    let conf = conf.ok_or_else(|| {
+        Error::invalid_response_msg(format!("{ID}: recording query has no CONFigure? field"))
+    })?;
+    let function = conf.function;
+    let temperature = temperature.ok_or_else(|| {
+        Error::invalid_response_msg(format!(
+            "{ID}: recording query has no temperature unit field"
+        ))
+    })?;
+    let recording = recording.unwrap_or(false);
+    let value = reading.ok_or_else(|| {
+        Error::invalid_response_msg(format!("{ID}: recording query has no reading field"))
+    })?;
 
     let temp = function.mode_label(temperature);
-    let unit = function.unit(temperature);
     let auto_range = match function.auto_query_index() {
         Some(index) => auto_values.get(index).copied().unwrap_or(false),
-        None => conf_auto.unwrap_or(false),
+        None => conf.auto.unwrap_or(false),
     };
     let (range_label, range_raw) = if function.ranges().is_empty() {
         if auto_range && matches!(function, Function::Frequency | Function::Power) {
@@ -623,7 +816,7 @@ fn parse_poll_reply(payload: &[u8]) -> Result<Measurement> {
         } else {
             (Cow::Borrowed(""), 0)
         }
-    } else if let Some(value) = conf_range {
+    } else if let Some(value) = conf.range {
         // 6 nF is the merged 60 nF capacitance range; opendm40 can report
         // its value as 6e-9 (spec §3).
         let canonical = if function == Function::Capacitance
@@ -659,19 +852,106 @@ fn parse_poll_reply(payload: &[u8]) -> Result<Measurement> {
         record: recording,
         ..StatusFlags::default()
     };
+    let (shown_unit, scale, resolution) = match range_raw.checked_sub(1).and_then(|i| {
+        function
+            .ranges()
+            .get(usize::from(i))
+            .map(|rung| (rung.unit, rung.scale, conf.resolution))
+    }) {
+        Some((unit, scale, resolution)) => (unit, scale, resolution),
+        None => {
+            let (unit, scale) = display_unit(function, temperature, &value, conf.range);
+            let resolution = conf.resolution.or_else(|| fixed_resolution(function));
+            (unit, scale, resolution)
+        }
+    };
+    let (value, display_raw) = native_reading(value, scale, resolution);
     let mut m = Measurement::from_payload(payload, value);
     m.mode = Cow::Borrowed(temp);
     m.mode_raw = function.id();
     m.range_raw = range_raw;
-    m.unit = Cow::Borrowed(unit);
+    m.unit = Cow::Borrowed(shown_unit);
+    m.display_raw = display_raw;
     m.range_label = range_label;
     m.flags = flags;
     Ok(m)
 }
 
-/// Parse the quoted `CONFigure?` reply: the function, the numeric range if
-/// any, and AUTO/MAN when the reply names autorange directly.
-fn parse_conf(field: &str) -> Result<(Function, Option<f64>, Option<bool>)> {
+/// The unit and scale for a function without a fixed range ladder.
+fn display_unit(
+    function: Function,
+    temperature: char,
+    value: &MeasuredValue,
+    conf_range: Option<f64>,
+) -> (&'static str, f64) {
+    if function == Function::Frequency {
+        let threshold = conf_range.or(match value {
+            MeasuredValue::Normal(v) => Some(v.abs()),
+            _ => None,
+        });
+        return match threshold {
+            Some(v) if v >= 1e6 => ("MHz", 1e6),
+            Some(v) if v >= 1e3 => ("kHz", 1e3),
+            _ => ("Hz", 1.0),
+        };
+    }
+    (function.unit(temperature), 1.0)
+}
+
+/// The meter's fixed resolution for a function the poll does not report one
+/// for (`CONFigure?` has no resolution for continuity and diode; the power
+/// meter has no accuracy table).
+fn fixed_resolution(function: Function) -> Option<f64> {
+    match function {
+        Function::Continuity => Some(0.01),
+        Function::Diode => Some(0.0001),
+        _ => None,
+    }
+}
+
+/// Express a reading in the meter's display unit and digits: `value` scaled
+/// to `unit`, rounded to `resolution` (in base SI units), with `display_raw`
+/// spelling the shown number. A sentinel keeps its word/OL and no digits.
+fn native_reading(
+    value: MeasuredValue,
+    scale: f64,
+    resolution: Option<f64>,
+) -> (MeasuredValue, Option<String>) {
+    let MeasuredValue::Normal(base) = value else {
+        return (value, None);
+    };
+    let Some(resolution) = resolution.filter(|r| *r > 0.0 && r.is_finite()) else {
+        let scaled = base / scale;
+        return (MeasuredValue::Normal(scaled), None);
+    };
+    let step = resolution / scale;
+    let decimals = if step < 1.0 {
+        (-step.log10()).round().max(0.0) as usize
+    } else {
+        0
+    };
+    let scaled = base / scale;
+    let shown = if decimals == 0 && step >= 1.0 {
+        (scaled / step).round() * step
+    } else {
+        scaled
+    };
+    let text = format!("{shown:.decimals$}");
+    let rounded = text.parse::<f64>().unwrap_or(shown);
+    (MeasuredValue::Normal(rounded), Some(text))
+}
+
+/// The fields of a quoted `CONFigure?` reply: the function, and the
+/// numeric range, resolution and AUTO/MAN state when the reply carries them.
+struct Configured {
+    function: Function,
+    range: Option<f64>,
+    resolution: Option<f64>,
+    auto: Option<bool>,
+}
+
+/// Parse the quoted `CONFigure?` reply.
+fn parse_conf(field: &str) -> Result<Configured> {
     let text = field.trim();
     let text = match text.strip_prefix('"') {
         Some(rest) => rest.strip_suffix('"').ok_or_else(|| {
@@ -687,17 +967,38 @@ fn parse_conf(field: &str) -> Result<(Function, Option<f64>, Option<bool>)> {
     let function = Function::from_scpi_word(word)
         .ok_or_else(|| Error::invalid_response_msg(format!("{ID}: unknown function {word:?}")))?;
     let Some(rest) = parts.next() else {
-        return Ok((function, None, None));
+        return Ok(Configured {
+            function,
+            range: None,
+            resolution: None,
+            auto: None,
+        });
     };
-    let first = rest.split(',').next().unwrap_or("").trim();
+    let mut fields = rest.split(',');
+    let first = fields.next().unwrap_or("").trim();
     if first.eq_ignore_ascii_case("AUTO") {
-        return Ok((function, None, Some(true)));
+        return Ok(Configured {
+            function,
+            range: None,
+            resolution: None,
+            auto: Some(true),
+        });
     }
     if first.eq_ignore_ascii_case("MAN") || first.eq_ignore_ascii_case("MANUAL") {
-        return Ok((function, None, Some(false)));
+        return Ok(Configured {
+            function,
+            range: None,
+            resolution: None,
+            auto: Some(false),
+        });
     }
     if first.eq_ignore_ascii_case("DEF") || first.is_empty() {
-        return Ok((function, None, None));
+        return Ok(Configured {
+            function,
+            range: None,
+            resolution: None,
+            auto: None,
+        });
     }
     let value: f64 = first.parse().map_err(|_| {
         Error::invalid_response_msg(format!("{ID}: range {first:?} is not a number"))
@@ -707,7 +1008,21 @@ fn parse_conf(field: &str) -> Result<(Function, Option<f64>, Option<bool>)> {
             "{ID}: range {first:?} is not finite"
         )));
     }
-    Ok((function, Some(value), Some(false)))
+    let resolution = match fields.next().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(text) => {
+            let resolution: f64 = text.parse().map_err(|_| {
+                Error::invalid_response_msg(format!("{ID}: resolution {text:?} is not a number"))
+            })?;
+            resolution.is_finite().then_some(resolution)
+        }
+        None => None,
+    };
+    Ok(Configured {
+        function,
+        range: Some(value),
+        resolution,
+        auto: Some(false),
+    })
 }
 
 /// Parse one reading: an NR3 number, or one of the two SCPI sentinels
@@ -750,7 +1065,12 @@ pub(crate) fn all_units(out: &mut crate::protocol::Units) {
         if function == Function::Temperature {
             out.insert(function.unit('F'));
         }
+        for rung in function.ranges() {
+            out.insert(rung.unit);
+        }
     }
+    out.insert("kHz");
+    out.insert("MHz");
 }
 
 #[cfg(test)]
@@ -780,7 +1100,9 @@ mod tests {
         assert_eq!(m.mode_raw, Function::DcV.id());
         assert_eq!(m.range_raw, 3);
         assert!(m.flags.auto_range);
-        assert!(matches!(m.value, MeasuredValue::Normal(v) if (v - 1.234567).abs() < 1e-6));
+        // The 6 V rung's 1e-5 V resolution rounds the reading to 5 decimals.
+        assert_eq!(m.display_raw.as_deref(), Some("1.23457"));
+        assert!(matches!(m.value, MeasuredValue::Normal(v) if (v - 1.23457).abs() < 1e-6));
     }
 
     #[test]
@@ -824,6 +1146,102 @@ mod tests {
                 .parse_payload(b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;+1.234567E+00\n")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn readings_use_the_meters_native_units_and_digits() {
+        let cases = [
+            // (CONFigure?, reading, mode, unit, display, value)
+            (
+                "VOLT +6.000000E-01,+1.000000E-05",
+                "+2.500000E-01",
+                "DC V",
+                "mV",
+                "250.00",
+                250.0,
+            ),
+            (
+                "RES +6.000000E+03,+1.000000E+00",
+                "+2.059973E+03",
+                "Ω",
+                "kΩ",
+                "2.060",
+                2.06,
+            ),
+            (
+                "CAP +6.000000E-02,+1.000000E-06",
+                "+1.234567E-05",
+                "Capacitance",
+                "µF",
+                "12",
+                12.0,
+            ),
+            (
+                "TEMP +6.000000E+03,+1.000000E-01",
+                "+2.120000E+01",
+                "°C",
+                "°C",
+                "21.2",
+                21.2,
+            ),
+        ];
+        for (conf, reading, mode, unit, display, value) in cases {
+            let m = proto().parse_payload(&reply(conf, reading)).unwrap();
+            assert_eq!(m.mode, mode, "{conf}");
+            assert_eq!(m.unit, unit, "{conf}");
+            assert_eq!(m.display_raw.as_deref(), Some(display), "{conf}");
+            assert!(
+                matches!(m.value, MeasuredValue::Normal(v) if (v - value).abs() < 1e-9),
+                "{conf}: {:?}",
+                m.value
+            );
+        }
+    }
+
+    #[test]
+    fn a_frequency_range_picks_its_prefix() {
+        let khz = proto()
+            .parse_payload(&reply("FREQ +6.000000E+04,+1.000000E+00", "+5.012345E+04"))
+            .unwrap();
+        assert_eq!(
+            (khz.unit.as_ref(), khz.display_raw.as_deref()),
+            ("kHz", Some("50.123"))
+        );
+        let mhz = proto()
+            .parse_payload(&reply("FREQ +6.000000E+06,+1.000000E+02", "+5.012345E+06"))
+            .unwrap();
+        assert_eq!(
+            (mhz.unit.as_ref(), mhz.display_raw.as_deref()),
+            ("MHz", Some("5.0123"))
+        );
+    }
+
+    #[test]
+    fn a_recorded_query_decides_the_reply_layout() {
+        let mut p = proto();
+        p.set_recording_query("READ?;UNIT:TEMP?;VOLT:RANG:AUTO?;CONF?");
+        let m = p
+            .parse_payload(b"+1.234567E+00;F;1;\"VOLT +6.000000E+00,+1.000000E-05\"\n")
+            .unwrap();
+        assert_eq!(m.mode, "DC V");
+        assert_eq!(m.display_raw.as_deref(), Some("1.23457"));
+        assert!(!m.flags.record);
+        p.set_recording_query("BOGUS?");
+        assert!(p.parse_payload(b"x\n").is_err());
+    }
+
+    #[test]
+    fn a_serial_is_redacted_from_report_text_and_idn_frames() {
+        let serial = "0123456789ABCDEF01234567";
+        let text = format!("USBTMC, serial {serial}; id {serial}");
+        assert_eq!(proto().redact_capture_text(&text), "USBTMC, serial 0; id 0");
+        let idn = format!("Alientek,DM40C,{serial},opendm40 0.4.1\n");
+        assert_eq!(
+            proto().redact_capture_frame(idn.as_bytes()),
+            b"Alientek,DM40C,0,opendm40 0.4.1\n"
+        );
+        let poll = b"\"VOLT +6.000000E+00\";C;1\n";
+        assert_eq!(proto().redact_capture_frame(poll), poll);
     }
 
     #[test]
@@ -921,7 +1339,7 @@ mod tests {
         let m = proto()
             .parse_payload(&reply("CAP +6.000000E-09,+1.000000E-12", "+0.000000E+00"))
             .unwrap();
-        assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("Capacitance", "F"));
+        assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("Capacitance", "nF"));
         assert_eq!((&*m.range_label, m.range_raw), ("60nF", 1));
         let m = proto()
             .parse_payload(&reply("CAP +6.000000E-08,+1.000000E-12", "+0.000000E+00"))

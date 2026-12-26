@@ -3,8 +3,14 @@
 The Alientek DM40 running opendm40 firmware (target version 0.4.1; the stock
 firmware has no USBTMC/SCPI link). Sources: the opendm40 SCPI reference and user manual, and
 the firmware's USBTMC implementation for the host framing; see
-[sources.md](sources.md). Section
-numbers are cited from the driver code.
+[sources.md](sources.md).
+`[HARDWARE]` Our DM40C running opendm40 0.4.1 over USBTMC on Linux,
+2026-12-24 (PR #1): the joined poll, every function, the driven
+voltage/current/capacitance ranges, temperature unit changes, the MIN/MAX
+session and detection after a restart all match this spec. On 2026-12-25
+over USB, a `DBG:TAP` function change to Frequency produced the sentinel and
+`-230,"Data stale"`, drained cleanly. Section numbers are cited from the
+driver code.
 
 ## 1. Transport — USBTMC
 
@@ -165,6 +171,24 @@ timeout is at least 5 s.
 `MEASure:<FUNC>?` selects and reads in one step. Neither is used by the Phase
 1 poll.
 
+The host shows a reading in the meter's own unit and digits rather than the
+SI value of `READ?`. The active range rung selects the display prefix:
+voltage `mV` below 1 V and `V` from the 6 V rung up; current `µA`, `mA` or
+`A`; resistance `Ω`, `kΩ` or `MΩ`; capacitance `nF` or `µF` (the 6 mF and
+60 mF ranges display in `µF`). The `CONFigure?` resolution field (in SI
+units) sets the displayed decimal places, including the RATE extra digit.
+Frequency uses `Hz`, `kHz` or `MHz` chosen from its reported range and its
+resolution; temperature keeps `°C` or `°F`; continuity and diode have no
+resolution in `CONFigure?`, so they use 0.01 Ω and 0.0001 V; the power meter
+has no resolution field and keeps `READ?`'s value in W. The value is rounded
+to those digits before display and export.
+
+A recording stores the poll query in its optional `# query:` header line.
+The decoder maps each reply field to its role (`CONFigure?`, temperature
+unit, each auto-range query, statistics state, reading) from that query, so
+an older recording stays readable after the poll query changes; recordings
+without the line use the query above.
+
 ## 5. Selecting a function or range
 
 - `CONFigure:<FUNC>` with no range selects the function in autorange.
@@ -207,7 +231,7 @@ chip UID, the same as the USB serial number. With
 stays `opendm40 <version>`.
 
 Detection sends `*IDN?` and recognises the fourth field's firmware name
-`opendm40`. The stack firmware has no USBTMC interface and answers none of
+`opendm40`. The stock firmware has no USBTMC interface and answers none of
 these commands.
 
 ## 8. Statistics (MIN/MAX/AVG)

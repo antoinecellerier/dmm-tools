@@ -35,7 +35,7 @@ Researched, not implemented:
 
 - [DM40 (opendm40) — SCPI over USBTMC](research/opendm40/protocol.md)
   — the DMM functions, the USBTMC framing and the joined poll;
-  scope, generator, logger, files and Bluetooth SPP are later phases.
+  scope, generator, logger and `MMEMory` commands are later phases.
 
 ## Voltcraft
 

@@ -118,6 +118,10 @@ pub struct Replay {
     /// no `# link:` line is a cable recording; one naming a link this version
     /// does not know says nothing.
     pub link: Option<Link>,
+    /// The poll query whose replies the frames are, when the recording wrote
+    /// a `# query:` line. Absent from older files, which decode with the
+    /// family's current query.
+    pub query: Option<String>,
     /// The markers the recording was saved with, in offset order, and in
     /// file order among those at one offset: the order a playback reaches
     /// them, wherever their lines sit.
@@ -163,6 +167,7 @@ impl Replay {
         let mut recorded: Option<String> = None;
         let mut model: Option<String> = None;
         let mut link = RECORDED_LINK_DEFAULT;
+        let mut query: Option<String> = None;
         let mut samples: Vec<(Duration, Vec<u8>)> = Vec::new();
         let mut markers: Vec<ReplayMarker> = Vec::new();
         let mut view: Option<String> = None;
@@ -192,6 +197,8 @@ impl Replay {
                     // A link we don't know is not a reason to refuse a
                     // recording: the frames are the file, the link is a label.
                     link = link_from_token(value.trim());
+                } else if let Some(value) = comment.strip_prefix("query:") {
+                    query = Some(value.trim().to_string()).filter(|q| !q.is_empty());
                 } else if let Some(value) = comment.strip_prefix("view:") {
                     view = Some(value.trim().to_string()).filter(|v| !v.is_empty());
                 } else if comment.starts_with("marker:") {
@@ -229,6 +236,7 @@ impl Replay {
             recorded,
             model,
             link,
+            query,
             markers,
             view,
             samples: Arc::new(samples),
@@ -283,8 +291,12 @@ impl Replay {
                 .partition_point(|(offset, _)| *offset <= elapsed)
                 .saturating_sub(1)
         };
+        let mut inner = (self.device.new_protocol)();
+        if let Some(query) = &self.query {
+            inner.set_recording_query(query);
+        }
         let protocol = ReplayProtocol {
-            inner: (self.device.new_protocol)(),
+            inner,
             samples: Arc::clone(&self.samples),
             clock: clock.clone(),
             start,
@@ -356,6 +368,19 @@ pub fn header(
     model: Option<&str>,
     link: Option<Link>,
 ) -> String {
+    header_with_query(device_id, recorded_rfc3339, model, link, None)
+}
+
+/// The header lines with the optional `# query:` line a polled family writes
+/// so its frames remain decodable if the poll query changes later. Query
+/// line breaks are written as spaces, as for every other header value.
+pub fn header_with_query(
+    device_id: &str,
+    recorded_rfc3339: &str,
+    model: Option<&str>,
+    link: Option<Link>,
+    query: Option<&str>,
+) -> String {
     let mut out = format!("{MAGIC}\n# device: {device_id}\n# recorded: {recorded_rfc3339}\n");
     if let Some(model) = model {
         out.push_str("# model: ");
@@ -365,6 +390,11 @@ pub fn header(
     if let Some(link) = link {
         out.push_str("# link: ");
         out.push_str(link_token(link));
+        out.push('\n');
+    }
+    if let Some(query) = query {
+        out.push_str("# query: ");
+        out.push_str(&one_line(query));
         out.push('\n');
     }
     out
@@ -721,6 +751,18 @@ mod tests {
 
         let unknown = text.replace("# link: Bluetooth", "# link: carrier pigeon");
         assert_eq!(parsed(&unknown).link, None);
+    }
+
+    /// The optional query line round-trips, and a file without it leaves the
+    /// protocol on its current query.
+    #[test]
+    fn the_recorded_query_round_trips_and_old_files_have_none() {
+        let query = "CONF?;UNIT:TEMP?;READ?";
+        let mut text = header_with_query("opendm40", RECORDED, None, None, Some(query));
+        assert!(text.contains(&format!("\n# query: {query}\n")), "{text}");
+        text.push_str(&sample_line(Duration::ZERO, &hex(DCV_BATTERY)));
+        assert_eq!(parsed(&text).query.as_deref(), Some(query));
+        assert_eq!(parsed(&three_frames()).query, None);
     }
 
     /// A played-back session is on the link its file names, as far as

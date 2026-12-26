@@ -5,7 +5,7 @@ mode_byte: "0x02"
 mode: "AC V"
 display_raw: ""
 value: "OL"
-unit: "V"
+unit: "mV"
 range_label: "600mV"
 progress: 0
 flags: {}

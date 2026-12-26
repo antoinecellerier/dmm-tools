@@ -23,8 +23,8 @@ Source boundary opened 2026-12-23.
   rule. Facts taken from it are tagged `[KNOWN]`.
 - **opendm40 user manual** (`docs/manual/README.md`) — the multimeter page's
   function buttons and sub-modes, the range page, the temperature unit
-  setting, the USB Connect activation path, and the Bluetooth SPP port. Facts
-  taken from it are tagged `[KNOWN]`.
+  setting, and the USB Connect activation path. Facts taken from it are
+  tagged `[KNOWN]`.
 - **opendm40 firmware USBTMC implementation** (`firmware/src/usbtmc.rs`) —
   the device side of the USB link: the exact 12-byte headers, padding, EOM,
   bulk-transfer and abort/clear semantics the host has to speak. Recorded as
@@ -41,14 +41,23 @@ Source boundary opened 2026-12-23.
 - **opendm40 hardware README** (`hw/README.md`) — the 10 M voltage divider
   behind the V/Ω input (10 MΩ), the 10 A ceramic fuse and the shunt chain.
   Recorded as the source of the input impedance shown by the app.
+- **Hardware captures from our DM40C running opendm40 0.4.1** over USBTMC
+  on Linux, 2026-12-24 (PR #1) — a full `capture --unverified` report
+  covering every function, the driven voltage, current and capacitance
+  ranges, temperature units, the MIN/MAX session and detection after a
+  restart. On 2026-12-25 over USB, a `DBG:TAP` function change to Frequency
+  while a reading was pending returned the `+9.91E37` sentinel and queued
+  `-230,"Data stale"`; the driver reported no reading and drained the queue.
+  A retest on 2026-12-26 confirmed native-range digit rounding, a replay with
+  its `# query:` header playing back, and the `dm40` alias refused.
 
 Sources avoided: Alientek's stock PC software and phone app (not needed; the
 stock firmware has no USBTMC/SCPI link and is out of scope), and any other
-community implementation of opendm40's SCPI. No hardware capture yet.
+community implementation of opendm40's SCPI.
 
 The opendm40 Renode emulator (`emu/`) was read for its USB/IP export steps;
-its run needs a private checkout with flash dumps, so it is a manual
-secondary check, not a source of recorded fixtures.
+a fully automatic run for opendm40 support regression testing is future work
+(verification.md, "Out of scope / later"), not a source of recorded fixtures.
 
 ## What the sources give
 
@@ -93,7 +102,8 @@ secondary check, not a source of recorded fixtures.
 | Settling times (up to ~3.9 s; 5 s host budget) | `[KNOWN]` |
 | Error queue format, codes, `-230 Data stale` | `[KNOWN]` |
 | `SYSTem:IDN:EMULation` changing `*IDN?` | `[KNOWN]` |
-| Behaviour on a real DM40, detection after a restart, 5 s budget in practice | `[UNVERIFIED]` |
+| Real DM40 functions, ranges, temperature units, MIN/MAX and detection after a restart over USBTMC on Linux | `[HARDWARE]` |
+| Sentinel/`Data stale` error-queue drain (`DBG:TAP` function change to Frequency over USB) | `[HARDWARE]` |
 | Windows WinUSB (Zadig) binding of the interface, macOS IOKit | `[UNVERIFIED]` |
 
 ## Domain terms
