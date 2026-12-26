@@ -1,6 +1,7 @@
 //! Bluetooth LE transport for UNI-T's UT-D07 adapters and the meters with
 //! the radio built in (the UT60BT, UT202BT, ZOTEK's meters, the EEVblog
-//! 121GW, the Brymen BM78xBT and OWON's meters), called peers here.
+//! 121GW, the Brymen BM78xBT, OWON's meters and the Alientek DM40 on
+//! opendm40), called peers here.
 //!
 //! The UT-D07B is a transparent BLE-to-UART bridge: the bytes it carries are
 //! the ones the USB cable carries. The UT60BT and UT202BT send the same UT61+
@@ -10,11 +11,12 @@
 //! Everything Bluetooth-specific is here
 //! (`docs/research/ut-d07b/reverse-engineered-protocol.md`).
 //!
-//! A peer carries its byte stream over one of five GATT profiles, picked
+//! A peer carries its byte stream over one of six GATT profiles, picked
 //! from the services it offers once connected (`profile.rs`): ISSC's
 //! transparent UART (`issc.rs`), the EEVblog 121GW's own
-//! (`eevblog121gw.rs`), Brymen's own (`brymen.rs`), the FFF0/FFF4 one
-//! (`fff0.rs`), or OWON's, in the same service (`owon.rs`). Between
+//! (`eevblog121gw.rs`), Brymen's own (`brymen.rs`), opendm40's FFF0/FFF1/
+//! FFF3 one (`opendm40.rs`), the FFF0/FFF4 one (`fff0.rs`), or OWON's, in
+//! the same service (`owon.rs`). Between
 //! discovery and the subscribe, Brymen's logs in and OWON's reads one
 //! characteristic, whose value the transport hands on without knowing what
 //! it says ([`Transport::info_characteristic`]).
@@ -34,6 +36,7 @@ mod brymen;
 mod eevblog121gw;
 mod fff0;
 mod issc;
+mod opendm40;
 mod owon;
 mod profile;
 mod search;

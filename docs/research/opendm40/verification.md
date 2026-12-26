@@ -35,18 +35,27 @@ resistance rungs passed; and `--device auto --no-bluetooth read` detected the
 meter after `DBG:RESET`. The capture log drained 28 `-230,"Data stale"`
 entries.
 
-No real-meter or Linux checks remain open.
+Over Bluetooth LE on 2026-12-26, the same DM40C listed as `DM40C` and a
+supported device, `info` on its Bluetooth address showed the opendm40 GATT
+profile (MTU 512), `read --count 5` returned live readings from the joined
+poll, and `--device auto --adapter <BLE address> info` detected opendm40 from
+`*IDN?`. A capture report that checks detection after a power cycle over
+Bluetooth LE remains open, so `detection_verified` still lists USBTMC alone.
+
+No real-meter or Linux checks remain open beyond that BLE capture-report
+check.
 
 ## Platforms
 
-- Linux: the udev rule and non-root USBTMC open are verified.
+- Linux: the udev rule and non-root USBTMC open are verified. Bluetooth LE
+  listing, open by address and detection by address are verified.
 - Windows: bind the DM40's USBTMC interface to WinUSB (e.g. Zadig), then
-  confirm `nusb` opens it and `dmm-cli list` lists it. Needs a Windows
-  machine; untested.
-- macOS: confirm IOKit opens the interface with no driver setup. Needs a
-  Mac; untested.
+  confirm `nusb` opens it and `dmm-cli list` lists it; confirm Bluetooth LE
+  opens the DM40 too. Needs a Windows machine; untested.
+- macOS: confirm IOKit opens the interface with no driver setup, and confirm
+  Bluetooth LE opens the DM40. Needs a Mac; untested.
 - Android is deferred beyond this phase; the USBTMC link is not claimed
-  there.
+  there, and Bluetooth LE with the DM40 is untested.
 
 ## Out of scope / later
 
@@ -54,5 +63,7 @@ No real-meter or Linux checks remain open.
   harness around the Renode/USB/IP emulator may need to be written). It is
   intended to run unattended, not as the manual secondary check once
   planned, and does not replace real-meter verification.
-- Stock DM40 firmware is out of scope: it has no USBTMC/SCPI link.
+- Stock DM40 firmware is out of scope: it has no SCPI link.
+- Classic Bluetooth SPP is out of scope for this phase; the BLE GATT profile
+  is the Bluetooth link.
 - Scope, generator, logger and `MMEMory` commands are later phases.

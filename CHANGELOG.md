@@ -5,6 +5,7 @@
 ### Devices
 
 - **The Alientek DM40 on opendm40 is read over USB** — main DMM functions, with the power meter in the meter's own unit and digits.
+- **The Alientek DM40 on opendm40 is read over Bluetooth LE** — advertised as `DM40A`, `DM40B` or `DM40C`, with the power meter in the meter's own unit and digits.
 
 ### GUI
 

@@ -1,9 +1,9 @@
-# opendm40 SCPI over USBTMC — protocol
+# opendm40 SCPI over USBTMC and Bluetooth LE — protocol
 
 The Alientek DM40 running opendm40 firmware (target version 0.4.1; the stock
-firmware has no USBTMC/SCPI link). Sources: the opendm40 SCPI reference and user manual, and
-the firmware's USBTMC implementation for the host framing; see
-[sources.md](sources.md).
+firmware has no SCPI link). Sources: the opendm40 SCPI reference and user
+manual, the firmware's USBTMC implementation for the host framing, and its
+Bluetooth SCPI notes; see [sources.md](sources.md).
 `[HARDWARE]` Our DM40C running opendm40 0.4.1 over USBTMC on Linux,
 2026-12-24 (PR #1): the joined poll, every function, the driven
 voltage/current/capacitance ranges, temperature unit changes, the MIN/MAX
@@ -18,20 +18,26 @@ cycle and cable replug found opendm40 over USBTMC and its Ω read-back
 matched `OL MΩ`. It also verified the native unit/digit table below with
 `DBG:READout?`, the settling budget (3.37 s longest), a refused `CONFigure`
 range (`-222,"Data out of range"`), all eight manual resistance rungs, and
-auto-detection after `DBG:RESET`. Section numbers are cited from the driver
-code.
+auto-detection after `DBG:RESET`. Over Bluetooth LE on 2026-12-26, the DM40C
+advertised as `DM40C`, listed as a supported meter, answered the joined poll
+for live readings and was detected by `*IDN?` through its FFF0 service.
+Section numbers are cited from the driver code.
 
-## 1. Transport — USBTMC
+## 1. Transports
 
-The device enumerates with VID `0x1209`, PID `0xD040`, and a composite
-configuration: a USBTMC (USB488) interface (class `0xFE`, subclass `0x03`,
-protocol `0x01`, alternate setting 0) with one bulk-OUT and one bulk-IN
-endpoint, plus a mass-storage interface. Only the USBTMC interface is
-claimed. On Linux the kernel `usbtmc` driver may hold it; a host driving it
-through usbfs detaches that driver from the interface first. On Windows the
-interface must be bound to WinUSB.
+The meter has a USBTMC interface on USB and a dual-mode Bluetooth module that
+carries the same SCPI command set over Bluetooth LE and classic serial (SPP).
+This driver uses USBTMC and the module's Bluetooth LE GATT profile. Both links
+use the same messages and joined replies, each reply ending in `\n`.
 
-### 1.1 Message OUT (bulk OUT)
+### 1.1 USBTMC message OUT (bulk OUT)
+
+The USBTMC interface enumerates on VID `0x1209`, PID `0xD040`, in a composite
+configuration beside a mass-storage interface: class `0xFE`, subclass `0x03`
+(USB488), protocol `0x01`, alternate setting 0, with one bulk-OUT and one
+bulk-IN endpoint. Only that interface is claimed. On Linux the kernel `usbtmc`
+driver may hold it; a host driving it through usbfs detaches that driver from
+the interface first. On Windows the interface must be bound to WinUSB.
 
 A host command is one `DEV_DEP_MSG_OUT` transfer:
 
@@ -51,7 +57,7 @@ The device drops a message whose tag pair is wrong. A new `DEV_DEP_MSG_OUT`
 drops a response queued for an earlier query and forgets any pending
 `REQUEST_DEV_DEP_MSG_IN` (query interrupted).
 
-### 1.2 Message IN (bulk IN)
+### 1.2 USBTMC message IN (bulk IN)
 
 The host asks for the reply with one `REQUEST_DEV_DEP_MSG_IN` transfer:
 
@@ -84,7 +90,7 @@ zero-length packet when it is a multiple of 64. A reply longer than one
 until the last). The device does not start an IN transfer until a response
 is queued, so an IN read with no reply pending times out.
 
-### 1.3 Class requests (recipient interface)
+### 1.3 USBTMC class requests (recipient interface)
 
 | `bRequest` | Name | `wValue` | Data |
 |---|---|---|---|
@@ -101,6 +107,24 @@ application was preparing as cleared, so a late reply cannot be read as the
 next query's. `INITIATE_ABORT_BULK_OUT` drops a partial OUT message. The
 device's abort statuses are `0x01` success, `0x02` pending, `0x80` no
 transfer in progress, `0x81` another tag in progress.
+
+### 1.4 Bluetooth LE
+
+The meter advertises as `DM40A`, `DM40B` or `DM40C` according to its model
+(the DM40C unit checked advertises `DM40C`) and carries the FFF0 service with
+three characteristics:
+
+| Characteristic | UUID | Use |
+|---|---|---|
+| notify | `0000fff1-0000-1000-8000-00805f9b34fb` | meter → host: replies, notified |
+| info | `0000fff2-0000-1000-8000-00805f9b34fb` | model name (`DM40C`); not read by this driver |
+| write | `0000fff3-0000-1000-8000-00805f9b34fb` | host → meter: commands, written without response |
+
+The host subscribes to FFF1, writes one `\n`-terminated SCPI line to FFF3,
+and collects notifications until a `\n`. A reply may arrive over several
+notifications. The module takes one Bluetooth connection at a time; USB and
+Bluetooth can be used at the same time, each with its own SCPI session.
+Bluetooth refuses `DBG:*` and `DIAG*`, which this driver never sends over it.
 
 ## 2. SCPI message rules
 
@@ -259,8 +283,8 @@ chip UID, the same as the USB serial number. With
 stays `opendm40 <version>`.
 
 Detection sends `*IDN?` and recognises the fourth field's firmware name
-`opendm40`. The stock firmware has no USBTMC interface and answers none of
-these commands.
+`opendm40`. The stock firmware has no USBTMC interface and no SCPI link over
+Bluetooth, and answers none of these commands.
 
 ## 8. Statistics (MIN/MAX/AVG)
 

@@ -131,9 +131,10 @@ USB comes first: the HID cables, then a USBTMC device on its own interface (clai
 `nusb`, detaching the kernel `usbtmc` driver on Linux; Windows needs WinUSB on the interface,
 macOS needs no driver). If nothing answers there, the radio gets a turn, provided the entry lists
 Bluetooth and scanning is allowed. The caller names the peers it takes by advertised name, so an
-open for one meter never lands on another, and a meter with the radio built in is looked for over
-Bluetooth alone (`Error::BluetoothOnly` says why it was not found). `list_devices()` is USB only
-and instant, because it backs a GUI control; `list_bluetooth_devices()` scans, and also lists the
+open for one meter never lands on another, and a meter with the radio built in and no other link
+is looked for over Bluetooth alone (`Error::BluetoothOnly` says why it was not found).
+`list_devices()` is USB only and instant, because it backs a GUI control;
+`list_bluetooth_devices()` scans, and also lists the
 named devices it heard that no entry takes, which is where a meter under an unexpected name shows.
 
 For `auto`, the opener takes the first bridge that answers, and `detect.rs`, the engine every
@@ -373,7 +374,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `transport/ble/mod.rs` | Bluetooth LE transport: connect, pick a profile, run its bring-up, subscribe |
 | `transport/ble/search.rs` | Finding a peer by name or address |
 | `transport/ble/profile.rs` | GATT profiles and picking one from a peer's services |
-| `transport/ble/{issc,fff0,eevblog121gw,brymen,owon}.rs` | One GATT profile each |
+| `transport/ble/{issc,fff0,eevblog121gw,brymen,owon,opendm40}.rs` | One GATT profile each |
 | `transport/ble/winrt.rs` | The one WinRT connection-parameter call btleplug cannot keep |
 | `transport/ble_disabled.rs` | Stand-in when the `bluetooth` feature is off |
 | `transport/hid_android.rs` | Stand-in for hidapi on Android: the cables the application's `UsbManager` opens, over `nusb` |

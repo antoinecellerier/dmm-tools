@@ -89,10 +89,12 @@ pub(crate) fn cable_kinds(links: &[&str]) -> Vec<&'static str> {
 /// `--adapter` bypasses this: it opens whatever answers there.
 pub(crate) fn bluetooth_peers(device: Option<&SelectableDevice>) -> BluetoothPeers {
     match device {
-        Some(device) if device.bluetooth_only() => BluetoothPeers {
-            adapters: false,
-            meters: device.bluetooth_names.to_vec(),
-        },
+        Some(device) if device.links.contains(&BLUETOOTH) && !device.bluetooth_names.is_empty() => {
+            BluetoothPeers {
+                adapters: false,
+                meters: device.bluetooth_names.to_vec(),
+            }
+        }
         Some(_) => BluetoothPeers {
             adapters: true,
             meters: Vec::new(),
@@ -100,7 +102,11 @@ pub(crate) fn bluetooth_peers(device: Option<&SelectableDevice>) -> BluetoothPee
         None => {
             // Several meters may advertise one name; the search needs it once.
             let mut meters: Vec<&'static str> = Vec::new();
-            for name in registry::DEVICES.iter().flat_map(|d| d.bluetooth_names) {
+            for name in registry::DEVICES
+                .iter()
+                .filter(|d| d.links.contains(&BLUETOOTH))
+                .flat_map(|d| d.bluetooth_names)
+            {
                 if !meters.contains(name) {
                     meters.push(name);
                 }
@@ -870,6 +876,11 @@ mod tests {
             !bluetooth_is_next(registry::find_device("ut804").unwrap().links, opts),
             "a cable-only family"
         );
+        assert_eq!(
+            bluetooth_is_next(registry::find_device("opendm40").unwrap().links, opts),
+            bluetooth,
+            "a meter with both a USB link and Bluetooth"
+        );
         assert!(
             !bluetooth_is_next(
                 &[],
@@ -932,7 +943,6 @@ mod tests {
             // No UART relay can carry a meter on a cable of its own.
             ("bm86x", BLUETOOTH),
             ("opendm40", "CP2110"),
-            ("opendm40", BLUETOOTH),
             ("bm86x", "USBTMC"),
             ("ut61eplus", "USBTMC"),
         ] {
@@ -956,6 +966,7 @@ mod tests {
             ("ut804", BLUETOOTH),
             ("ut8802", BLUETOOTH),
             ("opendm40", "USBTMC"),
+            ("opendm40", BLUETOOTH),
         ] {
             assert!(check_cable(device(id), cable).is_ok(), "{id} on {cable}");
         }
@@ -1055,6 +1066,13 @@ mod tests {
                 }
             );
         }
+        assert_eq!(
+            peers("opendm40"),
+            BluetoothPeers {
+                adapters: false,
+                meters: vec!["DM40A", "DM40B", "DM40C"],
+            }
+        );
         for (id, own) in [
             ("ow18b", &["OW18B", "OW16B"][..]),
             ("ow18e", &["OW18E"]),
@@ -1120,7 +1138,10 @@ mod tests {
                     "OW67B",
                     "OW69B",
                     "VC8",
-                    "VC9"
+                    "VC9",
+                    "DM40A",
+                    "DM40B",
+                    "DM40C"
                 ],
             }
         );

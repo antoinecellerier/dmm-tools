@@ -1,8 +1,9 @@
 # opendm40 / Alientek DM40 — sources
 
 The Alientek DM40 running the open-source **opendm40** firmware exposes its
-DMM functions over SCPI on a USBTMC (USB488) USB interface. This is the first
-family reached over USBTMC rather than a HID cable or Bluetooth.
+DMM functions over SCPI on a USBTMC (USB488) USB interface and over its
+Bluetooth module's Bluetooth LE GATT profile (and classic SPP). This is the
+first family reached over USBTMC rather than a HID cable or Bluetooth.
 
 ## Sources
 
@@ -30,6 +31,10 @@ Source boundary opened 2026-12-23.
   bulk-transfer and abort/clear semantics the host has to speak. Recorded as
   the host-framing cross-reference; the SCPI reference alone describes the
   command layer.
+- **opendm40 SCPI over Bluetooth notes** (`firmware/docs/bt-scpi.md`) — the
+  Bluetooth module's UART framing and SCPI limits, shared by classic SPP and
+  BLE, and the commands refused on an untrusted Bluetooth link. Recorded as
+  the cross-reference for the Bluetooth transport.
 - **opendm40 firmware display, rate and accuracy notes**
   (`firmware/src/dmm.rs`, `firmware/src/scpi.rs`,
   `firmware/docs/dmm-accuracy.md`) — the per-range display formats and
@@ -42,7 +47,7 @@ Source boundary opened 2026-12-23.
   behind the V/Ω input (10 MΩ), the 10 A ceramic fuse and the shunt chain.
   Recorded as the source of the input impedance shown by the app.
 - **Hardware captures from our DM40C running opendm40 0.4.1** over USBTMC
-  on Linux, 2026-12-24 (PR #1) — a full `capture --unverified` report
+  and Bluetooth LE on Linux, 2026-12-24 onwards — a full `capture --unverified` report
   covering every function, the driven voltage, current and capacitance
   ranges, temperature units, the MIN/MAX session and detection after a
   restart. On 2026-12-25 over USB, a `DBG:TAP` function change to Frequency
@@ -61,11 +66,13 @@ Source boundary opened 2026-12-23.
   settling budget (3.37 s longest), a refused `CONFigure` range, all eight
   manual resistance rungs, and `--device auto` detection after `DBG:RESET`.
   A replay with its `# query:` header played back and the `dm40` alias was
-  refused.
+  refused. Over Bluetooth LE on 2026-12-26, our DM40C advertised as `DM40C`
+  with services FFF0, FFF1 (notify), FFF2 (read, `DM40C`) and FFF3 (write);
+  `dmm-cli` listed it, read the joined poll and detected opendm40 by `*IDN?`.
 
 Sources avoided: Alientek's stock PC software and phone app (not needed; the
-stock firmware has no USBTMC/SCPI link and is out of scope), and any other
-community implementation of opendm40's SCPI.
+stock firmware has no SCPI link and is out of scope), and any other community
+implementation of opendm40's SCPI.
 
 The opendm40 Renode emulator (`emu/`) was read for its USB/IP export steps;
 a fully automatic run for opendm40 support regression testing is future work
@@ -117,6 +124,8 @@ a fully automatic run for opendm40 support regression testing is future work
 | Error queue format, codes, `-230 Data stale` | `[KNOWN]` |
 | `SYSTem:IDN:EMULation` changing `*IDN?` | `[KNOWN]` |
 | Real DM40 functions, ranges, temperature units, MIN/MAX and detection after a restart over USBTMC on Linux | `[HARDWARE]` |
+| Bluetooth LE GATT profile (FFF0, FFF1 notify, FFF2 info, FFF3 write), advertised name `DM40C` | `[HARDWARE]` |
+| SCPI over Bluetooth LE: listing, joined poll readings and detection by `*IDN?` on Linux | `[HARDWARE]` |
 | Native range units/digits against `DBG:READout?`, including 6000 µA in µA and manual and auto power mW/W/kW | `[HARDWARE]` |
 | `POW:VOLT:RANG?` / `POW:CURR:RANG?` `AUTO|MAN,<range>` replies naming the present rungs in autorange | `[HARDWARE]` |
 | Sentinel/`Data stale` error-queue drain (`DBG:TAP` function change to Frequency over USB) | `[HARDWARE]` |
@@ -133,7 +142,8 @@ a fully automatic run for opendm40 support regression testing is future work
   plus the opendm40 protocol and entry in `protocol/scpi/opendm40/`.
 - **link** — the existing `SelectableDevice::links` and
   `Transport::transport_name` concept. `USBTMC` is a self-speaking USB
-  device link, not a bridge cable.
+  device link, not a bridge cable; Bluetooth LE uses the existing `Bluetooth`
+  transport and GATT profile (`transport/ble/opendm40.rs`).
 - **mode / range / function** — `Measurement::mode` and `range_label`, from
   the SCPI function (`CONF?`) and range. The mode labels reuse the existing
   family vocabulary (`DC V`, `AC V`, `Ω`, …).

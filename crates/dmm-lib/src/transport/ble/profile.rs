@@ -5,6 +5,7 @@ use super::brymen::BRYMEN;
 use super::eevblog121gw::EEVBLOG_121GW;
 use super::fff0::FFF0;
 use super::issc::ISSC_UART;
+use super::opendm40::OPENDM40;
 use super::owon::OWON;
 use crate::error::CharacteristicRole;
 use btleplug::api::{CharPropFlags, Characteristic, WriteType};
@@ -71,8 +72,11 @@ pub(super) enum BringUp {
 /// OWON's after it, in the same service: it is taken only by a peer whose
 /// FFF4 offers no write, which FFF0 refuses, so every peer that was read
 /// over a profile before still is. A peer whose FFF4 takes writes is read
-/// over FFF0 even with OWON's other characteristics beside it.
-pub(super) const PROFILES: [&GattProfile; 5] = [&ISSC_UART, &EEVBLOG_121GW, &BRYMEN, &FFF0, &OWON];
+/// over FFF0 even with OWON's other characteristics beside it. The DM40 on
+/// opendm40 uses FFF1/FFF3 in the same service, with no FFF4, so it reaches
+/// its own profile after the generic pair has passed it over.
+pub(super) const PROFILES: [&GattProfile; 6] =
+    [&ISSC_UART, &EEVBLOG_121GW, &BRYMEN, &FFF0, &OWON, &OPENDM40];
 
 /// A profile's characteristics, as one look at a peer's services found them.
 pub(super) struct Chosen {
@@ -224,6 +228,19 @@ mod tests {
         fff4(CharPropFlags::READ | CharPropFlags::WRITE_WITHOUT_RESPONSE | CharPropFlags::NOTIFY)
     }
 
+    /// The DM40's FFF1 notify and FFF3 write characteristics, as the probe
+    /// found them: notifications on FFF1, write-without-response on FFF3.
+    fn opendm40() -> [Characteristic; 2] {
+        [
+            characteristic(OPENDM40.service, OPENDM40.notify, CharPropFlags::NOTIFY),
+            characteristic(
+                OPENDM40.service,
+                OPENDM40.write,
+                CharPropFlags::WRITE_WITHOUT_RESPONSE,
+            ),
+        ]
+    }
+
     /// The 121GW's data characteristic with `properties`.
     fn gw(properties: CharPropFlags) -> Characteristic {
         characteristic(EEVBLOG_121GW.service, EEVBLOG_121GW.notify, properties)
@@ -281,6 +298,27 @@ mod tests {
         let chosen = choose_profile(&issc().into_iter().collect()).unwrap();
         assert_eq!(chosen.notify.uuid.to_string(), ISSC_UART.notify);
         assert_eq!(chosen.write.uuid.to_string(), ISSC_UART.write);
+    }
+
+    /// A DM40 offers FFF1 notify and FFF3 write in the FFF0 service and is
+    /// read over opendm40's profile, with nothing read at bring-up.
+    #[test]
+    fn opendm40_is_chosen_by_its_characteristics() {
+        let chosen = choose_profile(&opendm40().into_iter().collect()).unwrap();
+        assert_eq!(chosen.profile.name, OPENDM40.name);
+        assert_eq!(chosen.notify.uuid.to_string(), OPENDM40.notify);
+        assert_eq!(chosen.write.uuid.to_string(), OPENDM40.write);
+        assert_eq!(chosen.info, None);
+    }
+
+    /// A peer with only FFF1 notify names the write it lacks, and a peer
+    /// whose FFF3 write is missing its notify half is no DM40 either.
+    #[test]
+    fn opendm40_needs_both_halves() {
+        let [notify, write] = opendm40();
+        assert_eq!(choose([notify]), Err(CharacteristicRole::Write));
+        let no_notify = characteristic(OPENDM40.service, OPENDM40.notify, CharPropFlags::WRITE);
+        assert_eq!(choose([no_notify, write]), Err(CharacteristicRole::Notify));
     }
 
     /// A peer with FFF0 alone is read over FFF4 both ways, whichever write

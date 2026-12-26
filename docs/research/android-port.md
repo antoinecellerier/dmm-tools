@@ -308,7 +308,7 @@ under root.
 `dmm-lib` reaches Bluetooth meters through `btleplug`, behind the default
 `bluetooth` feature (`crates/dmm-lib/src/transport/ble/`). The transport
 owns a current-thread `tokio` runtime and runs each `btleplug` call to
-completion on the caller's thread. It has five GATT profiles, each with
+completion on the caller's thread. It has six GATT profiles, each with
 one characteristic to write and one to take notifications or indications
 from (the same one in two of them); two also read a characteristic while
 bringing the link up. It never pairs or bonds. Its Windows, Linux and

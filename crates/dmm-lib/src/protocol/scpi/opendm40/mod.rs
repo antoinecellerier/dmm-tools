@@ -1,6 +1,6 @@
-//! The opendm40 firmware on the Alientek DM40: SCPI over USBTMC
-//! (`docs/research/opendm40/protocol.md`, spec §1–§9). The wire-level SCPI
-//! helpers are in the parent module.
+//! The opendm40 firmware on the Alientek DM40: SCPI over USBTMC and
+//! Bluetooth LE (`docs/research/opendm40/protocol.md`, spec §1–§9). The
+//! wire-level SCPI helpers are in the parent module.
 //!
 //! Every poll is one joined SCPI message, `CONFigure?;UNIT:TEMPerature?;
 //! VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;
@@ -574,7 +574,8 @@ impl Protocol for OpenDm40Protocol {
 
 /// The family's detection rule (spec §7): the firmware field of an `*IDN?` reply is
 /// `opendm40`, even when `SYSTem:IDN:EMULation` makes the maker and model
-/// read as HP 34401A. Stock firmware has no USBTMC/SCPI link at all.
+/// read as HP 34401A. Stock firmware has no USBTMC interface and no SCPI
+/// link over Bluetooth.
 pub(crate) static FINGERPRINT: Fingerprint = Fingerprint {
     family: DeviceFamily::Scpi,
     label: "opendm40 *IDN?",
