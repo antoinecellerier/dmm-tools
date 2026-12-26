@@ -85,6 +85,11 @@ pub struct SelectableDevice {
     /// is how an open for it tells it from an adapter or another meter in
     /// range; empty for every other entry.
     pub(crate) bluetooth_names: &'static [&'static str],
+    /// The USB vendor and product IDs of a meter that opens on its own
+    /// USBTMC interface, as `(VID, PID)`; empty for every other entry. It
+    /// filters both a named open and an unnamed auto-detect, so the latter
+    /// cannot open an unrelated USBTMC instrument.
+    pub(crate) usb_ids: &'static [(u16, u16)],
 }
 
 /// An entry prints as its id: it is a table of function pointers, and the id
@@ -380,23 +385,6 @@ pub(crate) fn factory<P: Protocol + Default + 'static>() -> Box<dyn Protocol> {
 /// Each entry lives in its family's `devices` module; this list is the one
 /// place that orders them. Auto-detection probes in this order, and the
 /// device lists show each brand's entries in it ([`brand_groups`]).
-/// USB vendor and product IDs of the meters that open on their own USBTMC
-/// interface, keyed by device id; no entry means the meter is on no USBTMC
-/// link.
-const USBTMC_IDS: &[(&str, &[(u16, u16)])] =
-    &[(scpi::opendm40::ID, scpi::opendm40::devices::USB_IDS)];
-
-/// The USB vendor and product IDs a meter on a USBTMC link enumerates with,
-/// as `(VID, PID)`; empty for entries not on that link. The generic USBTMC
-/// transport matches any USBTMC interface when a meter lists none, and
-/// filters by these when it lists them.
-pub(crate) fn usbtmc_ids(device: &SelectableDevice) -> &'static [(u16, u16)] {
-    USBTMC_IDS
-        .iter()
-        .find(|(id, _)| *id == device.id)
-        .map_or(&[], |(_, ids)| *ids)
-}
-
 pub static DEVICES: &[&SelectableDevice] = &[
     // UT61E+ family — each model has its own ModelTable
     &ut61eplus::devices::UT61EPLUS,
@@ -919,9 +907,10 @@ mod tests {
     /// 2026-12-06 and 2026-12-08), and the Brymen BM78xBT from one
     /// reporter's BM788BT, all but Auto V on an AC source (issue #33,
     /// 2026-12-09 and 2026-12-10), and the UT60BT from one reporter's two
-    /// captures, every dial position (issue #26, both 2026-12-23). Everything else
-    /// must stay flagged so the GUI shows the stability badge and links to the
-    /// verification issue.
+    /// captures, every dial position (issue #26, both 2026-12-23), and the
+    /// Alientek DM40 on opendm40 from our DM40C over USBTMC (PR #1,
+    /// 2026-12-24). Everything else must stay flagged so the GUI shows the
+    /// stability badge and links to the verification issue.
     #[test]
     fn only_hardware_backed_models_are_verified() {
         const VERIFIED: &[&str] = &[
@@ -936,10 +925,9 @@ mod tests {
             "cm2100b",
             "bm78xbt",
             "ut60bt",
+            "opendm40",
         ];
         const PARTLY_VERIFIED: &[&str] = &["ut181a", "bm82x", "bm52x"];
-        // Devices whose verification issue has not been opened yet.
-        const ISSUE_TO_OPEN: &[&str] = &["opendm40"];
         for device in DEVICES {
             if !device.requires_hardware {
                 continue;
@@ -958,7 +946,7 @@ mod tests {
                 "device {} has unexpected stability",
                 device.id
             );
-            if !expected.is_verified() && !ISSUE_TO_OPEN.contains(&device.id) {
+            if !expected.is_verified() {
                 assert!(
                     profile.verification_issue.is_some(),
                     "{} device {} must link to a verification issue",
@@ -1144,16 +1132,19 @@ mod tests {
             &SelectableDevice {
                 id: "first",
                 bluetooth_names: &["Shared DMM"],
+                usb_ids: &[],
                 ..*ut60bt
             },
             &SelectableDevice {
                 id: "own",
                 bluetooth_names: &["Own DMM"],
+                usb_ids: &[],
                 ..*ut60bt
             },
             &SelectableDevice {
                 id: "second",
                 bluetooth_names: &["Own DMM", "Shared DMM"],
+                usb_ids: &[],
                 ..*ut60bt
             },
         ];

@@ -1,0 +1,13 @@
+# AUTO A in autorange on the 60mA rung.
+# Captured 2026-12-24 from our DM40C running opendm40 0.4.1 over USBTMC (PR #1, 0.13.0-dev dev report, step aauto).
+raw_hex: "22 43 55 52 52 3A 41 55 54 4F 20 2B 36 2E 30 30 30 30 30 30 45 2D 30 32 2C 2B 31 2E 30 30 30 30 30 30 45 2D 30 36 22 3B 46 3B 31 3B 31 3B 31 3B 31 3B 31 3B 30 3B 2B 31 2E 30 34 31 31 36 38 45 2D 30 36 0A"
+mode_byte: "0x08"
+mode: "AUTO A"
+display_raw: ""
+value: "0.000001041168"
+unit: "A"
+range_label: "60mA"
+progress: 0
+flags:
+  auto_range: true
+resolution: "0.001mA"

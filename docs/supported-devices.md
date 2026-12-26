@@ -32,7 +32,7 @@ backlog](verification-backlog.md).
 | UT-D02 | RS232 level converter | — | both ways | serial port, not USB; not supported | — |
 | UT-D07B | Bluetooth LE | — | both ways | UT61+/UT161, UT171, UT181 series per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series/) | UT61E+ ([#25](https://github.com/antoinecellerier/dmm-tools/issues/25)) |
 | UT-D07A | Bluetooth LE | — | both ways | UT71, UT171, UT181 series per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series/) | — untested ([#25](https://github.com/antoinecellerier/dmm-tools/issues/25)) |
-| The meter's own USB link | USBTMC | `1209:D040` | both ways | Alientek DM40 running opendm40 | — experimental ([open checks](research/opendm40/verification.md)) |
+| The meter's own USB link | USBTMC | `1209:D040` | both ways | Alientek DM40 running opendm40 | DM40C on Linux ([open checks](research/opendm40/verification.md)) |
 
 ## Alientek DM40 (opendm40)
 
@@ -45,9 +45,7 @@ the udev rule; Windows needs the USBTMC interface bound to WinUSB
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
-| DM40 (opendm40) | 60000 | 🧪 Experimental | DM40A/B/C share one entry; scope, generator, logger and Bluetooth SPP are not supported yet |
-
-No hardware capture yet ([open checks](research/opendm40/verification.md)).
+| DM40 (opendm40) | 60000 | ✅ Verified | DM40A/B/C share one entry; scope, generator, logger and `MMEMory` are not supported yet |
 
 ## UT61+ / UT161
 

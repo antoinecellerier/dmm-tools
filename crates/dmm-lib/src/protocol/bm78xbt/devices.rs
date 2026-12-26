@@ -44,4 +44,5 @@ pub(crate) static BM78XBT: SelectableDevice = SelectableDevice {
     // A BM788BT, found after a restart (#33).
     detection_verified: &[crate::BLUETOOTH],
     bluetooth_names: &["BM78xBT"],
+    usb_ids: &[],
 };

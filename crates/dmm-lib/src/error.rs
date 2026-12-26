@@ -234,7 +234,7 @@ pub fn cable_ids(cables: &[&str]) -> String {
                     .iter()
                     .filter(|d| d.links.contains(&usbtmc::NAME))
                     .flat_map(|d| {
-                        crate::protocol::registry::usbtmc_ids(d)
+                        d.usb_ids
                             .iter()
                             .map(|&(vid, pid)| format!("{vid:#06x}:{pid:#06x}"))
                     })

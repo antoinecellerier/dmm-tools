@@ -851,6 +851,7 @@ mod tests {
                     links: &[crate::BLUETOOTH],
                     detection_verified: &[],
                     bluetooth_names: &["Shared DMM"],
+                    usb_ids: &[],
                     ..*base
                 }))
             })
