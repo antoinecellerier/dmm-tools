@@ -34,7 +34,7 @@ pub(crate) static OPENDM40: SelectableDevice = SelectableDevice {
     // Its own USBTMC USB device and the Bluetooth LE radio built into its
     // module; it is on no HID cable.
     links: &[usbtmc::NAME, crate::BLUETOOTH],
-    detection_verified: &[usbtmc::NAME],
+    detection_verified: &[usbtmc::NAME, crate::BLUETOOTH],
     bluetooth_names: &["DM40A", "DM40B", "DM40C"],
     usb_ids: USB_IDS,
 };
