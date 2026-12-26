@@ -446,7 +446,7 @@ The UT61+ protocol sends the UT-D07B's start command on every Bluetooth link, ad
 
 **Complexity:** Medium
 
-Android's USB host path is wired only for HID cables through `UsbManager` (`transport/hid_android.rs`): `nusb` cannot enumerate USB devices on Android, so USBTMC is a disabled stand-in there (`transport/usbtmc_disabled.rs`). Routing USBTMC through `UsbManager` — claiming the interface, bulk transfers, the same request/response framing as `transport/usbtmc.rs`, and the device permission prompt — would let Android read the Alientek DM40 on opendm40 and other USBTMC meters over their USB cable.
+Android's USB host path is wired only for HID cables through `UsbManager` (`transport/hid_android.rs`): `nusb` cannot enumerate USB devices on Android, so USBTMC is a disabled stand-in there (`transport/usbtmc_disabled.rs`). Routing USBTMC through `UsbManager` — claiming the interface, bulk transfers, the same request/response framing as `transport/usbtmc.rs`, and the device permission prompt — would let Android read other USBTMC meters over USB, and the Alientek DM40 on opendm40 over USB beside its Bluetooth LE link.
 
 Use cases: a phone reading a USBTMC meter over USB without Bluetooth or pairing.
 
