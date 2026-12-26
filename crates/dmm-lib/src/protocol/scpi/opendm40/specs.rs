@@ -994,7 +994,8 @@ mod tests {
     }
 
     fn reply(conf: &str, temp: &str, reading: &str) -> Vec<u8> {
-        format!("\"{conf}\";{temp};1;1;1;1;1;0;{reading}\n").into_bytes()
+        format!("\"{conf}\";{temp};1;1;1;1;1;0;{reading};AUTO,+6.000000E+00;AUTO,+6.000000E-04\n")
+            .into_bytes()
     }
 
     /// Every accepted reading from the poll parser, in table order.

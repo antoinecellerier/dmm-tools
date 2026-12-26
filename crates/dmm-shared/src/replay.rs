@@ -175,7 +175,8 @@ fn fixture(dir_name: &str, text: &str) -> std::result::Result<Replay, String> {
     let recorded = recorded_text(SystemTime::now());
     // The writers `Replay::parse` is kept in step with, rather than text of
     // our own.
-    let mut recording = replay::header(device.id, &recorded, None, None);
+    let query = (device.new_protocol)().recording_query();
+    let mut recording = replay::header_with_query(device.id, &recorded, None, None, query);
     recording.push_str(&replay::sample_line(Duration::ZERO, &payload));
     let mut recording = Replay::parse(&recording).map_err(|e| e.to_string())?;
     // A fixture doesn't record its link. Left alone, it would read as a cable
@@ -277,7 +278,7 @@ mod tests {
         assert_eq!(
             replay.query.as_deref(),
             Some(
-                "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?"
+                "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?"
             )
         );
         let mut other = String::new();

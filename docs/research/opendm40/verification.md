@@ -16,7 +16,11 @@ resistance 1.2331 MΩ on 6 MΩ and shorted leads 0.035 Ω on 60 Ω). `DBG:READou
 confirmed the native display units and digits across voltage, current,
 resistance, capacitance, frequency, temperature, diode, continuity and manual
 power ranges; it caught the 6000 µA range displaying in µA and manual power
-using the firmware's mW/W/kW decimals, both fixed. A 50 ms USBTMC read timeout
+using the firmware's mW/W/kW decimals, both fixed. On 2026-12-26 over USB,
+with the power meter autoranging on 6 V × 600 µA, `DBG:READout?` reported
+`F,mW,+1.730243E-09,0,AUTO` and `POW:VOLT:RANG?` / `POW:CURR:RANG?` reported
+`AUTO,+6.000000E+00` / `AUTO,+6.000000E-04`; the driver now uses those rungs
+so auto power shows mW to four decimals as on the meter. A 50 ms USBTMC read timeout
 kept the pending IN and the next read received the slow AUTO V reply 1.53 s
 later; settling reads took 0.63 s (resistance), 3.37 s (AUTO V) and 2.02 s
 (AUTO A); `CONFigure` with 2000 V queued `-222,"Data out of range"`; a
