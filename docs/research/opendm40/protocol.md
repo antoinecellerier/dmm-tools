@@ -20,8 +20,11 @@ matched `OL MΩ`. It also verified the native unit/digit table below with
 range (`-222,"Data out of range"`), all eight manual resistance rungs, and
 auto-detection after `DBG:RESET`. Over Bluetooth LE on 2026-12-26, the DM40C
 advertised as `DM40C`, listed as a supported meter, answered the joined poll
-for live readings and was detected by `*IDN?` through its FFF0 service.
-Section numbers are cited from the driver code.
+for live readings and was detected by `*IDN?` through its FFF0 service. A
+full `capture` over Bluetooth LE ran all 94 steps (94 captured, no errors,
+timeouts or skips) and its auto-detection check found the meter again after
+a power cycle, reading `OL MΩ`. Section numbers are cited from the driver
+code.
 
 ## 1. Transports
 

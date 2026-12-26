@@ -914,9 +914,9 @@ mod tests {
     /// reporter's BM788BT, all but Auto V on an AC source (issue #33,
     /// 2026-12-09 and 2026-12-10), and the UT60BT from one reporter's two
     /// captures, every dial position (issue #26, both 2026-12-23), and the
-    /// Alientek DM40 on opendm40 from our DM40C over USBTMC (PR #1,
-    /// 2026-12-24). Everything else must stay flagged so the GUI shows the
-    /// stability badge and links to the verification issue.
+    /// Alientek DM40 on opendm40 from our DM40C over USBTMC and Bluetooth LE
+    /// (PR #1, 2026-12-24 and 2026-12-26). Everything else must stay flagged
+    /// so the GUI shows the stability badge and links to the verification issue.
     #[test]
     fn only_hardware_backed_models_are_verified() {
         const VERIFIED: &[&str] = &[

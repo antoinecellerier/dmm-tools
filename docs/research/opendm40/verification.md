@@ -39,16 +39,23 @@ Over Bluetooth LE on 2026-12-26, the same DM40C listed as `DM40C` and a
 supported device, `info` on its Bluetooth address showed the opendm40 GATT
 profile (MTU 512), `read --count 5` returned live readings from the joined
 poll, and `--device auto --adapter <BLE address> info` detected opendm40 from
-`*IDN?`. A capture report that checks detection after a power cycle over
-Bluetooth LE remains open, so `detection_verified` still lists USBTMC alone.
+`*IDN?`. A full `capture` over Bluetooth LE then ran all 94 steps (94 captured,
+no errors, timeouts or skips), and its auto-detection check after power-cycling
+the meter found opendm40 and read `OL MΩ`. That run exposed two capture-flow
+bugs: the `minmax` step waited for DC V after `power` instead of switching to
+it, and the detection read-back asked for Ω instead of switching when the
+family's mode choices reached it. Both were fixed and re-verified over
+Bluetooth LE: `minmax`/`minmax_off` auto-switched to DC V and captured
+REC on/off, and the detection check auto-switched to Ω and read `OL MΩ`.
+`detection_verified` now lists USBTMC and Bluetooth.
 
-No real-meter or Linux checks remain open beyond that BLE capture-report
-check.
+No real-meter or Linux checks remain open.
 
 ## Platforms
 
 - Linux: the udev rule and non-root USBTMC open are verified. Bluetooth LE
-  listing, open by address and detection by address are verified.
+  listing, open by address, full capture and detection after a restart are
+  verified.
 - Windows: bind the DM40's USBTMC interface to WinUSB (e.g. Zadig), then
   confirm `nusb` opens it and `dmm-cli list` lists it; confirm Bluetooth LE
   opens the DM40 too. Needs a Windows machine; untested.

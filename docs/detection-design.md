@@ -248,7 +248,7 @@ backlog's [Device auto-detection](verification-backlog.md#device-auto-detection)
 | OWON 6-byte models, no model code read | nothing — the meter streams over its built-in Bluetooth | two 6-byte frames in a row, each with the `111100` marker and status bits 6 and 8-15 clear, and the marker every 6 bytes after them to the buffer's end | Unverified |
 | OWON CMS061 (UNI-T UT217A) | nothing — the meter streams over its built-in Bluetooth; the model code is read from FFF2 at connect | any 15 bytes with the model code, or under an advertised name that one 15-byte entry alone lists; otherwise nothing | Verified on Bluetooth by @jkay-png, [#45][i45] |
 | OWON CMS101, OW65B, OW67B, OW69B; Voltcraft VC871, VC891, VC915, VC925 PV | same | same | Unverified ([OWON §14.5][owon-145]) |
-| Alientek DM40 (opendm40) | `*IDN?` on its own USBTMC link or Bluetooth LE radio (advertised as `DM40A`, `DM40B` or `DM40C`) | four comma-separated fields whose fourth starts with `opendm40` (maker and model may be HP 34401A under IDN emulation) | Verified on USBTMC on Linux (PR #1, 2026-12-24) and Bluetooth LE live readings and detection by address (2026-12-26) |
+| Alientek DM40 (opendm40) | `*IDN?` on its own USBTMC link or Bluetooth LE radio (advertised as `DM40A`, `DM40B` or `DM40C`) | four comma-separated fields whose fourth starts with `opendm40` (maker and model may be HP 34401A under IDN emulation) | Verified on USBTMC (PR #1, 2026-12-24) and Bluetooth LE (2026-12-26), including after a restart |
 
 [i5]: https://github.com/antoinecellerier/dmm-tools/issues/5
 [i7]: https://github.com/antoinecellerier/dmm-tools/issues/7
