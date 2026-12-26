@@ -16,7 +16,7 @@ pub(super) use file::{
 };
 pub(crate) use trust::Trust;
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default, Clone)]
 pub(crate) struct CaptureReport {
     pub date: String,
     pub tool_version: String,

@@ -624,13 +624,15 @@ fn read_replay(
         options.integrate,
         !replay.markers.is_empty() || options.alarm.is_some() || options.rows == Rows::Marked,
         || {
-            dmm_shared::replay::Writer::new(
+            let mut writer = dmm_shared::replay::Writer::new(
                 replay.listing.id(),
                 replay.model.clone(),
                 // The link the file recorded: re-exporting a recording must not turn
                 // a Bluetooth session into a cable one.
                 replay.link,
-            )
+            );
+            writer.set_query(replay.query.clone());
+            writer
         },
     )
     .with_view(kept_view(options.rows, &replay.view));

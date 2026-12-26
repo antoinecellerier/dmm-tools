@@ -5,7 +5,7 @@ mode_byte: "0x09"
 mode: "Ω"
 display_raw: ""
 value: "OL"
-unit: "Ω"
+unit: "MΩ"
 range_label: "60MΩ"
 progress: 0
 flags:

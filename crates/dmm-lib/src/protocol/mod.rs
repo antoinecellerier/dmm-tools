@@ -1265,6 +1265,33 @@ pub trait Protocol: Send {
         false
     }
 
+    /// The poll query whose reply each recorded frame carries, when the
+    /// family wants recordings to stay decodable after that query changes.
+    /// Recorded in a replay's optional `# query:` header line.
+    fn recording_query(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Tell a protocol, before it decodes a recording, the poll query the
+    /// recording's frames answer. Live sessions never call this.
+    fn set_recording_query(&mut self, _query: &str) {}
+
+    /// Replace a meter's identifying data (such as its serial number) in a
+    /// capture report's human-readable text before the report is saved.
+    ///
+    /// The default leaves the text alone; a family whose serial would
+    /// otherwise reach a public issue overrides it.
+    fn redact_capture_text(&self, text: &str) -> String {
+        text.to_string()
+    }
+
+    /// Replace identifying data in one captured wire frame (the bytes behind
+    /// a report's `hex` field) before the report is saved. The default leaves
+    /// the frame alone.
+    fn redact_capture_frame(&self, payload: &[u8]) -> Vec<u8> {
+        payload.to_vec()
+    }
+
     /// Parse one measurement payload off the wire, with no I/O.
     ///
     /// `payload` is exactly what [`Measurement::raw_payload`] carries for this
