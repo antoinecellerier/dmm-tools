@@ -18,8 +18,11 @@ cycle and cable replug found opendm40 over USBTMC and its Ω read-back
 matched `OL MΩ`. It also verified the native unit/digit table below with
 `DBG:READout?`, the settling budget (3.37 s longest), a refused `CONFigure`
 range (`-222,"Data out of range"`), all eight manual resistance rungs, and
-auto-detection after `DBG:RESET`. Section numbers are cited from the driver
-code.
+auto-detection after `DBG:RESET`. On 2026-12-27, a full `capture` over USB
+after the host's USBTMC tags, aborts and pending transfers were brought in
+line with the spec ran all 94 steps with no error, timeout or skip, and its
+auto-detection check found the meter again after a restart and cable replug,
+reading `OL MΩ`. Section numbers are cited from the driver code.
 
 ## 1. Transport — USBTMC
 
@@ -180,7 +183,11 @@ read waited or between `CONFigure?` and `READ?` (so a reading is never filed
 under the wrong function). Once a function is running, `READ?` returns the
 next reading or the latest one if none arrives within 0.85 s. The first
 reading on the 60 MΩ and 600 MΩ ranges can take up to 8 s after a switch
-(user manual).
+(user manual). `[HARDWARE]` Over USB, the first reading after a
+switch took up to 3.37 s (AUTO V), 2.02 s (AUTO A) and 0.63 s (resistance) on
+2026-12-26; on 600 MΩ with the leads open the first poll, about 1 s after the
+switch, got the no-reading sentinel and `OL MΩ` came about 1 s later
+(2026-12-27).
 
 `FETCh?` returns the displayed reading without waiting for a new one;
 `MEASure:<FUNC>?` selects and reads in one step. Neither is in the poll.
