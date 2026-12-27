@@ -369,12 +369,12 @@ mod tests {
         let mut out = String::new();
         writer.push(&mut out, &m, None).unwrap();
         let replay = Replay::parse(&out).expect("parses back");
-        assert_eq!(
-            replay.query.as_deref(),
-            Some(
-                "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?"
-            )
-        );
+        // The poll moves between releases; the writer's own source is the
+        // expected value, so the test follows it.
+        let query = (registry::find_device("opendm40").unwrap().new_protocol)()
+            .recording_query()
+            .unwrap();
+        assert_eq!(replay.query.as_deref(), Some(query));
         let mut other = String::new();
         Writer::new("ut61eplus", None, None)
             .push(&mut other, &m, None)
@@ -469,9 +469,9 @@ value: \"1.6109\"
     /// literal block a report writes it in.
     #[test]
     fn a_text_fixture_plays_its_reply() {
-        let payload = "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37\n";
+        let payload = "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37;DC;0\n";
         let text = format!(
-            "\"DM40 power, autorange\"\nraw_text: {}\nmode: \"Power\"\n",
+            "\"DM40 power, autorange\"\nraw_text: {}\nmode: \"DC Power\"\n",
             dmm_lib::payload_text::yaml_block(
                 dmm_lib::payload_text::block_text(payload.as_bytes()).unwrap()
             )
@@ -480,7 +480,7 @@ value: \"1.6109\"
         let replay = fixture("opendm40", &text).expect("a fixture");
         let m = first_reading(&replay);
         assert_eq!(m.raw_payload, payload.as_bytes());
-        assert_eq!(m.mode, "Power");
+        assert_eq!(m.mode, "DC Power");
         // Both forms is not a sample.
         let both = format!("{text}raw_hex: 22 0A\n");
         let e = fixture("opendm40", &both).err().expect("refused");
@@ -529,7 +529,7 @@ value: \"1.6109\"
         let at = Instant::now();
         let mut m = frame_at(at, 0);
         m.raw_payload =
-            b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37\n"
+            b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37;DC;0\n"
                 .to_vec();
         let mut out = String::new();
         Writer::new("opendm40", None, None)
@@ -537,7 +537,7 @@ value: \"1.6109\"
             .unwrap();
         assert!(
             out.contains(
-                "0 | \"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37\\n\n"
+                "0 | \"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37;DC;0\\n\n"
             ),
             "{out}"
         );

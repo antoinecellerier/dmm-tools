@@ -1,0 +1,17 @@
+# DC V captured over Bluetooth under the full poll: outside the power meter
+# the thirteen-value FETC:POW:ALL? field is the only one left out — the burden
+# query answers its sentinel, the coupling query answers, and the power
+# meter's range queries repeat its defaults (the meter had not run it).
+query: "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?;FETC:POW:ALL?;POW:COUP?"
+raw_text: |
+  "VOLT +6.000000E+00,+1.000000E-05";C;1;1;1;1;1;0;+3.408919E-05;AUTO,+1.000000E+03;AUTO,+1.000000E+01;+9.90000000E+37;DC
+mode_byte: "0x01"
+mode: "DC V"
+display_raw: "0.00003"
+value: "0.00003"
+unit: "V"
+range_label: "6V"
+progress: 0
+flags:
+  auto_range: true
+resolution: "0.0001V"

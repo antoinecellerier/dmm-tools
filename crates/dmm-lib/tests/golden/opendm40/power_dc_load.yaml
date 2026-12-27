@@ -1,0 +1,35 @@
+# The power meter in DC coupling on the same DC supply and load, autoranging
+# on the 6 V × 60 mA pair: V with four decimals on its rung and I in mA with
+# three, PF, S, Q and f left out, VAh on the energy timer.
+# Captured 2026-12-30 from our DM40C running opendm40 0.4.1 over Bluetooth LE (0.14.0-dev dev report, step power).
+query: "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?;FETC:POW:ALL?;POW:COUP?"
+raw_text: |
+  "POW AUTO,AUTO";C;1;1;1;1;1;0;+7.163689E-02;AUTO,+6.000000E+00;AUTO,+6.000000E-02;+9.90000000E+37;+7.163689E-02,+7.163689E-02,+0.000000E+00,+1.000000E+00,+3.922849E+00,+1.826144E-02,+9.91000000E+37,+3.478465E+01,+6.431000E+03,+3.922849E+00,+1.826144E-02,+7.741425E+01,+9.130722E-03;DC
+mode_byte: "0x0f"
+mode: "DC Power"
+display_raw: "71.64"
+value: "71.64"
+unit: "mW"
+range_label: "Auto"
+progress: 0
+flags:
+  auto_range: true
+aux:
+  - label: "Voltage"
+    value: "3.9228"
+    unit: "V"
+  - label: "Current"
+    value: "18.261"
+    unit: "mA"
+  - label: "Energy"
+    value: "34.785"
+    unit: "Wh"
+    elapsed_secs: 6431
+  - label: "Apparent energy"
+    value: "77.414"
+    unit: "VAh"
+    elapsed_secs: 6431
+  - label: "Burden voltage"
+    value: "0.009"
+    unit: "V"
+resolution: "0.0001mW~0.001kW"

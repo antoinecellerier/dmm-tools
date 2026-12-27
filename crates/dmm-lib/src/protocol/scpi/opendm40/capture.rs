@@ -73,9 +73,23 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         )
         .expect(Expect::mode("°F"))
         .verified(),
-        CaptureStep::basic("power", "Tap W for the power meter")
-            .expect(Expect::mode("Power"))
+        CaptureStep::basic("power", "Tap W for the power meter (DC coupling)")
+            .expect(Expect::mode("DC Power"))
             .verified(),
+        CaptureStep::basic(
+            "power_ac",
+            "Power a load from a low-voltage AC source — a transformer's secondary, or the meter's own signal generator. The V lead across the load, the A lead in series. Tap W for the power meter, then W again for AC.",
+        )
+        .needs(&[Need::AcSource])
+        .expect(Expect::mode("AC Power"))
+        .verified(),
+        CaptureStep::basic(
+            "power_acdc",
+            "Keep the AC load. Tap W again for AC+DC.",
+        )
+        .needs(&[Need::AcSource])
+        .expect(Expect::mode("AC+DC Power"))
+        .verified(),
         CaptureStep::with_command(
             "minmax",
             "The tool will start the MIN/MAX/AVG statistics session; the meter's timer turns orange REC.",

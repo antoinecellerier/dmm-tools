@@ -47,7 +47,7 @@ const SI_PREFIXES: &[(char, f64)] = &[
 /// ("s" is not a base here), and "°C", "°F", "%", "dBm" and "dBV" carry no
 /// prefix at all.
 const BASE_UNITS: &[&str] = &[
-    "V", "A", "Ω", "F", "Hz", "S", "W", "VA", "H", "Wh", "Ah", "W/m²", "°", "V·s",
+    "V", "A", "Ω", "F", "Hz", "S", "W", "VA", "var", "H", "Wh", "VAh", "Ah", "W/m²", "°", "V·s",
 ];
 
 /// The units the parsers emit that no prefix is read off, "" for a reading

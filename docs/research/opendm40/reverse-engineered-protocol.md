@@ -201,7 +201,16 @@ Bluetooth is on by default; `Settings > Other > Bluetooth` switches it off
 | Capacitance | `CAPacitance` | `Capacitance` | F | 60 nF .. 60 mF (6e-8 .. 6e-2 F); the 6 nF range is the same range and `CONFigure?` can report it as `6e-9` |
 | Frequency | `FREQuency` | `Frequency` | Hz | autorange only (60 Hz .. 60 MHz) |
 | Temperature | `TEMPerature` | `°C` or `°F` | °C or °F | none |
-| Power meter | `POWer` | `Power` | W | two axes (V and I); P in W is the reading |
+| Power meter | `POWer` | `DC Power`, `AC Power` or `AC+DC Power` | W | two axes (V and I); P in W is the reading |
+
+The power meter is an opendm40 addition: the DM40 manual has no row for it.
+Its accuracy is stated only as opendm40's own inference
+(power-meter-and-misconnect §3.5, marked INFERRED there: V and I as the
+stock AC functions, P within about 1 % at PF 0.5 or better after a
+reactive phase calibration). The display resolution follows the V and I
+range pair (§4), and the overload is the A input's, whose OVLD/10A table
+covers the A functions and the power meter alike (opendm40 manual, hints
+table).
 
 `CONFigure?` replies with a quoted string:
 `"VOLT +6.000000E+00,+1.000000E-04"` (function, range, resolution),
@@ -216,23 +225,34 @@ unit; `Settings > Multimeter > Temp unit` and the temperature page switch it.
 The reading poll is one joined query:
 
 ```
-CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURDen?
+CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURDen?;FETC:POW:ALL?;POW:COUP?;POW:BURDen:STATe?
 ```
 
 The host sends it as one message behind `*CLS;`, which clears the error
 queue: outside the current functions `FETCh:BURDen?` queues `-230,"Data
-stale"` on every poll, and the queue holds eight entries. `[HARDWARE]` On
+stale"` on every poll, and the queue holds eight entries; outside the power
+meter the firmware queues `-221,"Settings conflict"` for `FETCh:POWer:ALL?`
+and leaves its field out of the reply. `[HARDWARE]` On
 2026-12-27 over USB, five such polls in a row left `SYST:ERR?` answering
 `0,"No error"`; a statistics session and AutoHold stayed on across such
 polls over USB and Bluetooth LE. A recording stores the queries without the
 `*CLS;`.
 
-The reply is the twelve replies in order, separated by `;`; `CONFigure?` is
-quoted and may contain commas inside its quotes. `CALC:AVER:STAT?` answers `1`
-while the MIN/MAX/AVG statistics session is on and `0` while off. The
+The reply is the fifteen replies in order, fourteen outside the power
+meter, separated by `;`; `CONFigure?` is quoted and may contain commas
+inside its quotes. `CALC:AVER:STAT?` answers `1` while the MIN/MAX/AVG
+statistics session is on and `0` while off. The
 auto-range query for the selected rangeable function answers `1` (autorange)
 or `0` (fixed range). `FETCh:BURDen?` answers the burden voltage in V of
-the latest reading of a current function (§10).
+the latest reading of a current function (§10). `FETCh:POWer:ALL?` answers
+thirteen comma-separated numbers (§10) and `POWer:COUPling?` the power
+meter's coupling, `DC`, `AC` or `ACDC`. `POWer:BURDen:STATe?`
+answers `1` while At load is on and `0` while off. On, the meter reports
+the load's V and P — V − I·R, P − I²·R, the firmware doc's own formulas —
+and the reply's DC parts of V and I stay the raw readings (§10).
+`[HARDWARE]` 2026-12-31 over Bluetooth LE: it answered in DC V too, and
+with it on the thirteen values kept coming, V and P shifted and the DC
+parts did not.
 Querying a function that is not selected is no error and answers `1`
 (`:RANGe:AUTO?`); `:RANGe?` and `:RESolution?` on another function answer
 `+9.91E37`. Continuity, diode and temperature have no range; frequency's
@@ -319,6 +339,25 @@ the displayed unit rises (3.6 mW shows 4 decimals, 360 W shows 2).
 - The temperature unit is global, not per function: `UNIT:TEMPerature C` or
   `F` sets it. `CONFigure:TEMPerature` selects the function and keeps the
   present unit, so reading in a given unit takes both commands.
+- The power meter's coupling is `POWer:COUPling DC|AC|ACDC` — the same
+  switch as the page's W button (`AUTO` is accepted for `ACDC`, deprecated).
+  It applies at once and answers nothing. Entering the function from another
+  starts in DC, so the coupling goes out after `CONFigure:POWer`; when the
+  meter is already in the power meter the `CONFigure:POWer` is skipped — a
+  bare one resets both axes to AUTO and aborts a running job. As with the
+  temperature unit, the host sends both commands to land in a given
+  coupling from another function. `[HARDWARE]` 2026-12-29 over Bluetooth
+  LE, the meter's page confirming each coupling: from DC V, switching to
+  AC+DC Power landed in the power meter in AC+DC; in the power meter on
+  the AUTO pair, switching to AC Power changed only the coupling, both
+  axes staying autoranging; the page's W taps AC → AC+DC → DC were each
+  followed by the mode list marking the same coupling; and a repeat from
+  DC V landed in DC.
+- The power meter's At load is `POWer:BURDen:STATe ON|OFF` — the page's
+  `@load`, subtracting the burden drop so V and P are the load's (V − I·R,
+  P − I²·R). It applies at once and answers nothing, and defaults to OFF;
+  the poll asks its state (§4); its effect on a reading is the
+  `[HARDWARE]` 2026-12-31 record in §10.
 
 ## 6. Error queue
 
@@ -410,9 +449,62 @@ the firmware's DMM slice:
 - DC mA: the 4–20 mA loop percentage has no query.
 - The bargraph level, the five-box history row and the low-battery state
   have no query.
-- Power meter: `FETCh:POWer:ALL?` and the `MEASure:POWer:*?` queries cover
-  the designed values; VAh, the energy timer, measured burden voltage and
-  average power are not documented as separate queries here.
+- Power meter: `FETCh:POWer:ALL?` answers, as plain numbers, P, S, Q, PF,
+  Vrms, Irms, F, the energy in Wh, the energy timer in seconds, the DC parts
+  of V and I, VAh and the voltage drop in the meter (Vb), in that order; a
+  value not measured is `+9.91E37`. `MEASure:POWer:APParent?`, `:PFACtor?`,
+  `:ENERgy?`, `:REACtive?`, `:VOLTage?` and `:CURRent?` read one each. One
+  timer runs for Wh and VAh alike: the reply's seconds count both.
+  Not reported: the mean power (AVG), and the AC parts of V, I and P. The
+  reply composes as V = hypot(V_ac, V_dc), I = hypot(I_ac, I_dc) and
+  P = P_ac + V_dc·I_dc (the firmware's `totals`). With At load on the
+  reported V and P are the load's — V − I·R, P − I²·R by the firmware doc —
+  while the DC parts stay the raw readings, so the parts no longer compose. Every value on
+  the page carries the firmware's formatters' unit and digits:
+  V and I and their parts in their rung's decimals (6 V four
+  down to 1000 V one; I in µA, mA or A by pairs of rungs, 6 mA as
+  6000.0 µA), the P parts in the main reading's format, PF three decimals,
+  S and Q in the unit and digits S's size picks (below 1 VA mVA and mvar,
+  three digits; else four), f three digits with kHz from 1000 Hz and no
+  MHz step, Energy in mWh, Wh or kWh on the firmware's fixed decimals, VAh
+  five digits and the burden voltage four, none past four decimals. The energy box drops a decimal when its unit is too
+  wide for the pixels. `[HARDWARE]`
+  2026-12-30 over Bluetooth LE, the mains SMPS load in AC and AC+DC
+  coupling on the 600 V × 600 mA autoranging pair: every sub-value's digits
+  matched the page, and the derived parts its part lines (DC 1.42 V,
+  4.18 mA and 0.01 W beside the AC ones, 13.94 W of 13.95 W). Captured as
+  the verified `power_ac` and `power_acdc` steps. `[HARDWARE]` 2026-12-30
+  over Bluetooth LE, a DC supply into a DC load (3.92 V, 18 mA, 72 mW), At
+  load off: in DC coupling the digits matched the page on the 6 V and 60 mA
+  rungs, with PF, S, Q and f `--` there; in AC+DC coupling
+  the DC parts equal the totals and every derived AC part reads zero, the
+  page's showing no noise either. `[HARDWARE]` 2026-12-27 with the
+  leads open, DC coupling: PF read 1 and F `+9.91E37`; AC+DC coupling: PF
+  and F read 0. `[HARDWARE]` 2026-12-29, a mains SMPS load of about 15 W
+  and PF 0.43 over Bluetooth LE, compared with the meter's page: AC
+  coupling every field carries the load (P 13.6–16.2 W, S 31–36 VA, Q
+  28–32 var, F 49.99 Hz) and Energy and VAh accumulate; DC coupling P, V
+  and I are noise-level DC parts matching the page (`-0.39 mW`, `0.1193 V`,
+  mA), Energy and VAh showed no change over the comparison, PF read `-1`,
+  the sign of the negative P (the page `--`), with S and Q near zero and F
+  `+9.91E37`; AC+DC coupling reports the DC parts beside the AC ones, V DC
+  digit-exact against the page (`1.42973 V` against `1.43`) and I DC
+  noise-level mA; the side column carries no VAh in this coupling, and the
+  reply's VAh still accumulated. The page's `Vb` is the burden sub-value,
+  matching it in all three couplings
+  (`0.067` V in AC+DC, `0.001` V in DC, `0.066` V in AC). In the DC method
+  the page blanks PF, S, Q and f (`ui_power`: "DC method: no phase
+  relation, no AC"), but the reply carries PF, S and Q as numbers there —
+  PF the sign of P, S and Q at the noise level — and f as a no-value. The
+  side column shows VAh in DC and AC; in AC+DC it carries none, and a tap
+  on the main value shows it (the firmware's `side_geom`). `[HARDWARE]`
+  2026-12-31 over Bluetooth LE, a source with a real AC part (V 1.6265 V of
+  DC 0.9892 and AC 1.2911, I 10.755 mA of DC 9.306 and AC 5.391), AC+DC
+  coupling: the six parts composed to their totals; with At load on the
+  reply kept all thirteen values with V and P shifted — the reported V fell
+  3.8 mV (1.6265 → 1.6227 V), less than the 5.37 mV burden the same reading
+  reported — and Energy read in mWh below 1 Wh (0.29 mWh, 83 s of a
+  12.3 mW load).
 - The Inrush page is outside the DMM slice but does have SCPI:
   `INRush[:STATe]`, `INRush:ARM`, `INRush:THReshold`,
   `INRush:CONDition?`, `INRush:FETCh?`, `INRush:FILE?`, `INRush:PREamble?`

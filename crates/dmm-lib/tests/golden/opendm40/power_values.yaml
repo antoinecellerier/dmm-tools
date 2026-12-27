@@ -1,0 +1,37 @@
+# The power meter in DC coupling with both channels autoranging and the leads
+# open: P is noise-level, the AC quantities are left out and there is no
+# frequency. The sub-values carry the page's own digits.
+# Captured 2026-12-27 from our DM40C running opendm40 0.4.1 over USBTMC (0.14.0-dev dev report).
+query: "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?;FETC:POW:ALL?;POW:COUP?"
+raw_text: |
+  "POW AUTO,AUTO";C;1;1;1;1;1;0;+1.461135E-09;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.90000000E+37;+1.461135E-09,+1.461135E-09,+0.000000E+00,+1.000000E+00,+1.416950E-02,+1.031183E-07,+9.91000000E+37,+7.462921E-14,+0.000000E+00,+1.416950E-02,+1.031183E-07,+7.462921E-14,+4.898120E-06;DC
+mode_byte: "0x0f"
+mode: "DC Power"
+display_raw: "0.0000"
+value: "0"
+unit: "mW"
+range_label: "Auto"
+progress: 0
+flags:
+  auto_range: true
+# The sub-values in the page's own digits: its four-decimal V and two-decimal
+# µA, and the noise-level energy, VAh and burden rounded to zero.
+aux:
+  - label: "Voltage"
+    value: "0.0142"
+    unit: "V"
+  - label: "Current"
+    value: "0.10"
+    unit: "µA"
+  - label: "Energy"
+    value: "0.0000"
+    unit: "mWh"
+    elapsed_secs: 0
+  - label: "Apparent energy"
+    value: "0.0000"
+    unit: "VAh"
+    elapsed_secs: 0
+  - label: "Burden voltage"
+    value: "0.000"
+    unit: "V"
+resolution: "0.0001mW~0.001kW"

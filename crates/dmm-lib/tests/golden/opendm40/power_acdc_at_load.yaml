@@ -1,0 +1,49 @@
+# The power meter in AC+DC coupling with At load on (`POW:BURD:STAT?` 1), a
+# transformer-secondary load with a real AC part (V 1.62 V of DC 0.99 and AC
+# 1.29), both channels autoranging: the six parts lines are left out — the
+# totals are the load's while the reply's DC parts stay the raw readings —
+# and Energy reads in mWh below 1 Wh.
+# Captured 2026-12-31 from our DM40C running opendm40 0.4.1 over Bluetooth LE (0.14.0-dev dev report, step power_acdc).
+query: "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?;FETC:POW:ALL?;POW:COUP?;POW:BURD:STAT?"
+raw_text: |
+  "POW AUTO,AUTO";C;1;1;1;1;1;0;+1.225035E-02;AUTO,+6.000000E+00;AUTO,+6.000000E-02;+9.90000000E+37;+1.225035E-02,+1.744246E-02,+1.241645E-02,+7.023294E-01,+1.623971E+00,+1.074062E-02,+1.000009E+02,+5.376619E-03,+1.830000E+03,+9.901181E-01,+9.297310E-03,+8.337220E-03,+5.370311E-03;ACDC;1
+mode_byte: "0x0f"
+mode: "AC+DC Power"
+display_raw: "12.25"
+value: "12.25"
+unit: "mW"
+range_label: "Auto"
+progress: 0
+flags:
+  auto_range: true
+aux:
+  - label: "Voltage"
+    value: "1.6240"
+    unit: "V"
+  - label: "Current"
+    value: "10.741"
+    unit: "mA"
+  - label: "Energy"
+    value: "5.3766"
+    unit: "mWh"
+    elapsed_secs: 1830
+  - label: "PF"
+    value: "0.702"
+    unit: ""
+  - label: "Apparent power"
+    value: "17.4"
+    unit: "mVA"
+  - label: "Reactive power"
+    value: "12.4"
+    unit: "mvar"
+  - label: "Frequency"
+    value: "100"
+    unit: "Hz"
+  - label: "Apparent energy"
+    value: "0.0083"
+    unit: "VAh"
+    elapsed_secs: 1830
+  - label: "Burden voltage"
+    value: "0.005"
+    unit: "V"
+resolution: "0.0001mW~0.001kW"

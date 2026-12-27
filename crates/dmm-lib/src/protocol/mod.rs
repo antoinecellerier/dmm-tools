@@ -1700,6 +1700,10 @@ mod tests {
             // No AC mV position, and the AC+DC key works on AC only; the
             // UT804 has no W position.
             "ut804" => vec!["AC mV", "AC+DC mV", "Power"],
+            // The power meter's coupling is three modes now; "Power" is what
+            // a recording under the poll before the coupling query joined it
+            // decodes to, and no step shows it.
+            "opendm40" => vec!["Power"],
             "ut71a" | "ut71b" | "ut71cde" | "vc920" => vec!["AC mV", "AC+DC mV"],
             // The auto position's annunciators are undocumented, so
             // `auto_idle` checks the value alone; the layout has no INRUSH.

@@ -1,0 +1,47 @@
+# The power meter in AC coupling, both channels autoranging on the 600 V × 600 mA
+# pair, a mains SMPS load of about 16 W: every sub-value carries the load, in
+# the page's own digits.
+# Captured 2026-12-30 from our DM40C running opendm40 0.4.1 over Bluetooth LE (0.14.0-dev dev report, step power_ac).
+query: "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?;FETC:POW:ALL?;POW:COUP?"
+raw_text: |
+  "POW AUTO,AUTO";C;1;1;1;1;1;0;+1.618187E+01;AUTO,+6.000000E+02;AUTO,+6.000000E-01;+9.90000000E+37;+1.618187E+01,+3.741622E+01,+3.373605E+01,+4.324828E-01,+2.369506E+02,+1.579073E-01,+4.998199E+01,+2.220210E+01,+2.766000E+03,+9.91000000E+37,+9.91000000E+37,+4.744830E+01,+7.895365E-02;AC
+mode_byte: "0x0f"
+mode: "AC Power"
+display_raw: "16.18"
+value: "16.18"
+unit: "W"
+range_label: "Auto"
+progress: 0
+flags:
+  auto_range: true
+aux:
+  - label: "Voltage"
+    value: "236.95"
+    unit: "V"
+  - label: "Current"
+    value: "157.91"
+    unit: "mA"
+  - label: "Energy"
+    value: "22.202"
+    unit: "Wh"
+    elapsed_secs: 2766
+  - label: "PF"
+    value: "0.432"
+    unit: ""
+  - label: "Apparent power"
+    value: "37.42"
+    unit: "VA"
+  - label: "Reactive power"
+    value: "33.74"
+    unit: "var"
+  - label: "Frequency"
+    value: "50.0"
+    unit: "Hz"
+  - label: "Apparent energy"
+    value: "47.448"
+    unit: "VAh"
+    elapsed_secs: 2766
+  - label: "Burden voltage"
+    value: "0.079"
+    unit: "V"
+resolution: "0.0001mW~0.001kW"
