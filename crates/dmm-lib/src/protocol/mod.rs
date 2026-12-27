@@ -300,8 +300,8 @@ pub(crate) fn assert_spec_on_sheet(
 
 /// Device `id`'s protocol and each golden fixture under `tests/golden/<id>/`
 /// decoded with it, by file name. Panics when `id` is not a registry id or
-/// has no fixtures. Only `raw_hex` is read; `tests/golden_tests.rs` checks
-/// the rest of each fixture.
+/// has no fixtures. Only `raw_hex` and the recorded `query` are read;
+/// `tests/golden_tests.rs` checks the rest of each fixture.
 #[cfg(test)]
 pub(crate) fn golden_readings(
     id: &str,
@@ -340,8 +340,13 @@ pub(crate) fn golden_readings(
                 .unwrap_or(hex);
             let payload = test_support::try_hex(hex)
                 .unwrap_or_else(|e| panic!("{}: raw_hex: {e}", path.display()));
+            // The poll the reply answers, when the fixture records one.
+            let query = yaml
+                .lines()
+                .find_map(|l| l.strip_prefix("query:"))
+                .map(|q| q.trim().trim_matches('"').trim_matches('\'').to_string());
             let m = protocol
-                .parse_payload(&payload)
+                .parse_recorded(&payload, query.as_deref())
                 .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
             (name, m)
