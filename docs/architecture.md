@@ -128,8 +128,8 @@ still connects; a cable that speaks its meters' protocol itself carries no other
 sent on it.
 
 USB comes first: the HID cables, then a USBTMC device on its own interface (claimed through
-`nusb`, detaching the kernel `usbtmc` driver on Linux; Windows needs WinUSB on the interface,
-macOS needs no driver). If nothing answers there, the radio gets a turn, provided the entry lists
+`nusb`, detaching the kernel `usbtmc` driver on Linux; Windows needs WinUSB on the interface;
+macOS needs no driver, though no USBTMC meter has run there yet). If nothing answers there, the radio gets a turn, provided the entry lists
 Bluetooth and scanning is allowed. The caller names the peers it takes by advertised name, so an
 open for one meter never lands on another, and a meter with the radio built in is looked for over
 Bluetooth alone (`Error::BluetoothOnly` says why it was not found). `list_devices()` is USB only

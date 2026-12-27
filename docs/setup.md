@@ -103,7 +103,7 @@ Open Device Manager with the cable plugged in. A CP2110 cable shown with a yello
 
 ### macOS — no driver needed
 
-Plug the cable in; it should appear automatically, as a standard HID device (or for the DM40 on opendm40, over its USBTMC interface with no driver setup). Only the CH9329 UT-D09 has run on a Mac yet — please [report your experience](https://github.com/antoinecellerier/dmm-tools/issues/2) with another cable.
+Plug the cable in; it should appear automatically, as a standard HID device (the DM40 on opendm40 over its USBTMC interface needs no driver setup either, though it has not run on a Mac yet). Only the CH9329 UT-D09 has run on a Mac yet — please [report your experience](https://github.com/antoinecellerier/dmm-tools/issues/2) with another cable.
 
 If the device is not detected, check **System Settings > Privacy & Security > Input Monitoring** and ensure your terminal app (or the GUI binary) has permission to access input devices.
 
