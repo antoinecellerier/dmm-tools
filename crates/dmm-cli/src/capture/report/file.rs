@@ -1,7 +1,7 @@
 //! The report file: its YAML, where a run writes it, and how a run
 //! resumes, overwrites or starts one.
 
-use super::{CaptureReport, StepStatus};
+use super::{CaptureReport, FrameDir, FrameRecord, StepStatus};
 use crate::capture::input::Input;
 use dmm_shared::tr;
 use serde::Serialize;
@@ -43,22 +43,78 @@ fn redact_report(report: &mut CaptureReport) {
         return;
     };
     let protocol = (device.new_protocol)();
-    let redact_frames = |frames: &mut Vec<super::FrameRecord>| {
-        for frame in frames {
-            if let Some(bytes) = hex_bytes(&frame.hex) {
-                let scrubbed = protocol.redact_capture_frame(&bytes);
-                if scrubbed != bytes {
-                    frame.hex = hex_string(&scrubbed);
-                }
-            }
-        }
-    };
-    redact_frames(&mut report.init_frames);
+    // A reply can arrive over several notifications. The recorder joins
+    // neighbouring ones (`RX_COALESCE_GAP_MS`), but a slower link splits one
+    // reply over consecutive Rx frames, and a redaction reading one frame
+    // alone would miss a serial across the boundary. Consecutive received
+    // frames form a run, ended by a sent or link-set-up frame; an exchange's
+    // probe is sent within the frame list it belongs to, so a run stays in
+    // one. The protocol scrubs the run whole.
+    let mut scrub = |bytes: &[u8]| protocol.redact_capture_frame(bytes);
+    let mut run = RxRun::default();
+    redact_frames(&mut report.init_frames, &mut run, &mut scrub);
     if let Some(check) = &mut report.detection {
-        redact_frames(&mut check.frames);
+        redact_frames(&mut check.frames, &mut run, &mut scrub);
     }
     for step in &mut report.steps {
-        redact_frames(&mut step.frames);
+        redact_frames(&mut step.frames, &mut run, &mut scrub);
+    }
+}
+
+/// Received frames since the last sent or link-set-up frame.
+#[derive(Default)]
+struct RxRun {
+    records: Vec<FrameRecord>,
+    bytes: Vec<u8>,
+}
+
+fn redact_frames(
+    frames: &mut Vec<FrameRecord>,
+    run: &mut RxRun,
+    scrub: &mut dyn FnMut(&[u8]) -> Vec<u8>,
+) {
+    let mut out = Vec::with_capacity(frames.len());
+    for frame in frames.drain(..) {
+        let bytes = match frame.dir {
+            FrameDir::Rx => hex_bytes(&frame.hex),
+            FrameDir::Tx => None,
+        };
+        // An empty hex decodes to no bytes: link set-up, not a reply.
+        match bytes {
+            Some(bytes) if !bytes.is_empty() => {
+                run.records.push(frame);
+                run.bytes.extend(bytes);
+            }
+            _ => {
+                flush_run(run, &mut out, scrub);
+                out.push(frame);
+            }
+        }
+    }
+    flush_run(run, &mut out, scrub);
+    *frames = out;
+}
+
+/// Scrub `run` whole: a serial can span the frames it was received in. A
+/// run that scrubs to itself keeps its records, so a report only changes
+/// shape where a serial was; one that changed collapses to a single frame
+/// at its first time, which no reader of a report needs to follow.
+fn flush_run(run: &mut RxRun, out: &mut Vec<FrameRecord>, scrub: &mut dyn FnMut(&[u8]) -> Vec<u8>) {
+    let run = std::mem::take(run);
+    let Some(first) = run.records.first() else {
+        return;
+    };
+    let scrubbed = scrub(&run.bytes);
+    if scrubbed == run.bytes {
+        out.extend(run.records);
+    } else {
+        out.push(FrameRecord {
+            at_ms: first.at_ms,
+            dir: FrameDir::Rx,
+            hex: hex_string(&scrubbed),
+            feature: first.feature,
+            baud: first.baud,
+        });
     }
 }
 
@@ -404,6 +460,118 @@ mod tests {
         assert_eq!(
             parsed.init_frames[0].hex,
             hex_string(b"Alientek,DM40C,0,opendm40 0.4.1\n")
+        );
+    }
+
+    /// A reply the recorder did not join — notifications slower than the
+    /// coalescing gap — arrives as several Rx frames, and the serial it
+    /// carries spans them: the run is redacted together.
+    #[test]
+    fn an_opendm40_serial_split_over_frames_is_redacted() {
+        use super::super::{FrameDir, FrameRecord};
+        let serial = "0123456789ABCDEF01234567";
+        let idn: Vec<u8> = format!("Alientek,DM40C,{serial},opendm40 0.4.1\n").into_bytes();
+        let report = CaptureReport {
+            device_id: Some("opendm40".to_string()),
+            transport_info: Some("USBTMC".to_string()),
+            init_frames: idn
+                .chunks(20)
+                .enumerate()
+                .map(|(i, chunk)| FrameRecord {
+                    at_ms: 60 * i as u64,
+                    dir: FrameDir::Rx,
+                    hex: hex_string(chunk),
+                    feature: false,
+                    baud: None,
+                })
+                .collect(),
+            steps: vec![StepResult::new(
+                "dcv",
+                "Set meter to DC V",
+                StepStatus::Timeout,
+            )],
+            ..CaptureReport::default()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("capture.yaml");
+        let path = path.to_string_lossy().to_string();
+        save_report(&report, &path).unwrap();
+        let yaml = std::fs::read_to_string(&path).unwrap();
+        assert!(!yaml.contains(serial), "{yaml}");
+        let parsed: CaptureReport = from_yaml(&yaml).unwrap();
+        assert_eq!(parsed.init_frames.len(), 1);
+        assert_eq!(
+            parsed.init_frames[0].hex,
+            hex_string(b"Alientek,DM40C,0,opendm40 0.4.1\n")
+        );
+    }
+
+    /// Consecutive received frames scrub as one run: a reply split over two
+    /// of them is redacted, and the poll it follows joins its run, so the
+    /// run collapses to one record at its first time. A sent frame ends the
+    /// run and keeps its own record; a report with nothing to scrub saves as
+    /// it was built.
+    #[test]
+    fn runs_end_at_sent_frames_and_untouched_reports_save_as_built() {
+        use super::super::{FrameDir, FrameRecord};
+        let serial = "0123456789ABCDEF01234567";
+        let idn: Vec<u8> = format!("Alientek,DM40C,{serial},opendm40 0.4.1\n").into_bytes();
+        let poll = b"\"VOLT +6.000000E+00\";C;1\n";
+        let frame = |at_ms: u64, dir: FrameDir, bytes: &[u8], baud: Option<u32>| FrameRecord {
+            at_ms,
+            dir,
+            hex: hex_string(bytes),
+            feature: false,
+            baud,
+        };
+        let report = CaptureReport {
+            device_id: Some("opendm40".to_string()),
+            init_frames: vec![
+                frame(1, FrameDir::Rx, poll, None),
+                frame(61, FrameDir::Rx, &idn[..20], None),
+                frame(122, FrameDir::Rx, &idn[20..], None),
+                // Link set-up, not a reply: it ends the run.
+                frame(183, FrameDir::Tx, &[], Some(115200)),
+                frame(244, FrameDir::Rx, poll, None),
+            ],
+            ..CaptureReport::default()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir
+            .path()
+            .join("capture.yaml")
+            .to_string_lossy()
+            .into_owned();
+        save_report(&report, &path).unwrap();
+        let yaml = std::fs::read_to_string(&path).unwrap();
+        assert!(!yaml.contains(serial), "{yaml}");
+        let parsed: CaptureReport = from_yaml(&yaml).unwrap();
+        let frames = &parsed.init_frames;
+        assert_eq!(
+            frames.len(),
+            3,
+            "the run collapses to one record, the rest keeps its own"
+        );
+        let mut scrubbed = poll.to_vec();
+        scrubbed.extend_from_slice(b"Alientek,DM40C,0,opendm40 0.4.1\n");
+        assert_eq!((frames[0].at_ms, frames[0].dir), (1, FrameDir::Rx));
+        assert_eq!(frames[0].hex, hex_string(&scrubbed));
+        assert_eq!(frames[1].dir, FrameDir::Tx);
+        assert_eq!(frames[1].baud, Some(115200));
+        assert_eq!(frames[1].hex, "");
+        assert_eq!(frames[2].hex, hex_string(poll));
+
+        // Nothing to scrub: the file is the report as it was built.
+        let quiet = CaptureReport {
+            device_id: Some("opendm40".to_string()),
+            init_frames: vec![frame(1, FrameDir::Rx, poll, None)],
+            ..CaptureReport::default()
+        };
+        let quiet_path = dir.path().join("quiet.yaml").to_string_lossy().into_owned();
+        save_report(&quiet, &quiet_path).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&quiet_path).unwrap(),
+            to_yaml(&quiet).unwrap()
         );
     }
 
