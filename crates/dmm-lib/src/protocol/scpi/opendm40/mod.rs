@@ -39,6 +39,10 @@ pub(crate) const ID: &str = "opendm40";
 /// A reading can wait for the input to settle after a function or range
 /// change (up to about 3.9 s for AUTO coupling); the host budget is 5 s.
 const SETTLE_TIMEOUT_MS: i32 = 5_000;
+/// The poll's own budget: the manual gives up to 8 s for the first reading on
+/// the 60 MΩ and 600 MΩ ranges after a switch. Only the poll gets it; other
+/// queries keep the shorter budget so a dead meter still fails fast.
+const POLL_TIMEOUT_MS: i32 = 9_000;
 
 /// The joined poll message (spec §4), without its line ending. The last two
 /// queries report the power meter's current V and I rungs while it
@@ -366,7 +370,10 @@ impl Protocol for OpenDm40Protocol {
     }
 
     fn request_measurement(&mut self, transport: &dyn Transport) -> Result<Measurement> {
-        let raw = self.scpi(transport).query_raw(POLL_QUERY)?;
+        let raw = self
+            .scpi(transport)
+            .with_timeout(POLL_TIMEOUT_MS)
+            .query_raw(POLL_QUERY)?;
         let m = self.parse_payload(&raw)?;
         self.last_function = Function::from_id(m.mode_raw);
         if matches!(
