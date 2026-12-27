@@ -1289,7 +1289,9 @@ pub trait Protocol: Send {
 
     /// Replace identifying data in one captured wire frame (the bytes behind
     /// a report's `hex` field) before the report is saved. The default leaves
-    /// the frame alone.
+    /// the frame alone. A report scrubs a whole run of consecutive received
+    /// frames' bytes at once, so a redaction cannot assume its input is one
+    /// link-level frame.
     fn redact_capture_frame(&self, payload: &[u8]) -> Vec<u8> {
         payload.to_vec()
     }
