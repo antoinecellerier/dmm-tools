@@ -44,6 +44,11 @@ pub(super) struct CaptureLayout {
     /// disconnect clears the connection's link, and a file exported after
     /// unplugging would then claim the cable every unmarked file is read as.
     pub(super) link: Option<Link>,
+    /// The poll query the samples answer, from an imported replay's
+    /// `# query:` line, for a family that records one. Latched alongside the
+    /// rest so a re-export writes the recording's own query, not today's.
+    /// `None` for a live session, whose samples answer the current poll.
+    pub(super) query: Option<String>,
     /// Sub-value slots the meter itself can fill in the buffered samples,
     /// taken alongside `device` and for the same reason: the CSV column layout has to describe the meter the
     /// samples came from, not whatever is selected at export time.
@@ -75,6 +80,9 @@ impl CaptureLayout {
             model: connection.meter.as_ref().and_then(|m| m.name.clone()),
             experimental: !connection.stability().is_verified(),
             link: connection.link(),
+            // A live session's samples answer the poll of the day, which the
+            // writer looks up itself.
+            query: None,
             aux_slots,
             extra_slots,
         }

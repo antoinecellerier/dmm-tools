@@ -47,6 +47,7 @@ pub(super) fn render(triage: &Triage) -> String {
                 n => format!("{}_{n}", file_name(step.id())),
             };
             let Ok(m) = parsed else { continue };
+            let sample = SampleData::from_measurement(m).under_query(sample.query.as_deref());
             out.push_str(&format!("--- {}/{name}.yaml\n", device.id));
             out.push_str("# TODO: what this frame shows.\n");
             out.push_str(&format!(
@@ -56,7 +57,7 @@ pub(super) fn render(triage: &Triage) -> String {
                 step.id()
             ));
             let resolution = protocol.spec_info(m).map(|s| s.resolution);
-            out.push_str(&fixture(&SampleData::from_measurement(m), resolution));
+            out.push_str(&fixture(&sample, resolution));
         }
     }
     out
@@ -90,7 +91,12 @@ fn file_name(id: &str) -> String {
 /// are none, as the report leaves them: the golden test reads a missing one
 /// as none.
 fn fixture(s: &SampleData, resolution: Option<&str>) -> String {
-    let mut out = format!(
+    let mut out = String::new();
+    // The poll the sample answers, so the fixture outlives a change to it.
+    if let Some(query) = &s.query {
+        out.push_str(&format!("query: {}\n", quoted(query)));
+    }
+    out.push_str(&format!(
         "raw_hex: {}\nmode_byte: {}\nmode: {}\ndisplay_raw: {}\nvalue: {}\nunit: {}\n\
          range_label: {}\nprogress: {}\n",
         quoted(&s.raw_hex),
@@ -101,7 +107,7 @@ fn fixture(s: &SampleData, resolution: Option<&str>) -> String {
         quoted(&s.unit),
         quoted(&s.range_label),
         s.progress
-    );
+    ));
     let flags = StatusFlags::from(&s.flags);
     let set: Vec<&str> = flags.active().map(Flag::name).collect();
     if set.is_empty() {
@@ -263,7 +269,12 @@ mod tests {
     fn a_fixture_is_printed_as_the_golden_test_reads_it() {
         let golden =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../dmm-lib/tests/golden");
-        for (dir, name) in [("bm52x", "hz_acv"), ("cm2100b", "diode")] {
+        // The DM40's carries the poll its reply answers.
+        for (dir, name) in [
+            ("bm52x", "hz_acv"),
+            ("cm2100b", "diode"),
+            ("opendm40", "power"),
+        ] {
             let file = std::fs::read_to_string(golden.join(dir).join(format!("{name}.yaml")))
                 .expect("a golden fixture");
             let body: String = file
@@ -283,8 +294,12 @@ mod tests {
             let protocol = (find_device(dir).unwrap().new_protocol)();
             let m = protocol.parse_payload(&payload).expect("parses");
             let resolution = protocol.spec_info(&m).map(|s| s.resolution);
+            let query = protocol.recording_query();
             assert_eq!(
-                fixture(&SampleData::from_measurement(&m), resolution),
+                fixture(
+                    &SampleData::from_measurement(&m).under_query(query),
+                    resolution
+                ),
                 body,
                 "{dir}/{name}"
             );

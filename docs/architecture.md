@@ -197,8 +197,10 @@ session time it was recorded at, so exports of a replay carry the recording's ow
 the last payload the session has ended (`Protocol::ended`, `StreamEvent::Ended`). The line writers
 live beside the parser, so a recorder cannot drift from it, and one `dmm_shared::replay::Writer`
 puts a file together for both binaries. A polled family whose query changes over time records that
-query in the optional `# query:` header; the replay passes it to the protocol so old recordings keep
-decoding, and files without the line use the protocol's legacy query when it changed its poll.
+query in the optional `# query:` header, and a capture report or golden fixture keeps it beside
+each sample as `query`; the replay and the report's re-reading (`dmm-cli triage`) pass it to
+`Protocol::parse_recorded` so an older recording keeps decoding after the live poll changes. A file
+or sample without it reads as answering today's poll.
 
 `MockProtocol` is the hardware-free meter the GUI, the CLI demos and the screenshots run against. It
 reuses the tables and rules of the driver it imitates rather than copying them, so it cannot drift

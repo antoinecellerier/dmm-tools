@@ -173,9 +173,16 @@ fn fixture(dir_name: &str, text: &str) -> std::result::Result<Replay, String> {
         .ok_or("no top-level `raw_hex:` line; is this a golden fixture?")?;
     let payload = decode_hex(unquote(raw_hex.trim()))?;
     let recorded = recorded_text(SystemTime::now());
-    // The writers `Replay::parse` is kept in step with, rather than text of
-    // our own.
-    let query = (device.new_protocol)().recording_query();
+    // The poll the sample answers, when the fixture says: a sample taken
+    // under an earlier poll keeps decoding after the live one changes. One
+    // without the line answers the family's current poll.
+    let recorded_query = text
+        .lines()
+        .find_map(|line| line.strip_prefix("query:"))
+        .map(|q| unquote(q.trim()).to_string());
+    let query = recorded_query
+        .as_deref()
+        .or_else(|| (device.new_protocol)().recording_query());
     let mut recording = replay::header_with_query(device.id, &recorded, None, None, query);
     recording.push_str(&replay::sample_line(Duration::ZERO, &payload));
     let mut recording = Replay::parse(&recording).map_err(|e| e.to_string())?;
@@ -352,6 +359,23 @@ value: \"1.6109\"
     #[test]
     fn a_fixture_names_no_link() {
         assert_eq!(fixture("ut61eplus", FIXTURE).expect("a fixture").link, None);
+    }
+
+    /// A fixture's `query:` line is the poll its sample answers, played back
+    /// as a replay's `# query:` line is.
+    #[test]
+    fn a_fixture_query_decides_how_its_frame_is_read() {
+        let text = FIXTURE.replace(
+            "raw_hex:",
+            "query: 'READ?;UNIT:TEMP?;VOLT:RANG:AUTO?;CONF?'\nraw_hex:",
+        );
+        let replay = fixture("ut61eplus", &text).expect("a fixture");
+        assert_eq!(
+            replay.query.as_deref(),
+            Some("READ?;UNIT:TEMP?;VOLT:RANG:AUTO?;CONF?")
+        );
+        // A family with no poll of its own writes none when the line is absent.
+        assert_eq!(fixture("ut61eplus", FIXTURE).unwrap().query, None);
     }
 
     /// The golden test takes `raw_hex` with or without spaces, so a fixture

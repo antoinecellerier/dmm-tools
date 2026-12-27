@@ -387,7 +387,9 @@ fn parse_step<'a>(result: &'a StepResult, protocol: Option<&dyn Protocol>) -> St
             .samples
             .iter()
             .map(|s| match hex_bytes(&s.raw_hex) {
-                Some(payload) => protocol.parse_payload(&payload).map_err(|e| e.to_string()),
+                Some(payload) => protocol
+                    .parse_recorded(&payload, s.query.as_deref())
+                    .map_err(|e| e.to_string()),
                 None => Err(format!("not hex: {:?}", s.raw_hex)),
             })
             .collect()
@@ -578,6 +580,35 @@ pub(super) mod tests {
             detection_line(&from_yaml::<DetectionCheck>("outcome: skipped\n").unwrap()),
             "skipped"
         );
+    }
+
+    /// A sample answers the poll it was taken under, which the report keeps
+    /// beside it: one from before the DM40's power ranges were added still
+    /// reads, though today's poll would refuse its nine fields.
+    #[test]
+    fn a_sample_decodes_with_the_query_recorded_beside_it() {
+        let opendm40 = find_device("opendm40").unwrap();
+        let mut report = CaptureReport {
+            device_id: Some("opendm40".to_string()),
+            steps: vec![step("power", vec![SampleData::from_measurement(
+                &(opendm40.new_protocol)()
+                    .parse_payload(
+                        b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+                    )
+                    .unwrap(),
+            )])],
+            ..CaptureReport::default()
+        };
+        let nine = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?";
+        let sample = &mut report.steps[0].samples[0];
+        sample.raw_hex =
+            super::super::report::hex_string(b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00\n");
+        // Without the query, today's poll refuses the reply.
+        assert!(Triage::new(&report, Some(opendm40), None).steps[0].parsed[0].is_err());
+        // With it, the reply reads as the power meter's.
+        report.steps[0].samples[0].query = Some(nine.to_string());
+        let parsed = &Triage::new(&report, Some(opendm40), None).steps[0].parsed[0];
+        assert_eq!(parsed.as_ref().unwrap().mode, "Power");
     }
 
     /// A sample whose bytes are not hex is reported as such, not parsed.

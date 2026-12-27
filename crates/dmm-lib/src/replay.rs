@@ -120,7 +120,7 @@ pub struct Replay {
     pub link: Option<Link>,
     /// The poll query whose replies the frames are, when the recording wrote
     /// a `# query:` line. Absent from older files, which decode with the
-    /// family's legacy query when it has one, else its current query.
+    /// family's current query.
     pub query: Option<String>,
     /// The markers the recording was saved with, in offset order, and in
     /// file order among those at one offset: the order a playback reaches
@@ -291,14 +291,10 @@ impl Replay {
                 .partition_point(|(offset, _)| *offset <= elapsed)
                 .saturating_sub(1)
         };
-        let mut inner = (self.device.new_protocol)();
-        if let Some(query) = &self.query {
-            inner.set_recording_query(query);
-        } else if let Some(legacy) = inner.legacy_recording_query() {
-            inner.set_recording_query(legacy);
-        }
+        let inner = (self.device.new_protocol)();
         let protocol = ReplayProtocol {
             inner,
+            query: self.query.clone(),
             samples: Arc::clone(&self.samples),
             clock: clock.clone(),
             start,
@@ -553,6 +549,9 @@ fn takes_no_commands(what: impl std::fmt::Display) -> Error {
 /// open session.
 struct ReplayProtocol {
     inner: Box<dyn Protocol>,
+    /// The poll query the file's `# query:` line names, that its frames
+    /// answer.
+    query: Option<String>,
     /// The [`Replay`]'s own frames, shared.
     samples: Arc<Vec<(Duration, Vec<u8>)>>,
     clock: Clock,
@@ -627,7 +626,8 @@ impl Protocol for ReplayProtocol {
         // skipped, the way a corrupt frame off the wire is, rather than handed
         // to the next request again.
         self.next += 1;
-        let mut m = self.inner.parse_payload(payload)?;
+        // Under the query the recording was taken with, not today's.
+        let mut m = self.inner.parse_recorded(payload, self.query.as_deref())?;
         // The sample's own session time, not the instant the sleep ended:
         // an export of a replay is the recording's timestamps, to the digit.
         m.timestamp = self.start.checked_add(due).unwrap_or(self.start);

@@ -184,6 +184,12 @@ impl<T: Transport> Dmm<T> {
         self.protocol.delivery()
     }
 
+    /// The poll query each reading answers, for a family that records it
+    /// beside its samples. `None` for a family that does not.
+    pub fn recording_query(&self) -> Option<&'static str> {
+        self.protocol.recording_query()
+    }
+
     /// Request a single measurement from the meter.
     ///
     /// Enriches the parsed measurement with the protocol's per-range and

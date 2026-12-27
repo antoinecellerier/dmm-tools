@@ -1095,11 +1095,11 @@ impl CaptureRun {
                     ))
                     .yellow()
                 );
-                self.keep_attempt(step, SampleData::from_all(&measurements));
+                self.keep_attempt(step, SampleData::recorded(&self.dmm, &measurements));
                 continue;
             }
 
-            let sample_data = SampleData::from_all(&measurements);
+            let sample_data = SampleData::recorded(&self.dmm, &measurements);
 
             for (i, s) in sample_data.iter().enumerate() {
                 eprintln!(

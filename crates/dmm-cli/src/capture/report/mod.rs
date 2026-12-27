@@ -2,6 +2,7 @@
 //! on, and the report file the run reads back and writes out.
 
 use super::watch::Baseline;
+use dmm_lib::Dmm;
 use dmm_lib::flags::StatusFlags;
 use dmm_lib::measurement::Measurement;
 use serde::{Deserialize, Serialize};
@@ -313,6 +314,12 @@ pub(crate) struct SampleData {
     /// it has none.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub main_label: Option<String>,
+    /// The poll query this sample's reply answers, for a family that records
+    /// it (the opendm40 DM40): a report then stays decodable once the live
+    /// poll changes. `None` for other families and for reports from before
+    /// the field existed, which read as answering today's poll.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub query: Option<String>,
 }
 
 /// One sub-value in a captured sample.
@@ -423,6 +430,27 @@ impl SampleData {
         measurements.iter().map(Self::from_measurement).collect()
     }
 
+    /// Each of `measurements` as `dmm` took them, naming the poll they answer
+    /// when its family records one.
+    pub(crate) fn recorded<T: dmm_lib::transport::Transport>(
+        dmm: &Dmm<T>,
+        measurements: &[Measurement],
+    ) -> Vec<Self> {
+        let mut samples = Self::from_all(measurements);
+        if let Some(query) = dmm.recording_query() {
+            for sample in &mut samples {
+                sample.query = Some(query.to_string());
+            }
+        }
+        samples
+    }
+
+    /// The sample as answering `query`, the poll of a family that records it.
+    pub(crate) fn under_query(mut self, query: Option<&str>) -> Self {
+        self.query = query.map(str::to_string);
+        self
+    }
+
     pub(crate) fn from_measurement(m: &Measurement) -> Self {
         // The parsed value, not `display_raw`: the report stores both, and
         // this column is the one a golden fixture is compared against.
@@ -451,6 +479,7 @@ impl SampleData {
                 })
                 .collect(),
             main_label: m.main_label.map(|l| l.as_str().to_string()),
+            query: None,
         }
     }
 

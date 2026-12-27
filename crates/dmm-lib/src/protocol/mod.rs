@@ -1267,20 +1267,19 @@ pub trait Protocol: Send {
 
     /// The poll query whose reply each recorded frame carries, when the
     /// family wants recordings to stay decodable after that query changes.
-    /// Recorded in a replay's optional `# query:` header line.
+    /// Written into a replay's optional `# query:` header line and, next to
+    /// each sample, into capture reports and golden fixtures.
     fn recording_query(&self) -> Option<&'static str> {
         None
     }
 
-    /// Tell a protocol, before it decodes a recording, the poll query the
-    /// recording's frames answer. Live sessions never call this.
-    fn set_recording_query(&mut self, _query: &str) {}
-
-    /// The poll query recordings from before the `# query:` line answer,
-    /// when the family has changed its poll since. `None` when such a
-    /// recording answers [`recording_query`].
-    fn legacy_recording_query(&self) -> Option<&'static str> {
-        None
+    /// Parse one measurement payload off the wire as a recording holds it,
+    /// decoded with `query`, the poll query the sample was taken under
+    /// (`recording_query`), when the sample carries one. Live sessions and
+    /// families whose poll never changed go through [`Self::parse_payload`].
+    fn parse_recorded(&self, payload: &[u8], query: Option<&str>) -> Result<Measurement> {
+        let _ = query;
+        self.parse_payload(payload)
     }
 
     /// Replace identifying data in one captured wire frame (the bytes behind
