@@ -317,7 +317,10 @@ impl OpenDm40Protocol {
             return Ok(function);
         }
         let line = self.scpi(transport).query("CONF?")?;
-        let function = parse_conf(&line)?.function;
+        let conf = parse_conf(&line)?;
+        let function = conf.function.ok_or_else(|| {
+            Error::invalid_response_msg(format!("{ID}: unknown function {:?}", conf.word))
+        })?;
         self.last_function = Some(function);
         Ok(function)
     }
@@ -770,7 +773,6 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
     let conf = conf.ok_or_else(|| {
         Error::invalid_response_msg(format!("{ID}: recording query has no CONFigure? field"))
     })?;
-    let function = conf.function;
     let temperature = temperature.ok_or_else(|| {
         Error::invalid_response_msg(format!(
             "{ID}: recording query has no temperature unit field"
@@ -780,6 +782,17 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
     let value = reading.ok_or_else(|| {
         Error::invalid_response_msg(format!("{ID}: recording query has no reading field"))
     })?;
+    let Some(function) = conf.function else {
+        // Outside the spec: read on, so the user is asked to report it, with
+        // no mode, unit or range claimed for the reading.
+        report_unknown(ID, "function", format_args!("{}", conf.word));
+        let mut m = Measurement::from_payload(payload, value);
+        m.flags = StatusFlags {
+            record: recording,
+            ..StatusFlags::default()
+        };
+        return Ok(m);
+    };
 
     let temp = function.mode_label(temperature);
     let auto_range = match function.auto_query_index() {
@@ -990,8 +1003,13 @@ fn power_format(
 
 /// The fields of a quoted `CONFigure?` reply: the function, and the
 /// numeric range, resolution and AUTO/MAN state when the reply carries them.
-struct Configured {
-    function: Function,
+struct Configured<'a> {
+    /// The function word as sent, for a report when it is one we do not
+    /// know.
+    word: &'a str,
+    /// `None` for a word outside the spec: the poll reads on and reports it,
+    /// as it does for an unknown range; a command refuses it.
+    function: Option<Function>,
     range: Option<f64>,
     /// The power meter's second `CONFigure?` range (its current channel).
     second_range: Option<f64>,
@@ -1000,7 +1018,7 @@ struct Configured {
 }
 
 /// Parse the quoted `CONFigure?` reply.
-fn parse_conf(field: &str) -> Result<Configured> {
+fn parse_conf(field: &str) -> Result<Configured<'_>> {
     let text = field.trim();
     let text = match text.strip_prefix('"') {
         Some(rest) => rest.strip_suffix('"').ok_or_else(|| {
@@ -1013,10 +1031,10 @@ fn parse_conf(field: &str) -> Result<Configured> {
     let word = parts.next().ok_or_else(|| {
         Error::invalid_response_msg(format!("{ID}: CONFigure? reply names no function"))
     })?;
-    let function = Function::from_scpi_word(word)
-        .ok_or_else(|| Error::invalid_response_msg(format!("{ID}: unknown function {word:?}")))?;
+    let function = Function::from_scpi_word(word);
     let Some(rest) = parts.next() else {
         return Ok(Configured {
+            word,
             function,
             range: None,
             second_range: None,
@@ -1028,6 +1046,7 @@ fn parse_conf(field: &str) -> Result<Configured> {
     let first = fields.next().unwrap_or("").trim();
     if first.eq_ignore_ascii_case("AUTO") {
         return Ok(Configured {
+            word,
             function,
             range: None,
             second_range: None,
@@ -1037,6 +1056,7 @@ fn parse_conf(field: &str) -> Result<Configured> {
     }
     if first.eq_ignore_ascii_case("MAN") || first.eq_ignore_ascii_case("MANUAL") {
         return Ok(Configured {
+            word,
             function,
             range: None,
             second_range: None,
@@ -1046,6 +1066,7 @@ fn parse_conf(field: &str) -> Result<Configured> {
     }
     if first.eq_ignore_ascii_case("DEF") || first.is_empty() {
         return Ok(Configured {
+            word,
             function,
             range: None,
             second_range: None,
@@ -1062,7 +1083,7 @@ fn parse_conf(field: &str) -> Result<Configured> {
         )));
     }
     let second = fields.next().map(str::trim).filter(|s| !s.is_empty());
-    let (second_range, resolution) = if function == Function::Power {
+    let (second_range, resolution) = if function == Some(Function::Power) {
         let current_range = match second {
             Some(text) if !text.eq_ignore_ascii_case("AUTO") => {
                 let current: f64 = text.parse().map_err(|_| {
@@ -1090,6 +1111,7 @@ fn parse_conf(field: &str) -> Result<Configured> {
         (None, resolution)
     };
     Ok(Configured {
+        word,
         function,
         range: Some(value),
         second_range,
@@ -1172,6 +1194,7 @@ mod tests {
     use crate::protocol::test_support::{
         assert_driver_contract, assert_extractor_survives, snapshot,
     };
+    use crate::protocol::unrecognised::capture_reports;
     use crate::transport::mock::MockTransport;
 
     fn reply(conf: &str, reading: &str) -> Vec<u8> {
@@ -1584,20 +1607,48 @@ mod tests {
 
     #[test]
     fn malformed_replies_are_refused_without_panicking() {
+        // Each case is a full eleven-field reply with one field at fault, so
+        // it fails for that field and not for the count.
+        let tail = ";AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
         for bad in [
             b"".as_slice(),
             b"not scpi\n",
-            b"\"VOLT\";C\n", // two fields only
-            b"\"NOPE\";C;1;1;1;1;1;+1.0E+00\n",
-            b"\"VOLT\";X;1;1;1;1;1;+1.0E+00\n",
-            b"\"VOLT\";C;2;1;1;1;1;+1.0E+00\n",
-            b"\"VOLT\";C;1;1;1;1;1;2;+1.0E+00\n",
-            b"\"VOLT\";C;1;1;1;1;1;abc\n",
-            b"\"VOLT +x\";C;1;1;1;1;1;+1.0E+00\n",
-            b"\"VOLT;\"C;1;1;1;1;1;+1.0E+00\n",
+            b"\"VOLT\";C\n",                       // two fields only
+            b"\"VOLT\";X;1;1;1;1;1;0;+1.0E+00",    // temperature unit
+            b"\"VOLT\";C;2;1;1;1;1;0;+1.0E+00",    // auto query not 0 or 1
+            b"\"VOLT\";C;1;1;1;1;1;2;+1.0E+00",    // statistics not 0 or 1
+            b"\"VOLT\";C;1;1;1;1;1;0;abc",         // reading not a number
+            b"\"VOLT +x\";C;1;1;1;1;1;0;+1.0E+00", // range not a number
+            b"\"VOLT;\"C;1;1;1;1;1;0;+1.0E+00",    // quote left open
         ] {
-            assert!(proto().parse_payload(bad).is_err(), "{bad:?}");
+            let bad = [bad, tail.as_bytes()].concat();
+            assert!(proto().parse_payload(&bad).is_err(), "{bad:?}");
         }
+    }
+
+    /// A function word outside the spec is reported, as an unknown range is,
+    /// and the reading still comes through with no mode, unit or range
+    /// claimed for it.
+    #[test]
+    fn an_unknown_function_is_reported_and_reads_on() {
+        let (m, reports) = capture_reports(|| {
+            proto()
+                .parse_payload(&reply("NOPE +6.000000E+00", "+1.234567E+00"))
+                .unwrap()
+        });
+        assert_eq!(
+            (m.mode.as_ref(), m.unit.as_ref(), m.range_label.as_ref()),
+            ("", "", "")
+        );
+        assert_eq!(m.mode_raw, 0);
+        assert!(matches!(m.value, MeasuredValue::Normal(v) if (v - 1.234567).abs() < 1e-9));
+        assert_eq!(reports, ["opendm40: unrecognised function: NOPE"]);
+        // A command asked for the function refuses the same word.
+        assert!(
+            proto()
+                .current_function(&MockTransport::new(vec![b"\"NOPE\"\n".to_vec()]))
+                .is_err()
+        );
     }
 
     #[test]
