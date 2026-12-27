@@ -292,7 +292,13 @@ mod tests {
                 .map(|b| u8::from_str_radix(b, 16).expect("a hex byte"))
                 .collect();
             let protocol = (find_device(dir).unwrap().new_protocol)();
-            let m = protocol.parse_payload(&payload).expect("parses");
+            // Decoded with the fixture's recorded query, as the golden test
+            // reads it — not with today's poll.
+            let recorded = body
+                .lines()
+                .find_map(|l| l.strip_prefix("query: \""))
+                .and_then(|q| q.strip_suffix('"'));
+            let m = protocol.parse_recorded(&payload, recorded).expect("parses");
             let resolution = protocol.spec_info(&m).map(|s| s.resolution);
             let query = protocol.recording_query();
             assert_eq!(

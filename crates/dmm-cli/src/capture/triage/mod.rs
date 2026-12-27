@@ -588,12 +588,16 @@ pub(super) mod tests {
     #[test]
     fn a_sample_decodes_with_the_query_recorded_beside_it() {
         let opendm40 = find_device("opendm40").unwrap();
+        let protocol = (opendm40.new_protocol)();
+        // The sample is built from today's poll, so the fixture shape it
+        // needs follows the poll instead of going stale with it.
         let mut report = CaptureReport {
             device_id: Some("opendm40".to_string()),
             steps: vec![step("power", vec![SampleData::from_measurement(
-                &(opendm40.new_protocol)()
-                    .parse_payload(
+                &protocol
+                    .parse_recorded(
                         b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+                        protocol.recording_query(),
                     )
                     .unwrap(),
             )])],
