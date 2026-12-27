@@ -1,0 +1,14 @@
+# DC V on the fixed 6 V rung, as the range step leaves it; no burden voltage
+# outside the current functions.
+query: "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?"
+raw_text: |
+  "VOLT +6.000000E+00,+1.000000E-05";F;0;1;1;1;1;0;-2.250430E-05;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.90000000E+37
+mode_byte: "0x01"
+mode: "DC V"
+display_raw: "-0.00002"
+value: "-0.00002"
+unit: "V"
+range_label: "6V"
+progress: 0
+flags: {}
+resolution: "0.0001V"

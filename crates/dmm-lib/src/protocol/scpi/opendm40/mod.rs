@@ -2,18 +2,21 @@
 //! Bluetooth LE (`docs/research/opendm40/reverse-engineered-protocol.md`, spec §1–§9). The
 //! wire-level SCPI helpers are in the parent module.
 //!
-//! Every poll is one joined SCPI message, `CONFigure?;UNIT:TEMPerature?;
+//! Every poll is one joined SCPI message, `*CLS;CONFigure?;UNIT:TEMPerature?;
 //! VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;
-//! FREQ:RANG:AUTO?;READ?`. `CONFigure?` names the function and range,
+//! FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;
+//! FETCh:BURDen?`. `CONFigure?` names the function and range,
 //! `UNIT:TEMPerature?` the temperature unit, and `READ?` returns the next
 //! reading in SI units. The auto-range queries for functions not selected
 //! answer `1` (SCPI reference, "SENSe"), so the field matching the current
 //! function gives its auto-range flag.
 //!
 //! A reading of `+9.9E37` is overload (`OL`) and `+9.91E37` is no value
-//! (`----`) (spec §2). Those replies can queue `-230,"Data stale"`; the queue
-//! is drained right after them. A set command drains the queue before it, then
-//! reads one error entry to report a refused mode or range (spec §6).
+//! (`----`) (spec §2). Those replies, and the burden query outside the
+//! current functions, queue `-230,"Data stale"`; each poll starts with
+//! `*CLS`, so the queue never fills with them. A set command drains the
+//! queue before it, then reads one error entry to report a refused mode or
+//! range (spec §6).
 
 mod capture;
 pub(crate) mod devices;
@@ -21,11 +24,12 @@ mod specs;
 
 use crate::error::{Error, Result, Sent, Unsupported};
 use crate::flags::StatusFlags;
-use crate::measurement::{MeasuredValue, Measurement};
+use crate::measurement::{AuxValue, MeasuredValue, Measurement};
 use crate::protocol::unrecognised::report_unknown;
 use crate::protocol::{
     AUTO_RANGE_ID, AUTO_RANGE_LABEL, CaptureStep, Choice, Delivery, DeviceFamily, DeviceProfile,
-    Evidence, Fingerprint, MeterKeys, Protocol, Setting, Stability, command, unsupported_setting,
+    Evidence, Fingerprint, MeterKey, MeterKeys, Protocol, Setting, Stability, command,
+    unsupported_setting,
 };
 use crate::specs::{ModeSpecInfo, SpecInfo, SpecSheetTable};
 use crate::transport::Transport;
@@ -44,10 +48,64 @@ const SETTLE_TIMEOUT_MS: i32 = 5_000;
 /// queries keep the shorter budget so a dead meter still fails fast.
 const POLL_TIMEOUT_MS: i32 = 9_000;
 
-/// The joined poll message (spec §4), without its line ending. The last two
-/// queries report the power meter's current V and I rungs while it
-/// autoranges, so its display unit and digits are known in auto too.
-const POLL_QUERY: &str = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?";
+/// The joined poll's queries (spec §4), without the line ending. After the
+/// reading come the power meter's present V and I rungs while it autoranges,
+/// so its display unit and digits are known in auto too, then the burden
+/// voltage of the latest current reading. A macro, so the message below can
+/// splice the one literal.
+macro_rules! poll_queries {
+    () => {
+        "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?"
+    };
+}
+
+/// What a recording stores as its `query`: the poll's queries.
+const POLL_QUERY: &str = poll_queries!();
+
+/// What goes on the wire per poll: the queries behind `*CLS`, in one message.
+/// Clearing the queue first keeps the `Data stale` entries the burden query
+/// queues outside the current functions from piling up. A message holds at
+/// most 256 bytes (spec §2).
+const POLL_MESSAGE: &str = concat!("*CLS;", poll_queries!());
+
+/// The label of the burden-voltage sub-value, as the 121GW's is spelled.
+const BURDEN: &str = "Burden voltage";
+
+/// The commands the GUI's remote row and `dmm-cli command` offer.
+const COMMANDS: &[&str] = &[
+    command::MINMAX,
+    command::EXIT_MINMAX,
+    command::RANGE,
+    command::AUTO,
+    AHOLD,
+    CLEAR_STATISTICS,
+];
+
+/// AutoHold (spec §10): RUN held for a second on the meter. It captures a
+/// reading that stays stable; the reading keeps running live meanwhile, so
+/// it is not the meter's HOLD and lights no flag. `CALCulate:AHOLd?` says
+/// only whether it is on.
+const AHOLD: &str = "ahold";
+static AHOLD_KEY: MeterKey = MeterKey {
+    command: AHOLD,
+    label: "AutoHold",
+    in_words: true,
+    hover: Some("Capture a stable reading; on the meter, RUN held for a second"),
+    applies: |_| true,
+};
+
+/// The meter's context keys, as the remote row lists them.
+static CONTEXT_KEYS: [MeterKey; 2] = [AHOLD_KEY, CLEAR_KEY];
+
+/// Restart the MIN/MAX/AVG statistics (spec §8).
+const CLEAR_STATISTICS: &str = "stats_clear";
+static CLEAR_KEY: MeterKey = MeterKey {
+    command: CLEAR_STATISTICS,
+    label: "Clear statistics",
+    in_words: true,
+    hover: Some("Restarts the meter's own MIN/MAX/AVG statistics, not the Statistics panel's"),
+    applies: |_| true,
+};
 
 /// The mode-choice id of temperature in °F; °C uses the temperature
 /// function's own id.
@@ -120,6 +178,24 @@ impl Function {
             Function::Frequency => "FREQ",
             Function::Temperature => "TEMP",
             Function::Power => "POW",
+        }
+    }
+
+    /// The header naming this function's range state, for `:RANGe:AUTO`:
+    /// the bare quantity of the V and A functions, whatever their coupling,
+    /// as the SCPI reference has it ("SENSe"). `None` where there is no
+    /// ladder to step.
+    const fn range_header(self) -> Option<&'static str> {
+        match self {
+            Function::DcV | Function::AcV | Function::AcDcV | Function::AutoV => Some("VOLT"),
+            Function::DcA | Function::AcA | Function::AcDcA | Function::AutoA => Some("CURR"),
+            Function::Resistance => Some("RES"),
+            Function::Capacitance => Some("CAP"),
+            Function::Continuity
+            | Function::Diode
+            | Function::Frequency
+            | Function::Temperature
+            | Function::Power => None,
         }
     }
 
@@ -298,10 +374,13 @@ impl OpenDm40Protocol {
             profile: DeviceProfile {
                 id: ID,
                 stability: Stability::Verified,
-                supported_commands: &[command::MINMAX],
-                max_aux_values: 0,
+                supported_commands: COMMANDS,
+                max_aux_values: 1,
                 verification_issue: None,
-                meter_keys: MeterKeys::NONE,
+                meter_keys: MeterKeys {
+                    context: &CONTEXT_KEYS,
+                    ..MeterKeys::NONE
+                },
             },
             last_function: None,
         }
@@ -311,11 +390,10 @@ impl OpenDm40Protocol {
         Scpi::new(transport, ID, SETTLE_TIMEOUT_MS)
     }
 
-    /// Query `CONFigure?` for the present function, caching it.
-    fn current_function(&mut self, transport: &dyn Transport) -> Result<Function> {
-        if let Some(function) = self.last_function {
-            return Ok(function);
-        }
+    /// Ask the meter which function it is in, live: `last_function` can lag
+    /// a dial turn, and a range command names a function — one the meter
+    /// has left is refused. Caches the answer.
+    fn asked_function(&mut self, transport: &dyn Transport) -> Result<Function> {
         let line = self.scpi(transport).query("CONF?")?;
         let conf = parse_conf(&line)?;
         let function = conf.function.ok_or_else(|| {
@@ -355,6 +433,105 @@ impl OpenDm40Protocol {
         }
         Ok(())
     }
+
+    /// Stop the statistics session, off or on already (spec §8).
+    fn stop_minmax(&mut self, transport: &dyn Transport) -> Result<()> {
+        let scpi = self.scpi(transport);
+        scpi.set_command(
+            "CALC:AVER:STAT OFF",
+            Sent::Command(command::EXIT_MINMAX.into()),
+        )?;
+        let after = scpi.query("CALC:AVER:STAT?")?;
+        if after.trim() != "0" {
+            return Err(Error::invalid_response(
+                format!("{ID}: CALC:AVER:STAT? answered {after:?} after CALC:AVER:STAT OFF"),
+                after.as_bytes(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Switch AutoHold over, reading the state first and back after, as
+    /// [`Self::toggle_minmax`] does, so a retaken step cannot flip it.
+    fn toggle_ahold(&mut self, transport: &dyn Transport) -> Result<()> {
+        let scpi = self.scpi(transport);
+        let line = scpi.query("CALC:AHOL?")?;
+        let on = match line.trim() {
+            "1" => true,
+            "0" => false,
+            other => {
+                return Err(Error::invalid_response(
+                    format!("{ID}: CALC:AHOL? answered {other:?}"),
+                    other.as_bytes(),
+                ));
+            }
+        };
+        let command = if on { "CALC:AHOL OFF" } else { "CALC:AHOL ON" };
+        scpi.set_command(command, Sent::Command(AHOLD.into()))?;
+        let after = scpi.query("CALC:AHOL?")?;
+        let expected = if on { "0" } else { "1" };
+        if after.trim() != expected {
+            return Err(Error::invalid_response(
+                format!("{ID}: CALC:AHOL? answered {after:?} after {command}"),
+                after.as_bytes(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// One press of the meter's AUTO key (user manual, "AUTO"): in
+    /// autorange, fix the present range; in a fixed range, step up to the
+    /// next rung, from the highest back to the lowest (spec §5). The range
+    /// commands name the selected function only; another's is refused.
+    fn step_range(&mut self, transport: &dyn Transport) -> Result<()> {
+        let scpi = self.scpi(transport);
+        let line = scpi.query("CONF?")?;
+        let conf = parse_conf(&line)?;
+        let function = conf.function.ok_or_else(|| {
+            Error::invalid_response_msg(format!("{ID}: unknown function {:?}", conf.word))
+        })?;
+        self.last_function = Some(function);
+        let ladder = function.ranges();
+        let header = function.range_header().filter(|_| !ladder.is_empty());
+        let Some(header) = header else {
+            return Err(Unsupported::NoRanges {
+                mode: Cow::Borrowed(function.mode_label('C')),
+            }
+            .into());
+        };
+        let line = scpi.query(&format!("{header}:RANG:AUTO?"))?;
+        let auto = match line.trim() {
+            "1" => true,
+            "0" => false,
+            other => {
+                return Err(Error::invalid_response(
+                    format!("{ID}: {header}:RANG:AUTO? answered {other:?}, expected 1 or 0"),
+                    other.as_bytes(),
+                ));
+            }
+        };
+        let present = conf.range.and_then(|value| rung_index(function, value));
+        let (command, label) = if auto {
+            let label = present.map(|i| ladder[i].label).unwrap_or(AUTO_RANGE_LABEL);
+            (format!("{header}:RANG:AUTO OFF"), label)
+        } else {
+            let Some(index) = present else {
+                // A rung outside the ladder was reported with the reading.
+                return Err(Unsupported::NoSuchRange {
+                    id: 0,
+                    count: ladder.len(),
+                    mode: Cow::Borrowed(function.mode_label('C')),
+                }
+                .into());
+            };
+            let next = ladder[(index + 1) % ladder.len()];
+            (
+                format!("{} {}", function.configure_header(), next.value),
+                next.label,
+            )
+        };
+        scpi.set_command(&command, Sent::Range(Cow::Borrowed(label)))
+    }
 }
 
 impl Protocol for OpenDm40Protocol {
@@ -368,16 +545,9 @@ impl Protocol for OpenDm40Protocol {
         let raw = self
             .scpi(transport)
             .with_timeout(POLL_TIMEOUT_MS)
-            .query_raw(POLL_QUERY)?;
+            .query_raw(POLL_MESSAGE)?;
         let m = self.parse_payload(&raw)?;
         self.last_function = Function::from_id(m.mode_raw);
-        if matches!(
-            m.value,
-            MeasuredValue::Overload | MeasuredValue::NoReading(_)
-        ) {
-            // Sentinel replies can queue -230,"Data stale".
-            self.scpi(transport).drain_errors()?;
-        }
         Ok(m)
     }
 
@@ -397,8 +567,8 @@ impl Protocol for OpenDm40Protocol {
         parse_poll_reply(payload, POLL_QUERY)
     }
 
-    /// A sample taken under another poll, as before the power ranges were
-    /// added, answers that poll's field order.
+    /// A sample taken under another poll, as before the power ranges or
+    /// the burden query were added, answers that poll's field order.
     fn parse_recorded(&self, payload: &[u8], query: Option<&str>) -> Result<Measurement> {
         parse_poll_reply(payload, query.unwrap_or(POLL_QUERY))
     }
@@ -423,6 +593,13 @@ impl Protocol for OpenDm40Protocol {
         }
         match command {
             command::MINMAX => self.toggle_minmax(transport),
+            command::EXIT_MINMAX => self.stop_minmax(transport),
+            command::RANGE => self.step_range(transport),
+            command::AUTO => self.select(transport, Setting::Range, AUTO_RANGE_ID),
+            AHOLD => self.toggle_ahold(transport),
+            CLEAR_STATISTICS => self
+                .scpi(transport)
+                .set_command("CALC:AVER:CLEar", Sent::Command(CLEAR_STATISTICS.into())),
             other => Err(Unsupported::Command(other.to_string()).into()),
         }
     }
@@ -539,7 +716,10 @@ impl Protocol for OpenDm40Protocol {
                 Ok(())
             }
             Setting::Range => {
-                let function = self.current_function(transport)?;
+                // Asked live: the last reading's function can lag a dial
+                // turn, and a range naming another function is refused — or
+                // in the power meter's case, pulls the meter off its page.
+                let function = self.asked_function(transport)?;
                 let ladder = function.ranges();
                 if ladder.is_empty() {
                     return Err(Unsupported::NoRanges {
@@ -649,6 +829,7 @@ enum QueryField {
     Reading,
     PowerVoltageRange,
     PowerCurrentRange,
+    Burden,
 }
 
 /// The fields `query` asks for, in reply order.
@@ -662,6 +843,8 @@ fn query_fields(query: &str) -> Result<Vec<QueryField>> {
             QueryField::Temp
         } else if upper.starts_with("CALC:AVER:STAT") {
             QueryField::Record
+        } else if upper.starts_with("FETC") && upper.contains("BURD") {
+            QueryField::Burden
         } else if upper.starts_with("READ")
             || upper.starts_with("FETC")
             || upper.starts_with("MEAS")
@@ -733,6 +916,7 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
     let mut reading = None;
     let mut power_voltage_range = None;
     let mut power_current_range = None;
+    let mut burden = None;
     for (field, role) in fields.iter().zip(roles) {
         match role {
             QueryField::Conf => conf = Some(parse_conf(field)?),
@@ -779,6 +963,7 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
                 });
             }
             QueryField::Reading => reading = Some(parse_reading(field.trim())?),
+            QueryField::Burden => burden = Some(parse_reading(field.trim())?),
         }
     }
     let conf = conf.ok_or_else(|| {
@@ -817,22 +1002,11 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
             (Cow::Borrowed(""), 0)
         }
     } else if let Some(value) = conf.range {
-        // 6 nF is the merged 60 nF capacitance range; opendm40 can report
-        // its value as 6e-9 (spec §3).
-        let canonical = if function == Function::Capacitance
-            && (value - CAPACITANCE_6NF).abs() <= CAPACITANCE_6NF * 1e-3 + 1e-12
-        {
-            CAPACITANCE_RANGES[0].value
-        } else {
-            value
-        };
-        match function
-            .ranges()
-            .iter()
-            .enumerate()
-            .find(|(_, rung)| (canonical - rung.value).abs() <= rung.value.abs() * 1e-3 + 1e-12)
-        {
-            Some((i, rung)) => (Cow::Borrowed(rung.label), i as u8 + 1),
+        match rung_index(function, value) {
+            Some(i) => {
+                let rung = &function.ranges()[i];
+                (Cow::Borrowed(rung.label), i as u8 + 1)
+            }
             None => {
                 report_unknown(
                     ID,
@@ -886,6 +1060,9 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
         (shown_unit, value, display_raw)
     };
     let mut m = Measurement::from_payload(payload, value);
+    if let Some(v) = burden_voltage(function, burden) {
+        m.aux_values.push(v);
+    }
     m.mode = Cow::Borrowed(temp);
     m.mode_raw = function.id();
     m.range_raw = range_raw;
@@ -1010,6 +1187,64 @@ fn power_format(
         1
     };
     Some((unit, scale, decimals))
+}
+
+/// The ladder rung a `CONFigure?` range value names, within 0.1 % (spec §9);
+/// 6 nF is the merged 60 nF capacitance range (spec §3).
+fn rung_index(function: Function, value: f64) -> Option<usize> {
+    let canonical = if function == Function::Capacitance
+        && (value - CAPACITANCE_6NF).abs() <= CAPACITANCE_6NF * 1e-3 + 1e-12
+    {
+        CAPACITANCE_RANGES[0].value
+    } else {
+        value
+    };
+    function
+        .ranges()
+        .iter()
+        .enumerate()
+        .find(|(_, rung)| (canonical - rung.value).abs() <= rung.value.abs() * 1e-3 + 1e-12)
+        .map(|(i, _)| i)
+}
+
+/// The burden voltage of the latest current reading, as a sub-value (spec
+/// §10). Only the current functions have one. Its no-reading reply is the
+/// overload number `+9.9E37` too, so that value gives no sub-value rather
+/// than an `OL` the meter may not be showing. Shown in mV below 1 V, as the
+/// meter's readout is, with three significant digits, `5.90` kept as the
+/// page shows it.
+fn burden_voltage(function: Function, burden: Option<MeasuredValue>) -> Option<AuxValue> {
+    let MeasuredValue::Normal(volts) = burden? else {
+        return None;
+    };
+    if !matches!(
+        function,
+        Function::DcA | Function::AcA | Function::AcDcA | Function::AutoA
+    ) {
+        return None;
+    }
+    let (unit, scale) = if volts.abs() < 1.0 {
+        ("mV", 1e-3)
+    } else {
+        ("V", 1.0)
+    };
+    // Three significant digits: two decimals below 10, one below 100.
+    let shown = (volts / scale).abs();
+    let decimals = if shown < 10.0 {
+        2
+    } else if shown < 100.0 {
+        1
+    } else {
+        0
+    };
+    let (value, display_raw) = format_native(MeasuredValue::Normal(volts), scale, decimals);
+    Some(AuxValue {
+        label: Cow::Borrowed(BURDEN),
+        value,
+        unit: Cow::Borrowed(unit),
+        display_raw,
+        elapsed_secs: None,
+    })
 }
 
 /// The fields of a quoted `CONFigure?` reply: the function, and the
@@ -1178,6 +1413,7 @@ pub(crate) fn all_labels(out: &mut crate::text::Labels) {
         }
     }
     out.add(TextKind::Range, AUTO_RANGE_LABEL, by);
+    out.add(TextKind::Aux, BURDEN, by);
 }
 
 /// Every unit a reading of this family can carry.
@@ -1209,8 +1445,10 @@ mod tests {
     use crate::transport::mock::MockTransport;
 
     fn reply(conf: &str, reading: &str) -> Vec<u8> {
-        format!("\"{conf}\";C;1;1;1;1;1;0;{reading};AUTO,+6.000000E+00;AUTO,+6.000000E-04\n")
-            .into_bytes()
+        format!(
+            "\"{conf}\";C;1;1;1;1;1;0;{reading};AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n"
+        )
+        .into_bytes()
     }
 
     fn proto() -> OpenDm40Protocol {
@@ -1255,7 +1493,7 @@ mod tests {
             ("POW", "Power", "mW"),
         ] {
             let payload = format!(
-                "\"{word} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n"
+                "\"{word} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n"
             );
             let m = proto().parse_payload(payload.as_bytes()).unwrap();
             assert_eq!((m.mode.as_ref(), m.unit.as_ref()), (mode, unit), "{word}");
@@ -1266,13 +1504,13 @@ mod tests {
     fn a_statistics_session_sets_the_record_flag() {
         let m = proto()
             .parse_payload(
-                b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;1;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+                b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;1;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
             )
             .unwrap();
         assert!(m.flags.record);
         let off = proto()
             .parse_payload(
-                b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;0;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+                b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;0;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
             )
             .unwrap();
         assert!(!off.flags.record);
@@ -1282,6 +1520,64 @@ mod tests {
                 .parse_payload(b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;+1.234567E+00\n")
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_current_reading_carries_its_burden_voltage() {
+        let current = |burden: &str| {
+            format!(
+                "\"CURR +6.000000E-02,+1.000000E-06\";F;1;1;1;1;1;0;-9.988334E-03;AUTO,+6.000000E+00;AUTO,+6.000000E-04;{burden}\n"
+            )
+        };
+        // 2026-12-27, our DM40C over USBTMC: 9.99 mA on the 60 mA range,
+        // the meter showing -4.99 mV.
+        let m = proto()
+            .parse_payload(current("-4.994167E-03").as_bytes())
+            .unwrap();
+        let [burden] = m.aux_values.as_slice() else {
+            panic!("{:?}", m.aux_values);
+        };
+        assert_eq!(burden.label, "Burden voltage");
+        assert_eq!(
+            (burden.unit.as_ref(), burden.display_raw.as_deref()),
+            ("mV", Some("-4.99"))
+        );
+        assert!(matches!(burden.value, MeasuredValue::Normal(v) if (v + 4.99).abs() < 1e-9));
+        // Three significant digits, trailing zero kept.
+        assert_eq!(
+            proto()
+                .parse_payload(current("+5.900000E-03").as_bytes())
+                .unwrap()
+                .aux_values[0]
+                .display_raw
+                .as_deref(),
+            Some("5.90")
+        );
+        // Volts from 1 V up.
+        let m = proto()
+            .parse_payload(current("+1.200000E+00").as_bytes())
+            .unwrap();
+        assert_eq!(
+            (
+                m.aux_values[0].unit.as_ref(),
+                m.aux_values[0].display_raw.as_deref()
+            ),
+            ("V", Some("1.20"))
+        );
+        // The no-reading number is the overload number: no sub-value, and
+        // never an OL the meter may not be showing.
+        for none in ["+9.9E37", "+9.90000000E+37"] {
+            let m = proto().parse_payload(current(none).as_bytes()).unwrap();
+            assert!(m.aux_values.is_empty(), "{none}");
+        }
+        // Only the current functions have one.
+        let m = proto()
+            .parse_payload(&super::tests::reply(
+                "VOLT +6.000000E+00,+1.000000E-05",
+                "+1.234567E+00",
+            ))
+            .unwrap();
+        assert!(m.aux_values.is_empty());
     }
 
     #[test]
@@ -1370,7 +1666,7 @@ mod tests {
                 "4.784",
             ),
         ] {
-            let payload = format!("\"{conf}\";C;1;1;1;1;1;0;{reading};{v};{i}\n");
+            let payload = format!("\"{conf}\";C;1;1;1;1;1;0;{reading};{v};{i};+9.9E37\n");
             let m = proto().parse_payload(payload.as_bytes()).unwrap();
             assert_eq!(m.unit, unit, "{conf}");
             assert_eq!(m.display_raw.as_deref(), Some(display), "{conf}");
@@ -1379,14 +1675,14 @@ mod tests {
 
     #[test]
     fn an_auto_power_range_formats_with_the_reported_ranges() {
-        let payload = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.730243E-09;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+        let payload = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.730243E-09;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n";
         let m = proto().parse_payload(payload).unwrap();
         assert_eq!(
             (m.unit.as_ref(), m.display_raw.as_deref()),
             ("mW", Some("0.0000"))
         );
         assert!(matches!(m.value, MeasuredValue::Normal(v) if v == 0.0));
-        let payload = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.234567E-03;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+        let payload = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.234567E-03;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n";
         let m = proto().parse_payload(payload).unwrap();
         assert_eq!(
             (m.unit.as_ref(), m.display_raw.as_deref()),
@@ -1394,9 +1690,6 @@ mod tests {
         );
     }
 
-    /// A sample taken under the poll from before the power ranges were
-    /// added names that poll, so it still decodes once the live query moved
-    /// on.
     /// A reading that rounds to zero from below shows no sign, as on the
     /// meter; a real negative reading keeps it.
     #[test]
@@ -1512,7 +1805,7 @@ mod tests {
     fn a_fahrenheit_temperature_reports_its_own_unit() {
         let m = proto()
             .parse_payload(
-                b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+                b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
             )
             .unwrap();
         assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("°F", "°F"));
@@ -1538,7 +1831,7 @@ mod tests {
 
     #[test]
     fn a_manual_range_comes_from_the_auto_query() {
-        let payload = b"\"VOLT +6.000000E+00,+1.000000E-05\";C;0;1;1;1;1;0;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+        let payload = b"\"VOLT +6.000000E+00,+1.000000E-05\";C;0;1;1;1;1;0;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n";
         let m = proto().parse_payload(payload).unwrap();
         assert!(!m.flags.auto_range);
         let choices = proto().choices(Setting::Range, &m);
@@ -1567,7 +1860,7 @@ mod tests {
     fn temperature_choices_follow_the_meter_unit() {
         let f = proto()
             .parse_payload(
-                b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+                b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
             )
             .unwrap();
         let choices = proto().choices(Setting::Mode, &f);
@@ -1575,7 +1868,7 @@ mod tests {
         assert!(choices.iter().any(|c| c.label == "°C" && !c.current));
         let c = proto()
             .parse_payload(
-                b"\"TEMP\";C;1;1;1;1;1;0;+1.000000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+                b"\"TEMP\";C;1;1;1;1;1;0;+1.000000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
             )
             .unwrap();
         let choices = proto().choices(Setting::Mode, &c);
@@ -1622,7 +1915,7 @@ mod tests {
         for function in Function::ALL {
             for rung in function.ranges() {
                 let payload = format!(
-                    "\"{} {:E}\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+                    "\"{} {:E}\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
                     function.scpi_word(),
                     rung.value
                 );
@@ -1650,7 +1943,7 @@ mod tests {
     fn malformed_replies_are_refused_without_panicking() {
         // Each case is a full eleven-field reply with one field at fault, so
         // it fails for that field and not for the count.
-        let tail = ";AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+        let tail = ";AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n";
         for bad in [
             b"".as_slice(),
             b"not scpi\n",
@@ -1687,23 +1980,30 @@ mod tests {
         // A command asked for the function refuses the same word.
         assert!(
             proto()
-                .current_function(&MockTransport::new(vec![b"\"NOPE\"\n".to_vec()]))
+                .asked_function(&MockTransport::new(vec![b"\"NOPE\"\n".to_vec()]))
                 .is_err()
         );
     }
 
     #[test]
-    fn a_poll_writes_the_joined_query_and_sends_cals_after_a_sentinel() {
-        let mock = MockTransport::new(vec![
-            reply("VOLT +6.000000E+00,+1.000000E-05", "+9.91000000E+37"),
-            b"0,\"No error\"\n".to_vec(),
-        ]);
-        let mut p = proto();
-        let m = p.request_measurement(&mock).unwrap();
+    fn a_poll_writes_one_message_starting_with_cls() {
+        let mock = MockTransport::new(vec![reply(
+            "VOLT +6.000000E+00,+1.000000E-05",
+            "+9.91000000E+37",
+        )]);
+        let m = proto().request_measurement(&mock).unwrap();
         assert!(matches!(m.value, MeasuredValue::NoReading("----")));
-        let written = mock.written.borrow();
-        assert_eq!(written[0], format!("{POLL_QUERY}\n").into_bytes());
-        assert_eq!(written[1], b"SYST:ERR?\n");
+        // A sentinel queues "Data stale": the next poll's *CLS clears it, so
+        // the poll reads nothing more.
+        assert_eq!(
+            mock.written.borrow().as_slice(),
+            [format!("{POLL_MESSAGE}\n").into_bytes()]
+        );
+    }
+
+    #[test]
+    fn the_poll_message_fits_the_meters_limit() {
+        assert!(POLL_MESSAGE.len() < 256, "{}", POLL_MESSAGE.len());
     }
 
     #[test]
@@ -1732,17 +2032,19 @@ mod tests {
 
     #[test]
     fn selecting_a_valid_range_sends_it_in_si_units() {
+        // The function is asked live, never taken from the last reading.
         let mock = MockTransport::new(vec![
-            b"0,\"No error\"\n".to_vec(),
+            b"\"VOLT +6.000000E+00,+1.000000E-05\"\n".to_vec(), // CONF?
             b"0,\"No error\"\n".to_vec(),
             b"0,\"No error\"\n".to_vec(),
         ]);
         let mut p = proto();
-        p.last_function = Some(Function::DcV);
+        p.last_function = Some(Function::DcA);
         p.select(&mock, Setting::Range, 3).unwrap();
         assert_eq!(
             mock.written.borrow().as_slice(),
             &[
+                b"CONF?\n".to_vec(),
                 b"SYST:ERR?\n".to_vec(),
                 b"CONF:VOLT:DC 6\n".to_vec(),
                 b"SYST:ERR?\n".to_vec(),
@@ -1766,6 +2068,138 @@ mod tests {
         assert_eq!(written[2], b"CALC:AVER:STAT ON\n");
         assert_eq!(written[3], b"SYST:ERR?\n");
         assert_eq!(written[4], b"CALC:AVER:STAT?\n");
+    }
+
+    #[test]
+    fn exit_minmax_stops_the_session_whatever_its_state() {
+        let mock = MockTransport::new(vec![
+            b"0,\"No error\"\n".to_vec(), // drain
+            b"0,\"No error\"\n".to_vec(), // after set
+            b"0\n".to_vec(),              // read-back
+        ]);
+        let mut p = proto();
+        p.send_command(&mock, command::EXIT_MINMAX).unwrap();
+        let written = mock.written.borrow();
+        assert_eq!(written[1], b"CALC:AVER:STAT OFF\n");
+        assert_eq!(written[3], b"CALC:AVER:STAT?\n");
+        // Nothing is asked first: off already, it stays off.
+        assert_eq!(written[0], b"SYST:ERR?\n");
+        assert_eq!(written.len(), 4);
+    }
+
+    #[test]
+    fn a_range_step_fixes_the_range_while_autoranging() {
+        // 2026-12-27, our DM40C over USBTMC on DC V, 6 V autoranging.
+        let mock = MockTransport::new(vec![
+            b"\"VOLT +6.000000E+00,+1.000000E-04\"\n".to_vec(),
+            b"1\n".to_vec(),              // VOLT:RANG:AUTO?
+            b"0,\"No error\"\n".to_vec(), // drain
+            b"0,\"No error\"\n".to_vec(), // after set
+        ]);
+        let mut p = proto();
+        p.send_command(&mock, command::RANGE).unwrap();
+        let written = mock.written.borrow();
+        assert_eq!(written[0], b"CONF?\n");
+        assert_eq!(written[1], b"VOLT:RANG:AUTO?\n");
+        assert_eq!(written[2], b"SYST:ERR?\n");
+        assert_eq!(written[3], b"VOLT:RANG:AUTO OFF\n");
+        // The meter's function is known from here on.
+        assert_eq!(p.last_function, Some(Function::DcV));
+    }
+
+    #[test]
+    fn a_range_step_climbs_the_ladder_and_wraps() {
+        for (range, next) in [("60", "600"), ("1000", "0.06")] {
+            let mock = MockTransport::new(vec![
+                format!("\"VOLT +{range}.000000E+00,+1.000000E-04\"\n").into_bytes(),
+                b"0\n".to_vec(), // VOLT:RANG:AUTO?
+                b"0,\"No error\"\n".to_vec(),
+                b"0,\"No error\"\n".to_vec(),
+            ]);
+            proto()
+                .send_command(&mock, command::RANGE)
+                .unwrap_or_else(|e| panic!("{range}: {e}"));
+            let written = mock.written.borrow();
+            assert_eq!(written[3], format!("CONF:VOLT:DC {next}\n").into_bytes());
+        }
+    }
+
+    #[test]
+    fn a_range_step_names_the_selected_functions_quantity() {
+        // AC V's range state is the V button's, whatever the coupling.
+        let mock = MockTransport::new(vec![
+            b"\"VOLT:AC +6.000000E+01,+1.000000E-03\"\n".to_vec(),
+            b"1\n".to_vec(),
+            b"0,\"No error\"\n".to_vec(),
+            b"0,\"No error\"\n".to_vec(),
+        ]);
+        proto().send_command(&mock, command::RANGE).unwrap();
+        assert_eq!(mock.written.borrow()[3], b"VOLT:RANG:AUTO OFF\n".to_vec());
+    }
+
+    #[test]
+    fn a_range_step_is_refused_where_there_is_no_ladder() {
+        let mock = MockTransport::new(vec![b"\"DIOD\"\n".to_vec()]);
+        let err = proto().send_command(&mock, command::RANGE).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                Error::UnsupportedCommand(Unsupported::NoRanges { ref mode }) if mode == "Diode"
+            ),
+            "{err}"
+        );
+        // Only the CONFigure? read went out.
+        assert_eq!(mock.written.borrow().len(), 1);
+    }
+
+    #[test]
+    fn auto_returns_the_function_to_autorange() {
+        let mock = MockTransport::new(vec![
+            b"\"CURR +6.000000E-04,+1.000000E-08\"\n".to_vec(),
+            b"0,\"No error\"\n".to_vec(),
+            b"0,\"No error\"\n".to_vec(),
+        ]);
+        proto().send_command(&mock, command::AUTO).unwrap();
+        let written = mock.written.borrow();
+        assert_eq!(written[0], b"CONF?\n");
+        assert_eq!(written[2], b"CONF:CURR:DC AUTO\n");
+    }
+
+    #[test]
+    fn ahold_switches_over_from_the_state_it_reads() {
+        for (before, set, after) in [("0", "ON", "1"), ("1", "OFF", "0")] {
+            let mock = MockTransport::new(vec![
+                format!("{before}\n").into_bytes(),
+                b"0,\"No error\"\n".to_vec(),
+                b"0,\"No error\"\n".to_vec(),
+                format!("{after}\n").into_bytes(),
+            ]);
+            proto().send_command(&mock, AHOLD).unwrap();
+            let written = mock.written.borrow();
+            assert_eq!(written[0], b"CALC:AHOL?\n".to_vec());
+            assert_eq!(written[2], format!("CALC:AHOL {set}\n").into_bytes());
+            assert_eq!(written[4], b"CALC:AHOL?\n".to_vec());
+        }
+    }
+
+    #[test]
+    fn clear_statistics_restarts_them() {
+        let mock = MockTransport::new(vec![
+            b"0,\"No error\"\n".to_vec(),
+            b"0,\"No error\"\n".to_vec(),
+        ]);
+        proto().send_command(&mock, CLEAR_STATISTICS).unwrap();
+        let written = mock.written.borrow();
+        assert_eq!(written[1], b"CALC:AVER:CLEar\n".to_vec());
+    }
+
+    #[test]
+    fn every_meter_key_is_a_command() {
+        let keys = proto().profile.meter_keys.context;
+        assert!(
+            keys.iter()
+                .all(|key| proto().profile.supported_commands.contains(&key.command))
+        );
     }
 
     #[test]
@@ -1844,13 +2278,14 @@ mod tests {
         let assert_listed = crate::text::assert_listed;
         for function in Function::ALL {
             let payload = format!(
-                "\"{} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
+                "\"{} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
                 function.scpi_word()
             );
             let m = proto().parse_payload(payload.as_bytes()).unwrap();
             assert_listed(all, &proto(), &m, ID);
         }
-        let f = b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+        let f =
+            b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n";
         let m = proto().parse_payload(f).unwrap();
         assert_listed(all, &proto(), &m, ID);
     }

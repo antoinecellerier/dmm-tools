@@ -31,7 +31,14 @@ timeouts or skips) and its auto-detection check found the meter again after
 a power cycle, reading `OL MΩ`. On an Android 14 phone on 2026-12-26, the
 DM40C connected over Bluetooth LE to `dmm-gui`, read live DC V and
 Continuity, changed mode, was detected as opendm40, and reconnected after a
-power cycle. Section numbers are cited from the code.
+power cycle. On 2026-12-27 over USB, with about 10 mA from a 1.5 V cell
+through 150 Ω on DC A, the poll led by `*CLS;` and ending in `FETCh:BURDen?`
+ran for minutes with the error queue empty and answered a burden voltage of
+4.99 mV on the 60 mA range; `CALC:AVER:STAT OFF` off already queued nothing,
+`CALC:AVER:CLEar` took the count to 0, `VOLT:RANG:AUTO` for a function that
+was not selected was refused (`-221`), AutoHold on and off left `READ?` live,
+and a `capture` of the session stop, range step, AUTO and burden steps read
+as this spec says. Section numbers are cited from the code.
 
 ## 1. Transports
 
@@ -209,14 +216,23 @@ unit; `Settings > Multimeter > Temp unit` and the temperature page switch it.
 The reading poll is one joined query:
 
 ```
-CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?
+CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURDen?
 ```
 
-The reply is the eleven replies in order, separated by `;`; `CONFigure?` is
+The host sends it as one message behind `*CLS;`, which clears the error
+queue: outside the current functions `FETCh:BURDen?` queues `-230,"Data
+stale"` on every poll, and the queue holds eight entries. `[HARDWARE]` On
+2026-12-27 over USB, five such polls in a row left `SYST:ERR?` answering
+`0,"No error"`; a statistics session and AutoHold stayed on across such
+polls over USB and Bluetooth LE. A recording stores the queries without the
+`*CLS;`.
+
+The reply is the twelve replies in order, separated by `;`; `CONFigure?` is
 quoted and may contain commas inside its quotes. `CALC:AVER:STAT?` answers `1`
 while the MIN/MAX/AVG statistics session is on and `0` while off. The
 auto-range query for the selected rangeable function answers `1` (autorange)
-or `0` (fixed range).
+or `0` (fixed range). `FETCh:BURDen?` answers the burden voltage in V of
+the latest reading of a current function (§10).
 Querying a function that is not selected is no error and answers `1`
 (`:RANGe:AUTO?`); `:RANGe?` and `:RESolution?` on another function answer
 `+9.91E37`. Continuity, diode and temperature have no range; frequency's
@@ -283,6 +299,23 @@ the displayed unit rises (3.6 mW shows 4 decimals, 360 W shows 2).
   `-222,"Data out of range"`.
 - Setting a range turns REL off. Changes take effect on the meter's screen
   as well as over SCPI.
+- `[SENSe:]<f>:RANGe:AUTO OFF` in autorange keeps the present rung, as the
+  AUTO key's first press does; `ON` returns to autorange. A set naming a
+  function that is not the selected one is refused (`-221,"Settings
+  conflict"`), so the host asks `CONFigure?` for the selected function
+  before a range command rather than trusting its last reading, which can
+  lag a dial turn. `[HARDWARE]` On
+  2026-12-27 over USB, `VOLT:RANG:AUTO OFF` in DC V autoranging on the 6 V
+  rung left the reading fixed on 6 V, and `CONFigure:VOLT:DC AUTO` returned
+  it to autorange. The bare `VOLT:RANG:AUTO OFF` was accepted in AC V and
+  AC+DC V and the bare `CURR:RANG:AUTO OFF` in AC A and AC+DC A too, each
+  leaving a fixed range that `CONFigure:<f> AUTO` released.
+- A manual range below the current through the meter does not read `OL`:
+  `CONFigure?` keeps the range while `READ?` answers the current as the
+  10 A shunt measures it, and `FETCh:BURDen?` that shunt's drop. `[HARDWARE]`
+  On 2026-12-27 over USB, with about 10 mA flowing and the 6000 µA range
+  selected, the reply was `"CURR +6.000000E-03,…"…-9.877402E-03 … -9.877402E-05`;
+  the 600 µA range answered no value, then reported the 10 A range.
 - The temperature unit is global, not per function: `UNIT:TEMPerature C` or
   `F` sets it. `CONFigure:TEMPerature` selects the function and keeps the
   present unit, so reading in a given unit takes both commands.
@@ -318,12 +351,16 @@ Bluetooth, and answers none of these commands.
 `CALCulate:AVERage:STATe ON` starts the statistics session: the statistics
 restart, the timer turns orange `REC`, and the meter does not power off while
 it runs; the statistics are otherwise computed and shown all the time.
-`CALCulate:AVERage:STATe OFF` stops it; `CALCulate:AVERage:STATe?` answers
-`1` or `0`. `CALCulate:AVERage:CLEar`
-restarts the statistics; `CALCulate:AVERage:MINimum?` and `:MAXimum?` read
-the extremes; `CALCulate:AVERage[:AVERage]?` the mean. `CALCulate:AHOLd` is
-AutoHold (long-press RUN), a different function. There is no SCPI command
-for manual HOLD or REL.
+`CALCulate:AVERage:STATe OFF` stops it, and queues nothing when it is off
+already; `CALCulate:AVERage:STATe?` answers `1` or `0`. `CALCulate:AVERage:CLEar`
+restarts the statistics (`[HARDWARE]` 2026-12-27 over USB: the count read 0
+at once and about 4 a second later); `CALCulate:AVERage:MINimum?` and `:MAXimum?` read
+the extremes; `CALCulate:AVERage[:AVERage]?` the mean, `CALCulate:AVERage:COUNt?`
+the number of samples and `CALCulate:AVERage:SDEViation?` the sample standard
+deviation. The host reads none of the statistics: it tracks MIN, MAX, mean
+and σ over the readings it took itself, and the meter's cover every sample of
+its own. `CALCulate:AHOLd` is AutoHold (§10), a different function. There is
+no SCPI command for manual HOLD or REL.
 
 ## 9. Implementation notes
 
@@ -335,7 +372,8 @@ for manual HOLD or REL.
 - Ranges in `CONFigure?` match a rung within 0.1 % of its value; the meter
   prints 7 significant digits.
 - A joined text reply does not fit the 512-byte limit if many long queries
-  are added; the eleven-query poll above stays well under it.
+  are added, and a message is at most 256 bytes; the poll above stays under
+  both.
 - `*CLS` before any set is queue hygiene only; `*RST` changes nothing.
 
 ## 10. Values and controls without SCPI
@@ -347,8 +385,22 @@ the firmware's DMM slice:
   in the joined poll. `DBG:READout?` reports HOLD, but `DBG:*` is refused
   over Bluetooth.
 - AutoHold (`CALCulate:AHOLd ON|OFF / ?`): the enabled state is available,
-  but not whether it is waiting or has captured a reading. What `READ?` and
-  `FETCh?` return while AutoHold holds a reading is `[UNVERIFIED]`.
+  but not whether it is waiting or has captured a reading, so a reading
+  cannot be marked as the one AutoHold captured. `READ?` stays live while it
+  holds one: `[HARDWARE]` on 2026-12-27 over USB, with AutoHold on and a
+  stable 10 mA, 25 polls over 13 s each answered a fresh reading.
+- The burden voltage (`FETCh:BURDen?`) is a sub-value of the current
+  functions, in mV below 1 V with three significant digits (two below
+  10 mV), as the meter's page showed it: `[HARDWARE]` 2026-12-27, a 1.5 V
+  cell through 150 Ω, 10 kΩ and 82 kΩ, the page showed `-4.99`, `-7.17` and
+  `-0.88 mV` and the sub-value the same, over USB and Bluetooth LE (the user
+  manual's example writes `5.9 mV` where this gives `5.90`). Its no-reading
+  reply is the overload number
+  `+9.9E37`, outside the current functions and when there is no reading, so
+  that value gives no sub-value. `[HARDWARE]` On 2026-12-27 over USB, 9.99 mA
+  on the 60 mA range answered `-4.994167E-03` V (the 0.5 Ω shunt) and the
+  same current on the 10 A range `-1.065858E-04` V (10 mΩ); open leads
+  answered a few hundred nV of noise.
 - AC+DC and AUTO coupling: `READ?` gives the combined total (AC+DC) or the
   part AUTO picked. The separate AC and DC parts shown on the meter have no
   query; `VOLTage:COUPling?`/`CURRent:COUPling?` only names the part AUTO

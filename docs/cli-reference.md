@@ -654,12 +654,17 @@ watch the reading for what a key did. Each model offers only its own keys.
 
 #### opendm40 commands
 
-The Alientek DM40 running opendm40 takes one remote command; modes and
+The Alientek DM40 running opendm40 takes these remote commands; modes and
 ranges are driven through [`dmm-cli set`](#dmm-cli-set).
 
 | Command | Description |
 |---|---|
 | `minmax` | Toggle the MIN/MAX/AVG statistics session |
+| `exit_minmax` | Stops the MIN/MAX/AVG statistics session; no change when it is off |
+| `range` | AUTO key: in autorange, fixes the present range; otherwise steps to the next range up |
+| `auto` | Returns the present function to autorange |
+| `ahold` | Switches AutoHold over: the meter holds a reading that stays stable |
+| `stats_clear` | Restarts the MIN/MAX/AVG statistics |
 
 #### UT8802 / UT8803 / UT803 / UT804 / UT71 / VC920 / VC940 / VC960 / Brymen
 
