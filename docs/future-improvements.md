@@ -450,6 +450,10 @@ Android's USB host path is wired only for HID cables through `UsbManager` (`tran
 
 Use cases: a phone reading a USBTMC meter over USB without Bluetooth or pairing.
 
+### opendm40 emulator regression run
+
+opendm40 ships a Renode emulator with a USB/IP export. A harness that starts it, points a USBTMC open at the exported device and runs `dmm-cli --device opendm40 capture` unattended would catch parser and transport regressions between runs on the meter. It is a secondary check: it does not replace a capture on real hardware, and nothing of it exists yet.
+
 ### opendm40 auxiliary controls and sub-values
 
 **Complexity:** Medium
