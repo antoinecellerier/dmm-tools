@@ -271,7 +271,10 @@ fn open_usbtmc_transport(
 
 /// The error after both USB links were tried: the HID cables (`hid`) and the
 /// USBTMC link (`usb`). No device found on either lists every link looked
-/// for; a real USB failure on the meter's own link is what the user acts on.
+/// for. Anything else keeps the HID error, which is what users without a
+/// USBTMC meter have always seen: an adapter that is not a cable
+/// (`NotAnAdapter`) stays one, rather than becoming "not found" because the
+/// USBTMC search did not know the name either.
 fn combine_usb_errors(hid: Error, usb: Error) -> Error {
     match (&hid, &usb) {
         (
@@ -294,9 +297,10 @@ fn combine_usb_errors(hid: Error, usb: Error) -> Error {
                 bluetooth_searched: *bluetooth_searched,
             }
         }
-        (_, Error::Usb(_)) | (Error::NoTransportFound { .. }, Error::AdapterNotFound(_)) => usb,
-        (_, Error::NoTransportFound { .. }) => hid,
-        (Error::AdapterNotFound(_) | Error::NotAnAdapter(_), Error::AdapterNotFound(_)) => usb,
+        // A USBTMC error only happens for an adapter the user named, and is
+        // then about that adapter, where HID had nothing to say.
+        (Error::AdapterNotFound(_), Error::Usb(_)) => usb,
+        (Error::NoTransportFound { .. }, Error::AdapterNotFound(_)) => usb,
         _ => hid,
     }
 }
@@ -669,6 +673,48 @@ mod tests {
         Error::Hid(hid::HidError::HidApiError {
             message: "claiming the interface failed".to_string(),
         })
+    }
+
+    /// Both USB searches finding nothing lists every link looked for. Any
+    /// other HID outcome stays as it was, so people without a USBTMC meter
+    /// keep the help they always had; an adapter that is not a cable is not
+    /// turned into "not found" by the USBTMC search.
+    #[test]
+    fn a_usbtmc_search_only_changes_a_found_nothing_outcome() {
+        let usbtmc_none = || Error::NoTransportFound {
+            cables: vec![usbtmc::NAME],
+            bluetooth_searched: false,
+        };
+        let Error::NoTransportFound { cables, .. } = combine_usb_errors(no_cable(), usbtmc_none())
+        else {
+            panic!("two empty searches must report not found");
+        };
+        assert_eq!(cables, ["CP2110", usbtmc::NAME]);
+
+        // A USBTMC error replaces only HID's "adapter not found"; a named
+        // adapter that is not a cable keeps saying so.
+        assert!(matches!(
+            combine_usb_errors(
+                Error::NotAnAdapter("/dev/hidraw0".to_string()),
+                Error::AdapterNotFound("/dev/hidraw0".to_string()),
+            ),
+            Error::NotAnAdapter(_)
+        ));
+        assert!(matches!(
+            combine_usb_errors(
+                Error::AdapterNotFound("0123456789ABCDEF01234567".to_string()),
+                Error::Usb("USBTMC: open the device: permission denied".to_string()),
+            ),
+            Error::Usb(_)
+        ));
+        assert!(matches!(
+            combine_usb_errors(would_not_open(), usbtmc_none()),
+            Error::Hid(_)
+        ));
+        assert!(matches!(
+            combine_usb_errors(no_cable(), Error::AdapterNotFound("x".to_string())),
+            Error::AdapterNotFound(_)
+        ));
     }
 
     /// With no link open, a desktop reports the cables it looked for and

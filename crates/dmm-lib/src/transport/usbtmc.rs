@@ -14,7 +14,7 @@
 
 use crate::error::{Error, Result};
 use crate::transport::{Link, Transport};
-use log::{debug, info, trace};
+use log::{debug, info, trace, warn};
 use nusb::MaybeFuture;
 use nusb::descriptors::TransferType;
 use nusb::transfer::{
@@ -442,7 +442,22 @@ pub(crate) fn list() -> Result<Vec<ListedDevice>> {
 /// vendor/product pairs the caller's registry lists; an empty slice matches
 /// no device, so auto-detect cannot open an unrelated USBTMC instrument.
 pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box<dyn Transport>> {
-    let mut found = list()?;
+    // With no adapter named, a failure to list or open is the same as finding
+    // nothing: the log keeps the reason and the caller reports the links it
+    // looked for, as `open_first_match` does for the HID cables. A named
+    // adapter's failure is about that adapter and stays an error.
+    let no_transport = || Error::NoTransportFound {
+        cables: vec![NAME],
+        bluetooth_searched: false,
+    };
+    let mut found = match list() {
+        Ok(found) => found,
+        Err(err) if selector.is_none() => {
+            warn!("USBTMC devices could not be listed: {err}");
+            return Err(no_transport());
+        }
+        Err(err) => return Err(err),
+    };
     found.retain(|d| usb_ids.contains(&(d.info.vendor_id(), d.info.product_id())));
     if let Some(selector) = selector {
         found.retain(|d| d.serial.as_deref() == Some(selector) || d.path == selector);
@@ -451,15 +466,21 @@ pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box
         }
     }
     let Some(device) = found.into_iter().next() else {
-        return Err(Error::NoTransportFound {
-            cables: vec![NAME],
-            bluetooth_searched: false,
-        });
+        return Err(no_transport());
     };
     let serial = device.serial.clone();
     let info = device.info;
     let (vid, pid) = (info.vendor_id(), info.product_id());
-    let (interface, ep_in, ep_out) = open_interface(&info)?;
+    let (interface, ep_in, ep_out) = match open_interface(&info) {
+        Ok(opened) => opened,
+        Err(err) if selector.is_none() => {
+            warn!(
+                "a USBTMC device (VID={vid:#06x} PID={pid:#06x}) is plugged in but would not open: {err}"
+            );
+            return Err(no_transport());
+        }
+        Err(err) => return Err(err),
+    };
     let port = NusbPort {
         interface,
         ep_in,
