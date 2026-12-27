@@ -345,11 +345,13 @@ Rigol/Siglent" wording meant that.
 
 **What it would take**, costed by work content:
 
-- dmm-lib's open path is hidapi-only (`open_transport` in
-  `crates/dmm-lib/src/lib.rs`, `KNOWN_TRANSPORTS` in
-  `crates/dmm-lib/src/transport/open.rs`) and auto-detection probes over HID
-  bridges. Any of these meters needs an address-based open (host or device
-  path) and identification by `*IDN?`. The `Protocol` trait is poll-based
+- dmm-lib's open path covers the HID bridges (`KNOWN_TRANSPORTS` in
+  `crates/dmm-lib/src/transport/open.rs`) and, since the DM40, USBTMC
+  (`transport/usbtmc.rs`): a registry entry names USB vendor/product pairs,
+  auto-detect opens those alone and identifies by `*IDN?`. Any of these
+  meters needs its IDs on its registry entry and identification by `*IDN?`;
+  a LAN model needs an address-based open (host or device path). The
+  `Protocol` trait is poll-based
   (`request_measurement`) and fits SCPI query/response as it is; the
   `Transport` trait (`crates/dmm-lib/src/transport/mod.rs`) is a byte
   stream whose one link setting, `set_baud`, is optional, so a network
@@ -368,11 +370,10 @@ Rigol/Siglent" wording meant that.
   so after a timed-out read the late reply stays queued on the meter and
   the next read fails on its bTag, unless the transport sets the USBTMC
   ioctls (`unsafe`) or treats a timeout as a reconnect; (4) **USBTMC over
-  libusb/nusb** on macOS and Windows — the USBTMC headers, bTag and abort
-  are then ours to write, it is a new dmm-lib dependency against the
-  "hidapi, thiserror, log only" rule in `.claude/rules/protocol.md`, and
-  Windows needs WinUSB (Zadig) or a vendor VISA driver, which then owns the
-  meter; (5) **RS-232** — the serial transport the UT805A and OWON XDM
+  nusb** — written for the DM40 (`transport/usbtmc.rs`: the TMC headers,
+  bTag and aborts), so another USBTMC meter reuses it once its IDs are on a
+  registry entry; Windows needs WinUSB (Zadig) or a vendor VISA driver,
+  which then owns the meter; (5) **RS-232** — the serial transport the UT805A and OWON XDM
   would also use, with its own dependency decision.
 - No maintained VISA-free Rust library carries any of these links (crates.io
   and GitHub, 2026-09-30): `visa-rs` links an installed vendor VISA at
@@ -381,7 +382,8 @@ Rigol/Siglent" wording meant that.
   implements none; Atmelfan's `lxi-rs` is the instrument side.
 - Work every link needs: one reading takes three or four replies (`CONF?`,
   `RANG:AUTO?`, `UNIT:TEMP?`, `READ?`), so `raw_payload` has to carry them
-  all for replay and golden files; readings need a unit prefix and
+  all for replay and golden files, as the DM40's joined poll does with its
+  query recorded beside each sample; readings need a unit prefix and
   `display_raw` per range; if queries lock the keys, capture's hand steps
   have to set the function with `FUNC` instead; returning the meter to local
   needs a session-end hook the `Protocol` trait lacks, and it would still

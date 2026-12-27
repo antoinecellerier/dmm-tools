@@ -1,5 +1,5 @@
 //! The opendm40 firmware on the Alientek DM40: SCPI over USBTMC
-//! (`docs/research/opendm40/protocol.md`, spec §1–§9). The wire-level SCPI
+//! (`docs/research/opendm40/reverse-engineered-protocol.md`, spec §1–§9). The wire-level SCPI
 //! helpers are in the parent module.
 //!
 //! Every poll is one joined SCPI message, `CONFigure?;UNIT:TEMPerature?;
@@ -403,6 +403,11 @@ impl Protocol for OpenDm40Protocol {
         parse_poll_reply(payload, query.unwrap_or(POLL_QUERY))
     }
 
+    /// Recordings keep their readings decodable after the poll changes: a
+    /// replay stores this query in its optional `# query:` header line, and a
+    /// capture report or golden fixture beside each sample as `query`, which
+    /// [`Self::parse_recorded`] reads the reply with. One without the query
+    /// answers today's poll.
     fn recording_query(&self) -> Option<&'static str> {
         Some(POLL_QUERY)
     }

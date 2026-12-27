@@ -1,7 +1,7 @@
 # opendm40 / Alientek DM40 — open checks
 
 The DM40C running opendm40 0.4.1 is `Verified` over USBTMC on Linux from a
-full `capture --unverified` run on 2026-12-24 (PR #1): every capture step,
+full `capture --unverified` run on 2026-12-24 (#80): every capture step,
 the driven voltage, current and capacitance ranges, both temperature units,
 the MIN/MAX session start and stop, and detection after a restart. No
 verification issue was opened. On 2026-12-25 over USB, a `DBG:TAP` function
