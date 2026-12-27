@@ -1424,6 +1424,36 @@ mod tests {
     }
 
     #[test]
+    fn a_temperature_ignores_a_stale_configure_resolution() {
+        let m = proto()
+            .parse_payload(&reply("TEMP +6.000000E+00,+1.000000E-04", "+2.123400E+01"))
+            .unwrap();
+        assert_eq!(
+            (m.unit.as_ref(), m.display_raw.as_deref()),
+            ("°C", Some("21.2"))
+        );
+        assert!(matches!(m.value, MeasuredValue::Normal(v) if (v - 21.2).abs() < 1e-9));
+    }
+
+    #[test]
+    fn a_frequency_range_picks_its_prefix() {
+        let khz = proto()
+            .parse_payload(&reply("FREQ +6.000000E+04,+1.000000E+00", "+5.012345E+04"))
+            .unwrap();
+        assert_eq!(
+            (khz.unit.as_ref(), khz.display_raw.as_deref()),
+            ("kHz", Some("50.123"))
+        );
+        let mhz = proto()
+            .parse_payload(&reply("FREQ +6.000000E+06,+1.000000E+02", "+5.012345E+06"))
+            .unwrap();
+        assert_eq!(
+            (mhz.unit.as_ref(), mhz.display_raw.as_deref()),
+            ("MHz", Some("5.0123"))
+        );
+    }
+
+    #[test]
     fn a_sample_answering_an_earlier_poll_decodes_with_its_own_query() {
         let nine = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?";
         let sample = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00\n";
