@@ -43,13 +43,14 @@ const CHECK_ABORT_BULK_OUT_STATUS: u8 = 2;
 const INITIATE_ABORT_BULK_IN: u8 = 3;
 const CHECK_ABORT_BULK_IN_STATUS: u8 = 4;
 
-/// The status byte every abort request's reply starts with (spec §3.3).
+/// The status byte every abort request's reply starts with (USBTMC §4.2.1,
+/// Table 16).
 const STATUS_SUCCESS: u8 = 0x01;
 /// The abort is still running: the host sends the status check again.
 const STATUS_PENDING: u8 = 0x02;
-/// Bit 0 of `CHECK_ABORT_BULK_IN_STATUS`'s `bmAbortBulkIn` (spec §4.2.1.3):
+/// Bit 0 of `CHECK_ABORT_BULK_IN_STATUS`'s `bmAbortBulkIn` (USBTMC §4.2.1.5):
 /// a queued transfer is waiting, and the host reads one packet and asks
-/// again. `bmAbortBulkOut` is reserved.
+/// again. The bulk-OUT check has no such byte.
 const BULK_IN_READY: u8 = 0x01;
 
 /// The TMC header, in bytes.
@@ -78,7 +79,7 @@ trait Port: Send {
     fn write_bulk(&mut self, data: &[u8], timeout: Duration) -> Result<()>;
     /// Wait up to `timeout` for one bulk-IN transfer of up to `max_len`
     /// bytes, submitting it first when none is pending. `Ok(None)` is a
-    /// timeout: the transfer stays pending (spec §4.2.1.4), so the next call
+    /// timeout: the transfer stays pending (USBTMC §4.2.1.4), so the next call
     /// keeps waiting for the same reply, and only an explicit
     /// [`cancel_bulk_in`](Port::cancel_bulk_in) drops it.
     fn read_bulk(&mut self, max_len: usize, timeout: Duration) -> Result<Option<Vec<u8>>>;
@@ -94,7 +95,7 @@ trait Port: Send {
         timeout: Duration,
     ) -> Result<Vec<u8>>;
     /// Clear a halt the device left on the bulk-OUT endpoint after an abort
-    /// (spec §4.2.1.5), so the next write is not stalled.
+    /// (USBTMC §4.2.1.3), so the next write is not stalled.
     fn clear_halt_out(&mut self);
 }
 
@@ -119,7 +120,7 @@ struct State {
     /// Payload bytes of a reply the caller's buffer did not take yet.
     rx: VecDeque<u8>,
     /// The bTag of the last bulk-OUT header sent (0 before the first). The
-    /// next is in 1..=255 and different from it (spec §3.2, Table 1).
+    /// next is in 1..=255 and different from it (USBTMC §3.2, Table 1).
     last_tag: u8,
     /// A reply whose `DEV_DEP_MSG_IN` transfer is still pending across
     /// caller timeouts.
@@ -388,11 +389,11 @@ fn parse_in_reply(bytes: &[u8], expected_tag: u8) -> Result<InReply> {
 }
 
 /// Best-effort abort of a bulk-IN transfer that timed out or was cut short
-/// (spec §4.2.1.2–4.2.1.3): the host's own transfer is cancelled first, then
+/// (USBTMC §4.2.1.4–4.2.1.5): the host's own transfer is cancelled first, then
 /// the device is told, with the request addressed to the bulk-IN endpoint.
 fn abort_in(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
     port.cancel_bulk_in();
-    // The initiate's reply is `[status, tag]` (Table 26); only a success
+    // The initiate's reply is `[status, tag]` (Table 25); only a success
     // starts the abort the status checks belong to.
     match port.control_in(
         endpoints.ep_in,
@@ -413,8 +414,8 @@ fn abort_in(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
     }
     // The check goes to the endpoint too (Table 27) and repeats while the
     // abort is pending or a packet is queued; one iteration covers one
-    // packet, and a reply spans at most `READ_PAYLOAD` plus its header, so
-    // 24 reads drain it even with a few pending checks between packets.
+    // packet, and a reply of `READ_PAYLOAD` plus its header is 17 packets of
+    // 64 bytes, so 20 rounds drain it with a few to spare for pending checks.
     for _ in 0..20 {
         match port.control_in(
             endpoints.ep_in,
@@ -446,8 +447,8 @@ fn abort_in(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
     port.cancel_bulk_in();
 }
 
-/// Best-effort abort of a bulk-OUT transfer that failed (spec §4.2.1.4 to
-/// 4.2.1.5), with the status check on the same endpoint.
+/// Best-effort abort of a bulk-OUT transfer that failed (USBTMC §4.2.1.2 to
+/// 4.2.1.3), with the status check on the same endpoint.
 fn abort_out(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
     let initiate = port.control_in(
         endpoints.ep_out,
@@ -458,8 +459,8 @@ fn abort_out(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
     );
     match &initiate {
         Ok(reply) if reply.first() == Some(&STATUS_SUCCESS) => {
-            // `bmAbortBulkOut` is reserved: an OUT abort ends on its own, so
-            // only the status is looked at (Table 22).
+            // An OUT abort leaves nothing to drain, so only the status is
+            // looked at (Table 22).
             for _ in 0..8 {
                 match port.control_in(
                     endpoints.ep_out,
@@ -699,7 +700,7 @@ impl Port for NusbPort {
             self.ep_in.submit(Buffer::new(requested));
         }
         // The transfer is not cancelled on a timeout: it stays pending so a
-        // slow reply is not lost (spec §4.2.1.4).
+        // slow reply is not lost (USBTMC §4.2.1.4).
         let Some(completion) = self.ep_in.wait_next_complete(timeout) else {
             return Ok(None);
         };
@@ -755,7 +756,7 @@ impl Port for NusbPort {
         length: u16,
         timeout: Duration,
     ) -> Result<Vec<u8>> {
-        // Class request to an endpoint: its address is the index (spec §4.2).
+        // Class request to an endpoint: its address is the index (USBTMC §4.2).
         self.interface
             .control_in(
                 ControlIn {
@@ -870,15 +871,15 @@ mod tests {
             let mut state = self.0.lock().unwrap();
             state.controls.push((endpoint, request, value, length));
             Ok(match request {
-                // `[bStatus, bTag]`, as Tables 20 and 26 have it: the device
+                // `[status, bTag]`, as Tables 19 and 25 have it: the device
                 // echoes the tag of the transfer the abort names.
                 INITIATE_ABORT_BULK_IN | INITIATE_ABORT_BULK_OUT => {
                     state.abort_tag = value as u8;
                     vec![state.initiate_status, value as u8]
                 }
-                // `[bStatus, bmAbortBulk, 6 reserved]` (Tables 22 and 28):
-                // pending until the abort is done, and bit 0 says a packet
-                // is queued for the host to read.
+                // `[status, bmAbortBulkIn, 0, 0, byte count u32]` (Table 28;
+                // Table 22 has 0 in byte 1): pending until the abort is
+                // done, and bit 0 says a packet is queued for the host.
                 CHECK_ABORT_BULK_IN_STATUS | CHECK_ABORT_BULK_OUT_STATUS => {
                     let pending = state.pending_checks > 0;
                     state.pending_checks = state.pending_checks.saturating_sub(1);
