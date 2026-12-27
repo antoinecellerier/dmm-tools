@@ -17,7 +17,7 @@ pub(super) fn render(triage: &Triage, only: &[String]) -> String {
                 out.push_str("  connect\n");
                 for line in setup(&triage.report.init_frames, wire.t0)
                     .into_iter()
-                    .chain(lines(&wire))
+                    .chain(lines(&wire, triage.text))
                 {
                     out.push_str(&format!("    {line}\n"));
                 }
@@ -35,7 +35,7 @@ pub(super) fn render(triage: &Triage, only: &[String]) -> String {
         out.push_str(&format!("  {}\n", step.result.id));
         match &step.wire {
             Some(wire) => {
-                for line in lines(wire) {
+                for line in lines(wire, triage.text) {
                     out.push_str(&format!("    {line}\n"));
                 }
             }
@@ -126,7 +126,7 @@ impl Run {
     }
 }
 
-fn lines(wire: &Wire) -> Vec<String> {
+fn lines(wire: &Wire, as_text: bool) -> Vec<String> {
     let at = |record: usize| offset(wire.at_ms(record).saturating_sub(wire.t0));
     let hex = hex_string;
     let indent = " ".repeat(11);
@@ -231,8 +231,10 @@ fn lines(wire: &Wire) -> Vec<String> {
         let text = match &event.kind {
             EventKind::Reading(m) => {
                 after_key = false;
-                let s = SampleData::from_measurement(m);
-                format!("RX {} [{}]", describe(&s), s.raw_hex)
+                let s = SampleData::from_measurement(m).under(None, as_text);
+                // The reply as one line: a text reply of several lines
+                // shows as hex, as a line holds what one line can.
+                format!("RX {} [{}]", describe(&s), s.on_one_line())
             }
             EventKind::Name { name, by_detection } => {
                 after_key = false;
@@ -307,7 +309,10 @@ mod tests {
                 by_detection,
                 by_detection,
             );
-            let lines: Vec<String> = lines(&wire).iter().map(|l| l.trim().to_string()).collect();
+            let lines: Vec<String> = lines(&wire, false)
+                .iter()
+                .map(|l| l.trim().to_string())
+                .collect();
             assert_eq!(
                 lines[..3],
                 [
@@ -326,6 +331,45 @@ mod tests {
         let mut recorded = frames(&[(5, "tx", ""), (40, "rx", "B0 B0")]);
         recorded[0].baud = Some(2400);
         assert_eq!(setup(&recorded, 0), ["      +5 ms TX baud 2400"]);
+    }
+
+    /// A text family's readings show the reply as the meter sent it, its own
+    /// line break ending no line here; a family of bytes keeps its hex.
+    #[test]
+    fn a_text_family_reading_is_shown_as_sent() {
+        let opendm40 = find_device("opendm40").unwrap();
+        let poll = format!(
+            "{}\n",
+            (opendm40.new_protocol)()
+                .recording_query()
+                .unwrap_or("READ?")
+        );
+        let reply = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+        let hex = |bytes: &[u8]| {
+            bytes
+                .iter()
+                .map(|b| format!("{b:02X}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let recorded = frames(&[(0, "tx", &hex(poll.as_bytes())), (40, "rx", &hex(reply))]);
+        let wire = decode(&recorded, opendm40, Some(Link::Bluetooth), None);
+        let shown: Vec<String> = lines(&wire, true)
+            .iter()
+            .map(|l| l.trim().to_string())
+            .collect();
+        let reading = shown.iter().find(|l| l.contains("RX ")).expect("a reading");
+        assert!(
+            reading.contains("[\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04]"),
+            "{reading}"
+        );
+        // The same wire as hex, which a bytes family always shows.
+        let shown: Vec<String> = lines(&wire, false)
+            .iter()
+            .map(|l| l.trim().to_string())
+            .collect();
+        let reading = shown.iter().find(|l| l.contains("RX ")).expect("a reading");
+        assert!(reading.contains("22 50 4F 57"), "{reading}");
     }
 
     /// The request that went out before the key's reply came back is shown,
@@ -349,7 +393,10 @@ mod tests {
             Some(Link::UsbCable),
             None,
         );
-        let lines: Vec<String> = lines(&wire).iter().map(|l| l.trim().to_string()).collect();
+        let lines: Vec<String> = lines(&wire, false)
+            .iter()
+            .map(|l| l.trim().to_string())
+            .collect();
         let dcv = "RX DC V 2.2V: -0.0065 V [AUTO] [02 30 2D 30 2E 30 30 36 35 00 00 30 30 30]";
         assert_eq!(
             lines[..5],
@@ -387,7 +434,10 @@ mod tests {
             Some(Link::UsbCable),
             None,
         );
-        let lines: Vec<String> = lines(&wire).iter().map(|l| l.trim().to_string()).collect();
+        let lines: Vec<String> = lines(&wire, false)
+            .iter()
+            .map(|l| l.trim().to_string())
+            .collect();
         // The end is shown only when a test before this one set up the log
         // capture, so the end's own lines are there to show.
         let lines = lines

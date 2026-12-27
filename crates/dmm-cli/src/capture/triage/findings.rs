@@ -407,7 +407,10 @@ pub(super) fn reparse_findings(step: &StepView) -> Vec<String> {
                             .join(", ")
                     })
                 }
-                Err(e) => Some(format!("no longer parses ({e}): {}", recorded.raw_hex)),
+                Err(e) => Some(format!(
+                    "no longer parses ({e}): {}",
+                    recorded.on_one_line()
+                )),
             },
         );
     tally(lines)

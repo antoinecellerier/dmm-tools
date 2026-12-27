@@ -203,7 +203,12 @@ puts a file together for both binaries. A polled family whose query changes over
 query in the optional `# query:` header, and a capture report or golden fixture keeps it beside
 each sample as `query`; the replay and the report's re-reading (`dmm-cli triage`) pass it to
 `Protocol::parse_recorded` so an older recording keeps decoding after the live poll changes. A file
-or sample without it reads as answering today's poll.
+or sample without it reads as answering today's poll. A family whose payloads are text
+(`Protocol::text_payloads`, the opendm40 DM40) has its samples written as what the meter
+sent: a replay line `<ms> | …` with only its line breaks, carriage returns and backslashes
+escaped, and a report or fixture `raw_text` as a YAML literal block only `|` and `|-` can
+end; any other family writes hex (`<ms> HH HH …`, `raw_hex`), and so does a text family
+for the one reply that a line or a block cannot hold. Every reader takes either form.
 
 `MockProtocol` is the hardware-free meter the GUI, the CLI demos and the screenshots run against. It
 reuses the tables and rules of the driver it imitates rather than copying them, so it cannot drift

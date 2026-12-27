@@ -8,6 +8,7 @@ pub mod error;
 pub mod flags;
 pub mod measurement;
 pub mod mock;
+pub mod payload_text;
 pub mod protocol;
 pub mod replay;
 pub mod specs;
@@ -188,6 +189,12 @@ impl<T: Transport> Dmm<T> {
     /// beside its samples. `None` for a family that does not.
     pub fn recording_query(&self) -> Option<&'static str> {
         self.protocol.recording_query()
+    }
+
+    /// Whether this meter's replies are text, which recordings then hold as
+    /// text rather than hex bytes.
+    pub fn text_payloads(&self) -> bool {
+        self.protocol.text_payloads()
     }
 
     /// Request a single measurement from the meter.

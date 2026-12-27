@@ -23,6 +23,16 @@
 //! 101 02 30 2D 30 2E 35 31 33 37 01 00 30 30 31
 //! ```
 //!
+//! A family whose replies are text (the opendm40 DM40) also records the poll
+//! its replies answer in an optional `# query:` header line, and writes each
+//! sample as what the meter sent, one line after the offset:
+//!
+//! ```text
+//! # query: CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;READ?
+//! 0 | "POW AUTO,AUTO";C;1;1;1;1;1;0;+1.221087E+00\n
+//! 101 | "POW AUTO,AUTO";C;1;1;1;1;1;0;+1.221089E+00\n
+//! ```
+//!
 //! A `# marker:` line — offset in milliseconds, number, note — marks the
 //! first reading played at or after its offset, wherever the line sits: a
 //! playback that skips the marked frame puts the marker on the next one
@@ -417,13 +427,27 @@ fn one_line(text: &str) -> String {
     text.replace(['\r', '\n'], " ")
 }
 
-/// One sample line: the offset in milliseconds, then the payload as
-/// uppercase hex bytes.
-pub fn sample_line(offset: Duration, payload: &[u8]) -> String {
+/// One sample line: the offset in milliseconds, then the payload.
+///
+/// A family whose payloads are text has it as `<ms> | ` and what the meter
+/// sent, with the three escapes of `crate::payload_text::replay_text`; a
+/// reply that is not clean text is one sample in hex. Any other family has
+/// `<ms> HH HH …`, uppercase hex bytes. The parser reads either form for any
+/// family, so a file reads as it was written whatever changes later.
+pub fn sample_line(offset: Duration, payload: &[u8], text: bool) -> String {
     // The parser reads the offset as a `u64`; saturating keeps a line
     // readable rather than emitting a number nothing can parse back.
     let ms = u64::try_from(offset.as_millis()).unwrap_or(u64::MAX);
     let mut out = ms.to_string();
+    if let Some(text) = text
+        .then(|| crate::payload_text::replay_text(payload))
+        .flatten()
+    {
+        out.push_str(" | ");
+        out.push_str(&text);
+        out.push('\n');
+        return out;
+    }
     for byte in payload {
         // Formatted into the line rather than through a `String` per byte: a
         // render walks every sample of a buffer up to the half-million bound.
@@ -486,16 +510,19 @@ fn parse_marker(line_no: usize, raw: &str) -> Result<ReplayMarker> {
     })
 }
 
-/// Parse one `<ms> <HH HH …>` line, given the sample before it.
+/// Parse one sample line in either form, given the sample before it. The
+/// text form is `<ms> | <text>`: everything after `| ` is the sample, with
+/// its line breaks, carriage returns and backslashes escaped.
 fn parse_sample(
     line_no: usize,
     line: &str,
     previous: Option<&(Duration, Vec<u8>)>,
 ) -> Result<(Duration, Vec<u8>)> {
-    let mut fields = line.split_whitespace();
-    let Some(ms) = fields.next() else {
+    let (ms, rest) = line.split_once(' ').unwrap_or((line, ""));
+    if ms.is_empty() {
         return Err(at(line_no, "empty sample line".to_string()));
-    };
+    }
+    let rest = rest.trim_start();
     let Ok(ms) = u64::from_str(ms) else {
         return Err(at(line_no, format!("`{ms}` is not a millisecond offset")));
     };
@@ -509,19 +536,38 @@ fn parse_sample(
         ));
     }
 
-    let mut payload = Vec::new();
-    for field in fields {
-        // Two digits exactly: `from_str_radix` would take "3" or "+7" as a
-        // byte, so a line truncated mid-frame would parse as a shorter one.
-        let byte = match field.len() {
-            2 => u8::from_str_radix(field, 16).ok(),
-            _ => None,
-        };
-        let Some(byte) = byte else {
-            return Err(at(line_no, format!("`{field}` is not a hex byte")));
-        };
-        payload.push(byte);
-    }
+    let payload = match rest.strip_prefix('|') {
+        Some(text) => {
+            // Everything after `| ` is the sample: no quotes to find, so the
+            // line's end is the reply's end.
+            let Some(text) = text.strip_prefix(' ') else {
+                return Err(at(line_no, "a text sample follows `| `".to_string()));
+            };
+            match crate::payload_text::replay_bytes(text) {
+                Some(payload) => payload,
+                // An escape that is not one of the three, or a control
+                // character written raw that a writer escapes or sends to
+                // hex.
+                None => return Err(at(line_no, "not a text sample".to_string())),
+            }
+        }
+        None => {
+            let mut payload = Vec::new();
+            for field in rest.split_whitespace() {
+                // Two digits exactly: `from_str_radix` would take "3" or "+7" as a
+                // byte, so a line truncated mid-frame would parse as a shorter one.
+                let byte = match field.len() {
+                    2 => u8::from_str_radix(field, 16).ok(),
+                    _ => None,
+                };
+                let Some(byte) = byte else {
+                    return Err(at(line_no, format!("`{field}` is not a hex byte")));
+                };
+                payload.push(byte);
+            }
+            payload
+        }
+    };
     if payload.is_empty() {
         return Err(at(line_no, "sample has no payload".to_string()));
     }
@@ -688,7 +734,7 @@ mod tests {
     fn file(frames: &[(u64, &str)]) -> String {
         let mut text = header("ut61eplus", RECORDED, Some("UT61E+"), None);
         for (ms, bytes) in frames {
-            text.push_str(&sample_line(Duration::from_millis(*ms), &hex(bytes)));
+            text.push_str(&sample_line(Duration::from_millis(*ms), &hex(bytes), false));
         }
         text
     }
@@ -744,7 +790,7 @@ mod tests {
         let mut text = header("ut61eplus", RECORDED, Some("UT61E+"), Some(Link::Bluetooth));
         // The on-disk spelling is what older and newer versions read back.
         assert!(text.contains("\n# link: Bluetooth\n"), "{text}");
-        text.push_str(&sample_line(Duration::ZERO, &hex(DCV_BATTERY)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(DCV_BATTERY), false));
         assert_eq!(parsed(&text).link, Some(Link::Bluetooth));
 
         assert_eq!(parsed(&three_frames()).link, Some(Link::UsbCable));
@@ -762,7 +808,7 @@ mod tests {
         let query = "CONF?;UNIT:TEMP?;READ?";
         let mut text = header_with_query("opendm40", RECORDED, None, None, Some(query));
         assert!(text.contains(&format!("\n# query: {query}\n")), "{text}");
-        text.push_str(&sample_line(Duration::ZERO, &hex(DCV_BATTERY)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(DCV_BATTERY), false));
         assert_eq!(parsed(&text).query.as_deref(), Some(query));
         assert_eq!(parsed(&three_frames()).query, None);
     }
@@ -773,7 +819,7 @@ mod tests {
     #[test]
     fn an_opened_replay_reports_the_recorded_link() {
         let mut text = header("ut61eplus", RECORDED, None, Some(Link::Bluetooth));
-        text.push_str(&sample_line(Duration::ZERO, &hex(DCV_BATTERY)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(DCV_BATTERY), false));
         let link = |text: &str| {
             let dmm = parsed(text)
                 .open(Clock::manual())
@@ -848,6 +894,55 @@ mod tests {
         // A marker line trimmed of its trailing space still has an empty note.
         let bare = text.replace("# marker: 250 2 \n", "# marker: 250 2\n");
         assert_eq!(parsed(&bare).markers[1], marker(250, 2, ""));
+    }
+
+    /// A text family's samples are written as what the meter sent and read
+    /// back byte for byte; a reply that is not clean text is one sample in
+    /// hex, in the same file.
+    #[test]
+    fn text_samples_round_trip_and_fall_back_to_hex() {
+        let text = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.530205E-10\n".to_vec();
+        let line = sample_line(Duration::from_millis(250), &text, true);
+        assert_eq!(
+            line,
+            "250 | \"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.530205E-10\\n\n"
+        );
+        assert_eq!(
+            parse_sample(1, line.trim(), None).unwrap(),
+            (Duration::from_millis(250), text.clone())
+        );
+        // A control byte is not text: hex, beside the text lines. So is a
+        // reply that begins or ends with a space or a tab, which the reader
+        // would trim.
+        let dirty = b"ok\x00\n";
+        let line = sample_line(Duration::from_millis(500), dirty, true);
+        assert_eq!(line, "500 6F 6B 00 0A\n");
+        assert_eq!(parse_sample(2, line.trim(), None).unwrap().1, dirty);
+        let padded = b" 0.1\n";
+        assert_eq!(
+            sample_line(Duration::from_millis(750), padded, true),
+            "750 20 30 2E 31 0A\n"
+        );
+        // A hex line and a text line read for any family, whichever it writes.
+        let hex_line = sample_line(Duration::ZERO, &text, false);
+        assert!(hex_line.starts_with("0 22 50 4F 57"));
+        assert_eq!(parse_sample(3, hex_line.trim(), None).unwrap().1, text);
+    }
+
+    /// A malformed text sample is refused by name: nothing after `| `, an
+    /// escape that is not one of the three, or an empty payload.
+    #[test]
+    fn malformed_text_samples_are_refused() {
+        for (line, why) in [
+            ("0 |x", "follows `| `"),
+            ("0 |", "follows `| `"),
+            ("0 | a\\x41", "not a text sample"),
+            ("0 | a\\", "not a text sample"),
+            ("0 | ", "no payload"),
+        ] {
+            let err = parse_sample(7, line, None).unwrap_err().to_string();
+            assert!(err.contains(why), "{line:?}: {err}");
+        }
     }
 
     /// A meter name with a line break in it stays one model line, and adds
@@ -1004,7 +1099,7 @@ mod tests {
         // AC V on the 400V range, from `tests/golden/ut804/acv_mains.yaml`.
         const UT804_ACV_MAINS: &str = "32 32 37 32 B0 B3 32 31 31 0D 8A";
         let mut text = header("ut804", RECORDED, Some("UT804"), None);
-        text.push_str(&sample_line(Duration::ZERO, &hex(UT804_ACV_MAINS)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(UT804_ACV_MAINS), false));
         let mut dmm = parsed(&text)
             .open(Clock::manual())
             .expect("the replay opens");
@@ -1021,7 +1116,7 @@ mod tests {
         // 4.036 V DC, from `tests/golden/zt5b/dcv.yaml`.
         const ZT5B_DCV: &str = "5A A5 02 40 FE 8B EF 87 06 00";
         let mut text = header("zt5b", RECORDED, None, None);
-        text.push_str(&sample_line(Duration::ZERO, &hex(ZT5B_DCV)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(ZT5B_DCV), false));
         let mut dmm = parsed(&text)
             .open(Clock::manual())
             .expect("the replay opens");
@@ -1034,7 +1129,7 @@ mod tests {
     /// The first reading a one-frame replay of device `id` gives.
     fn replayed(id: &str, bytes: &str) -> crate::measurement::Measurement {
         let mut text = header(id, RECORDED, None, None);
-        text.push_str(&sample_line(Duration::ZERO, &hex(bytes)));
+        text.push_str(&sample_line(Duration::ZERO, &hex(bytes), false));
         let mut dmm = parsed(&text)
             .open(Clock::manual())
             .expect("the replay opens");

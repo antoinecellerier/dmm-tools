@@ -1144,7 +1144,11 @@ mod tests {
         );
         // A replay's header line is quoted at no line.
         let mut text = dmm_lib::replay::header("ut61eplus", "\u{1b}[2J", None, None);
-        text.push_str(&dmm_lib::replay::sample_line(Duration::ZERO, &[2, 3]));
+        text.push_str(&dmm_lib::replay::sample_line(
+            Duration::ZERO,
+            &[2, 3],
+            false,
+        ));
         let replay = dmm_lib::replay::Replay::parse(&text).expect("parses");
         let e = crate::replay::recorded_at(&replay).expect_err("not a date");
         let l = crate::l10n::Localizer::en_us(crate::help::RESOURCES);

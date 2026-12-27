@@ -319,7 +319,10 @@ address: reports are attached to public issues, and either would be published
 with them. The transport's info text and the error texts a report
 carries name a Bluetooth meter by its address, and both are scrubbed.
 
-An excerpt of one step, its samples' `progress` and `flags` left out:
+An excerpt of one step, its samples' `progress` and `flags` left out. A meter whose
+replies are text (the Alientek DM40) holds each sample's payload as `raw_text`, the
+reply as the meter sent it, beside the `query` it answers; any other meter holds it as
+`raw_hex`. One of the two, never both:
 
 ```yaml
 steps:

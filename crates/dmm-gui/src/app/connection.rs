@@ -1743,7 +1743,11 @@ mod tests {
             dmm_lib::replay::header("ut61eplus", "2026-09-16T10:22:31+02:00", None, None);
         for i in 0..40 {
             let offset = Duration::from_millis(i * 10);
-            text.push_str(&dmm_lib::replay::sample_line(offset, &[0x02, 0x30, 0x20]));
+            text.push_str(&dmm_lib::replay::sample_line(
+                offset,
+                &[0x02, 0x30, 0x20],
+                false,
+            ));
         }
         let replay = dmm_lib::replay::Replay::parse(&text).expect("a valid replay");
         let (msg_tx, msg_rx) = mpsc::channel();
@@ -1813,7 +1817,7 @@ mod tests {
         let dcv = [
             0x02, 0x31, 0x20, 0x20, 0x34, 0x2E, 0x30, 0x30, 0x30, 0x00, 0x08, 0x30, 0x30, 0x30,
         ];
-        text.push_str(&dmm_lib::replay::sample_line(Duration::ZERO, &dcv));
+        text.push_str(&dmm_lib::replay::sample_line(Duration::ZERO, &dcv, false));
         let replay = dmm_lib::replay::Replay::parse(&text).expect("a valid replay");
         let (msg_tx, msg_rx) = mpsc::channel();
         let (ctrl_tx, ctrl_rx) = mpsc::channel();
