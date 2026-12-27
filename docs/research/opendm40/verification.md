@@ -7,8 +7,8 @@ verification issue was opened.
 ## Models not yet run
 
 - DM40A and DM40B, which share the DM40C's registry entry: connect one over
-  USB and run `dmm-cli --device opendm40 capture`. The DM40B is
-  hardware/software identical to the DM40C and the DM40A almost
+  USB and run `dmm-cli --device opendm40 capture`. The DM40B is the same
+  hardware as the DM40C and the DM40A almost
   ([opendm40 discussion #339](https://github.com/opendm40/opendm40/discussions/339)),
   but neither has been read here; a pass flips its row in
   `docs/supported-devices.md`.

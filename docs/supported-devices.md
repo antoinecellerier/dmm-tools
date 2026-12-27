@@ -46,8 +46,8 @@ the udev rule; Windows needs the USBTMC interface bound to WinUSB
 | Model | Counts | Status | Notes |
 |---|---|---|---|
 | DM40C (opendm40) | 60000 | ✅ Verified | scope, generator, logger and `MMEMory` are not supported yet |
-| DM40A (opendm40) | — | 🧪 Experimental | hardware and software almost identical to the DM40C, which is the one that has run ([opendm40 discussion #339](https://github.com/opendm40/opendm40/discussions/339)) |
-| DM40B (opendm40) | — | 🧪 Experimental | hardware and software identical to the DM40C, which is the one that has run ([opendm40 discussion #339](https://github.com/opendm40/opendm40/discussions/339)) |
+| DM40A (opendm40) | — | 🧪 Experimental | almost the same hardware as the DM40C |
+| DM40B (opendm40) | — | 🧪 Experimental | same hardware as the DM40C |
 
 ## UT61+ / UT161
 
