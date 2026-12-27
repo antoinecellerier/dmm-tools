@@ -242,8 +242,8 @@ the displayed unit rises (3.6 mW shows 4 decimals, 360 W shows 2).
 - Setting a range turns REL off. Changes take effect on the meter's screen
   as well as over SCPI.
 - The temperature unit is global, not per function: `UNIT:TEMPerature C` or
-  `F` sets it. The driver's °C/°F mode choices send `CONFigure:TEMPerature`
-  and then the matching `UNIT:TEMPerature` command.
+  `F` sets it. `CONFigure:TEMPerature` selects the function and keeps the
+  present unit, so reading in a given unit takes both commands.
 
 ## 6. Error queue
 
@@ -322,4 +322,4 @@ the firmware's DMM slice:
 - The Inrush page is outside the DMM slice but does have SCPI:
   `INRush[:STATe]`, `INRush:ARM`, `INRush:THReshold`,
   `INRush:CONDition?`, `INRush:FETCh?`, `INRush:FILE?`, `INRush:PREamble?`
-  and `INRush:DATA?` (see [sources.md](sources.md)).
+  and `INRush:DATA?` (see [reverse-engineering-approach.md](reverse-engineering-approach.md)).
