@@ -47,7 +47,7 @@ Source boundary opened 2026-12-23.
   behind the V/Ω input (10 MΩ), the 10 A ceramic fuse and the shunt chain.
   Recorded as the source of the input impedance shown by the app.
 - **Hardware captures from our DM40C running opendm40 0.4.1** over USBTMC
-  and Bluetooth LE on Linux, 2026-12-24 onwards (#80) — a full `capture --unverified` report
+  and Bluetooth LE on Linux, 2026-12-24 onwards (USBTMC: #80, Bluetooth LE: #81) — a full `capture --unverified` report
   covering every function, the driven voltage, current and capacitance
   ranges, temperature units, the MIN/MAX session and detection after a
   restart. On 2026-12-25 over USB, a `DBG:TAP` function change to Frequency

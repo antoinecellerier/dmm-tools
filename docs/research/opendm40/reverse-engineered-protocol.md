@@ -23,7 +23,7 @@ auto-detection after `DBG:RESET`. On 2026-12-27, a full `capture` over USB
 after the host's USBTMC tags, aborts and pending transfers were brought in
 line with the spec ran all 94 steps with no error, timeout or skip, and its
 auto-detection check found the meter again after a restart and cable replug,
-reading `OL MΩ`. Over Bluetooth LE on 2026-12-26, the DM40C
+reading `OL MΩ`. Over Bluetooth LE on 2026-12-26 (#81), the DM40C
 advertised as `DM40C`, listed as a supported meter, answered the joined poll
 for live readings and was detected by `*IDN?` through its FFF0 service. A
 full `capture` over Bluetooth LE ran all 94 steps (94 captured, no errors,
@@ -31,16 +31,17 @@ timeouts or skips) and its auto-detection check found the meter again after
 a power cycle, reading `OL MΩ`. On an Android 14 phone on 2026-12-26, the
 DM40C connected over Bluetooth LE to `dmm-gui`, read live DC V and
 Continuity, changed mode, was detected as opendm40, and reconnected after a
-power cycle. Section numbers are cited from the driver code.
+power cycle. Section numbers are cited from the code.
 
 ## 1. Transports
 
 The meter has a USBTMC interface on USB and a dual-mode Bluetooth module that
 carries the same SCPI command set over Bluetooth LE and classic serial (SPP).
-This driver uses USBTMC and the module's Bluetooth LE GATT profile. Both links
-use the same messages and joined replies, each reply ending in `\n`.
+Only the USBTMC interface and the module's Bluetooth LE GATT profile are
+covered here; both carry the same messages and joined replies, each reply
+ending in `\n`.
 
-### 1.1 USBTMC message OUT (bulk OUT)
+### 1.1 USBTMC interface
 
 The USBTMC interface enumerates on VID `0x1209`, PID `0xD040`, in a composite
 configuration beside a mass-storage interface: class `0xFE`, subclass `0x03`
@@ -48,6 +49,8 @@ configuration beside a mass-storage interface: class `0xFE`, subclass `0x03`
 bulk-IN endpoint. Only that interface is claimed. On Linux the kernel `usbtmc`
 driver may hold it; a host driving it through usbfs detaches that driver from
 the interface first. On Windows the interface must be bound to WinUSB.
+
+### 1.2 USBTMC message OUT (bulk OUT)
 
 A host command is one `DEV_DEP_MSG_OUT` transfer:
 
@@ -67,7 +70,7 @@ The device drops a message whose tag pair is wrong. A new `DEV_DEP_MSG_OUT`
 drops a response queued for an earlier query and forgets any pending
 `REQUEST_DEV_DEP_MSG_IN` (query interrupted).
 
-### 1.2 USBTMC message IN (bulk IN)
+### 1.3 USBTMC message IN (bulk IN)
 
 The host asks for the reply with one `REQUEST_DEV_DEP_MSG_IN` transfer:
 
@@ -100,7 +103,7 @@ zero-length packet when it is a multiple of 64. A reply longer than one
 until the last). The device does not start an IN transfer until a response
 is queued, so an IN read with no reply pending times out.
 
-### 1.3 USBTMC class requests
+### 1.4 USBTMC class requests
 
 | `bRequest` | Name | Recipient | `wValue` | Data |
 |---|---|---|---|---|
@@ -133,7 +136,7 @@ after the 28-byte reply was read and dropped the second check
 `01 00 00 00 00 00 00 00`; the next `*IDN?` read back whole. An abort when
 nothing is buffered answers `80 <tag>` and reaches no check.
 
-### 1.4 Bluetooth LE
+### 1.5 Bluetooth LE
 
 The meter advertises as `DM40A`, `DM40B` or `DM40C` according to its model
 (the DM40C unit checked advertises `DM40C`) and carries the FFF0 service with
@@ -142,7 +145,7 @@ three characteristics:
 | Characteristic | UUID | Use |
 |---|---|---|
 | notify | `0000fff1-0000-1000-8000-00805f9b34fb` | meter → host: replies, notified |
-| info | `0000fff2-0000-1000-8000-00805f9b34fb` | model name (`DM40C`); not read by this driver |
+| info | `0000fff2-0000-1000-8000-00805f9b34fb` | model name (`DM40C`); not read here |
 | write | `0000fff3-0000-1000-8000-00805f9b34fb` | host → meter: commands, written without response |
 
 The host subscribes to FFF1, writes one `\n`-terminated SCPI line to FFF3,
