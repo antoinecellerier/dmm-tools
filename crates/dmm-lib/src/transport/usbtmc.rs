@@ -312,7 +312,7 @@ fn copy_out(rx: &mut VecDeque<u8>, buf: &mut [u8]) -> usize {
 }
 
 /// The 12-byte header of a `DEV_DEP_MSG_OUT`, payload, and zero padding to
-/// a multiple of four (spec §1.1).
+/// a multiple of four (spec §1.2).
 fn out_message(tag: u8, payload: &[u8]) -> Vec<u8> {
     let mut message = Vec::with_capacity(HEADER_LEN + payload.len() + 3);
     message.push(DEV_DEP_MSG_OUT);
@@ -329,7 +329,7 @@ fn out_message(tag: u8, payload: &[u8]) -> Vec<u8> {
     message
 }
 
-/// The 12-byte header of a `REQUEST_DEV_DEP_MSG_IN` (spec §1.2).
+/// The 12-byte header of a `REQUEST_DEV_DEP_MSG_IN` (spec §1.3).
 fn request_in_message(tag: u8, max_payload: u32) -> [u8; HEADER_LEN] {
     let mut message = [0u8; HEADER_LEN];
     message[0] = REQUEST_DEV_DEP_MSG_IN;
@@ -346,7 +346,7 @@ struct InReply {
 }
 
 /// Parse a `DEV_DEP_MSG_IN` transfer that answered `expected_tag`. Padding
-/// past the payload is ignored (spec §1.2).
+/// past the payload is ignored (spec §1.3).
 fn parse_in_reply(bytes: &[u8], expected_tag: u8) -> Result<InReply> {
     if bytes.len() < HEADER_LEN {
         return Err(Error::invalid_response(
