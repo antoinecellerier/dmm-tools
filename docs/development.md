@@ -208,7 +208,10 @@ Golden file tests verify measurement parsing against known-good byte sequences.
 Each subdirectory of `crates/dmm-lib/tests/golden/` is named after a registry
 device id (`ut61eplus`, `ut804`, …), and its `.yaml` files are parsed by that
 device's `Protocol::parse_payload`. A fixture is a capture report's sample,
-copied in unchanged, plus the `resolution` of the reading's spec row;
+copied in unchanged, plus the `resolution` of the reading's spec row. For a
+family that polls, such as the opendm40 DM40, the sample's `query` line names
+the poll its reply answers, so the fixture keeps parsing after that poll
+changes;
 `golden_tests.rs` says which keys are compared and what an omitted one
 means. A test in `crates/dmm-lib/src/text.rs` also checks that every label
 a fixture decodes to is one its family's `all_labels` lists

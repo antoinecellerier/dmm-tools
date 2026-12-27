@@ -104,6 +104,8 @@ pub(super) struct Loaded {
     /// The name the meter gave for itself, kept by a replay file.
     model: Option<String>,
     link: Option<Link>,
+    /// The replay file's `# query:` line, the poll its frames answer.
+    query: Option<String>,
     experimental: bool,
     /// Stamped `base + offset`, in file order (see `Imported::offsets`), each
     /// with how many of its sub-values a scale appended.
@@ -286,6 +288,7 @@ fn from_export(imported: dmm_shared::export::Imported, base: Instant) -> Loaded 
         device_id: None,
         model: None,
         link: None,
+        query: None,
         experimental,
         readings,
         markers: imported
@@ -364,6 +367,7 @@ fn load_replay(text: &str, base: Instant, limit: usize) -> Result<Loaded, Unread
         device_id: Some(replay.listing.id()),
         model: replay.model.clone(),
         link: replay.link,
+        query: replay.query.clone(),
         experimental,
         readings,
         markers,
@@ -520,6 +524,7 @@ impl App {
             device_id,
             model,
             link,
+            query,
             experimental,
             readings,
             markers,
@@ -541,6 +546,7 @@ impl App {
             model,
             experimental,
             link,
+            query,
             aux_slots: family_slots,
             extra_slots,
         };

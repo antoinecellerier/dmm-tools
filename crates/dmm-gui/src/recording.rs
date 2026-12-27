@@ -163,19 +163,26 @@ impl<'a> MarkCursor<'a> {
 /// as `dmm-cli` writes it; `None` writes no `# model:` line.
 ///
 /// `None` when any sample has an empty payload: the mock synthesises its
-/// readings, so there is no frame to hand a parser.
+/// readings, so there is no frame to hand a parser. `query` is the poll the
+/// frames answer, from an imported recording's `# query:` line; `None` writes
+/// what the family's poll is today.
 pub(crate) fn render_replay(
     samples: std::collections::vec_deque::Iter<'_, Sample>,
     marked: &[&Marker],
     device_id: &str,
     model: Option<&str>,
     link: Option<dmm_lib::transport::Link>,
+    query: Option<&str>,
     view: Option<&str>,
 ) -> Option<String> {
     let mut marks = MarkCursor::new(marked);
     let mut rest = samples.peekable();
     let first = *rest.peek()?;
     let mut writer = dmm_shared::replay::Writer::new(device_id, model.map(str::to_string), link);
+    // The recording's own query, not the live one: its frames answer it.
+    if query.is_some() {
+        writer.set_query(query.map(str::to_string));
+    }
     writer.set_view(view.map(str::to_string));
     // Offset digits and a newline, plus three characters per payload byte.
     // Frame length is fixed per family, so the first sample sizes the rest.
@@ -1855,6 +1862,7 @@ mod tests {
             Some("UT61E+"),
             Some(dmm_lib::transport::Link::Bluetooth),
             None,
+            None,
         )
         .expect("frames with wire bytes");
 
@@ -1892,6 +1900,7 @@ mod tests {
             "ut61eplus",
             Some("UT61E+"),
             Some(dmm_lib::transport::Link::Bluetooth),
+            None,
             Some("{\"window\":30.0}"),
         )
         .expect("frames");
@@ -1919,8 +1928,16 @@ mod tests {
     /// must not produce an empty one the parser would have to skip.
     #[test]
     fn render_replay_leaves_out_an_unknown_model() {
-        let text = render_replay(replay_samples().iter(), &[], "ut61eplus", None, None, None)
-            .expect("frames");
+        let text = render_replay(
+            replay_samples().iter(),
+            &[],
+            "ut61eplus",
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect("frames");
         assert!(!text.contains("# model:"), "{text}");
         assert!(!text.contains("# link:"), "{text}");
         assert_eq!(
@@ -1936,9 +1953,18 @@ mod tests {
     fn render_replay_refuses_a_sample_without_a_frame() {
         let mut samples = replay_samples();
         samples[1].measurement.raw_payload = Vec::new();
-        assert!(render_replay(samples.iter(), &[], "ut61eplus", None, None, None).is_none());
+        assert!(render_replay(samples.iter(), &[], "ut61eplus", None, None, None, None).is_none());
         assert!(
-            render_replay(VecDeque::new().iter(), &[], "ut61eplus", None, None, None).is_none()
+            render_replay(
+                VecDeque::new().iter(),
+                &[],
+                "ut61eplus",
+                None,
+                None,
+                None,
+                None
+            )
+            .is_none()
         );
     }
 
@@ -1948,8 +1974,8 @@ mod tests {
     fn render_replay_keeps_the_markers() {
         let (samples, markers) = marked_samples();
         let marked: Vec<&Marker> = markers.iter().collect();
-        let text =
-            render_replay(samples.iter(), &marked, "ut61eplus", None, None, None).expect("frames");
+        let text = render_replay(samples.iter(), &marked, "ut61eplus", None, None, None, None)
+            .expect("frames");
         let replay = dmm_lib::replay::Replay::parse(&text).expect("parses");
         let saved: Vec<(u128, u32, &str)> = replay
             .markers

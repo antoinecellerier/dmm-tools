@@ -205,8 +205,9 @@ pub(super) struct ExportRequest {
     experimental: bool,
     /// The graph's view, saved in a JSON or replay file, as JSON text.
     view: Option<String>,
-    /// A replay file's `# device:` id and link; `None` for any other format.
-    replay: Option<(&'static str, Option<Link>)>,
+    /// A replay file's `# device:` id, link and query; `None` for any other
+    /// format.
+    replay: Option<(&'static str, Option<Link>, Option<String>)>,
     /// The markers on the exported samples, oldest first, as they were at
     /// the click.
     marked: Vec<Marker>,
@@ -239,13 +240,15 @@ impl ExportRequest {
             }),
             ExportFormat::Replay => self
                 .replay
-                .and_then(|(id, link)| {
+                .clone()
+                .and_then(|(id, link, query)| {
                     render_replay(
                         samples,
                         &marked,
                         id,
                         self.reported_model.as_deref(),
                         link,
+                        query.as_deref(),
                         self.view.as_deref(),
                     )
                 })
@@ -400,7 +403,11 @@ impl App {
                 };
                 // What the samples came over, latched with the rest of the
                 // provenance.
-                Some((id, self.export_layout().link))
+                Some((
+                    id,
+                    self.export_layout().link,
+                    self.export_layout().query.clone(),
+                ))
             }
             _ => None,
         };
@@ -1278,6 +1285,31 @@ mod tests {
             prepared.render(app.capture.recording.export_samples()),
             Ok(rendered)
         );
+    }
+
+    /// A re-export writes the query its recording was taken under, from the
+    /// file's own `# query:` line; a live recording writes today's poll.
+    #[test]
+    fn a_replay_export_keeps_the_recording_query() {
+        let header = |query: Option<&str>| {
+            let mut app = app_holding(0, 0, &[0, 0]);
+            app.capture.recording_layout.device_id = Some("opendm40");
+            app.capture.recording_layout.query = query.map(str::to_string);
+            let prepared = app.prepare_export(ExportFormat::Replay).expect("frames");
+            let text = String::from_utf8(
+                prepared
+                    .render(app.capture.recording.export_samples())
+                    .expect("a replay"),
+            )
+            .expect("text");
+            text.lines()
+                .find(|l| l.starts_with("# query:"))
+                .map(str::to_string)
+                .expect("a query line")
+        };
+        assert_eq!(header(Some("READ?;CONF?")), "# query: READ?;CONF?");
+        let live = header(None);
+        assert!(live.contains("POW:VOLT:RANG?"), "{live}");
     }
 
     /// A replay file saves the markers as CSV and JSON do, and writes them.

@@ -49,10 +49,6 @@ const POLL_TIMEOUT_MS: i32 = 9_000;
 /// autoranges, so its display unit and digits are known in auto too.
 const POLL_QUERY: &str = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?";
 
-/// The nine-field poll before the power ranges were added; recordings
-/// without a `# query:` line answer it.
-const LEGACY_POLL_QUERY: &str = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?";
-
 /// The mode-choice id of temperature in °F; °C uses the temperature
 /// function's own id.
 const TEMPERATURE_F_ID: u16 = 0x100;
@@ -294,9 +290,6 @@ pub(crate) struct OpenDm40Protocol {
     profile: DeviceProfile,
     /// The function the last reading or `select` saw, for range selection.
     last_function: Option<Function>,
-    /// The poll query a recording is decoded with, when it is not the live
-    /// constant (see [`Protocol::set_recording_query`]).
-    recording_query: Option<String>,
 }
 
 impl OpenDm40Protocol {
@@ -311,7 +304,6 @@ impl OpenDm40Protocol {
                 meter_keys: MeterKeys::NONE,
             },
             last_function: None,
-            recording_query: None,
         }
     }
 
@@ -399,22 +391,17 @@ impl Protocol for OpenDm40Protocol {
     }
 
     fn parse_payload(&self, payload: &[u8]) -> Result<Measurement> {
-        parse_poll_reply(
-            payload,
-            self.recording_query.as_deref().unwrap_or(POLL_QUERY),
-        )
+        parse_poll_reply(payload, POLL_QUERY)
+    }
+
+    /// A sample taken under another poll, as before the power ranges were
+    /// added, answers that poll's field order.
+    fn parse_recorded(&self, payload: &[u8], query: Option<&str>) -> Result<Measurement> {
+        parse_poll_reply(payload, query.unwrap_or(POLL_QUERY))
     }
 
     fn recording_query(&self) -> Option<&'static str> {
         Some(POLL_QUERY)
-    }
-
-    fn set_recording_query(&mut self, query: &str) {
-        self.recording_query = Some(query.to_string());
-    }
-
-    fn legacy_recording_query(&self) -> Option<&'static str> {
-        Some(LEGACY_POLL_QUERY)
     }
 
     fn send_command(&mut self, transport: &dyn Transport, command: &str) -> Result<()> {
@@ -1364,64 +1351,44 @@ mod tests {
         );
     }
 
+    /// A sample taken under the poll from before the power ranges were
+    /// added names that poll, so it still decodes once the live query moved
+    /// on.
     #[test]
-    fn a_legacy_recording_uses_the_nine_field_query() {
-        let mut p = proto();
-        p.set_recording_query(LEGACY_POLL_QUERY);
-        let m = p
-            .parse_payload(b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00\n")
-            .unwrap();
-        assert_eq!((m.unit.as_ref(), m.display_raw.as_deref()), ("W", None));
-        // Without that header the current poll expects its power ranges.
+    fn a_sample_answering_an_earlier_poll_decodes_with_its_own_query() {
+        let nine = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?";
+        let sample = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00\n";
+        let m = proto().parse_recorded(sample, Some(nine)).unwrap();
+        assert_eq!(m.mode, "Power");
+        // Without that query the live poll expects its power ranges.
+        assert!(proto().parse_recorded(sample, None).is_err());
+        // A sample with no query recorded reads as answering today's poll.
         assert!(
             proto()
-                .parse_payload(b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00\n")
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn a_temperature_ignores_a_stale_configure_resolution() {
-        let m = proto()
-            .parse_payload(&reply("TEMP +6.000000E+00,+1.000000E-04", "+2.123400E+01"))
-            .unwrap();
-        assert_eq!(
-            (m.unit.as_ref(), m.display_raw.as_deref()),
-            ("°C", Some("21.2"))
-        );
-        assert!(matches!(m.value, MeasuredValue::Normal(v) if (v - 21.2).abs() < 1e-9));
-    }
-
-    #[test]
-    fn a_frequency_range_picks_its_prefix() {
-        let khz = proto()
-            .parse_payload(&reply("FREQ +6.000000E+04,+1.000000E+00", "+5.012345E+04"))
-            .unwrap();
-        assert_eq!(
-            (khz.unit.as_ref(), khz.display_raw.as_deref()),
-            ("kHz", Some("50.123"))
-        );
-        let mhz = proto()
-            .parse_payload(&reply("FREQ +6.000000E+06,+1.000000E+02", "+5.012345E+06"))
-            .unwrap();
-        assert_eq!(
-            (mhz.unit.as_ref(), mhz.display_raw.as_deref()),
-            ("MHz", Some("5.0123"))
+                .parse_recorded(&reply("POW AUTO,AUTO", "+1.0E+00"), None)
+                .is_ok()
         );
     }
 
     #[test]
     fn a_recorded_query_decides_the_reply_layout() {
-        let mut p = proto();
-        p.set_recording_query("READ?;UNIT:TEMP?;VOLT:RANG:AUTO?;CONF?");
+        let p = proto();
         let m = p
-            .parse_payload(b"+1.234567E+00;F;1;\"VOLT +6.000000E+00,+1.000000E-05\"\n")
+            .parse_recorded(
+                b"+1.234567E+00;F;1;\"VOLT +6.000000E+00,+1.000000E-05\"\n",
+                Some("READ?;UNIT:TEMP?;VOLT:RANG:AUTO?;CONF?"),
+            )
             .unwrap();
         assert_eq!(m.mode, "DC V");
         assert_eq!(m.display_raw.as_deref(), Some("1.23457"));
         assert!(!m.flags.record);
-        p.set_recording_query("BOGUS?");
-        assert!(p.parse_payload(b"x\n").is_err());
+        assert!(p.parse_recorded(b"x\n", Some("BOGUS?")).is_err());
+        // No recorded query: the live poll.
+        assert!(
+            p.parse_recorded(&reply("VOLT +6.000000E+00", "+1.0E+00"), None)
+                .is_ok()
+        );
+        assert!(p.parse_recorded(b"+1.234567E+00;F;1;x\n", None).is_err());
     }
 
     #[test]

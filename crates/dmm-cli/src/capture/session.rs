@@ -684,7 +684,7 @@ impl CaptureRun {
             let mut errors = ErrorLog::default();
             let measurements = capture_samples(dmm, FREEFORM_SAMPLES, &mut errors)?;
             let diagnostics = errors.into_diagnostics();
-            let sample_data = SampleData::from_all(&measurements);
+            let sample_data = SampleData::recorded(dmm, &measurements);
             // Before the prompt below, as every step takes its frames where it
             // finished sampling.
             let (frames, frames_dropped) = take_frames(recorder, &step_id, Frames::Drained);

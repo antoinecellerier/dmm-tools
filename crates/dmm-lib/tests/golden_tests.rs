@@ -6,6 +6,8 @@
 //! sample can be copied out of a report unchanged, plus the `resolution` its
 //! reading's spec row gives. Every key is compared:
 //! - `raw_hex`: the payload the reading was parsed from
+//! - `query`: the poll a `raw_hex` from a polled family answers, so a
+//!   fixture outlives a change to that poll (the opendm40 DM40 has one)
 //! - `mode_byte`, `mode`, `display_raw`, `value`, `unit`, `range_label`,
 //!   `progress`, `flags`, `aux`, `main_label`: the parsed reading, in the
 //!   form the report stores it (no meter digits is `""`, no bar graph is 0)
@@ -80,6 +82,10 @@ struct GoldenTestCase {
     /// The reading's own label beside its sub-values; omitted means none.
     #[serde(default)]
     main_label: Option<String>,
+    /// The poll query the reply answers, for a family that records it with
+    /// its samples; omitted means the family's current poll.
+    #[serde(default)]
+    query: Option<String>,
 }
 
 /// One expected sub-value, in the capture report's shape.
@@ -245,7 +251,8 @@ fn check_reading(
             return None;
         }
     };
-    let (parsed, reports) = capture_reports(|| protocol.parse_payload(&payload));
+    let (parsed, reports) =
+        capture_reports(|| protocol.parse_recorded(&payload, case.query.as_deref()));
     let measurement = match parsed {
         Ok(m) => m,
         Err(e) => {

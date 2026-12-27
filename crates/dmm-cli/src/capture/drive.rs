@@ -462,7 +462,8 @@ impl CaptureRun {
         // Taken once the display is back, so the step's own samples start there
         // too.
         let mut errors = ErrorLog::default();
-        let samples = SampleData::from_all(&samples_after_switch(&mut self.dmm, 1, &mut errors)?);
+        let taken = samples_after_switch(&mut self.dmm, 1, &mut errors)?;
+        let samples = SampleData::recorded(&self.dmm, &taken);
         let landed = samples.last().is_some_and(|s| s.mode == want);
         let error = selected.as_ref().err().map(ToString::to_string);
         file_step(
@@ -544,7 +545,7 @@ impl CaptureRun {
             }
             Err(_) => Vec::new(),
         };
-        let samples = SampleData::from_all(&measurements);
+        let samples = SampleData::recorded(&self.dmm, &measurements);
         let diagnostics = errors.into_diagnostics();
 
         let hit = samples
