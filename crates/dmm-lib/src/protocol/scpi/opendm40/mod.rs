@@ -387,10 +387,6 @@ impl Protocol for OpenDm40Protocol {
         crate::protocol::framing::discard_queued(transport)
     }
 
-    fn redact_capture_text(&self, text: &str) -> String {
-        redact_serial_text(text)
-    }
-
     fn redact_capture_frame(&self, payload: &[u8]) -> Vec<u8> {
         redact_idn_frame(payload)
     }
@@ -603,44 +599,6 @@ fn recognise(buf: &[u8], _probing: &crate::protocol::Probing) -> Option<Evidence
         }
     }
     None
-}
-
-/// Remove the meter's serial from a report text: its 24-hex chip UID
-/// wherever it appears, and whatever follows `serial ` in a transport
-/// description.
-fn redact_serial_text(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i..].starts_with(b"serial ") {
-            out.push_str("serial 0");
-            i += "serial ".len();
-            while i < bytes.len()
-                && !bytes[i].is_ascii_whitespace()
-                && !matches!(bytes[i], b',' | b';' | b')' | b']' | b'.')
-            {
-                i += 1;
-            }
-            continue;
-        }
-        if bytes[i].is_ascii_hexdigit() {
-            let start = i;
-            while i < bytes.len() && bytes[i].is_ascii_hexdigit() {
-                i += 1;
-            }
-            if i - start == 24 {
-                out.push('0');
-            } else {
-                out.push_str(&text[start..i]);
-            }
-            continue;
-        }
-        let ch = text[i..].chars().next().expect("character boundary");
-        out.push(ch);
-        i += ch.len_utf8();
-    }
-    out
 }
 
 /// Replace the serial field of a complete `*IDN?` reply line in a captured
@@ -1460,10 +1418,8 @@ mod tests {
     }
 
     #[test]
-    fn a_serial_is_redacted_from_report_text_and_idn_frames() {
+    fn a_serial_is_redacted_from_idn_frames() {
         let serial = "0123456789ABCDEF01234567";
-        let text = format!("USBTMC, serial {serial}; id {serial}");
-        assert_eq!(proto().redact_capture_text(&text), "USBTMC, serial 0; id 0");
         let idn = format!("Alientek,DM40C,{serial},opendm40 0.4.1\n");
         assert_eq!(
             proto().redact_capture_frame(idn.as_bytes()),

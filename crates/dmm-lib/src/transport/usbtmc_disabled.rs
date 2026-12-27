@@ -14,7 +14,7 @@ pub(crate) struct ListedDevice {
     pub(crate) product: Option<String>,
 }
 
-pub(crate) fn list() -> Result<Vec<ListedDevice>> {
+pub(crate) fn list(_usb_ids: &[(u16, u16)]) -> Result<Vec<ListedDevice>> {
     Ok(Vec::new())
 }
 
