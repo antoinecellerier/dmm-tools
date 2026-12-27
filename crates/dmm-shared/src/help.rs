@@ -470,7 +470,7 @@ impl<'a> Help<'a> {
             LinksSearched::Usb | LinksSearched::UsbBluetoothOff { .. } => {
                 tr!(self.0, "not-found-usb").into_owned()
             }
-            LinksSearched::UsbAndBluetooth => {
+            LinksSearched::UsbAndBluetooth { .. } => {
                 tr!(self.0, "not-found-usb-or-bluetooth").into_owned()
             }
             LinksSearched::BluetoothAt(address) => {
@@ -495,13 +495,18 @@ impl<'a> Help<'a> {
                     steps: vec![hint.to_string()],
                 },
             ],
-            LinksSearched::UsbAndBluetooth => vec![
+            LinksSearched::UsbAndBluetooth { own: None } => vec![
                 self.usb_section(),
                 self.bluetooth_section(vec![
                     Step::Prose(tr!(self.0, "setup-bluetooth-catalog")),
                     Step::Literal(CATALOG_URL),
                 ]),
             ],
+            // The meter the run named has the radio built in: its own steps
+            // say how to wake it, where the catalog would send it shopping.
+            LinksSearched::UsbAndBluetooth {
+                own: Some(activation),
+            } => vec![self.usb_section(), self.bluetooth_meter_section(activation)],
             // No cable was looked at, so nothing about cables applies — and
             // the address the user typed is the only thing that did not
             // answer.
@@ -511,18 +516,24 @@ impl<'a> Help<'a> {
             // No adapter to wake, and the meter named: its own steps say how
             // to switch its radio on.
             LinksSearched::BluetoothOnly { activation, .. } => {
-                let activation = self.0.label(TextKind::Activation, activation);
-                let steps = activation
-                    .lines()
-                    .map(|l| l.to_string())
-                    .chain(self.bluetooth_host_steps().into_iter().map(Step::line))
-                    .collect();
-                vec![SetupSection {
-                    link: self.short_name(Link::Bluetooth).into_owned(),
-                    check: tr!(self.0, "setup-bluetooth-check", host = host()).into_owned(),
-                    steps,
-                }]
+                vec![self.bluetooth_meter_section(activation)]
             }
+        }
+    }
+
+    /// The Bluetooth section for a meter with the radio built in: its own
+    /// activation steps, then the host's Bluetooth.
+    fn bluetooth_meter_section(self, activation: &'static str) -> SetupSection {
+        let activation = self.0.label(TextKind::Activation, activation);
+        let steps = activation
+            .lines()
+            .map(|l| l.to_string())
+            .chain(self.bluetooth_host_steps().into_iter().map(Step::line))
+            .collect();
+        SetupSection {
+            link: self.short_name(Link::Bluetooth).into_owned(),
+            check: tr!(self.0, "setup-bluetooth-check", host = host()).into_owned(),
+            steps,
         }
     }
 
@@ -892,8 +903,14 @@ pub struct SetupSection {
 pub enum LinksSearched<'a> {
     /// The USB cables alone.
     Usb,
-    /// Both links, which is what an unnamed meter gets.
-    UsbAndBluetooth,
+    /// Both links, which is what an unnamed meter gets. `own` carries the
+    /// activation steps of the meter the run named, when it has the radio
+    /// built in: they replace the catalog's in the Bluetooth section.
+    UsbAndBluetooth {
+        /// The picked meter's steps, or none under Auto-detect and for a
+        /// meter the radio does not reach.
+        own: Option<&'static str>,
+    },
     /// One Bluetooth adapter, named by address or peripheral id.
     BluetoothAt(&'a str),
     /// The USB cables alone, because searching the radio was switched off
@@ -912,7 +929,7 @@ impl LinksSearched<'_> {
     /// What a failed open searched, from whether it reached the radio.
     pub fn from_usb_failure(bluetooth_searched: bool) -> Self {
         if bluetooth_searched {
-            Self::UsbAndBluetooth
+            Self::UsbAndBluetooth { own: None }
         } else {
             Self::Usb
         }
@@ -1456,7 +1473,8 @@ mod tests {
     fn every_section_is_printable_on_every_platform() {
         for links in [
             LinksSearched::Usb,
-            LinksSearched::UsbAndBluetooth,
+            LinksSearched::UsbAndBluetooth { own: None },
+            opendm40(),
             LinksSearched::BluetoothAt("12:34:56:78:9A:BC"),
             ut60bt(),
         ] {
@@ -1478,9 +1496,10 @@ mod tests {
         };
         assert_eq!(links(LinksSearched::Usb), ["USB cable"]);
         assert_eq!(
-            links(LinksSearched::UsbAndBluetooth),
+            links(LinksSearched::UsbAndBluetooth { own: None }),
             ["USB cable", "Bluetooth"]
         );
+        assert_eq!(links(opendm40()), ["USB cable", "Bluetooth"]);
         assert_eq!(links(LinksSearched::BluetoothAt("4C:3C")), ["Bluetooth"]);
         assert_eq!(links(ut60bt()), ["Bluetooth"]);
     }
@@ -1492,6 +1511,15 @@ mod tests {
         LinksSearched::BluetoothOnly {
             model: device.display_name(),
             activation: device.activation_instructions,
+        }
+    }
+
+    /// A meter with the radio built in and a link besides it — the DM40 has
+    /// USB too — as the binaries build its help from its registry entry.
+    fn opendm40() -> LinksSearched<'static> {
+        let device = registry::find_device("opendm40").expect("registry entry");
+        LinksSearched::UsbAndBluetooth {
+            own: Some(device.activation_instructions),
         }
     }
 
@@ -1516,6 +1544,24 @@ mod tests {
         assert!(!text.contains("supported-devices.md"), "{text}");
     }
 
+    /// A meter with the radio built in and a link besides it is sent to its
+    /// own steps in the Bluetooth section, with the cable section kept:
+    /// both links were searched, and the app holding the meter's one
+    /// Bluetooth connection is the likely reason nothing answered.
+    #[test]
+    fn a_two_link_meter_gets_its_own_steps_beside_the_cable_section() {
+        let links = opendm40();
+        assert_eq!(
+            english().not_found_title(&links),
+            "No meter found over USB or Bluetooth"
+        );
+        let sections = english().sections(&links);
+        assert_eq!(sections.len(), 2, "the cable section stays");
+        let text = english().section_text(&sections[1]);
+        assert!(text.contains("Alientek phone app"), "{text}");
+        assert!(!text.contains("supported-devices.md"), "{text}");
+    }
+
     /// The titles are the user's first line of both binaries' help, and the
     /// GUI's notice title on top of that.
     #[test]
@@ -1525,7 +1571,7 @@ mod tests {
             "No USB cable found"
         );
         assert_eq!(
-            english().not_found_title(&LinksSearched::UsbAndBluetooth),
+            english().not_found_title(&LinksSearched::UsbAndBluetooth { own: None }),
             "No meter found over USB or Bluetooth"
         );
         assert_eq!(
@@ -1534,7 +1580,7 @@ mod tests {
         );
         assert_eq!(
             LinksSearched::from_usb_failure(true),
-            LinksSearched::UsbAndBluetooth
+            LinksSearched::UsbAndBluetooth { own: None }
         );
         assert_eq!(LinksSearched::from_usb_failure(false), LinksSearched::Usb);
     }
@@ -1548,7 +1594,7 @@ mod tests {
         assert!(text.contains("dmm-cli list"), "{text}");
         assert!(!text.contains("supported-devices.md"), "{text}");
 
-        let unnamed = english().sections(&LinksSearched::UsbAndBluetooth);
+        let unnamed = english().sections(&LinksSearched::UsbAndBluetooth { own: None });
         let text = english().section_text(&unnamed[1]);
         assert!(text.contains("supported-devices.md"), "{text}");
         assert!(!text.contains("dmm-cli list"), "{text}");
@@ -1561,7 +1607,8 @@ mod tests {
     fn the_sections_name_no_product() {
         for links in [
             LinksSearched::Usb,
-            LinksSearched::UsbAndBluetooth,
+            LinksSearched::UsbAndBluetooth { own: None },
+            opendm40(),
             LinksSearched::BluetoothAt("4C:3C"),
             ut60bt(),
         ] {

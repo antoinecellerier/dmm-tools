@@ -361,7 +361,17 @@ impl App {
                     ) {
                     LinksSearched::UsbBluetoothOff { hint: &hint }
                 } else {
-                    LinksSearched::from_usb_failure(*bluetooth_searched)
+                    match self
+                        .selected_device()
+                        .filter(|device| device.has_built_in_bluetooth())
+                        .map(|device| device.activation_instructions)
+                        .filter(|_| *bluetooth_searched)
+                    {
+                        Some(activation) => LinksSearched::UsbAndBluetooth {
+                            own: Some(activation),
+                        },
+                        None => LinksSearched::from_usb_failure(*bluetooth_searched),
+                    }
                 };
                 ConnectionNotice {
                     kind: if *bluetooth_searched {
@@ -595,14 +605,19 @@ impl App {
 
     /// The links an open with a Bluetooth device chosen searched: the
     /// cables, then the radio, or the radio alone for a meter with it built
-    /// in.
+    /// in. A two-link meter with the radio built in brings its own steps.
     fn links_with_chosen_device(&self) -> LinksSearched<'static> {
         match self.selected_device().filter(|d| d.bluetooth_only()) {
             Some(device) => LinksSearched::BluetoothOnly {
                 model: device.display_name(),
                 activation: device.activation_instructions,
             },
-            None => LinksSearched::UsbAndBluetooth,
+            None => LinksSearched::UsbAndBluetooth {
+                own: self
+                    .selected_device()
+                    .filter(|d| d.has_built_in_bluetooth())
+                    .map(|d| d.activation_instructions),
+            },
         }
     }
 
@@ -946,6 +961,28 @@ mod tests {
         let ut61eplus = registry::find_device("ut61eplus").expect("registry entry");
         let issue = ConnectionIssue::from_error(stack(), None, Some(ut61eplus.listing()));
         assert_eq!(issue.diagnosis(), Some(&Diagnosis::Other));
+    }
+
+    /// A meter with the radio built in and a link besides it — the DM40 has
+    /// USB too — is answered on both links with its own steps in the
+    /// Bluetooth section, where an unnamed meter gets the catalog.
+    #[test]
+    fn a_two_link_meter_gets_its_own_steps_when_not_found() {
+        let mut app = app("opendm40");
+        let n = notice_for(&mut app, not_found(true));
+        assert_eq!(n.kind, NoticeKind::NoMeterFound);
+        let device = registry::find_device("opendm40").expect("registry entry");
+        let links = LinksSearched::UsbAndBluetooth {
+            own: Some(device.activation_instructions),
+        };
+        let english = crate::l10n::english();
+        assert_eq!(n.title, english.help().not_found_title(&links));
+        assert_eq!(n.sections, english.help().sections(&links));
+        assert!(
+            n.help_text(&english).contains("Alientek phone app"),
+            "{}",
+            n.help_text(&english)
+        );
     }
 
     /// A failure on record is worded on every frame, so a language switch
