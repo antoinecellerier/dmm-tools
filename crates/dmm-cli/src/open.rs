@@ -835,7 +835,16 @@ fn open_error_help(
             print_not_found_help(if off {
                 LinksSearched::UsbBluetoothOff { hint: &hint }
             } else {
-                LinksSearched::from_usb_failure(bluetooth_searched)
+                match picked(selection)
+                    .filter(|meter| meter.device.has_built_in_bluetooth())
+                    .map(|meter| meter.device.activation_instructions)
+                    .filter(|_| bluetooth_searched)
+                {
+                    Some(activation) => LinksSearched::UsbAndBluetooth {
+                        own: Some(activation),
+                    },
+                    None => LinksSearched::from_usb_failure(bluetooth_searched),
+                }
             });
             print_experimental_note(selection);
             OpenFailed::NotFound.into()
