@@ -29,6 +29,16 @@ impl<'a> Scpi<'a> {
         }
     }
 
+    /// The same session with another reply budget: for one query a meter can
+    /// answer slower than the rest of its commands.
+    pub(crate) fn with_timeout(&self, timeout_ms: i32) -> Scpi<'a> {
+        Scpi {
+            transport: self.transport,
+            id: self.id,
+            timeout_ms,
+        }
+    }
+
     /// Send one command line, terminated by `\n`.
     pub(crate) fn write_line(&self, command: &str) -> Result<()> {
         let mut line = command.as_bytes().to_vec();
