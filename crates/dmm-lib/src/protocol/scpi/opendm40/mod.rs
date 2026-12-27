@@ -929,10 +929,8 @@ fn native_reading(
     if decimals == 0 && step >= 1.0 {
         let scaled = base / scale;
         let rounded = (scaled / step).round() * step;
-        return (
-            MeasuredValue::Normal(rounded),
-            Some(format!("{rounded:.0}")),
-        );
+        let (rounded, text) = unsigned_zero(rounded, format!("{rounded:.0}"));
+        return (MeasuredValue::Normal(rounded), Some(text));
     }
     format_native(value, scale, decimals)
 }
@@ -947,9 +945,20 @@ fn format_native(
         return (value, None);
     };
     let shown = base / scale;
-    let text = format!("{shown:.decimals$}");
-    let rounded = text.parse::<f64>().unwrap_or(shown);
+    let (rounded, text) = unsigned_zero(shown, format!("{shown:.decimals$}"));
     (MeasuredValue::Normal(rounded), Some(text))
+}
+
+/// A reading that rounds to zero from below has no sign: the meter drops it
+/// (its own value format skips `-` for a zero), so `-0.000` would not match
+/// the screen.
+fn unsigned_zero(shown: f64, text: String) -> (f64, String) {
+    let rounded = text.parse::<f64>().unwrap_or(shown);
+    if text.starts_with('-') && rounded == 0.0 {
+        (0.0, text[1..].to_string())
+    } else {
+        (rounded, text)
+    }
 }
 
 /// The power meter's displayed unit, scale and decimals for a manual range
@@ -1354,6 +1363,38 @@ mod tests {
     /// A sample taken under the poll from before the power ranges were
     /// added names that poll, so it still decodes once the live query moved
     /// on.
+    /// A reading that rounds to zero from below shows no sign, as on the
+    /// meter; a real negative reading keeps it.
+    #[test]
+    fn a_rounded_zero_has_no_sign() {
+        for (conf, reading, unit, digits) in [
+            (
+                "CURR:AC +6.000000E-04,+1.000000E-08",
+                "-2.000000E-09",
+                "µA",
+                "0.00",
+            ),
+            (
+                "VOLT:AC +6.000000E+00,+1.000000E-04",
+                "-3.000000E-05",
+                "V",
+                "0.0000",
+            ),
+        ] {
+            let m = proto().parse_payload(&reply(conf, reading)).unwrap();
+            assert_eq!(m.display_raw.as_deref(), Some(digits), "{conf}");
+            assert_eq!(m.unit.as_ref(), unit);
+            assert!(matches!(m.value, MeasuredValue::Normal(v) if v == 0.0));
+        }
+        let m = proto()
+            .parse_payload(&reply("CURR +6.000000E-03,+1.000000E-07", "-9.444900E-06"))
+            .unwrap();
+        assert_eq!(m.display_raw.as_deref(), Some("-9.4"));
+        // A range with whole-number digits goes the same way.
+        assert_eq!(unsigned_zero(-0.0, "-0".into()), (0.0, "0".to_string()));
+        assert_eq!(unsigned_zero(-3.0, "-3".into()), (-3.0, "-3".to_string()));
+    }
+
     #[test]
     fn a_sample_answering_an_earlier_poll_decodes_with_its_own_query() {
         let nine = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?";
