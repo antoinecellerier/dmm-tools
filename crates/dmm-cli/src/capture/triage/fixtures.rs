@@ -316,14 +316,14 @@ mod tests {
                 (None, Some(text)) => text.into_bytes(),
             };
             let protocol = (find_device(dir).unwrap().new_protocol)();
-            // Decoded with the fixture's recorded query, as the golden test
-            // reads it — not with today's poll.
-            let recorded = read.query.as_deref();
-            let m = protocol.parse_recorded(&payload, recorded).expect("parses");
+            // With the poll its reply answers: a fixture from before the
+            // DM40's burden query keeps that earlier one.
+            let query = read.query.as_deref();
+            let m = protocol.parse_recorded(&payload, query).expect("parses");
             let resolution = protocol.spec_info(&m).map(|s| s.resolution);
             assert_eq!(
                 fixture(
-                    &SampleData::from_measurement(&m).under(recorded, protocol.text_payloads()),
+                    &SampleData::from_measurement(&m).under(query, protocol.text_payloads()),
                     resolution
                 ),
                 body,

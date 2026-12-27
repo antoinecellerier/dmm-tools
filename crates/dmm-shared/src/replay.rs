@@ -372,7 +372,7 @@ mod tests {
         assert_eq!(
             replay.query.as_deref(),
             Some(
-                "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?"
+                "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?"
             )
         );
         let mut other = String::new();
@@ -469,8 +469,7 @@ value: \"1.6109\"
     /// literal block a report writes it in.
     #[test]
     fn a_text_fixture_plays_its_reply() {
-        let payload =
-            "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+        let payload = "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37\n";
         let text = format!(
             "\"DM40 power, autorange\"\nraw_text: {}\nmode: \"Power\"\n",
             dmm_lib::payload_text::yaml_block(
@@ -530,7 +529,7 @@ value: \"1.6109\"
         let at = Instant::now();
         let mut m = frame_at(at, 0);
         m.raw_payload =
-            b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n"
+            b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37\n"
                 .to_vec();
         let mut out = String::new();
         Writer::new("opendm40", None, None)
@@ -538,7 +537,7 @@ value: \"1.6109\"
             .unwrap();
         assert!(
             out.contains(
-                "0 | \"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04\\n\n"
+                "0 | \"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37\\n\n"
             ),
             "{out}"
         );

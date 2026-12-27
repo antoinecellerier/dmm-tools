@@ -1,0 +1,19 @@
+# DC A in autorange on the 60 mA rung: about 10 mA from a 1.5 V battery through
+# 150 Ω, with the burden voltage of that rung's shunt.
+query: "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?"
+raw_text: |
+  "CURR +6.000000E-02,+1.000000E-06";F;1;1;1;1;1;0;-9.983405E-03;AUTO,+6.000000E+00;AUTO,+6.000000E-04;-4.991703E-03
+mode_byte: "0x05"
+mode: "DC A"
+display_raw: "-9.983"
+value: "-9.983"
+unit: "mA"
+range_label: "60mA"
+progress: 0
+flags:
+  auto_range: true
+aux:
+  - label: "Burden voltage"
+    value: "-4.99"
+    unit: "mV"
+resolution: "0.001mA"

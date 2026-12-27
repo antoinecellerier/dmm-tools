@@ -387,7 +387,7 @@ aux-aux = Aux
 aux-average = Average
 # Used by: 121GW
 aux-battery = Battery
-# Used by: 121GW
+# Used by: 121GW, DM40 (opendm40)
 aux-burden-voltage = Burden voltage
 # Used by: UT181A
 aux-comp-above = COMP >Value
@@ -486,8 +486,12 @@ toggle-on = on
 
 # Used by: Mock ZT-5B, ZT-5566SE, ZT-5B, ZT-5BQ
 key-auto-function = Auto function
+# Used by: DM40 (opendm40)
+key-autohold = AutoHold
 # Used by: Mock ZT-5B, ZT-5566SE, ZT-5B, ZT-5BQ
 key-capacitance = Capacitance
+# Used by: DM40 (opendm40)
+key-clear-statistics = Clear statistics
 # Used by: ZT-300AB, ZT-5566SE, ZT-5BQ
 key-current = Current
 # Used by: Mock ZT-5B, ZT-300AB, ZT-5566SE, ZT-5B, ZT-5BQ
@@ -500,6 +504,8 @@ key-diode-continuity = Diode / continuity
 key-hover-1-khz-low-pass-filter = 1 kHz low-pass filter
 # Used by: 121GW
 key-hover-capture-1-ms-peaks-in-ac = Capture 1 ms peaks in AC V
+# Used by: DM40 (opendm40)
+key-hover-capture-a-stable-reading-on-the = Capture a stable reading; on the meter, RUN held for a second
 # Used by: CMS061, CMS101
 key-hover-change-the-display-brightness = Change the display brightness
 # Used by: OW67B, VC871
@@ -532,6 +538,8 @@ key-hover-record-maximum-average-and-minimum-readings = Record maximum, average 
 key-hover-record-maximum-minimum-and-average-readings = Record maximum, minimum, and average readings — click to cycle, × to exit
 # Used by: 121GW
 key-hover-record-minimum-maximum-and-average-readings = Record minimum, maximum, and average readings — click to cycle, × to exit
+# Used by: DM40 (opendm40)
+key-hover-restarts-the-meter-s-own-min = Restarts the meter's own MIN/MAX/AVG statistics, not the Statistics panel's
 # Used by: UT171A/B/C, UT181A
 key-hover-save-the-reading-to-the-meter = Save the reading to the meter's memory
 # Used by: CMS061, CMS101

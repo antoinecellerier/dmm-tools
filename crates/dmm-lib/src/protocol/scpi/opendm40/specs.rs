@@ -994,7 +994,7 @@ mod tests {
     }
 
     fn reply(conf: &str, temp: &str, reading: &str) -> Vec<u8> {
-        format!("\"{conf}\";{temp};1;1;1;1;1;0;{reading};AUTO,+6.000000E+00;AUTO,+6.000000E-04\n")
+        format!("\"{conf}\";{temp};1;1;1;1;1;0;{reading};AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n")
             .into_bytes()
     }
 

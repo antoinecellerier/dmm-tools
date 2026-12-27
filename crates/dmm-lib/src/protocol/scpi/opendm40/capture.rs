@@ -2,7 +2,7 @@
 
 use crate::flags::Flag;
 use crate::protocol::steps::{self, Ohms, Volts};
-use crate::protocol::{CaptureStep, Expect, command};
+use crate::protocol::{CaptureStep, Expect, Need, command};
 
 pub(super) fn steps() -> Vec<CaptureStep> {
     let [vdc, dcv_short, dcv_negative, ohm, ohm_body, ohm_short] = steps::gate_steps(
@@ -87,12 +87,46 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         .verified(),
         CaptureStep::with_command(
             "minmax_off",
-            "The tool will stop the MIN/MAX/AVG statistics session; the timer returns to T.",
+            "The tool will toggle the MIN/MAX/AVG statistics session off; the timer returns to T.",
             command::MINMAX,
             3,
         )
         .starts_from(Expect::mode("DC V").flags(&[(Flag::Record, true)]))
         .expect(Expect::new().flags(&[(Flag::Record, false)]))
+        .verified(),
+        CaptureStep::with_command(
+            "minmax_stop",
+            "Start the MIN/MAX/AVG statistics session on the meter (the timer turns orange REC): the tool will then stop it with its stop command, and the timer returns to T.",
+            command::EXIT_MINMAX,
+            3,
+        )
+        .starts_from(Expect::mode("DC V").flags(&[(Flag::Record, true)]))
+        .expect(Expect::new().flags(&[(Flag::Record, false)]))
+        .verified(),
+        CaptureStep::with_command(
+            "range",
+            "The tool will press AUTO as the meter's key does: in autorange it fixes the present range, otherwise it steps up one range.",
+            command::RANGE,
+            3,
+        )
+        .starts_from(Expect::mode("DC V").flags(&[(Flag::AutoRange, true)]))
+        .expect(Expect::new().flags(&[(Flag::AutoRange, false)]))
+        .verified(),
+        CaptureStep::with_command(
+            "auto",
+            "The tool will return DC V to autorange; the meter shows AUTO.",
+            command::AUTO,
+            3,
+        )
+        .starts_from(Expect::mode("DC V").flags(&[(Flag::AutoRange, false)]))
+        .expect(Expect::new().flags(&[(Flag::AutoRange, true)]))
+        .verified(),
+        CaptureStep::basic(
+            "burden",
+            "Tap A for DC A. Pass a current through the A socket: a battery and a resistor in series.",
+        )
+        .needs(&[Need::DcSource])
+        .expect(Expect::mode("DC A"))
         .verified(),
     ]
 }

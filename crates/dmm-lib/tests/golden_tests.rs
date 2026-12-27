@@ -433,7 +433,8 @@ fn synthetic_case(tail: &str) -> Result<GoldenTestCase, String> {
 #[test]
 fn a_text_fixture_reads_and_only_one_form_is_held() {
     let protocol = directory_protocol("opendm40");
-    let bytes = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+    let bytes =
+        b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37\n";
     // The reply as the meter sent it, in the literal block a report holds
     // it in.
     let text = dmm_lib::payload_text::block_text(bytes).unwrap();
