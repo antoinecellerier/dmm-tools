@@ -149,7 +149,8 @@ The host subscribes to FFF1, writes one `\n`-terminated SCPI line to FFF3,
 and collects notifications until a `\n`. A reply may arrive over several
 notifications. The module takes one Bluetooth connection at a time; USB and
 Bluetooth can be used at the same time, each with its own SCPI session.
-Bluetooth refuses `DBG:*` and `DIAG*`, which this driver never sends over it.
+Bluetooth is on by default; `Settings > Other > Bluetooth` switches it off
+(user manual). Bluetooth refuses `DBG:*` and `DIAG*`.
 
 ## 2. SCPI message rules
 

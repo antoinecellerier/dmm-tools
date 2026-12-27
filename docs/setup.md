@@ -136,9 +136,11 @@ pairing: switch Bluetooth on at the meter as
 "Bluetooth DMM".
 
 The Alientek DM40 on opendm40 answers over its built-in Bluetooth LE radio
-as `DM40A`, `DM40B` or `DM40C`; turn Bluetooth on in **Settings > Other >
-Bluetooth** and connect to that name. Leave out `--no-bluetooth`; `--adapter`
-with the address `dmm-cli list` shows pins the meter.
+as `DM40A`, `DM40B` or `DM40C`. Bluetooth is on by default
+(**Settings > Other > Bluetooth** switches it off); close the Alientek phone
+app first, as the meter takes one Bluetooth connection at a time. Leave out
+`--no-bluetooth`; `--adapter` with the address `dmm-cli list` shows pins the
+meter.
 
 The EEVblog 121GW has Bluetooth built in and needs no pairing either: hold
 1ms PEAK until BT shows, and it should show up as "121GW", or possibly
