@@ -344,7 +344,7 @@ mod tests {
                 .recording_query()
                 .unwrap_or("READ?")
         );
-        let reply = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37\n";
+        let reply = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37;DC;0\n";
         let hex = |bytes: &[u8]| {
             bytes
                 .iter()
@@ -360,7 +360,7 @@ mod tests {
             .collect();
         let reading = shown.iter().find(|l| l.contains("RX ")).expect("a reading");
         assert!(
-            reading.contains("[\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37]"),
+            reading.contains("[\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37;DC;0]"),
             "{reading}"
         );
         // The same wire as hex, which a bytes family always shows.

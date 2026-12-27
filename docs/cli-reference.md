@@ -655,7 +655,9 @@ watch the reading for what a key did. Each model offers only its own keys.
 #### opendm40 commands
 
 The Alientek DM40 running opendm40 takes these remote commands; modes and
-ranges are driven through [`dmm-cli set`](#dmm-cli-set).
+ranges are driven through [`dmm-cli set`](#dmm-cli-set). The power meter's
+coupling is three modes — `dmm-cli set mode "dc power"`, `"ac power"` or
+`"ac+dc power"` (`set mode power` matches all three, so name one).
 
 | Command | Description |
 |---|---|
@@ -665,6 +667,8 @@ ranges are driven through [`dmm-cli set`](#dmm-cli-set).
 | `auto` | Returns the present function to autorange |
 | `ahold` | Switches AutoHold over: the meter holds a reading that stays stable |
 | `stats_clear` | Restarts the MIN/MAX/AVG statistics |
+| `atload_on` | Turns the power meter's At load on: V and P become the load's, the burden drop subtracted (accepted in any function; only a power reading changes) |
+| `atload_off` | Turns At load off; the AC+DC parts show only with it off (accepted in any function; only a power reading changes) |
 
 #### UT8802 / UT8803 / UT803 / UT804 / UT71 / VC920 / VC940 / VC960 / Brymen
 

@@ -61,7 +61,7 @@ input-cat-iv-600v-cat-iii-1000v = CAT IV 600V / CAT III 1000V
 # In: L. Power Measurement (UT71E only)
 input-current-fuse-10a-1000v-voltage-1000v = Current: Fuse 10A 1000V; Voltage: 1000V
 # Used by: DM40 (opendm40)
-# In: 4 tables
+# In: 5 tables
 input-fuse-10a-ceramic = Fuse 10A ceramic
 # Used by: UT803
 # In: K. Transistor
@@ -160,12 +160,18 @@ note-accuracy-10hz-60mhz-reads-from-0 = Accuracy 10Hz–60MHz; reads from 0.5Hz
 # Used by: DM40 (opendm40)
 # In: AUTO Current; AUTO Voltage
 note-accuracy-follows-shown-dc-or-ac = Accuracy follows shown DC or AC part
+# Used by: DM40 (opendm40)
+# In: Power Meter
+note-accuracy-inferred-by-opendm40-v-and = Accuracy inferred by opendm40: V and I as the stock AC functions; P within about 1% at PF 0.5 or better after a reactive phase calibration
 # Used by: Mock UT61E+, UT161E, UT61E+
 # In: AC Current; AC Voltage
 note-accuracy-valid-1-pct-100-pct-2 = Accuracy valid 1%–100% of range (1kHz–10kHz: 10%–100%)
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s
 # In: Capacitance
 note-accuracy-with-film-capacitor-or-better = Accuracy with film capacitor or better
+# Used by: DM40 (opendm40)
+# In: Power Meter
+note-added-by-opendm40-no-accuracy-table = Added by opendm40; no accuracy table in the DM40 manual
 # Used by: CM2100B
 # In: Capacitance(F); Resistance (Ω)
 note-allow-for-the-test-leads-own-2 = Allow for the test leads' own resistance
@@ -394,6 +400,9 @@ note-other-sensors-no-accuracy-spec = Other sensors: no accuracy spec
 # Used by: DM40 (opendm40)
 # In: Frequency
 note-recommended-input-20vrms = Recommended input ≤20Vrms
+# Used by: DM40 (opendm40)
+# In: Power Meter
+note-resolution-follows-the-v-and-i = Resolution follows the V and I range pair
 # Used by: VC920/VC940/VC960
 # In: Temperature
 note-supplied-wire-thermocouple-max-plus-230degc = Supplied wire thermocouple: max. +230°C

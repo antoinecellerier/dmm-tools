@@ -1,4 +1,5 @@
 # Power meter on the manual 600V × 600µA range pair: mW, rounded to the meter's two decimals.
+# (resolution: below is the Specifications row's span over every pair, not this one's)
 # Captured 2026-12-26 from our DM40C running opendm40 0.4.1 over USBTMC (0.14.0-dev dev report, DBG/SCPI probe).
 query: "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?"
 raw_text: |
@@ -11,3 +12,4 @@ unit: "mW"
 range_label: ""
 progress: 0
 flags: {}
+resolution: "0.0001mW~0.001kW"

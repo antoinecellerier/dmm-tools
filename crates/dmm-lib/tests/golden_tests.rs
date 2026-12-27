@@ -434,13 +434,14 @@ fn synthetic_case(tail: &str) -> Result<GoldenTestCase, String> {
 fn a_text_fixture_reads_and_only_one_form_is_held() {
     let protocol = directory_protocol("opendm40");
     let bytes =
-        b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37\n";
+        b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9000000E+37;DC;0\n";
     // The reply as the meter sent it, in the literal block a report holds
     // it in.
     let text = dmm_lib::payload_text::block_text(bytes).unwrap();
     let case = parse_case(&format!(
-        "raw_text: {}\nmode_byte: \"0x0f\"\nmode: Power\ndisplay_raw: \"0.0000\"\n\
-         value: \"0\"\nunit: mW\nrange_label: Auto\nprogress: 0\nflags: {{}}\n",
+        "raw_text: {}\nmode_byte: \"0x0f\"\nmode: DC Power\ndisplay_raw: \"0.0000\"\n\
+         value: \"0\"\nunit: mW\nrange_label: Auto\nprogress: 0\nflags:\n\
+         \x20 auto_range: true\nresolution: \"0.0001mW~0.001kW\"\n",
         dmm_lib::payload_text::yaml_block(text).trim_end()
     ))
     .expect("a fixture");
@@ -448,7 +449,8 @@ fn a_text_fixture_reads_and_only_one_form_is_held() {
     let mut errors = Vec::new();
     let m = check_reading(&mut errors, protocol.as_ref(), "text", &case)
         .unwrap_or_else(|| panic!("{errors:?}"));
-    assert_eq!(m.mode, "Power", "{errors:?}");
+    assert_eq!(m.mode, "DC Power", "{errors:?}");
+    assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(case_payload(&case).unwrap(), bytes);
     // Both forms is not a fixture.
     let both = parse_case(

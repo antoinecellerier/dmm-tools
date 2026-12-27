@@ -284,7 +284,14 @@ mod tests {
         for (dir, name) in [
             ("bm52x", "hz_acv"),
             ("cm2100b", "diode"),
+            ("opendm40", "dcv"),
             ("opendm40", "power"),
+            ("opendm40", "power_ac"),
+            ("opendm40", "power_acdc"),
+            ("opendm40", "power_acdc_at_load"),
+            ("opendm40", "power_acdc_dc_load"),
+            ("opendm40", "power_dc_load"),
+            ("opendm40", "power_values"),
         ] {
             let file = std::fs::read_to_string(golden.join(dir).join(format!("{name}.yaml")))
                 .expect("a golden fixture");

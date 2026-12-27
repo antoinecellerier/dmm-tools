@@ -5,7 +5,7 @@
 //! Every poll is one joined SCPI message, `*CLS;CONFigure?;UNIT:TEMPerature?;
 //! VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;
 //! FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;
-//! FETCh:BURDen?`. `CONFigure?` names the function and range,
+//! FETCh:BURDen?;FETCh:POWer:ALL?;POWer:COUPling?`. `CONFigure?` names the function and range,
 //! `UNIT:TEMPerature?` the temperature unit, and `READ?` returns the next
 //! reading in SI units. The auto-range queries for functions not selected
 //! answer `1` (SCPI reference, "SENSe"), so the field matching the current
@@ -24,7 +24,7 @@ mod specs;
 
 use crate::error::{Error, Result, Sent, Unsupported};
 use crate::flags::StatusFlags;
-use crate::measurement::{AuxValue, MeasuredValue, Measurement};
+use crate::measurement::{AuxValue, MeasuredValue, Measurement, NO_UNIT};
 use crate::protocol::unrecognised::report_unknown;
 use crate::protocol::{
     AUTO_RANGE_ID, AUTO_RANGE_LABEL, CaptureStep, Choice, Delivery, DeviceFamily, DeviceProfile,
@@ -50,12 +50,14 @@ const POLL_TIMEOUT_MS: i32 = 9_000;
 
 /// The joined poll's queries (spec §4), without the line ending. After the
 /// reading come the power meter's present V and I rungs while it autoranges,
-/// so its display unit and digits are known in auto too, then the burden
-/// voltage of the latest current reading. A macro, so the message below can
-/// splice the one literal.
+/// so its display unit and digits are known in auto too, the burden voltage
+/// of the latest current reading, the power meter's thirteen values (spec
+/// §10), its coupling and its At load state. Outside the power meter the
+/// meter leaves the thirteen values out and queues `Settings conflict`,
+/// which the next poll's `*CLS` clears. A macro, so the message below can splice the one literal.
 macro_rules! poll_queries {
     () => {
-        "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?"
+        "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?;FETC:POW:ALL?;POW:COUP?;POW:BURD:STAT?"
     };
 }
 
@@ -79,6 +81,8 @@ const COMMANDS: &[&str] = &[
     command::AUTO,
     AHOLD,
     CLEAR_STATISTICS,
+    ATLOAD_ON,
+    ATLOAD_OFF,
 ];
 
 /// AutoHold (spec §10): RUN held for a second on the meter. It captures a
@@ -95,7 +99,28 @@ static AHOLD_KEY: MeterKey = MeterKey {
 };
 
 /// The meter's context keys, as the remote row lists them.
-static CONTEXT_KEYS: [MeterKey; 2] = [AHOLD_KEY, CLEAR_KEY];
+static CONTEXT_KEYS: [MeterKey; 4] = [AHOLD_KEY, CLEAR_KEY, ATLOAD_ON_KEY, ATLOAD_OFF_KEY];
+
+/// The power meter's At load (`POW:BURD:STAT`, spec §5): the compensation
+/// subtracts the burden drop, so V and P are the load's (V − I·R, P − I²·R)
+/// while the reply's DC parts stay the raw readings — the AC+DC parts lines
+/// are therefore sent only with it off.
+const ATLOAD_ON: &str = "atload_on";
+const ATLOAD_OFF: &str = "atload_off";
+static ATLOAD_ON_KEY: MeterKey = MeterKey {
+    command: ATLOAD_ON,
+    label: "At load on",
+    in_words: true,
+    hover: Some("Subtracts the burden drop: V and P become the load's (V − I·R, P − I²·R)"),
+    applies: |m| m.mode_raw == Function::Power.id(),
+};
+static ATLOAD_OFF_KEY: MeterKey = MeterKey {
+    command: ATLOAD_OFF,
+    label: "At load off",
+    in_words: true,
+    hover: Some("Stops the burden compensation; the AC+DC parts lines need it off"),
+    applies: |m| m.mode_raw == Function::Power.id(),
+};
 
 /// Restart the MIN/MAX/AVG statistics (spec §8).
 const CLEAR_STATISTICS: &str = "stats_clear";
@@ -110,6 +135,11 @@ static CLEAR_KEY: MeterKey = MeterKey {
 /// The mode-choice id of temperature in °F; °C uses the temperature
 /// function's own id.
 const TEMPERATURE_F_ID: u16 = 0x100;
+
+/// The mode-choice ids of the power meter's AC and AC+DC couplings; DC uses
+/// the power function's own id, as °C uses the temperature function's.
+const POWER_AC_ID: u16 = 0x101;
+const POWER_ACDC_ID: u16 = 0x102;
 
 /// One measurement function of the meter, with its SCPI headers and labels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -375,7 +405,7 @@ impl OpenDm40Protocol {
                 id: ID,
                 stability: Stability::Verified,
                 supported_commands: COMMANDS,
-                max_aux_values: 1,
+                max_aux_values: 15,
                 verification_issue: None,
                 meter_keys: MeterKeys {
                     context: &CONTEXT_KEYS,
@@ -391,8 +421,9 @@ impl OpenDm40Protocol {
     }
 
     /// Ask the meter which function it is in, live: `last_function` can lag
-    /// a dial turn, and a range command names a function — one the meter
-    /// has left is refused. Caches the answer.
+    /// a dial turn, and a range or a power coupling names a function — one
+    /// the meter has left is refused, or pulls it off the page. Caches the
+    /// answer.
     fn asked_function(&mut self, transport: &dyn Transport) -> Result<Function> {
         let line = self.scpi(transport).query("CONF?")?;
         let conf = parse_conf(&line)?;
@@ -600,6 +631,12 @@ impl Protocol for OpenDm40Protocol {
             CLEAR_STATISTICS => self
                 .scpi(transport)
                 .set_command("CALC:AVER:CLEar", Sent::Command(CLEAR_STATISTICS.into())),
+            ATLOAD_ON => self
+                .scpi(transport)
+                .set_command("POW:BURD:STAT ON", Sent::Command(ATLOAD_ON.into())),
+            ATLOAD_OFF => self
+                .scpi(transport)
+                .set_command("POW:BURD:STAT OFF", Sent::Command(ATLOAD_OFF.into())),
             other => Err(Unsupported::Command(other.to_string()).into()),
         }
     }
@@ -658,6 +695,21 @@ impl Protocol for OpenDm40Protocol {
                                 current: current.mode_raw == f.id() && current.mode == "°F",
                             },
                         ]
+                    } else if f == Function::Power {
+                        // The couplings, as temperature's °F: told apart by
+                        // the mode text the reading carries, since the mode
+                        // word is the power function's for all three. A
+                        // recording under the earlier poll reads "Power" and
+                        // marks none (spec §4).
+                        POWER_COUPLINGS
+                            .iter()
+                            .map(|&(_, id, label, _)| Choice {
+                                id,
+                                label: Cow::Borrowed(label),
+                                current: current.mode_raw == Function::Power.id()
+                                    && current.mode == label,
+                            })
+                            .collect()
                     } else {
                         vec![Choice {
                             id: f.id(),
@@ -696,6 +748,32 @@ impl Protocol for OpenDm40Protocol {
     fn select(&mut self, transport: &dyn Transport, setting: Setting, id: u16) -> Result<()> {
         match setting {
             Setting::Mode => {
+                // A power coupling goes out only after the CONFigure that
+                // selects the power meter: entering the function from
+                // another starts in DC (spec §5). And when the meter is
+                // already in the power meter, the CONFigure is left out — a
+                // bare `CONF:POW` resets both ranges to AUTO and aborts a
+                // running job. Which of the two applies is asked live: the
+                // cached function can lag a dial turn.
+                if let Some(&(_, _, label, word)) =
+                    POWER_COUPLINGS.iter().find(|&(_, pid, _, _)| *pid == id)
+                {
+                    let scpi = self.scpi(transport);
+                    let here = self.asked_function(transport)?;
+                    if here != Function::Power {
+                        // A refusal here reports as the coupling, like the
+                        // temperature unit refused after CONF:TEMP.
+                        scpi.set_command(
+                            Function::Power.configure_header(),
+                            Sent::Mode(Cow::Borrowed(label)),
+                        )?;
+                    }
+                    let command = format!("POW:COUP {word}");
+                    scpi.set_command(&command, Sent::Mode(Cow::Borrowed(label)))?;
+                    // Both commands took: the meter is in the power meter now.
+                    self.last_function = Some(Function::Power);
+                    return Ok(());
+                }
                 let (function, temperature) = if id == TEMPERATURE_F_ID {
                     (Function::Temperature, Some('F'))
                 } else {
@@ -830,6 +908,11 @@ enum QueryField {
     PowerVoltageRange,
     PowerCurrentRange,
     Burden,
+    /// `FETCh:POWer:ALL?`: thirteen comma-separated numbers.
+    PowerAll,
+    PowerCoupling,
+    /// `POWer:BURDen:STATe?`: the power meter's At load state.
+    PowerBurdenState,
 }
 
 /// The fields `query` asks for, in reply order.
@@ -843,8 +926,14 @@ fn query_fields(query: &str) -> Result<Vec<QueryField>> {
             QueryField::Temp
         } else if upper.starts_with("CALC:AVER:STAT") {
             QueryField::Record
+        } else if upper.starts_with("FETC") && upper.contains("POW") {
+            QueryField::PowerAll
         } else if upper.starts_with("FETC") && upper.contains("BURD") {
             QueryField::Burden
+        } else if upper.starts_with("POW") && upper.contains("COUP") {
+            QueryField::PowerCoupling
+        } else if upper.starts_with("POW") && upper.contains("BURD") && upper.contains("STAT") {
+            QueryField::PowerBurdenState
         } else if upper.starts_with("READ")
             || upper.starts_with("FETC")
             || upper.starts_with("MEAS")
@@ -898,7 +987,11 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
         .map_err(|_| Error::invalid_response_msg(format!("{ID}: reply is not UTF-8")))?;
     let text = text.trim_end_matches(['\r', '\n']);
     let fields = split_fields(text, ID)?;
-    let roles = query_fields(query)?;
+    let mut roles = query_fields(query)?;
+    if fields.len() + 1 == roles.len() && roles.contains(&QueryField::PowerAll) {
+        // Not on the power meter: that field is left out, the rest answered.
+        roles.retain(|role| *role != QueryField::PowerAll);
+    }
     if fields.len() != roles.len() {
         return Err(Error::invalid_response(
             format!(
@@ -917,7 +1010,10 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
     let mut power_voltage_range = None;
     let mut power_current_range = None;
     let mut burden = None;
-    for (field, role) in fields.iter().zip(roles) {
+    let mut power = None;
+    let mut coupling = None;
+    let mut burden_state = None;
+    for (field, &role) in fields.iter().zip(&roles) {
         match role {
             QueryField::Conf => conf = Some(parse_conf(field)?),
             QueryField::PowerVoltageRange => {
@@ -964,6 +1060,36 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
             }
             QueryField::Reading => reading = Some(parse_reading(field.trim())?),
             QueryField::Burden => burden = Some(parse_reading(field.trim())?),
+            QueryField::PowerAll => power = Some(parse_power_all(field.trim())?),
+            QueryField::PowerCoupling => {
+                // The coupling is the meter's own menu state; a word we do
+                // not know must not fail the reading. It is reported, and
+                // the reading falls back to the bare Power label.
+                coupling = match field.trim().to_ascii_uppercase().as_str() {
+                    "DC" => Some(PowerCoupling::Dc),
+                    "AC" => Some(PowerCoupling::Ac),
+                    other if other.starts_with("ACDC") => Some(PowerCoupling::AcDc),
+                    other => {
+                        report_unknown(ID, "power coupling", format_args!("{other:?}"));
+                        None
+                    }
+                };
+            }
+            QueryField::PowerBurdenState => {
+                // Unlike the coupling, an answer outside 1 or 0 is refused:
+                // the statistics and auto-range booleans are, and this is
+                // the same kind of field, asked fresh every poll.
+                burden_state = Some(match field.trim() {
+                    "1" => true,
+                    "0" => false,
+                    other => {
+                        return Err(Error::invalid_response(
+                            format!("{ID}: burden state {other:?}, expected 1 or 0"),
+                            payload,
+                        ));
+                    }
+                });
+            }
         }
     }
     let conf = conf.ok_or_else(|| {
@@ -990,7 +1116,11 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
         return Ok(m);
     };
 
-    let temp = function.mode_label(temperature);
+    let mode_label = if function == Function::Power {
+        power_label(coupling)
+    } else {
+        function.mode_label(temperature)
+    };
     let auto_range = match function.auto_query_index() {
         Some(index) => auto_values.get(index).copied().unwrap_or(false),
         None => conf.auto.unwrap_or(false),
@@ -1063,7 +1193,16 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
     if let Some(v) = burden_voltage(function, burden) {
         m.aux_values.push(v);
     }
-    m.mode = Cow::Borrowed(temp);
+    if function == Function::Power {
+        m.aux_values.extend(power_sub_values(
+            power,
+            coupling,
+            burden_state,
+            power_voltage_range.flatten(),
+            power_current_range.flatten(),
+        ));
+    }
+    m.mode = Cow::Borrowed(mode_label);
     m.mode_raw = function.id();
     m.range_raw = range_raw;
     m.unit = Cow::Borrowed(shown_unit);
@@ -1189,6 +1328,35 @@ fn power_format(
     Some((unit, scale, decimals))
 }
 
+/// The Energy reading's displayed unit, scale and decimals, matching the
+/// firmware's `energy_format`: mWh below 1 Wh, kWh from 1000 Wh, five
+/// digits. The scale is the unit's size in base units, as `power_format`'s.
+/// VAh is not one of its units: the side column draws it with `sig_text`'s
+/// five digits under a fixed VAh label, and the formatter's mWh/kVAh steps
+/// serve the main readout's fallback, which the host does not show. The
+/// energy box also drops a decimal when its unit is too wide for the
+/// pixels, which the host does not mirror.
+fn energy_format(wh: f64) -> (&'static str, f64, usize) {
+    let (scale, unit) = if wh.abs() < 1.0 {
+        (1e-3, "mWh")
+    } else if wh.abs() < 1000.0 {
+        (1.0, "Wh")
+    } else {
+        (1e3, "kWh")
+    };
+    let shown = (wh / scale).abs();
+    let decimals = if shown < 10.0 {
+        4
+    } else if shown < 100.0 {
+        3
+    } else if shown < 1000.0 {
+        2
+    } else {
+        1
+    };
+    (unit, scale, decimals)
+}
+
 /// The ladder rung a `CONFigure?` range value names, within 0.1 % (spec §9);
 /// 6 nF is the merged 60 nF capacitance range (spec §3).
 fn rung_index(function: Function, value: f64) -> Option<usize> {
@@ -1245,6 +1413,225 @@ fn burden_voltage(function: Function, burden: Option<MeasuredValue>) -> Option<A
         display_raw,
         elapsed_secs: None,
     })
+}
+
+/// The power meter's coupling (`POWer:COUPling?`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PowerCoupling {
+    Dc,
+    Ac,
+    AcDc,
+}
+
+/// The power meter's couplings as mode choices: the coupling, its
+/// mode-choice id, the reading's mode text, and the SCPI word
+/// `POWer:COUPling` takes (spec §5). DC carries the power function's own id,
+/// so a reading's `mode_raw` never says which coupling it is in — the mode
+/// text does, as with temperature's °C and °F.
+const POWER_COUPLINGS: [(PowerCoupling, u16, &str, &str); 3] = [
+    (PowerCoupling::Dc, Function::Power.id(), "DC Power", "DC"),
+    (PowerCoupling::Ac, POWER_AC_ID, "AC Power", "AC"),
+    (PowerCoupling::AcDc, POWER_ACDC_ID, "AC+DC Power", "ACDC"),
+];
+
+/// The power meter's mode text: the coupling's label, or the bare function
+/// name when the reply carries no coupling — a recording under the poll
+/// before `POWer:COUPling?` joined it, or a coupling word we do not know.
+fn power_label(coupling: Option<PowerCoupling>) -> &'static str {
+    POWER_COUPLINGS
+        .iter()
+        .find(|&(value, ..)| Some(*value) == coupling)
+        .map_or("Power", |(.., label, _)| *label)
+}
+
+/// `FETCh:POWer:ALL?`: P, S, Q, PF, Vrms, Irms, F, E_Wh, seconds, Vdc,
+/// Idc, VAh and the burden voltage, as plain numbers (spec §10).
+fn parse_power_all(field: &str) -> Result<[f64; 13]> {
+    if field.split(',').count() != 13 {
+        return Err(Error::invalid_response_msg(format!(
+            "{ID}: FETC:POW:ALL? has {} values, expected 13",
+            field.split(',').count()
+        )));
+    }
+    let mut values = [0.0; 13];
+    for (slot, part) in values.iter_mut().zip(field.split(',')) {
+        *slot = parse_number(part.trim(), ID)?;
+    }
+    Ok(values)
+}
+
+/// The page's digits for `sig` significant digits, at most four decimals,
+/// and a decimal fewer where rounding would carry into the next decade
+/// (999.99 at four digits reads 1000): the firmware's `sig_text`. It rounds
+/// an f32 half away from zero where `format!` rounds an f64 half to even:
+/// the two differ only on an exact tie, which no capture has hit.
+fn sig_text(value: f64, sig: usize) -> String {
+    let a = value.abs();
+    let mut decimals = sig - 1;
+    let mut decade = 1.0;
+    while a >= decade * 10.0 && decimals > 0 {
+        decade *= 10.0;
+        decimals -= 1;
+    }
+    let p = 10f64.powi(decimals.min(4) as i32);
+    if decimals > 0 && a * p + 0.5 >= decade * 10.0 * p {
+        decimals -= 1;
+    }
+    format!("{value:.decimals$}")
+}
+
+/// The power meter's readings beside P, in the order the graph overlays
+/// take first (spec §10): V, I, Energy, PF, S, Q, f, VAh, the burden voltage,
+/// and in AC+DC coupling the page's parts lines, power, V and I. A value
+/// the meter has not measured (`+9.91E37`) is left out; the energy timer is
+/// the Energy's elapsed time. Every value carries the page's own unit and
+/// digits, read from the firmware's formatters, and the parsed reply is
+/// rounded to them, as the main reading is. The parts lines join only with
+/// At load off (`POW:BURD:STAT?` 0): on, the compensation reports the load's
+/// V and P — V − I·R, P − I²·R — while the reply's DC parts stay the raw
+/// readings, so the parts would not be the page's.
+fn power_sub_values(
+    power: Option<[f64; 13]>,
+    coupling: Option<PowerCoupling>,
+    burden_state: Option<bool>,
+    voltage_range: Option<f64>,
+    current_range: Option<f64>,
+) -> Vec<AuxValue> {
+    let Some([p, s, q, pf, v, i, f, wh, secs, vdc, idc, vah, burden_v]) = power else {
+        return Vec::new();
+    };
+    let have = |x: f64| x.abs() < 9.905e37;
+    // Fixed decimals: the value rounded to them, no sign on a zero.
+    let native = |value: f64, scale: f64, decimals: usize| {
+        format_native(MeasuredValue::Normal(value), scale, decimals)
+    };
+    // Significant digits in the unit's own size. `scale` is the unit's size
+    // in base units, as `native` divides by it — one convention for both, so
+    // a unit change cannot invert a scale again.
+    let sig = |value: f64, scale: f64, sig: usize| -> (MeasuredValue, Option<String>) {
+        let shown = value / scale;
+        let (rounded, text) = unsigned_zero(shown, sig_text(shown, sig));
+        (MeasuredValue::Normal(rounded), Some(text))
+    };
+    let aux = |label: &'static str,
+               (value, display_raw): (MeasuredValue, Option<String>),
+               unit: &'static str| AuxValue {
+        label: Cow::Borrowed(label),
+        value,
+        unit: Cow::Borrowed(if unit.is_empty() { NO_UNIT } else { unit }),
+        display_raw,
+        elapsed_secs: None,
+    };
+    // The power meter's own rungs: V 6 V to 1000 V, four decimals down to
+    // one; I 600 µA to 10 A, shown in µA, mA or A by pairs of rungs.
+    const V_RUNG: [f64; 4] = [6.0, 60.0, 600.0, 1000.0];
+    const I_RUNG: [f64; 6] = [600e-6, 6e-3, 0.06, 0.6, 6.0, 10.0];
+    let at = |range: Option<f64>, rungs: &[f64]| {
+        rungs
+            .iter()
+            .position(|lim| range.is_some_and(|r| (r - lim).abs() <= lim * 1e-3))
+    };
+    let v_decimals = at(voltage_range, &V_RUNG).map_or(4, |vr| 4 - vr.min(3));
+    let (i_unit, i_scale, i_decimals) = match at(current_range, &I_RUNG) {
+        Some(k) => match (2 - k / 2, k % 2) {
+            (0, ir) => ("A", 1.0, 4 - ir),
+            (1, ir) => ("mA", 1e-3, 3 - ir),
+            (_, ir) => ("µA", 1e-6, 2 - ir),
+        },
+        None => ("A", 1.0, 4),
+    };
+
+    let mut out = Vec::new();
+    out.extend(have(v).then(|| aux("Voltage", native(v, 1.0, v_decimals), "V")));
+    out.extend(have(i).then(|| aux("Current", native(i, i_scale, i_decimals), i_unit)));
+    let energy_secs = (0.0..=u32::MAX as f64)
+        .contains(&secs)
+        .then_some(secs as u32);
+    if have(wh) {
+        // mWh below 1 Wh, kWh from 1000 Wh, five digits.
+        let (unit, scale, decimals) = energy_format(wh);
+        let (value, display_raw) = native(wh, scale, decimals);
+        out.push(AuxValue {
+            label: Cow::Borrowed("Energy"),
+            value,
+            unit: Cow::Borrowed(unit),
+            display_raw,
+            // One timer runs for Wh and VAh alike: the page's Reset Wh
+            // clears both with the time.
+            elapsed_secs: energy_secs,
+        });
+    }
+    // The page blanks PF, S, Q and f in the DC method (spec §10); the reply
+    // still carries PF, S and Q there — PF as the sign of P, S and Q at the
+    // noise level — and f as a +9.91E37 no-value, so the host leaves all
+    // four out of a DC reading, as it leaves out any no-value. VAh stays:
+    // the side column shows it in DC and AC, and in AC+DC a tap on the main
+    // value does.
+    // A coupling word we do not know (None) reads as not-DC: PF, S and Q
+    // show, AC's set; the report on the word asks for it to be added.
+    let dc = coupling == Some(PowerCoupling::Dc);
+    if !dc {
+        out.extend(have(pf).then(|| aux("PF", native(pf, 1.0, 3), "")));
+        // S's size picks the unit and the digits of S and Q both.
+        let (scale, s_unit, q_unit, digits) = if s < 1.0 {
+            (1e-3, "mVA", "mvar", 3)
+        } else {
+            (1.0, "VA", "var", 4)
+        };
+        out.extend(have(s).then(|| aux("Apparent power", sig(s, scale, digits), s_unit)));
+        out.extend(have(q).then(|| aux("Reactive power", sig(q, scale, digits), q_unit)));
+        // kHz from 1000 Hz, as the page: it has no MHz step. No value at 0.
+        if have(f) && f > 0.0 {
+            let (unit, scale) = if f >= 1000.0 {
+                ("kHz", 1e3)
+            } else {
+                ("Hz", 1.0)
+            };
+            out.push(aux("Frequency", sig(f, scale, 3), unit));
+        }
+    }
+    // The side column's own rule (`ui_power`): five digits under a fixed
+    // VAh label — not the energy box's formatter, whose mWh/kVAh steps
+    // serve the main readout's fallback that the host does not show.
+    if have(vah) {
+        let mut vah = aux("Apparent energy", sig(vah, 1.0, 5), "VAh");
+        vah.elapsed_secs = energy_secs;
+        out.push(vah);
+    }
+    out.extend(have(burden_v).then(|| aux("Burden voltage", sig(burden_v, 1.0, 4), "V")));
+    // The page's parts lines in AC+DC coupling: under P, V and I it shows
+    // the DC part beside the AC one. The reply carries the DC parts but not
+    // the AC ones; the firmware composes the totals as V = hypot(V_ac,
+    // V_dc), I = hypot(I_ac, I_dc), P = P_ac + V_dc·I_dc (spec §10), so the
+    // AC parts derive from the totals and the DC parts. Exact with At load
+    // off. With At load on (`POW:BURD:STAT?` 1) the DC parts stay the raw
+    // readings, so the host sends no parts rather than wrong ones.
+    if coupling == Some(PowerCoupling::AcDc) && !burden_state.unwrap_or(false) {
+        if have(vdc)
+            && have(idc)
+            && let Some((unit, scale, decimals)) = power_format(voltage_range, current_range)
+        {
+            out.push(aux("DC power", native(vdc * idc, scale, decimals), unit));
+            if have(p) {
+                out.push(aux(
+                    "AC power",
+                    native(p - vdc * idc, scale, decimals),
+                    unit,
+                ));
+            }
+        }
+        out.extend(have(vdc).then(|| aux("DC V", native(vdc, 1.0, v_decimals), "V")));
+        if have(v) && have(vdc) {
+            let ac = (v * v - vdc * vdc).max(0.0).sqrt();
+            out.push(aux("AC V", native(ac, 1.0, v_decimals), "V"));
+        }
+        out.extend(have(idc).then(|| aux("DC A", native(idc, i_scale, i_decimals), i_unit)));
+        if have(i) && have(idc) {
+            let ac = (i * i - idc * idc).max(0.0).sqrt();
+            out.push(aux("AC A", native(ac, i_scale, i_decimals), i_unit));
+        }
+    }
+    out
 }
 
 /// The fields of a quoted `CONFigure?` reply: the function, and the
@@ -1408,12 +1795,35 @@ pub(crate) fn all_labels(out: &mut crate::text::Labels) {
         if function == Function::Temperature {
             out.add(TextKind::Mode, function.mode_label('F'), by);
         }
+        if function == Function::Power {
+            for &(_, _, label, _) in &POWER_COUPLINGS {
+                out.add(TextKind::Mode, label, by);
+            }
+        }
         for rung in function.ranges() {
             out.add(TextKind::Range, rung.label, by);
         }
     }
     out.add(TextKind::Range, AUTO_RANGE_LABEL, by);
     out.add(TextKind::Aux, BURDEN, by);
+    for label in [
+        "Voltage",
+        "Current",
+        "Frequency",
+        "PF",
+        "DC V",
+        "DC A",
+        "AC V",
+        "AC A",
+        "DC power",
+        "AC power",
+        "Energy",
+        "Apparent power",
+        "Reactive power",
+        "Apparent energy",
+    ] {
+        out.add(TextKind::Aux, label, by);
+    }
 }
 
 /// Every unit a reading of this family can carry.
@@ -1433,6 +1843,12 @@ pub(crate) fn all_units(out: &mut crate::protocol::Units) {
     out.insert("MHz");
     out.insert("mW");
     out.insert("kW");
+    for unit in [
+        "VA", "var", "Wh", "VAh", "µVA", "µvar", "µWh", "µVAh", "mVA", "mvar", "mWh", "mVAh",
+        "kVA", "kvar", "kWh", "kVAh", "MVA", "Mvar", "MWh", "MVAh", "GVA", "Gvar", "GWh", "GVAh",
+    ] {
+        out.insert(unit);
+    }
 }
 
 #[cfg(test)]
@@ -1446,7 +1862,7 @@ mod tests {
 
     fn reply(conf: &str, reading: &str) -> Vec<u8> {
         format!(
-            "\"{conf}\";C;1;1;1;1;1;0;{reading};AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n"
+            "\"{conf}\";C;1;1;1;1;1;0;{reading};AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n"
         )
         .into_bytes()
     }
@@ -1489,11 +1905,11 @@ mod tests {
             ("FREQ", "Frequency", "Hz"),
             ("TEMP", "°C", "°C"),
             // The generic payload's appended 6 V × 600 µA ranges make power
-            // show mW.
-            ("POW", "Power", "mW"),
+            // show mW; its coupling field answers DC.
+            ("POW", "DC Power", "mW"),
         ] {
             let payload = format!(
-                "\"{word} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n"
+                "\"{word} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n"
             );
             let m = proto().parse_payload(payload.as_bytes()).unwrap();
             assert_eq!((m.mode.as_ref(), m.unit.as_ref()), (mode, unit), "{word}");
@@ -1504,13 +1920,13 @@ mod tests {
     fn a_statistics_session_sets_the_record_flag() {
         let m = proto()
             .parse_payload(
-                b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;1;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
+                b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;1;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n",
             )
             .unwrap();
         assert!(m.flags.record);
         let off = proto()
             .parse_payload(
-                b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;0;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
+                b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;0;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n",
             )
             .unwrap();
         assert!(!off.flags.record);
@@ -1526,7 +1942,7 @@ mod tests {
     fn a_current_reading_carries_its_burden_voltage() {
         let current = |burden: &str| {
             format!(
-                "\"CURR +6.000000E-02,+1.000000E-06\";F;1;1;1;1;1;0;-9.988334E-03;AUTO,+6.000000E+00;AUTO,+6.000000E-04;{burden}\n"
+                "\"CURR +6.000000E-02,+1.000000E-06\";F;1;1;1;1;1;0;-9.988334E-03;AUTO,+6.000000E+00;AUTO,+6.000000E-04;{burden};DC;0\n"
             )
         };
         // 2026-12-27, our DM40C over USBTMC: 9.99 mA on the 60 mA range,
@@ -1578,6 +1994,222 @@ mod tests {
             ))
             .unwrap();
         assert!(m.aux_values.is_empty());
+    }
+
+    #[test]
+    fn a_power_reading_carries_the_meters_other_values() {
+        // 2026-12-27, our DM40C over USBTMC, DC coupling, leads open. The
+        // host leaves PF, S and Q out of a DC reading (spec §10), and shows
+        // every value in the page's own digits, which the noise-level
+        // energy, VAh and burden round to zero.
+        let all = "+1.423973E-09,+1.423973E-09,+0.000000E+00,+1.000000E+00,+1.424000E-02,+1.111559E-07,+9.91000000E+37,+2.213170E-09,+1.016000E+03,+1.423973E-02,+1.111559E-07,+2.958581E-08,+5.279905E-06";
+        let reply = |coupling: &str| {
+            format!(
+                "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.423973E-09;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;{all};{coupling};0\n"
+            )
+        };
+        let m = proto().parse_payload(reply("DC").as_bytes()).unwrap();
+        let shown: Vec<(&str, &str, &str)> = m
+            .aux_values
+            .iter()
+            .map(|a| {
+                (
+                    a.label.as_ref(),
+                    a.display_raw.as_deref().unwrap_or(""),
+                    a.unit.as_ref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("Voltage", "0.0142", "V"),
+                ("Current", "0.11", "µA"),
+                ("Energy", "0.0000", "mWh"),
+                ("Apparent energy", "0.0000", "VAh"),
+                ("Burden voltage", "0.000", "V"),
+            ]
+        );
+        // The energies' time is the meter's one timer.
+        assert_eq!(m.aux_values[2].elapsed_secs, Some(1016));
+        assert_eq!(m.aux_values[3].elapsed_secs, Some(1016));
+        // AC+DC coupling adds the DC parts and derives the AC ones; no
+        // field, none of it.
+        let m = proto().parse_payload(reply("ACDC").as_bytes()).unwrap();
+        let labels: Vec<&str> = m.aux_values.iter().map(|a| a.label.as_ref()).collect();
+        assert_eq!(
+            labels[8..],
+            ["DC power", "AC power", "DC V", "AC V", "DC A", "AC A"]
+        );
+        // A 60 MHz frequency, in AC coupling, in the unit the meter shows:
+        // kHz, with no MHz step, three digits.
+        let all_hf = all.replace(
+            "+9.91000000E+37,+2.213170E-09",
+            "+2.000000E+07,+2.213170E-09",
+        );
+        let reply = format!(
+            "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.423973E-09;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;{all_hf};AC;0\n"
+        );
+        let m = proto().parse_payload(reply.as_bytes()).unwrap();
+        let freq = m
+            .aux_values
+            .iter()
+            .find(|a| a.label == "Frequency")
+            .unwrap();
+        assert_eq!(
+            (freq.display_raw.as_deref(), freq.unit.as_ref()),
+            (Some("20000"), "kHz")
+        );
+
+        let without = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.423973E-09;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n";
+        let m = proto().parse_payload(&without[..]).unwrap();
+        assert!(m.aux_values.is_empty());
+    }
+
+    #[test]
+    fn an_acdc_power_reading_derives_the_ac_parts() {
+        // The page's parts lines: the reply carries the totals and the DC
+        // parts, and the firmware composes the totals as V = hypot(V_ac,
+        // V_dc), I = hypot(I_ac, I_dc), P = P_ac + V_dc·I_dc — so the AC
+        // parts derive: 5 V total, 3 V DC → 4 V AC, I likewise, 25 W total
+        // with 3 V · 3 A DC → 16 W AC (spec §10).
+        let payload = "\"POW +6.000000E+00,+1.000000E+01\";C;1;1;1;1;1;0;+2.500000E+01;MAN,+6.000000E+00;MAN,+1.000000E+01;+9.9E37;+2.500000E+01,+2.500000E+01,+0.0,+1.0,+5.000000E+00,+5.000000E+00,+4.999000E+01,+1.0E-14,+0.0,+3.000000E+00,+3.000000E+00,+2.500000E+01,+9.9E37;ACDC;0\n";
+        let m = proto().parse_payload(payload.as_bytes()).unwrap();
+        // Every sub-value present: the count the profile promises the CSV
+        // layout, which truncates past it.
+        assert_eq!(m.aux_values.len(), proto().profile().max_aux_values);
+        let part = |label: &str| {
+            m.aux_values
+                .iter()
+                .find(|a| a.label == label)
+                .map(|a| (a.display_raw.as_deref().unwrap(), a.unit.as_ref()))
+        };
+        assert_eq!(part("DC power"), Some(("9.000", "W")));
+        assert_eq!(part("AC power"), Some(("16.000", "W")));
+        assert_eq!(part("DC V"), Some(("3.0000", "V")));
+        assert_eq!(part("AC V"), Some(("4.0000", "V")));
+        assert_eq!(part("DC A"), Some(("3.000", "A")));
+        assert_eq!(part("AC A"), Some(("4.000", "A")));
+        // The AC part of a purely DC signal clamps to zero rather than a
+        // square root of a negative.
+        let payload = payload.replace("+5.000000E+00,+5.000000E+00", "+3.000000E+00,+3.000000E+00");
+        let m = proto().parse_payload(payload.as_bytes()).unwrap();
+        let ac_v = m.aux_values.iter().find(|a| a.label == "AC V").unwrap();
+        assert_eq!(ac_v.display_raw.as_deref(), Some("0.0000"));
+        // A DC part that is not measured: no parts of that channel.
+        let payload = payload.replace(
+            "+3.000000E+00,+3.000000E+00,+2.500000E+01",
+            "+9.91000000E+37,+9.91000000E+37,+2.500000E+01",
+        );
+        let m = proto().parse_payload(payload.as_bytes()).unwrap();
+        let labels: Vec<&str> = m.aux_values.iter().map(|a| a.label.as_ref()).collect();
+        for gone in ["DC power", "AC power", "DC V", "AC V", "DC A", "AC A"] {
+            assert!(!labels.contains(&gone), "{gone} without its DC part");
+        }
+    }
+
+    #[test]
+    fn with_at_load_on_a_power_reading_sends_no_parts() {
+        // At load (POW:BURD:STAT? 1) reports the load's V and P — V − I·R,
+        // P − I²·R — while the DC parts stay the raw readings, so the six
+        // parts would not be the page's and the reading sends none. Off,
+        // they are there.
+        let payload = |burden: &str| {
+            format!(
+                "\"POW +6.000000E+00,+1.000000E+01\";C;1;1;1;1;1;0;+2.500000E+01;MAN,+6.000000E+00;MAN,+1.000000E+01;+9.9E37;+2.500000E+01,+2.500000E+01,+0.0,+1.0,+5.000000E+00,+5.000000E+00,+4.999000E+01,+1.0E-14,+0.0,+3.000000E+00,+3.000000E+00,+2.500000E+01,+9.9E37;ACDC;{burden}\n"
+            )
+        };
+        let parts = |burden: &str| -> Vec<String> {
+            proto()
+                .parse_payload(payload(burden).as_bytes())
+                .unwrap()
+                .aux_values
+                .iter()
+                .map(|v| v.label.to_string())
+                .collect()
+        };
+        assert!(
+            parts("1")
+                .iter()
+                .all(|l| !l.starts_with("DC ") && !l.starts_with("AC ")),
+            "{:?}",
+            parts("1")
+        );
+        for part in ["DC power", "AC power", "DC V", "AC V", "DC A", "AC A"] {
+            assert!(
+                parts("0").contains(&part.to_string()),
+                "{part} with At load off"
+            );
+        }
+    }
+
+    #[test]
+    fn a_burden_state_outside_1_or_0_is_refused() {
+        let payload = |state: &str| {
+            format!(
+                "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;{state}\n"
+            )
+        };
+        let m = proto().parse_payload(payload("1").as_bytes()).unwrap();
+        assert_eq!(m.mode.as_ref(), "DC Power");
+        let err = proto()
+            .parse_payload(payload("ON").as_bytes())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("burden state"), "{err}");
+    }
+
+    #[test]
+    fn an_unknown_coupling_word_reads_on() {
+        // The coupling is the meter's menu state; a word we do not know must
+        // not fail the reading. It is reported, a DC V
+        // reading keeps its mode, and a power reading falls back to the bare
+        // Power label.
+        let payload = |conf: &str, coupling: &str| {
+            format!(
+                "\"{conf}\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;{coupling};0\n"
+            )
+        };
+        let (m, reports) = capture_reports(|| {
+            proto()
+                .parse_payload(payload("VOLT +6.000000E+00,+1.000000E-05", "XY").as_bytes())
+                .unwrap()
+        });
+        assert_eq!(m.mode.as_ref(), "DC V");
+        assert!(!reports.is_empty(), "no report for the coupling word");
+        let (m, reports) = capture_reports(|| {
+            proto()
+                .parse_payload(payload("POW AUTO,AUTO", "XY").as_bytes())
+                .unwrap()
+        });
+        assert!(!reports.is_empty());
+        assert_eq!(m.mode.as_ref(), "Power");
+        assert!(m.aux_values.is_empty());
+    }
+
+    #[test]
+    fn the_energy_takes_the_units_digits_by_its_size() {
+        // The firmware's energy_format: mWh below 1 Wh, kWh from 1000 Wh,
+        // five digits. The scale is the unit's size — handing the
+        // firmware's multipliers to a division read 0.1234 Wh as 0.00 mWh
+        // and 1500 Wh as 1500000.0000 kWh. 999.996 is the carry into six digits; 999.995
+        // is a tie f64 rounds down where the firmware's f32 rounds up (the
+        // sig_text note).
+        for (wh, text, want_unit) in [
+            (0.1234, "123.40", "mWh"),
+            (-0.9999, "-999.90", "mWh"),
+            (0.9999, "999.90", "mWh"),
+            (1.0, "1.0000", "Wh"),
+            (34.775, "34.775", "Wh"),
+            (999.99, "999.99", "Wh"),
+            (999.996, "1000.00", "Wh"),
+            (1500.0, "1.5000", "kWh"),
+        ] {
+            let (unit, scale, decimals) = energy_format(wh);
+            assert_eq!(unit, want_unit, "{wh}");
+            let (_, raw) = format_native(MeasuredValue::Normal(wh), scale, decimals);
+            assert_eq!(raw.as_deref(), Some(text), "{wh}");
+        }
     }
 
     #[test]
@@ -1666,7 +2298,7 @@ mod tests {
                 "4.784",
             ),
         ] {
-            let payload = format!("\"{conf}\";C;1;1;1;1;1;0;{reading};{v};{i};+9.9E37\n");
+            let payload = format!("\"{conf}\";C;1;1;1;1;1;0;{reading};{v};{i};+9.9E37;DC;0\n");
             let m = proto().parse_payload(payload.as_bytes()).unwrap();
             assert_eq!(m.unit, unit, "{conf}");
             assert_eq!(m.display_raw.as_deref(), Some(display), "{conf}");
@@ -1675,14 +2307,14 @@ mod tests {
 
     #[test]
     fn an_auto_power_range_formats_with_the_reported_ranges() {
-        let payload = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.730243E-09;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n";
+        let payload = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.730243E-09;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n";
         let m = proto().parse_payload(payload).unwrap();
         assert_eq!(
             (m.unit.as_ref(), m.display_raw.as_deref()),
             ("mW", Some("0.0000"))
         );
         assert!(matches!(m.value, MeasuredValue::Normal(v) if v == 0.0));
-        let payload = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.234567E-03;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n";
+        let payload = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.234567E-03;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n";
         let m = proto().parse_payload(payload).unwrap();
         assert_eq!(
             (m.unit.as_ref(), m.display_raw.as_deref()),
@@ -1805,7 +2437,7 @@ mod tests {
     fn a_fahrenheit_temperature_reports_its_own_unit() {
         let m = proto()
             .parse_payload(
-                b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
+                b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n",
             )
             .unwrap();
         assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("°F", "°F"));
@@ -1831,7 +2463,7 @@ mod tests {
 
     #[test]
     fn a_manual_range_comes_from_the_auto_query() {
-        let payload = b"\"VOLT +6.000000E+00,+1.000000E-05\";C;0;1;1;1;1;0;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n";
+        let payload = b"\"VOLT +6.000000E+00,+1.000000E-05\";C;0;1;1;1;1;0;+1.234567E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n";
         let m = proto().parse_payload(payload).unwrap();
         assert!(!m.flags.auto_range);
         let choices = proto().choices(Setting::Range, &m);
@@ -1849,18 +2481,84 @@ mod tests {
             .parse_payload(&reply("VOLT +6.000000E+00,+1.000000E-05", "+1.000000E+00"))
             .unwrap();
         let choices = proto().choices(Setting::Mode, &m);
-        assert_eq!(choices.len(), Function::ALL.len() + 1);
+        assert_eq!(choices.len(), Function::ALL.len() + 3);
         assert!(choices.iter().any(|c| c.label == "DC V" && c.current));
-        assert!(choices.iter().any(|c| c.label == "Power"));
+        assert!(choices.iter().any(|c| c.label == "DC Power"));
+        assert!(choices.iter().any(|c| c.label == "AC Power"));
+        assert!(choices.iter().any(|c| c.label == "AC+DC Power"));
         assert!(choices.iter().any(|c| c.label == "°C" && !c.current));
         assert!(choices.iter().any(|c| c.label == "°F" && !c.current));
+    }
+
+    #[test]
+    fn a_dc_power_reading_leaves_the_ac_quantities_out() {
+        // The reply carries PF, S and Q in DC coupling too — PF reads 1
+        // here — but the page blanks them in the DC method, so the reading
+        // leaves them out; AC and AC+DC keep them (spec §10).
+        let payload = |coupling: &str| {
+            format!(
+                "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;+1.0E-09,+1.0E-09,+0.0,+1.0,+1.0E-09,+1.0E-09,+9.91000000E+37,+1.0E-14,+0.0,+1.0E-09,+1.0E-09,+1.0E-14,+0.0;{coupling};0\n"
+            )
+        };
+        let labels = |coupling: &str| -> Vec<String> {
+            proto()
+                .parse_payload(payload(coupling).as_bytes())
+                .unwrap()
+                .aux_values
+                .iter()
+                .map(|v| v.label.to_string())
+                .collect()
+        };
+        let dc = labels("DC");
+        for gone in ["PF", "Apparent power", "Reactive power", "Frequency"] {
+            assert!(!dc.contains(&gone.to_string()), "{gone} in DC");
+        }
+        for kept in [
+            "Voltage",
+            "Current",
+            "Energy",
+            "Apparent energy",
+            "Burden voltage",
+        ] {
+            assert!(dc.contains(&kept.to_string()), "{kept} not in DC");
+        }
+        for coupling in ["AC", "ACDC"] {
+            let labels = labels(coupling);
+            for kept in ["PF", "Apparent power", "Reactive power"] {
+                assert!(
+                    labels.contains(&kept.to_string()),
+                    "{kept} not in {coupling}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_power_couplings_mark_the_live_one() {
+        let payload = |coupling: &str| {
+            format!(
+                "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;+1.0E-09,+1.0E-09,+0.0,+1.0,+1.0E-09,+1.0E-09,+9.91000000E+37,+1.0E-14,+0.0,+1.0E-09,+1.0E-09,+1.0E-14,+0.0;{coupling};0\n"
+            )
+        };
+        for (field, label) in [
+            ("DC", "DC Power"),
+            ("AC", "AC Power"),
+            ("ACDC", "AC+DC Power"),
+        ] {
+            let m = proto().parse_payload(payload(field).as_bytes()).unwrap();
+            assert_eq!(m.mode, label);
+            let choices = proto().choices(Setting::Mode, &m);
+            let live = choices.iter().find(|c| c.current).unwrap();
+            assert_eq!(live.label, label, "{field}");
+            assert_eq!(choices.iter().filter(|c| c.current).count(), 1);
+        }
     }
 
     #[test]
     fn temperature_choices_follow_the_meter_unit() {
         let f = proto()
             .parse_payload(
-                b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
+                b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n",
             )
             .unwrap();
         let choices = proto().choices(Setting::Mode, &f);
@@ -1868,7 +2566,7 @@ mod tests {
         assert!(choices.iter().any(|c| c.label == "°C" && !c.current));
         let c = proto()
             .parse_payload(
-                b"\"TEMP\";C;1;1;1;1;1;0;+1.000000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
+                b"\"TEMP\";C;1;1;1;1;1;0;+1.000000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n",
             )
             .unwrap();
         let choices = proto().choices(Setting::Mode, &c);
@@ -1898,6 +2596,116 @@ mod tests {
     }
 
     #[test]
+    fn selecting_a_power_coupling_asks_where_the_meter_is() {
+        // The cache says Power, the meter says DC V (a dial turn the host
+        // missed): the CONFigure goes out before the coupling.
+        let mock = MockTransport::new(vec![
+            b"\"VOLT +6.000000E+00\"\n".to_vec(), // CONF?
+            b"0,\"No error\"\n".to_vec(),         // drain before CONF:POW
+            b"0,\"No error\"\n".to_vec(),         // after CONF:POW
+            b"0,\"No error\"\n".to_vec(),         // drain before POW:COUP
+            b"0,\"No error\"\n".to_vec(),         // after POW:COUP
+        ]);
+        let mut p = proto();
+        p.last_function = Some(Function::Power);
+        let id = POWER_COUPLINGS[2].1;
+        p.select(&mock, Setting::Mode, id).unwrap();
+        assert_eq!(
+            mock.written.borrow().as_slice(),
+            &[
+                b"CONF?\n".to_vec(),
+                b"SYST:ERR?\n".to_vec(),
+                b"CONF:POW\n".to_vec(),
+                b"SYST:ERR?\n".to_vec(),
+                b"SYST:ERR?\n".to_vec(),
+                b"POW:COUP ACDC\n".to_vec(),
+                b"SYST:ERR?\n".to_vec(),
+            ]
+        );
+        assert_eq!(p.last_function, Some(Function::Power));
+    }
+
+    #[test]
+    fn selecting_a_power_coupling_inside_the_power_meter_sends_only_the_coupling() {
+        // A bare CONFigure resets the power meter's ranges (spec §5), so
+        // when the meter is already there only the coupling goes out.
+        let mock = MockTransport::new(vec![
+            b"\"POW AUTO,AUTO\"\n".to_vec(), // CONF?
+            b"0,\"No error\"\n".to_vec(),    // drain before POW:COUP
+            b"0,\"No error\"\n".to_vec(),    // after POW:COUP
+        ]);
+        let mut p = proto();
+        p.last_function = Some(Function::DcV);
+        let id = POWER_COUPLINGS[1].1;
+        p.select(&mock, Setting::Mode, id).unwrap();
+        assert_eq!(
+            mock.written.borrow().as_slice(),
+            &[
+                b"CONF?\n".to_vec(),
+                b"SYST:ERR?\n".to_vec(),
+                b"POW:COUP AC\n".to_vec(),
+                b"SYST:ERR?\n".to_vec(),
+            ]
+        );
+        assert_eq!(p.last_function, Some(Function::Power));
+    }
+
+    #[test]
+    fn selecting_dc_power_from_another_function_sends_the_configure_first() {
+        // DC carries the power function's own id, so it takes the same
+        // CONFigure + coupling pair as the other couplings.
+        let mock = MockTransport::new(vec![
+            b"\"VOLT +6.000000E+00\"\n".to_vec(), // CONF?
+            b"0,\"No error\"\n".to_vec(),         // drain before CONF:POW
+            b"0,\"No error\"\n".to_vec(),         // after CONF:POW
+            b"0,\"No error\"\n".to_vec(),         // drain before POW:COUP
+            b"0,\"No error\"\n".to_vec(),         // after POW:COUP
+        ]);
+        let mut p = proto();
+        p.last_function = Some(Function::Power);
+        p.select(&mock, Setting::Mode, POWER_COUPLINGS[0].1)
+            .unwrap();
+        let written = mock.written.borrow();
+        assert_eq!(&written[2], b"CONF:POW\n");
+        assert_eq!(&written[5], b"POW:COUP DC\n");
+        assert_eq!(p.last_function, Some(Function::Power));
+    }
+
+    #[test]
+    fn a_refused_function_switch_stops_before_the_coupling() {
+        let mock = MockTransport::new(vec![
+            b"\"VOLT +6.000000E+00\"\n".to_vec(),     // CONF?
+            b"0,\"No error\"\n".to_vec(),             // drain before CONF:POW
+            b"-222,\"Data out of range\"\n".to_vec(), // CONF:POW refused
+        ]);
+        let mut p = proto();
+        let err = p
+            .select(&mock, Setting::Mode, POWER_COUPLINGS[2].1)
+            .unwrap_err();
+        assert!(matches!(err, Error::CommandRejected(_)));
+        // The coupling is not sent after a refused CONFigure.
+        assert!(
+            mock.written
+                .borrow()
+                .iter()
+                .all(|w| w.as_slice() != b"POW:COUP ACDC\n")
+        );
+    }
+
+    #[test]
+    fn an_unknown_power_coupling_id_is_refused() {
+        let mock = MockTransport::new(vec![]);
+        let mut p = proto();
+        let err = p.select(&mock, Setting::Mode, 0x103).unwrap_err();
+        assert!(matches!(
+            err,
+            Error::UnsupportedCommand(Unsupported::NoSuchChoice { .. })
+        ));
+        // Nothing went out: the id is refused before any I/O.
+        assert!(mock.written.borrow().is_empty());
+    }
+
+    #[test]
     fn a_capacitance_6nf_reply_is_the_60nf_range() {
         let m = proto()
             .parse_payload(&reply("CAP +6.000000E-09,+1.000000E-12", "+0.000000E+00"))
@@ -1915,7 +2723,7 @@ mod tests {
         for function in Function::ALL {
             for rung in function.ranges() {
                 let payload = format!(
-                    "\"{} {:E}\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
+                    "\"{} {:E}\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n",
                     function.scpi_word(),
                     rung.value
                 );
@@ -1943,7 +2751,7 @@ mod tests {
     fn malformed_replies_are_refused_without_panicking() {
         // Each case is a full eleven-field reply with one field at fault, so
         // it fails for that field and not for the count.
-        let tail = ";AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n";
+        let tail = ";AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n";
         for bad in [
             b"".as_slice(),
             b"not scpi\n",
@@ -2194,6 +3002,51 @@ mod tests {
     }
 
     #[test]
+    fn atload_commands_set_the_state() {
+        for (command, scpi) in [
+            (ATLOAD_ON, "POW:BURD:STAT ON"),
+            (ATLOAD_OFF, "POW:BURD:STAT OFF"),
+        ] {
+            let mock = MockTransport::new(vec![
+                b"0,\"No error\"\n".to_vec(),
+                b"0,\"No error\"\n".to_vec(),
+            ]);
+            proto().send_command(&mock, command).unwrap();
+            assert_eq!(mock.written.borrow()[1], format!("{scpi}\n").into_bytes());
+        }
+    }
+
+    #[test]
+    fn the_atload_keys_apply_only_to_power_readings() {
+        let v = proto()
+            .parse_payload(b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n")
+            .unwrap();
+        let p = proto()
+            .parse_payload(b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n")
+            .unwrap();
+        // An unknown function leaves mode_raw 0: the keys hide there too.
+        let none = proto()
+            .parse_payload(b"\"XYZ +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n")
+            .unwrap();
+        for key in proto().profile.meter_keys.context {
+            assert_eq!(
+                (key.applies)(&v),
+                key.command != ATLOAD_ON && key.command != ATLOAD_OFF,
+                "{} on a DC V reading",
+                key.label
+            );
+            assert!((key.applies)(&p), "{} on a power reading", key.label);
+            if key.command == ATLOAD_ON || key.command == ATLOAD_OFF {
+                assert!(
+                    !(key.applies)(&none),
+                    "{} on an unknown function",
+                    key.label
+                );
+            }
+        }
+    }
+
+    #[test]
     fn every_meter_key_is_a_command() {
         let keys = proto().profile.meter_keys.context;
         assert!(
@@ -2278,15 +3131,24 @@ mod tests {
         let assert_listed = crate::text::assert_listed;
         for function in Function::ALL {
             let payload = format!(
-                "\"{} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n",
+                "\"{} +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n",
                 function.scpi_word()
             );
             let m = proto().parse_payload(payload.as_bytes()).unwrap();
             assert_listed(all, &proto(), &m, ID);
         }
         let f =
-            b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n";
+            b"\"TEMP\";F;1;1;1;1;1;0;+2.120000E+01;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n";
         let m = proto().parse_payload(f).unwrap();
         assert_listed(all, &proto(), &m, ID);
+        // The power meter's other couplings: their mode texts never appear
+        // under the DC payload above.
+        for coupling in ["AC", "ACDC"] {
+            let payload = format!(
+                "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;+1.0E-09,+1.0E-09,+0.0,+1.0,+1.0E-09,+1.0E-09,+9.91000000E+37,+1.0E-14,+0.0,+1.0E-09,+1.0E-09,+1.0E-14,+0.0;{coupling};0\n"
+            );
+            let m = proto().parse_payload(payload.as_bytes()).unwrap();
+            assert_listed(all, &proto(), &m, ID);
+        }
     }
 }

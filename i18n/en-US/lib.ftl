@@ -37,6 +37,8 @@ mode-a-dc-ac-plus-dc = A DC AC+DC
 mode-a-dc-peak = A DC Peak
 # Used by: 44 meters
 mode-ac-a = AC A
+# Used by: DM40 (opendm40)
+mode-ac-power = AC Power
 # Used by: 46 meters
 mode-ac-v = AC V
 # Used by: Mock UT61E+
@@ -67,6 +69,8 @@ mode-ac-ua = AC µA
 mode-ac-uva = AC µVA
 # Used by: 18 meters
 mode-ac-plus-dc-a = AC+DC A
+# Used by: DM40 (opendm40)
+mode-ac-plus-dc-power = AC+DC Power
 # Used by: 31 meters
 mode-ac-plus-dc-v = AC+DC V
 # Used by: 9 meters
@@ -109,6 +113,8 @@ mode-continuity = Continuity
 mode-continuity-open = Continuity (open)
 # Used by: 44 meters
 mode-dc-a = DC A
+# Used by: DM40 (opendm40)
+mode-dc-power = DC Power
 # Used by: 46 meters
 mode-dc-v = DC V
 # Used by: 121GW
@@ -369,18 +375,24 @@ range-temp = Temp
 
 # Used by: 16 meters
 aux-ac = AC
-# Used by: 10 meters
+# Used by: 11 meters
 aux-ac-a = AC A
-# Used by: 10 meters
+# Used by: 11 meters
 aux-ac-v = AC V
 # Used by: CMS061, CMS101
 aux-ac-mv = AC mV
+# Used by: DM40 (opendm40)
+aux-ac-power = AC power
 # Used by: 9 meters
 aux-ac-plus-dc-v = AC+DC V
 # Used by: UT181A
 aux-absolute = Absolute
 # Used by: 9 meters
 aux-angle = Angle
+# Used by: DM40 (opendm40)
+aux-apparent-energy = Apparent energy
+# Used by: DM40 (opendm40)
+aux-apparent-power = Apparent power
 # Used by: UT171A/B/C
 aux-aux = Aux
 # Used by: UT181A
@@ -411,21 +423,25 @@ aux-clamp-lpf-a = Clamp LPF A
 aux-compass = Compass
 # Used by: 10 meters
 aux-continuity = Continuity
-# Used by: 121GW
+# Used by: 121GW, DM40 (opendm40)
 aux-current = Current
 # Used by: 13 meters
 aux-dc = DC
-# Used by: 9 meters
-aux-dc-a = DC A
 # Used by: 10 meters
+aux-dc-a = DC A
+# Used by: 11 meters
 aux-dc-v = DC V
 # Used by: CMS061, CMS101
 aux-dc-mv = DC mV
+# Used by: DM40 (opendm40)
+aux-dc-power = DC power
 # Used by: 9 meters
 aux-diode = Diode
 # Used by: 11 meters
 aux-duty = Duty
-# Used by: 9 meters
+# Used by: DM40 (opendm40)
+aux-energy = Energy
+# Used by: 10 meters
 aux-frequency = Frequency
 # Used by: 9 meters
 aux-hv-ac-v = HV AC V
@@ -449,7 +465,7 @@ aux-min = Min
 aux-motor = Motor
 # Used by: CMS061, CMS101
 aux-ncv = NCV
-# Used by: 9 meters
+# Used by: 10 meters
 aux-pf = PF
 # Used by: UT181A
 aux-peak-min = Peak Min
@@ -457,6 +473,8 @@ aux-peak-min = Peak Min
 aux-period = Period
 # Used by: UT171A/B/C
 aux-pulse-width = Pulse Width
+# Used by: DM40 (opendm40)
+aux-reactive-power = Reactive power
 # Used by: CMS061, CMS101, UT171A/B/C, UT181A, VC871
 aux-reference = Reference
 # Used by: 9 meters
@@ -469,7 +487,7 @@ aux-t2 = T2
 aux-temperature = Temperature
 # Used by: 9 meters
 aux-time = Time
-# Used by: 121GW, UT181A
+# Used by: 121GW, DM40 (opendm40), UT181A
 aux-voltage = Voltage
 # Used by: 9 meters
 aux-hfe = hFE
@@ -484,6 +502,10 @@ toggle-on = on
 ## Meter keys named in words for what they do. A name printed on a key is
 ## not listed here: it stays as printed.
 
+# Used by: DM40 (opendm40)
+key-at-load-off = At load off
+# Used by: DM40 (opendm40)
+key-at-load-on = At load on
 # Used by: Mock ZT-5B, ZT-5566SE, ZT-5B, ZT-5BQ
 key-auto-function = Auto function
 # Used by: DM40 (opendm40)
@@ -550,6 +572,10 @@ key-hover-show-3-phase-rotation-direction = Show 3-phase rotation direction
 key-hover-show-vac-or-vdc-on-the = Show VAC or VDC on the second display
 # Used by: 121GW
 key-hover-step-through-hold-and-autohold = Step through HOLD and AutoHOLD
+# Used by: DM40 (opendm40)
+key-hover-stops-the-burden-compensation-the-ac = Stops the burden compensation; the AC+DC parts lines need it off
+# Used by: DM40 (opendm40)
+key-hover-subtracts-the-burden-drop-v-and = Subtracts the burden drop: V and P become the load's (V − I·R, P − I²·R)
 # Used by: VC915
 key-hover-swap-hz-pct-and-voltage = Swap Hz/% and voltage
 # Used by: VC925 PV

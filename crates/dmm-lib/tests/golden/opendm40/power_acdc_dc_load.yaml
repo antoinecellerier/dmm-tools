@@ -1,0 +1,63 @@
+# The power meter in AC+DC coupling on a DC supply into a resistive load (3.92 V,
+# 19 mA, 75 mW), both channels autoranging on the 6 V × 60 mA pair, At load
+# off: the DC parts equal the totals and the derived AC parts read zero; S
+# below 1 VA takes mVA and mvar with three digits.
+# Captured 2026-12-30 from our DM40C running opendm40 0.4.1 over Bluetooth LE (0.14.0-dev dev report, step power_acdc).
+query: "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?;FETC:POW:ALL?;POW:COUP?"
+raw_text: |
+  "POW AUTO,AUTO";C;1;1;1;1;1;0;+7.553960E-02;AUTO,+6.000000E+00;AUTO,+6.000000E-02;+9.90000000E+37;+7.553960E-02,+7.553960E-02,+0.000000E+00,+1.000000E+00,+3.923012E+00,+1.925551E-02,+9.91000000E+37,+3.478346E+01,+6.372000E+03,+3.923012E+00,+1.925551E-02,+7.741306E+01,+9.627756E-03;ACDC
+mode_byte: "0x0f"
+mode: "AC+DC Power"
+display_raw: "75.54"
+value: "75.54"
+unit: "mW"
+range_label: "Auto"
+progress: 0
+flags:
+  auto_range: true
+aux:
+  - label: "Voltage"
+    value: "3.9230"
+    unit: "V"
+  - label: "Current"
+    value: "19.256"
+    unit: "mA"
+  - label: "Energy"
+    value: "34.783"
+    unit: "Wh"
+    elapsed_secs: 6372
+  - label: "PF"
+    value: "1.000"
+    unit: ""
+  - label: "Apparent power"
+    value: "75.5"
+    unit: "mVA"
+  - label: "Reactive power"
+    value: "0.00"
+    unit: "mvar"
+  - label: "Apparent energy"
+    value: "77.413"
+    unit: "VAh"
+    elapsed_secs: 6372
+  - label: "Burden voltage"
+    value: "0.010"
+    unit: "V"
+  - label: "DC power"
+    value: "75.54"
+    unit: "mW"
+  - label: "AC power"
+    value: "0.00"
+    unit: "mW"
+  - label: "DC V"
+    value: "3.9230"
+    unit: "V"
+  - label: "AC V"
+    value: "0.0000"
+    unit: "V"
+  - label: "DC A"
+    value: "19.256"
+    unit: "mA"
+  - label: "AC A"
+    value: "0.000"
+    unit: "mA"
+resolution: "0.0001mW~0.001kW"

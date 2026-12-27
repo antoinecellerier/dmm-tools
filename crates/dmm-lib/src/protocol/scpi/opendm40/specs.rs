@@ -17,6 +17,18 @@
 //! the 1-based rung in `Function::ranges()`; the capacitor alias `6e-9` is
 //! already the 60 nF rung there. Frequency, temperature, continuity and
 //! diode have no range ladder and use one `range: None` row.
+//!
+//! The power meter is an opendm40 addition and has no row of the DM40
+//! manual to transcribe. Its accuracy is opendm40's own inference
+//! (`firmware/docs/power-meter-and-misconnect.md` §3.5, marked INFERRED
+//! there: V and I as the stock AC functions, P within about 1 % at PF 0.5
+//! or better after the reactive phase calibration), carried in the notes
+//! with empty bands rather than dressed as manual figures. Its resolution
+//! is no single number: the main-value format picks the unit and decimals
+//! from the V and I range pair (spec §4), so the row names the span, as
+//! the autorange-only frequency row does. The overload is the A input's:
+//! the manual's OVLD/10A table covers the A functions and the power meter
+//! alike (opendm40 manual, hints table).
 
 use super::Function;
 use crate::measurement::Measurement;
@@ -40,10 +52,10 @@ pub(super) static ALL: &[&ModeSpecs] = &[
     &TEMPERATURE_F,
     &CONTINUITY,
     &DIODE,
+    &POWER_METER,
 ];
 
-/// The table for reading `m`, or `None` for the power meter, which has no
-/// accuracy table.
+/// The table for reading `m`, or `None` for a reading outside the spec.
 pub(super) fn table(m: &Measurement) -> Option<&'static ModeSpecs> {
     Some(match Function::from_id(m.mode_raw)? {
         Function::DcV => &DC_VOLTAGE,
@@ -61,7 +73,7 @@ pub(super) fn table(m: &Measurement) -> Option<&'static ModeSpecs> {
         Function::Temperature => &TEMPERATURE_C,
         Function::Continuity => &CONTINUITY,
         Function::Diode => &DIODE,
-        Function::Power => return None,
+        Function::Power => &POWER_METER,
     })
 }
 
@@ -983,6 +995,28 @@ static DIODE: ModeSpecs = ModeSpecs {
     },
 };
 
+static POWER_METER: ModeSpecs = ModeSpecs {
+    name: "Power Meter",
+    page: 4,
+    ranges: &[RangeSpec {
+        range: None,
+        label: "6V~1000V × 600µA~10A",
+        spec: SpecInfo {
+            resolution: "0.0001mW~0.001kW",
+            accuracy: &[],
+        },
+    }],
+    mode: ModeSpecInfo {
+        input_impedance: None,
+        overload_protection: Some("Fuse 10A ceramic"),
+        notes: &[
+            "Added by opendm40; no accuracy table in the DM40 manual",
+            "Accuracy inferred by opendm40: V and I as the stock AC functions; P within about 1% at PF 0.5 or better after a reactive phase calibration",
+            "Resolution follows the V and I range pair",
+        ],
+    },
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -994,7 +1028,7 @@ mod tests {
     }
 
     fn reply(conf: &str, temp: &str, reading: &str) -> Vec<u8> {
-        format!("\"{conf}\";{temp};1;1;1;1;1;0;{reading};AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37\n")
+        format!("\"{conf}\";{temp};1;1;1;1;1;0;{reading};AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n")
             .into_bytes()
     }
 
@@ -1062,18 +1096,9 @@ mod tests {
         let sheet = proto.spec_sheet();
         let mut rows_reached = std::collections::HashSet::new();
         let mut tables_reached = std::collections::HashSet::new();
-        let mut power_reached = false;
         for m in accepted_readings() {
-            let f = Function::from_id(m.mode_raw).expect("a known function");
             let row = row(&m);
             let mode_spec = proto.mode_spec_info(&m);
-            if f == Function::Power {
-                // The power meter has display resolutions only, no table.
-                assert!(row.is_none() && mode_spec.is_none(), "{}", what(&m));
-                assert!(proto.spec_info(&m).is_none(), "{}", what(&m));
-                power_reached = true;
-                continue;
-            }
             let row = row.unwrap_or_else(|| panic!("{}: no row", what(&m)));
             assert!(
                 std::ptr::eq(proto.spec_info(&m).unwrap(), &row.spec),
@@ -1107,7 +1132,6 @@ mod tests {
                 );
             }
         }
-        assert!(power_reached, "no power meter reading");
         assert_eq!(tables_reached.len(), ALL.len(), "a table is no reading's");
     }
 
@@ -1137,6 +1161,7 @@ mod tests {
                 ("Temperature (°F)", "-40°F~1832°F", Some("1.5%+5°F")),
                 ("Continuity", "0Ω~1kΩ", Some("0.2%+5")),
                 ("Diode", "0V~3.0V, 0Ω~1kΩ", Some("1%+5")),
+                ("Power Meter", "6V~1000V × 600µA~10A", None),
             ],
         );
     }
@@ -1279,6 +1304,10 @@ mod tests {
             ),
             ("Continuity", &[("0Ω~1kΩ", "0.01Ω", Some("0.2%+5"))]),
             ("Diode", &[("0V~3.0V, 0Ω~1kΩ", "0.0001V", Some("1%+5"))]),
+            (
+                "Power Meter",
+                &[("6V~1000V × 600µA~10A", "0.0001mW~0.001kW", None)],
+            ),
         ];
         for (name, rows) in expected {
             let table = ALL.iter().find(|t| t.name == *name).unwrap();
@@ -1297,9 +1326,6 @@ mod tests {
         }
         for m in accepted_readings() {
             let f = Function::from_id(m.mode_raw).unwrap();
-            if f == Function::Power {
-                continue;
-            }
             let expected = match f {
                 Function::DcV => "DC Voltage",
                 Function::AcV => "AC Voltage",
@@ -1316,7 +1342,7 @@ mod tests {
                 Function::Frequency => "Frequency",
                 Function::Temperature if m.unit == "°F" => "Temperature (°F)",
                 Function::Temperature => "Temperature (°C)",
-                Function::Power => unreachable!(),
+                Function::Power => "Power Meter",
             };
             assert_eq!(table(&m).unwrap().name, expected, "{}", what(&m));
         }

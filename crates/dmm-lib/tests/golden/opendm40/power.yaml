@@ -12,3 +12,4 @@ range_label: "Auto"
 progress: 0
 flags:
   auto_range: true
+resolution: "0.0001mW~0.001kW"

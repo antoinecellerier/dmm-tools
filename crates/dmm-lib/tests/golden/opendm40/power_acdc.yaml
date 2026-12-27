@@ -1,0 +1,65 @@
+# The power meter in AC+DC coupling on the same pair and load: the AC
+# quantities and the page's parts lines — the DC parts from the reply, the
+# AC parts derived from the totals — in the page's own digits.
+# Captured 2026-12-30 from our DM40C running opendm40 0.4.1 over Bluetooth LE (0.14.0-dev dev report, step power_acdc).
+query: "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?;POW:VOLT:RANG?;POW:CURR:RANG?;FETC:BURD?;FETC:POW:ALL?;POW:COUP?"
+raw_text: |
+  "POW AUTO,AUTO";C;1;1;1;1;1;0;+1.394936E+01;AUTO,+6.000000E+02;AUTO,+6.000000E-01;+9.90000000E+37;+1.394936E+01,+3.384623E+01,+3.083801E+01,+4.121392E-01,+2.362909E+02,+1.432396E-01,+4.999115E+01,+2.273883E+01,+2.901000E+03,+1.422033E+00,+4.183808E-03,+4.878012E+01,+7.161982E-02;ACDC
+mode_byte: "0x0f"
+mode: "AC+DC Power"
+display_raw: "13.95"
+value: "13.95"
+unit: "W"
+range_label: "Auto"
+progress: 0
+flags:
+  auto_range: true
+aux:
+  - label: "Voltage"
+    value: "236.29"
+    unit: "V"
+  - label: "Current"
+    value: "143.24"
+    unit: "mA"
+  - label: "Energy"
+    value: "22.739"
+    unit: "Wh"
+    elapsed_secs: 2901
+  - label: "PF"
+    value: "0.412"
+    unit: ""
+  - label: "Apparent power"
+    value: "33.85"
+    unit: "VA"
+  - label: "Reactive power"
+    value: "30.84"
+    unit: "var"
+  - label: "Frequency"
+    value: "50.0"
+    unit: "Hz"
+  - label: "Apparent energy"
+    value: "48.780"
+    unit: "VAh"
+    elapsed_secs: 2901
+  - label: "Burden voltage"
+    value: "0.072"
+    unit: "V"
+  - label: "DC power"
+    value: "0.01"
+    unit: "W"
+  - label: "AC power"
+    value: "13.94"
+    unit: "W"
+  - label: "DC V"
+    value: "1.42"
+    unit: "V"
+  - label: "AC V"
+    value: "236.29"
+    unit: "V"
+  - label: "DC A"
+    value: "4.18"
+    unit: "mA"
+  - label: "AC A"
+    value: "143.18"
+    unit: "mA"
+resolution: "0.0001mW~0.001kW"
