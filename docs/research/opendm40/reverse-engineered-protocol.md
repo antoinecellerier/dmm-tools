@@ -93,22 +93,29 @@ is queued, so an IN read with no reply pending times out.
 |---|---|---|---|---|
 | 7 | `GET_CAPABILITIES` | interface | 0 | 24-byte capability block, status `0x01` |
 | 1 | `INITIATE_ABORT_BULK_OUT` | bulk-OUT endpoint | `bTag` | `[status, tag]` |
-| 2 | `CHECK_ABORT_BULK_OUT_STATUS` | interface | 0 | `[bTag, bmAbortBulkOut, 6 x 0]` |
+| 2 | `CHECK_ABORT_BULK_OUT_STATUS` | bulk-OUT endpoint | 0 | `[status, bmAbortBulkOut, 6 x 0]` |
 | 3 | `INITIATE_ABORT_BULK_IN` | bulk-IN endpoint | `bTag` | `[status, tag]` |
-| 4 | `CHECK_ABORT_BULK_IN_STATUS` | interface | 0 | `[bTag, bmAbortBulkIn, 6 x 0]` |
+| 4 | `CHECK_ABORT_BULK_IN_STATUS` | bulk-IN endpoint | 0 | `[status, bmAbortBulkIn, 6 x 0]` |
 | 5 | `INITIATE_CLEAR` | interface | 0 | status `0x01` |
 | 6 | `CHECK_CLEAR_STATUS` | interface | 0 | `[status, drain]` |
 
 `INITIATE_ABORT_BULK_IN` forgets the pending request and marks any reply the
 application was preparing as cleared, so a late reply cannot be read as the
-next query's. `INITIATE_ABORT_BULK_OUT` drops a partial OUT message. The
-device's abort statuses are `0x01` success, `0x02` pending, `0x80` no
-transfer in progress, `0x81` another tag in progress. Bit 0 of
-`bmAbortBulkIn`/`bmAbortBulkOut` is set while the device is still flushing,
-and the host asks again. `[HARDWARE]` On 2026-12-27 over USB, aborting a
-pending `READ?` on the 600 MΩ range (tag 1) got `[status, tag]` = `80 01`
-and a check reply of `[01, 00, 00, 00, 00, 00, 00, 00]`: done at once, and
-the next `*IDN?` read back whole.
+next query's. `INITIATE_ABORT_BULK_OUT` drops a partial OUT message. Every
+abort reply starts with the status byte — `0x01` success, `0x02` pending,
+`0x80` nothing buffered to abort, `0x81` a transfer under another tag in
+flight — and the host sends the status check only after a success, repeating
+it while it answers `0x02`. Each check's `bmAbortBulkIn` bit 0 then says a
+queued transfer is waiting, which the host reads one packet at a time until
+the bit stays clear; `bmAbortBulkOut` is reserved, and after a bulk-OUT
+abort the host clears the halt on the bulk-OUT endpoint. `[HARDWARE]` On
+2026-12-27 over USB, sending a `READ?` and its `REQUEST_DEV_DEP_MSG_IN`
+(tag 2) and aborting without reading: the initiate answered `01 02` —
+success, naming the transfer's tag — the first check
+`02 01 00 00 10 00 00 00` (pending, a packet queued), and after the 28-byte
+reply was read and dropped the second check `01 00 00 00 00 00 00 00`; the
+next `*IDN?` read back whole. An abort when nothing is buffered answers
+`80 <tag>` and reaches no check.
 
 ## 2. SCPI message rules
 

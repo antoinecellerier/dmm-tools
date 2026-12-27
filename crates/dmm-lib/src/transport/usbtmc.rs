@@ -43,15 +43,14 @@ const CHECK_ABORT_BULK_OUT_STATUS: u8 = 2;
 const INITIATE_ABORT_BULK_IN: u8 = 3;
 const CHECK_ABORT_BULK_IN_STATUS: u8 = 4;
 
-/// Bit 0 of `CHECK_ABORT_BULK_*_STATUS`'s second byte (spec §4.2.1.3,
-/// §4.2.1.5): the device is still flushing, and the host reads on.
-const ABORT_PENDING: u8 = 0x01;
-
-/// Whether a `CHECK_ABORT_BULK_*_STATUS` reply says the abort is still
-/// pending. The reply is `[bTag, bmAbortBulk, 6 reserved]`.
-fn abort_pending(reply: &[u8]) -> bool {
-    reply.get(1).is_some_and(|bm| bm & ABORT_PENDING != 0)
-}
+/// The status byte every abort request's reply starts with (spec §3.3).
+const STATUS_SUCCESS: u8 = 0x01;
+/// The abort is still running: the host sends the status check again.
+const STATUS_PENDING: u8 = 0x02;
+/// Bit 0 of `CHECK_ABORT_BULK_IN_STATUS`'s `bmAbortBulkIn` (spec §4.2.1.3):
+/// a queued transfer is waiting, and the host reads one packet and asks
+/// again. `bmAbortBulkOut` is reserved.
+const BULK_IN_READY: u8 = 0x01;
 
 /// The TMC header, in bytes.
 const HEADER_LEN: usize = 12;
@@ -66,15 +65,6 @@ const MAX_REPLY: usize = 64 * 1024;
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(5);
 /// The budget for a best-effort abort after a timed-out transfer.
 const ABORT_TIMEOUT: Duration = Duration::from_millis(200);
-
-/// Where a USBTMC class request goes (spec §4.2): the abort requests go to
-/// the bulk endpoint they abort, with its address as the index; the abort
-/// status checks stay on the interface.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ControlTarget {
-    Interface,
-    Endpoint(u8),
-}
 
 /// The endpoints and interface a [`Usbtmc`] addresses.
 #[derive(Debug, Clone, Copy)]
@@ -97,12 +87,15 @@ trait Port: Send {
     fn cancel_bulk_in(&mut self);
     fn control_in(
         &mut self,
-        target: ControlTarget,
+        endpoint: u8,
         request: u8,
         value: u16,
         length: u16,
         timeout: Duration,
     ) -> Result<Vec<u8>>;
+    /// Clear a halt the device left on the bulk-OUT endpoint after an abort
+    /// (spec §4.2.1.5), so the next write is not stalled.
+    fn clear_halt_out(&mut self);
 }
 
 /// A USBTMC device opened for a meter's SCPI link.
@@ -399,19 +392,32 @@ fn parse_in_reply(bytes: &[u8], expected_tag: u8) -> Result<InReply> {
 /// the device is told, with the request addressed to the bulk-IN endpoint.
 fn abort_in(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
     port.cancel_bulk_in();
-    if let Err(err) = port.control_in(
-        ControlTarget::Endpoint(endpoints.ep_in),
+    // The initiate's reply is `[status, tag]` (Table 26); only a success
+    // starts the abort the status checks belong to.
+    match port.control_in(
+        endpoints.ep_in,
         INITIATE_ABORT_BULK_IN,
         u16::from(tag),
         2,
         ABORT_TIMEOUT,
     ) {
-        debug!("{NAME}: abort IN failed: {err}");
-        return;
+        Ok(reply) if reply.first() == Some(&STATUS_SUCCESS) => {}
+        Ok(reply) => {
+            debug!("{NAME}: abort IN refused: {reply:02X?}");
+            return;
+        }
+        Err(err) => {
+            debug!("{NAME}: abort IN failed: {err}");
+            return;
+        }
     }
-    for _ in 0..8 {
+    // The check goes to the endpoint too (Table 27) and repeats while the
+    // abort is pending or a packet is queued; one iteration covers one
+    // packet, and a reply spans at most `READ_PAYLOAD` plus its header, so
+    // 24 reads drain it even with a few pending checks between packets.
+    for _ in 0..20 {
         match port.control_in(
-            ControlTarget::Interface,
+            endpoints.ep_in,
             CHECK_ABORT_BULK_IN_STATUS,
             0,
             8,
@@ -419,11 +425,13 @@ fn abort_in(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
         ) {
             Ok(reply) => {
                 debug!("{NAME}: abort IN check: {reply:02X?}");
-                if abort_pending(&reply) {
-                    // The transfer is still leaving the FIFO; drain a packet
-                    // so the next query does not see it.
+                let queued = reply.get(1).is_some_and(|bm| bm & BULK_IN_READY != 0);
+                if queued {
+                    // The queued transfer is discarded: read one packet so
+                    // the next query does not see it.
                     let _ = port.read_bulk(64, ABORT_TIMEOUT);
-                } else {
+                }
+                if !queued && reply.first() != Some(&STATUS_PENDING) {
                     break;
                 }
             }
@@ -439,34 +447,43 @@ fn abort_in(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
 }
 
 /// Best-effort abort of a bulk-OUT transfer that failed (spec §4.2.1.4 to
-/// 4.2.1.5): addressed to the bulk-OUT endpoint.
+/// 4.2.1.5), with the status check on the same endpoint.
 fn abort_out(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
-    if let Err(err) = port.control_in(
-        ControlTarget::Endpoint(endpoints.ep_out),
+    let initiate = port.control_in(
+        endpoints.ep_out,
         INITIATE_ABORT_BULK_OUT,
         u16::from(tag),
         2,
         ABORT_TIMEOUT,
-    ) {
-        debug!("{NAME}: abort OUT failed: {err}");
-        return;
-    }
-    for _ in 0..8 {
-        match port.control_in(
-            ControlTarget::Interface,
-            CHECK_ABORT_BULK_OUT_STATUS,
-            0,
-            8,
-            ABORT_TIMEOUT,
-        ) {
-            Ok(reply) if abort_pending(&reply) => {}
-            Ok(_) => break,
-            Err(err) => {
-                debug!("{NAME}: check abort OUT failed: {err}");
-                break;
+    );
+    match &initiate {
+        Ok(reply) if reply.first() == Some(&STATUS_SUCCESS) => {
+            // `bmAbortBulkOut` is reserved: an OUT abort ends on its own, so
+            // only the status is looked at (Table 22).
+            for _ in 0..8 {
+                match port.control_in(
+                    endpoints.ep_out,
+                    CHECK_ABORT_BULK_OUT_STATUS,
+                    0,
+                    8,
+                    ABORT_TIMEOUT,
+                ) {
+                    Ok(reply) if reply.first() == Some(&STATUS_PENDING) => {}
+                    Ok(_) => break,
+                    Err(err) => {
+                        debug!("{NAME}: check abort OUT failed: {err}");
+                        break;
+                    }
+                }
             }
         }
+        Ok(reply) => debug!("{NAME}: abort OUT refused: {reply:02X?}"),
+        Err(err) => debug!("{NAME}: abort OUT failed: {err}"),
     }
+    // The device leaves the endpoint halted after a completed abort
+    // (Table 23), and the write that got here may have stalled it: clear it
+    // on every way out, a no-op where no halt is set.
+    port.clear_halt_out();
 }
 
 /// One USBTMC device on the bus, as [`crate::list_devices`] lists it and an
@@ -724,29 +741,29 @@ impl Port for NusbPort {
         }
     }
 
+    fn clear_halt_out(&mut self) {
+        if let Err(err) = self.ep_out.clear_halt().wait() {
+            debug!("{NAME}: clearing the bulk-OUT halt failed: {err}");
+        }
+    }
+
     fn control_in(
         &mut self,
-        target: ControlTarget,
+        endpoint: u8,
         request: u8,
         value: u16,
         length: u16,
         timeout: Duration,
     ) -> Result<Vec<u8>> {
-        let (recipient, index) = match target {
-            ControlTarget::Interface => (
-                Recipient::Interface,
-                u16::from(self.interface.interface_number()),
-            ),
-            ControlTarget::Endpoint(address) => (Recipient::Endpoint, u16::from(address)),
-        };
+        // Class request to an endpoint: its address is the index (spec §4.2).
         self.interface
             .control_in(
                 ControlIn {
                     control_type: ControlType::Class,
-                    recipient,
+                    recipient: Recipient::Endpoint,
                     request,
                     value,
-                    index,
+                    index: u16::from(endpoint),
                     length,
                 },
                 timeout,
@@ -766,15 +783,20 @@ mod tests {
     struct FakeState {
         replies: VecDeque<Vec<u8>>,
         written: Vec<Vec<u8>>,
-        controls: Vec<(ControlTarget, u8, u16, u16)>,
+        controls: Vec<(u8, u8, u16, u16)>,
         /// The bTag of the last `INITIATE_ABORT`, which a check reply echoes.
         abort_tag: u8,
+        /// The status byte the next `INITIATE_ABORT` replies with.
+        initiate_status: u8,
+        /// How many `write_bulk` calls fail before one succeeds.
+        out_failures: usize,
         /// How many check replies still say pending before one says done.
         pending_checks: usize,
         /// Bulk-IN reads, one per `read_bulk` call.
         reads: usize,
         cancels: usize,
         timeout_reads: usize,
+        halts_out: usize,
     }
 
     fn endpoints() -> Endpoints {
@@ -795,10 +817,13 @@ mod tests {
                 written: Vec::new(),
                 controls: Vec::new(),
                 abort_tag: 0,
+                initiate_status: STATUS_SUCCESS,
+                out_failures: 0,
                 pending_checks: 0,
                 reads: 0,
                 cancels: 0,
                 timeout_reads: 0,
+                halts_out: 0,
             }));
             (Self(state.clone()), state)
         }
@@ -806,7 +831,12 @@ mod tests {
 
     impl Port for SharedPort {
         fn write_bulk(&mut self, data: &[u8], _timeout: Duration) -> Result<()> {
-            self.0.lock().unwrap().written.push(data.to_vec());
+            let mut state = self.0.lock().unwrap();
+            if state.out_failures > 0 {
+                state.out_failures -= 1;
+                return Err(Error::Timeout);
+            }
+            state.written.push(data.to_vec());
             Ok(())
         }
 
@@ -825,29 +855,40 @@ mod tests {
             self.0.lock().unwrap().cancels += 1;
         }
 
+        fn clear_halt_out(&mut self) {
+            self.0.lock().unwrap().halts_out += 1;
+        }
+
         fn control_in(
             &mut self,
-            target: ControlTarget,
+            endpoint: u8,
             request: u8,
             value: u16,
             length: u16,
             _timeout: Duration,
         ) -> Result<Vec<u8>> {
             let mut state = self.0.lock().unwrap();
-            state.controls.push((target, request, value, length));
+            state.controls.push((endpoint, request, value, length));
             Ok(match request {
-                // `[USBMC_status, bTag]`, as the spec has the device echo it.
+                // `[bStatus, bTag]`, as Tables 20 and 26 have it: the device
+                // echoes the tag of the transfer the abort names.
                 INITIATE_ABORT_BULK_IN | INITIATE_ABORT_BULK_OUT => {
                     state.abort_tag = value as u8;
-                    vec![0x80, value as u8]
+                    vec![state.initiate_status, value as u8]
                 }
-                // `[bTag, bmAbortBulk, 6 reserved]`: bit 0 pending.
+                // `[bStatus, bmAbortBulk, 6 reserved]` (Tables 22 and 28):
+                // pending until the abort is done, and bit 0 says a packet
+                // is queued for the host to read.
                 CHECK_ABORT_BULK_IN_STATUS | CHECK_ABORT_BULK_OUT_STATUS => {
                     let pending = state.pending_checks > 0;
                     state.pending_checks = state.pending_checks.saturating_sub(1);
                     let mut reply = vec![0u8; 8];
-                    reply[0] = state.abort_tag;
-                    reply[1] = u8::from(pending) | 0x80;
+                    reply[0] = if pending {
+                        STATUS_PENDING
+                    } else {
+                        STATUS_SUCCESS
+                    };
+                    reply[1] = u8::from(pending);
                     reply
                 }
                 _ => vec![0x01],
@@ -949,14 +990,8 @@ mod tests {
         assert_eq!(device.read_timeout(&mut buf, 1).unwrap(), 0);
         device.write(b"*IDN?\n").unwrap();
         let state = state.lock().unwrap();
-        assert_eq!(
-            state.controls[0],
-            (ControlTarget::Endpoint(0x81), INITIATE_ABORT_BULK_IN, 1, 2)
-        );
-        assert_eq!(
-            state.controls[1],
-            (ControlTarget::Interface, CHECK_ABORT_BULK_IN_STATUS, 0, 8)
-        );
+        assert_eq!(state.controls[0], (0x81, INITIATE_ABORT_BULK_IN, 1, 2));
+        assert_eq!(state.controls[1], (0x81, CHECK_ABORT_BULK_IN_STATUS, 0, 8));
         assert_eq!(
             state.cancels, 2,
             "the host transfer is cancelled, and the drains\x27"
@@ -994,6 +1029,59 @@ mod tests {
             .replies
             .push_back(in_transfer(3, b"OK\n", true));
         assert_eq!(device.read_timeout(&mut buf, 100).unwrap(), 3);
+    }
+
+    /// A `STATUS_FAILED` or `STATUS_TRANSFER_NOT_IN_PROGRESS` initiate ends
+    /// the abort: no status check and no drain follow it.
+    #[test]
+    fn a_refused_abort_in_is_not_checked() {
+        let (port, state) = SharedPort::new(vec![]);
+        state.lock().unwrap().initiate_status = 0x80;
+        let device = device(port, None);
+        let mut buf = [0u8; 8];
+        assert_eq!(device.read_timeout(&mut buf, 1).unwrap(), 0);
+        device.write(b"*IDN?\n").unwrap();
+        let seen = state.lock().unwrap();
+        assert_eq!(seen.controls, vec![(0x81, INITIATE_ABORT_BULK_IN, 1, 2)]);
+        assert_eq!(seen.reads, 1, "the timed-out read, no drains");
+        assert_eq!(seen.cancels, 1, "the host transfer, no trailing cancel");
+    }
+
+    /// A failed bulk-OUT write is aborted on the endpoint, checked there,
+    /// and the endpoint's halt is cleared so the next write can go out.
+    #[test]
+    fn an_aborted_bulk_out_is_checked_and_unhalted() {
+        let (port, state) = SharedPort::new(vec![]);
+        state.lock().unwrap().out_failures = 1;
+        let device = device(port, None);
+        assert!(matches!(device.write(b"*IDN?\n"), Err(Error::Timeout)));
+        let seen = state.lock().unwrap();
+        assert_eq!(
+            seen.controls,
+            vec![
+                (0x01, INITIATE_ABORT_BULK_OUT, 1, 2),
+                (0x01, CHECK_ABORT_BULK_OUT_STATUS, 0, 8),
+            ]
+        );
+        assert_eq!(seen.halts_out, 1, "the halt is cleared after the abort");
+    }
+
+    /// Without a successful initiate there is no bulk-OUT check, but the
+    /// halt is cleared all the same: the write that got here may have
+    /// stalled the endpoint.
+    #[test]
+    fn a_refused_abort_out_still_unhalts() {
+        let (port, state) = SharedPort::new(vec![]);
+        {
+            let mut state = state.lock().unwrap();
+            state.initiate_status = 0x81;
+            state.out_failures = 1;
+        }
+        let device = device(port, None);
+        assert!(matches!(device.write(b"*IDN?\n"), Err(Error::Timeout)));
+        let seen = state.lock().unwrap();
+        assert_eq!(seen.controls, vec![(0x01, INITIATE_ABORT_BULK_OUT, 1, 2)]);
+        assert_eq!(seen.halts_out, 1);
     }
 
     #[test]
