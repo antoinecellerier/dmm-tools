@@ -1283,15 +1283,6 @@ pub trait Protocol: Send {
         None
     }
 
-    /// Replace a meter's identifying data (such as its serial number) in a
-    /// capture report's human-readable text before the report is saved.
-    ///
-    /// The default leaves the text alone; a family whose serial would
-    /// otherwise reach a public issue overrides it.
-    fn redact_capture_text(&self, text: &str) -> String {
-        text.to_string()
-    }
-
     /// Replace identifying data in one captured wire frame (the bytes behind
     /// a report's `hex` field) before the report is saved. The default leaves
     /// the frame alone.

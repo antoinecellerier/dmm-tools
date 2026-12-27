@@ -33,7 +33,7 @@ pub(crate) fn save_report(report: &CaptureReport, path: &str) -> Result<(), crat
 }
 
 /// Let the meter's protocol scrub identifying data (a serial number) from
-/// text and wire frames before a report reaches disk.
+/// captured wire frames before a report reaches disk.
 fn redact_report(report: &mut CaptureReport) {
     let Some(device) = report
         .device_id
@@ -43,18 +43,6 @@ fn redact_report(report: &mut CaptureReport) {
         return;
     };
     let protocol = (device.new_protocol)();
-    let redact_text = |text: &mut String| {
-        let scrubbed = protocol.redact_capture_text(text);
-        if scrubbed != *text {
-            *text = scrubbed;
-        }
-    };
-    if let Some(info) = &mut report.transport_info {
-        redact_text(info);
-    }
-    if let Some(error) = &mut report.no_response_error {
-        redact_text(error);
-    }
     let redact_frames = |frames: &mut Vec<super::FrameRecord>| {
         for frame in frames {
             if let Some(bytes) = hex_bytes(&frame.hex) {
@@ -67,21 +55,9 @@ fn redact_report(report: &mut CaptureReport) {
     };
     redact_frames(&mut report.init_frames);
     if let Some(check) = &mut report.detection {
-        if let Some(error) = &mut check.error {
-            redact_text(error);
-        }
         redact_frames(&mut check.frames);
     }
     for step in &mut report.steps {
-        if let Some(error) = &mut step.error {
-            redact_text(error);
-        }
-        for diagnostic in &mut step.diagnostics {
-            redact_text(diagnostic);
-        }
-        if let Some(lcd) = &mut step.lcd {
-            redact_text(lcd);
-        }
         redact_frames(&mut step.frames);
     }
 }
@@ -395,15 +371,15 @@ mod tests {
         assert_eq!(to_yaml(&parsed).unwrap(), contents);
     }
 
-    /// The DM40's serial reaches neither the report's text nor its raw IDN
-    /// frame.
+    /// The DM40's serial in an IDN reply does not survive into the report's
+    /// raw frame.
     #[test]
-    fn an_opendm40_report_redacts_the_meter_serial() {
+    fn an_opendm40_report_redacts_the_meter_serial_from_its_idn_frame() {
         use super::super::{FrameDir, FrameRecord};
         let serial = "0123456789ABCDEF01234567";
         let report = CaptureReport {
             device_id: Some("opendm40".to_string()),
-            transport_info: Some(format!("USBTMC, serial {serial}")),
+            transport_info: Some("USBTMC".to_string()),
             init_frames: vec![FrameRecord {
                 at_ms: 1,
                 dir: FrameDir::Rx,
@@ -411,10 +387,11 @@ mod tests {
                 feature: false,
                 baud: None,
             }],
-            steps: vec![StepResult {
-                diagnostics: vec![format!("bad reply from {serial}")],
-                ..StepResult::new("dcv", "Set meter to DC V", StepStatus::Timeout)
-            }],
+            steps: vec![StepResult::new(
+                "dcv",
+                "Set meter to DC V",
+                StepStatus::Timeout,
+            )],
             ..CaptureReport::default()
         };
         let dir = tempfile::tempdir().unwrap();
@@ -423,16 +400,10 @@ mod tests {
         save_report(&report, &path).unwrap();
         let yaml = std::fs::read_to_string(&path).unwrap();
         assert!(!yaml.contains(serial), "{yaml}");
-        assert!(yaml.contains("USBTMC, serial 0"), "{yaml}");
         let parsed: CaptureReport = from_yaml(&yaml).unwrap();
         assert_eq!(
             parsed.init_frames[0].hex,
             hex_string(b"Alientek,DM40C,0,opendm40 0.4.1\n")
-        );
-        // The original object is untouched for the resumed run's next save.
-        assert_eq!(
-            report.transport_info.as_deref(),
-            Some(format!("USBTMC, serial {serial}").as_str())
         );
     }
 

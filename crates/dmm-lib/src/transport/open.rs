@@ -260,13 +260,22 @@ fn open_usbtmc_transport(
     }
     let ids: Vec<(u16, u16)> = match meter {
         Some(meter) => meter.usb_ids.to_vec(),
-        None => registry::DEVICES
-            .iter()
-            .flat_map(|device| device.usb_ids)
-            .copied()
-            .collect(),
+        None => registry_usbtmc_ids(),
     };
     usbtmc::open(adapter, &ids)
+}
+
+/// Every vendor/product pair the registry reaches over USBTMC, once each:
+/// what a listing without a chosen meter admits and an auto open looks for.
+fn registry_usbtmc_ids() -> Vec<(u16, u16)> {
+    let mut ids: Vec<(u16, u16)> = registry::DEVICES
+        .iter()
+        .flat_map(|device| device.usb_ids)
+        .copied()
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
 }
 
 /// The error after both USB links were tried: the HID cables (`hid`) and the
@@ -640,7 +649,7 @@ pub(crate) fn list_usb() -> Result<Vec<DeviceInfo>> {
     // A USBTMC device is listed beside the HID cables; a failure to enumerate
     // it (a machine without USB access, or an unsupported USB stack) leaves
     // the HID listing as it was.
-    match usbtmc::list() {
+    match usbtmc::list(&registry_usbtmc_ids()) {
         Ok(found) => devices.extend(found.into_iter().map(|dev| DeviceInfo {
             path: dev.path,
             product: dev.product,

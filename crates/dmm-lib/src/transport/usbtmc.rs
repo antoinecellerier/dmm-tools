@@ -238,10 +238,10 @@ impl Transport for Usbtmc {
     }
 
     fn transport_info(&self) -> Result<Option<String>> {
-        Ok(Some(match &self.serial {
-            Some(serial) => format!("{NAME}, serial {serial}"),
-            None => NAME.to_string(),
-        }))
+        // The USB serial is a meter's chip UID: capture reports carry this
+        // line into public issues, so only the link is named here. The serial
+        // stays available to pin the adapter through `cable_serial`.
+        Ok(Some(NAME.to_string()))
     }
 
     fn transport_name(&self) -> &'static str {
@@ -426,13 +426,17 @@ fn has_usbtmc_interface(info: &nusb::DeviceInfo) -> bool {
             .any(|i| i.class() == CLASS && i.subclass() == SUBCLASS && i.protocol() == PROTOCOL)
 }
 
-/// The USBTMC devices attached now, in bus order.
-pub(crate) fn list() -> Result<Vec<ListedDevice>> {
+/// The attached USBTMC devices whose vendor/product pair is in `usb_ids`, in
+/// bus order: the meters the registry knows, not every USBTMC instrument on
+/// the bus.
+pub(crate) fn list(usb_ids: &[(u16, u16)]) -> Result<Vec<ListedDevice>> {
     let devices = nusb::list_devices()
         .wait()
         .map_err(|e| usb_error("list USB devices", e))?;
     Ok(devices
-        .filter(has_usbtmc_interface)
+        .filter(|info| {
+            usb_ids.contains(&(info.vendor_id(), info.product_id())) && has_usbtmc_interface(info)
+        })
         .map(ListedDevice::from_info)
         .collect())
 }
@@ -450,7 +454,7 @@ pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box
         cables: vec![NAME],
         bluetooth_searched: false,
     };
-    let mut found = match list() {
+    let mut found = match list(usb_ids) {
         Ok(found) => found,
         Err(err) if selector.is_none() => {
             warn!("USBTMC devices could not be listed: {err}");
@@ -458,7 +462,6 @@ pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box
         }
         Err(err) => return Err(err),
     };
-    found.retain(|d| usb_ids.contains(&(d.info.vendor_id(), d.info.product_id())));
     if let Some(selector) = selector {
         found.retain(|d| d.serial.as_deref() == Some(selector) || d.path == selector);
         if found.is_empty() {
@@ -842,9 +845,6 @@ mod tests {
         assert_eq!(device.transport_name(), NAME);
         assert_eq!(device.link(), Some(Link::UsbCable));
         assert_eq!(device.cable_serial(), Some("abc"));
-        assert_eq!(
-            device.transport_info().unwrap().as_deref(),
-            Some("USBTMC, serial abc")
-        );
+        assert_eq!(device.transport_info().unwrap().as_deref(), Some("USBTMC"));
     }
 }
