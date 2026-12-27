@@ -43,7 +43,15 @@ const CHECK_ABORT_BULK_OUT_STATUS: u8 = 2;
 const INITIATE_ABORT_BULK_IN: u8 = 3;
 const CHECK_ABORT_BULK_IN_STATUS: u8 = 4;
 
-const STATUS_PENDING: u8 = 0x02;
+/// Bit 0 of `CHECK_ABORT_BULK_*_STATUS`'s second byte (spec §4.2.1.3,
+/// §4.2.1.5): the device is still flushing, and the host reads on.
+const ABORT_PENDING: u8 = 0x01;
+
+/// Whether a `CHECK_ABORT_BULK_*_STATUS` reply says the abort is still
+/// pending. The reply is `[bTag, bmAbortBulk, 6 reserved]`.
+fn abort_pending(reply: &[u8]) -> bool {
+    reply.get(1).is_some_and(|bm| bm & ABORT_PENDING != 0)
+}
 
 /// The TMC header, in bytes.
 const HEADER_LEN: usize = 12;
@@ -409,18 +417,25 @@ fn abort_in(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
             8,
             ABORT_TIMEOUT,
         ) {
-            Ok(reply) if reply.first() == Some(&STATUS_PENDING) => {
-                // The transfer is still leaving the FIFO; drain a packet so
-                // the next query does not see it.
-                let _ = port.read_bulk(64, ABORT_TIMEOUT);
+            Ok(reply) => {
+                debug!("{NAME}: abort IN check: {reply:02X?}");
+                if abort_pending(&reply) {
+                    // The transfer is still leaving the FIFO; drain a packet
+                    // so the next query does not see it.
+                    let _ = port.read_bulk(64, ABORT_TIMEOUT);
+                } else {
+                    break;
+                }
             }
-            Ok(_) => return,
             Err(err) => {
                 debug!("{NAME}: check abort IN failed: {err}");
-                return;
+                break;
             }
         }
     }
+    // A drain that timed out left its transfer pending: drop it, so the next
+    // query's reply is not cut to the drain's 64 bytes.
+    port.cancel_bulk_in();
 }
 
 /// Best-effort abort of a bulk-OUT transfer that failed (spec §4.2.1.4 to
@@ -444,11 +459,11 @@ fn abort_out(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
             8,
             ABORT_TIMEOUT,
         ) {
-            Ok(reply) if reply.first() == Some(&STATUS_PENDING) => {}
-            Ok(_) => return,
+            Ok(reply) if abort_pending(&reply) => {}
+            Ok(_) => break,
             Err(err) => {
                 debug!("{NAME}: check abort OUT failed: {err}");
-                return;
+                break;
             }
         }
     }
@@ -752,6 +767,12 @@ mod tests {
         replies: VecDeque<Vec<u8>>,
         written: Vec<Vec<u8>>,
         controls: Vec<(ControlTarget, u8, u16, u16)>,
+        /// The bTag of the last `INITIATE_ABORT`, which a check reply echoes.
+        abort_tag: u8,
+        /// How many check replies still say pending before one says done.
+        pending_checks: usize,
+        /// Bulk-IN reads, one per `read_bulk` call.
+        reads: usize,
         cancels: usize,
         timeout_reads: usize,
     }
@@ -773,6 +794,9 @@ mod tests {
                 replies: replies.into(),
                 written: Vec::new(),
                 controls: Vec::new(),
+                abort_tag: 0,
+                pending_checks: 0,
+                reads: 0,
                 cancels: 0,
                 timeout_reads: 0,
             }));
@@ -788,6 +812,7 @@ mod tests {
 
         fn read_bulk(&mut self, _max_len: usize, _timeout: Duration) -> Result<Option<Vec<u8>>> {
             let mut state = self.0.lock().unwrap();
+            state.reads += 1;
             if let Some(reply) = state.replies.pop_front() {
                 Ok(Some(reply))
             } else {
@@ -808,15 +833,22 @@ mod tests {
             length: u16,
             _timeout: Duration,
         ) -> Result<Vec<u8>> {
-            self.0
-                .lock()
-                .unwrap()
-                .controls
-                .push((target, request, value, length));
+            let mut state = self.0.lock().unwrap();
+            state.controls.push((target, request, value, length));
             Ok(match request {
-                INITIATE_ABORT_BULK_IN | INITIATE_ABORT_BULK_OUT => vec![0x80, value as u8],
+                // `[USBMC_status, bTag]`, as the spec has the device echo it.
+                INITIATE_ABORT_BULK_IN | INITIATE_ABORT_BULK_OUT => {
+                    state.abort_tag = value as u8;
+                    vec![0x80, value as u8]
+                }
+                // `[bTag, bmAbortBulk, 6 reserved]`: bit 0 pending.
                 CHECK_ABORT_BULK_IN_STATUS | CHECK_ABORT_BULK_OUT_STATUS => {
-                    vec![0x01, 0, 0, 0, 0, 0, 0, 0]
+                    let pending = state.pending_checks > 0;
+                    state.pending_checks = state.pending_checks.saturating_sub(1);
+                    let mut reply = vec![0u8; 8];
+                    reply[0] = state.abort_tag;
+                    reply[1] = u8::from(pending) | 0x80;
+                    reply
                 }
                 _ => vec![0x01],
             })
@@ -925,8 +957,43 @@ mod tests {
             state.controls[1],
             (ControlTarget::Interface, CHECK_ABORT_BULK_IN_STATUS, 0, 8)
         );
-        assert_eq!(state.cancels, 1, "the host transfer is cancelled first");
+        assert_eq!(
+            state.cancels, 2,
+            "the host transfer is cancelled, and the drains\x27"
+        );
         assert_eq!(state.written.last().unwrap()[1], 2, "a fresh tag");
+    }
+
+    /// While the device says the abort is pending the host drains the bulk-IN
+    /// endpoint, once per pending check; a drain that times out leaves no
+    /// transfer behind for the next query.
+    #[test]
+    fn a_pending_abort_is_drained_and_leaves_no_transfer_behind() {
+        let (port, state) = SharedPort::new(vec![]);
+        state.lock().unwrap().pending_checks = 2;
+        let device = device(port, None);
+        let mut buf = [0u8; 8];
+        assert_eq!(device.read_timeout(&mut buf, 1).unwrap(), 0);
+        device.write(b"*IDN?\n").unwrap();
+        let seen = state.lock().unwrap();
+        // Three checks: two pending, one done; a drain read for each pending.
+        let checks = seen
+            .controls
+            .iter()
+            .filter(|c| c.1 == CHECK_ABORT_BULK_IN_STATUS)
+            .count();
+        assert_eq!(checks, 3);
+        assert_eq!(seen.reads, 1 + 2, "the timed-out read and two drains");
+        assert_eq!(seen.cancels, 2, "before the abort and after the drains");
+        assert_eq!(seen.abort_tag, 1, "the aborted request's tag");
+        // Nothing is left on the endpoint: the next read submits its own.
+        drop(seen);
+        state
+            .lock()
+            .unwrap()
+            .replies
+            .push_back(in_transfer(3, b"OK\n", true));
+        assert_eq!(device.read_timeout(&mut buf, 100).unwrap(), 3);
     }
 
     #[test]

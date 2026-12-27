@@ -87,23 +87,28 @@ zero-length packet when it is a multiple of 64. A reply longer than one
 until the last). The device does not start an IN transfer until a response
 is queued, so an IN read with no reply pending times out.
 
-### 1.3 Class requests (recipient interface)
+### 1.3 Class requests
 
-| `bRequest` | Name | `wValue` | Data |
-|---|---|---|---|
-| 7 | `GET_CAPABILITIES` | 0 | 24-byte capability block, status `0x01` |
-| 1 | `INITIATE_ABORT_BULK_OUT` | `bTag` | `[status, tag]` |
-| 2 | `CHECK_ABORT_BULK_OUT_STATUS` | 0 | 8 bytes, first `0x01` |
-| 3 | `INITIATE_ABORT_BULK_IN` | `bTag` | `[status, tag]` |
-| 4 | `CHECK_ABORT_BULK_IN_STATUS` | 0 | 8 bytes: byte 0 status (`0x01` done, `0x02` pending), byte 1 bulk-IN drain needed, bytes 4-7 bytes transferred |
-| 5 | `INITIATE_CLEAR` | 0 | status `0x01` |
-| 6 | `CHECK_CLEAR_STATUS` | 0 | `[status, drain]` |
+| `bRequest` | Name | Recipient | `wValue` | Data |
+|---|---|---|---|---|
+| 7 | `GET_CAPABILITIES` | interface | 0 | 24-byte capability block, status `0x01` |
+| 1 | `INITIATE_ABORT_BULK_OUT` | bulk-OUT endpoint | `bTag` | `[status, tag]` |
+| 2 | `CHECK_ABORT_BULK_OUT_STATUS` | interface | 0 | `[bTag, bmAbortBulkOut, 6 x 0]` |
+| 3 | `INITIATE_ABORT_BULK_IN` | bulk-IN endpoint | `bTag` | `[status, tag]` |
+| 4 | `CHECK_ABORT_BULK_IN_STATUS` | interface | 0 | `[bTag, bmAbortBulkIn, 6 x 0]` |
+| 5 | `INITIATE_CLEAR` | interface | 0 | status `0x01` |
+| 6 | `CHECK_CLEAR_STATUS` | interface | 0 | `[status, drain]` |
 
 `INITIATE_ABORT_BULK_IN` forgets the pending request and marks any reply the
 application was preparing as cleared, so a late reply cannot be read as the
 next query's. `INITIATE_ABORT_BULK_OUT` drops a partial OUT message. The
 device's abort statuses are `0x01` success, `0x02` pending, `0x80` no
-transfer in progress, `0x81` another tag in progress.
+transfer in progress, `0x81` another tag in progress. Bit 0 of
+`bmAbortBulkIn`/`bmAbortBulkOut` is set while the device is still flushing,
+and the host asks again. `[HARDWARE]` On 2026-12-27 over USB, aborting a
+pending `READ?` on the 600 MΩ range (tag 1) got `[status, tag]` = `80 01`
+and a check reply of `[01, 00, 00, 00, 00, 00, 00, 00]`: done at once, and
+the next `*IDN?` read back whole.
 
 ## 2. SCPI message rules
 
