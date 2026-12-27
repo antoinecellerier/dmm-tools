@@ -293,8 +293,29 @@ impl StepResult {
 
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct SampleData {
-    /// Raw 14-byte payload as hex string (e.g. "02 30 20 30 2E 30 30 30 30 00 00 30 30 30")
+    /// The poll query this sample's reply answers, for a family that records
+    /// it (the opendm40 DM40): a report then stays decodable once the live
+    /// poll changes. `None` for other families and for reports from before
+    /// the field existed, which read as answering today's poll.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    /// The payload as hex bytes (e.g. "02 30 20 30 2E 30 30 30 30 00 00 30 30 30").
+    /// Empty, and left out of the file, when the sample holds `raw_text`
+    /// instead: a sample is one or the other, never both.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub raw_hex: String,
+    /// The payload as the text the meter sent, for a family whose replies
+    /// are text (the opendm40 DM40): exactly what it sent, held as a YAML
+    /// literal block. `None` for other families and for a reply the block
+    /// cannot hold as written (a carriage return, padding, another control
+    /// character — see `dmm_lib::payload_text::block_text`), which is held
+    /// as `raw_hex`.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_raw_text"
+    )]
+    pub raw_text: Option<String>,
     pub mode_byte: String,
     pub mode: String,
     pub display_raw: String,
@@ -314,12 +335,20 @@ pub(crate) struct SampleData {
     /// it has none.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub main_label: Option<String>,
-    /// The poll query this sample's reply answers, for a family that records
-    /// it (the opendm40 DM40): a report then stays decodable once the live
-    /// poll changes. `None` for other families and for reports from before
-    /// the field existed, which read as answering today's poll.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub query: Option<String>,
+}
+
+/// `raw_text` as a literal block, whatever `to_yaml`'s options prefer: the
+/// reply's own line break ends it, `|-` marks a reply without one, and a
+/// reply the block cannot hold went to `raw_hex` instead — so the reader
+/// never has to guess where the block ends.
+fn serialize_raw_text<S: serde::Serializer>(
+    text: &Option<String>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match text {
+        Some(text) => serializer.serialize_some(&serde_saphyr::LitStr(text)),
+        None => serializer.serialize_none(),
+    }
 }
 
 /// One sub-value in a captured sample.
@@ -426,6 +455,7 @@ impl From<&SampleFlags> for StatusFlags {
 
 impl SampleData {
     /// Each of `measurements`, in order.
+    #[cfg(test)]
     pub(crate) fn from_all(measurements: &[Measurement]) -> Vec<Self> {
         measurements.iter().map(Self::from_measurement).collect()
     }
@@ -436,19 +466,61 @@ impl SampleData {
         dmm: &Dmm<T>,
         measurements: &[Measurement],
     ) -> Vec<Self> {
-        let mut samples = Self::from_all(measurements);
-        if let Some(query) = dmm.recording_query() {
-            for sample in &mut samples {
-                sample.query = Some(query.to_string());
-            }
-        }
-        samples
+        let query = dmm.recording_query();
+        let text = dmm.text_payloads();
+        measurements
+            .iter()
+            .map(|m| Self::from_measurement(m).under(query, text))
+            .collect()
     }
 
-    /// The sample as answering `query`, the poll of a family that records it.
-    pub(crate) fn under_query(mut self, query: Option<&str>) -> Self {
+    /// The sample as a family records it: answering `query`, the poll of a
+    /// family that records it, and held as text when `text`, its payloads
+    /// are text (see `raw_text`).
+    pub(crate) fn under(mut self, query: Option<&str>, text: bool) -> Self {
         self.query = query.map(str::to_string);
+        if text && let Some(text) = dmm_lib::payload_text::block_text(&self.payload_hex_bytes()) {
+            self.raw_text = Some(text.to_string());
+            self.raw_hex = String::new();
+        }
         self
+    }
+
+    /// The bytes the meter sent, from whichever form the sample holds.
+    pub(crate) fn payload(&self) -> Result<Vec<u8>, String> {
+        match (self.raw_hex.is_empty(), self.raw_text.as_deref()) {
+            (false, Some(_)) => Err("a sample with both `raw_hex` and `raw_text`".to_string()),
+            (false, None) => {
+                hex_bytes(&self.raw_hex).ok_or_else(|| format!("not hex: {:?}", self.raw_hex))
+            }
+            // The text is the reply itself, not a spelling of it.
+            (true, Some(text)) => Ok(text.as_bytes().to_vec()),
+            (true, None) => Err("a sample with neither `raw_hex` nor `raw_text`".to_string()),
+        }
+    }
+
+    /// The payload as the sample holds it in a file: its text, or its hex.
+    pub(crate) fn stored(&self) -> &str {
+        self.raw_text.as_deref().unwrap_or(&self.raw_hex)
+    }
+
+    /// The reply as one output line, for a line that holds one sample: its
+    /// text with the reply's own trailing line break dropped, or its hex
+    /// when the text cannot hold in one line — a further line break or a
+    /// carriage return would split the line or end it early.
+    pub(crate) fn on_one_line(&self) -> String {
+        if let Some(text) = &self.raw_text {
+            let shown = text.strip_suffix('\n').unwrap_or(text);
+            if !shown.contains(['\n', '\r']) {
+                return shown.to_string();
+            }
+            return hex_string(text.as_bytes());
+        }
+        self.raw_hex.clone()
+    }
+
+    fn payload_hex_bytes(&self) -> Vec<u8> {
+        self.payload().unwrap_or_default()
     }
 
     pub(crate) fn from_measurement(m: &Measurement) -> Self {
@@ -458,6 +530,8 @@ impl SampleData {
         let raw_hex = hex_string(&m.raw_payload);
         Self {
             raw_hex,
+            raw_text: None,
+            query: None,
             mode_byte: format!("{:#04x}", m.mode_raw),
             mode: m.mode.to_string(),
             display_raw: m.display_raw.clone().unwrap_or_default(),
@@ -479,7 +553,6 @@ impl SampleData {
                 })
                 .collect(),
             main_label: m.main_label.map(|l| l.as_str().to_string()),
-            query: None,
         }
     }
 
@@ -621,7 +694,7 @@ pub(super) fn baseline_from_report(report: &CaptureReport, step_id: &str) -> Opt
     let payloads: Vec<Vec<u8>> = step
         .samples
         .iter()
-        .filter_map(|s| hex_bytes(&s.raw_hex))
+        .filter_map(|s| s.payload().ok())
         .collect();
     Baseline::from_payloads(payloads.iter().map(Vec::as_slice))
 }
@@ -730,6 +803,84 @@ mod tests {
         // raw_hex should have 14 hex bytes separated by spaces
         let parts: Vec<&str> = s.raw_hex.split(' ').collect();
         assert_eq!(parts.len(), 14);
+    }
+
+    /// A text family's sample is saved as its text and no hex, and read back
+    /// as the same bytes; a family of bytes is saved as before.
+    #[test]
+    fn a_text_family_sample_is_saved_as_text() {
+        let mut m = make_test_measurement(0x0f, 0x00, b"0.00000", (0, 0), (0, 0, 0));
+        m.raw_payload = b"\"POW AUTO,AUTO\"\n".to_vec();
+        let s = SampleData::from_measurement(&m).under(Some("CONF?;READ?"), true);
+        let yaml = super::file::to_yaml(&s).unwrap();
+        assert!(
+            yaml.contains("raw_text: |\n  \"POW AUTO,AUTO\"\n"),
+            "{yaml}"
+        );
+        assert!(yaml.contains("query: CONF?;READ?"), "{yaml}");
+        assert!(!yaml.contains("raw_hex"), "{yaml}");
+        let back: SampleData = super::file::from_yaml(&yaml).unwrap();
+        assert_eq!(back.payload().unwrap(), m.raw_payload);
+        assert_eq!(back.stored(), s.raw_text.as_deref().unwrap());
+        // A family of bytes is unchanged, and a reply the block cannot hold
+        // stays hex for a text family.
+        let hex = SampleData::from_measurement(&m).under(None, false);
+        assert!(super::file::to_yaml(&hex).unwrap().contains("raw_hex: "));
+        m.raw_payload = b"ok\x00\n".to_vec();
+        assert!(
+            SampleData::from_measurement(&m)
+                .under(None, true)
+                .raw_text
+                .is_none()
+        );
+    }
+
+    /// A one-line finding or timeline entry shows a text sample as its text
+    /// with its own trailing line break dropped; a reply of several lines —
+    /// or with a carriage return — would split or end the line early, so
+    /// its bytes show as hex. A hex sample shows its hex.
+    #[test]
+    fn a_sample_shows_on_one_line_when_it_can() {
+        let hex = SampleData {
+            raw_hex: "6F 6B".into(),
+            ..SampleData::from_measurement(&make_test_measurement(
+                0x02,
+                0x00,
+                b" 0.0000",
+                (0x00, 0x00),
+                (0x00, 0x00, 0x00),
+            ))
+        };
+        assert_eq!(hex.on_one_line(), "6F 6B");
+
+        let text_sample = |payload: &[u8]| {
+            let mut m = make_test_measurement(0x0f, 0x00, b"0.00000", (0, 0), (0, 0, 0));
+            m.raw_payload = payload.to_vec();
+            SampleData::from_measurement(&m).under(None, true)
+        };
+        assert_eq!(
+            text_sample(b"\"POW AUTO,AUTO\"\n").on_one_line(),
+            "\"POW AUTO,AUTO\""
+        );
+        assert_eq!(
+            text_sample(b"\"POW AUTO,AUTO\"\nok\n").on_one_line(),
+            hex_string(b"\"POW AUTO,AUTO\"\nok\n")
+        );
+        assert_eq!(text_sample(b"ok\r\n").on_one_line(), hex_string(b"ok\r\n"));
+        // A report edited by hand can hold a carriage return in `raw_text`
+        // itself, which the writer would have sent to hex.
+        let carriage_text = SampleData {
+            raw_text: Some("ok\r\n".into()),
+            raw_hex: String::new(),
+            ..SampleData::from_measurement(&make_test_measurement(
+                0x0f,
+                0x00,
+                b"0.00000",
+                (0, 0),
+                (0, 0, 0),
+            ))
+        };
+        assert_eq!(carriage_text.on_one_line(), hex_string(b"ok\r\n"));
     }
 
     #[test]

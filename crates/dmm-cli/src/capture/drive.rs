@@ -646,7 +646,10 @@ impl CaptureRun {
             Err(e) if link_gone(&e) => return Err(e.into()),
             reading => reading,
         };
-        let sample = reading.as_ref().ok().map(SampleData::from_measurement);
+        let sample = reading
+            .as_ref()
+            .ok()
+            .map(|m| SampleData::from_measurement(m).under(None, self.dmm.text_payloads()));
         let failure = match (&reading, &sample) {
             (Err(e), _) => Some(e.to_string()),
             _ if gone_elsewhere => None,

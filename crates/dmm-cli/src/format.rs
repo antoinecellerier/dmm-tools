@@ -799,7 +799,8 @@ mod tests {
         let text = String::from_utf8(file).expect("a replay file is UTF-8");
         // Both frames, as recorded.
         for offset in [0, 250] {
-            let line = dmm_lib::replay::sample_line(Duration::from_millis(offset), &m.raw_payload);
+            let line =
+                dmm_lib::replay::sample_line(Duration::from_millis(offset), &m.raw_payload, false);
             assert!(text.contains(&line), "no {line:?} in {text}");
         }
         let replay = Replay::parse(&text).expect("parses as a replay");

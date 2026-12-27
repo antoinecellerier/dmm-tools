@@ -61,6 +61,9 @@ struct Triage<'a> {
     /// what the frames are replayed with.
     link: Link,
     info: Option<Vec<u8>>,
+    /// Whether the family's replies are text, which the timeline then shows
+    /// as the meter sent them rather than as hex bytes.
+    text: bool,
     steps: Vec<StepView<'a>>,
 }
 
@@ -141,6 +144,7 @@ impl<'a> Triage<'a> {
             .as_deref()
             .map_or(Link::UsbCable, Link::of_bridge);
         let info = device_information(report);
+        let text = protocol.as_deref().is_some_and(|p| p.text_payloads());
         let steps = report
             .steps
             .iter()
@@ -158,6 +162,7 @@ impl<'a> Triage<'a> {
             definitions,
             link,
             info,
+            text,
             steps,
         }
     }
@@ -386,11 +391,12 @@ fn parse_step<'a>(result: &'a StepResult, protocol: Option<&dyn Protocol>) -> St
         result
             .samples
             .iter()
-            .map(|s| match hex_bytes(&s.raw_hex) {
-                Some(payload) => protocol
-                    .parse_recorded(&payload, s.query.as_deref())
-                    .map_err(|e| e.to_string()),
-                None => Err(format!("not hex: {:?}", s.raw_hex)),
+            .map(|s| {
+                s.payload().and_then(|payload| {
+                    protocol
+                        .parse_recorded(&payload, s.query.as_deref())
+                        .map_err(|e| e.to_string())
+                })
             })
             .collect()
     });

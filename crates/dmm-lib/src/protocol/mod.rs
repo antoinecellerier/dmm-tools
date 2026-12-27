@@ -300,8 +300,9 @@ pub(crate) fn assert_spec_on_sheet(
 
 /// Device `id`'s protocol and each golden fixture under `tests/golden/<id>/`
 /// decoded with it, by file name. Panics when `id` is not a registry id or
-/// has no fixtures. Only `raw_hex` and the recorded `query` are read;
-/// `tests/golden_tests.rs` checks the rest of each fixture.
+/// has no fixtures. Only the payload line (`raw_hex` or `raw_text`) and the
+/// recorded `query` are read; `tests/golden_tests.rs` checks the rest of
+/// each fixture.
 #[cfg(test)]
 pub(crate) fn golden_readings(
     id: &str,
@@ -326,25 +327,30 @@ pub(crate) fn golden_readings(
         .iter()
         .map(|path| {
             let yaml = std::fs::read_to_string(path).unwrap();
-            let hex = yaml
-                .lines()
-                .find_map(|l| l.strip_prefix("raw_hex:"))
-                .unwrap_or_else(|| panic!("{}: no raw_hex", path.display()));
-            // Quoted as the fixtures and `dmm-cli triage --fixtures` write
-            // it; spaces aside, a character that isn't a hex digit fails,
-            // as in `tests/golden_tests.rs`.
-            let hex = hex.trim();
-            let hex = ['"', '\'']
-                .iter()
-                .find_map(|&q| hex.strip_prefix(q)?.strip_suffix(q))
-                .unwrap_or(hex);
-            let payload = test_support::try_hex(hex)
-                .unwrap_or_else(|e| panic!("{}: raw_hex: {e}", path.display()));
-            // The poll the reply answers, when the fixture records one.
-            let query = yaml
-                .lines()
-                .find_map(|l| l.strip_prefix("query:"))
-                .map(|q| q.trim().trim_matches('"').trim_matches('\'').to_string());
+            // Read as YAML, as `tests/golden_tests.rs` does: a literal
+            // block's text is the reply itself, a quoted hex line's escapes
+            // are the reader's to undo.
+            #[derive(serde::Deserialize)]
+            struct Payload {
+                #[serde(default)]
+                raw_hex: Option<String>,
+                #[serde(default)]
+                raw_text: Option<String>,
+                // The poll the reply answers, when the fixture records one.
+                #[serde(default)]
+                query: Option<String>,
+            }
+            let fields: Payload =
+                serde_saphyr::from_str(&yaml).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let payload = match (fields.raw_hex, fields.raw_text) {
+                (Some(_), Some(_)) => panic!("{}: both raw_hex and raw_text", path.display()),
+                (Some(hex), None) => test_support::try_hex(&hex)
+                    .unwrap_or_else(|e| panic!("{}: raw_hex: {e}", path.display())),
+                // The text is the reply itself, not a spelling of it.
+                (None, Some(text)) => text.into_bytes(),
+                (None, None) => panic!("{}: no raw_hex or raw_text", path.display()),
+            };
+            let query = fields.query;
             let m = protocol
                 .parse_recorded(&payload, query.as_deref())
                 .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
@@ -1270,6 +1276,14 @@ pub trait Protocol: Send {
         false
     }
 
+    /// Whether this family's payloads are text, so recordings hold them as
+    /// text rather than hex bytes (see [`crate::payload_text`]). Declared by
+    /// the family, never guessed from the bytes: a reply that is not clean
+    /// text is one sample in hex, not a reason to change family.
+    fn text_payloads(&self) -> bool {
+        false
+    }
+
     /// The poll query whose reply each recorded frame carries, when the
     /// family wants recordings to stay decodable after that query changes.
     /// Written into a replay's optional `# query:` header line and, next to
@@ -1299,8 +1313,9 @@ pub trait Protocol: Send {
     /// Parse one measurement payload off the wire, with no I/O.
     ///
     /// `payload` is exactly what [`Measurement::raw_payload`] carries for this
-    /// family, which is what a `dmm-cli capture` report writes to `raw_hex` —
-    /// so a sample's `raw_hex` is a golden fixture's as it stands.
+    /// family, which is what a `dmm-cli capture` report writes to a sample's
+    /// `raw_hex`, or its `raw_text` for a family whose payloads are text —
+    /// so a sample is a golden fixture's as it stands.
     ///
     /// Required rather than defaulted: a family that skipped it would have its
     /// golden fixtures silently never run.

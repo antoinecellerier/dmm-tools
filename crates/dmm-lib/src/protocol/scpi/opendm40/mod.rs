@@ -403,6 +403,11 @@ impl Protocol for OpenDm40Protocol {
         parse_poll_reply(payload, query.unwrap_or(POLL_QUERY))
     }
 
+    /// Every reply is a line of SCPI text, so recordings hold it as such.
+    fn text_payloads(&self) -> bool {
+        true
+    }
+
     /// Recordings keep their readings decodable after the poll changes: a
     /// replay stores this query in its optional `# query:` header line, and a
     /// capture report or golden fixture beside each sample as `query`, which

@@ -211,9 +211,9 @@ device's `Protocol::parse_payload`. A fixture is a capture report's sample,
 copied in unchanged, plus the `resolution` of the reading's spec row. For a
 family that polls, such as the opendm40 DM40, the sample's `query` line names
 the poll its reply answers, so the fixture keeps parsing after that poll
-changes;
-`golden_tests.rs` says which keys are compared and what an omitted one
-means. A test in `crates/dmm-lib/src/text.rs` also checks that every label
+changes. A family whose payloads are text (the opendm40 DM40) holds its reply as
+`raw_text`, every other family as `raw_hex`. `golden_tests.rs` says which keys are
+compared and what an omitted one means. A test in `crates/dmm-lib/src/text.rs` also checks that every label
 a fixture decodes to is one its family's `all_labels` lists
 ([Translations](#translations)).
 

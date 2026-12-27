@@ -451,9 +451,10 @@ fn read_back(opened: Opened, step: &CaptureStep, input: &Input, timeout: Duratio
         Ok(mut dmm) => {
             let start_reading = dmm.request_measurement().ok();
             let query = dmm.recording_query();
+            let text = dmm.text_payloads();
             out.start_reading = start_reading
                 .as_ref()
-                .map(|m| SampleData::from_measurement(m).under_query(query));
+                .map(|m| SampleData::from_measurement(m).under(query, text));
             let l = crate::l10n::get();
             // The step's instruction, in the user's words when they gave some.
             eprintln!(
@@ -474,10 +475,9 @@ fn read_back(opened: Opened, step: &CaptureStep, input: &Input, timeout: Duratio
                 eprintln!("  {}", style(mismatch_line(l, m)).dim());
             });
             out.outcome = outcome;
-            let query = dmm.recording_query();
             out.reading = reading
                 .as_ref()
-                .map(|m| SampleData::from_measurement(m).under_query(query));
+                .map(|m| SampleData::from_measurement(m).under(query, text));
             out.error = error;
         }
         Err(e) => out.error = Some(e.to_string()),

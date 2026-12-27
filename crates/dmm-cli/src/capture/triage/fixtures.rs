@@ -38,16 +38,18 @@ pub(super) fn render(triage: &Triage) -> String {
     for step in triage.steps.iter().filter(current) {
         let mut seen: Vec<String> = Vec::new();
         for (sample, parsed) in step.result.samples.iter().zip(&step.parsed) {
-            if parsed.is_err() || seen.contains(&sample.raw_hex) {
+            let stored = sample.stored().to_string();
+            if parsed.is_err() || seen.contains(&stored) {
                 continue;
             }
-            seen.push(sample.raw_hex.clone());
+            seen.push(stored);
             let name = match seen.len() {
                 1 => file_name(step.id()),
                 n => format!("{}_{n}", file_name(step.id())),
             };
             let Ok(m) = parsed else { continue };
-            let sample = SampleData::from_measurement(m).under_query(sample.query.as_deref());
+            let sample = SampleData::from_measurement(m)
+                .under(sample.query.as_deref(), protocol.text_payloads());
             out.push_str(&format!("--- {}/{name}.yaml\n", device.id));
             out.push_str("# TODO: what this frame shows.\n");
             out.push_str(&format!(
@@ -96,10 +98,18 @@ fn fixture(s: &SampleData, resolution: Option<&str>) -> String {
     if let Some(query) = &s.query {
         out.push_str(&format!("query: {}\n", quoted(query)));
     }
+    // The payload as the family holds it: its text, or its hex bytes. The
+    // text is a literal block, the reply's own line break ending it.
+    match &s.raw_text {
+        Some(text) => {
+            out.push_str("raw_text: ");
+            out.push_str(&dmm_lib::payload_text::yaml_block(text));
+        }
+        None => out.push_str(&format!("raw_hex: {}\n", quoted(&s.raw_hex))),
+    }
     out.push_str(&format!(
-        "raw_hex: {}\nmode_byte: {}\nmode: {}\ndisplay_raw: {}\nvalue: {}\nunit: {}\n\
+        "mode_byte: {}\nmode: {}\ndisplay_raw: {}\nvalue: {}\nunit: {}\n\
          range_label: {}\nprogress: {}\n",
-        quoted(&s.raw_hex),
         quoted(&s.mode_byte),
         quoted(&s.mode),
         quoted(&s.display_raw),
@@ -162,6 +172,7 @@ fn quoted(text: &str) -> String {
 mod tests {
     use super::super::tests::{dcv, step, ut61eplus_report};
     use super::*;
+    use crate::capture::report::hex_bytes;
     use dmm_lib::protocol::registry::find_device;
 
     /// One fixture per distinct payload, numbered within the step.
@@ -282,27 +293,37 @@ mod tests {
                 .filter(|l| !l.starts_with('#'))
                 .map(|l| format!("{l}\n"))
                 .collect();
-            let hex = body
-                .lines()
-                .find_map(|l| l.strip_prefix("raw_hex: \""))
-                .and_then(|h| h.strip_suffix('"'))
-                .expect("raw_hex");
-            let payload: Vec<u8> = hex
-                .split(' ')
-                .map(|b| u8::from_str_radix(b, 16).expect("a hex byte"))
-                .collect();
+            // The payload and its query from whichever form the fixture
+            // holds: a literal block is the reply as the meter sent it, the
+            // hex its bytes. Read as YAML, as `golden_readings` reads a
+            // fixture: only the YAML reader knows which escapes are its own.
+            #[derive(serde::Deserialize)]
+            struct FixturePayload {
+                #[serde(default)]
+                raw_hex: Option<String>,
+                #[serde(default)]
+                raw_text: Option<String>,
+                #[serde(default)]
+                query: Option<String>,
+            }
+            let read: FixturePayload = serde_saphyr::from_str(&body).expect("a fixture as YAML");
+            let payload = match (read.raw_hex, read.raw_text) {
+                (Some(_), Some(_)) | (None, None) => {
+                    panic!("a fixture holds one of raw_hex or raw_text")
+                }
+                (Some(hex), None) => hex_bytes(&hex).expect("a hex payload"),
+                // The text is the reply itself, not a spelling of it.
+                (None, Some(text)) => text.into_bytes(),
+            };
             let protocol = (find_device(dir).unwrap().new_protocol)();
             // Decoded with the fixture's recorded query, as the golden test
             // reads it — not with today's poll.
-            let recorded = body
-                .lines()
-                .find_map(|l| l.strip_prefix("query: \""))
-                .and_then(|q| q.strip_suffix('"'));
+            let recorded = read.query.as_deref();
             let m = protocol.parse_recorded(&payload, recorded).expect("parses");
             let resolution = protocol.spec_info(&m).map(|s| s.resolution);
             assert_eq!(
                 fixture(
-                    &SampleData::from_measurement(&m).under_query(recorded),
+                    &SampleData::from_measurement(&m).under(recorded, protocol.text_payloads()),
                     resolution
                 ),
                 body,

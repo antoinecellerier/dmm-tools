@@ -3,7 +3,9 @@
 //! one with.
 //!
 //! A golden fixture (`crates/dmm-lib/tests/golden/<device-id>/<case>.yaml`)
-//! holds one real frame as `raw_hex`, and the directory it sits in names the
+//! holds one real frame as `raw_hex`, or, for a family whose replies are
+//! text, as `raw_text`: the reply as the meter sent it, in a YAML literal
+//! block. The directory the fixture sits in names the
 //! meter. That is everything a one-frame replay needs, so a fixture opens as
 //! one and shows how the apps render that frame — a meter nobody here owns
 //! included. The fixture's other fields are what the golden test expects the
@@ -52,6 +54,9 @@ pub struct Writer {
     model: Option<String>,
     link: Option<Link>,
     query: Option<String>,
+    /// Whether the family's payloads are text, which are then written as
+    /// what the meter sent rather than as hex bytes.
+    text: bool,
     view: Option<String>,
     /// The first frame's session time, once written.
     first: Option<Instant>,
@@ -67,15 +72,21 @@ impl Writer {
     /// reported (`model`), over `link`.
     pub fn new(device: impl Into<String>, model: Option<String>, link: Option<Link>) -> Self {
         let device = device.into();
-        let query = registry::find_device(&device).and_then(|entry| {
-            let protocol = (entry.new_protocol)();
-            protocol.recording_query().map(str::to_string)
-        });
+        let (query, text) = registry::find_device(&device)
+            .map(|entry| {
+                let protocol = (entry.new_protocol)();
+                (
+                    protocol.recording_query().map(str::to_string),
+                    protocol.text_payloads(),
+                )
+            })
+            .unwrap_or_default();
         Self {
             device,
             model,
             link,
             query,
+            text,
             view: None,
             first: None,
         }
@@ -123,7 +134,7 @@ impl Writer {
             }
         };
         let offset = m.timestamp.saturating_duration_since(first);
-        out.push_str(&replay::sample_line(offset, &m.raw_payload));
+        out.push_str(&replay::sample_line(offset, &m.raw_payload, self.text));
         if let Some((number, note)) = marker {
             out.push_str(&replay::marker_line(offset, number, note));
         }
@@ -165,13 +176,29 @@ fn fixture(dir_name: &str, text: &str) -> std::result::Result<Replay, String> {
              e.g. `ut61eplus`; `{dir_name}` is not one"
         )
     })?;
-    // At column 0 only: a capture report's samples carry `raw_hex` too, indented
-    // under their step, and one of those is not the frame this file is about.
-    let raw_hex = text
-        .lines()
-        .find_map(|line| line.strip_prefix("raw_hex:"))
-        .ok_or("no top-level `raw_hex:` line; is this a golden fixture?")?;
-    let payload = decode_hex(unquote(raw_hex.trim()))?;
+    // At column 0 only: a capture report's samples carry `raw_hex` and
+    // `raw_text` too, indented under their step, and one of those is not the
+    // frame this file is about.
+    let lines: Vec<&str> = text.lines().collect();
+    let top_at = |key: &str| lines.iter().position(|line| line.starts_with(key));
+    let payload = match (top_at("raw_text:"), top_at("raw_hex:")) {
+        (Some(_), Some(_)) => {
+            return Err("both a `raw_text:` and a `raw_hex:` line; a sample is one".to_string());
+        }
+        (Some(at), None) => raw_text_payload(&lines[at..])?,
+        (None, Some(at)) => {
+            let hex = lines[at]
+                .strip_prefix("raw_hex:")
+                .ok_or_else(|| "no `raw_hex:` value".to_string())?;
+            decode_hex(unquote(hex.trim()))?
+        }
+        (None, None) => {
+            return Err(
+                "no top-level `raw_hex:` or `raw_text:` line; is this a golden fixture?"
+                    .to_string(),
+            );
+        }
+    };
     let recorded = recorded_text(SystemTime::now());
     // The poll the sample answers, when the fixture says: a sample taken
     // under an earlier poll keeps decoding after the live one changes. One
@@ -180,16 +207,73 @@ fn fixture(dir_name: &str, text: &str) -> std::result::Result<Replay, String> {
         .lines()
         .find_map(|line| line.strip_prefix("query:"))
         .map(|q| unquote(q.trim()).to_string());
+    let protocol = (device.new_protocol)();
+    let text_payloads = protocol.text_payloads();
     let query = recorded_query
         .as_deref()
-        .or_else(|| (device.new_protocol)().recording_query());
+        .or_else(|| protocol.recording_query());
     let mut recording = replay::header_with_query(device.id, &recorded, None, None, query);
-    recording.push_str(&replay::sample_line(Duration::ZERO, &payload));
+    recording.push_str(&replay::sample_line(
+        Duration::ZERO,
+        &payload,
+        text_payloads,
+    ));
     let mut recording = Replay::parse(&recording).map_err(|e| e.to_string())?;
     // A fixture doesn't record its link. Left alone, it would read as a cable
     // recording, as a replay file with no `# link:` line does.
     recording.link = None;
     Ok(recording)
+}
+
+/// A fixture's payload from its `raw_text` line and the lines after it: a
+/// literal block (`|` with the reply's own last line break, `|-` without
+/// one) holds the reply as the meter sent it, an indented line per reply
+/// line and an empty line for an empty one. Any other form is refused: an
+/// ending nobody agreed on must not read as the reply.
+fn raw_text_payload(lines: &[&str]) -> std::result::Result<Vec<u8>, String> {
+    let indicator = lines[0]
+        .strip_prefix("raw_text:")
+        .ok_or_else(|| "no `raw_text:` value".to_string())?
+        .trim();
+    if indicator == "|" || indicator == "|-" {
+        let body = &lines[1..];
+        let end = body
+            .iter()
+            .position(|l| !l.is_empty() && !l.starts_with([' ', '\t']))
+            .unwrap_or(body.len());
+        let block = &body[..end];
+        let first = block
+            .iter()
+            .find(|l| !l.is_empty())
+            .ok_or_else(|| "`raw_text` block has no lines".to_string())?;
+        let indent = first.len() - first.trim_start_matches(' ').len();
+        let pad = " ".repeat(indent);
+        let mut text = String::new();
+        for line in block {
+            match line.strip_prefix(&pad) {
+                Some(rest) => {
+                    text.push_str(rest);
+                    text.push('\n');
+                }
+                None if line.is_empty() => text.push('\n'),
+                None => {
+                    return Err(
+                        "a `raw_text` block line is indented less than the block".to_string()
+                    );
+                }
+            }
+        }
+        // Clip chomping: trailing empty lines belong to the file, and the
+        // reply keeps exactly one last line break, its own.
+        while text.ends_with('\n') {
+            text.pop();
+        }
+        if indicator == "|" && !text.is_empty() {
+            text.push('\n');
+        }
+        return Ok(text.into_bytes());
+    }
+    Err("`raw_text` holds neither a `|` nor a `|-` block".to_string())
 }
 
 /// `value` without one pair of surrounding YAML quotes.
@@ -256,8 +340,11 @@ mod tests {
         let replay = Replay::parse(&out).expect("parses back");
         assert_eq!(replay.duration(), Duration::from_millis(600));
         for offset in [0, 250, 600] {
-            let line =
-                replay::sample_line(Duration::from_millis(offset), &frame_at(at, 0).raw_payload);
+            let line = replay::sample_line(
+                Duration::from_millis(offset),
+                &frame_at(at, 0).raw_payload,
+                false,
+            );
             assert!(out.contains(&line), "no {line:?} in {out}");
         }
         assert_eq!(replay.view.as_deref(), Some("{}"));
@@ -311,7 +398,7 @@ mod tests {
     #[test]
     fn a_bad_recorded_date_names_the_header_line() {
         let mut text = replay::header("ut61eplus", "yesterday", None, None);
-        text.push_str(&replay::sample_line(Duration::ZERO, &[0x02, 0x03]));
+        text.push_str(&replay::sample_line(Duration::ZERO, &[0x02, 0x03], false));
         let replay = Replay::parse(&text).unwrap();
         let err = recorded_at(&replay).unwrap_err().to_string();
         assert!(
@@ -320,7 +407,7 @@ mod tests {
         );
         let good = replay::header("ut61eplus", "2026-10-31T10:00:00.000+01:00", None, None);
         let replay =
-            Replay::parse(&(good + &replay::sample_line(Duration::ZERO, &[2, 3]))).unwrap();
+            Replay::parse(&(good + &replay::sample_line(Duration::ZERO, &[2, 3], false))).unwrap();
         assert!(recorded_at(&replay).is_ok());
     }
 
@@ -376,6 +463,95 @@ value: \"1.6109\"
         );
         // A family with no poll of its own writes none when the line is absent.
         assert_eq!(fixture("ut61eplus", FIXTURE).unwrap().query, None);
+    }
+
+    /// A text family's fixture holds its reply as the meter sent it, in the
+    /// literal block a report writes it in.
+    #[test]
+    fn a_text_fixture_plays_its_reply() {
+        let payload =
+            "\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+        let text = format!(
+            "\"DM40 power, autorange\"\nraw_text: {}\nmode: \"Power\"\n",
+            dmm_lib::payload_text::yaml_block(
+                dmm_lib::payload_text::block_text(payload.as_bytes()).unwrap()
+            )
+            .trim_end()
+        );
+        let replay = fixture("opendm40", &text).expect("a fixture");
+        let m = first_reading(&replay);
+        assert_eq!(m.raw_payload, payload.as_bytes());
+        assert_eq!(m.mode, "Power");
+        // Both forms is not a sample.
+        let both = format!("{text}raw_hex: 22 0A\n");
+        let e = fixture("opendm40", &both).err().expect("refused");
+        assert!(e.contains("both a `raw_text:` and a `raw_hex:`"), "{e}");
+    }
+
+    /// A fixture holds its reply as the meter sent it in a literal block:
+    /// `|` ends the block with the reply's own line break, `|-` without
+    /// one, an empty block line is one of the reply's, and a blank line
+    /// before the next key does not join the reply. Any other form is
+    /// refused rather than read with a guessed ending.
+    #[test]
+    fn a_block_raw_text_reads_as_the_reply() {
+        let payload = |text: &str| raw_text_payload(&text.lines().collect::<Vec<_>>());
+        assert_eq!(
+            payload("raw_text: |\n  \"POW\";F;1\n").unwrap(),
+            b"\"POW\";F;1\n"
+        );
+        assert_eq!(
+            payload("raw_text: |-\n  \"POW\";F;1").unwrap(),
+            b"\"POW\";F;1"
+        );
+        // An empty line in the reply, and one before the next key.
+        assert_eq!(payload("raw_text: |\n  a\n\n  b\n").unwrap(), b"a\n\nb\n");
+        assert_eq!(
+            payload("raw_text: |\n  a\n\nquery: 'READ?'\n").unwrap(),
+            b"a\n"
+        );
+        // No other form reads — not even the quoted form a fixture held
+        // its reply in before the block.
+        for bad in [
+            "raw_text: |+\n  a\n",
+            "raw_text: |2\n  a\n",
+            "raw_text: |\n  a\n b\n",
+            "raw_text: |\n",
+            "raw_text: \"a\\\\n\"\n",
+        ] {
+            assert!(payload(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    /// The writer holds a text family's frames as text, and still writes
+    /// hex for a family whose payloads are bytes.
+    #[test]
+    fn the_writer_writes_a_text_family_as_text() {
+        let at = Instant::now();
+        let mut m = frame_at(at, 0);
+        m.raw_payload =
+            b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n"
+                .to_vec();
+        let mut out = String::new();
+        Writer::new("opendm40", None, None)
+            .push(&mut out, &m, None)
+            .unwrap();
+        assert!(
+            out.contains(
+                "0 | \"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04\\n\n"
+            ),
+            "{out}"
+        );
+        assert!(out.contains("# query: "), "{out}");
+        let replay = Replay::parse(&out).unwrap();
+        assert_eq!(first_reading(&replay).raw_payload, m.raw_payload);
+        // Bytes stay hex.
+        let mut out = String::new();
+        Writer::new("ut61eplus", None, None)
+            .push(&mut out, &frame_at(at, 0), None)
+            .unwrap();
+        assert!(out.contains("0 02 30 20 31"), "{out}");
+        assert!(!out.contains("# query:"), "{out}");
     }
 
     /// The golden test takes `raw_hex` with or without spaces, so a fixture

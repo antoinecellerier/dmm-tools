@@ -5,9 +5,12 @@
 //! [`Protocol::parse_payload`]. A fixture is a capture report's sample, so a
 //! sample can be copied out of a report unchanged, plus the `resolution` its
 //! reading's spec row gives. Every key is compared:
-//! - `raw_hex`: the payload the reading was parsed from
-//! - `query`: the poll a `raw_hex` from a polled family answers, so a
-//!   fixture outlives a change to that poll (the opendm40 DM40 has one)
+//! - `raw_hex`: the payload the reading was parsed from, as hex bytes; or
+//!   `raw_text`: the reply as the meter sent it, held as a YAML literal
+//!   block, for a family whose payloads are text (the opendm40 DM40). One
+//!   of the two, never both.
+//! - `query`: the poll a polled family's reply answers, so a fixture outlives
+//!   a change to that poll (the opendm40 DM40 has one)
 //! - `mode_byte`, `mode`, `display_raw`, `value`, `unit`, `range_label`,
 //!   `progress`, `flags`, `aux`, `main_label`: the parsed reading, in the
 //!   form the report stores it (no meter digits is `""`, no bar graph is 0)
@@ -58,8 +61,12 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct GoldenTestCase {
-    /// Hex-encoded payload (spaces stripped before decoding).
-    raw_hex: String,
+    /// The payload as hex bytes, or as the literal block the reply is held
+    /// in: one of the two, never both.
+    #[serde(default)]
+    raw_hex: Option<String>,
+    #[serde(default)]
+    raw_text: Option<String>,
     /// The raw mode code, as `0x31`.
     mode_byte: String,
     mode: String,
@@ -102,6 +109,16 @@ struct GoldenAux {
 
 fn golden_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
+}
+
+/// A fixture's payload from whichever form it holds.
+fn case_payload(case: &GoldenTestCase) -> Result<Vec<u8>, String> {
+    match (&case.raw_hex, &case.raw_text) {
+        (Some(_), Some(_)) => Err("a fixture with both `raw_hex` and `raw_text`".to_string()),
+        (Some(hex), None) => decode_hex(hex),
+        (None, Some(text)) => Ok(text.clone().into_bytes()),
+        (None, None) => Err("a fixture with neither `raw_hex` nor `raw_text`".to_string()),
+    }
 }
 
 /// Decode a hex string (with optional spaces) into bytes.
@@ -244,7 +261,7 @@ fn check_reading(
     stem: &str,
     case: &GoldenTestCase,
 ) -> Option<Measurement> {
-    let payload = match decode_hex(&case.raw_hex) {
+    let payload = match case_payload(case) {
         Ok(payload) => payload,
         Err(e) => {
             errors.push(format!("golden {stem}: {e}"));
@@ -411,6 +428,41 @@ fn synthetic_case(tail: &str) -> Result<GoldenTestCase, String> {
     ))
 }
 
+/// A text family's fixture holds its reply as text and reads as the same
+/// bytes; a fixture with both forms, or neither, is refused.
+#[test]
+fn a_text_fixture_reads_and_only_one_form_is_held() {
+    let protocol = directory_protocol("opendm40");
+    let bytes = b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+6.5E-10;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n";
+    // The reply as the meter sent it, in the literal block a report holds
+    // it in.
+    let text = dmm_lib::payload_text::block_text(bytes).unwrap();
+    let case = parse_case(&format!(
+        "raw_text: {}\nmode_byte: \"0x0f\"\nmode: Power\ndisplay_raw: \"0.0000\"\n\
+         value: \"0\"\nunit: mW\nrange_label: Auto\nprogress: 0\nflags: {{}}\n",
+        dmm_lib::payload_text::yaml_block(text).trim_end()
+    ))
+    .expect("a fixture");
+
+    let mut errors = Vec::new();
+    let m = check_reading(&mut errors, protocol.as_ref(), "text", &case)
+        .unwrap_or_else(|| panic!("{errors:?}"));
+    assert_eq!(m.mode, "Power", "{errors:?}");
+    assert_eq!(case_payload(&case).unwrap(), bytes);
+    // Both forms is not a fixture.
+    let both = parse_case(
+        "raw_text: |\n  ok\nraw_hex: 6F 6B 0A\nmode_byte: \"0x0f\"\nmode: Power\n\
+         display_raw: \"0\"\nvalue: \"0\"\nunit: mW\nrange_label: Auto\nprogress: 0\nflags: {}\n",
+    )
+    .unwrap();
+    assert!(case_payload(&both).unwrap_err().contains("both"));
+    // Neither: the case loads, and has no payload to read.
+    let none = "mode_byte: \"0x0f\"\nmode: Power\ndisplay_raw: \"0\"\nvalue: \"0\"\nunit: mW\n\
+                range_label: Auto\nprogress: 0\nflags: {}\n";
+    let case = parse_case(none).unwrap();
+    assert!(case_payload(&case).unwrap_err().contains("neither"));
+}
+
 /// A fixture that misspells a flag name must fail rather than quietly expect
 /// nothing.
 #[test]
@@ -465,7 +517,7 @@ fn damaged_fixture_payloads_never_panic() {
         let protocol = directory_protocol(&id);
         for path in discover_golden_files(&dir) {
             // A fixture that doesn't load is the other test's failure.
-            let Ok(payload) = load_case(&path).and_then(|case| decode_hex(&case.raw_hex)) else {
+            let Ok(payload) = load_case(&path).and_then(|case| case_payload(&case)) else {
                 continue;
             };
             // A small LCG seeded from the fixture's name (FNV-1a), so a
