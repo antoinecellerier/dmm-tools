@@ -3,9 +3,9 @@
 The Alientek DM40 running opendm40 firmware (target version 0.4.1; the stock
 firmware has no USBTMC/SCPI link). Sources: the opendm40 SCPI reference and user manual, and
 the firmware's USBTMC implementation for the host framing; see
-[sources.md](sources.md).
+[reverse-engineering-approach.md](reverse-engineering-approach.md).
 `[HARDWARE]` Our DM40C running opendm40 0.4.1 over USBTMC on Linux,
-2026-12-24 (PR #1): the joined poll, every function, the driven
+2026-12-24 (#80): the joined poll, every function, the driven
 voltage/current/capacitance ranges, temperature unit changes, the MIN/MAX
 session and detection after a restart all match this spec. On 2026-12-25
 over USB, a `DBG:TAP` function change to Frequency produced the sentinel and
@@ -178,41 +178,31 @@ DC V and DC A, about 2 s for resistance, up to about 3.9 s for AUTO coupling.
 1.9 s after settling, or when the function changed on the meter while the
 read waited or between `CONFigure?` and `READ?` (so a reading is never filed
 under the wrong function). Once a function is running, `READ?` returns the
-next reading or the latest one if none arrives within 0.85 s. The host
-timeout is at least 5 s.
+next reading or the latest one if none arrives within 0.85 s. The first
+reading on the 60 MΩ and 600 MΩ ranges can take up to 8 s after a switch
+(user manual).
 
 `FETCh?` returns the displayed reading without waiting for a new one;
-`MEASure:<FUNC>?` selects and reads in one step. Neither is used by the Phase
-1 poll.
+`MEASure:<FUNC>?` selects and reads in one step. Neither is in the poll.
 
-The host shows a reading in the meter's own unit and digits rather than the
-SI value of `READ?`. The active range rung selects the display prefix:
-voltage `mV` below 1 V and `V` from the 6 V rung up; current `µA` (both the
-600 µA and 6000 µA ranges), `mA` or `A`; resistance `Ω`, `kΩ` or `MΩ`;
-capacitance `nF` or `µF` (the 6 mF and 60 mF ranges display in `µF`). The
-`CONFigure?` resolution field (in SI units) sets the displayed decimal places,
-including the RATE extra digit. Frequency uses `Hz`, `kHz` or `MHz` chosen
-from its reported range and its resolution; temperature keeps `°C` or `°F` at
-0.1°; continuity and diode have no resolution in `CONFigure?`, so they use
-0.01 Ω and 0.0001 V. The power meter's `CONFigure?` carries its V and I
-ranges instead of a resolution; `CONFigure?` reports `AUTO,AUTO` when both
-autorange, so the poll's `POW:VOLT:RANG?` and `POW:CURR:RANG?` replies give
-the present V and I rungs for both manual and auto operation. That range pair
-picks the firmware's mW/W/kW unit and decimals from their product (3.6 mW
-full scale shows 4 decimals, 9 kW and above shows kW with 3): on 2026-12-26
-over USB, with the meter on 6 V × 600 µA and P showing 0.0000 mW,
-`DBG:READout?` answered `F,mW,+1.730243E-09,0,AUTO` while `POW:VOLT:RANG?`
-and `POW:CURR:RANG?` answered `AUTO,+6.000000E+00` and
-`AUTO,+6.000000E-04`. The value is rounded to those digits before display
-and export.
-
-A recording stores the poll query in its optional `# query:` header line.
-The decoder maps each reply field to its role (`CONFigure?`, temperature
-unit, each auto-range query, statistics state, reading, power ranges) from
-that query, so an older recording stays readable after the poll query
-changes; recordings without the line use the original nine-field poll (the
-query above without the two power-range fields), whose auto power meter
-falls back to `READ?`'s value in W with no rounding.
+The meter displays each reading in the unit and digits of the range it is
+on, as `DBG:READout?` reports (USB only). The range rung picks the display
+prefix: voltage `mV` below 1 V and `V` from the 6 V rung up; current `µA`
+(both the 600 µA and 6000 µA ranges), `mA` or `A`; resistance `Ω`, `kΩ` or
+`MΩ`; capacitance `nF` or `µF` (the 6 mF and 60 mF ranges display in `µF`).
+The `CONFigure?` resolution field (in SI units) is the displayed step,
+including the RATE extra digit; temperature keeps `0.1` °C or °F, continuity
+0.01 Ω and diode 0.0001 V, which carry no resolution in `CONFigure?`. A
+value that rounds to zero from below shows without its sign. The power meter's
+`CONFigure?` carries its V and I ranges instead of a resolution, and reports
+`AUTO,AUTO` when both autorange; `POW:VOLT:RANG?` and `POW:CURR:RANG?` then
+name the present V and I rungs. `[HARDWARE]` On 2026-12-26 over USB, with the
+meter autoranging on 6 V × 600 µA and P showing 0.0000 mW, `DBG:READout?`
+answered `F,mW,+1.730243E-09,0,AUTO` and the two range queries answered
+`AUTO,+6.000000E+00` and `AUTO,+6.000000E-04`. The displayed unit and
+decimals follow the product of the two rungs: below 1 W full scale mW, below
+9 kW W, from 9 kW kW; the decimal count falls as the full-scale product in
+the displayed unit rises (3.6 mW shows 4 decimals, 360 W shows 2).
 
 ## 5. Selecting a function or range
 
@@ -284,7 +274,7 @@ for manual HOLD or REL.
 - Ranges in `CONFigure?` match a rung within 0.1 % of its value; the meter
   prints 7 significant digits.
 - A joined text reply does not fit the 512-byte limit if many long queries
-  are added; the eight-query poll above stays well under it.
+  are added; the eleven-query poll above stays well under it.
 - `*CLS` before any set is queue hygiene only; `*RST` changes nothing.
 
 ## 10. Values and controls without SCPI

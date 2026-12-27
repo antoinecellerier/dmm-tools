@@ -5,7 +5,7 @@ use crate::protocol::DeviceFamily;
 use crate::protocol::registry::{Brand, SelectableDevice};
 use crate::transport::usbtmc;
 
-/// Alientek's USB vendor ID, as opendm40's PyVISA examples match it.
+/// The pid.codes USB vendor ID, under which opendm40 has its product ID.
 pub(crate) const USB_VID: u16 = 0x1209;
 /// The DM40's product ID in the opendm40 USB descriptor.
 pub(crate) const USB_PID: u16 = 0xD040;
