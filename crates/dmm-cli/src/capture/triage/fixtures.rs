@@ -300,10 +300,9 @@ mod tests {
                 .and_then(|q| q.strip_suffix('"'));
             let m = protocol.parse_recorded(&payload, recorded).expect("parses");
             let resolution = protocol.spec_info(&m).map(|s| s.resolution);
-            let query = protocol.recording_query();
             assert_eq!(
                 fixture(
-                    &SampleData::from_measurement(&m).under_query(query),
+                    &SampleData::from_measurement(&m).under_query(recorded),
                     resolution
                 ),
                 body,

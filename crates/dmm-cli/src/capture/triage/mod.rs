@@ -588,25 +588,18 @@ pub(super) mod tests {
     #[test]
     fn a_sample_decodes_with_the_query_recorded_beside_it() {
         let opendm40 = find_device("opendm40").unwrap();
-        let protocol = (opendm40.new_protocol)();
-        // The sample is built from today's poll, so the fixture shape it
-        // needs follows the poll instead of going stale with it.
+        let nine = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?";
+        let m = (opendm40.new_protocol)()
+            .parse_recorded(
+                b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00\n",
+                Some(nine),
+            )
+            .unwrap();
         let mut report = CaptureReport {
             device_id: Some("opendm40".to_string()),
-            steps: vec![step("power", vec![SampleData::from_measurement(
-                &protocol
-                    .parse_recorded(
-                        b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04\n",
-                        protocol.recording_query(),
-                    )
-                    .unwrap(),
-            )])],
+            steps: vec![step("power", vec![SampleData::from_measurement(&m)])],
             ..CaptureReport::default()
         };
-        let nine = "CONF?;UNIT:TEMP?;VOLT:RANG:AUTO?;CURR:RANG:AUTO?;RES:RANG:AUTO?;CAP:RANG:AUTO?;FREQ:RANG:AUTO?;CALC:AVER:STAT?;READ?";
-        let sample = &mut report.steps[0].samples[0];
-        sample.raw_hex =
-            super::super::report::hex_string(b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00\n");
         // Without the query, today's poll refuses the reply.
         assert!(Triage::new(&report, Some(opendm40), None).steps[0].parsed[0].is_err());
         // With it, the reply reads as the power meter's.
