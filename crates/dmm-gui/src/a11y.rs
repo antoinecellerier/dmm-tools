@@ -228,6 +228,12 @@ impl Default for AnnouncePolicy {
 /// Flags, overload and the alarm's zone are not: they can flicker reading to
 /// reading, and arrive within an interval anyway.
 ///
+/// A change the caller calls minor, the flicker of a steady input or of open
+/// leads, is not announced: the text follows it at the pace with the live
+/// setting off, so it is right when read on demand. A change of the meter's
+/// settings (`context`) is announced assertively, over what is being said:
+/// the user has just pressed a button and waits to hear what it did.
+///
 /// While values are not to be announced (`every` is `None`) the node keeps
 /// its live setting off and its text paced at [`QUIET_PACE`], for a screen
 /// reader that reads it on demand: Narrator drops what it was about to say
@@ -251,7 +257,12 @@ struct Announcer {
     shown_context: Option<u64>,
     /// When the shown label was shown, in egui's input time.
     shown_at: f64,
+    /// When a label was last shown to be announced: a minor change shown
+    /// since does not make the next real one wait.
+    spoken_at: f64,
     live: bool,
+    /// The shown label is to interrupt.
+    urgent: bool,
 }
 
 /// How often the text changes while values are not announced: the default
@@ -264,18 +275,23 @@ struct Decision {
     /// Show the frame's label.
     take: bool,
     live: bool,
+    urgent: bool,
+    /// Taken for reading on demand alone.
+    quiet: bool,
     /// Seconds until a held value is due.
     due_in: Option<f64>,
 }
 
 impl Announcer {
     /// What to do with a frame whose label has `fingerprint`, at `now`.
-    /// `context` is the mode's hash, or `None` for the placeholder.
+    /// `context` is the hash of the meter's settings, or `None` for the
+    /// placeholder; `minor`, a change not worth announcing.
     fn decide(
         &self,
         now: f64,
         fingerprint: u64,
         context: Option<u64>,
+        minor: bool,
         policy: AnnouncePolicy,
     ) -> Decision {
         let changed = self.shown.as_ref().is_none_or(|(fp, _)| *fp != fingerprint);
@@ -285,21 +301,40 @@ impl Announcer {
         let show = Decision {
             take: true,
             live: wanted,
+            urgent: false,
+            quiet: false,
             due_in: None,
         };
         let keep = Decision {
             take: false,
             live: self.live && wanted,
+            urgent: self.urgent,
+            quiet: false,
             due_in: None,
         };
         if !changed {
             return keep;
         }
-        // A clock that went backwards counts as the interval passed.
-        let elapsed = now - self.shown_at;
+        if context.is_none() || self.shown_context != context {
+            return Decision {
+                // Not the first reading, nor one after the placeholder.
+                urgent: context.is_some() && self.shown_context.is_some(),
+                ..show
+            };
+        }
         let pace = policy.every.unwrap_or(QUIET_PACE).as_secs_f64();
-        if context.is_none() || self.shown_context != context || elapsed < 0.0 || elapsed >= pace {
-            show
+        // "Every reading" is every one, and where nothing is announced
+        // there is nothing to spare the user.
+        let minor = minor && policy.live() && pace > 0.0;
+        let since = if minor { self.shown_at } else { self.spoken_at };
+        // A clock that went backwards counts as the interval passed.
+        let elapsed = now - since;
+        if elapsed < 0.0 || elapsed >= pace {
+            Decision {
+                live: wanted && !minor,
+                quiet: minor,
+                ..show
+            }
         } else {
             Decision {
                 due_in: Some(pace - elapsed),
@@ -314,18 +349,23 @@ impl Announcer {
         now: f64,
         fingerprint: u64,
         context: Option<u64>,
-        make_label: impl FnOnce() -> String,
+        make_label: impl FnOnce(bool) -> String,
     ) {
         if d.take {
-            self.shown = Some((fingerprint, make_label().into()));
+            self.shown = Some((fingerprint, make_label(!d.quiet).into()));
             self.shown_context = context;
             self.shown_at = now;
+            if !d.quiet {
+                self.spoken_at = now;
+            }
         }
         self.live = d.live;
+        self.urgent = d.urgent;
     }
 }
 
-/// `make_label` is only called when the label is shown. The [`Announcer`]
+/// `make_label` is only called when the label is shown, with whether it is
+/// to be announced and not only read on demand. The [`Announcer`]
 /// keeps it in `ctx.data` as an `Arc<str>`, so a frame that shows nothing
 /// new costs a refcount, and the node is rebuilt every frame: egui rebuilds
 /// the AccessKit tree from scratch each one. A panel shown again is a new node
@@ -336,7 +376,8 @@ fn speak_reading(
     announce: AnnouncePolicy,
     fingerprint: u64,
     context: Option<u64>,
-    make_label: impl FnOnce() -> String,
+    minor: bool,
+    make_label: impl FnOnce(bool) -> String,
 ) {
     let id = reading_region_id();
     let sense = if announce.focus_only {
@@ -349,7 +390,7 @@ fn speak_reading(
     let key = id.with("announcer");
     let now = ui.input(|i| i.time);
     let mut announcer: Announcer = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
-    let decision = announcer.decide(now, fingerprint, context, announce);
+    let decision = announcer.decide(now, fingerprint, context, minor, announce);
     announcer.apply(decision, now, fingerprint, context, make_label);
     if let Some(secs) = decision.due_in {
         ui.ctx()
@@ -360,6 +401,7 @@ fn speak_reading(
     // change, the placeholder's included: a live region on top would read it
     // twice.
     let live = announcer.live && !(announce.focus_only && response.has_focus());
+    let urgent = announcer.urgent;
     ui.ctx().data_mut(|d| d.insert_temp(key, announcer));
     ui.ctx().accesskit_node_builder(id, |node| {
         node.set_role(egui::accesskit::Role::Label);
@@ -372,10 +414,10 @@ fn speak_reading(
             x1: rect.max.x.into(),
             y1: rect.max.y.into(),
         });
-        node.set_live(if live {
-            egui::accesskit::Live::Polite
-        } else {
-            egui::accesskit::Live::Off
+        node.set_live(match (live, urgent) {
+            (true, true) => egui::accesskit::Live::Assertive,
+            (true, false) => egui::accesskit::Live::Polite,
+            (false, _) => egui::accesskit::Live::Off,
         });
     });
 }
@@ -437,14 +479,16 @@ pub(crate) trait UiA11yExt {
     /// Draw `add_contents` in a `ui.horizontal` row and lay the spoken
     /// reading over it (see [`speak_reading`]), paced by `announce`.
     /// `fingerprint` should hash everything the spoken label says, `context`
-    /// the mode (`None` for the placeholder); `make_label` is only invoked
-    /// when the label is shown.
+    /// the meter's settings (`None` for the placeholder), `minor` says the
+    /// change is not worth announcing; `make_label` is only invoked when the
+    /// label is shown, with whether it is announced.
     fn spoken_reading<R>(
         &mut self,
         announce: AnnouncePolicy,
         fingerprint: u64,
         context: Option<u64>,
-        make_label: impl FnOnce() -> String,
+        minor: bool,
+        make_label: impl FnOnce(bool) -> String,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<R>;
 }
@@ -466,7 +510,8 @@ impl UiA11yExt for Ui {
         announce: AnnouncePolicy,
         fingerprint: u64,
         context: Option<u64>,
-        make_label: impl FnOnce() -> String,
+        minor: bool,
+        make_label: impl FnOnce(bool) -> String,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<R> {
         let row = self.horizontal(add_contents);
@@ -477,6 +522,7 @@ impl UiA11yExt for Ui {
             announce,
             fingerprint,
             context,
+            minor,
             make_label,
         );
         row
@@ -681,9 +727,46 @@ mod tests {
         context: Option<u64>,
         policy: AnnouncePolicy,
     ) -> Decision {
-        let d = a.decide(now, fp, context, policy);
-        a.apply(d, now, fp, context, || fp.to_string());
+        let d = a.decide(now, fp, context, false, policy);
+        a.apply(d, now, fp, context, |_| fp.to_string());
         d
+    }
+
+    /// A minor change updates the text at the pace without being live, and
+    /// does not make the next real change wait.
+    #[test]
+    fn a_minor_change_is_shown_and_not_announced() {
+        let mut a = Announcer::default();
+        let minor = |a: &mut Announcer, now, fp, every| {
+            let d = a.decide(now, fp, DC_V, true, AnnouncePolicy::new(every, false));
+            let mut announced = None;
+            a.apply(d, now, fp, DC_V, |spoken| {
+                announced = Some(spoken);
+                fp.to_string()
+            });
+            (d.live, announced)
+        };
+        frame(&mut a, 10.0, 1, DC_V, FIVE);
+        assert_eq!(minor(&mut a, 11.0, 2, Some(5)), (true, None));
+        assert_eq!(minor(&mut a, 15.0, 2, Some(5)), (false, Some(false)));
+        assert_eq!(shown(&a), Some("2"));
+        let d = frame(&mut a, 15.5, 3, DC_V, FIVE);
+        assert!(d.take && d.live && !d.urgent, "{d:?}");
+        // "Every reading" announces it.
+        assert_eq!(minor(&mut a, 16.0, 4, Some(0)), (true, Some(true)));
+    }
+
+    /// A button pressed on the meter interrupts; the value after it, the
+    /// first reading and the connection state do not.
+    #[test]
+    fn only_a_changed_setting_interrupts() {
+        let mut a = Announcer::default();
+        assert!(!frame(&mut a, 10.0, 1, DC_V, FIVE).urgent);
+        assert!(frame(&mut a, 11.0, 2, Some(2), FIVE).urgent);
+        assert!(frame(&mut a, 11.0, 2, Some(2), FIVE).urgent, "a rerun");
+        assert!(!frame(&mut a, 16.0, 3, Some(2), FIVE).urgent);
+        assert!(!frame(&mut a, 17.0, 4, None, FIVE).urgent);
+        assert!(!frame(&mut a, 18.0, 5, DC_V, FIVE).urgent);
     }
 
     fn shown(a: &Announcer) -> Option<&str> {

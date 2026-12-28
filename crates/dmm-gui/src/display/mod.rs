@@ -24,8 +24,11 @@ pub(crate) use readout::mode_switch_offered;
 use readout::{RangeAtRest, show_mode_readout, show_range_readout};
 pub use readout::{ReadoutChoices, ReadoutPick};
 use std::borrow::Cow;
+use std::sync::Arc;
+use text::{
+    Heard, format_value_display, live_region_fingerprint, live_region_label, live_region_update,
+};
 pub(crate) use text::{ShownBadges, shown_badges, spoken_amount, spoken_unit};
-use text::{format_value_display, live_region_context, live_region_fingerprint, live_region_label};
 
 /// Base font size for the primary reading in the wide (side panel) layout.
 pub(crate) const BASE_READING_FONT_SIZE: f32 = 36.0;
@@ -300,11 +303,25 @@ fn spoken_measurement(
     no_reading: &str,
     add_contents: impl FnOnce(&mut Ui),
 ) {
+    let key = crate::a11y::reading_region_id().with("heard");
+    let ctx = ui.ctx().clone();
+    let heard: Option<Arc<Heard>> = ctx.data(|d| d.get_temp(key)).flatten();
+    let now = m.map(|m| Heard::new(m, state, heard.as_deref()));
     ui.spoken_reading(
         state.announce,
         live_region_fingerprint(l10n, m, state, no_reading),
-        live_region_context(m),
-        || live_region_label(l10n, m, state, no_reading),
+        now.as_ref().map(Heard::context),
+        (now.as_ref().zip(heard.as_deref())).is_some_and(|(now, heard)| now.flickers_from(heard)),
+        |announced| {
+            let label = match (m, &heard) {
+                (Some(m), Some(heard)) => live_region_update(l10n, m, state, heard),
+                _ => live_region_label(l10n, m, state, no_reading),
+            };
+            if announced {
+                ctx.data_mut(|d| d.insert_temp(key, now.map(Arc::new)));
+            }
+            label
+        },
         add_contents,
     );
 }
