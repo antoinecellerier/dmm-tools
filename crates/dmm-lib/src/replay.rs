@@ -518,7 +518,9 @@ fn parse_sample(
     line: &str,
     previous: Option<&(Duration, Vec<u8>)>,
 ) -> Result<(Duration, Vec<u8>)> {
-    let (ms, rest) = line.split_once(' ').unwrap_or((line, ""));
+    // A space or a tab: fields are written with spaces, and a file edited
+    // by hand may use tabs between them.
+    let (ms, rest) = line.split_once([' ', '\t']).unwrap_or((line, ""));
     if ms.is_empty() {
         return Err(at(line_no, "empty sample line".to_string()));
     }
@@ -859,6 +861,19 @@ mod tests {
         let replay = parsed(&text);
         assert_eq!(replay.model, None);
         assert_eq!(replay.samples.len(), 1);
+    }
+
+    /// Fields may be separated by tabs as well as spaces, for a file
+    /// edited by hand: the offset splits off either way.
+    #[test]
+    fn a_tab_between_fields_still_opens() {
+        let text = format!(
+            "{MAGIC}\n# device: opendm40\n# recorded: {RECORDED}\n0\t| \"POW\";F\\n\n40\t{DCV_BATTERY}\n"
+        );
+        let replay = parsed(&text);
+        assert_eq!(replay.samples.len(), 2);
+        assert_eq!(replay.samples[0].1, b"\"POW\";F\n");
+        assert_eq!(replay.samples[1].0, Duration::from_millis(40));
     }
 
     /// A marker line reads back as written, wherever it sits and whatever
