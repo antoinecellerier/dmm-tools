@@ -164,6 +164,9 @@ fn power_mode(f: u8, status: u32) -> Option<&'static str> {
     Some(names[context])
 }
 
+/// The prefix code of milli (spec §6.3).
+const MILLI: u8 = 3;
+
 /// One function/range word's fields (spec §10.3).
 struct Gear {
     dp: u8,
@@ -299,7 +302,7 @@ pub(super) fn decode(p: &[u8], model: &Model) -> Result<Measurement> {
     } else {
         reading(u24(&p[3..6]), gear.function, gear.dp, model, &report)
     };
-    let mode = mode(main.as_ref(), gear.function, &value, status, model);
+    let mode = mode(main.as_ref(), &gear, &value, status, model);
     let unit = unit_of(main.as_ref(), gear.prefix);
 
     // The sub-display, only when the main word says so; otherwise its
@@ -339,16 +342,30 @@ pub(super) fn decode(p: &[u8], model: &Model) -> Result<Measurement> {
     })
 }
 
+/// The name of a CMS's millivolts, main reading or sub-display: a function of
+/// their own on its V key, which its V ranges never go down to (spec §10.6).
+fn millivolts(gear: &Gear, model: &Model) -> Option<&'static str> {
+    if !model.cms_readings || gear.prefix != MILLI {
+        return None;
+    }
+    match gear.function {
+        function::DC_V => Some("DC mV"),
+        function::AC_V => Some("AC mV"),
+        _ => None,
+    }
+}
+
 /// The main reading's mode: the function's, with what the status word adds
 /// (spec §10.5, §10.6): the scope and inrush modes, AC, DC or USB power,
 /// Motor's rotation, and low-pass and peak.
 fn mode(
     main: Option<&Function>,
-    function: u8,
+    gear: &Gear,
     value: &MeasuredValue,
     status: u32,
     model: &Model,
 ) -> Cow<'static, str> {
+    let function = gear.function;
     let Some(main) = main else {
         return unknown_mode(function);
     };
@@ -365,7 +382,7 @@ fn mode(
             _ => main.mode,
         }
     } else {
-        main.mode
+        millivolts(gear, model).unwrap_or(main.mode)
     };
     match (status & LPF != 0, status & PEAK != 0) {
         (false, false) => Cow::Borrowed(base),
@@ -420,7 +437,7 @@ fn sub_value(
         Some(_) if main_function == code::AC_DC_V && function == function::AC_V => {
             Cow::Borrowed("AC")
         }
-        Some(f) => Cow::Borrowed(f.label),
+        Some(f) => Cow::Borrowed(millivolts(&gear, model).unwrap_or(f.label)),
         None => {
             report("sub-display function code");
             unknown_mode(function)
@@ -463,8 +480,10 @@ pub(super) fn all_labels(model: &Model, out: &mut crate::text::Labels) {
         .chain([MeasuredValue::Normal(0.0)])
         .collect();
     let number = [MeasuredValue::Normal(0.0)];
-    // The function code is bits 6-10 of a G24 (spec §10.3).
+    // The function code is bits 6-10 of a G24, the prefix 3-5 (spec §10.3).
     let codes = 0..=0x1F;
+    // [`millivolts`] alone reads the prefix.
+    let prefixes = [MILLI, MILLI + 1];
     for f in codes.clone() {
         let Some(main) = function_of(f, model) else {
             continue;
@@ -476,21 +495,31 @@ pub(super) fn all_labels(model: &Model, out: &mut crate::text::Labels) {
         };
         for status in statuses.clone() {
             for value in values {
-                out.add(
-                    TextKind::Mode,
-                    mode(Some(&main), f, value, status, model),
-                    by,
-                );
+                for prefix in prefixes {
+                    let gear = Gear {
+                        dp: 0,
+                        prefix,
+                        function: f,
+                    };
+                    out.add(
+                        TextKind::Mode,
+                        mode(Some(&main), &gear, value, status, model),
+                        by,
+                    );
+                }
             }
         }
         for sub in codes.clone() {
             for status in [0, REL, MIN, MAX].map(u32::from) {
-                let mut p = [0u8; FRAME_LEN];
-                p[6..9].copy_from_slice(&(u32::from(sub) << 6).to_le_bytes()[..3]);
-                let reported = Cell::new(false);
-                let aux = sub_value(&p, f, status, model, &|_| reported.set(true));
-                if !reported.get() {
-                    out.add(TextKind::Aux, aux.label, by);
+                for prefix in prefixes {
+                    let word = u32::from(sub) << 6 | u32::from(prefix) << 3;
+                    let mut p = [0u8; FRAME_LEN];
+                    p[6..9].copy_from_slice(&word.to_le_bytes()[..3]);
+                    let reported = Cell::new(false);
+                    let aux = sub_value(&p, f, status, model, &|_| reported.set(true));
+                    if !reported.get() {
+                        out.add(TextKind::Aux, aux.label, by);
+                    }
                 }
             }
         }
@@ -852,6 +881,46 @@ pub(crate) mod tests {
         let w = |status| quiet(&frame(g24(14, 4, 1, false), 1, 0, 0, status), &VC871).mode;
         assert_eq!(w(0), "Power W");
         assert_eq!(w(DC), "DC power W");
+    }
+
+    /// The V key's four functions, in the order it steps through them on a
+    /// CMS101 (#45).
+    #[test]
+    fn a_cms_names_its_millivolts() {
+        let at = |p: [u8; 15], model| {
+            let m = quiet(&p, model);
+            (m.mode.into_owned(), m.unit.into_owned())
+        };
+        let steps = [
+            (0, 4, "DC V"),
+            (1, 4, "AC V"),
+            (0, 3, "DC mV"),
+            (1, 3, "AC mV"),
+        ];
+        for (function, prefix, mode) in steps {
+            let p = frame(g24(function, prefix, 1, false), 1, 0, 0, 0);
+            let unit = &mode[3..];
+            assert_eq!(at(p, &CMS101), (mode.into(), unit.into()));
+        }
+        // On the others the V ranges may go down to them.
+        let p = frame(g24(0, 3, 1, false), 1, 0, 0, 0);
+        assert_eq!(at(p, &VC871), ("DC V".into(), "mV".into()));
+        assert_eq!(at(p, &OW69B), ("DC V".into(), "mV".into()));
+    }
+
+    /// Hz/V in mV,AC shows the voltage beside the frequency, in mV on a
+    /// CMS101 (#86).
+    #[test]
+    fn a_cms_names_the_millivolts_beside_a_frequency() {
+        let at = |prefix, model| {
+            let p = frame(g24(6, 4, 2, true), 0, g24(1, prefix, 2, false), 92, 0);
+            let m = quiet(&p, model);
+            assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("Hz", "Hz"));
+            m.aux_summary()
+        };
+        assert_eq!(at(3, &CMS101), "AC mV 0.92 mV");
+        assert_eq!(at(4, &CMS101), "AC V 0.92 V");
+        assert_eq!(at(3, &OW69B), "AC V 0.92 mV");
     }
 
     /// What no spec section covers is reported, once per frame.

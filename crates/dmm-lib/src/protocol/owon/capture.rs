@@ -1265,7 +1265,7 @@ fn cms() -> Vec<CaptureStep> {
             "Press Tab⇌ briefly until the first menu page shows, then F2 until mV,DC shows, \
              leads open",
         )
-        .expect(Expect::mode("DC V")),
+        .expect(Expect::mode("DC mV")),
         CaptureStep::basic("acv", "Press F2 until V,AC shows, leads open")
             .expect(Expect::mode("AC V")),
         CaptureStep::basic(
@@ -1279,7 +1279,7 @@ fn cms() -> Vec<CaptureStep> {
             "acmv",
             "Press Tab⇌ briefly until the first menu page shows, then F2 until mV,AC shows",
         )
-        .expect(Expect::mode("AC V")),
+        .expect(Expect::mode("AC mV")),
         CaptureStep::basic(
             "cont",
             "Press F3 until Cont shows; touch the probe tips together",
@@ -1419,8 +1419,8 @@ const CMS101_VERIFIED: &[&str] = &[
 ///
 /// Each step's instruction has the operator set the meter up, or undo the
 /// step before, so each starts from a state: #45's run sent all seven within
-/// 22 s, from the scope and AC A. "DC V" also matches mV,DC and "Hz" the Hz/A
-/// and Hz/V views, where a press still exercises the key.
+/// 22 s, from the scope and AC A. "Hz" also matches the Hz/A and Hz/V views,
+/// where a press still exercises the key.
 fn cms_keys() -> Vec<CaptureStep> {
     vec![
         key(
