@@ -164,6 +164,9 @@ fn power_mode(f: u8, status: u32) -> Option<&'static str> {
     Some(names[context])
 }
 
+/// The prefix code of milli (spec §6.3).
+const MILLI: u8 = 3;
+
 /// One function/range word's fields (spec §10.3).
 struct Gear {
     dp: u8,
@@ -299,7 +302,7 @@ pub(super) fn decode(p: &[u8], model: &Model) -> Result<Measurement> {
     } else {
         reading(u24(&p[3..6]), gear.function, gear.dp, model, &report)
     };
-    let mode = mode(main.as_ref(), gear.function, &value, status, model);
+    let mode = mode(main.as_ref(), &gear, &value, status, model);
     let unit = unit_of(main.as_ref(), gear.prefix);
 
     // The sub-display, only when the main word says so; otherwise its
@@ -341,17 +344,20 @@ pub(super) fn decode(p: &[u8], model: &Model) -> Result<Measurement> {
 
 /// The main reading's mode: the function's, with what the status word adds
 /// (spec §10.5, §10.6): the scope and inrush modes, AC, DC or USB power,
-/// Motor's rotation, and low-pass and peak.
+/// Motor's rotation, and low-pass and peak. A CMS's millivolts are a function
+/// of their own on its V key, which its V ranges never go down to (spec §10.6).
 fn mode(
     main: Option<&Function>,
-    function: u8,
+    gear: &Gear,
     value: &MeasuredValue,
     status: u32,
     model: &Model,
 ) -> Cow<'static, str> {
+    let function = gear.function;
     let Some(main) = main else {
         return unknown_mode(function);
     };
+    let millivolts = model.cms_readings && gear.prefix == MILLI;
     let base = if status & OSC != 0 {
         "Scope"
     } else if status & INRUSH != 0 {
@@ -364,6 +370,10 @@ fn mode(
             MeasuredValue::NoReading("3-2-1") => "Motor 3-2-1",
             _ => main.mode,
         }
+    } else if millivolts && function == function::DC_V {
+        "DC mV"
+    } else if millivolts && function == function::AC_V {
+        "AC mV"
     } else {
         main.mode
     };
@@ -476,11 +486,19 @@ pub(super) fn all_labels(model: &Model, out: &mut crate::text::Labels) {
         };
         for status in statuses.clone() {
             for value in values {
-                out.add(
-                    TextKind::Mode,
-                    mode(Some(&main), f, value, status, model),
-                    by,
-                );
+                // The prefix is read for a CMS's millivolts alone.
+                for prefix in [MILLI, MILLI + 1] {
+                    let gear = Gear {
+                        dp: 0,
+                        prefix,
+                        function: f,
+                    };
+                    out.add(
+                        TextKind::Mode,
+                        mode(Some(&main), &gear, value, status, model),
+                        by,
+                    );
+                }
             }
         }
         for sub in codes.clone() {
@@ -852,6 +870,31 @@ pub(crate) mod tests {
         let w = |status| quiet(&frame(g24(14, 4, 1, false), 1, 0, 0, status), &VC871).mode;
         assert_eq!(w(0), "Power W");
         assert_eq!(w(DC), "DC power W");
+    }
+
+    /// The V key's four functions, in the order it steps through them on our
+    /// CMS101.
+    #[test]
+    fn a_cms_names_its_millivolts() {
+        let at = |p: [u8; 15], model| {
+            let m = quiet(&p, model);
+            (m.mode.into_owned(), m.unit.into_owned())
+        };
+        let steps = [
+            (0, 4, "DC V"),
+            (1, 4, "AC V"),
+            (0, 3, "DC mV"),
+            (1, 3, "AC mV"),
+        ];
+        for (function, prefix, mode) in steps {
+            let p = frame(g24(function, prefix, 1, false), 1, 0, 0, 0);
+            let unit = &mode[3..];
+            assert_eq!(at(p, &CMS101), (mode.into(), unit.into()));
+        }
+        // On the others the V ranges may go down to them.
+        let p = frame(g24(0, 3, 1, false), 1, 0, 0, 0);
+        assert_eq!(at(p, &VC871), ("DC V".into(), "mV".into()));
+        assert_eq!(at(p, &OW69B), ("DC V".into(), "mV".into()));
     }
 
     /// What no spec section covers is reported, once per frame.

@@ -15,8 +15,10 @@
 //! `debug.dmm.replay_draws_keys=1` does what `--replay-draws-keys` does.
 #![cfg(target_os = "android")]
 
+use accesskit::{ActionHandler, ActionRequest, ActivationHandler, TreeUpdate};
+use accesskit_android::InjectingAdapter;
 use android_system_properties::AndroidSystemProperties;
-use dmm_gui::{AndroidApp, AndroidStart};
+use dmm_gui::{AndroidApp, AndroidStart, ScreenReaderLink, TreeSink};
 use dmm_lib::{UsbCable, UsbHost, UsbRefusal};
 use jni::objects::{JObject, JString};
 use jni::{JValue, jni_sig, jni_str};
@@ -88,6 +90,7 @@ fn android_main(app: AndroidApp) {
     let activity = app.clone();
     let offers = app.clone();
     let bars = app.clone();
+    let window = app.clone();
     let start = AndroidStart {
         mock: set("debug.dmm.mock").as_deref() == Some("1"),
         replay,
@@ -113,6 +116,13 @@ fn android_main(app: AndroidApp) {
             if let Err(e) = set_full_screen(&bars, on) {
                 log::warn!("the system's bars stay as they are: {e}");
             }
+        })),
+        // The adapter loads its Java class by a call Android 8 brought, and
+        // panics without it.
+        screen_reader: (AndroidApp::sdk_version() >= 26).then_some(Box::new(move |link| {
+            screen_reader(&window, link)
+                .inspect_err(|e| log::error!("screen readers cannot read the window: {e}"))
+                .ok()
         })),
         pick_file: Some(Box::new(move || match pick_file(&activity) {
             Ok(picked) => picked,
@@ -296,6 +306,56 @@ fn set_full_screen(app: &AndroidApp, on: bool) -> Result<(), jni::errors::Error>
         )?
         .v()
     })
+}
+
+/// The window as TalkBack and the other accessibility services see it, on
+/// the view `MainActivity.screenReaderView` gives.
+fn screen_reader(app: &AndroidApp, link: ScreenReaderLink) -> Result<TreeSink, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let view = env
+            .call_method(
+                activity,
+                jni_str!("screenReaderView"),
+                jni_sig!("()Landroid/view/View;"),
+                &[],
+            )?
+            .l()?;
+        let mut adapter = InjectingAdapter::new(env, &view, Window(link.clone()), Window(link));
+        let app = app.clone();
+        Ok(Box::new(move |tree, interrupt| {
+            if interrupt && let Err(e) = stop_speech(&app) {
+                log::warn!("the screen reader was not interrupted: {e}");
+            }
+            adapter.update_if_active(|| tree);
+        }) as TreeSink)
+    })
+}
+
+/// Have the screen reader stop what it is saying, by
+/// `MainActivity.stopSpeech`.
+fn stop_speech(app: &AndroidApp) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        env.call_method(activity, jni_str!("stopSpeech"), jni_sig!("()V"), &[])?
+            .v()
+    })
+}
+
+/// What the adapter asks of the window, on Android's UI thread.
+struct Window(ScreenReaderLink);
+
+impl ActivationHandler for Window {
+    /// None yet: the window draws on a thread of its own, and its next
+    /// frame brings the tree.
+    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
+        self.0.activate();
+        None
+    }
+}
+
+impl ActionHandler for Window {
+    fn do_action(&mut self, request: ActionRequest) {
+        self.0.act(request);
+    }
 }
 
 /// Whether the system's offer of a USB cable was answered since the last

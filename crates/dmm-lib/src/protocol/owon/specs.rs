@@ -142,8 +142,8 @@ pub(crate) fn for_model(model: &Model) -> Tables {
 fn kind(m: &Measurement) -> Option<Kind> {
     let code = u8::try_from(m.mode_raw).ok()?;
     Some(match (code, m.mode.as_ref()) {
-        (function::DC_V, "DC V") => Kind::DcVoltage,
-        (function::AC_V, "AC V") => Kind::AcVoltage,
+        (function::DC_V, "DC V" | "DC mV") => Kind::DcVoltage,
+        (function::AC_V, "AC V" | "AC mV") => Kind::AcVoltage,
         (function::DC_A, "DC A") => Kind::DcCurrent,
         (function::AC_A, "AC A") => Kind::AcCurrent,
         // The inrush key on the A position: AC A with the status word's
@@ -2392,12 +2392,14 @@ mod tests {
         let entry = registry::find_device("cms061").unwrap();
         let mut dmm = crate::Dmm::new(cable, (entry.new_protocol)()).unwrap();
         let m = dmm.request_measurement().unwrap();
-        assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("AC V", "mV"));
+        assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("AC mV", "mV"));
         let spec = m.spec.expect("a row");
         assert!(std::ptr::eq(spec, &AC_VOLTAGE.ranges[0].spec));
         assert_eq!(spec.accuracy[0].accuracy, "0.6%+10");
         let mode = m.mode_spec.expect("mode data");
         assert!(std::ptr::eq(mode, &AC_VOLTAGE.mode));
+        assert_eq!(m.spec_range, Some("200.00mV"));
+        assert_eq!(m.range_label, "");
     }
 
     /// A CM2100B reading through `Dmm` carries its row and its table's mode

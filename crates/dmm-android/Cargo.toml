@@ -19,6 +19,12 @@ dmm-lib = { path = "../dmm-lib" }
 dmm-shared = { path = "../dmm-shared" }
 btleplug = "0.13.3"
 jni = "0.22"
+# TalkBack's way into the window, on the accesskit egui builds its tree with.
+# Its Java class is loaded from the copy embedded in the crate: it looks the
+# class up by JNI's FindClass, which on the native thread that makes the
+# adapter does not see the classes of the APK.
+accesskit = "0.25"
+accesskit_android = { version = "0.10", features = ["embedded-dex"] }
 android_logger = "0.15"
 android_system_properties = "0.1"
 log.workspace = true

@@ -216,7 +216,9 @@ impl App {
             announce: AnnouncePolicy::new(
                 self.settings.announce_interval_secs,
                 self.settings.announce_only_focused,
-            ),
+            )
+            .quiet_below(self.settings.announce_quiet_below_mv)
+            .smaller_units(self.settings.announce_smaller_units),
         }
     }
 

@@ -64,6 +64,14 @@ fn default_announce_interval_secs() -> Option<u32> {
     Some(5)
 }
 
+fn default_announce_quiet_below_mv() -> u32 {
+    crate::a11y::AnnouncePolicy::DEFAULT_QUIET_BELOW_MV
+}
+
+fn default_announce_smaller_units() -> bool {
+    true
+}
+
 /// Bytes one point costs in the graph's history: a `DataPoint` plus the
 /// `VecDeque` slack it sits in.
 const GRAPH_BYTES_PER_POINT: usize = 48;
@@ -497,6 +505,13 @@ pub struct Settings {
     /// which makes it a Tab stop (`a11y::AnnouncePolicy::focus_only`).
     #[serde(default)]
     pub announce_only_focused: bool,
+    /// Volts under this, in millivolts, are what open leads pick up: a
+    /// change among them is not announced. 0 announces them.
+    #[serde(default = "default_announce_quiet_below_mv")]
+    pub announce_quiet_below_mv: u32,
+    /// Say a value below 1 in the next smaller unit, 0.105 V as 105 mV.
+    #[serde(default = "default_announce_smaller_units")]
+    pub announce_smaller_units: bool,
     /// The folder Import… or Export… last picked a file in; both dialogs open
     /// there. `None` until one does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -622,6 +637,8 @@ impl Default for Settings {
             check_for_updates: default_check_for_updates(),
             announce_interval_secs: default_announce_interval_secs(),
             announce_only_focused: false,
+            announce_quiet_below_mv: default_announce_quiet_below_mv(),
+            announce_smaller_units: default_announce_smaller_units(),
             last_folder: None,
             window_size: None,
             window_maximized: false,
@@ -1453,6 +1470,8 @@ mod tests {
             check_for_updates: false,
             announce_interval_secs: None,
             announce_only_focused: true,
+            announce_quiet_below_mv: 10,
+            announce_smaller_units: false,
             last_folder: Some(PathBuf::from("/data/bench")),
             window_size: Some([1300.0, 900.0]),
             window_maximized: true,
@@ -1523,6 +1542,8 @@ mod tests {
         assert!(!deserialized.check_for_updates);
         assert_eq!(deserialized.announce_interval_secs, None, "Never survives");
         assert!(deserialized.announce_only_focused);
+        assert_eq!(deserialized.announce_quiet_below_mv, 10);
+        assert!(!deserialized.announce_smaller_units);
         assert_eq!(
             deserialized.last_folder.as_deref(),
             Some(std::path::Path::new("/data/bench"))
@@ -1558,6 +1579,8 @@ mod tests {
         // never (a missing field is not a `null`).
         assert_eq!(s.announce_interval_secs, Some(5));
         assert!(!s.announce_only_focused);
+        assert_eq!(s.announce_quiet_below_mv, 100);
+        assert!(s.announce_smaller_units);
         // A config file written before the buffer became configurable must
         // land on the default bound, not on zero.
         assert_eq!(s.max_samples, DEFAULT_MAX_SAMPLES);

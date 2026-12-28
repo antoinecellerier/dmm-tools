@@ -22,6 +22,7 @@ import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.accessibility.AccessibilityManager;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -313,6 +314,31 @@ public class MainActivity extends NativeActivity {
                             | View.SYSTEM_UI_FLAG_FULLSCREEN
                             | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     : 0);
+        }
+    }
+
+    /**
+     * The view screen readers find the window's controls under, for the
+     * native side to describe them on. The window's own, as they are placed
+     * from the window's corner: the content view starts below the status
+     * bar. That one is empty, and hidden from screen readers so a finger on
+     * the screen finds the control there and not it.
+     */
+    public View screenReaderView() {
+        runOnUiThread(() -> findViewById(android.R.id.content)
+                .setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS));
+        return getWindow().getDecorView();
+    }
+
+    /**
+     * Have the screen reader stop what it is saying, for the native side to
+     * call before news that cannot wait.
+     */
+    public void stopSpeech() {
+        AccessibilityManager manager = getSystemService(AccessibilityManager.class);
+        // It throws where no accessibility service runs.
+        if (manager != null && manager.isEnabled()) {
+            manager.interrupt();
         }
     }
 

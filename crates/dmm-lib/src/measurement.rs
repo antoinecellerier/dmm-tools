@@ -359,6 +359,9 @@ pub struct Measurement {
     pub spec: Option<&'static SpecInfo>,
     /// Per-mode input impedance and notes, if the protocol provides specs.
     pub mode_spec: Option<&'static ModeSpecInfo>,
+    /// The range as the manual labels it ("20.000V"), from the spec table of
+    /// a meter that names none in `range_label`.
+    pub spec_range: Option<&'static str>,
     /// The meter shows this mode's readings on its own screen only: the
     /// frames carry none, as in a CMS's oscilloscope. `value` says no reading.
     pub screen_only: bool,
@@ -370,7 +373,7 @@ impl Measurement {
     /// `Measurement { mode, mode_raw, .., ..Measurement::from_payload(payload, value) }`.
     ///
     /// Timestamp is now; mode/unit/range_label empty; mode_raw/range_raw 0;
-    /// flags default; progress/display_raw/main_label/spec/mode_spec `None`;
+    /// flags default; progress/display_raw/main_label/spec/mode_spec/spec_range `None`;
     /// no sub-values. Every field a parser leaves out is one it would
     /// otherwise have spelled out identically, so the per-family literals
     /// only name what the wire decided. The value is an argument rather than
@@ -394,6 +397,7 @@ impl Measurement {
             raw_payload: payload.to_vec(),
             spec: None,
             mode_spec: None,
+            spec_range: None,
             screen_only: false,
         }
     }
@@ -506,6 +510,7 @@ impl Measurement {
             raw_payload: vec![],
             spec: None,
             mode_spec: None,
+            spec_range: None,
             screen_only: false,
         }
     }

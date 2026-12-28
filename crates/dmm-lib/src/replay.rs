@@ -658,6 +658,10 @@ impl Protocol for ReplayProtocol {
         self.inner.mode_spec_info(m)
     }
 
+    fn spec_range(&self, m: &Measurement) -> Option<&'static str> {
+        self.inner.spec_range(m)
+    }
+
     fn choices(&self, setting: Setting, current: &Measurement) -> Vec<Choice> {
         self.inner.choices(setting, current)
     }

@@ -19,6 +19,7 @@ the crates surveyed and what the first experiment showed in the
 | `MainActivity.java` | A `NativeActivity` that loads the library, plus the methods only Java can do |
 | `crates/dmm-android` | The shared library: `android_main` sets the process up and calls `dmm_gui::run_android` |
 | `crates/dmm-gui/src/lib.rs` | `run_android` and `AndroidStart`, the Android entry beside the desktop's `run` |
+| `crates/dmm-gui/src/talkback.rs` | The egui plugin that passes the accessibility tree out and a screen reader's requests in |
 | `transport/hid_android.rs` | `dmm-lib`'s stand-in for hidapi: the cables `UsbManager` opened, driven with `nusb` |
 | `scripts/android-build.sh` | Cross-compiles the library with `cargo-ndk` and runs Gradle |
 
@@ -40,8 +41,7 @@ small methods the Rust side calls.
 **Glow alone.** The desktop starts on wgpu and, when wgpu fails to start, runs the window again
 on glow. winit builds one event loop per process on Android, so there is no second run there,
 and the Android build of eframe carries glow only (`FIRST_RENDERER` in
-`crates/dmm-gui/src/lib.rs`). Its eframe is also built without AccessKit, which eframe refuses
-beside `android-native-activity` (`crates/dmm-gui/Cargo.toml`).
+`crates/dmm-gui/src/lib.rs`).
 
 **One process, one activity.** winit's event loop is built once per process and does not end
 with the activity. The manifest therefore keeps `MainActivity` alive across rotations and
@@ -116,7 +116,43 @@ a subscribe that is never answered is given up (`subscribe_until` in `ble/mod.rs
 request for a shorter interval on the UT-D07B's link is made from the reading path
 (`Ble::request_short_interval_once`).
 
-## Files, settings and logs
+## Screen readers
+
+TalkBack reads the tree of names and roles the desktop's screen readers do. eframe passes that
+tree on by itself only from a `GameActivity`: beside `android-native-activity` it refuses its
+`accesskit` feature. So `talkback.rs`, an egui plugin, takes each frame's tree and gives it to
+`accesskit_android`'s `InjectingAdapter`, which `screen_reader` in `crates/dmm-android` makes,
+and a request coming back, such as a double tap, is an event of the next frame. No tree is built
+until a screen reader asks for one.
+
+**Text runs in text fields alone.** The adapter reports every change in a node that has text
+runs as an edit, and TalkBack then speaks the characters replaced: each new sample had it say the
+last digit of the count in the recording panel. `keep_text_runs_to_fields` takes the runs from
+labels.
+
+**The adapter's Java is embedded.** It is loaded at run time from the copy in the crate, unlike
+btleplug's: the adapter finds its class by JNI's `FindClass`, which on a native thread does not
+see the APK's. That takes Android 8; on Android 7 the window stays unread.
+
+**What the cursor lands on scrolls into view.** The adapter keeps the screen reader's cursor to
+itself, so a swipe walked past the edge of the settings and nothing moved: a finger then found no
+such row. The copy in `vendor/accesskit_android` asks for the control to be scrolled into view, and
+`in_view` drops the request when it is.
+
+**Urgent news stops the speech first.** TalkBack says the news of a polite live region to its end,
+whatever comes after, so an assertive change such as HOLD waited behind the last reading.
+`talkback.rs` therefore tells the sink when a frame has new assertive text, and
+`MainActivity.stopSpeech` asks the screen reader to stop before the tree is given on.
+
+**On the window's own view.** The adapter places controls from the corner of its view and egui
+from the corner of the window. `MainActivity.screenReaderView` therefore gives the decor view,
+and hides the empty content view, which starts below the status bar.
+
+**A winit with one change.** A finger exploring the screen under TalkBack arrives as hover
+events, which a `NativeActivity` offers its native side first. winit 0.30 drops them but reports
+them handled, so the views never get them, and TalkBack could follow a swipe from control to
+control but not a finger. `vendor/winit` reports them unhandled.
+
 
 | What | Where |
 |---|---|
