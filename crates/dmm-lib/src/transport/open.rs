@@ -344,9 +344,9 @@ fn neither_link(usb: Error, radio: Error, android: bool) -> Error {
     match radio {
         // Called off, nothing was found or missed: the caller asked.
         Error::Cancelled => Error::Cancelled,
-        // A cable that only waits to be allowed is what the user acts on,
-        // whatever the radio found; so is, on Android, one that is plugged
-        // in and would not open.
+        // A USB device that only waits to be allowed is what the user acts
+        // on, whatever the radio found; so is, on Android, one that is
+        // plugged in and would not open.
         radio
             if matches!(usb, Error::CableNotAllowed)
                 || (android && matches!(usb, Error::Hid(_) | Error::Usb(_))) =>
@@ -355,7 +355,7 @@ fn neither_link(usb: Error, radio: Error, android: bool) -> Error {
             usb
         }
         // On Android what kept the radio from being searched is what the
-        // user acts on: with no cable in, that and the cable.
+        // user acts on: with no USB device plugged in, that and the device.
         Error::Bluetooth(BluetoothIssue::PoweredOff)
             if android && matches!(usb, Error::NoTransportFound { .. }) =>
         {
@@ -415,8 +415,8 @@ fn usb_failure_falls_through(err: &Error) -> bool {
     )
 }
 
-/// Whether an open failed because the user has not allowed the cable, which
-/// only Android asks them.
+/// Whether an open failed because the user has not allowed the USB device,
+/// which only Android asks them.
 #[cfg(target_os = "android")]
 fn not_allowed(err: &hid::HidError) -> bool {
     matches!(err, hid::HidError::NotAllowed)
