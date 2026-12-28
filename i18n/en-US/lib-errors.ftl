@@ -92,9 +92,9 @@ error-bluetooth-only-switched-off = { $model } connects over Bluetooth only, and
 error-bluetooth-only-not-built = { $model } connects over Bluetooth only, and this build has no Bluetooth support
 # $model is the meter, e.g. UNI-T UT60BT.
 error-bluetooth-only-usb-adapter = { $model } connects over Bluetooth only, and --adapter names a USB device: pass the meter's Bluetooth address, or leave --adapter out
-# On Android: a cable is plugged in, and the user has not answered or has
-# refused the system's question about letting this app use it.
-error-cable-not-allowed = the USB cable is waiting for your permission: accept Android's prompt, or plug the cable in again to see it
+# On Android: a USB device is plugged in, and the user has not answered or
+# has refused the system's question about letting this app use it.
+error-cable-not-allowed = the USB device is waiting for your permission: accept Android's prompt, or plug the device in again to see it
 # On Android, where the meter may be on either: nothing was found on USB
 # and Bluetooth could not be searched.
 error-no-cable-bluetooth-off = no USB cable is plugged in, and Bluetooth is turned off

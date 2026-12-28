@@ -151,13 +151,13 @@ pub enum Error {
         miss: BluetoothOnlyMiss,
     },
 
-    /// On Android, a cable is plugged in and the user has not allowed the
-    /// application to open it: the system's prompt is unanswered or was
-    /// refused, and it is not shown again until the cable is plugged in
-    /// again.
+    /// On Android, a USB device is plugged in and the user has not allowed
+    /// the application to open it: the system's prompt is unanswered or
+    /// was refused, and it is not shown again until the device is plugged
+    /// in again.
     #[error(
-        "the USB cable is waiting for your permission: accept Android's prompt, or plug the \
-         cable in again to see it"
+        "the USB device is waiting for your permission: accept Android's prompt, or plug the \
+         device in again to see it"
     )]
     CableNotAllowed,
 
