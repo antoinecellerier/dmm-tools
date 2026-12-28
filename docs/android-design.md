@@ -125,6 +125,11 @@ tree on by itself only from a `GameActivity`: beside `android-native-activity` i
 and a request coming back, such as a double tap, is an event of the next frame. No tree is built
 until a screen reader asks for one.
 
+**Text runs in text fields alone.** The adapter reports every change in a node that has text
+runs as an edit, and TalkBack then speaks the characters replaced: each new sample had it say the
+last digit of the count in the recording panel. `keep_text_runs_to_fields` takes the runs from
+labels.
+
 **The adapter's Java is embedded.** It is loaded at run time from the copy in the crate, unlike
 btleplug's: the adapter finds its class by JNI's `FindClass`, which on a native thread does not
 see the APK's. That takes Android 8; on Android 7 the window stays unread.

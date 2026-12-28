@@ -7,7 +7,8 @@
 //! frame as input. The JNI stays in that crate.
 
 use eframe::egui;
-use egui::accesskit::{ActionRequest, TreeUpdate};
+use egui::accesskit::{ActionRequest, NodeId, Role, TreeUpdate};
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Makes the adapter to Android's accessibility service, which the link lets
@@ -73,16 +74,92 @@ impl egui::Plugin for TalkBack {
     }
 
     fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
-        if let Some(update) = output.platform_output.accesskit_update.take() {
+        if let Some(mut update) = output.platform_output.accesskit_update.take() {
+            keep_text_runs_to_fields(&mut update);
             (self.sink)(update);
         }
     }
 }
 
+/// Take the text runs, the pieces a caret moves through, from everything but
+/// the text fields. The adapter reports a change in a node that has them as
+/// an edit, whatever the node: TalkBack said "replaced" and the digit each
+/// time the count of samples in a label went up. A label keeps its text,
+/// which is its value.
+fn keep_text_runs_to_fields(update: &mut TreeUpdate) {
+    let runs: HashSet<NodeId> = update
+        .nodes
+        .iter()
+        .filter(|(_, node)| node.role() == Role::TextRun)
+        .map(|(id, _)| *id)
+        .collect();
+    let mut dropped = HashSet::new();
+    for (_, node) in &mut update.nodes {
+        let field = matches!(
+            node.role(),
+            Role::TextInput | Role::MultilineTextInput | Role::PasswordInput
+        );
+        if field || !node.children().iter().any(|id| runs.contains(id)) {
+            continue;
+        }
+        let (gone, kept): (Vec<_>, Vec<_>) =
+            node.children().iter().partition(|id| runs.contains(id));
+        dropped.extend(gone);
+        node.set_children(kept);
+        // It names a place in a run.
+        node.clear_text_selection();
+    }
+    update.nodes.retain(|(id, _)| !dropped.contains(id));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::accesskit::{Action, NodeId, TreeId};
+    use egui::accesskit::{Action, TreeId};
+
+    /// A label's text is all a screen reader gets of it; a field keeps the
+    /// runs its caret moves through. No node is left that nothing holds,
+    /// which the adapter panics on.
+    #[test]
+    fn only_a_field_has_text_runs() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut typed = "1.5".to_string();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.label("saves 55 samples");
+            ui.text_edit_singleline(&mut typed);
+        });
+        output.textures_delta.clear();
+        let mut tree = output.platform_output.accesskit_update.unwrap();
+        let runs = |tree: &TreeUpdate| {
+            let is_run = |(_, node): &&(NodeId, _)| {
+                let node: &egui::accesskit::Node = node;
+                node.role() == Role::TextRun
+            };
+            tree.nodes.iter().filter(is_run).count()
+        };
+        assert_eq!(runs(&tree), 2);
+
+        keep_text_runs_to_fields(&mut tree);
+        assert_eq!(runs(&tree), 1);
+        let label = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::Label)
+            .map(|(_, node)| node)
+            .unwrap();
+        assert_eq!(label.value(), Some("saves 55 samples"));
+        assert!(label.children().is_empty());
+        let held: HashSet<NodeId> = tree
+            .nodes
+            .iter()
+            .flat_map(|(_, node)| node.children().to_vec())
+            .collect();
+        let root = tree.tree.as_ref().unwrap().root;
+        for (id, _) in &tree.nodes {
+            assert!(*id == root || held.contains(id));
+        }
+    }
 
     /// The tree reaches the sink only once a screen reader looks, and what
     /// it then asks of a button clicks the button.
