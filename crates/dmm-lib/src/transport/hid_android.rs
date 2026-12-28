@@ -4,17 +4,17 @@
 //!
 //! Listing a cable and opening one are the application's to do, in Java:
 //! nusb lists no devices on Android, and only `UsbManager` opens one for an
-//! application. They reach this module through [`set_usb_host`]. Without a host the bus is
-//! empty. An open device behaves as Linux's hidraw does, bytes as they are
-//! on the wire (`hid_wire.rs`), so the bridges run unchanged.
+//! application. That side of USB is [`usb_host`] beside this module, which
+//! hidapi's stand-in here shares with the USBTMC link; without a host
+//! registered, the bus is empty. An open device behaves as Linux's hidraw
+//! does, bytes as they are on the wire (`hid_wire.rs`), so the bridges run
+//! unchanged.
 //!
 //! Only what `open.rs`, `error.rs` and the four bridges call is here, with
 //! hidapi's signatures.
 
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
-use std::os::fd::OwnedFd;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use log::debug;
@@ -27,6 +27,7 @@ use nusb::transfer::{
 use super::hid_wire::{
     FEATURE_REPORT, OUTPUT_REPORT, feature_request_len, place_feature, report_value, wire_bytes,
 };
+use super::usb_host::{UsbCable, UsbRefusal, usb_host_cables, usb_host_open};
 
 pub(crate) const MAX_REPORT_DESCRIPTOR_SIZE: usize = 4096;
 
@@ -50,45 +51,6 @@ const TRANSFER_TIMEOUT: Duration = Duration::from_secs(5);
 /// oldest report when its queue is full, a full queue here holds the device
 /// back until one is read.
 const QUEUED_REPORTS: usize = 64;
-
-/// A cable Android lists.
-#[derive(Debug, Clone)]
-pub struct UsbCable {
-    /// Android's name for the device, which [`UsbHost::open`] takes. It
-    /// changes each time the cable is plugged in.
-    pub name: String,
-    pub vid: u16,
-    pub pid: u16,
-    pub product: Option<String>,
-}
-
-/// The application's side of USB on Android: what only its Java code can
-/// ask of `UsbManager`.
-pub trait UsbHost: Send + Sync {
-    /// The devices attached now.
-    fn list(&self) -> Vec<UsbCable>;
-    /// Open the device of this name, asking the user's permission where it
-    /// is needed, and hand over a descriptor this library owns.
-    fn open(&self, name: &str) -> Result<OwnedFd, UsbRefusal>;
-}
-
-/// Why [`UsbHost::open`] opened nothing.
-#[derive(Debug)]
-pub enum UsbRefusal {
-    /// The user has not allowed the device: the prompt was refused, is
-    /// still unanswered, or is the system's own to show.
-    NotAllowed,
-    /// Anything else, in words for the log.
-    Failed(String),
-}
-
-static USB_HOST: OnceLock<Box<dyn UsbHost>> = OnceLock::new();
-
-/// Give the library its way to the USB cables. Call it once, before the
-/// first open; a second call changes nothing.
-pub fn set_usb_host(host: Box<dyn UsbHost>) {
-    let _ = USB_HOST.set(host);
-}
 
 /// hidapi's error, down to the two variants the crate tells apart.
 #[derive(Debug)]
@@ -135,7 +97,7 @@ pub(crate) struct HidApi {
 
 impl HidApi {
     pub(crate) fn new() -> HidResult<Self> {
-        let cables = USB_HOST.get().map(|host| host.list()).unwrap_or_default();
+        let cables = usb_host_cables();
         let devices = cables
             .into_iter()
             .filter_map(|cable| {
@@ -230,10 +192,7 @@ impl HidDevice {
     }
 
     fn open_logged(info: &DeviceInfo) -> HidResult<Self> {
-        let host = USB_HOST
-            .get()
-            .ok_or_else(|| failed("USB", "not available"))?;
-        let fd = host.open(&info.cable.name).map_err(|why| match why {
+        let fd = usb_host_open(&info.cable.name).map_err(|why| match why {
             UsbRefusal::NotAllowed => HidError::NotAllowed,
             UsbRefusal::Failed(why) => failed("open", why),
         })?;

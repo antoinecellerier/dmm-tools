@@ -20,6 +20,3 @@ Linux, and over Bluetooth LE on Android 14; what was run is recorded in the
   opens the DM40 too. Needs a Windows machine; untested.
 - macOS: confirm IOKit opens the interface with no driver setup, and confirm
   Bluetooth LE opens the DM40. Needs a Mac; untested.
-- Android: USBTMC is a stand-in there that finds nothing, until it is routed
-  through `UsbManager` (see
-  [future-improvements](../../future-improvements.md#usbtmc-on-android)).

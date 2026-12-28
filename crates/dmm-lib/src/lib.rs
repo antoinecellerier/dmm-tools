@@ -22,9 +22,9 @@ pub use clock::Clock;
 /// Bluetooth interval on every peer, as `DMM_BLE_SHORT_INTERVAL=1` does.
 #[cfg(all(target_os = "android", feature = "bluetooth"))]
 pub use transport::ble::set_short_interval_for_every_peer;
-/// How an Android application gives the library its USB cables.
+/// How an Android application gives the library its USB devices.
 #[cfg(target_os = "android")]
-pub use transport::hid::{UsbCable, UsbHost, UsbRefusal, set_usb_host};
+pub use transport::usb_host::{UsbCable, UsbHost, UsbRefusal, set_usb_host};
 
 use error::{Error, Result};
 use log::{debug, info, warn};
