@@ -304,10 +304,8 @@ and each still wants a capture of our own.
   or MIN: F1 set either (§9.4) — settles the sub-value's label, "Max" under MAX
   and "Min" under MIN. Needs `maxmin` twice, the LCD's three values noted. (#45)
 - A CMS101's readings against its LCD (§9.4) — decides which of its steps count
-  as confirmed. Needs its unverified `capture` steps, the screen read. (#45)
-- Auto-detection of a CMS101 after a restart: in the one run the link did not
-  reopen — decides its `detection_verified` and whether it is Verified. Needs
-  `capture --steps detect`. (#45)
+  as confirmed, and whether it is Verified. Needs its unverified `capture`
+  steps, the screen read. (#45)
 - The point a CMS061 sends on its top current range and over 200 µF: 600A
   and 2000µF by its manual, 600.0A and 2.000mF by UT217's — decides those
   rows' keys (`owon/specs.rs`). Needs `dca` over 200 A, `cap` over 200 µF. (#45)

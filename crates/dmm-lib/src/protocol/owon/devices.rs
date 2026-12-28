@@ -265,7 +265,7 @@ pub(crate) static CMS101: SelectableDevice = SelectableDevice {
     fingerprint: Some(&FINGERPRINT),
     manual_url: Some(CMS_PAGE),
     links: LINKS,
-    detection_verified: &[],
+    detection_verified: &[crate::BLUETOOTH],
     bluetooth_names: &["BDM", "CMS101"],
     usb_ids: &[],
 };
