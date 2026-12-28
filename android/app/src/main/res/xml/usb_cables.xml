@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The USB cables the application opens, ids in decimal as Android wants
-     them: the list of KNOWN_TRANSPORTS in crates/dmm-lib/src/transport/open.rs,
-     which a test there holds this file to. -->
+<!-- The USB devices the application opens, ids in decimal as Android wants
+     them: the HID bridges of KNOWN_TRANSPORTS (transport/open.rs) and the
+     USBTMC meters of the registry (protocol/registry.rs), which a test in
+     open.rs holds this file to. -->
 <resources>
     <!-- CP2110, 10c4:ea80 -->
     <usb-device vendor-id="4292" product-id="60032" />
@@ -11,4 +12,6 @@
     <usb-device vendor-id="6790" product-id="57352" />
     <!-- BU-86X, 0820:0001 -->
     <usb-device vendor-id="2080" product-id="1" />
+    <!-- Alientek DM40 on opendm40 (USBTMC), 1209:d040 -->
+    <usb-device vendor-id="4617" product-id="53312" />
 </resources>

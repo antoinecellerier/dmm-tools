@@ -288,6 +288,14 @@ Each item needs the Android build on a phone ("Building for Android" in
 - The first link after a UT-D07B was powered back on carried no data, once,
   unexplained: whether it recurs, and on a desktop too, decides a fix in
   `crates/dmm-lib/src/transport/ble/`. Needs the adapter switched off and on.
+- The USBTMC abort of a pending IN (`abort_in` in `usbtmc.rs`) on a phone:
+  whether the endpoint-recipient control requests go through the usbfs
+  descriptor Android hands out. Needs a wedged read: opendm40 0.4.1 has no
+  way to silence the link from the meter while it stays on the bus.
+- A second USB device beside the meter: with a cable and the meter both
+  attached, `open_links` (`transport/open.rs`) opens the cable and reaches
+  the USBTMC meter only if no cable did — whether that order is what the
+  user expects. Needs a cable and the meter.
 - A longer stay in the background with the screen off, after the 3 min 29 s
   that left the process unfrozen and its readings queue growing: whether
   Android freezes or ends it — decides
