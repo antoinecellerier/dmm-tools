@@ -322,8 +322,14 @@ fn combine_usb_errors(hid: Error, usb: Error) -> Error {
                 bluetooth_searched: *bluetooth_searched,
             }
         }
-        // A USBTMC error only happens for an adapter the user named, and is
-        // then about that adapter, where HID had nothing to say.
+        // A refused cable, and on Android a USBTMC device that is plugged
+        // in and would not open, are what the user acts on, where HID had
+        // nothing to say. The latter cannot arise elsewhere: an open
+        // without a named adapter folds its failures into "not found".
+        (Error::NoTransportFound { .. }, Error::CableNotAllowed) => usb,
+        (Error::NoTransportFound { .. }, Error::Usb(_)) => usb,
+        // A USBTMC error for an adapter the user named is about that
+        // adapter, where HID had nothing to say.
         (Error::AdapterNotFound(_), Error::Usb(_)) => usb,
         (Error::NoTransportFound { .. }, Error::AdapterNotFound(_)) => usb,
         _ => hid,
@@ -343,7 +349,7 @@ fn neither_link(usb: Error, radio: Error, android: bool) -> Error {
         // in and would not open.
         radio
             if matches!(usb, Error::CableNotAllowed)
-                || (android && matches!(usb, Error::Hid(_))) =>
+                || (android && matches!(usb, Error::Hid(_) | Error::Usb(_))) =>
         {
             info!("no meter over Bluetooth either: {radio}");
             usb
@@ -740,6 +746,23 @@ mod tests {
             combine_usb_errors(no_cable(), Error::AdapterNotFound("x".to_string())),
             Error::AdapterNotFound(_)
         ));
+
+        // A refused cable, and on Android a device that is plugged in but
+        // would not open, are reported themselves: HID's empty search says
+        // nothing about them.
+        assert!(matches!(
+            combine_usb_errors(no_cable(), Error::CableNotAllowed),
+            Error::CableNotAllowed
+        ));
+        assert!(matches!(
+            combine_usb_errors(
+                no_cable(),
+                Error::Usb(
+                    "USBTMC: claim the USBTMC interface: device or resource busy".to_string()
+                ),
+            ),
+            Error::Usb(_)
+        ));
     }
 
     /// With no link open, a desktop reports the cables it looked for and
@@ -773,6 +796,16 @@ mod tests {
         assert!(matches!(
             neither_link(would_not_open(), radio_off(), true),
             Error::Hid(_)
+        ));
+        // A USBTMC device that is plugged in and would not open is as much
+        // the user's to act on, before the radio's state.
+        assert!(matches!(
+            neither_link(
+                Error::Usb("USBTMC: open: the device is gone".to_string()),
+                radio_off(),
+                true,
+            ),
+            Error::Usb(_)
         ));
         assert!(matches!(
             neither_link(no_cable(), radio_off(), true),

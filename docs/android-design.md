@@ -19,12 +19,13 @@ the crates surveyed and what the first experiment showed in the
 | `MainActivity.java` | A `NativeActivity` that loads the library, plus the methods only Java can do |
 | `crates/dmm-android` | The shared library: `android_main` sets the process up and calls `dmm_gui::run_android` |
 | `crates/dmm-gui/src/lib.rs` | `run_android` and `AndroidStart`, the Android entry beside the desktop's `run` |
+| `transport/usb_host.rs` | `dmm-lib`'s way to the USB devices: listing them and opening one, which only the application's Java can do |
 | `transport/hid_android.rs` | `dmm-lib`'s stand-in for hidapi: the cables `UsbManager` opened, driven with `nusb` |
 | `scripts/android-build.sh` | Cross-compiles the library with `cargo-ndk` and runs Gradle |
 
 `android_main` (`crates/dmm-android/src/lib.rs`) does what a desktop `main` finds already done:
 it routes the log to logcat, names the settings folder, reads the application's language, starts
-btleplug's Java half, gives the library its way to the USB cables, and turns the `debug.dmm.*`
+btleplug's Java half, gives the library its way to the USB devices, and turns the `debug.dmm.*`
 system properties into an `AndroidStart`, which stands in for the command line. Then the window
 runs as it does everywhere. Every call into `MainActivity` goes through `with_activity` in that
 file, which attaches the calling thread and borrows the activity; `MainActivity`'s public
@@ -57,16 +58,18 @@ to the background, as Home does (`MainActivity.leave`). Android does that itself
 launcher activity, from Android 12; `MainActivity` is not one, and left to the system Back would
 finish it, which ends the process.
 
-## USB cables
+## USB devices
 
-The library lists and opens cables through `UsbHost` (`hid_android.rs`), which `android_main`
+The library lists and opens USB devices through `UsbHost` (`usb_host.rs`), which `android_main`
 registers with `dmm_lib::set_usb_host`. Its implementation, `Usb` in `crates/dmm-android`, calls
 `MainActivity.usbCables` and `MainActivity.openUsb`: the latter asks the user where Android
-wants it, opens the device and hands back a duplicate of its descriptor for Rust to own.
-`hid_android.rs` wraps that descriptor in `nusb`, takes the HID interface from the kernel's
+wants it, opens the device and hands back a duplicate of its descriptor for Rust to own. The
+HID cables and the USBTMC link take it from there: `hid_android.rs` wraps that descriptor in
+`nusb`, takes the HID interface from the kernel's
 driver, and answers the calls the bridges make of hidapi with the bytes hidraw would give, so
 `cp2110.rs`, `ch9329.rs`, `ch9325.rs`, `bu86x.rs` and `open.rs` run unchanged; the `hid`
-module in `transport/mod.rs` keeps one path on every platform.
+module in `transport/mod.rs` keeps one path on every platform. `usbtmc.rs` claims the USBTMC
+interface of the same descriptor the way the desktop's open does.
 
 **hidapi's calls over `nusb`.** hidapi does not build for Android
 ([the study](research/android-port.md#hidapi-v26) has why), and a regular application cannot

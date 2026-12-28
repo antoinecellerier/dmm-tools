@@ -307,12 +307,11 @@ with `stop`, which ends the app and the display.
 
 ## Building for Android (experimental)
 
-An experimental build of `dmm-gui` runs on Android, over Bluetooth and the
-USB cables; [`docs/android-design.md`](android-design.md) has its design and
-the reasons for it, and
-[`docs/research/android-port.md`](research/android-port.md) the feasibility
-study and what a phone has shown so far. `crates/dmm-android` is the shared
-library, empty on every other target, and `android/` the Gradle
+An experimental build of `dmm-gui` runs on Android, over Bluetooth and USB;
+[`docs/android-design.md`](android-design.md) has its design and the reasons
+for it, and [`docs/research/android-port.md`](research/android-port.md) the
+feasibility study and what a phone has shown so far. `crates/dmm-android` is
+the shared library, empty on every other target, and `android/` the Gradle
 project that packages it with btleplug's Java classes and two small
 activities, one of which lists and opens the cables for the library.
 

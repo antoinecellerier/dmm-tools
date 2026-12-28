@@ -442,14 +442,6 @@ Use cases: logging sessions recorded in the field and retrieved later, as with t
 
 The UT61+ protocol sends the UT-D07B's start command on every Bluetooth link, adapter or built-in radio (`init` in `protocol/ut61eplus/mod.rs`), so the family and the link decide streaming today. Whether it belongs to the link, the peer or the family is settled when a meter needs otherwise: the UT117C/UT197/UT219PV group ([candidates](research/new-device-candidates.md)), or a UT171 or UT181A behind a UT-D07A ([UT-D07B checks](research/ut-d07b/verification.md#meters-behind-the-adapter)).
 
-### USBTMC on Android
-
-**Complexity:** Medium
-
-Android's USB host path is wired only for HID cables through `UsbManager` (`transport/hid_android.rs`): `nusb` cannot enumerate USB devices on Android, so USBTMC is a disabled stand-in there (`transport/usbtmc_disabled.rs`). Routing USBTMC through `UsbManager` — claiming the interface, bulk transfers, the same request/response framing as `transport/usbtmc.rs`, and the device permission prompt — would let Android read other USBTMC meters over USB, and the Alientek DM40 on opendm40 over USB beside its Bluetooth LE link.
-
-Use cases: a phone reading a USBTMC meter over USB without Bluetooth or pairing.
-
 ### opendm40 emulator regression run
 
 opendm40 ships a Renode emulator with a USB/IP export. A harness that starts it, points a USBTMC open at the exported device and runs `dmm-cli --device opendm40 capture` unattended would catch parser and transport regressions between runs on the meter. It is a secondary check: it does not replace a capture on real hardware, and nothing of it exists yet.

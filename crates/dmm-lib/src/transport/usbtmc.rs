@@ -12,6 +12,8 @@
 //! with `REQUEST_DEV_DEP_MSG_IN`. `read_timeout` hands the caller the reply
 //! payload without the TMC framing, as the SCPI text the meter sent.
 
+#[cfg(target_os = "android")]
+use super::usb_host;
 use crate::error::{Error, Result};
 use crate::transport::{Link, Transport};
 use log::{debug, info, trace, warn};
@@ -490,14 +492,27 @@ fn abort_out(port: &mut dyn Port, endpoints: Endpoints, tag: u8) {
 /// One USBTMC device on the bus, as [`crate::list_devices`] lists it and an
 /// open matches it.
 pub(crate) struct ListedDevice {
-    /// The selector `--adapter` can use: the USB serial when it has one, a
-    /// bus/address name otherwise.
+    /// The selector `--adapter` can use: the USB serial when the device has
+    /// one, otherwise the name the platform lists it under.
     pub(crate) path: String,
     pub(crate) serial: Option<String>,
     pub(crate) product: Option<String>,
-    info: nusb::DeviceInfo,
+    /// How the device is reached, which each platform has its own way of.
+    open_by: OpenBy,
 }
 
+/// How a listed device is opened: nusb's own enumeration on the desktop,
+/// the application's USB host on Android, which alone can open a device
+/// there.
+enum OpenBy {
+    #[cfg(not(target_os = "android"))]
+    Nusb(nusb::DeviceInfo),
+    /// Android's name for the device, for [`usb_host::usb_host_open`].
+    #[cfg(target_os = "android")]
+    Host(String),
+}
+
+#[cfg(not(target_os = "android"))]
 impl ListedDevice {
     fn from_info(info: nusb::DeviceInfo) -> Self {
         let serial = info
@@ -509,12 +524,13 @@ impl ListedDevice {
             path,
             serial,
             product: info.product_string().map(str::to_string),
-            info,
+            open_by: OpenBy::Nusb(info),
         }
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+/// The bus/address name of a device with no USB serial.
+#[cfg(not(target_os = "android"))]
 fn fallback_path(info: &nusb::DeviceInfo) -> String {
     format!("usb {}:{}", info.bus_id(), info.device_address())
 }
@@ -522,6 +538,7 @@ fn fallback_path(info: &nusb::DeviceInfo) -> String {
 /// Whether a USB device exposes a USBTMC (USB488) interface. Enumeration on
 /// some systems leaves the interface list empty; those devices are kept and
 /// checked again when opened.
+#[cfg(not(target_os = "android"))]
 fn has_usbtmc_interface(info: &nusb::DeviceInfo) -> bool {
     let interfaces: Vec<_> = info.interfaces().collect();
     interfaces.is_empty()
@@ -533,6 +550,7 @@ fn has_usbtmc_interface(info: &nusb::DeviceInfo) -> bool {
 /// The attached USBTMC devices whose vendor/product pair is in `usb_ids`, in
 /// bus order: the meters the registry knows, not every USBTMC instrument on
 /// the bus.
+#[cfg(not(target_os = "android"))]
 pub(crate) fn list(usb_ids: &[(u16, u16)]) -> Result<Vec<ListedDevice>> {
     let devices = nusb::list_devices()
         .wait()
@@ -545,12 +563,32 @@ pub(crate) fn list(usb_ids: &[(u16, u16)]) -> Result<Vec<ListedDevice>> {
         .collect())
 }
 
+/// On Android nusb lists nothing: the devices are the application's
+/// `UsbHost`'s, kept to the pairs `usb_ids` names. Whether one of them is
+/// USBTMC is told at the open, which reads the descriptors
+/// ([`claim_usbtmc_interface`]), as the desktop's listing does for a device
+/// it could not read interfaces of. Android keeps a device's serial from an
+/// application until it has allowed it, so none is listed.
+#[cfg(target_os = "android")]
+pub(crate) fn list(usb_ids: &[(u16, u16)]) -> Result<Vec<ListedDevice>> {
+    Ok(usb_host::usb_host_cables()
+        .into_iter()
+        .filter(|cable| usb_ids.contains(&(cable.vid, cable.pid)))
+        .map(|cable| ListedDevice {
+            path: cable.name.clone(),
+            serial: None,
+            product: cable.product.clone(),
+            open_by: OpenBy::Host(cable.name),
+        })
+        .collect())
+}
+
 /// Open one USBTMC device, or the one `selector` names by USB serial or
 /// listing path. `None` takes the first found. `usb_ids` is the set of
 /// vendor/product pairs the caller's registry lists; an empty slice matches
 /// no device, so auto-detect cannot open an unrelated USBTMC instrument.
 pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box<dyn Transport>> {
-    // With no adapter named, a failure to list or open is the same as finding
+    // With no adapter named, a failure to list is the same as finding
     // nothing: the log keeps the reason and the caller reports the links it
     // looked for, as `open_first_match` does for the HID cables. A named
     // adapter's failure is about that adapter and stays an error.
@@ -576,17 +614,38 @@ pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box
         return Err(no_transport());
     };
     let serial = device.serial.clone();
-    let info = device.info;
-    let (vid, pid) = (info.vendor_id(), info.product_id());
-    let (interface, ep_in, ep_out) = match open_interface(&info) {
+    // Whether an open or claim failure is reported, not folded into "not
+    // found", is `report_open_failure`'s rule: on Android, where the
+    // listing is the application's own and the device is there for the
+    // user to act on, as a HID cable that would not open there does
+    // (`open_first_match`); and wherever the user named the adapter, whose
+    // failure is about that adapter, as `main` returned before this link
+    // existed. A device gone between the listing and the open — Android
+    // names it anew at every plug — is reported by the same rule, for that
+    // one attempt.
+    let device = match open_device(device.open_by) {
+        Ok(device) => device,
+        Err(err) if report_open_failure(selector.is_some(), cfg!(target_os = "android")) => {
+            return Err(err);
+        }
+        Err(err) => {
+            warn!("a USBTMC device is plugged in but would not open: {err}");
+            return Err(no_transport());
+        }
+    };
+    let descriptor = device.device_descriptor();
+    let (vid, pid) = (descriptor.vendor_id(), descriptor.product_id());
+    let (interface, ep_in, ep_out) = match claim_usbtmc_interface(&device) {
         Ok(opened) => opened,
-        Err(err) if selector.is_none() => {
+        Err(err) if report_open_failure(selector.is_some(), cfg!(target_os = "android")) => {
+            return Err(err);
+        }
+        Err(err) => {
             warn!(
                 "a USBTMC device (VID={vid:#06x} PID={pid:#06x}) is plugged in but would not open: {err}"
             );
             return Err(no_transport());
         }
-        Err(err) => return Err(err),
     };
     let endpoints = Endpoints {
         ep_in: ep_in.endpoint_address(),
@@ -611,17 +670,59 @@ pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box
     )))
 }
 
+/// Whether a failure to open a listed USBTMC device, or to claim its
+/// interface, is reported rather than folded into "not found": on Android
+/// (`android`), where the listing is the application's own and the device
+/// is there for the user to act on; and wherever the user named the adapter
+/// (`named`), whose failure is about that adapter. Selector and platform as
+/// parameters, so a host test can hold the rule without a device.
+fn report_open_failure(named: bool, android: bool) -> bool {
+    named || android
+}
+
+/// The device behind a listing. On the desktop the enumeration opens it; on
+/// Android the application's `UsbHost` does, asking the user's permission
+/// where it is needed, and hands over a descriptor to own.
+#[cfg(not(target_os = "android"))]
+fn open_device(by: OpenBy) -> Result<nusb::Device> {
+    let OpenBy::Nusb(info) = by;
+    info.open()
+        .wait()
+        .map_err(|e| usb_error("open the device", e))
+}
+
+/// The device behind a listing, through the application's USB host.
+///
+/// Exercised on a phone only: nothing off Android builds this module or
+/// `nusb::Device::from_fd`, so no test runs it.
+#[cfg(target_os = "android")]
+fn open_device(by: OpenBy) -> Result<nusb::Device> {
+    let OpenBy::Host(name) = by;
+    let fd = usb_host::usb_host_open(&name).map_err(refusal_to_error)?;
+    nusb::Device::from_fd(fd)
+        .wait()
+        .map_err(|e| usb_error("open the device", e))
+}
+
+/// Why the USB host refused an open, as this crate's error.
+#[cfg(target_os = "android")]
+fn refusal_to_error(refusal: usb_host::UsbRefusal) -> Error {
+    match refusal {
+        usb_host::UsbRefusal::NotAllowed => Error::CableNotAllowed,
+        usb_host::UsbRefusal::Failed(why) => Error::Usb(format!("{NAME}: open: {why}")),
+    }
+}
+
 type OpenedInterface = (
     nusb::Interface,
     nusb::Endpoint<Bulk, In>,
     nusb::Endpoint<Bulk, Out>,
 );
 
-fn open_interface(info: &nusb::DeviceInfo) -> Result<OpenedInterface> {
-    let device = info
-        .open()
-        .wait()
-        .map_err(|e| usb_error("open the device", e))?;
+/// The USBTMC (USB488) interface of an open device, claimed, with its bulk
+/// endpoints: the interface found in the active configuration (spec §1),
+/// the kernel's `usbtmc` driver detached from it on Linux.
+fn claim_usbtmc_interface(device: &nusb::Device) -> Result<OpenedInterface> {
     let configuration = device
         .active_configuration()
         .map_err(|e| usb_error("read the active configuration", e))?;
@@ -777,6 +878,18 @@ impl Port for NusbPort {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_usbtmc_open_failure_is_reported_for_android_and_a_named_adapter() {
+        // Android reports it whatever the selector; a named adapter's
+        // failure is about that adapter on every platform, as `main`
+        // returned it. Only the unnamed desktop search folds it into "not
+        // found".
+        assert!(report_open_failure(false, true));
+        assert!(report_open_failure(true, true));
+        assert!(report_open_failure(true, false));
+        assert!(!report_open_failure(false, false));
+    }
 
     /// A shared fake so a test can inspect what was written and aborted.
     struct SharedPort(std::sync::Arc<Mutex<FakeState>>);

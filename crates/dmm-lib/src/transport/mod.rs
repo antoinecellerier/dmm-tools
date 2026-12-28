@@ -21,12 +21,13 @@ pub(crate) mod hid;
 #[cfg(any(target_os = "android", test))]
 mod hid_wire;
 pub(crate) mod open;
-/// USBTMC over nusb; on Android the platform's USB host layer does not offer
-/// it yet, so a stand-in lists nothing and refuses to open.
-#[cfg(not(target_os = "android"))]
-pub(crate) mod usbtmc;
+/// The application's side of USB on Android: listing the devices and
+/// opening one, which only its Java code can do. Shared by the HID cables
+/// and the USBTMC link.
 #[cfg(target_os = "android")]
-#[path = "usbtmc_disabled.rs"]
+pub(crate) mod usb_host;
+/// USBTMC over nusb; on Android through the descriptor the application's
+/// [`usb_host`] opens.
 pub(crate) mod usbtmc;
 
 use crate::error::Result;

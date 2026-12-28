@@ -128,8 +128,10 @@ still connects; a cable that speaks its meters' protocol itself carries no other
 sent on it.
 
 USB comes first: the HID cables, then a USBTMC device on its own interface (claimed through
-`nusb`, detaching the kernel `usbtmc` driver on Linux; Windows needs WinUSB on the interface;
-macOS needs no driver, though no USBTMC meter has run there yet). If nothing answers there, the radio gets a turn, provided the entry lists
+`nusb`, detaching the kernel `usbtmc` driver on Linux; on Android the application opens the
+device in Java and hands the library its descriptor, through `transport/usb_host.rs`; Windows
+needs WinUSB on the interface; macOS needs no driver, though no USBTMC meter has run there
+yet). If nothing answers there, the radio gets a turn, provided the entry lists
 Bluetooth and scanning is allowed. The caller names the peers it takes by advertised name, so an
 open for one meter never lands on another, and a meter with the radio built in and no other link
 is looked for over Bluetooth alone (`Error::BluetoothOnly` says why it was not found).
@@ -371,8 +373,8 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `transport/ch9329.rs` | CH9329 bridge |
 | `transport/ch9325.rs` | CH9325 bridge, with its baud probing |
 | `transport/bu86x.rs` | BU-86X cable, which speaks its meters' protocol itself |
-| `transport/usbtmc.rs` | USBTMC host transport over `nusb` |
-| `transport/usbtmc_disabled.rs` | Stand-in for the USBTMC transport on Android, where it is not supported yet |
+| `transport/usbtmc.rs` | USBTMC host transport over `nusb`; on Android through the descriptor the application opens |
+| `transport/usb_host.rs` | On Android, the application's side of USB: listing devices and opening one, which only its Java code can do |
 | `transport/ble/mod.rs` | Bluetooth LE transport: connect, pick a profile, run its bring-up, subscribe |
 | `transport/ble/search.rs` | Finding a peer by name or address |
 | `transport/ble/profile.rs` | GATT profiles and picking one from a peer's services |
