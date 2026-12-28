@@ -34,7 +34,7 @@ backlog](verification-backlog.md).
 | UT-D02 | RS232 level converter | — | both ways | serial port, not USB; not supported | — |
 | UT-D07B | Bluetooth LE | — | both ways | UT61+/UT161, UT171, UT181 series per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series/) | UT61E+ ([#25](https://github.com/antoinecellerier/dmm-tools/issues/25)) |
 | UT-D07A | Bluetooth LE | — | both ways | UT71, UT171, UT181 series per [UNI-T's page](https://meters.uni-trend.com/product/ut-d-series/) | — untested ([#25](https://github.com/antoinecellerier/dmm-tools/issues/25)) |
-| The meter's own USB link | USBTMC | `1209:D040` | both ways | Alientek DM40 running opendm40 | DM40C on Linux ([open checks](research/opendm40/verification.md)) |
+| The meter's own USB link | USBTMC | `1209:D040` | both ways | Alientek DM40 running opendm40 | DM40C on Linux and Android ([open checks](research/opendm40/verification.md)) |
 | The meter's own Bluetooth LE | Bluetooth LE | — | both ways | Alientek DM40 running opendm40 | DM40C on Linux ([open checks](research/opendm40/verification.md)) |
 
 ## Alientek DM40 (opendm40)
@@ -47,6 +47,8 @@ SCPI link. For USB, plug in the cable and turn the meter on. For Bluetooth LE,
 on by default, close the Alientek phone app first, as the meter takes one
 Bluetooth connection at a time. Linux needs the udev rule for USB; Windows
 needs the USBTMC interface bound to WinUSB ([setup](setup.md#windows--driver)).
+On Android, plugging the meter in offers the app for it
+([setup](setup.md#android-experimental)).
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|

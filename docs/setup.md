@@ -20,11 +20,11 @@ Dev builds may be broken, and only the newest seven are kept, along with the new
 
 ### Android (experimental)
 
-An experimental build of the GUI runs on phones and tablets with Android 7 or later and a 64-bit ARM processor. It reaches meters over Bluetooth and, on a device that can host USB, over their cable. The [Android port note](research/android-port.md#experimental-build) lists what was tried.
+An experimental build of the GUI runs on phones and tablets with Android 7 or later and a 64-bit ARM processor. It reaches meters over Bluetooth and, on a device that can host USB, over their cable and over the USBTMC link of the Alientek DM40 on opendm40. The [Android port note](research/android-port.md#experimental-build) lists what was tried.
 
 1. On the phone, download the file ending in `-android-arm64.apk` from the newest [dev build](#dev-builds), or from a release from v0.11.0 on, and open it.
 2. Android asks whether the browser or file manager may install unknown apps. Allow it, then choose **Install**. Play Protect may offer to scan the app first.
-3. On first start, allow the permission Android asks for: it covers the search for Bluetooth meters. Plug a cable in and Android offers to open dmm-tools for it.
+3. On first start, allow the permission Android asks for: it covers the search for Bluetooth meters. Plug a cable or the DM40 in and Android offers to open dmm-tools for it; accept, and the meter opens. Declined, plug it in again for a new prompt.
 
 Where Android refuses apps from unverified developers, either [allow them in Android's settings](https://support.google.com/android/answer/17588095), or install from a computer with `adb install <file>.apk`.
 

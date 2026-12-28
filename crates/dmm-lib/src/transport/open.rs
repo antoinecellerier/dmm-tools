@@ -1357,12 +1357,13 @@ mod tests {
         );
     }
 
-    /// The cables the Android application tells the system are its own must
-    /// be the known transports too: one left out is asked about at every
-    /// plug-in, and a stale one has Android offer the application for
-    /// hardware nothing here opens.
+    /// The devices the Android application tells the system are its own
+    /// must be the ones it opens: the known transports and the USBTMC
+    /// meters of the registry. One left out is never offered by the system
+    /// when plugged in, and a stale one has Android offer the application
+    /// for hardware nothing here opens.
     #[test]
-    fn android_usb_filter_covers_exactly_the_known_transports() {
+    fn android_usb_filter_covers_exactly_the_usb_devices_opened() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../android/app/src/main/res/xml/usb_cables.xml"
@@ -1386,13 +1387,20 @@ mod tests {
         let mut in_code: Vec<String> = KNOWN_TRANSPORTS
             .iter()
             .map(|kt| format!("{:04x}:{:04x}", kt.vid, kt.pid))
+            .chain(
+                registry::DEVICES
+                    .iter()
+                    .flat_map(|d| d.usb_ids.iter())
+                    .map(|&(vid, pid)| format!("{vid:04x}:{pid:04x}")),
+            )
             .collect();
 
         in_filter.sort_unstable();
         in_code.sort_unstable();
+        in_code.dedup();
         assert_eq!(
             in_filter, in_code,
-            "usb_cables.xml and KNOWN_TRANSPORTS disagree on vid:pid"
+            "usb_cables.xml and the usb devices opened disagree on vid:pid"
         );
     }
 }

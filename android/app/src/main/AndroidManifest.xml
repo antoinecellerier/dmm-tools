@@ -34,10 +34,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Android offers the application when one of its cables is
-                 plugged in, and a user who takes the offer for good is not
-                 asked for the cable again: a permission asked for at run
-                 time lasts only until the cable is pulled. -->
+            <!-- Android offers the application when one of its USB devices
+                 is plugged in, and a user who takes the offer for good is
+                 not asked again: a permission asked for at run time lasts
+                 only until the device is unplugged. -->
             <intent-filter>
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
             </intent-filter>

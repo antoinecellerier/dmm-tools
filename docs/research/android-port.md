@@ -103,6 +103,12 @@ What worked:
   (`transport/hid_android.rs`), so the bridges are the desktop's. The
   session reads the meter at the desktop's pace and comes back by itself
   after the cable was pulled and plugged in again.
+- The Alientek DM40 on opendm40 over USB: the USBTMC device opened through
+  the same descriptor hand-off (`transport/usb_host.rs`), found from
+  Auto-detect, reading continuously, its refusal and the screen-off USB
+  suspend each ending in the reconnect loop's clean recovery, and a replug
+  answered by the system's own offer, after which the session reconnects
+  by itself.
 
 What it showed about Android:
 
@@ -182,7 +188,7 @@ a layout for a phone screen, Android versions other than 12 and 14, meters
 other than the UT61E+ and the DM40. The texts a phone shows unasked name the
 phone where the reader has to tell it from the meter, and leave out the
 command-line advice; hovers, which a finger does not bring up, and the keys
-they name are the desktop's, as are the list of USB cables in the
+they name are the desktop's, as are the list of USB devices in the
 nothing-found error and What's New.
 
 ## Scope

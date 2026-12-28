@@ -75,8 +75,8 @@ public class MainActivity extends NativeActivity {
      * taken, which starts the activity for the cable, or turned down.
      */
     private final AtomicBoolean cableOffered = new AtomicBoolean();
-    /** The cables of res/xml/usb_cables.xml as "vendor:product", once read. */
-    private Set<String> cableIds;
+    /** The ids of res/xml/usb_cables.xml as "vendor:product", once read. */
+    private Set<String> offeredIds;
 
     /**
      * Shows the system's document picker and waits for the answer. Called by
@@ -257,9 +257,10 @@ public class MainActivity extends NativeActivity {
                     }
                     if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
                         usbNotAsked.add(device.getDeviceName());
-                        // The system offers the application for its cables
-                        // alone: nothing is to be expected of a mouse.
-                        if (isCable(device)) {
+                        // The system offers the application for the devices
+                        // the XML lists — its cables and meters: nothing is
+                        // to be expected of a mouse.
+                        if (isOffered(device)) {
                             usbOfferPending.add(device.getDeviceName());
                         }
                     } else {
@@ -372,11 +373,12 @@ public class MainActivity extends NativeActivity {
     }
 
     /**
-     * Whether the device is one of the cables res/xml/usb_cables.xml lists,
-     * the ones the system offers the application for.
+     * Whether the device is one of those res/xml/usb_cables.xml lists —
+     * the cables and the USBTMC meters the application opens, the ones the
+     * system offers the application for when one is plugged in.
      */
-    private synchronized boolean isCable(UsbDevice device) {
-        if (cableIds == null) {
+    private synchronized boolean isOffered(UsbDevice device) {
+        if (offeredIds == null) {
             Set<String> ids = new HashSet<>();
             try (XmlResourceParser xml = getResources().getXml(R.xml.usb_cables)) {
                 for (int event = xml.next(); event != XmlPullParser.END_DOCUMENT; event = xml.next()) {
@@ -386,11 +388,11 @@ public class MainActivity extends NativeActivity {
                     }
                 }
             } catch (XmlPullParserException | IOException e) {
-                // Built into the package: it reads, or none is a cable.
+                // Built into the package: it reads, or none is offered.
             }
-            cableIds = ids;
+            offeredIds = ids;
         }
-        return cableIds.contains(device.getVendorId() + ":" + device.getProductId());
+        return offeredIds.contains(device.getVendorId() + ":" + device.getProductId());
     }
 
     /**
