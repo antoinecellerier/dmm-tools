@@ -1210,6 +1210,12 @@ A UT217A sets bit 17 in its Inrush mode and bit 18 in scope mode
 remote `0D 01` from AC A, and 0x20004, AUTO set, by a remote `0D 01` from
 MaxMin (§10.8) [HARDWARE].
 
+No status bit marks a CMS's millivolts: F2 steps V DC, V AC, mV DC and mV AC,
+seen on a CMS101, and the last two are functions 0 and 1 with prefix 3 (m)
+where the first two have 4, on a UT217A too [HARDWARE]. The manual's V ranges
+start at 2.0000 V, and Auto kept prefix 4 with the leads open, so the prefix
+tells the functions apart.
+
 ### 10.7 VC871 (code 87)
 
 The only model branch in the parser (R10W:1077-1404): digits are always 5

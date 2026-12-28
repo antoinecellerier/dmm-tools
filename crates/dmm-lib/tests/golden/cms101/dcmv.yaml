@@ -1,0 +1,14 @@
+# mV DC with the leads open. Not compared with the LCD.
+# Captured 2026-12-27 from an OWON CMS101 over Bluetooth (issue #45, @valiant8086, 0.13.0 c616f8a report, step dcmv).
+raw_hex: "1B 00 F0 A9 00 00 9B 01 F0 00 00 00 04 00 00"
+mode_byte: "0x00"
+mode: "DC mV"
+display_raw: "0.169"
+value: "0.169"
+unit: "mV"
+range_label: ""
+progress: 0
+flags:
+  auto_range: true
+  dc: true
+resolution: "0.001mV"
