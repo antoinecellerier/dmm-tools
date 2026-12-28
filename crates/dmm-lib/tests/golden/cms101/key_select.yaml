@@ -1,0 +1,13 @@
+# AC V, after a remote Select in DC V. Not compared with the LCD.
+# Captured 2026-12-27 from an OWON CMS101 over Bluetooth (issue #45, @valiant8086, 0.13.0 c616f8a report, step key_select).
+raw_hex: "64 00 F0 00 00 00 A2 01 F0 00 00 00 04 00 00"
+mode_byte: "0x01"
+mode: "AC V"
+display_raw: "0.0000"
+value: "0"
+unit: "V"
+range_label: ""
+progress: 0
+flags:
+  auto_range: true
+resolution: "0.0001V"

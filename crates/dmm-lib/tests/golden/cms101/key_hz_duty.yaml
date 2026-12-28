@@ -1,0 +1,17 @@
+# Duty with Hz as the sub-value, after a remote Hz/Duty in Hz. Not compared with the LCD.
+# Captured 2026-12-27 from an OWON CMS101 over Bluetooth (issue #45, @valiant8086, 0.13.0 c616f8a report, step key_hz_duty).
+raw_hex: "E1 11 F0 00 00 00 A3 11 F0 00 00 00 04 00 00"
+mode_byte: "0x07"
+mode: "Duty %"
+display_raw: "0.0"
+value: "0"
+unit: "%"
+range_label: ""
+progress: 0
+flags:
+  auto_range: true
+aux:
+  - label: "Hz"
+    value: "0.000"
+    unit: "Hz"
+resolution: "0.10%"

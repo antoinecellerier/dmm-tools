@@ -44,9 +44,9 @@ and each still wants a capture of our own.
 ## Advertising and GATT
 
 - The default name "BDM", the FFF0 UUID in the advertisement (the app's
-  optional filter; absent on a B35T+ and a B41T+, §14.3 D1; a CM2100B's is
-  in §2) and a public address (the PC's assumption; public on a B35T+) (§2)
-  — decides what a search can match. Needs a passive scan per model.
+  optional filter; absent on a B35T+ and a B41T+, §14.3 D1; a CM2100B's and a
+  CMS101's are in §2) and a public address (the PC's assumption; public on a
+  B35T+) (§2) — decides what a search can match. Needs a passive scan per model.
 - Which models advertise their model name out of the box, as a CM2100B
   does (§2) — decides the names the entries list (`owon/devices.rs`).
   Needs a scan log per model.
@@ -229,14 +229,14 @@ and each still wants a capture of our own.
 
 ## 15-byte frame
 
-- A first trace per 15-byte model in DC V but the CMS061 — settles [§10.2](reverse-engineered-protocol.md#102-framing)'s
+- A first trace per 15-byte model in DC V but the CMS061 and CMS101 — settles [§10.2](reverse-engineered-protocol.md#102-framing)'s
   frames per notification and `FF` skip, G24 bits 11 and 13-23 and V24 bit 19
   (as on a VC871, §14.2, §14.4) for that model. With no model code read, a
   read waits for three 6-byte or two 15-byte frames before it trusts either
   frame kind. Needs the gate steps on each.
-- FFF2 byte 0 per 15-byte model: 101, 65, 67, 69, 87, 89, 91, 92 by the
-  app's names ([§10.1](reverse-engineered-protocol.md#101-models); 61 on a
-  UT217A, §12.2), and whether a UT217B sends 101 (§9.4) — decides which
+- FFF2 byte 0 per 15-byte model: 65, 67, 69, 87, 89, 91, 92 by the app's
+  names ([§10.1](reverse-engineered-protocol.md#101-models); 61 on a UT217A,
+  101 on a CMS101, §12.2), and whether a UT217B sends 101 (§9.4) — decides which
   entry detection opens. Needs `dmm-cli info` on each.
 - The advertised name of a Voltcraft meter out of the box: "BDM", "VC871",
   "VC891", "VCxxx" or "VC8xx_1" (§2; Windows listed a VC871 as "VC871",
@@ -303,6 +303,11 @@ and each still wants a capture of our own.
 - The CMS's MaxMin sub-value against the LCD's Max and Min, and what sets MAX
   or MIN: F1 set either (§9.4) — settles the sub-value's label, "Max" under MAX
   and "Min" under MIN. Needs `maxmin` twice, the LCD's three values noted. (#45)
+- A CMS101's readings against its LCD (§9.4) — decides which of its steps count
+  as confirmed. Needs its unverified `capture` steps, the screen read. (#45)
+- Auto-detection of a CMS101 after a restart: in the one run the link did not
+  reopen — decides its `detection_verified` and whether it is Verified. Needs
+  `capture --steps detect`. (#45)
 - The point a CMS061 sends on its top current range and over 200 µF: 600A
   and 2000µF by its manual, 600.0A and 2.000mF by UT217's — decides those
   rows' keys (`owon/specs.rs`). Needs `dca` over 200 A, `cap` over 200 µF. (#45)

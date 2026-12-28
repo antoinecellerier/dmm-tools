@@ -290,7 +290,7 @@ Voltcraft meters, until the Bluetooth symbol shows.
 | B35T+ | 6000 | 🧪 Experimental ([#42](https://github.com/antoinecellerier/dmm-tools/issues/42)) | hFE and a mV position |
 | B41T+ | 22000 | 🧪 Experimental ([#43](https://github.com/antoinecellerier/dmm-tools/issues/43)) | a mV position; no hFE |
 | CM2100B | 19999 | ✅ Verified ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)) | clamp: 2 A, 20 A and 100 A positions; NCV, ZERO; no temperature |
-| CMS101 / UNI-T UT217B | 20000 | 🧪 Experimental ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)) | clamp, 1000 A; oscilloscope mode; NCV, inrush; second display as a sub-value |
+| CMS101 / UNI-T UT217B | 20000 | 🟡 Partly verified ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)) | clamp, 1000 A; oscilloscope mode; NCV, inrush; second display as a sub-value |
 | CMS061 / UNI-T UT217A | 20000 | ✅ Verified ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)) | clamp, 600 A; oscilloscope mode; NCV, inrush; second display as a sub-value |
 | OW65B | 6000 | 🧪 Experimental ([#46](https://github.com/antoinecellerier/dmm-tools/issues/46)) | LoZ, 4-20 mA; second display as a sub-value |
 | OW67B | 60000 | 🧪 Experimental ([#47](https://github.com/antoinecellerier/dmm-tools/issues/47)) | AC, DC and USB power; LoZ, 4-20 mA, peak; second display as a sub-value |
@@ -302,7 +302,9 @@ Voltcraft meters, until the Bluetooth symbol shows.
 
 A UT217A has run the CMS061's modes, NCV, negative DC V, every remote key but
 Light, and auto-detection ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45));
-oscilloscope mode shows no reading, as the meter sends none. A CM2100B has
+oscilloscope mode shows no reading, as the meter sends none. A CMS101 has run
+the same modes and keys; its readings against its screen and its auto-detection
+are still to confirm, and no UT217B has run. A CM2100B has
 run auto-detection, the SELECT, HOLD and ZERO keys and every function but
 VFC ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)); its
 backlight key is unrun, and while HOLD shows, it sends no readings. No

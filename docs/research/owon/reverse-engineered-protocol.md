@@ -202,16 +202,16 @@ same for every code but 55 [VENDOR, both]. The manuals' counts are in §9.1.
 | Item | Value | Source | Tag |
 |---|---|---|---|
 | Advertised name | "BDM" by default: the app's device list shows it ("select BDM", "Click 'BDM' in the device list to pair") | B35-UM p.26/21; OW18-UM p.24/19; OW16-UM p.25/20; B33-UM p.24/19; CM2100-UM p.17/14-18/15 | [KNOWN] (cross-reference §14); a CM2100B advertised "CM2100B", its name out of the box, never renamed [HARDWARE] |
-| Name, 15-byte meters | "BDM" in the app's list in the CMS and OW6x manuals, and on every device card and controls screen of VAPP, whose controls screen shows the VC925's key list (§10.8). Voltcraft's meter manuals say to select "VC871", "VC891" or "VCxxx"; VC-APP's screenshots show "VC8xx_1" and "VC8xx_2", and a V4 printing of Voltcraft's app manual dated 2023-10, bundled in UNI-T's app (`2576866_67_V4_1023_02_jh_m_app_en.pdf` p.5-7), "VC8xx_1", on p.5 with "Filter device" on | CMS101-UM p.34/29; OW65-UM p.28/23-29/24; OW67-UM p.33/28-34/29; OW69-UM p.30/25-31/26; VAPP p.6-8, p.11, p.14-15, p.20, p.22-23; VC871-UM p.92; VC891-UM p.82; VC915-UM p.88; VC925-UM p.94; VC-APP p.12, p.15 | [KNOWN]; a UT217A advertised "BDM" [HARDWARE]; which name a Voltcraft meter advertises out of the box is [UNVERIFIED] (cross-reference §14) |
+| Name, 15-byte meters | "BDM" in the app's list in the CMS and OW6x manuals, and on every device card and controls screen of VAPP, whose controls screen shows the VC925's key list (§10.8). Voltcraft's meter manuals say to select "VC871", "VC891" or "VCxxx"; VC-APP's screenshots show "VC8xx_1" and "VC8xx_2", and a V4 printing of Voltcraft's app manual dated 2023-10, bundled in UNI-T's app (`2576866_67_V4_1023_02_jh_m_app_en.pdf` p.5-7), "VC8xx_1", on p.5 with "Filter device" on | CMS101-UM p.34/29; OW65-UM p.28/23-29/24; OW67-UM p.33/28-34/29; OW69-UM p.30/25-31/26; VAPP p.6-8, p.11, p.14-15, p.20, p.22-23; VC871-UM p.92; VC891-UM p.82; VC915-UM p.88; VC925-UM p.94; VC-APP p.12, p.15 | [KNOWN]; a UT217A and a CMS101 advertised "BDM" [HARDWARE]; which name a Voltcraft meter advertises out of the box is [UNVERIFIED] (cross-reference §14) |
 | Rename | the app can rename the meter; the name "will be memorized in the device"; "Only digits, letters and underscore can be entered". Voltcraft: "The new name is permanently stored on the multimeter" | B35-UM p.28/23; VAPP p.7 | [KNOWN]; the command is §7.2 |
 | Renamed name advertised | the manual says the name is stored in the meter, and the app lists the scanned name, or one the phone holds (next row) | — | [INFERRED]; [UNVERIFIED] on a meter (cross-reference §14) |
 | The name the app lists | on Android, the scan record's device name (`ScanRecord.getDeviceName()`), else `BluetoothDevice.getName()`, else empty (RBC, the scan-result mapper). So a name in the app's list, or in a manual's screenshot of it, is not always the advertised one | app | [VENDOR, app] for the calls; that `getName()` gives a name the phone has cached, and so the last sentence, [INFERRED from Android's API] |
 | Name filter | none in either program. The app shows any peer whose name, stripped to `[0-9a-zA-Z_]`, is not empty, de-duplicated by id, a listed id that comes with another name taking the new one (`device_add_view_model.dart:202-563`; `built_in_ble_device.dart:36-78`); the PC lists every advertiser by address, its name field left `""` with the comment `// "BDM"` (`kernal/Event.java:178-191`, `:188`). The app holds no name it expects and writes none but the owner's: no "BDM" among its strings, and "Lilliput" only in its copyright line, 2026-11-27 | app, PC | [VENDOR, both] |
 | Name filter, desktop program | none: every device is listed, one without a name as "(unknown)". Over the dongle the name is the Complete Local Name (AD type 0x09) alone, without the characters outside `[\w\s]`; over Windows' Bluetooth, the name Windows gives, stripped to `[0-9a-zA-Z_]`. No "Filter device" switch and no scan filter (`UniversalBle.startScan()` without arguments); "VC" is loaded only by the CSV code, 2026-11-27 | desktop `formDeviceInfoEvent` (0x430588), `updateByDeviceInfoEvent` (0x430b64), `formDiscoveredDevice` (0x431214), `renderItem` (0x672c24), `startScan` (0x42e3ec, closure 0x42ef38), `toUniversalScanFilter` (0x751794), `isVoltcraftModelByName` (0x646400), `fromCSVFileStr` (0x6665d4) | [VENDOR, desktop]; that the switch is absent [INFERRED: its text is in the translations, no code reads it] |
 | Other advertising data | read by neither: the app uses only the device id and name; the PC ignores the event type, address type and advertising data (`kernal/Event.java:159-203`). The desktop program fetches the manufacturer data (AD type 0xFF) on both paths, and the functions that fetch it do nothing with it; a use elsewhere was not searched for | app, PC; desktop, as above | [VENDOR, both]; [VENDOR, desktop] |
-| Service filter | the app's optional "Filter device" switch scans with service `0000fff0-0000-1000-8000-00805f9b34fb` (`ble_device_scanner.dart:30`, `:130-145`); it is off by default in OWON's build (`device_add_view_model.dart:63-83`, `:181-185`; `main.dart:13-21`) and on in Voltcraft's (V:`device_add_view_model.dart:63-80`, `:181-185`). The manuals: "Filter device" hides incompatible meters (B35-UM p.25/20-26/21); VAPP tells the user to switch it on and shows "BDM" found with it on (p.6-7) | app, manual | [VENDOR, app], [KNOWN]; that the meter advertises the FFF0 UUID [INFERRED from the filter and VAPP's screenshot]; a CM2100B advertised it [HARDWARE]; other models [UNVERIFIED] (cross-reference §14, D1) |
+| Service filter | the app's optional "Filter device" switch scans with service `0000fff0-0000-1000-8000-00805f9b34fb` (`ble_device_scanner.dart:30`, `:130-145`); it is off by default in OWON's build (`device_add_view_model.dart:63-83`, `:181-185`; `main.dart:13-21`) and on in Voltcraft's (V:`device_add_view_model.dart:63-80`, `:181-185`). The manuals: "Filter device" hides incompatible meters (B35-UM p.25/20-26/21); VAPP tells the user to switch it on and shows "BDM" found with it on (p.6-7) | app, manual | [VENDOR, app], [KNOWN]; that the meter advertises the FFF0 UUID [INFERRED from the filter and VAPP's screenshot]; a CM2100B and a CMS101 advertised it [HARDWARE]; other models [UNVERIFIED] (cross-reference §14, D1) |
 | Address type | the PC connects with the peer address type hard-coded to public (`kernal/Command.java:160-176`), and so does the desktop program over the dongle (desktop `connectCmd` (0x73aa00)) | PC, desktop | [VENDOR, PC]; [VENDOR, desktop]; that the meters use a public address [INFERRED] (cross-reference §14) |
-| Service | FFF0, required by the app in its short or 128-bit form (`owon_imeter/device_manager/utils.dart:92-146`). No service UUID appears in the PC source; it discovers nothing (`kernal/BleAgent.java:161-163`). The desktop program discovers FFF0 and requires it and the four characteristics, as the app does (§3.2; the desktop program's steps, §3.3) | app, desktop | [VENDOR, app]; [VENDOR, desktop]; a CM2100B offers 1800, 1801, 180A, FFF0 and `00010203-0405-0607-0809-0a0b0c0d1911` [HARDWARE] |
+| Service | FFF0, required by the app in its short or 128-bit form (`owon_imeter/device_manager/utils.dart:92-146`). No service UUID appears in the PC source; it discovers nothing (`kernal/BleAgent.java:161-163`). The desktop program discovers FFF0 and requires it and the four characteristics, as the app does (§3.2; the desktop program's steps, §3.3) | app, desktop | [VENDOR, app]; [VENDOR, desktop]; a CM2100B offers 1800, 1801, 180A, FFF0 and `00010203-0405-0607-0809-0a0b0c0d1911`, a CMS101 1800, 1801, 180A, AE00 and FFF0 [HARDWARE] |
 | FFF1 | commands (§7.2); read back for the challenge reply and the `*READlen?` reply. PC name "RW" | app, PC | [VENDOR, both] |
 | FFF2 | device information, read once (§4). PC name "R" | app, PC | [VENDOR, both] |
 | FFF3 | key presses (§7.1). PC name "W" | app, PC | [VENDOR, both] |
@@ -885,7 +885,8 @@ and 1000 A as the CMS061 and CMS101 do [INFERRED from comparing the
 manuals]. UNI-T files the manual as material from an outside vendor, and
 its UT217 app is OWON's (approach, source 9) [VENDOR, UNI-T]. UNI-T's
 product page gives 20000 counts for both. A UT217A sends model code 61 on
-FFF2, the CMS061's (§12.2) [HARDWARE]; the UT217B's code is [UNVERIFIED].
+FFF2, the CMS061's, and a CMS101 sends 101 (§12.2) [HARDWARE]; the UT217B's
+code is [UNVERIFIED].
 
 | | CMS101, CMS061 | OW65B | OW67B, VC871 | OW69B, VC891 | VC915 | VC925 PV |
 |---|---|---|---|---|---|---|
@@ -999,6 +1000,14 @@ AC+DC (VC915-UM p.73); the voltage in Motor (p.76); irradiance or temperature
 in PV mode (VC925-UM p.69). Cites: OW65-UM p.26/21-27/22; OW67-UM p.14/9, p.27/22-32/27;
 VC871-UM p.78, p.85-88.
 
+**CMS101 against UT217A.** A CMS101 (#45, Bluetooth, @valiant8086) ran every
+CMS function but the scope's voltage, and sent no function, prefix and decimal
+code together that a UT217A had not. Its MaxMin set status bit 5 (MAX), with the
+signed running maximum as the sub-value, in all 273 frames. Inrush entered from
+Hz/A keeps Hz as the main reading and AC A as the sub-value, at status 0x20000.
+On both meters HOLD clears AUTO, and mV,AC never sets it [HARDWARE]. The
+CMS101's readings against its LCD are [UNVERIFIED].
+
 **Keys on the meter.** The CMS has a power key (DMM/OSC), HOLD (held: "DCA
 to zero"), Tab⇌ (menu pages), F1-F4, ▲▼, ◄► and A (CMS101-UM p.11/6,
 p.13/8, p.26/21-28/23). The OW65 has F1 RANGE, F2 MAX/MIN, F3 REL, F4 HOLD,
@@ -1067,10 +1076,10 @@ name no product found with a radio, 2026-10-02.
 
 Each notification is cut into 15-byte chunks and a shorter remainder dropped
 (BM:367-399); nothing is kept between notifications, so a frame split across
-two is lost to the app (BM:357-405) [VENDOR, app]. A UT217A sends one whole
-frame per notification, about every 195 ms, none ending in `FF`, and sets
-none of G24 bits 11 and 13-15 or V24 bit 19 in any mode it ran (§10.3,
-§10.4) [HARDWARE]; whether another model splits a frame, or sends several
+two is lost to the app (BM:357-405) [VENDOR, app]. A UT217A and a
+CMS101 send one whole frame per notification, about every 195 and 202 ms, none
+ending in `FF`, and set none of G24 bits 11 and 13-15 or V24 bit 19 in any mode
+they ran (§10.3, §10.4) [HARDWARE]; whether another model splits a frame, or sends several
 per notification, is [UNVERIFIED] (cross-reference §14). A chunk whose byte
 14 is `FF` is skipped (BM:399-405); that the byte tested is the last is
 [INFERRED from the listing selector read as `last`]. Whether any meter's
@@ -1258,7 +1267,8 @@ V,DC to V,AC; `03 01` set HOLD in V,DC, and also in mV,AC; `04 01` set REL in
 V,DC with the reading as the sub-value; `02 01` in V,DC cleared AUTO and went
 from decimal code 2 to 1; `06 01` in V,DC set MAX with the running maximum as
 the sub-value (§9.4); `05 01` in Hz went to duty; and `0D 01` in AC A set
-Inrush (§10.6).
+Inrush (§10.6). A CMS101 (#45, @valiant8086) did the same, with `03 01`,
+`04 01`, `02 01` and `06 01` sent in mV,DC [HARDWARE].
 
 On an OWON CMS061 over Bluetooth (#45, @juliofernandesfreitas, reported
 without a trace or the program that sent the keys), Select, Range, Hold, Rel,
@@ -1357,6 +1367,15 @@ A UT217A's FFF2 value, 16 bytes [HARDWARE]:
 Decode [INFERRED, from §4]: code 0x3D = 61 (CMS061, so the UT217A is
 OWON's CMS061 on the wire), byte 1 `00`, firmware 1.4.0 by the app's reading,
 byte 5 `00`.
+
+A CMS101's FFF2 value, 16 bytes [HARDWARE]:
+
+```
+65 00 01 08 01 00 00 00 00 00 00 00 00 00 00 00
+```
+
+Decode [INFERRED, from §4]: code 0x65 = 101 (CMS101), byte 1 `00`, firmware
+1.8.1 by the app's reading, byte 5 `00`.
 
 A CM2100B's FFF2 value, 16 bytes [HARDWARE]:
 

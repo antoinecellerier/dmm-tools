@@ -900,9 +900,11 @@ mod tests {
     /// the Brymen BM52x from the same reporter's BM525s (issue #36,
     /// 2026-10-28) have run for their main modes only, so they are
     /// PartlyVerified (see their profiles). The OWON CMS061 is Verified from
-    /// one reporter's UT217A, keys included (issue #45, 2026-11-06), and the
-    /// UT71C/D/E from one reporter's UT71D, every function and button
-    /// (issue #22, 2026-11-18 and 2026-11-22), and the OWON CM2100B from
+    /// one reporter's UT217A, keys included (issue #45, 2026-11-06), the
+    /// CMS101 PartlyVerified from another's captures, not compared with its
+    /// screen (issue #45, 2026-12-28), and the UT71C/D/E from one reporter's
+    /// UT71D, every function and button (issue #22, 2026-11-18 and
+    /// 2026-11-22), and the OWON CM2100B from
     /// one reporter's captures, all but VFC and the backlight key (issue #44,
     /// 2026-12-06 and 2026-12-08), and the Brymen BM78xBT from one
     /// reporter's BM788BT, all but Auto V on an AC source (issue #33,
@@ -927,7 +929,7 @@ mod tests {
             "ut60bt",
             "opendm40",
         ];
-        const PARTLY_VERIFIED: &[&str] = &["ut181a", "bm82x", "bm52x"];
+        const PARTLY_VERIFIED: &[&str] = &["ut181a", "bm82x", "bm52x", "cms101"];
         for device in DEVICES {
             if !device.requires_hardware {
                 continue;

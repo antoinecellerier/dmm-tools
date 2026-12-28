@@ -1,6 +1,6 @@
 //! Capture steps per model, each worded from its own manual.
 //!
-//! Nothing here has run on a meter. Each list is the gate, then the dial one
+//! The `_VERIFIED` lists name what a meter has confirmed. Each list is the gate, then the dial one
 //! way round from its first position with the lead changes grouped, then the
 //! remote keys the entry offers (spec §7.3, §10.8). A key leaves the meter
 //! wherever it put it, which no manual step starts from, so the keys go last,
@@ -61,6 +61,7 @@ pub(super) fn steps(code: u8) -> Vec<CaptureStep> {
     steps.extend(keys);
     let verified: &[&str] = match code {
         c if c == super::model::CMS061.code => CMS061_VERIFIED,
+        c if c == super::model::CMS101.code => CMS101_VERIFIED,
         c if c == super::model::CM2100B.code => CM2100B_VERIFIED,
         _ => &[],
     };
@@ -1206,7 +1207,7 @@ const LEAD_ERROR: &[(Flag, bool)] = &[(Flag::LeadError, true)];
 /// is the jaws only; HOLD held zeroes DC A (p.13/8, p.18/13). The power key
 /// switches between the multimeter and the oscilloscope (p.13/8), where
 /// Bluetooth keeps streaming (spec §9.4). The CMS061's [`CMS061_VERIFIED`]
-/// steps are confirmed.
+/// and the CMS101's [`CMS101_VERIFIED`] steps are confirmed.
 fn cms() -> Vec<CaptureStep> {
     let mut steps = steps::gate_steps(
         Volts::DcV,
@@ -1386,6 +1387,20 @@ const CMS061_VERIFIED: &[&str] = &[
     "aca_hz",
     "inrush",
     "scope",
+    "key_select",
+    "key_hold",
+    "key_rel",
+    "key_range",
+    "key_minmax",
+    "key_hz_duty",
+    "key_inrush",
+];
+
+/// The steps a CMS101 confirmed, #45: the keys, whose effect the frames show
+/// by themselves. Every other step ran too and sent what a UT217A sends, but
+/// nobody compared its readings with the screen. Hold, Rel, Range and
+/// Max/Min were sent in mV,DC.
+const CMS101_VERIFIED: &[&str] = &[
     "key_select",
     "key_hold",
     "key_rel",
@@ -2929,7 +2944,7 @@ fn vc925pv_keys() -> Vec<CaptureStep> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::protocol::owon::model::{CM2100B, CMS061, MODELS};
+    use crate::protocol::owon::model::{CM2100B, CMS061, CMS101, MODELS};
 
     /// The CMS key steps' starting states, against frames a UT217A sent (#45):
     /// each state can be reached, and the state the step before leaves, or the
@@ -3108,12 +3123,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_cms061_and_cm2100b_are_verified() {
+    fn only_the_cms_and_cm2100b_steps_are_verified() {
         for (code, _) in entries() {
             let steps = steps(code);
             let verified: Vec<&str> = steps.iter().filter(|s| s.verified).map(|s| s.id).collect();
             let want: &[&str] = match code {
                 c if c == CMS061.code => CMS061_VERIFIED,
+                c if c == CMS101.code => CMS101_VERIFIED,
                 c if c == CM2100B.code => CM2100B_VERIFIED,
                 _ => &[],
             };

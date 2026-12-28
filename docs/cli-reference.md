@@ -83,7 +83,7 @@ The CLI also opens the saved Bluetooth device (`bluetooth_device` in the setting
 | `b41t+` | `b41t`, `owon-b41t+` | B41T+ (experimental) |
 | `cm2100b` | `owon-cm2100b` | CM2100B (verified) |
 | `cms061` | `owon-cms061` | CMS061 (verified) |
-| `cms101` | `owon-cms101` | CMS101 (experimental) |
+| `cms101` | `owon-cms101` | CMS101 (partly verified) |
 | `ow18b` | `ow16b`, `owon-ow18b`, `owon-ow16b` | OW18B/OW16B (experimental) |
 | `ow18e` | `owon-ow18e` | OW18E (experimental) |
 | `ow65b` | `owon-ow65b` | OW65B (experimental) |
@@ -104,7 +104,7 @@ The CLI also opens the saved Bluetooth device (`bluetooth_device` in the setting
 | `ut181a` | `ut181` | UT181A (partly verified) |
 | `ut202bt` |  | UT202BT (experimental) |
 | `ut217a` |  | UT217A (verified) |
-| `ut217b` |  | UT217B (experimental) |
+| `ut217b` |  | UT217B (partly verified) |
 | `ut803` |  | UT803 (experimental) |
 | `ut804` |  | UT804 (verified) |
 | `ut8802` | `ut8802n` | UT8802 (experimental) |

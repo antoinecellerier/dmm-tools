@@ -1,0 +1,12 @@
+# Inrush with nothing in the jaws, after a remote Inrush in AC A. Not compared with the LCD.
+# Captured 2026-12-27 from an OWON CMS101 over Bluetooth (issue #45, @valiant8086, 0.13.0 c616f8a report, step key_inrush).
+raw_hex: "E2 00 F0 00 00 00 A3 01 F0 00 00 00 00 00 02"
+mode_byte: "0x03"
+mode: "Inrush"
+display_raw: "0.00"
+value: "0"
+unit: "A"
+range_label: ""
+progress: 0
+flags: {}
+resolution: "0.01A"

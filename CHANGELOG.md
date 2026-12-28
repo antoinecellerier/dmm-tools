@@ -5,6 +5,7 @@
 ### Devices
 
 - **The Alientek DM40 on opendm40 is read over USB** — main DMM functions, with the power meter in the meter's own unit and digits. Thanks to [@lorf](https://github.com/lorf) ([#80](https://github.com/antoinecellerier/dmm-tools/pull/80)).
+- **The OWON CMS101 is partly verified** — thanks to [@valiant8086](https://github.com/valiant8086) for the captures ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
 
 ### GUI
 
