@@ -314,8 +314,10 @@ sub-steps, mode switches included, are steps of their own. A rejected transfer i
 frame with no matching sample and a line under `diagnostics`. Every field added since the first
 report format is optional on read, so older reports still resume.
 
-As a privacy rule, the report records no cable serial number: reports are attached to public
-issues, and a serial would be published with them.
+As a privacy rule, the report records no cable serial number, nor a Bluetooth
+address: reports are attached to public issues, and either would be published
+with them. The transport's info text and the error texts a report
+carries name a Bluetooth meter by its address, and both are scrubbed.
 
 An excerpt of one step, its samples' `progress` and `flags` left out:
 

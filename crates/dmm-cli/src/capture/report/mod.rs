@@ -13,7 +13,7 @@ mod trust;
 pub(crate) use file::{from_yaml, save_report};
 pub(super) use file::{
     hex_bytes, hex_string, load_or_create_report, no_response_path, populate_report_metadata,
-    tool_version,
+    scrub_addresses, tool_version,
 };
 pub(crate) use trust::Trust;
 
