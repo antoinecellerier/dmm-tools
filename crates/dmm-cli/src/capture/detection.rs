@@ -180,7 +180,9 @@ pub(crate) type Reopen<'a> =
 /// itself opened through detection. `None` leaves the report's section as it
 /// is: for the mock, which has no link to detect anything on, and for a
 /// resumed report whose section came from a restarted meter — that is the
-/// evidence, and the operator is not asked for another restart.
+/// evidence, and the operator is not asked for another restart. A restarted
+/// meter whose link never opened again is no evidence, so that one is asked
+/// for again (#45).
 ///
 /// `dmm` is closed before the operator restarts the meter, so a Bluetooth
 /// link is let go of rather than dropped from the meter's end.
@@ -192,7 +194,9 @@ pub(super) fn run_detection_check(
     input: &Input,
     reopen: Reopen<'_>,
 ) -> Result<Option<DetectionCheck>, crate::l10n::Failure> {
-    if !device.requires_hardware || previous.is_some_and(|p| p.power_cycled) {
+    let has_evidence =
+        |p: &DetectionCheck| p.power_cycled && p.outcome != DetectionOutcome::OpenFailed;
+    if !device.requires_hardware || previous.is_some_and(has_evidence) {
         return Ok(None);
     }
     let capture_bridge = dmm.transport().transport_name();
@@ -745,6 +749,32 @@ mod tests {
         assert_eq!(check.outcome, DetectionOutcome::OpenFailed);
         assert!(check.error.is_some());
         assert!(check.read_back.is_none());
+    }
+
+    /// A resumed run keeps what a restarted meter showed, and tries again
+    /// where its link had not opened.
+    #[test]
+    fn a_resume_repeats_only_a_check_whose_link_did_not_open() {
+        let resume = |outcome| {
+            let mut previous = DetectionCheck::new(outcome);
+            previous.power_cycled = true;
+            run_detection_check(
+                capture_dmm(),
+                ut61eplus(),
+                None,
+                Some(&previous),
+                &typed(&[Key::Enter, Key::Enter, Key::Char('s')]),
+                Box::new(|bridge| Ok(answering_ut61eplus(bridge))),
+            )
+            .unwrap()
+            .map(|check| check.outcome)
+        };
+        assert_eq!(
+            resume(DetectionOutcome::OpenFailed),
+            Some(DetectionOutcome::Found)
+        );
+        assert_eq!(resume(DetectionOutcome::Found), None);
+        assert_eq!(resume(DetectionOutcome::NotIdentified), None);
     }
 
     #[test]
