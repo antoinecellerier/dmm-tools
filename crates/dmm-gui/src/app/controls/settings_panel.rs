@@ -208,6 +208,11 @@ impl App {
             return None;
         }
 
+        // Drawn before the rows, so not one of them.
+        let drawn = |ui: &Ui, id| ui.ctx().viewport(|v| v.this_pass.widgets.get(id).is_some());
+        let focused = ui.memory(|m| m.focused());
+        let outside = focused.is_some_and(|id| drawn(ui, id));
+
         ui.separator();
         // A panel clips its content and never scrolls, so on a short window
         // the rows below would simply be cut off — Zoom, the way back from a
@@ -262,13 +267,12 @@ impl App {
         // Outside the scroller: the rule closing the panel belongs to the
         // panel, not to the last row that happens to be scrolled into view.
         ui.separator();
+        let focused = ui.memory(|m| m.focused());
+        self.settings_focus.in_panel = !outside && focused.is_some_and(|id| drawn(ui, id));
         if close {
-            // From the keyboard or a screen reader the focus was on the
-            // button and goes back as after the key; a click had none to
-            // give back, and Space would then press the gear.
+            // Pressed from the keyboard or by a screen reader, not clicked.
             let clicked = ui.input(|i| i.pointer.any_click());
-            let gear = self.settings_focus.gear.filter(|_| clicked);
-            self.toggle_settings(ui.ctx(), gear);
+            self.close_settings(ui.ctx(), !clicked);
         }
         Some(scrolled)
     }

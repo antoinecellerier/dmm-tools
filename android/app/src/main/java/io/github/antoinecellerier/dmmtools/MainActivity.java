@@ -292,6 +292,15 @@ public class MainActivity extends NativeActivity {
         runOnUiThread(this::applyFullScreen);
     }
 
+    /**
+     * Go to the background, as Home does, for a Back the native side has
+     * nothing to close with. The system would do so itself for a launcher
+     * activity; this one it would finish, and the session with it.
+     */
+    public void leave() {
+        runOnUiThread(() -> moveTaskToBack(true));
+    }
+
     @SuppressWarnings("deprecation")
     private void applyFullScreen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

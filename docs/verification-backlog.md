@@ -416,6 +416,10 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
   Portuguese, Spanish and Japanese top bars wrap where English, French and Chinese
   fit (Portuguese and Japanese fit from 740 px), and the Portuguese statistics row
   pushes ∫ onto a line of its own. Any live mock at 700 px in those languages.
+- **Sliding off Android's Back button sideways still goes back.** With
+  three-button navigation other apps take it as a change of mind; sliding up does
+  cancel (Android 12, Galaxy S8+). Cause: winit 0.30 drops the mark Android puts on
+  a cancelled release. Fix: winit's to make, by passing `FLAG_CANCELED` on.
 - **The Chinese shortcut list leaves wide gaps around keys.** The key column is
   monospace, so the half-width parentheses around a key leave gaps beside the
   Chinese text. The shortcut help in 简体中文.

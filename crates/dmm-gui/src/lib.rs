@@ -719,6 +719,9 @@ pub struct AndroidStart {
     /// Hides the system's status and navigation bars, or shows them again,
     /// which only the activity's Java side can do: the Full screen setting.
     pub full_screen: Option<FullScreen>,
+    /// Sends the application to the background, for a Back with nothing
+    /// left to close.
+    pub leave: Option<Leave>,
 }
 
 /// See [`AndroidStart::cable_offered`]. Called about once a second, on a
@@ -820,6 +823,22 @@ pub(crate) fn set_full_screen(on: bool) {
     let _ = on;
 }
 
+/// See [`AndroidStart::leave`]. Called on the window's thread.
+#[cfg(target_os = "android")]
+pub type Leave = Box<dyn Fn() + Send + Sync>;
+
+#[cfg(target_os = "android")]
+static LEAVE: std::sync::OnceLock<Leave> = std::sync::OnceLock::new();
+
+/// Send the application to the background ([`AndroidStart::leave`]);
+/// nothing off Android.
+pub(crate) fn leave_app() {
+    #[cfg(target_os = "android")]
+    if let Some(leave) = LEAVE.get() {
+        leave();
+    }
+}
+
 /// The activity's handle, kept for [`content_rect_px`].
 #[cfg(target_os = "android")]
 static ANDROID_APP: std::sync::OnceLock<AndroidApp> = std::sync::OnceLock::new();
@@ -886,6 +905,9 @@ pub fn run_android(app: AndroidApp, start: AndroidStart) -> eframe::Result<()> {
     }
     if let Some(set) = start.full_screen {
         let _ = FULL_SCREEN.set(set);
+    }
+    if let Some(leave) = start.leave {
+        let _ = LEAVE.set(leave);
     }
     if settings.full_screen {
         set_full_screen(true);

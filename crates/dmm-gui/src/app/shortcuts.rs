@@ -1155,7 +1155,7 @@ fn held_for(held: Modifiers, asked: Modifiers, is_mac: bool) -> bool {
 /// Super ([`held_for`]) and for a key given by a press at `position`
 /// ([`is_press_of`]), and say whether there was one, and whether one of
 /// them was a fresh press rather than the key repeating while held.
-fn consume_presses(
+pub(super) fn consume_presses(
     ctx: &egui::Context,
     modifiers: Modifiers,
     key: Key,
@@ -1275,7 +1275,7 @@ impl App {
     /// Whether no modal is up or about to be: egui's modal layer is last
     /// frame's, so a discard prompt asked for earlier in this frame — Ctrl+R
     /// and N in one batch of keys — is checked for too.
-    fn no_modal(&self, ctx: &egui::Context) -> bool {
+    pub(super) fn no_modal(&self, ctx: &egui::Context) -> bool {
         ctx.memory(|m| m.top_modal_layer()).is_none()
             && self.recording_panel_idle()
             && !self.shortcut_help.open
@@ -1336,7 +1336,11 @@ impl App {
     /// as egui-winit gave them.
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context) {
         self.handle_shortcut_editor_keys(ctx);
-        self.close_settings_on_escape(ctx);
+        if self.handle_escape(ctx) {
+            // The system may end the app while it is out of sight.
+            self.save_settings_now();
+            crate::leave_app();
+        }
         self.handle_keyboard_shortcuts(ctx);
         self.handle_shortcut_help_keys(ctx);
         unmark_presses_with_super(ctx);

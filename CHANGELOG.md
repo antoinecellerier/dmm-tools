@@ -20,7 +20,7 @@
 ### Bug fixes
 
 - **`capture` tries again when its auto-detection check can't reach a Bluetooth meter** — it gave up after one try, and a resumed run never offered the check again.
-- **Android's Back closes Settings, lists and dialogs** — it did nothing.
+- **Android's Back closes Settings, lists and dialogs, then leaves the app** — it did nothing.
 
 ## v0.13.0 — Configurable Layout, Marked-Reading Export
 

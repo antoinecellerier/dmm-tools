@@ -88,6 +88,7 @@ fn android_main(app: AndroidApp) {
     let activity = app.clone();
     let offers = app.clone();
     let bars = app.clone();
+    let task = app.clone();
     let start = AndroidStart {
         mock: set("debug.dmm.mock").as_deref() == Some("1"),
         replay,
@@ -112,6 +113,11 @@ fn android_main(app: AndroidApp) {
         full_screen: Some(Box::new(move |on| {
             if let Err(e) = set_full_screen(&bars, on) {
                 log::warn!("the system's bars stay as they are: {e}");
+            }
+        })),
+        leave: Some(Box::new(move || {
+            if let Err(e) = leave(&task) {
+                log::warn!("the application stays in front: {e}");
             }
         })),
         pick_file: Some(Box::new(move || match pick_file(&activity) {
@@ -295,6 +301,14 @@ fn set_full_screen(app: &AndroidApp, on: bool) -> Result<(), jni::errors::Error>
             &[JValue::Bool(on)],
         )?
         .v()
+    })
+}
+
+/// Send the application to the background, by `MainActivity.leave`.
+fn leave(app: &AndroidApp) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        env.call_method(activity, jni_str!("leave"), jni_sig!("()V"), &[])?
+            .v()
     })
 }
 

@@ -537,6 +537,10 @@ struct SettingsFocus {
     gear: Option<egui::Id>,
     /// Frames left to look for the focus a closed panel dropped.
     frames_to_check: u8,
+    /// The focus was on something in the panel as it was last drawn.
+    in_panel: bool,
+    /// What had the focus as the last frame ended.
+    last: Option<egui::Id>,
 }
 
 pub struct App {
@@ -602,6 +606,10 @@ pub struct App {
     /// A text field had the focus as the last frame ended: egui takes the
     /// focus from it at an Esc before the app sees the key.
     typing_last_frame: bool,
+    /// Android's Back is down ([`top_bar::back_as_escape`]).
+    back_down: bool,
+    /// Android's Back was pressed ahead of this frame ([`App::handle_escape`]).
+    back_pressed: bool,
     /// The window is a native Wayland surface, where the compositor owns
     /// stacking: xdg-shell has no keep-above request, so winit drops
     /// `WindowLevel` commands and "Always on top" cannot work.
@@ -844,6 +852,8 @@ impl App {
             first_frame: true,
             ui_ran: false,
             typing_last_frame: false,
+            back_down: false,
+            back_pressed: false,
             // Only `App::new` has a window to ask; tests build without one.
             on_wayland: false,
             applied: AppliedChrome::default(),
@@ -1607,6 +1617,16 @@ impl App {
         self.resettle_frames > 0 || recent && crate::a11y::focus_cut_off(ctx)
     }
 
+    /// Write a change to the settings still waiting out its delay, ahead of
+    /// a moment after which no frame may come.
+    pub(super) fn save_settings_now(&mut self) {
+        self.settings_save
+            .check(&self.settings, std::time::Instant::now());
+        if self.settings_save.take_pending() {
+            self.settings.save();
+        }
+    }
+
     /// Keep telling the system what the focused text field last told it
     /// while that field is out of view.
     ///
@@ -1661,7 +1681,8 @@ impl eframe::App for App {
             raw_input.safe_area_insets = Some(insets);
         }
         if cfg!(target_os = "android") {
-            top_bar::back_as_escape(&mut raw_input.events);
+            self.back_pressed |=
+                top_bar::back_as_escape(&mut raw_input.events, &mut self.back_down);
         }
     }
 
@@ -1772,6 +1793,7 @@ impl eframe::App for App {
         // for the frame it is due in.
         self.keep_the_keyboard_as_it_is(&ctx);
         self.typing_last_frame = ctx.text_edit_focused();
+        self.settings_focus.last = ctx.memory(|m| m.focused());
         let now = std::time::Instant::now();
         self.settings_save.check(&self.settings, now);
         match self.settings_save.poll(now) {
@@ -1785,11 +1807,7 @@ impl eframe::App for App {
     /// build and drop `App`s, and must never write the real settings file.
     /// The save goes first, so a slow disconnect never loses it.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        self.settings_save
-            .check(&self.settings, std::time::Instant::now());
-        if self.settings_save.take_pending() {
-            self.settings.save();
-        }
+        self.save_settings_now();
         // `main` returns, and the process exits, as soon as this does.
         self.disconnect_and_wait();
     }
@@ -4072,9 +4090,118 @@ mod tests {
         let mut back = key_tap(egui::Key::BrowserBack);
         run(&mut app, back.clone());
         assert!(app.settings_open, "a desktop's browser key is no Esc");
-        top_bar::back_as_escape(&mut back);
+        assert!(top_bar::back_as_escape(&mut back, &mut false));
+        app.back_pressed = true;
         run(&mut app, back);
+        assert!(!app.settings_open && !app.back_pressed);
+    }
+
+    /// Esc closing Settings gives the focus back from one of its rows and
+    /// to the gear that had it, and to nothing else: Space would press the
+    /// gear. A held Esc's repeats close nothing.
+    #[test]
+    fn esc_returns_only_the_focus_settings_had() {
+        use crate::app::test_support::key_tap;
+        let ctx = crate::app::styled_context();
+        ctx.enable_accesskit();
+        let mut frame = eframe::Frame::_new_kittest();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0));
+        let settings = Settings {
+            auto_connect: false,
+            ..Settings::default()
+        };
+        let mut app = App::from_settings(settings, dmm_lib::Clock::real());
+        let mut run = |app: &mut App, events: Vec<egui::Event>| {
+            let mut out = headless_frame(&ctx, Some(screen), None, events, |ui| {
+                eframe::App::ui(app, ui, &mut frame)
+            });
+            for _ in 0..3 {
+                out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                    eframe::App::ui(app, ui, &mut frame)
+                });
+            }
+            out
+        };
+        for (on, after) in [
+            (Some("Compact"), Some("Settings")),
+            (Some("Settings"), Some("Settings")),
+            (Some("Connect"), None),
+            (None, None),
+        ] {
+            app.settings_open = true;
+            app.settings_focus = SettingsFocus::default();
+            ctx.memory_mut(|m| m.stop_text_input());
+            let mut out = run(&mut app, vec![]);
+            let mut tabs = 0;
+            while on.is_some() && focused_label(&out).as_deref() != on {
+                tabs += 1;
+                assert!(tabs < 120, "Tab never reached {on:?}");
+                out = run(&mut app, key_tap(egui::Key::Tab));
+            }
+            // egui tells a repeat by the key being down already.
+            let press = key_tap(egui::Key::Escape).remove(0);
+            let out = run(&mut app, vec![press.clone()]);
+            assert!(!app.settings_open, "{on:?}");
+            assert_eq!(focused_label(&out).as_deref(), after, "from {on:?}");
+            app.settings_open = true;
+            run(&mut app, vec![press]);
+            assert!(app.settings_open, "a repeat closed it");
+            run(&mut app, key_tap(egui::Key::Escape).split_off(1));
+        }
+    }
+
+    /// The label of the AccessKit node with the focus.
+    fn focused_label(out: &egui::FullOutput) -> Option<String> {
+        let (nodes, focus) = a11y(out);
+        let focus = focus?;
+        nodes
+            .into_iter()
+            .find(|(id, _)| *id == focus)
+            .and_then(|(_, n)| n.label().map(str::to_string))
+    }
+
+    /// Back leaves the app once it has nothing to close; Esc never does.
+    #[test]
+    fn back_leaves_the_app_when_nothing_is_open() {
+        use crate::app::test_support::key_tap;
+        let ctx = crate::app::styled_context();
+        let mut app = App::from_settings(Settings::default(), dmm_lib::Clock::real());
+        let leaves = |app: &mut App, back: bool| {
+            app.back_pressed = back;
+            let mut leave = false;
+            headless_frame(&ctx, None, None, key_tap(egui::Key::Escape), |ui| {
+                leave |= app.handle_escape(ui.ctx());
+            });
+            leave
+        };
+        assert!(leaves(&mut app, true));
+        assert!(!leaves(&mut app, false), "Esc");
+        app.settings_open = true;
+        assert!(!leaves(&mut app, true), "it closed Settings");
         assert!(!app.settings_open);
+        app.typing_last_frame = true;
+        assert!(!leaves(&mut app, true), "it left the text field");
+    }
+
+    /// Back acts when it is let go, once however long it was held, and not
+    /// when the window lost the focus under the press.
+    #[test]
+    fn back_acts_on_its_release() {
+        use crate::app::test_support::key_tap;
+        let tap = key_tap(egui::Key::BrowserBack);
+        let (press, release) = (&tap[0], &tap[1]);
+        let mut down = false;
+        let mut back = |events: &[&egui::Event]| {
+            let mut events: Vec<_> = events.iter().copied().cloned().collect();
+            let back = top_bar::back_as_escape(&mut events, &mut down);
+            (back, events.len())
+        };
+        assert_eq!(back(&[press]), (false, 0));
+        assert_eq!(back(&[press, press]), (false, 0), "repeats");
+        assert_eq!(back(&[release]), (true, 2), "Esc down and up");
+        assert_eq!(back(&[release]), (false, 0), "no press of ours");
+        let unfocused = egui::Event::WindowFocused(false);
+        assert_eq!(back(&[press, &unfocused, release]), (false, 1));
     }
 
     /// `--mock-mode` saves the mode's label for the session, which the

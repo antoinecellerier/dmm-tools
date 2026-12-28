@@ -50,10 +50,12 @@ process when the activity finishes, or the next launch could not start. A record
 goes with it, without the question a desktop asks before closing.
 
 **Back is Esc.** winit passes Android's Back on as a browser's Back key and reports it as handled,
-so the system does nothing with it itself. `App::raw_input_hook` turns it into Esc
+so the system does nothing with it itself. `App::raw_input_hook` turns its release into Esc
 (`back_as_escape` in `crates/dmm-gui/src/app/top_bar.rs`), and whatever Esc closes on a desktop,
-a dialog, a list or Settings, Back closes on a phone. With nothing left to close it does nothing:
-the app is left with the Home gesture.
+a dialog, a list or Settings, Back closes on a phone. With nothing left to close it sends the app
+to the background, as Home does (`MainActivity.leave`). Android does that itself for a
+launcher activity, from Android 12; `MainActivity` is not one, and left to the system Back would
+finish it, which ends the process.
 
 ## USB cables
 

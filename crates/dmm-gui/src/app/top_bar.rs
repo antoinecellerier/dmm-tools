@@ -12,7 +12,7 @@ use std::borrow::Cow;
 
 use super::Sizing;
 use super::appearance::frame_panel;
-use super::shortcuts::Shortcut;
+use super::shortcuts::{Shortcut, consume_presses};
 use super::update_check::Tag;
 use super::{App, ConnectionState};
 use crate::a11y::{ResponseA11yExt, UiA11yExt};
@@ -32,7 +32,19 @@ impl App {
             self.theme_scan.start(ctx);
             self.settings_focus.opener = gear.or_else(|| ctx.memory(|m| m.focused()));
             self.settings_focus.frames_to_check = 0;
-        } else if gear.is_none() {
+        } else {
+            let in_panel = gear.is_none() && self.settings_focus.in_panel;
+            self.close_settings(ctx, in_panel);
+        }
+    }
+
+    /// Hide the settings panel. `return_focus` is whether closing it takes
+    /// the focus from the user: with none to give back, the gear must not
+    /// get it, as Space would then press the gear.
+    pub(super) fn close_settings(&mut self, ctx: &egui::Context, return_focus: bool) {
+        self.settings_open = false;
+        self.settings_focus.in_panel = false;
+        if return_focus {
             self.settings_focus.frames_to_check = 2;
             ctx.request_repaint();
         }
@@ -40,24 +52,44 @@ impl App {
 
     /// Esc, and Android's Back ([`back_as_escape`]), close Settings once
     /// nothing nearer wants the key: a dialog, an open list or menu, a drag
-    /// it cancels, or the text field it leaves.
-    pub(super) fn close_settings_on_escape(&mut self, ctx: &egui::Context) {
+    /// it cancels, or the text field it leaves. Whether to leave the app: a
+    /// Back that finds Settings closed too.
+    pub(super) fn handle_escape(&mut self, ctx: &egui::Context) -> bool {
+        let back = std::mem::take(&mut self.back_pressed);
         // Where the platform has one window, What's New is drawn over this
         // one and reads the same keys.
         let under_whats_new = self.whats_new.open && ctx.embed_viewports();
         // With a position: a touch the system took over, as it does the edge
         // swipe that is Back, stays down in egui with nothing pressing.
         let dragging = ctx.input(|i| i.pointer.any_down() && i.pointer.has_pointer());
-        if self.settings_open
-            && self.acts_now(ctx, Shortcut::ToggleSettings)
-            && !under_whats_new
-            && !self.typing_last_frame
-            && !egui::Popup::is_any_open(ctx)
-            && !dragging
-            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        if under_whats_new
+            || dragging
+            || self.typing_last_frame
+            || !self.no_modal(ctx)
+            || egui::Popup::is_any_open(ctx)
         {
-            self.toggle_settings(ctx, None);
+            return false;
         }
+        // Not Settings the minimal big meter hides.
+        let closes = self.settings_open && self.acts_now(ctx, Shortcut::ToggleSettings);
+        // A fresh press alone: a held key's repeats would close Settings
+        // right after the list or dialog the press closed.
+        let none = egui::Modifiers::NONE;
+        if !(closes || back) || !consume_presses(ctx, none, egui::Key::Escape, None).1 {
+            return false;
+        }
+        if closes {
+            // egui has taken the focus at the Esc, from the opener too. From
+            // anything else outside the panel, the graph say, releasing it
+            // is what the user asked for.
+            let focus = &self.settings_focus;
+            let on_opener = focus
+                .last
+                .is_some_and(|id| [focus.opener, focus.gear].contains(&Some(id)));
+            let return_focus = focus.in_panel || on_opener;
+            self.close_settings(ctx, return_focus);
+        }
+        !closes
     }
 
     /// The focus back on what had it when Settings opened, or on the
@@ -639,18 +671,46 @@ impl App {
 
 /// Android's Back, which winit hands over as a browser's Back key, turned
 /// into the Esc that closes dialogs, menus and lists everywhere: every place
-/// that takes one then takes the other.
-pub(super) fn back_as_escape(events: &mut [egui::Event]) {
-    for event in events {
-        if let egui::Event::Key {
-            key, physical_key, ..
-        } = event
-            && *key == egui::Key::BrowserBack
-        {
-            *key = egui::Key::Escape;
-            *physical_key = None;
+/// that takes one then takes the other. On the release, as Android does: a
+/// key held down acts once, and an app this one makes way for is not sent
+/// the rest of the press. A release Android marked cancelled counts too, as
+/// winit does not pass the mark on. `down` is whether the key is, from one call to
+/// the next. Whether there was a Back in `events`.
+pub(super) fn back_as_escape(events: &mut Vec<egui::Event>, down: &mut bool) -> bool {
+    let mut back = false;
+    let taken = std::mem::take(events);
+    for event in taken {
+        match event {
+            egui::Event::Key {
+                key: egui::Key::BrowserBack,
+                pressed,
+                modifiers,
+                ..
+            } => {
+                let released = !pressed && *down;
+                *down = pressed;
+                if released {
+                    back = true;
+                    events.extend([true, false].map(|pressed| egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers,
+                    }));
+                }
+            }
+            event => {
+                // The release goes elsewhere, or comes as the system's end
+                // to a press it took away.
+                if matches!(event, egui::Event::WindowFocused(false)) {
+                    *down = false;
+                }
+                events.push(event);
+            }
         }
     }
+    back
 }
 
 /// The width `text` takes at the small size the bar's secondary text uses,
