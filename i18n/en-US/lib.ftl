@@ -45,7 +45,7 @@ mode-ac-v-hz = AC V Hz
 mode-ac-va = AC VA
 # Used by: 28 meters
 mode-ac-ma = AC mA
-# Used by: 24 meters
+# Used by: 26 meters
 mode-ac-mv = AC mV
 # Used by: 121GW
 mode-ac-mva = AC mVA
@@ -115,7 +115,7 @@ mode-dc-v = DC V
 mode-dc-va = DC VA
 # Used by: 29 meters
 mode-dc-ma = DC mA
-# Used by: 28 meters
+# Used by: 30 meters
 mode-dc-mv = DC mV
 # Used by: 121GW
 mode-dc-mva = DC mVA

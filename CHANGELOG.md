@@ -13,10 +13,12 @@
 - **The Android app works with TalkBack** — a screen reader found one empty view.
 - **A screen reader hears each reading in fewer words** — "DC 1.2512 volts"; the mode, range and flags such as HOLD only when they change.
 - **Speech can skip small voltage changes and use smaller units** — changes below 100 mV aren't spoken unless **Don't speak volts below** is set lower or to Off.
+- **An OWON CMS101 or CMS061 in mV shows DC mV or AC mV as its mode** — it showed DC V or AC V, as in volts.
 
 ### CLI
 
 - **`command light` changes the display brightness on an OWON CMS061 or UNI-T UT217A** — offered on the CMS101 and UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
+- **An OWON CMS101 or CMS061 in mV has DC mV or AC mV as its mode** — in readings, exports and `capture`.
 
 ## v0.13.0 — Configurable Layout, Marked-Reading Export
 

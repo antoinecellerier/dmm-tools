@@ -1005,6 +1005,11 @@ mod tests {
         let mut m = dc(0.0051, 4);
         m.mode = "AC V".into();
         say(&m, "AC volts, 5.1 millivolts", true);
+        // A meter's millivolts function, against volts said in millivolts.
+        let mut m = dc(0.23, 3);
+        (m.mode, m.unit) = ("DC mV".into(), "mV".into());
+        say(&m, "DC millivolts, 0.230 millivolts", true);
+        assert_eq!(after(&m, &open).0, "DC volts, 0.23 millivolts");
         let mut m = dc(0.00023, 5);
         m.flags.auto_range = false;
         say(&m, "manual range, DC 0.23 millivolts", true);
