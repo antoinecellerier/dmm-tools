@@ -38,6 +38,28 @@ impl App {
         }
     }
 
+    /// Esc, and Android's Back ([`back_as_escape`]), close Settings once
+    /// nothing nearer wants the key: a dialog, an open list or menu, a drag
+    /// it cancels, or the text field it leaves.
+    pub(super) fn close_settings_on_escape(&mut self, ctx: &egui::Context) {
+        // Where the platform has one window, What's New is drawn over this
+        // one and reads the same keys.
+        let under_whats_new = self.whats_new.open && ctx.embed_viewports();
+        // With a position: a touch the system took over, as it does the edge
+        // swipe that is Back, stays down in egui with nothing pressing.
+        let dragging = ctx.input(|i| i.pointer.any_down() && i.pointer.has_pointer());
+        if self.settings_open
+            && self.acts_now(ctx, Shortcut::ToggleSettings)
+            && !under_whats_new
+            && !self.typing_last_frame
+            && !egui::Popup::is_any_open(ctx)
+            && !dragging
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.toggle_settings(ctx, None);
+        }
+    }
+
     /// The focus back on what had it when Settings opened, or on the
     /// gear if that is gone, once the panel closed by its key has taken
     /// the focus with it. A frame or two: egui clears the focus at the end
@@ -603,12 +625,31 @@ impl App {
                 keys = settings_keys
             ))
             .a11y_label(&tr!(l10n, "top-bar-settings.a11y"));
+        let open = self.settings_open;
+        ui.ctx()
+            .accesskit_node_builder(settings_btn.id, |node| node.set_expanded(open));
         self.settings_focus.gear = Some(settings_btn.id);
         if settings_btn.clicked() {
             self.toggle_settings(ui.ctx(), Some(settings_btn.id));
         }
 
         ui.min_rect().right() - before - notice_w
+    }
+}
+
+/// Android's Back, which winit hands over as a browser's Back key, turned
+/// into the Esc that closes dialogs, menus and lists everywhere: every place
+/// that takes one then takes the other.
+pub(super) fn back_as_escape(events: &mut [egui::Event]) {
+    for event in events {
+        if let egui::Event::Key {
+            key, physical_key, ..
+        } = event
+            && *key == egui::Key::BrowserBack
+        {
+            *key = egui::Key::Escape;
+            *physical_key = None;
+        }
     }
 }
 

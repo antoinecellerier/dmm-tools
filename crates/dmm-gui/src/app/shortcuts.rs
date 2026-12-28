@@ -1336,6 +1336,7 @@ impl App {
     /// as egui-winit gave them.
     pub(super) fn handle_keys(&mut self, ctx: &egui::Context) {
         self.handle_shortcut_editor_keys(ctx);
+        self.close_settings_on_escape(ctx);
         self.handle_keyboard_shortcuts(ctx);
         self.handle_shortcut_help_keys(ctx);
         unmark_presses_with_super(ctx);

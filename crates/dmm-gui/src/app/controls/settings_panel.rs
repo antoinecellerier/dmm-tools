@@ -139,6 +139,14 @@ const SETTINGS_RESERVE: f32 = 160.0;
 /// beside a sliver of content, and nothing can be found in it.
 const SETTINGS_MIN_HEIGHT: f32 = 96.0;
 
+/// The height the rule above **Close settings** takes.
+const CLOSE_RULE: f32 = 6.0;
+
+/// The least height the rows keep for **Close settings** to have a line of
+/// its own below them. On a shorter window, which has no line to spare, it is
+/// the last of the rows.
+const CLOSE_PINNED_MIN_ROWS: f32 = 200.0;
+
 /// How many frames the Zoom or Density row is followed after it changes the
 /// sizes: the new ones apply from the next frame, and the panel takes its
 /// size from the frame before that.
@@ -212,7 +220,16 @@ impl App {
         // which unions the new bound with everything placed so far and then
         // moves the cursor back to the top of the panel — the rows would be
         // painted over the bar row.
-        let cap = settings_scroll_cap(ui.ctx().content_rect().height(), ui.cursor().top());
+        let window_h = ui.ctx().content_rect().height();
+        let top = ui.cursor().top();
+        // The button's row and the rule over it.
+        let close_row = crate::app::Sizing::of(ui.ctx()).control
+            + CLOSE_RULE
+            + 2.0 * ui.spacing().item_spacing.y;
+        let close_pinned = window_h - top - SETTINGS_RESERVE - close_row >= CLOSE_PINNED_MIN_ROWS;
+        let reserved = if close_pinned { close_row } else { 0.0 };
+        let cap = settings_scroll_cap(window_h, top + reserved);
+        let mut close = false;
         let scrolled = ui
             .allocate_ui(egui::vec2(ui.available_width(), cap), |ui| {
                 // Full width, so the bar sits at the panel's edge rather than
@@ -222,15 +239,70 @@ impl App {
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         self.show_settings_rows(ui);
+                        if !close_pinned {
+                            close = self.close_settings_button(ui).clicked();
+                        }
                         crate::a11y::scroll_to_focus(ui);
                     })
             })
             .inner;
+        if close_pinned {
+            ui.add(egui::Separator::default().spacing(CLOSE_RULE));
+            let below = scrolled.content_size.y
+                - scrolled.state.clamped_offset().y
+                - scrolled.inner_rect.height();
+            let left = ui.cursor().left();
+            let button = self.close_settings_button(ui);
+            close = button.clicked();
+            if below > 1.0 {
+                self.paint_more_below(ui, button.rect.with_min_x(left), button.rect.left());
+            }
+        }
 
         // Outside the scroller: the rule closing the panel belongs to the
         // panel, not to the last row that happens to be scrolled into view.
         ui.separator();
+        if close {
+            // From the keyboard or a screen reader the focus was on the
+            // button and goes back as after the key; a click had none to
+            // give back, and Space would then press the gear.
+            let clicked = ui.input(|i| i.pointer.any_click());
+            let gear = self.settings_focus.gear.filter(|_| clicked);
+            self.toggle_settings(ui.ctx(), gear);
+        }
         Some(scrolled)
+    }
+
+    /// Say, at the left of the **Close settings** row, that rows are hidden
+    /// below the fold. The scroller fades them out there, which shows nothing
+    /// where the fold falls between two rows, and with the button right under
+    /// it the panel looks complete. Painted, not a label: a screen reader
+    /// walks the rows themselves and would hear it where none are left.
+    fn paint_more_below(&self, ui: &Ui, row: egui::Rect, button: f32) {
+        let galley = egui::WidgetText::from(tr!(self.l10n, "settings-more-below")).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Body,
+        );
+        let at = egui::Align2::LEFT_CENTER.anchor_size(row.left_center(), galley.size());
+        if at.right() + ui.spacing().item_spacing.x <= button {
+            ui.painter()
+                .galley(at.min, galley, ui.visuals().weak_text_color());
+        }
+    }
+
+    /// **Close settings**, after the last row and under the gear that opened
+    /// them: the way out where the rows end, for a screen reader's user above
+    /// all, who has the whole panel between them and the gear.
+    fn close_settings_button(&mut self, ui: &mut Ui) -> egui::Response {
+        let l10n = self.l10n.clone();
+        let keys = self.keymap.keys(Shortcut::ToggleSettings, ui.ctx(), &l10n);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            ui.button(tr!(l10n, "settings-close"))
+                .on_hover_text(tr_keys!(l10n, "settings-close.hover", keys = keys))
+        })
+        .inner
     }
 
     /// Why the session's meter is not the Device row's to change, when it
@@ -1212,6 +1284,58 @@ mod tests {
         assert_eq!(frame.scrolled.state.clamped_offset(), egui::Vec2::ZERO);
     }
 
+    /// **Close settings** shows without scrolling, unless the window is so
+    /// short that it would take a line the rows need: there it is the last
+    /// row, reached with Tab. A click leaves no focus to give back, Enter
+    /// does.
+    #[test]
+    fn close_settings_is_pinned_where_there_is_room() {
+        let mut run = SettingsRun::new(700.0, 520.0);
+        run.ctx.enable_accesskit();
+        run.frame(vec![]);
+        let frame = run.frame(vec![]);
+        let button = node_bounds(&frame, "Close settings");
+        let inner = frame.scrolled.inner_rect;
+        // The view, or the rows where they are shorter than it.
+        let rows = inner.height().min(frame.scrolled.content_size.y);
+        assert!(
+            button.y0 >= f64::from(inner.top() + rows) - 0.01,
+            "{button:?} is over the rows, {rows} pt of {inner:?}"
+        );
+        assert!(button.y1 <= f64::from(frame.panel.bottom()));
+        run.click(Pos2::new(
+            ((button.x0 + button.x1) / 2.0) as f32,
+            ((button.y0 + button.y1) / 2.0) as f32,
+        ));
+        assert!(!run.app.settings_open);
+        assert_eq!(run.app.settings_focus.frames_to_check, 0);
+
+        let mut run = SettingsRun::new(700.0, 360.0);
+        run.ctx.enable_accesskit();
+        let mut tabs = 0;
+        let frame = loop {
+            run.frame(key_tap(egui::Key::Tab));
+            run.frame(vec![]);
+            let frame = run.frame(vec![]);
+            let focused = frame.nodes.iter().find(|(id, _)| Some(*id) == frame.focus);
+            if focused.and_then(|(_, n)| n.label()) == Some("Close settings") {
+                break frame;
+            }
+            tabs += 1;
+            assert!(tabs < 120, "Tab never reached the button");
+        };
+        let button = node_bounds(&frame, "Close settings");
+        let inner = frame.scrolled.inner_rect;
+        assert!(frame.scrolled.state.clamped_offset().y > 0.0);
+        assert!(
+            button.y1 <= f64::from(inner.bottom()) + 1.0,
+            "{button:?} is not in the rows, {inner:?}"
+        );
+        run.frame(key_tap(egui::Key::Enter));
+        assert!(!run.app.settings_open);
+        assert_eq!(run.app.settings_focus.frames_to_check, 2);
+    }
+
     /// egui scrolls to a focused widget only when assistive tech asks, so
     /// Tab walked below the fold with nothing on screen to show for it.
     #[test]
@@ -2072,7 +2196,7 @@ mod tests {
     /// short window: once open, the rows scroll to show it, header first.
     #[test]
     fn opening_customize_colors_scrolls_it_into_view() {
-        let mut run = SettingsRun::new(1200.0, 560.0);
+        let mut run = SettingsRun::new(1200.0, 590.0);
         run.ctx.enable_accesskit();
         run.frame(vec![]);
         let frame = run.frame(vec![]);

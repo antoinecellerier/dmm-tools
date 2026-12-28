@@ -612,7 +612,7 @@ With the graph and the recording both hidden in Settings, **⊞** and
 
 ## Settings
 
-Opened via the gear icon or `Ctrl+,`. Saved to `settings.json` in:
+Opened and closed with the gear icon or `Ctrl+,`; **Close settings** under the last setting, `Esc` and Android's Back close it too. Saved to `settings.json` in:
 
 - Linux: `~/.config/dmm-tools/` (`$XDG_CONFIG_HOME/dmm-tools/` when that is set)
 - macOS: `~/Library/Application Support/dmm-tools/`
@@ -751,7 +751,7 @@ shows the macOS spelling.
 | `Ctrl+Q` | Quit | fixed |
 | `Ctrl+W` | Close the help overlay, or quit when it is closed | fixed |
 | `?` / `F1` | Toggle keyboard & mouse help overlay | `help` |
-| `Esc` | Close help overlay | fixed |
+| `Esc` | Close the help overlay or Settings | fixed |
 
 ### Graph navigation
 

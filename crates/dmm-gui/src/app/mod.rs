@@ -599,6 +599,9 @@ pub struct App {
     first_frame: bool,
     /// A `ui` pass ran since the last `logic` call; see [`Self::logic_pass`].
     ui_ran: bool,
+    /// A text field had the focus as the last frame ended: egui takes the
+    /// focus from it at an Esc before the app sees the key.
+    typing_last_frame: bool,
     /// The window is a native Wayland surface, where the compositor owns
     /// stacking: xdg-shell has no keep-above request, so winit drops
     /// `WindowLevel` commands and "Always on top" cannot work.
@@ -840,6 +843,7 @@ impl App {
             recording_panel: RecordingPanel::default(),
             first_frame: true,
             ui_ran: false,
+            typing_last_frame: false,
             // Only `App::new` has a window to ask; tests build without one.
             on_wayland: false,
             applied: AppliedChrome::default(),
@@ -1656,6 +1660,9 @@ impl eframe::App for App {
             }
             raw_input.safe_area_insets = Some(insets);
         }
+        if cfg!(target_os = "android") {
+            top_bar::back_as_escape(&mut raw_input.events);
+        }
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -1764,6 +1771,7 @@ impl eframe::App for App {
         // disconnected app draws nothing by itself, so a pending save asks
         // for the frame it is due in.
         self.keep_the_keyboard_as_it_is(&ctx);
+        self.typing_last_frame = ctx.text_edit_focused();
         let now = std::time::Instant::now();
         self.settings_save.check(&self.settings, now);
         match self.settings_save.poll(now) {
@@ -3995,6 +4003,78 @@ mod tests {
             let expected = before.unwrap_or_else(|| "Settings".to_string());
             assert_eq!(focused(&out), Some(expected), "tab first: {tab_first}");
         }
+    }
+
+    /// Esc closes Settings, but a list open in it, a text field and a
+    /// dialog over it take the key first, and Android's Back is the same
+    /// key.
+    #[test]
+    fn esc_closes_settings_after_what_is_nearer() {
+        use crate::app::test_support::key_tap;
+        let ctx = crate::app::styled_context();
+        ctx.enable_accesskit();
+        let mut frame = eframe::Frame::_new_kittest();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0));
+        let settings = Settings {
+            auto_connect: false,
+            ..Settings::default()
+        };
+        let mut app = App::from_settings(settings, dmm_lib::Clock::real());
+        let mut run = |app: &mut App, events: Vec<egui::Event>| {
+            headless_frame(&ctx, Some(screen), None, events, |ui| {
+                eframe::App::ui(app, ui, &mut frame)
+            });
+            headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                eframe::App::ui(app, ui, &mut frame)
+            })
+        };
+        let gear_open = |out: &egui::FullOutput| {
+            let (nodes, _) = a11y(out);
+            nodes
+                .iter()
+                .find(|(_, n)| n.label() == Some("Settings"))
+                .and_then(|(_, n)| n.is_expanded())
+        };
+        let esc = || key_tap(egui::Key::Escape);
+        assert_eq!(gear_open(&run(&mut app, vec![])), Some(false));
+        app.settings_open = true;
+        assert_eq!(gear_open(&run(&mut app, vec![])), Some(true));
+
+        let list = egui::Id::unique("a list open in the panel");
+        egui::Popup::open_id(&ctx, list);
+        run(&mut app, esc());
+        assert!(app.settings_open, "Esc was the open list's");
+        egui::Popup::close_all(&ctx);
+
+        app.typing_last_frame = true;
+        run(&mut app, esc());
+        assert!(app.settings_open, "Esc was the text field's");
+
+        app.shortcut_help.open = true;
+        run(&mut app, vec![]);
+        run(&mut app, esc());
+        assert!(!app.shortcut_help.open && app.settings_open);
+        run(&mut app, vec![]);
+
+        // The edge swipe that is Back: a touch that ends without a release.
+        let at = egui::pos2(2.0, 500.0);
+        let press = egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(&mut app, vec![egui::Event::PointerMoved(at), press]);
+        run(&mut app, esc());
+        assert!(app.settings_open, "Esc was the drag's");
+        run(&mut app, vec![egui::Event::PointerGone]);
+
+        let mut back = key_tap(egui::Key::BrowserBack);
+        run(&mut app, back.clone());
+        assert!(app.settings_open, "a desktop's browser key is no Esc");
+        top_bar::back_as_escape(&mut back);
+        run(&mut app, back);
+        assert!(!app.settings_open);
     }
 
     /// `--mock-mode` saves the mode's label for the session, which the

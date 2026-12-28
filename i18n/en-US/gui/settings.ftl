@@ -365,6 +365,13 @@ settings-graph-lines-patterned = Patterned
 settings-graph-lines-solid = Solid
     .hover = Continuous lines, told apart by colour and the key
 
+## The line under the rows, whose button is at the panel's right end.
+
+# At the line's left end while some rows are out of sight further down.
+settings-more-below = Scroll for more settings
+settings-close = Close settings
+    .hover = Hide the settings panel
+
 ## A toast at launch, when the settings file was there but could not be
 ## loaded: the window opens with the default settings.
 

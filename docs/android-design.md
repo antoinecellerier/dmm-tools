@@ -49,6 +49,12 @@ resizes (`configChanges`) and single (`singleTask`), and `MainActivity.onDestroy
 process when the activity finishes, or the next launch could not start. A recording not exported
 goes with it, without the question a desktop asks before closing.
 
+**Back is Esc.** winit passes Android's Back on as a browser's Back key and reports it as handled,
+so the system does nothing with it itself. `App::raw_input_hook` turns it into Esc
+(`back_as_escape` in `crates/dmm-gui/src/app/top_bar.rs`), and whatever Esc closes on a desktop,
+a dialog, a list or Settings, Back closes on a phone. With nothing left to close it does nothing:
+the app is left with the Home gesture.
+
 ## USB cables
 
 The library lists and opens cables through `UsbHost` (`hid_android.rs`), which `android_main`

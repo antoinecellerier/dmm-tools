@@ -556,6 +556,13 @@ Smaller choices:
   their button: egui drops the focus with a widget no longer drawn, and the
   next Tab would start over at the top bar (`App::return_settings_focus` in
   `app/top_bar.rs`).
+- **Settings has a way out where its rows end.** The gear alone closed it, and
+  a screen reader's user at the last row had the whole panel between them and
+  the gear (#45). **Close settings** has a line of its own under the rows, or
+  is the last of them where the window is too short to spare one
+  (`CLOSE_PINNED_MIN_ROWS` in `app/controls/settings_panel.rs`). On its line,
+  "Scroll for more settings" shows while rows are hidden: the scroller only
+  fades what it cuts, so a fold between two rows looked like the panel's end.
 - **11 pt floor.** No text is drawn smaller, egui's small style included
   (`SMALL_TEXT_SIZE` in `app/appearance.rs`).
 
