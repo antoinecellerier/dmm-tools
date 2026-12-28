@@ -26,7 +26,8 @@ pub use readout::{ReadoutChoices, ReadoutPick};
 use std::borrow::Cow;
 use std::sync::Arc;
 use text::{
-    Heard, format_value_display, live_region_fingerprint, live_region_label, live_region_update,
+    Heard, Settling, format_value_display, live_region_fingerprint, live_region_label,
+    live_region_update,
 };
 pub(crate) use text::{ShownBadges, shown_badges, spoken_amount, spoken_unit};
 
@@ -307,11 +308,24 @@ fn spoken_measurement(
     let ctx = ui.ctx().clone();
     let heard: Option<Arc<Heard>> = ctx.data(|d| d.get_temp(key)).flatten();
     let now = m.map(|m| Heard::new(m, state, heard.as_deref()));
+    // A value is worth announcing when it is not the one last heard and has
+    // stopped moving: probes being handled give a new one each time.
+    let settling_key = key.with("settling");
+    let settling: Option<Arc<Settling>> = ctx.data(|d| d.get_temp(settling_key)).flatten();
+    let settling = now.as_ref().map(|now| {
+        let time = ui.input(|i| i.time);
+        Settling::next(settling, now, heard.as_deref(), time)
+    });
+    let minor = (now.as_ref().zip(heard.as_deref())).is_some_and(|(now, heard)| {
+        now.flickers_from(heard)
+            || (now.same_state(heard) && !settling.as_ref().is_some_and(|s| s.settled()))
+    });
+    ctx.data_mut(|d| d.insert_temp(settling_key, settling));
     ui.spoken_reading(
         state.announce,
         live_region_fingerprint(l10n, m, state, no_reading),
         now.as_ref().map(Heard::context),
-        (now.as_ref().zip(heard.as_deref())).is_some_and(|(now, heard)| now.flickers_from(heard)),
+        minor,
         |announced| {
             let label = match (m, &heard) {
                 (Some(m), Some(heard)) => live_region_update(l10n, m, state, heard),
@@ -2088,6 +2102,55 @@ mod tests {
             "held inside the interval"
         );
         assert!(said(5.1, 5.678).contains("5.678"), "shown once it ran out");
+    }
+
+    /// Leads being handled give a new value each time: none is announced,
+    /// until one stays or it has gone on for long. The battery then measured
+    /// is, at its second reading, and so is letting go of it, once.
+    #[test]
+    fn a_value_is_announced_once_it_settles() {
+        let ctx = crate::app::styled_context();
+        let mut state = ReadingState::PLAIN;
+        state.announce = AnnouncePolicy::new(Some(2), false);
+        let live = |time: f64, v: f64| {
+            let mut m =
+                Measurement::test_fixture(MeasuredValue::Normal(v), "V", StatusFlags::default());
+            m.display_raw = Some(format!("{v:.4}"));
+            let f = run_frame_at(&ctx, Some(time), vec![], |ui| {
+                spoken_measurement(ui, &crate::l10n::english(), state, Some(&m), "", |ui| {
+                    ui.label("x");
+                });
+                None
+            });
+            let (_, node) = (f.nodes.iter())
+                .find(|(id, _)| *id == crate::a11y::reading_region_id().accesskit_id())
+                .expect("no reading");
+            (
+                node.live() == Some(egui::accesskit::Live::Polite),
+                node.value().unwrap_or_default().to_owned(),
+            )
+        };
+        assert!(live(0.0, 0.0003).0, "the first reading");
+        // At rest and handled, under the limit.
+        for (i, v) in [0.0022, -0.0191, 0.0635, 0.0004].into_iter().enumerate() {
+            assert!(!live(3.0 + 3.0 * i as f64, v).0, "{v}");
+        }
+        // Handled, past it.
+        for (i, v) in [0.31, 0.18, 0.44, 0.13].into_iter().enumerate() {
+            assert!(!live(20.0 + 0.5 * i as f64, v).0, "{v}");
+        }
+        // The battery.
+        assert!(!live(22.0, 1.2512).0, "not known to stay yet");
+        assert_eq!(live(22.5, 1.2513), (true, "DC 1.2513 volts".to_owned()));
+        // Let go of.
+        live(30.0, 0.0024);
+        assert_eq!(live(30.5, 0.0024), (true, "DC 2.4 millivolts".to_owned()));
+        assert!(!live(33.0, 0.0301).0);
+        // Something that never stays is still heard now and then.
+        let heard = (0..60)
+            .filter(|i| live(40.0 + 0.5 * f64::from(*i), 1.0 + f64::from(i % 7)).0)
+            .count();
+        assert!(heard > 0, "never heard");
     }
 
     /// Whether `id` or a node above it is hidden from screen readers.

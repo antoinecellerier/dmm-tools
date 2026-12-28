@@ -354,6 +354,17 @@ settings-announce-never = Never
 # Focus is keyboard focus, or where the screen reader's cursor is.
 settings-announce-focused = Only while the reading has focus
     .hover = Speak the reading only while the screen reader is on it, at the chosen pace; Tab reaches it.
+# The row under it: volts too small to be more than what test leads pick up
+# while they touch nothing. Its chips are Off, then voltages such as 100 mV.
+settings-announce-quiet = Don't speak volts below:
+settings-announce-quiet-off = Off
+    .hover = Speak every change of a voltage, however small.
+# $mv is a whole number of millivolts.
+settings-announce-quiet-chip =
+    .hover = Stay quiet while the voltage moves around below { $mv } mV, as it does with the test leads touching nothing. Dropping below it is spoken once. Doesn't apply in the meter's millivolts modes.
+# A checkbox at the end of that row, or under it when the row wraps.
+settings-announce-smaller-units = Speak values below 1 in smaller units
+    .hover = Say 0.105 V as 105 millivolts and 0.03 A as 30 milliamps. The screen keeps the meter's unit.
 
 ## How the graph's lines look, the last row.
 

@@ -277,7 +277,8 @@ impl App {
 
     /// **Screen reader updates**: how often a screen reader hears the
     /// reading change, and, at the row's end, whether only with its cursor
-    /// on it (`a11y::AnnouncePolicy`).
+    /// on it; then **Don't speak volts below**, and whether values below 1
+    /// are said in smaller units (`a11y::AnnouncePolicy`).
     fn show_announce_rows(&mut self, ui: &mut Ui) {
         let l10n = self.l10n.clone();
         let l10n = l10n.as_ref();
@@ -307,6 +308,31 @@ impl App {
                 &mut self.settings.announce_only_focused,
                 &tr!(l10n, "settings-announce-focused"),
                 &tr!(l10n, "settings-announce-focused.hover"),
+            );
+        });
+        ui.horizontal_wrapped(|ui| {
+            let chips = [0u32, 10, 50, 100, 500].into_iter().map(|mv| Chip {
+                value: mv,
+                selected: self.settings.announce_quiet_below_mv == mv,
+                label: match mv {
+                    0 => tr!(l10n, "settings-announce-quiet-off").into_owned(),
+                    mv => format!("{mv} mV"),
+                },
+                tooltip: match mv {
+                    0 => tr!(l10n, "settings-announce-quiet-off.hover"),
+                    mv => tr!(l10n, "settings-announce-quiet-chip.hover", mv = mv),
+                }
+                .into_owned(),
+            });
+            let caption = tr!(l10n, "settings-announce-quiet");
+            if let Some(mv) = chip_row(ui, &caption, chips) {
+                self.settings.announce_quiet_below_mv = mv;
+            }
+            setting_checkbox(
+                ui,
+                &mut self.settings.announce_smaller_units,
+                &tr!(l10n, "settings-announce-smaller-units"),
+                &tr!(l10n, "settings-announce-smaller-units.hover"),
             );
         });
     }
@@ -1857,6 +1883,16 @@ mod tests {
         run.click(to_rect(b).center());
         assert!(run.app.settings.announce_only_focused);
         assert!(run.app.reading_state().announce.focus_only);
+        let frame = run.frame(vec![]);
+        let b = node_bounds(&frame, "500 mV");
+        run.click(to_rect(b).center());
+        assert_eq!(run.app.settings.announce_quiet_below_mv, 500);
+        assert_eq!(run.app.reading_state().announce.quiet_below_mv, 500);
+        let frame = run.frame(vec![]);
+        let b = node_bounds(&frame, "Speak values below 1 in smaller units");
+        run.click(to_rect(b).center());
+        assert!(!run.app.settings.announce_smaller_units);
+        assert!(!run.app.reading_state().announce.smaller_units);
     }
 
     /// Clicking the preset in use keeps its customizations in both modes;
@@ -2072,7 +2108,7 @@ mod tests {
     /// short window: once open, the rows scroll to show it, header first.
     #[test]
     fn opening_customize_colors_scrolls_it_into_view() {
-        let mut run = SettingsRun::new(1200.0, 560.0);
+        let mut run = SettingsRun::new(1200.0, 590.0);
         run.ctx.enable_accesskit();
         run.frame(vec![]);
         let frame = run.frame(vec![]);

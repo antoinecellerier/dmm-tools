@@ -189,10 +189,15 @@ pub(crate) struct AnnouncePolicy {
     /// hears it once per interval, and elsewhere nothing — where a live region
     /// on top would have it read each change twice.
     pub(crate) focus_only: bool,
+    /// **Don't speak volts below**, in millivolts: what open leads pick up.
+    pub(crate) quiet_below_mv: u32,
+    /// **Speak values below 1 in smaller units**: 0.105 V as 105 millivolts.
+    pub(crate) smaller_units: bool,
 }
 
 impl AnnouncePolicy {
     pub(crate) const DEFAULT: Self = Self::new(Some(5), false);
+    pub(crate) const DEFAULT_QUIET_BELOW_MV: u32 = 100;
 
     pub(crate) const fn new(every_secs: Option<u32>, focus_only: bool) -> Self {
         Self {
@@ -201,6 +206,22 @@ impl AnnouncePolicy {
                 None => None,
             },
             focus_only,
+            quiet_below_mv: Self::DEFAULT_QUIET_BELOW_MV,
+            smaller_units: true,
+        }
+    }
+
+    pub(crate) const fn quiet_below(self, quiet_below_mv: u32) -> Self {
+        Self {
+            quiet_below_mv,
+            ..self
+        }
+    }
+
+    pub(crate) const fn smaller_units(self, smaller_units: bool) -> Self {
+        Self {
+            smaller_units,
+            ..self
         }
     }
 
@@ -230,7 +251,9 @@ impl Default for AnnouncePolicy {
 ///
 /// A change the caller calls minor, the flicker of a steady input or of open
 /// leads, is not announced: the text follows it at the pace with the live
-/// setting off, so it is right when read on demand. A change of the meter's
+/// setting off, so it is right when read on demand. So is a value still on
+/// the move, which is announced when it settles, though the text may by then
+/// say it already. A change of the meter's
 /// settings (`context`) is announced assertively, over what is being said:
 /// the user has just pressed a button and waits to hear what it did.
 ///
@@ -263,6 +286,8 @@ struct Announcer {
     live: bool,
     /// The shown label is to interrupt.
     urgent: bool,
+    /// The shown label was not announced.
+    quiet: bool,
 }
 
 /// How often the text changes while values are not announced: the default
@@ -294,7 +319,15 @@ impl Announcer {
         minor: bool,
         policy: AnnouncePolicy,
     ) -> Decision {
-        let changed = self.shown.as_ref().is_none_or(|(fp, _)| *fp != fingerprint);
+        let pace = policy.every.unwrap_or(QUIET_PACE).as_secs_f64();
+        // "Every reading" is every one, and where nothing is announced
+        // there is nothing to spare the user.
+        let sparing = policy.live() && pace > 0.0;
+        let minor = minor && sparing;
+        // A label shown quietly is still to be announced once it is worth it:
+        // live going on says it, text unchanged.
+        let changed = self.shown.as_ref().is_none_or(|(fp, _)| *fp != fingerprint)
+            || (self.quiet && sparing && !minor);
         // The placeholder is always wanted live; a value only as the policy
         // says.
         let wanted = context.is_none() || policy.live();
@@ -322,10 +355,6 @@ impl Announcer {
                 ..show
             };
         }
-        let pace = policy.every.unwrap_or(QUIET_PACE).as_secs_f64();
-        // "Every reading" is every one, and where nothing is announced
-        // there is nothing to spare the user.
-        let minor = minor && policy.live() && pace > 0.0;
         let since = if minor { self.shown_at } else { self.spoken_at };
         // A clock that went backwards counts as the interval passed.
         let elapsed = now - since;
@@ -355,6 +384,7 @@ impl Announcer {
             self.shown = Some((fingerprint, make_label(!d.quiet).into()));
             self.shown_context = context;
             self.shown_at = now;
+            self.quiet = d.quiet;
             if !d.quiet {
                 self.spoken_at = now;
             }
@@ -716,6 +746,7 @@ mod tests {
             AnnouncePolicy {
                 every,
                 focus_only: false,
+                ..AnnouncePolicy::DEFAULT
             },
         )
     }
@@ -752,8 +783,14 @@ mod tests {
         assert_eq!(shown(&a), Some("2"));
         let d = frame(&mut a, 15.5, 3, DC_V, FIVE);
         assert!(d.take && d.live && !d.urgent, "{d:?}");
+        // One shown quietly is announced when it turns out to matter, and once.
+        assert_eq!(minor(&mut a, 20.5, 5, Some(5)), (false, Some(false)));
+        let d = frame(&mut a, 20.6, 5, DC_V, FIVE);
+        assert!(d.take && d.live, "{d:?}");
+        let d = frame(&mut a, 30.0, 5, DC_V, FIVE);
+        assert!(!d.take && d.live, "{d:?}");
         // "Every reading" announces it.
-        assert_eq!(minor(&mut a, 16.0, 4, Some(0)), (true, Some(true)));
+        assert_eq!(minor(&mut a, 31.0, 4, Some(0)), (true, Some(true)));
     }
 
     /// A button pressed on the meter interrupts; the value after it, the

@@ -11,6 +11,8 @@ use dmm_shared::l10n::{Arg, Localizer};
 use dmm_shared::tr;
 use std::borrow::Cow;
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+use std::time::Instant;
 
 /// Format the meter's raw 7-char display string for stable rendering.
 ///
@@ -78,14 +80,14 @@ pub(super) fn live_region_label(
         return no_reading.to_string();
     };
     let mut phrases: Vec<Cow<'_, str>> = Vec::with_capacity(8);
-    phrases.extend(value_phrase(l10n, m, None));
+    phrases.extend(value_phrase(l10n, m, None, state.announce.smaller_units));
     phrases.extend(mode_phrase(l10n, m));
     // Sub-values sit between the mode and the flags. Whether the rows are
     // drawn under the reading or beside it depends on the window, so the
     // spoken order follows neither; it stays put while the layout moves.
     // Without them a UT181A user in MIN/MAX hears only the live value and
     // never the extremes the meter is actually displaying.
-    phrases.extend(aux_phrases(l10n, m));
+    phrases.extend(aux_phrases(l10n, m, state.announce.smaller_units));
     // Speak the same status flags that the visible badge row shows. Without
     // this, a screen reader user toggling HOLD/REL/MIN/MAX/AUTO via the
     // on-device buttons hears the value change but no confirmation that the
@@ -134,8 +136,8 @@ pub(super) fn live_region_update(
     } else {
         current_kind(l10n, m)
     };
-    phrases.extend(value_phrase(l10n, m, current));
-    phrases.extend(aux_phrases(l10n, m));
+    phrases.extend(value_phrase(l10n, m, current, state.announce.smaller_units));
+    phrases.extend(aux_phrases(l10n, m, state.announce.smaller_units));
     phrases.extend(
         badge_order()
             .filter(|f| m.flags.get(*f) && said_with_the_value(*f))
@@ -219,6 +221,9 @@ pub(super) struct Heard {
     m: Measurement,
     scaled: bool,
     alarm: Option<Zone>,
+    /// Volts under which one value is as good as another
+    /// (`AnnouncePolicy::quiet_below_mv`).
+    quiet_below: f64,
     /// The range was taken off automatic in this mode, so that a change of
     /// it is the user's. A meter that never says "auto" may still be.
     manual: bool,
@@ -240,6 +245,12 @@ impl Heard {
             m: m.clone(),
             scaled: state.scaled,
             alarm: state.alarm,
+            // A software scale makes something else of the volts.
+            quiet_below: if state.scaled {
+                0.0
+            } else {
+                f64::from(state.announce.quiet_below_mv) / 1e3
+            },
             manual: !m.flags.auto_range && last.is_some_and(|l| l.manual || l.m.flags.auto_range),
             digits,
         }
@@ -264,16 +275,35 @@ impl Heard {
     /// Whether this reading differs from the one `heard` by no more than a
     /// steady input, or none, wanders on its own.
     pub(super) fn flickers_from(&self, heard: &Heard) -> bool {
-        let (now, then) = (&self.m, &heard.m);
+        self.same_state(heard) && self.values_near(heard, 0.005, 3.0)
+    }
+
+    /// Whether nothing but the values differs.
+    pub(super) fn same_state(&self, heard: &Heard) -> bool {
         self.scaled == heard.scaled
             && self.alarm == heard.alarm
-            && flags_bits(&now.flags) == flags_bits(&then.flags)
-            && near(
-                &now.mode,
-                (&now.value, &now.unit, now.display_raw.as_deref()),
-                (&then.value, &then.unit),
-            )
-            && now.aux_values.len() == then.aux_values.len()
+            && self.m.mode == heard.m.mode
+            && flags_bits(&self.m.flags) == flags_bits(&heard.m.flags)
+    }
+
+    /// Whether each value is within `fraction` of itself in `other`, or
+    /// `digits` of its last digit, or both are what open leads pick up.
+    fn values_near(&self, other: &Heard, fraction: f64, digits: f64) -> bool {
+        let (now, then) = (&self.m, &other.m);
+        let near = |mode: &str, a: (&MeasuredValue, &str, Option<&str>), b| {
+            // A mode of millivolts is there to measure as little.
+            let open = if mode.contains("mV") {
+                0.0
+            } else {
+                self.quiet_below
+            };
+            near(a, b, fraction, digits, open)
+        };
+        near(
+            &now.mode,
+            (&now.value, &now.unit, now.display_raw.as_deref()),
+            (&then.value, &then.unit),
+        ) && now.aux_values.len() == then.aux_values.len()
             && now.aux_values.iter().zip(&then.aux_values).all(|(a, b)| {
                 a.label == b.label
                     && near(
@@ -291,15 +321,70 @@ fn decimals(m: &Measurement) -> usize {
     digits.split_once('.').map_or(0, |(_, after)| after.len())
 }
 
-/// The most a value may differ from the one last announced and go unsaid:
-/// the largest of half a percent of it, three of the last digit, and what
-/// open leads pick up. That last is a guess, of 1 mV and for AC of 10 mV,
-/// from a CMS101 in DC V showing 0.00023 V on nothing; a mode of millivolts
-/// is there to measure less and has none.
+/// Whether the readings are done moving: a run of them, each near the first.
+#[derive(Debug, Clone)]
+pub(super) struct Settling {
+    /// The first reading of the run, and when it came.
+    first: Heard,
+    since: f64,
+    latest: Instant,
+    latest_at: f64,
+    /// When the values left the ones last announced.
+    left_at: Option<f64>,
+}
+
+impl Settling {
+    /// How long a value has to stay, which takes a second reading at the
+    /// slowest sample interval too. A meter reads 2 to 10 times a second.
+    const STAYS: f64 = 0.4;
+    /// A value that never stays is announced this often all the same.
+    const GIVE_UP: f64 = 10.0;
+
+    /// After the reading `now`, drawn at `time`; the same one drawn again
+    /// changes nothing.
+    pub(super) fn next(
+        last: Option<Arc<Self>>,
+        now: &Heard,
+        heard: Option<&Heard>,
+        time: f64,
+    ) -> Arc<Self> {
+        if let Some(last) = &last
+            && last.latest == now.m.timestamp
+        {
+            return Arc::clone(last);
+        }
+        let left_at = heard
+            .filter(|heard| !now.flickers_from(heard))
+            .map(|_| last.as_ref().and_then(|l| l.left_at).unwrap_or(time));
+        let run =
+            last.filter(|l| now.m.mode == l.first.m.mode && now.values_near(&l.first, 0.02, 5.0));
+        let (first, since) = match run {
+            Some(run) => (run.first.clone(), run.since),
+            None => (now.clone(), time),
+        };
+        Arc::new(Self {
+            first,
+            since,
+            latest: now.m.timestamp,
+            latest_at: time,
+            left_at,
+        })
+    }
+
+    pub(super) fn settled(&self) -> bool {
+        self.latest_at - self.since >= Self::STAYS
+            || (self.left_at).is_some_and(|at| self.latest_at - at >= Self::GIVE_UP)
+    }
+}
+
+/// Whether `now` is `then` for a listener: within `fraction` of it or
+/// `last_digits` of its last digit, or both under `open` volts.
 fn near(
-    mode: &str,
     (now, unit, digits): (&MeasuredValue, &str, Option<&str>),
     (then, then_unit): (&MeasuredValue, &str),
+    fraction: f64,
+    last_digits: f64,
+    open: f64,
 ) -> bool {
     let (MeasuredValue::Normal(now), MeasuredValue::Normal(then)) = (now, then) else {
         // Not numbers: the same overload, level or word, or something new.
@@ -318,16 +403,13 @@ fn near(
     let last_digit = digits
         .and_then(|d| d.trim().split_once('.'))
         .map_or(0.0, |(_, after)| 0.1f64.powi(after.len() as i32) * scale);
-    let open_leads = match base {
-        "V" if mode.contains("mV") => 0.0,
-        "V" if mode.contains("AC") => 0.010,
-        "V" => 0.001,
-        _ => 0.0,
-    };
-    let then = then * then_scale;
-    let band = (then.abs() * 0.005).max(last_digit * 3.0).max(open_leads);
+    let (now, then) = (now * scale, then * then_scale);
+    if base == "V" && now.abs() < open && then.abs() < open {
+        return true;
+    }
+    let band = (then.abs() * fraction).max(last_digit * last_digits);
     // A hair over, for the rounding of the subtraction.
-    (now * scale - then).abs() <= band * (1.0 + 1e-9)
+    (now - then).abs() <= band * (1.0 + 1e-9)
 }
 
 /// A unit's base and what one of it is in that: "mV" is "V" and 0.001.
@@ -344,12 +426,63 @@ fn base_and_factor(unit: &str) -> (&str, f64) {
     (base, factor)
 }
 
+/// The value `digits` of `unit` as it is said: below 1, with `smaller_units`,
+/// in the next smaller unit with the same last digit, "2.4 millivolts" for
+/// 0.0024 V, quicker to hear than its zeros.
+fn said_amount(
+    l10n: &Localizer,
+    value: &MeasuredValue,
+    digits: &str,
+    unit: &str,
+    smaller_units: bool,
+) -> String {
+    match in_smaller_unit(value, digits, unit).filter(|_| smaller_units) {
+        Some((digits, unit)) => spoken_amount(l10n, &digits, &unit),
+        None => spoken_amount(l10n, digits, unit),
+    }
+}
+
+/// A value below 1 and its unit, a thousandth of `unit`; `None` where that is
+/// no unit people use, or the value is said well enough as it is.
+fn in_smaller_unit(value: &MeasuredValue, digits: &str, unit: &str) -> Option<(String, String)> {
+    let MeasuredValue::Normal(v) = value else {
+        return None;
+    };
+    let decimals = digits.trim().split_once('.')?.1.len();
+    if v.abs() >= 1.0 {
+        return None;
+    }
+    let base = dmm_lib::transform::base_unit(unit);
+    let prefix = match (unit.strip_suffix(base)?, base) {
+        ("", "V" | "A" | "F" | "H") => "m",
+        ("k", "V" | "A" | "\u{03A9}" | "\u{2126}" | "Hz") => "",
+        ("M", "V" | "\u{03A9}" | "\u{2126}" | "Hz") => "k",
+        ("G", "\u{03A9}" | "\u{2126}" | "Hz") => "M",
+        // Picofarads are common, and a tenth of a millivolt is said as one.
+        ("m", "F" | "H") => "\u{00B5}",
+        ("\u{00B5}" | "\u{03BC}" | "u", "F" | "H") => "n",
+        ("n", "F") => "p",
+        _ => return None,
+    };
+    let decimals = decimals.saturating_sub(3);
+    let shown = format!("{:.decimals$}", v * 1e3);
+    // No minus before a zero.
+    let zero = shown.chars().all(|c| matches!(c, '-' | '0' | '.'));
+    let shown = if zero {
+        shown.trim_start_matches('-').to_owned()
+    } else {
+        shown
+    };
+    Some((shown, format!("{prefix}{base}")))
+}
+
 /// The value with its unit, `kind` before it; `None` in a frame with no main
 /// reading.
 fn value_phrase<'a>(
     l10n: &'a Localizer,
     m: &'a Measurement,
     kind: Option<Cow<'a, str>>,
+    smaller_units: bool,
 ) -> Option<Cow<'a, str>> {
     let value = match &m.value {
         MeasuredValue::Overload => tr!(l10n, "reading-spoken-overload"),
@@ -362,7 +495,7 @@ fn value_phrase<'a>(
     if value.is_empty() {
         return None;
     }
-    let value = spoken_amount(l10n, &value, &m.unit);
+    let value = said_amount(l10n, &m.value, &value, &m.unit, smaller_units);
     // Spoken where it is drawn, ahead of the digits — and, as there, not for
     // a frame without its main reading.
     let label = match m.main_label.filter(|_| m.has_main_reading()) {
@@ -390,10 +523,15 @@ fn mode_phrase<'a>(l10n: &'a Localizer, m: &'a Measurement) -> Option<Cow<'a, st
 }
 
 /// Each sub-value after its name.
-fn aux_phrases<'a>(l10n: &'a Localizer, m: &'a Measurement) -> impl Iterator<Item = Cow<'a, str>> {
+fn aux_phrases<'a>(
+    l10n: &'a Localizer,
+    m: &'a Measurement,
+    smaller_units: bool,
+) -> impl Iterator<Item = Cow<'a, str>> {
     m.present_aux().map(move |aux| {
         let shown = spoken_aux_value(l10n, aux);
-        let value = spoken_amount(l10n, &shown, aux.unit_or(&m.unit));
+        let unit = aux.unit_or(&m.unit);
+        let value = said_amount(l10n, &aux.value, &shown, unit, smaller_units);
         let label = l10n.label(TextKind::Aux, &aux.label);
         match aux.elapsed_secs {
             // The visible row ends in "@12s"; spelling it out is the only
@@ -746,8 +884,9 @@ pub(super) fn live_region_fingerprint(
     // Toggling the transform, or the reading crossing a limit, changes the
     // spoken label without necessarily changing the reading, so both have to
     // be in the fingerprint or the cached announcement would never be rebuilt.
-    // How often it is announced changes nothing it says.
+    // How often it is announced changes nothing it says; in which units does.
     (state.scaled, state.alarm_set, state.alarm).hash(&mut h);
+    state.announce.smaller_units.hash(&mut h);
     match measurement {
         None => {
             0u8.hash(&mut h);
@@ -865,16 +1004,16 @@ mod tests {
         say(&dc(1.2512, 4), "DC 1.2512 volts", false);
         let mut m = dc(0.0051, 4);
         m.mode = "AC V".into();
-        say(&m, "AC volts, 0.0051 volts", true);
+        say(&m, "AC volts, 5.1 millivolts", true);
         let mut m = dc(0.00023, 5);
         m.flags.auto_range = false;
-        say(&m, "manual range, DC 0.00023 volts", true);
+        say(&m, "manual range, DC 0.23 millivolts", true);
         m.range_label = "22V".into();
-        say(&m, "manual range, range 22V, DC 0.00023 volts", true);
+        say(&m, "manual range, range 22V, DC 0.23 millivolts", true);
         let mut m = dc(0.00023, 5);
         m.flags.hold = true;
-        say(&m, "hold, DC 0.00023 volts", true);
-        assert_eq!(after(&m, &open).0, "hold off, DC 0.00023 volts");
+        say(&m, "hold, DC 0.23 millivolts", true);
+        assert_eq!(after(&m, &open).0, "hold off, DC 0.23 millivolts");
         let mut max = dc(1.2, 4);
         max.flags.max = true;
         say(&max, "DC 1.2000 volts, maximum", true);
@@ -883,7 +1022,7 @@ mod tests {
         assert_eq!(after(&max, &min).0, "DC 1.1000 volts, minimum");
         let mut m = dc(0.00023, 5);
         m.flags.low_battery = true;
-        say(&m, "low battery, DC 0.00023 volts", false);
+        say(&m, "low battery, DC 0.23 millivolts", false);
         // No main unit's kind to say.
         let mut ohms = dc(4.6, 1);
         (ohms.mode, ohms.unit) = ("Ω".into(), "kΩ".into());
@@ -919,6 +1058,8 @@ mod tests {
         let flicker = |then: &Measurement, now: &Measurement| after(then, now).2;
         assert!(flicker(&dc(0.00023, 5), &dc(-0.00041, 5)));
         assert!(flicker(&dc(1.2512, 4), &dc(1.2509, 4)));
+        assert!(flicker(&dc(-0.0191, 4), &dc(0.0635, 4)), "handled");
+        assert!(!flicker(&dc(0.0635, 4), &dc(0.1201, 4)));
         assert!(!flicker(&dc(0.00023, 5), &dc(1.2512, 4)));
         assert!(!flicker(&dc(1.2512, 4), &dc(0.00023, 5)));
         assert!(!flicker(&dc(1.2512, 4), &dc(1.3, 4)));
@@ -936,6 +1077,52 @@ mod tests {
         over.value = MeasuredValue::Overload;
         assert!(flicker(&over, &over));
         assert!(!flicker(&dc(1.2, 4), &over));
+    }
+
+    /// The limit is the user's, and a mode of millivolts has none.
+    #[test]
+    fn the_open_leads_limit_is_a_setting() {
+        let near = |quiet_below: u32, mode: &str| {
+            let mut state = ReadingState::PLAIN;
+            state.announce = state.announce.quiet_below(quiet_below);
+            let heard = |v| {
+                let mut m = dc(v, 4);
+                m.mode = mode.to_owned().into();
+                Heard::new(&m, state, None)
+            };
+            heard(0.0301).flickers_from(&heard(0.0022))
+        };
+        assert!(near(100, "DC V") && near(50, "AC V"));
+        assert!(!near(10, "DC V") && !near(0, "DC V") && !near(100, "DC mV"));
+    }
+
+    #[test]
+    fn values_below_one_are_said_in_smaller_units() {
+        let say = |v: f64, digits: usize, unit: &str, smaller: bool| {
+            let shown = format!("{v:.digits$}");
+            said_amount(&en(), &MeasuredValue::Normal(v), &shown, unit, smaller)
+        };
+        for (v, digits, unit, want) in [
+            (0.105, 4, "V", "105.0 millivolts"),
+            (0.0024, 4, "V", "2.4 millivolts"),
+            (-0.0191, 4, "V", "-19.1 millivolts"),
+            (0.00023, 5, "V", "0.23 millivolts"),
+            (-0.0, 4, "V", "0.0 millivolts"),
+            (0.03, 2, "A", "30 milliamps"),
+            (0.47, 3, "k\u{03A9}", "470 ohms"),
+            (0.47, 3, "M\u{03A9}", "470 kilohms"),
+            (0.06, 3, "kHz", "60 hertz"),
+            (0.1, 4, "\u{00B5}F", "100.0 nanofarads"),
+            (0.047, 3, "nF", "47 picofarads"),
+            // As they are.
+            (1.0, 4, "V", "1.0000 volts"),
+            (0.4, 1, "\u{03A9}", "0.4 ohms"),
+            (0.5, 1, "mV", "0.5 millivolts"),
+            (0.5, 1, "Hz", "0.5 hertz"),
+        ] {
+            assert_eq!(say(v, digits, unit, true), want);
+        }
+        assert_eq!(say(0.105, 3, "V", false), "0.105 volts");
     }
 
     /// A pH label is said as its symbol, not as picohenries; a prefix of a
@@ -1366,7 +1553,7 @@ mod tests {
         m.main_label = Some(dmm_lib::measurement::MainLabel::Dc);
         m.aux_values = vec![aux("AC", " 0.0123", "")];
         let label = live_region_label(&en(), Some(&m), ReadingState::PLAIN, NO_READING_TITLE);
-        assert_eq!(label, "DC 1.6112 volts, AC+DC volts, AC 0.0123 volts");
+        assert_eq!(label, "DC 1.6112 volts, AC+DC volts, AC 12.3 millivolts");
     }
 
     #[test]
@@ -1381,13 +1568,13 @@ mod tests {
 
         assert_eq!(format_value_display(&m), "       ");
         let label = live_region_label(&en(), Some(&m), ReadingState::PLAIN, NO_READING_TITLE);
-        assert_eq!(label, "AC+DC volts, AC 0.0123 volts");
+        assert_eq!(label, "AC+DC volts, AC 12.3 millivolts");
 
         // As the decoder sends it, named DC on both kinds of frame: with no
         // DC value there is nothing for the name to name.
         m.main_label = Some(dmm_lib::measurement::MainLabel::Dc);
         let label = live_region_label(&en(), Some(&m), ReadingState::PLAIN, NO_READING_TITLE);
-        assert_eq!(label, "AC+DC volts, AC 0.0123 volts");
+        assert_eq!(label, "AC+DC volts, AC 12.3 millivolts");
     }
 
     /// A MIN/MAX extreme is only half a reading without the moment it was
@@ -1450,8 +1637,8 @@ mod tests {
             ("V", "1", "volt"),
             ("V", "1.000", "volts"),
             ("mV", "-0.52", "millivolts"),
-            ("\u{00B5}A", "12.3", "microamperes"),
-            ("uA", "12.3", "microamperes"),
+            ("\u{00B5}A", "12.3", "microamps"),
+            ("uA", "12.3", "microamps"),
             ("\u{03A9}", "1", "ohm"),
             ("k\u{03A9}", "2.200", "kilohms"),
             ("M\u{03A9}", "1", "megohm"),
@@ -1459,7 +1646,7 @@ mod tests {
             ("kHz", "1.000", "kilohertz"),
             ("nF", "470", "nanofarads"),
             ("nS", "5.0", "nanosiemens"),
-            ("mVA", "1.5", "millivolt-amperes"),
+            ("mVA", "1.5", "millivolt-amps"),
             ("mH", "1", "millihenry"),
             ("ms", "16.657", "milliseconds"),
             ("%", "50.0", "percent"),
@@ -1479,7 +1666,7 @@ mod tests {
         // Only words that are units in the English are named: a translated
         // label's "A" that the English does not have stays a word.
         assert_eq!(spoken_mode(&en, "DC V", "A DC V".into()), "A DC volts");
-        assert_eq!(spoken_mode(&en, "DC A", "CC A".into()), "CC amperes");
+        assert_eq!(spoken_mode(&en, "DC A", "CC A".into()), "CC amps");
     }
 
     /// Only a number before % is a percentage a language may say the other

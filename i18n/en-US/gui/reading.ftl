@@ -109,8 +109,8 @@ reading-unit-volt =
     }
 reading-unit-ampere =
     { $prefix }{ $value ->
-        [one] ampere
-       *[other] amperes
+        [one] amp
+       *[other] amps
     }
 reading-unit-ohm =
     { $scale ->
@@ -150,8 +150,8 @@ reading-unit-watt =
     }
 reading-unit-volt-ampere =
     { $prefix }{ $value ->
-        [one] volt-ampere
-       *[other] volt-amperes
+        [one] volt-amp
+       *[other] volt-amps
     }
 reading-unit-henry =
     { $prefix }{ $value ->
