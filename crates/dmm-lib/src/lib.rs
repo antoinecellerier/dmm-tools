@@ -203,6 +203,7 @@ impl<T: Transport> Dmm<T> {
         let mut m = result?;
         m.spec = self.protocol.spec_info(&m);
         m.mode_spec = self.protocol.mode_spec_info(&m);
+        m.spec_range = self.protocol.spec_range(&m);
         // Session time is stamped here and nowhere else: the parsers set
         // `Instant::now()` when they build the measurement, which is the same
         // thing on a real clock and wrong on any other. The exception is a

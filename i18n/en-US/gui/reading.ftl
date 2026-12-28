@@ -184,7 +184,8 @@ reading-spoken-hv-warning = high voltage warning
 reading-spoken-auto-range = auto range
 # Said once when the meter stops picking its range itself.
 reading-spoken-manual-range = manual range
-# Said once when the user picks a range; $range is its name, e.g. 22V.
+# Said once when the user picks another range; $range is its name, e.g.
+# "20 volts".
 reading-spoken-range = range { $range }
 # Said once when a setting is switched off; $setting is one of the badges
 # here, e.g. "hold off".

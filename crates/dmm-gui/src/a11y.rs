@@ -191,7 +191,8 @@ pub(crate) struct AnnouncePolicy {
     pub(crate) focus_only: bool,
     /// **Don't speak volts below**, in millivolts: what open leads pick up.
     pub(crate) quiet_below_mv: u32,
-    /// **Speak values below 1 in smaller units**: 0.105 V as 105 millivolts.
+    /// **Speak values below 1 in smaller units, except in manual range**:
+    /// 0.105 V as 105 millivolts.
     pub(crate) smaller_units: bool,
 }
 

@@ -2398,6 +2398,8 @@ mod tests {
         assert_eq!(spec.accuracy[0].accuracy, "0.6%+10");
         let mode = m.mode_spec.expect("mode data");
         assert!(std::ptr::eq(mode, &AC_VOLTAGE.mode));
+        assert_eq!(m.spec_range, Some("200.00mV"));
+        assert_eq!(m.range_label, "");
     }
 
     /// A CM2100B reading through `Dmm` carries its row and its table's mode

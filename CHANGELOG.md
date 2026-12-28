@@ -12,6 +12,7 @@
 - **The Specifications panel covers the Alientek DM40 on opendm40** — accuracy from the DM40 manual, with opendm40's ranges, resolutions and overload notes. Thanks to [@lorf](https://github.com/lorf) ([#80](https://github.com/antoinecellerier/dmm-tools/pull/80)).
 - **The Android app works with TalkBack** — a screen reader found one empty view.
 - **A screen reader hears each reading in fewer words** — "DC 1.2512 volts"; the mode, range and flags such as HOLD only when they change.
+- **A range picked by hand is spoken** — "manual range, 20 volts", then each value in the meter's own unit.
 - **Speech can skip small voltage changes and use smaller units** — changes below 100 mV aren't spoken unless **Don't speak volts below** is set lower or to Off.
 - **An OWON CMS101 or CMS061 in mV shows DC mV or AC mV as its mode** — it showed DC V or AC V, as in volts.
 

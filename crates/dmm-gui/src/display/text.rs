@@ -124,20 +124,28 @@ pub(super) fn live_region_update(
             _ => {}
         }
     }
-    if !m.flags.auto_range && !m.range_label.is_empty() && m.range_label != before.range_label {
-        phrases.push(tr!(
-            l10n,
-            "reading-spoken-range",
-            range = l10n.label(TextKind::Range, &m.range_label)
-        ));
+    let by_hand = range_by_hand(m, heard);
+    if !m.flags.auto_range
+        && !new_mode
+        && let Some(range) = range_name(m)
+    {
+        if by_hand && before.flags.auto_range {
+            // Right behind "manual range".
+            phrases.push(spoken_range(l10n, range));
+        } else if heard.range.as_deref().is_some_and(|r| r != range) {
+            let range = spoken_range(l10n, range);
+            phrases.push(tr!(l10n, "reading-spoken-range", range = range));
+        }
     }
+    // Whoever picks a range is after its digits, which another unit hides.
+    let smaller_units = state.announce.smaller_units && !by_hand;
     let current = if new_mode {
         None
     } else {
         current_kind(l10n, m)
     };
-    phrases.extend(value_phrase(l10n, m, current, state.announce.smaller_units));
-    phrases.extend(aux_phrases(l10n, m, state.announce.smaller_units));
+    phrases.extend(value_phrase(l10n, m, current, smaller_units));
+    phrases.extend(aux_phrases(l10n, m, smaller_units));
     phrases.extend(
         badge_order()
             .filter(|f| m.flags.get(*f) && said_with_the_value(*f))
@@ -145,6 +153,39 @@ pub(super) fn live_region_update(
     );
     phrases.extend(state_phrases(l10n, state));
     phrases.join(&*tr!(l10n, "reading-spoken-separator"))
+}
+
+/// The range of `m`: as the meter names it, or else its manual. `None` where
+/// neither does, as for an overload whose frame leaves the range out.
+fn range_name(m: &Measurement) -> Option<&str> {
+    Some(&*m.range_label)
+        .filter(|r| !r.is_empty())
+        .or(m.spec_range)
+}
+
+/// Whether the user picked the range `m` is in, `last` being the reading
+/// before it: automatic went off, or a manual range changed. HOLD, REL, MIN
+/// or MAX may take automatic off as well, which picks none.
+fn range_by_hand(m: &Measurement, last: &Heard) -> bool {
+    if m.flags.auto_range || m.mode != last.m.mode {
+        return false;
+    }
+    let another_setting = Flag::ALL
+        .into_iter()
+        .any(|f| is_a_setting(f) && m.flags.get(f) && !last.m.flags.get(f));
+    let stepped = last.manual
+        && (range_name(m).zip(last.range.as_deref())).is_some_and(|(now, then)| now != then);
+    last.by_hand || stepped || (last.m.flags.auto_range && !another_setting)
+}
+
+/// A range's name as it is said, "20 volts" for "20.000V"; as written where
+/// it is more than a number and a unit.
+fn spoken_range<'a>(l10n: &'a Localizer, range: &'a str) -> Cow<'a, str> {
+    let unit = range.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+    match range[..range.len() - unit.len()].parse::<f64>() {
+        Ok(top) => Cow::Owned(spoken_amount(l10n, &top.to_string(), unit.trim())),
+        Err(_) => l10n.label(TextKind::Range, range),
+    }
 }
 
 /// Whether a flag belongs to every value said, not only to the moment it
@@ -227,6 +268,10 @@ pub(super) struct Heard {
     /// The range was taken off automatic in this mode, so that a change of
     /// it is the user's. A meter that never says "auto" may still be.
     manual: bool,
+    /// The user picked the range ([`range_by_hand`]).
+    by_hand: bool,
+    /// The last range named in this mode ([`range_name`]).
+    range: Option<Cow<'static, str>>,
     /// The unit and decimals of the last digits seen, which tell one manual
     /// range from another on a meter that does not name it.
     digits: (Cow<'static, str>, usize),
@@ -241,7 +286,14 @@ impl Heard {
             (MeasuredValue::Normal(_), _) | (_, None) => (m.unit.clone(), decimals(m)),
             (_, Some(last)) => last.digits.clone(),
         };
+        let range = match m.spec_range {
+            _ if !m.range_label.is_empty() => Some(m.range_label.clone()),
+            Some(range) => Some(Cow::Borrowed(range)),
+            None => last.and_then(|l| l.range.clone()),
+        };
         Self {
+            by_hand: last.is_some_and(|l| range_by_hand(m, l)),
+            range,
             m: m.clone(),
             scaled: state.scaled,
             alarm: state.alarm,
@@ -266,8 +318,11 @@ impl Heard {
             self.m.flags.get(flag).hash(&mut h);
         }
         if self.manual {
-            self.digits.hash(&mut h);
-            self.m.range_label.hash(&mut h);
+            // An overload names its range but has no digits to tell it by.
+            match &self.range {
+                Some(range) => range.hash(&mut h),
+                None => self.digits.hash(&mut h),
+            }
         }
         h.finish()
     }
@@ -913,6 +968,10 @@ pub(super) fn live_region_fingerprint(
                 aux.elapsed_secs.hash(&mut h);
             }
             flags_bits(&m.flags).hash(&mut h);
+            // An overload looks the same in every range.
+            if !m.flags.auto_range {
+                range_name(m).hash(&mut h);
+            }
         }
     }
     h.finish()
@@ -1012,9 +1071,9 @@ mod tests {
         assert_eq!(after(&m, &open).0, "DC volts, 0.23 millivolts");
         let mut m = dc(0.00023, 5);
         m.flags.auto_range = false;
-        say(&m, "manual range, DC 0.23 millivolts", true);
+        say(&m, "manual range, DC 0.00023 volts", true);
         m.range_label = "22V".into();
-        say(&m, "manual range, range 22V, DC 0.23 millivolts", true);
+        say(&m, "manual range, 22 volts, DC 0.00023 volts", true);
         let mut m = dc(0.00023, 5);
         m.flags.hold = true;
         say(&m, "hold, DC 0.23 millivolts", true);
@@ -1032,6 +1091,61 @@ mod tests {
         let mut ohms = dc(4.6, 1);
         (ohms.mode, ohms.unit) = ("Ω".into(), "kΩ".into());
         assert_eq!(after(&ohms, &ohms).0, "4.6 kilohms");
+    }
+
+    /// A CMS101's range key: each range by name, the values as the meter
+    /// shows them, and smaller units again once the range is automatic.
+    #[test]
+    fn a_range_picked_by_hand_is_named() {
+        let at = |v: f64, digits: usize, range: &'static str, auto: bool| {
+            let mut m = dc(v, digits);
+            m.spec_range = Some(range);
+            m.flags.auto_range = auto;
+            m
+        };
+        let mut over = at(0.0, 2, "200.00V", false);
+        (over.value, over.display_raw) = (MeasuredValue::Overload, None);
+        let mut unnamed = over.clone();
+        unnamed.spec_range = None;
+        let mut heard = Heard::new(&at(0.0003, 4, "2.0000V", true), ReadingState::PLAIN, None);
+        for (m, want, interrupts) in [
+            (at(1.5, 3, "20.000V", true), "DC 1.500 volts", false),
+            (
+                at(0.0, 3, "20.000V", false),
+                "manual range, 20 volts, DC 0.000 volts",
+                true,
+            ),
+            (at(0.012, 3, "20.000V", false), "DC 0.012 volts", false),
+            (over, "range 200 volts, overload volts", true),
+            (unnamed, "overload volts", false),
+            (at(0.0, 2, "200.00V", false), "DC 0.00 volts", false),
+            (
+                at(0.0, 1, "1000.0V", false),
+                "range 1000 volts, DC 0.0 volts",
+                true,
+            ),
+            (
+                at(0.0003, 4, "2.0000V", true),
+                "auto range, DC 0.3 millivolts",
+                true,
+            ),
+        ] {
+            let now = Heard::new(&m, ReadingState::PLAIN, Some(&heard));
+            let said = live_region_update(&en(), &m, ReadingState::PLAIN, &heard);
+            assert_eq!(said, want);
+            assert_eq!(now.context() != heard.context(), interrupts, "{want}");
+            heard = now;
+        }
+        // HOLD takes automatic off too, and leaves the units alone.
+        let mut held = at(0.0003, 4, "2.0000V", false);
+        held.flags.hold = true;
+        let said = live_region_update(&en(), &held, ReadingState::PLAIN, &heard);
+        assert_eq!(said, "hold, manual range, DC 0.3 millivolts");
+        // A mode with one range, which has no automatic, says none.
+        let mut ac = at(0.02, 2, "200.00mV", false);
+        (ac.mode, ac.unit) = ("AC mV".into(), "mV".into());
+        let said = live_region_update(&en(), &ac, ReadingState::PLAIN, &heard);
+        assert_eq!(said, "AC millivolts, 0.02 millivolts");
     }
 
     /// Once the user took the range off automatic, the digits show it step

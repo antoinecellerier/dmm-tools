@@ -204,6 +204,7 @@ impl ImportedReading {
             raw_payload: Vec::new(),
             spec: None,
             mode_spec: None,
+            spec_range: None,
             screen_only: false,
         }
     }

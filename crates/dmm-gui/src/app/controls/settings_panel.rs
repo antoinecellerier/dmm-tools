@@ -1889,7 +1889,10 @@ mod tests {
         assert_eq!(run.app.settings.announce_quiet_below_mv, 500);
         assert_eq!(run.app.reading_state().announce.quiet_below_mv, 500);
         let frame = run.frame(vec![]);
-        let b = node_bounds(&frame, "Speak values below 1 in smaller units");
+        let b = node_bounds(
+            &frame,
+            "Speak values below 1 in smaller units, except in manual range",
+        );
         run.click(to_rect(b).center());
         assert!(!run.app.settings.announce_smaller_units);
         assert!(!run.app.reading_state().announce.smaller_units);

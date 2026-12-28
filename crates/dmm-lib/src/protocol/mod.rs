@@ -1410,6 +1410,12 @@ pub trait Protocol: Send {
         None
     }
 
+    /// The manual's label of the range reading `m` is in, for a family whose
+    /// readings leave `range_label` empty. Default `None`.
+    fn spec_range(&self, _m: &Measurement) -> Option<&'static str> {
+        None
+    }
+
     /// Every spec table the model has, for checking the data against the
     /// manual (the `dump_specs` example). Default empty — families without a
     /// spec table can leave this unimplemented.

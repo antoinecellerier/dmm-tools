@@ -478,6 +478,10 @@ impl Protocol for OwonProtocol {
         specs::table(specs::for_model(self.reads_as()), m).map(|table| &table.mode)
     }
 
+    fn spec_range(&self, m: &Measurement) -> Option<&'static str> {
+        specs::row(specs::for_model(self.reads_as()), m).map(|row| row.label)
+    }
+
     fn spec_sheet(&self) -> Vec<SpecSheetTable> {
         specs::for_model(self.reads_as())
             .iter()

@@ -363,8 +363,8 @@ settings-announce-quiet-off = Off
 settings-announce-quiet-chip =
     .hover = Stay quiet while the voltage moves around below { $mv } mV, as it does with the test leads touching nothing. Dropping below it is spoken once. Doesn't apply in the meter's millivolts modes.
 # A checkbox at the end of that row, or under it when the row wraps.
-settings-announce-smaller-units = Speak values below 1 in smaller units
-    .hover = Say 0.105 V as 105 millivolts and 0.03 A as 30 milliamps. The screen keeps the meter's unit.
+settings-announce-smaller-units = Speak values below 1 in smaller units, except in manual range
+    .hover = Say 0.105 V as 105 millivolts and 0.03 A as 30 milliamps. Not used in a range picked by hand. The screen keeps the meter's unit.
 
 ## How the graph's lines look, the last row.
 
