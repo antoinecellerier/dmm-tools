@@ -2,7 +2,7 @@
 //! and however it travelled, and keeping their meter's address and any
 //! terminal control sequence out of what triage prints.
 
-use super::super::report::{CaptureReport, from_yaml};
+use super::super::report::{CaptureReport, from_yaml, scrub_addresses};
 use dmm_lib::protocol::registry::{self, SelectableDevice};
 use dmm_shared::export::escape_controls;
 use serde::Deserialize;
@@ -120,44 +120,6 @@ fn escaped_run(text: &str) -> (Vec<u8>, usize) {
     (bytes, i)
 }
 
-/// What stands in for a hardware address in triage output.
-const ADDRESS_MASK: &str = "XX:XX:XX:XX:XX:XX";
-
-/// `text` with every device identifier masked: a run of hex digits, `:`
-/// and `-` holding four or more separators and twelve or more digits
-/// (`AA:BB:CC:DD:EE:FF`, Windows' dashes, the two addresses a Windows
-/// Bluetooth device id joins, a macOS peripheral UUID), or twelve hex
-/// digits alone (an address written as one number). A Bluetooth meter's
-/// address is in `transport_info` and can turn up in any error text, and
-/// triage output is pasted into issues. Frame hex is space-separated and
-/// times and dates have fewer separators, so neither is caught.
-pub(super) fn scrub_addresses(text: &str) -> String {
-    let in_run = |c: &u8| c.is_ascii_hexdigit() || *c == b':' || *c == b'-';
-    let b = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let mut copied = 0;
-    let mut i = 0;
-    while i < b.len() {
-        if !in_run(&b[i]) {
-            i += 1;
-            continue;
-        }
-        let end = i + b[i..].iter().take_while(|c| in_run(c)).count();
-        let run = &b[i..end];
-        let separators = run.iter().filter(|c| !c.is_ascii_hexdigit()).count();
-        let digits = run.len() - separators;
-        if (separators >= 4 && digits >= 12) || (separators == 0 && digits == 12) {
-            // ASCII both ends, so these are character boundaries.
-            out.push_str(&text[copied..i]);
-            out.push_str(ADDRESS_MASK);
-            copied = end;
-        }
-        i = end;
-    }
-    out.push_str(&text[copied..]);
-    out
-}
-
 /// What triage prints a reporter's text through: device addresses masked
 /// ([`scrub_addresses`]) and every control character but the line breaks
 /// escaped, so a crafted report can't send the terminal escape sequences
@@ -185,24 +147,6 @@ mod tests {
         assert_eq!(unescape_utf8(r"a \E2\86\92 b"), "a → b");
         assert_eq!(unescape_utf8(r"C:\AB\cd \41"), r"C:\AB\cd \41");
         assert_eq!(unescape_utf8("no escapes"), "no escapes");
-    }
-
-    #[test]
-    fn addresses_are_masked_and_frame_hex_is_not() {
-        assert_eq!(
-            scrub_addresses("Bluetooth DMM (00:11:22:AA:BB:CC) and 00-11-22-aa-bb-cc."),
-            "Bluetooth DMM (XX:XX:XX:XX:XX:XX) and XX:XX:XX:XX:XX:XX."
-        );
-        assert_eq!(
-            scrub_addresses("BluetoothLE#BluetoothLE00:11:22:33:44:55-66:77:88:99:aa:bb"),
-            "BluetoothLE#BluetoothLXX:XX:XX:XX:XX:XX"
-        );
-        assert_eq!(
-            scrub_addresses("peripheral 8F3A1B2C-1234-5678-9ABC-DEF012345678, addr 001122AABBCC."),
-            "peripheral XX:XX:XX:XX:XX:XX, addr XX:XX:XX:XX:XX:XX."
-        );
-        let frame = "AB CD 03 5E 01 D9 00:11:22:33:44 Ω at 2026-10-03T12:30:05 (eea85ba)";
-        assert_eq!(scrub_addresses(frame), frame);
     }
 
     /// A file that is not a report is named for what it is, the files a

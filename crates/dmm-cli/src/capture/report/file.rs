@@ -32,9 +32,68 @@ pub(crate) fn save_report(report: &CaptureReport, path: &str) -> Result<(), crat
     Ok(())
 }
 
+/// What stands in for a hardware address.
+const ADDRESS_MASK: &str = "XX:XX:XX:XX:XX:XX";
+
+/// `text` with every device identifier masked: a run of hex digits, `:`
+/// and `-` holding four or more separators and twelve or more digits
+/// (`AA:BB:CC:DD:EE:FF`, Windows' dashes, the two addresses a Windows
+/// Bluetooth device id joins, a macOS peripheral UUID), or twelve hex
+/// digits alone with a letter among them (an address written as one
+/// number; twelve plain digits are likelier a reading). A Bluetooth
+/// meter's address is in the transport's info text and can turn up in any
+/// error text, and a report and triage output are pasted into issues.
+/// Frame hex is space-separated and times and dates have fewer
+/// separators, so neither is caught.
+pub(in crate::capture) fn scrub_addresses(text: &str) -> String {
+    let in_run = |c: &u8| c.is_ascii_hexdigit() || *c == b':' || *c == b'-';
+    let b = text.as_bytes();
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    let mut i = 0;
+    while i < b.len() {
+        if !in_run(&b[i]) {
+            i += 1;
+            continue;
+        }
+        let end = i + b[i..].iter().take_while(|c| in_run(c)).count();
+        let run = &b[i..end];
+        let separators = run.iter().filter(|c| !c.is_ascii_hexdigit()).count();
+        let digits = run.len() - separators;
+        let bare_address = separators == 0
+            && digits == 12
+            && run
+                .iter()
+                .any(|c| c.is_ascii_hexdigit() && !c.is_ascii_digit());
+        if (separators >= 4 && digits >= 12) || bare_address {
+            // ASCII both ends, so these are character boundaries.
+            out.push_str(&text[copied..i]);
+            out.push_str(ADDRESS_MASK);
+            copied = end;
+        }
+        i = end;
+    }
+    out.push_str(&text[copied..]);
+    out
+}
+
 /// Let the meter's protocol scrub identifying data (a serial number) from
 /// captured wire frames before a report reaches disk.
 fn redact_report(report: &mut CaptureReport) {
+    // The Bluetooth address in the transport's info text and the error
+    // messages identifies the meter as stably as a serial does, and needs
+    // no protocol to find.
+    report.transport_info = report.transport_info.as_deref().map(scrub_addresses);
+    if let Some(error) = &mut report.no_response_error {
+        *error = scrub_addresses(error);
+    }
+    if let Some(error) = report
+        .detection
+        .as_mut()
+        .and_then(|check| check.error.as_mut())
+    {
+        *error = scrub_addresses(error);
+    }
     let Some(device) = report
         .device_id
         .as_deref()
@@ -575,10 +634,70 @@ mod tests {
         );
     }
 
+    /// The Bluetooth address in the transport's info text identifies the
+    /// meter as stably as a serial: the report scrubs it to the docs'
+    /// placeholder.
+    #[test]
+    fn a_bluetooth_address_is_scrubbed_from_the_report_text() {
+        let report = CaptureReport {
+            device_id: Some("opendm40".to_string()),
+            transport_info: Some(
+                "DM40C (AA:BB:CC:DD:EE:FF); Advertised: services fff0".to_string(),
+            ),
+            ..CaptureReport::default()
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("capture.yaml");
+        let path = path.to_string_lossy().to_string();
+        save_report(&report, &path).unwrap();
+        let yaml = std::fs::read_to_string(&path).unwrap();
+        assert!(!yaml.contains("AA:BB:CC:DD:EE:FF"), "{yaml}");
+        let parsed: CaptureReport = from_yaml(&yaml).unwrap();
+        assert_eq!(
+            parsed.transport_info.as_deref(),
+            Some("DM40C (XX:XX:XX:XX:XX:XX); Advertised: services fff0")
+        );
+    }
+
+    /// Colon-joined hex pairs are an address, so are Windows' dashes, a
+    /// macOS peripheral UUID and a bare twelve-digit hex number with a
+    /// letter in it; a run of five groups, hex without separators, a
+    /// longer bare hex run and a reading's plain digits are not.
+    #[test]
+    fn only_a_full_address_is_scrubbed() {
+        assert_eq!(scrub_addresses("aa:bb:cc:dd:ee:ff"), "XX:XX:XX:XX:XX:XX");
+        assert_eq!(
+            scrub_addresses("peer (AA:BB:CC:DD:EE:FF) answered"),
+            "peer (XX:XX:XX:XX:XX:XX) answered"
+        );
+        assert_eq!(
+            scrub_addresses("Bluetooth DMM (00:11:22:AA:BB:CC) and 00-11-22-aa-bb-cc."),
+            "Bluetooth DMM (XX:XX:XX:XX:XX:XX) and XX:XX:XX:XX:XX:XX."
+        );
+        assert_eq!(
+            scrub_addresses("BluetoothLE#BluetoothLE00:11:22:33:44:55-66:77:88:99:aa:bb"),
+            "BluetoothLE#BluetoothLXX:XX:XX:XX:XX:XX"
+        );
+        assert_eq!(
+            scrub_addresses("peripheral 8F3A1B2C-1234-5678-9ABC-DEF012345678, addr 001122AABBCC."),
+            "peripheral XX:XX:XX:XX:XX:XX, addr XX:XX:XX:XX:XX:XX."
+        );
+        assert_eq!(scrub_addresses("AA:BB:CC:DD:EE"), "AA:BB:CC:DD:EE");
+        assert_eq!(
+            scrub_addresses("0123456789ABCDEF01234567"),
+            "0123456789ABCDEF01234567"
+        );
+        assert_eq!(
+            scrub_addresses("Energy 0.00000000001461135 mWh, 123456789012"),
+            "Energy 0.00000000001461135 mWh, 123456789012"
+        );
+        let frame = "AB CD 03 5E 01 D9 00:11:22:33:44 Ω at 2026-10-03T12:30:05 (eea85ba)";
+        assert_eq!(scrub_addresses(frame), frame);
+    }
+
     /// A meter on a link that reads device information, as an OWON over
     /// Bluetooth does.
     struct Owon;
-
     impl dmm_lib::transport::Transport for Owon {
         fn write(&self, _data: &[u8]) -> dmm_lib::error::Result<()> {
             Ok(())
