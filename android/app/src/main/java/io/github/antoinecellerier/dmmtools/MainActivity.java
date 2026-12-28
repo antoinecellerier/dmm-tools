@@ -22,6 +22,7 @@ import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.accessibility.AccessibilityManager;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -327,6 +328,18 @@ public class MainActivity extends NativeActivity {
         runOnUiThread(() -> findViewById(android.R.id.content)
                 .setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS));
         return getWindow().getDecorView();
+    }
+
+    /**
+     * Have the screen reader stop what it is saying, for the native side to
+     * call before news that cannot wait.
+     */
+    public void stopSpeech() {
+        AccessibilityManager manager = getSystemService(AccessibilityManager.class);
+        // It throws where no accessibility service runs.
+        if (manager != null && manager.isEnabled()) {
+            manager.interrupt();
+        }
     }
 
     /**

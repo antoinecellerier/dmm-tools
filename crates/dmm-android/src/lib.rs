@@ -321,7 +321,22 @@ fn screen_reader(app: &AndroidApp, link: ScreenReaderLink) -> Result<TreeSink, j
             )?
             .l()?;
         let mut adapter = InjectingAdapter::new(env, &view, Window(link.clone()), Window(link));
-        Ok(Box::new(move |tree| adapter.update_if_active(|| tree)) as TreeSink)
+        let app = app.clone();
+        Ok(Box::new(move |tree, interrupt| {
+            if interrupt && let Err(e) = stop_speech(&app) {
+                log::warn!("the screen reader was not interrupted: {e}");
+            }
+            adapter.update_if_active(|| tree);
+        }) as TreeSink)
+    })
+}
+
+/// Have the screen reader stop what it is saying, by
+/// `MainActivity.stopSpeech`.
+fn stop_speech(app: &AndroidApp) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        env.call_method(activity, jni_str!("stopSpeech"), jni_sig!("()V"), &[])?
+            .v()
     })
 }
 

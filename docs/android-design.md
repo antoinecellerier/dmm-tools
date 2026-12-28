@@ -134,6 +134,16 @@ labels.
 btleplug's: the adapter finds its class by JNI's `FindClass`, which on a native thread does not
 see the APK's. That takes Android 8; on Android 7 the window stays unread.
 
+**What the cursor lands on scrolls into view.** The adapter keeps the screen reader's cursor to
+itself, so a swipe walked past the edge of the settings and nothing moved: a finger then found no
+such row. The copy in `vendor/accesskit_android` asks for the control to be scrolled into view, and
+`in_view` drops the request when it is.
+
+**Urgent news stops the speech first.** TalkBack says the news of a polite live region to its end,
+whatever comes after, so an assertive change such as HOLD waited behind the last reading.
+`talkback.rs` therefore tells the sink when a frame has new assertive text, and
+`MainActivity.stopSpeech` asks the screen reader to stop before the tree is given on.
+
 **On the window's own view.** The adapter places controls from the corner of its view and egui
 from the corner of the window. `MainActivity.screenReaderView` therefore gives the decor view,
 and hides the empty content view, which starts below the status bar.
