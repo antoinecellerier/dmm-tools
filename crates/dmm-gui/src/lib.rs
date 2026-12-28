@@ -14,6 +14,8 @@ mod markers;
 mod recording;
 mod settings;
 mod specs;
+#[cfg(any(test, target_os = "android"))]
+mod talkback;
 mod text_marks;
 mod theme;
 
@@ -688,6 +690,9 @@ const FIRST_RENDERER: eframe::Renderer = eframe::Renderer::Glow;
 pub use winit::platform::android::activity::AndroidApp;
 
 #[cfg(target_os = "android")]
+pub use talkback::{ScreenReader, ScreenReaderLink, TreeSink};
+
+#[cfg(target_os = "android")]
 pub use file_dialog::FilePicker;
 
 /// What the Android entry point decides before the window opens, in place
@@ -719,6 +724,9 @@ pub struct AndroidStart {
     /// Hides the system's status and navigation bars, or shows them again,
     /// which only the activity's Java side can do: the Full screen setting.
     pub full_screen: Option<FullScreen>,
+    /// Connects the window to TalkBack and its like, which takes the
+    /// activity's view.
+    pub screen_reader: Option<ScreenReader>,
 }
 
 /// See [`AndroidStart::cable_offered`]. Called about once a second, on a
@@ -921,6 +929,9 @@ pub fn run_android(app: AndroidApp, start: AndroidStart) -> eframe::Result<()> {
         options,
         Box::new(move |cc| {
             watch_the_activity(cc.egui_ctx.clone());
+            if let Some(screen_reader) = start.screen_reader {
+                talkback::install(&cc.egui_ctx, screen_reader);
+            }
             Ok(Box::new(app::App::new(cc, settings, overrides, l10n)))
         }),
     )

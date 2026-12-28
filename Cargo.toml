@@ -6,7 +6,14 @@ members = [
     "crates/dmm-gui",
     "crates/dmm-android",
 ]
+exclude = ["vendor"]
 resolver = "2"
+
+# winit 0.30.13 with one change, in platform_impl/android/mod.rs: hover events
+# are passed on, where winit reports them handled and TalkBack never hears
+# where the finger is. To go once a winit release has it.
+[patch.crates-io]
+winit = { path = "vendor/winit" }
 
 [workspace.package]
 version = "0.14.0-dev"

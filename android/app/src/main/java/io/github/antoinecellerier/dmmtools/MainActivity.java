@@ -317,6 +317,19 @@ public class MainActivity extends NativeActivity {
     }
 
     /**
+     * The view screen readers find the window's controls under, for the
+     * native side to describe them on. The window's own, as they are placed
+     * from the window's corner: the content view starts below the status
+     * bar. That one is empty, and hidden from screen readers so a finger on
+     * the screen finds the control there and not it.
+     */
+    public View screenReaderView() {
+        runOnUiThread(() -> findViewById(android.R.id.content)
+                .setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS));
+        return getWindow().getDecorView();
+    }
+
+    /**
      * The radius of the screen's rounded corners in pixels, 0 for square
      * ones, for the native side to keep its drawing clear of them: full
      * screen, the window reaches into the corners.
