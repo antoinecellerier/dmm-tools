@@ -352,6 +352,9 @@ capture-detect-transmission = If the meter switched data transmission off, turn 
 capture-detect-ready-prompt = Press Enter when it is ready, or { $skip } to skip:
 # Dim.
 capture-detect-checking = Checking auto-detection…
+# Dim. The Bluetooth link to the meter did not open; $attempt of $total is the
+# try starting now, e.g. 2 of 3.
+capture-detect-again = The meter did not answer, trying again ({ $attempt } of { $total })…
 # Detection found the meter; the tool reads it once more. $instruction is
 # what to do, the step's own instruction, in English.
 capture-detect-now = Now: { $instruction }

@@ -28,6 +28,14 @@ use std::time::{Duration, Instant};
 /// filing what it last read.
 const READ_BACK_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// How many times a Bluetooth link is opened before the check is filed as
+/// [`DetectionOutcome::OpenFailed`]. A search can miss a meter that is on, and
+/// one just switched on can refuse its first connect (UT-D07B spec §4); a
+/// reporter's restart is too much to ask for to lose it to either (#45). No
+/// try turns to the address the capture ran on: a peer opened by address may
+/// bring no name, and detection picks its probes by it.
+const BLUETOOTH_TRIES: usize = 3;
+
 /// How the check ended.
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -63,6 +71,9 @@ pub(crate) struct DetectionCheck {
     pub advertised_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub error: Option<String>,
+    /// Why each open before the last one failed ([`BLUETOOTH_TRIES`]).
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub failed_opens: Vec<String>,
     /// The run itself was opened through detection: nothing was run again,
     /// and the probe is in `init_frames`.
     #[serde(skip_serializing_if = "is_false", default)]
@@ -105,6 +116,7 @@ impl DetectionCheck {
             bridge: None,
             advertised_name: None,
             error: None,
+            failed_opens: vec![],
             at_open: false,
             power_cycled: false,
             cable_replugged: false,
@@ -174,7 +186,7 @@ fn is_zero(n: &u64) -> bool {
 /// Opens the link again, the way `auto` would but trying the bridge named
 /// first. It can still land elsewhere; [`detect_on`] refuses that link.
 pub(crate) type Reopen<'a> =
-    Box<dyn FnOnce(&'static str) -> dmm_lib::error::Result<Box<dyn Transport>> + 'a>;
+    Box<dyn Fn(&'static str) -> dmm_lib::error::Result<Box<dyn Transport>> + 'a>;
 
 /// Run the check, or file what the open already found when the run was
 /// itself opened through detection. `None` leaves the report's section as it
@@ -297,30 +309,20 @@ fn same_peer_name(a: &str, b: &str) -> bool {
     a.starts_with(b) || b.starts_with(a)
 }
 
-/// Open the capture's bridge again and let detection loose on it, recording
-/// every byte. Nothing here fails the run: what went wrong is the finding.
+/// Open the capture's bridge again. The error is as the report files it.
 ///
 /// A reopen that lands on another bridge, or a Bluetooth peer by another
 /// unrelated name ([`same_peer_name`]), is refused: detection would be probing
 /// some other meter, and its answer would be filed as this one's.
-fn detect_on(
-    reopen: Reopen<'_>,
+fn open_again(
+    reopen: &Reopen<'_>,
     capture_bridge: &'static str,
     capture_name: Option<&str>,
-) -> (DetectionCheck, Option<Opened>) {
-    eprintln!(
-        "{}",
-        style(tr!(crate::l10n::get(), "capture-detect-checking")).dim()
-    );
-    let mut check = DetectionCheck::new(DetectionOutcome::OpenFailed);
-    check.capture_bridge = Some(capture_bridge.to_string());
-    let transport = match reopen(capture_bridge) {
-        Ok(transport) => transport,
-        Err(e) => {
-            check.error = Some(e.to_string());
-            return (check, None);
-        }
-    };
+    check: &mut DetectionCheck,
+) -> Result<Box<dyn Transport>, String> {
+    check.bridge = None;
+    check.advertised_name = None;
+    let transport = reopen(capture_bridge).map_err(|e| e.to_string())?;
     let bridge = transport.transport_name();
     check.bridge = Some(bridge.to_string());
     check.advertised_name = transport.advertised_name().map(str::to_string);
@@ -332,15 +334,53 @@ fn detect_on(
                 .is_some_and(|reopened| same_peer_name(name, reopened))
         })
     {
-        check.error = Some(format!(
+        return Err(format!(
             "reopened {bridge}{} rather than the capture's link",
             check
                 .advertised_name
                 .as_deref()
                 .map_or(String::new(), |name| format!(" ({name})"))
         ));
-        return (check, None);
     }
+    Ok(transport)
+}
+
+/// Open the capture's bridge again, a Bluetooth one up to [`BLUETOOTH_TRIES`]
+/// times, and let detection loose on it, recording every byte. Nothing here
+/// fails the run: what went wrong is the finding.
+fn detect_on(
+    reopen: Reopen<'_>,
+    capture_bridge: &'static str,
+    capture_name: Option<&str>,
+) -> (DetectionCheck, Option<Opened>) {
+    let l = crate::l10n::get();
+    eprintln!("{}", style(tr!(l, "capture-detect-checking")).dim());
+    let mut check = DetectionCheck::new(DetectionOutcome::OpenFailed);
+    check.capture_bridge = Some(capture_bridge.to_string());
+    let tries = if capture_bridge == dmm_lib::BLUETOOTH {
+        BLUETOOTH_TRIES
+    } else {
+        1
+    };
+    let transport = loop {
+        match open_again(&reopen, capture_bridge, capture_name, &mut check) {
+            Ok(transport) => break transport,
+            Err(e) if check.failed_opens.len() + 1 < tries => {
+                check.failed_opens.push(e);
+                let again = tr!(
+                    l,
+                    "capture-detect-again",
+                    attempt = check.failed_opens.len() + 1,
+                    total = tries,
+                );
+                eprintln!("{}", style(again).dim());
+            }
+            Err(e) => {
+                check.error = Some(e);
+                return (check, None);
+            }
+        }
+    };
     let (transport, recorder) = RecordingTransport::new(transport);
     let started = std::time::Instant::now();
     let result = dmm_lib::detect::detect_device(&transport);
@@ -748,7 +788,48 @@ mod tests {
 
         assert_eq!(check.outcome, DetectionOutcome::OpenFailed);
         assert!(check.error.is_some());
+        assert!(check.failed_opens.is_empty(), "a cable gets one try");
         assert!(check.read_back.is_none());
+    }
+
+    /// A Bluetooth link is opened again when a try fails, a peer by another
+    /// name included, and the report keeps why.
+    #[test]
+    fn a_bluetooth_link_gets_three_tries() {
+        let detect = |working_try: usize| {
+            let tries = std::cell::Cell::new(0);
+            let (check, _) = detect_on(
+                Box::new(|bridge| {
+                    tries.set(tries.get() + 1);
+                    match tries.get() {
+                        n if n == working_try => Ok(answering_ut61eplus(bridge)),
+                        1 => Ok(answering_ut61eplus("CP2110")),
+                        _ => Err(dmm_lib::error::Error::LinkLost),
+                    }
+                }),
+                dmm_lib::BLUETOOTH,
+                None,
+            );
+            (check, tries.get())
+        };
+        let lost = dmm_lib::error::Error::LinkLost.to_string();
+
+        let (check, tries) = detect(1);
+        assert_eq!((check.outcome, tries), (DetectionOutcome::Found, 1));
+        assert!(check.failed_opens.is_empty());
+
+        let (check, tries) = detect(3);
+        assert_eq!((check.outcome, tries), (DetectionOutcome::Found, 3));
+        assert_eq!(check.bridge.as_deref(), Some(dmm_lib::BLUETOOTH));
+        assert_eq!(check.error, None);
+        assert!(check.failed_opens[0].starts_with("reopened CP2110"));
+        assert_eq!(check.failed_opens[1..], std::slice::from_ref(&lost)[..]);
+
+        let (check, tries) = detect(4);
+        assert_eq!((check.outcome, tries), (DetectionOutcome::OpenFailed, 3));
+        assert_eq!(check.failed_opens.len(), 2);
+        assert_eq!(check.error, Some(lost));
+        assert_eq!(check.bridge, None, "not the first try's");
     }
 
     /// A resumed run keeps what a restarted meter showed, and tries again

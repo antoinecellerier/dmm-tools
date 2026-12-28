@@ -18,7 +18,7 @@
 
 ### Bug fixes
 
-- **Resuming a `capture` retries auto-detection when the meter could not be reopened** — it was never offered again.
+- **`capture` tries again when its auto-detection check can't reach a Bluetooth meter** — it gave up after one try, and a resumed run never offered the check again.
 
 ## v0.13.0 — Configurable Layout, Marked-Reading Export
 

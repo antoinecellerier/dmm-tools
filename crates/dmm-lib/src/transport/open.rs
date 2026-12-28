@@ -248,6 +248,16 @@ pub(crate) fn open_links(
     }
 }
 
+/// The radio's half of [`open_links`] with no meter named, and no look at the
+/// USB bus: any adapter or meter we support. A failure is the radio's own,
+/// which [`neither_link`] leaves out of the error it returns.
+pub(crate) fn open_radio(opts: OpenOptions<'_>) -> Result<Box<dyn Transport>> {
+    match opts.adapter.or(opts.bluetooth_peer) {
+        Some(peer) => ble::open_selected(peer, opts.stop),
+        None => ble::open_first(&bluetooth_peers(None), opts.stop, opts.heard),
+    }
+}
+
 /// Open the USBTMC link when it is one the meter lists (or nothing is named),
 /// refusing a meter that cannot be reached over it. `adapter` is the USB
 /// serial or listing path, matched by [`usbtmc::open`].

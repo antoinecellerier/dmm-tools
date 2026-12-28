@@ -330,8 +330,10 @@ fn run_capture(
         open_recording_with_help(selection, opts).and_then(|(dmm, recorder, device, detected)| {
             // The capture's own bridge first: `auto` alone could open another
             // cable, or USB before a meter's radio.
-            let reopen: capture::Reopen<'_> =
-                Box::new(move |bridge| dmm_lib::open_transport(&[bridge], opts));
+            let reopen: capture::Reopen<'_> = Box::new(move |bridge| match bridge {
+                dmm_lib::BLUETOOTH => dmm_lib::open_bluetooth_transport(opts),
+                cable => dmm_lib::open_transport(&[cable], opts),
+            });
             capture::cmd_capture(args, dmm, recorder, device, detected.as_ref(), reopen)
         })
     }

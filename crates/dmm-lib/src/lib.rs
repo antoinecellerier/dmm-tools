@@ -540,6 +540,14 @@ pub fn open_transport(
     open::open_links(preferred, &open::bluetooth_peers(None), None, opts)
 }
 
+/// [`open_transport`] on the radio alone, for a caller whose meter was on
+/// Bluetooth a moment ago: no USB cable is opened in its place, and a failure
+/// says what the radio met. [`open_transport`]'s error reads as nothing in
+/// range even when a device was heard and would not connect.
+pub fn open_bluetooth_transport(opts: OpenOptions<'_>) -> Result<Box<dyn Transport>> {
+    open::open_radio(opts)
+}
+
 /// The hardware meters reachable over `bridge`, the inverse of an entry's
 /// `links`.
 ///

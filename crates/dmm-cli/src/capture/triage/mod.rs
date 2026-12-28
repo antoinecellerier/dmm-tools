@@ -428,6 +428,12 @@ fn detection_line(d: &super::detection::DetectionCheck) -> String {
     if let Some(ms) = d.elapsed_ms {
         parts.push(format!("in {ms} ms"));
     }
+    if !d.failed_opens.is_empty() {
+        parts.push(format!(
+            "failed opens before it: {}",
+            d.failed_opens.join("; ")
+        ));
+    }
     if d.power_cycled {
         parts.push("after a restart".to_string());
     }
@@ -567,13 +573,15 @@ pub(super) mod tests {
         use crate::capture::report::from_yaml;
         let check: DetectionCheck = from_yaml(
             "outcome: found\ndevice_id: ut61eplus\nbridge: CP2110\nelapsed_ms: 420\n\
+             failed_opens: [not in range, link lost]\n\
              power_cycled: true\ncable_replugged: true\nerror: late\n\
              read_back:\n  step: ohm\n  outcome: matched\n",
         )
         .unwrap();
         assert_eq!(
             detection_line(&check),
-            "found, as ut61eplus, over CP2110, in 420 ms, after a restart, cable replugged, \
+            "found, as ut61eplus, over CP2110, in 420 ms, \
+             failed opens before it: not in range; link lost, after a restart, cable replugged, \
              read-back matched at ohm, error: late"
         );
         assert_eq!(

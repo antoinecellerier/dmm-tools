@@ -128,6 +128,10 @@ run and files it in the report's `detection` section; `--steps` selects it as `d
   frames across an open, so a cable is unplugged too.
 - **On the capture's own bridge.** `auto` alone could open another cable, or USB before a meter's
   radio, and a miss would be about the link rather than the meter.
+- **A Bluetooth link gets several tries.** A search can miss a meter that is on, and one just
+  switched on can refuse its first connect, which would cost the reporter another restart (#45).
+  No try turns to the address the capture ran on: an open by address may bring no name, which
+  detection picks its probes by. The report keeps why each try failed.
 - **Read back through the pick.** The meter is opened as an `auto` session opens it and read at the
   family's Ω gate step, away from the DC V it was detected at: a reading that follows the dial is
   live, and a probe that switched the function or stopped the stream shows. Beeps go unseen.
