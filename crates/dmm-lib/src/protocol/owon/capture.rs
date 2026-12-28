@@ -1273,7 +1273,8 @@ fn cms() -> Vec<CaptureStep> {
             "AC V: press Tab⇌ briefly for the second menu page, then F4 (Hz/V) for the \
              frequency, then Enter. Press F4 again afterwards.",
         )
-        .wait_for_enter(),
+        .wait_for_enter()
+        .expect(Expect::mode("Hz")),
         CaptureStep::basic(
             "acmv",
             "Press Tab⇌ briefly until the first menu page shows, then F2 until mV,AC shows",
@@ -1326,7 +1327,8 @@ fn cms() -> Vec<CaptureStep> {
             "AC A, nothing in the jaws: press Tab⇌ briefly for the second menu page, then F4 \
              (Hz/A), then Enter. Press F4 again afterwards.",
         )
-        .wait_for_enter(),
+        .wait_for_enter()
+        .expect(Expect::mode("Hz")),
         CaptureStep::basic(
             "inrush",
             "AC A, second menu page, nothing in the jaws: press F3 (Inrush; INRUSH shows and \
@@ -3004,6 +3006,30 @@ mod tests {
         let expect = scope.expect.unwrap();
         assert_eq!(expect.value, Some(ValueExpect::NoReading));
         assert!(expect.check(&reading).is_ok());
+    }
+
+    /// A CMS's Hz/V and Hz/A steps take the frames a UT217A sent in them (#45),
+    /// golden files cms061/acv_hz.yaml and aca_hz.yaml, and not the AC V before
+    /// F4 is pressed: an Enter there used to file it as the frequency.
+    #[test]
+    fn the_cms_frequency_steps_expect_hz() {
+        let decode = |hex: &str| {
+            crate::protocol::owon::decode15::decode(
+                &crate::protocol::test_support::hex(hex),
+                &CMS061,
+            )
+            .unwrap()
+        };
+        let hz_v = decode("A2 11 F0 84 13 00 64 10 F0 15 04 00 04 00 00");
+        let hz_a = decode("A2 11 F0 00 00 00 E2 10 F0 00 00 00 04 00 00");
+        let ac_mv = decode("5A 00 F0 44 0A 00 A4 01 F0 23 04 00 00 00 00");
+        let steps = steps(CMS061.code);
+        for (id, frame) in [("acv_hz", &hz_v), ("aca_hz", &hz_a)] {
+            let step = steps.iter().find(|s| s.id == id).unwrap();
+            let expect = step.expect.unwrap();
+            assert!(expect.check(frame).is_ok(), "{id}");
+            assert!(expect.check(&ac_mv).is_err(), "{id}");
+        }
     }
 
     /// Every key waits for the state its instruction sets up (#45), one
