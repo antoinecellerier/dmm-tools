@@ -192,10 +192,12 @@ blinking its waiting pattern, paired to this host and after its first
 disconnect of the session, BlueZ 5.87's default discovery — BR/EDR and LE
 interleaved, `bluetoothctl scan on` — reported it once in 10 s, where an
 LE-only discovery (`bluetoothctl scan le`) reported it 15 times. A 3 s
-interleaved scan, the only mode btleplug 0.13.2 asks BlueZ for, missed it in
-most runs. A connect by address, which BlueZ runs as an LE-only connection
-attempt, reached it every time, within 10 s. How often a freshly powered
-adapter advertises is not measured.
+interleaved scan, the only mode btleplug asks BlueZ for up to 0.13.6, missed
+it in most runs. A connect by address, which BlueZ runs as an LE-only connection
+attempt, reached it every time, within 10 s. btleplug 0.13.7 asks for LE only:
+three 3 s scans each reported the adapter within about 0.3 s, where three
+interleaved ones run in turn with them took 0.3 to 2.1 s (BlueZ 5.88,
+2026-12-29). How often a freshly powered adapter advertises is not measured.
 
 A switched-off adapter can still look heard [HARDWARE] (#25). On 2026-09-25 our
 paired UT-D07B, switched off at its power switch, came back from every BlueZ

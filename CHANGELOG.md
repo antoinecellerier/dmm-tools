@@ -20,6 +20,7 @@
 
 ### Bug fixes
 
+- **Bluetooth meters are found more reliably on Linux** — a scan could miss an adapter that was on. Thanks to [btleplug](https://github.com/deviceplug/btleplug) 0.13.7.
 - **`capture` tries again when its auto-detection check can't reach a Bluetooth meter** — it gave up after one try, and a resumed run never offered the check again.
 - **Android's Back closes Settings, lists and dialogs, then leaves the app** — it did nothing.
 

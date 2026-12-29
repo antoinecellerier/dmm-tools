@@ -123,11 +123,10 @@ const UNRECOGNISED_LIMIT: usize = 20;
 /// With no address named, a peer the caller takes is picked in [`Standing`]
 /// order: one connected to this host, found without a scan; else the first
 /// heard advertising during the scan; else a known one that was not heard,
-/// tried by address. That last step is there because the scan misses awake adapters:
-/// btleplug's BlueZ backend scans with BR/EDR and LE interleaved and offers
-/// no LE-only mode, and in that mode BlueZ rarely hears our adapter, while a
-/// connect by address listens on LE alone and reaches it (research doc §4).
-/// An adapter that really is asleep costs one bounded connect.
+/// tried by address. That last step is there because a scan can miss an
+/// awake adapter that a connect by address reaches (research doc §4): most
+/// often under BlueZ before btleplug 0.13.7, which scans for LE alone. An
+/// adapter that really is asleep costs one bounded connect.
 ///
 /// An address the user named is taken from the known devices or the scan,
 /// whatever its standing, since they asked for that one.
