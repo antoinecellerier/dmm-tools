@@ -14,6 +14,7 @@ use super::step::{DETECTION_STEP_ID, frames_for_step, mismatch_line};
 use super::watch::{StateWatcher, Verdict};
 use console::{Key, style};
 use dmm_lib::detect::Detected;
+use dmm_lib::error::Error;
 use dmm_lib::measurement::Measurement;
 use dmm_lib::protocol::registry::{self, SelectableDevice};
 use dmm_lib::protocol::{CaptureStep, Expect, Mismatch, ValueExpect};
@@ -322,7 +323,12 @@ fn open_again(
 ) -> Result<Box<dyn Transport>, String> {
     check.bridge = None;
     check.advertised_name = None;
-    let transport = reopen(capture_bridge).map_err(|e| e.to_string())?;
+    let transport = reopen(capture_bridge).map_err(|e| match e {
+        // It holds what `--adapter` named, a cable's serial number or a
+        // Bluetooth address, and the report is attached to a public issue.
+        Error::AdapterNotFound(_) => "adapter not found".to_string(),
+        e => e.to_string(),
+    })?;
     let bridge = transport.transport_name();
     check.bridge = Some(bridge.to_string());
     check.advertised_name = transport.advertised_name().map(str::to_string);
@@ -830,6 +836,24 @@ mod tests {
         assert_eq!(check.failed_opens.len(), 2);
         assert_eq!(check.error, Some(lost));
         assert_eq!(check.bridge, None, "not the first try's");
+    }
+
+    /// `--adapter` can name a cable by its serial number or a meter by its
+    /// address: neither is in what the check files when nothing answers there.
+    #[test]
+    fn a_failed_reopen_does_not_file_the_adapter() {
+        for (bridge, adapter) in [
+            ("USBTMC", "0123456789ABCDEF01234567"),
+            (dmm_lib::BLUETOOTH, "12:34:56:78:9A:BC"),
+        ] {
+            let (check, _) = detect_on(
+                Box::new(|_| Err(Error::AdapterNotFound(adapter.to_string()))),
+                bridge,
+                None,
+            );
+            assert_eq!(check.error.as_deref(), Some("adapter not found"));
+            assert!(check.failed_opens.iter().all(|e| e == "adapter not found"));
+        }
     }
 
     /// A resumed run keeps what a restarted meter showed, and tries again
