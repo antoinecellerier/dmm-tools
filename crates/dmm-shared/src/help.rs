@@ -1551,7 +1551,7 @@ mod tests {
             own: Some(activation),
         };
         let sections = english().sections(&links);
-        assert!(sections[0].steps[0].starts_with("1. Plug in the USB cable"));
+        assert!(sections[0].steps[0].starts_with("Over USB"));
         assert!(!sections[0].steps.iter().any(|s| s.contains("phone app")));
         // The radio is switched off, so its section is the hint alone.
         assert_eq!(
@@ -1563,13 +1563,8 @@ mod tests {
             own: Some(activation),
         };
         let sections = english().sections(&links);
-        assert!(
-            sections[0]
-                .steps
-                .iter()
-                .any(|s| s.starts_with("1. Plug in the USB cable"))
-        );
-        assert!(sections[1].steps[0].starts_with("1. Close the Alientek phone app"));
+        assert!(sections[0].steps.iter().any(|s| s.starts_with("Over USB")));
+        assert!(sections[1].steps[0].starts_with("Over Bluetooth"));
         assert!(sections[1].steps.iter().all(|s| !s.trim().is_empty()));
     }
 

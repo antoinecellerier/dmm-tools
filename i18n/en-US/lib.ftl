@@ -725,8 +725,8 @@ activation-ut202bt =
 activation-mock = No setup required — this is a simulated device.
 # Used by: DM40 (opendm40)
 activation-opendm40 =
-    1. Close the Alientek phone app, which takes the meter's one Bluetooth connection
-    2. Look for the meter as DM40A, DM40B or DM40C — Bluetooth is on by default
+    Over Bluetooth, on by default: close the Alientek phone app, as the meter takes one connection at a time
+    The meter shows up as DM40A, DM40B or DM40C
     
-    1. Plug in the USB cable: nothing to switch on, the link is up whenever the meter is on and a USB host configures it
-    The meter must run opendm40; the stock firmware has no SCPI link.
+    Over USB: plug in the cable and turn the meter on
+    Note: the meter must run opendm40; the stock firmware is not supported.

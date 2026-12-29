@@ -24,8 +24,8 @@ Source boundary opened 2026-12-23.
   rule. Facts taken from it are tagged `[KNOWN]`.
 - **opendm40 user manual** (`docs/manual/README.md`) — the multimeter page's
   function buttons and sub-modes, the range page, the temperature unit
-  setting, and the USB Connect activation path. Facts taken from it are
-  tagged `[KNOWN]`.
+  setting, and the USB and Bluetooth links. Facts taken from it are tagged
+  `[KNOWN]`.
 - **opendm40 firmware USBTMC implementation** (`firmware/src/usbtmc.rs`) —
   the device side of the USB link: the exact 12-byte headers, padding, EOM,
   bulk-transfer and abort/clear semantics the host has to speak. Recorded as
