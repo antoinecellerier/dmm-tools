@@ -2,9 +2,10 @@
 
 Research into multimeters worth supporting (April 2026; UNI-T's own catalogue
 swept model by model 2026-09-21; popularity of the pending USB HID and
-Bluetooth candidates surveyed 2026-10-06, figures and sources in the local,
-gitignored `references/popularity/`). Covers USB HID, Bluetooth LE,
-USB-serial, and IR-optical connections. A meter leaves this file once
+Bluetooth candidates surveyed 2026-10-06 and of the SCPI bench meters
+2026-12-29, figures and sources in the local, gitignored
+`references/popularity/`). Covers USB HID, Bluetooth LE, USBTMC, USB-serial,
+and IR-optical connections. A meter leaves this file once
 supported: its research is under `docs/research/<family>/`, its entry in
 [supported devices](../supported-devices.md).
 
@@ -17,7 +18,7 @@ Modern multimeters with PC connectivity use one of these transports:
 | **USB HID** (current dmm-tools) | UNI-T (CP2110/CH9329/CH9325), Brymen (BU-86X), Victor | Good on all platforms |
 | **Bluetooth LE** (current dmm-tools) | 121GW, OWON B35T/B41T+, UNI-T UT-D07B, Aneng/BSIDE/ZOYI | **Linux only, experimental, flaky** |
 | **USB serial (CDC)** | OWON XDM (CH340), Fluke IR (FTDI), APPA (CP2102) | Good on all platforms |
-| **USB TMC/SCPI** | Rigol, Siglent bench instruments | Good, well-served by pyvisa/lxi-tools |
+| **USB TMC/SCPI** (current dmm-tools) | Alientek DM40 on opendm40; Siglent, Keysight, Rigol bench instruments | Good, well-served by pyvisa/lxi-tools |
 
 **Key gap:** sigrok has **no BLE support on Windows or macOS** — only a
 Linux-only BlueZ backend that's described as "slow and occasionally
@@ -298,12 +299,24 @@ connectivity.
 | Connection | USB serial via CH340, SCPI protocol, 115200 baud; the XDM2041 adds RS232, and a community tool reaches the XDM3041/XDM3051 over TCP too |
 | Protocol | SCPI, documented in OWON's XDM1000 series programming manual |
 
+**The most popular SCPI meter surveyed** (2026-12-29): 749 sold on the top
+AliExpress listing for the XDM1041/XDM1241, the only SCPI meter with
+sizeable sales figures.
+
+**Voltcraft's VC-7055BT looks like an XDM2041**: the PDF title of its user
+manual is "XDM 2041Series Digital Multimeter USER_MANUAL". The manual gives
+RS232 as the only remote interface (p. 36, 115200 baud by default) and does not
+mention Bluetooth, despite the name. The XDM1141 succeeds the XDM1041. PeakTech
+P 4094 to P 4096 and Multicomp Pro MP730424 and MP730889 look like OWON meters
+too (forum posts and matching manual sentences, unconfirmed).
+
 **Already well-served** by [markusdd/rusty_meter](https://github.com/markusdd/rusty_meter)
 (**100 stars** — same tech stack: Rust/egui). Also:
 [TheHWcave/OWON-XDM1041](https://github.com/TheHWcave/OWON-XDM1041) (63 stars).
 
 rusty_meter validates the Rust/egui approach for multimeter desktop apps.
-**Not a priority target** since it's already well-served.
+**Not a priority target**: it is already well-served, and it needs a serial
+link, which dmm-tools does not have.
 
 ---
 
@@ -356,8 +369,9 @@ Rigol/Siglent" wording meant that.
   `Transport` trait (`crates/dmm-lib/src/transport/mod.rs`) is a byte
   stream whose one link setting, `set_baud`, is optional, so a network
   transport fits it but for `link()`: `Link` has only `UsbCable` and
-  `Bluetooth`, so it needs a network variant. The SCPI text replies
-  need a new protocol family; no existing frame parser applies.
+  `Bluetooth`, so it needs a network variant. The DM40 brought the
+  wire-level SCPI helpers (`protocol/scpi/`); its functions, ranges and
+  poll are its own.
 - Transports, cheapest first: (1) **VXI-11 over `std::net`** — portmapper
   plus core channel, a few hundred lines of XDR, std only, cross-platform,
   reaches every model, must tolerate the UT8805N/E's unpadded replies;
@@ -382,8 +396,8 @@ Rigol/Siglent" wording meant that.
   implements none; Atmelfan's `lxi-rs` is the instrument side.
 - Work every link needs: one reading takes three or four replies (`CONF?`,
   `RANG:AUTO?`, `UNIT:TEMP?`, `READ?`), so `raw_payload` has to carry them
-  all for replay and golden files, as the DM40's joined poll does with its
-  query recorded beside each sample; readings need a unit prefix and
+  all for replay and golden files, as the DM40's joined poll does, recorded
+  as text with its query beside each sample; readings need a unit prefix and
   `display_raw` per range; if queries lock the keys, capture's hand steps
   have to set the function with `FUNC` instead; returning the meter to local
   needs a session-end hook the `Protocol` trait lacks, and it would still
@@ -400,51 +414,134 @@ Rigol/Siglent" wording meant that.
   lock varies by line and is unverified, and a session has to return the
   meter to local when it closes.
 
-**Recommendation: Tier 2, go LAN-first when the project takes on a network
-transport** — VXI-11 plus the 5025 socket over `std::net`, no
-dependency-rule change, one SCPI family with a UNI-T command map first and
-Rigol/Siglent maps after. Defer USB TMC until the dependency decision is
-made, with Linux `usbtmc` as the cheap interim. Not ahead of the Tier 1
-items. Experimental plus a verification issue, since nobody on the project
-owns one; the open hardware questions are in its
+**Recommendation: Tier 2, over USBTMC, on a driver shared with the
+Truevolt-style meters below** and after the Siglent, which is more popular
+and has no known front-panel lockout. LAN would come later, as a link for
+all of them. Experimental plus a verification issue, since nobody on the
+project owns one; the open hardware questions are in its
 [verification list](ut8805/verification.md).
 
 **Costed 2026-09-30 and parked**: an implementation plan (Linux `usbtmc`,
 `nusb` elsewhere) came out larger than the work above suggests, mostly in
-the work every link needs. The smallest first cuts are read-only: Linux
-`usbtmc` (every model, Linux only), or VXI-11 (every model and OS, with the
-host entry).
+the work every link needs. The USBTMC link and the SCPI helpers have come
+with the DM40 since; the per-meter work and the return to local remain.
 
 ---
 
-### Rigol / Siglent Bench DMMs (USB TMC/SCPI)
+### Siglent / Keysight / Rigol Bench DMMs (USB TMC/SCPI)
 
-Standard SCPI instruments, well-served by pyvisa, lxi-tools, sigrok and
+Standard SCPI instruments, also served by pyvisa, lxi-tools, sigrok and
 vendor software. Surveyed from their official documents 2026-09-21
 (`references/rigol-siglent/`, gitignored): **not rebrands of one protocol,
 but separate SCPI dialects over a common USBTMC and LAN transport** (VXI-11 on
 Siglent and Teledyne, the Rigols state LXI only; a 5025 socket where a port is documented at all — the DM858
 and SDM3000 give one, the DM3058 and SDM4000A none), in two lineages:
 
+- **Keysight Truevolt layout (34460A/34461A/34465A/34470A):** Siglent
+  SDM3000/SDM4000A, Rigol DM858, and Teledyne LeCroy T3DMM — a rebadged
+  SDM3000 (a leftover "SDM3055" sentence in Teledyne's manual, matching
+  firmware version strings, and a Siglent distributor's confirmation). RS
+  PRO's RSDM3055 and RSDM3045X look like rebadges too (names and interface
+  list, unconfirmed).
 - **Rigol DM3058/DM3068:** Rigol's own `:FUNCtion:…`/`:MEASure …` tree, with
   `CMDSET` switching to a 34401A- or Fluke 45-compatible set (RIGOL is the
   power-on default).
-- **Keysight Truevolt layout (34460A/34461A):** Rigol DM858, Siglent
-  SDM3000/SDM4000A, and Teledyne LeCroy T3DMM — a rebadged SDM3000 (a
-  leftover "SDM3055" sentence in Teledyne's manual, matching firmware
-  version strings, and a Siglent distributor's confirmation).
 
-| | Rigol DM3058/DM3068 | Rigol DM858, Siglent SDM, T3DMM | UNI-T UT8805/UT8806 |
-|---|---|---|---|
-| Select DC V | `:FUNCtion:VOLTage:DC` | `CONF:VOLT:DC`, `FUNC "VOLT"` / `"VOLT:DC"` | `CONF:VOLT:DC`, `FUNC "VOLT:DC"` |
-| One reading | `:MEASure:VOLTage:DC?` (no arguments) | `READ?`, `R?`, `DATA:LAST?` (DM858; Siglent SDM EN02A and SDM4000A §4.1) | `READ?`, `DATA:LAST?` (unit suffix in the manuals only) |
-| Overload | not stated remotely | `9.9E37` | `±9.90000000E+37` |
+| | Keysight 34460A series | Siglent SDM3000/SDM4000A, T3DMM | Rigol DM858 | Rigol DM3058/DM3068 | UNI-T UT8805/UT8806 |
+|---|---|---|---|---|---|
+| Select DC V | `CONF:VOLT:DC`, `FUNC "VOLT"` | `CONF:VOLT:DC`, `FUNC "VOLT:DC"` | `CONF:VOLT:DC`, `FUNC "VOLT"` | `:FUNCtion:VOLTage:DC` | `CONF:VOLT:DC`, `FUNC "VOLT:DC"` |
+| `CONF?` reply | quoted: function, range, resolution | the same; no resolution on the SDM3055 | function, range, resolution; the examples show no quotes | none; `:FUNCtion?` answers `DCV` | unquoted, no resolution |
+| New reading | `READ?`, `R?` | `READ?`, `R?` | `READ?`, `R?` | `:MEASure:VOLTage:DC?` (no arguments) | `READ?` |
+| Latest reading, at any time | `DATA:LAST?`, with a unit | `DATA:LAST?`, with a unit | `DATA:LAST?`, with a unit | not stated | `DATA:LAST?` (unit suffix in the manuals only) |
+| Overload | `9.9E37` | `9.9E37` | `9.9E37` | not stated remotely | `±9.90000000E+37` |
+| Return to local | `SYST:LOC` | `SYST:LOC` on the SDM4000A; not in the SDM3000 guide, whose meters return by a front-panel key | Shift+Single on the panel | a front-panel key | `*UNREMOTE` (UT8805), `SYST:LOC` (UT8806) |
+| USB VID:PID | 34465A `2A8D:0101` (one owner's VISA string, unconfirmed); others unknown | SDM3055 `F4EC:EE38` (an owner's VISA string, [EEVblog](https://www.eevblog.com/forum/testgear/siglent-sdm3055-multimeter-scpi-commands-and-python/), and the SDM3000 guide's example); SDM3045X, SDM3065X and SDM4000A unknown | unknown | DM3068 `1AB1:0C94` (user guide p. 3-3); DM3058 unknown | `0483:7540`, `0483:5740` |
 
 UNI-T's UT8805/UT8806 tree follows the same Truevolt run, so it is a third
 dialect of that lineage; no sign of an OEM link between Rigol, Siglent and
-UNI-T was found. **Not a priority target on its own**, but a SCPI family built for the
-UT8805/UT8806 (above) would reach these with per-dialect command maps over
-the same transport.
+UNI-T was found.
+
+**Popularity** (2026-12-29): the Siglent SDM3000 series has the most
+evidence of interest among the meters on USBTMC at hobbyist prices, its top
+video at 96k views and the SDM3045X at $399. The Keysight 34461A's top video
+has 131k, but the cheaper 34460A already costs $1,375; the DM858's has 22k. Views measure
+interest, not ownership, and no Amazon figures were obtained.
+
+**Recommendation: Tier 2, the Siglent SDM3000 first**, on a driver whose
+functions, ranges and reply formats are data
+([SCPI meter profiles](../future-improvements.md#scpi-meter-profiles)), then
+the Keysight, the DM858 and the UT8805/UT8806 as further data. The DM3058/DM3068 tree
+is not worth its own map. What stands in the way:
+
+- **USB IDs.** The open path takes only the pairs a registry entry names.
+  The SDM3055's is known; the guide's oscilloscope wording suggests Siglent
+  may use it for other instruments, so `*IDN?` has to confirm the meter. The
+  other models need an owner's `lsusb`. For the DM858 it would also confirm
+  USBTMC, which its guide names only as the search step of Rigol's PC
+  software.
+- **The poll.** `READ?` starts a measurement; `DATA:LAST?` leaves the meter
+  alone. An SDM3055 owner reports (2015, the thread above) that in remote mode
+  the meter measures only when asked, its display holding the last reading, so
+  `DATA:LAST?` alone may return the same reading for ever. An SDM3065X owner
+  there gets the latest one from it on every firmware tried. Which holds, and
+  whether it can be joined to `CONF?` in one message, needs a meter.
+- **Return to local.** The `Protocol` trait has no session-end hook, and the
+  SDM3000 guide names no command for it: the same owner's SDM3055 stays in
+  remote after the connection closes, until Shift/Local is pressed.
+- **Windows.** The link needs WinUSB on the interface, which takes the meter
+  away from the owner's VISA software.
+- **Hardware.** Nobody on the project owns one, so support starts
+  experimental with a verification issue.
+
+---
+
+### Zoyi ZT-703S / ZT-706S on OpenOSC (USB TMC/SCPI)
+
+Handheld scopemeters running [OpenOSC](https://github.com/bve/OpenOSC), an
+open firmware (GPL-3.0) that replaces the stock one and can be undone, as
+opendm40 does on the DM40. Its wiki and source were read for facts at v0.24.8
+(2026-12-29); no meter has been tried. The stock firmware is not covered.
+
+| Aspect | Details |
+|--------|---------|
+| Connection | USBTMC with interface protocol 0, beside a CDC serial port with the same SCPI. Bluetooth LE only through an added ESP32 board |
+| USB VID:PID | `0483:572a` in every mode; `0483` is ST's shared vendor ID, so the maker string has to match too |
+| Identity | `*IDN?` answers `OpenOSC,XDM1041,…` in the multimeter and `OpenOSC,DS1052,…` in the scope: the model is borrowed, the maker is not. `SYST:CAP?` gives the real one |
+| Reading | `SYST:DMM:RES?` returns the latest reading with its function, status, range, flags and a sequence number |
+| Display | 25,000 counts on the ZT-703S, 66,000 on the ZT-706S, with range tables of their own |
+| Popularity | 1,689 GitHub stars and over 30,000 release downloads in the seven weeks since its first commit (2026-12-29); the ZT-703S lists at $94.90 |
+
+**Tier 2, and the most popular USBTMC candidate found.** The link and the SCPI
+helpers carry over; the meter needs a module of its own. What stands in the
+way:
+
+- **Shared ground.** On 2026-12-29 the wiki began to say the multimeter's
+  terminals are isolated from USB and only the scope and generator share its
+  ground; the README still says the measurement inputs share it. The maintainer
+  has to say which holds, on both models, before we invite anyone to measure
+  with a computer attached.
+- **The USBTMC link.** `usbtmc.rs` takes interface protocol 1 alone, and
+  clears nothing at the open, where this firmware may still hold a reply a
+  killed session left.
+- **Scope mode.** The multimeter's queries fail there, and a switch between the
+  two re-enumerates the device.
+- **Pace.** The SCPI sources change most days, with no promise of stability
+  found.
+- **Hardware.** Nobody on the project owns one, and its emulator speaks no
+  SCPI.
+
+---
+
+### Hantek HDM3000 series (USB TMC/SCPI)
+
+Bench DMMs: HDM3055 (5½ digits), HDM3065 (6½), HDM3075 (7½). Truevolt-style:
+`CONF?`, `READ?` and `9.9E37` for overload, but no `DATA:LAST?` in the
+[SCPI reference](https://www.hantek.com/uploadpic/hantek/files/20240821/HDM3000_SCPI%20Programming%20Reference_EN_Ver%201.02.pdf)
+(V1.02). A screenshot in the user guide (V2.6, p. 93) shows an HDM3055 as
+`049F:605E` over USBTMC, answering `*IDN?` with `undefined` for its maker. Both
+are in `references/hantek/`. The HDM3055 was seen at £280 before tax to over
+$850 (search snippets, 2026-12-29), and little sign of popularity was found.
+**Tier 3**: further data on the Siglent's driver once that exists.
 
 ---
 
@@ -499,9 +596,15 @@ under Lilliput, ELIT, NTL, PeakTech or Velleman; a UEi-branded 121GW.
 | **UT805A / UT805N** | UNI-T | Bench DMM (220000 counts) | Serial | USB-to-serial (virtual COM port, not HID), ASCII text protocol (9600/8N1, bidirectional); see [research/ut8803](ut8803/reverse-engineering-approach.md). The shared bench programming manual's device table gives `[T:COM][PORT:8][BAUD:9600][PARITY:N][STOP:1][DATA:7]` and a CP210x driver |
 | **UT216XD** | UNI-T | Clamp meter | Unstated — the deck that specifies it is a Bluetooth protocol | Speaks the UT61+ frame, bargraph bytes aside (Bluetooth section above). **No archived source carries its ranges**: the deck names it only in the two bargraph exceptions, the iDMM2.0 APK has no UT216 package or range asset (checked 2026-09-21), and it has no page in the Chinese catalogue. Its range table would have to come from hardware or from vendor software we do not have. No retail product by this name found (Amazon, AliExpress, YouTube, web, 2026-10-06): searches return the UT216A–D |
 | **UT61B / UT61C / UT61D / UT61E** | UNI-T | Handheld DMM (classic, pre-`+`) | UT-D04 (CH9325) in practice | UNI-T's "protocol" downloads are the chipset datasheets: ["UT61E接口协议"](https://meters.uni-trend.com.cn/static/upload/file/20220908/1662605553430400.pdf) is the Cyrustek **ES51922** (19230 baud, 7-odd-1) and ["UT61B通信协议"](https://meters.uni-trend.com.cn/static/upload/file/20220110/UT61B%20protocol.pdf) is the Fortune **FS9922-DMM3**. Long discontinued; sigrok covers both chipsets |
-| **UT81A+ / UT81B+ / UT81C+ / UT81D+** | UNI-T | Handheld scopemeter | Type-C, transport unstated (CDC, TMC or HID) | Their pages advertise "支持SCPI通信功能，可二次开发" (SCPI, open to development) but publish no command list. The only UT81 protocol document, ["UT81系列接口协议"](https://meters.uni-trend.com.cn/static/upload/file/20211102/ut81b%E9%80%9A%E8%AE%AF%E5%8D%8F%E8%AE%AE.rar) (read 2026-09-21, `references/ut81/`), covers the **older UT81A/B**: 9600 8N1, records framed by `0x5A` with a decimal-digit length and checksum, a 15-byte instrument-state block, two 10-byte ASCII readings and an optional 160-sample waveform block, with `0x5A` doubled where it occurs in the data. It names no cable or bridge chip |
+| **UT81A+ / UT81B+ / UT81C+ / UT81D+** | UNI-T | Handheld scopemeter | Type-C; the manual (p. 31) has the USB protocol set to "HID" for the PC software, which may be raw USB as on OWON's HDS | Their pages advertise "支持SCPI通信功能，可二次开发" (SCPI, open to development) but publish no command list. The only UT81 protocol document, ["UT81系列接口协议"](https://meters.uni-trend.com.cn/static/upload/file/20211102/ut81b%E9%80%9A%E8%AE%AF%E5%8D%8F%E8%AE%AE.rar) (read 2026-09-21, `references/ut81/`), covers the **older UT81A/B**: 9600 8N1, records framed by `0x5A` with a decimal-digit length and checksum, a 15-byte instrument-state block, two 10-byte ASCII readings and an optional 160-sample waveform block, with `0x5A` doubled where it occurs in the data. It names no cable or bridge chip |
 | **UT620A / UT620B** | UNI-T | 直流/回路电阻测试仪 — DC and loop resistance tester | USB, "免安装驱动" (driver-free) and bidirectional — a HID hint, unconfirmed | Not a DMM, but the closest neighbour to our framing: ["UT620B通信接口参数"](https://meters.uni-trend.com.cn/static/upload/file/20211123/UT620B%E9%80%9A%E4%BF%A1%E6%8E%A5%E5%8F%A3%E5%8F%82%E6%95%B0.docx) gives 19200 and a 23-byte `"ABCD"`-headed frame with a 2-byte sum, plus host commands (0x30 keypress, 0x31 one-shot read, 0x32 memory dump). Cable UT-D18 |
 | **BM2257, BM786, BM235, BM036** | Brymen (sold as EEVblog) | Handheld DMMs | Not recorded | Brymen meters under EEVblog's name on [EEVblog's store](https://eevblog.store/collections/multimeters), noted 2026-09-26; of its Brymen meters only the BM787BT (supported) was recorded with Bluetooth |
+| **DMM6500** | Keithley | Bench DMM (6½ digits) | USBTMC, `05E6:6500` per its manual (search snippet, unconfirmed) | SCPI is one of its selectable command sets. $1,970; top video 14.5k views (2026-12-29) |
+| **GDM-9041, GDM-9042, GDM-9052, GDM-9061** | GW Instek | Bench DMMs | CDC serial or USBTMC, chosen in the menu; the [GDM-9052](https://www.texio.co.jp/uploads/GDM-9052_um_20250613.pdf) ships in CDC | The GDM-9052 has a dialect of its own (`CONF:FUNC?`, `VAL1?`). The GDM-904x, $519–649, replace the GDM-8341/8342, whose USB is a virtual COM port. Top GDM-9061 video 8.8k views (2026-12-29) |
+| **5492C, 5493C** | B&K Precision | Bench DMMs | USBTMC per the 5490C manual | `CONF?`, `READ?`, `FETC?`; €850 and €1,050 (2026-12-29) |
+| **SHS800X, SHS1000X** | Siglent | Handheld scopemeters | USB, SCPI; USBTMC per a retailer (search snippet, unconfirmed) | Siglent's oscilloscope programming guide (EN11D, p. 691) gives them meter commands. From $979 |
+| **HDS200 and HDS300 series** | OWON | Handheld scopemeters with SCPI | A menu choice named "HID" (search snippet); an owner of the Multicomp Pro rebrand opens it as a [raw USB device](https://community.element14.com/technologies/test-and-measurement/f/forum/52353/first-impressions-software-control-of-multicomp-pro-handheld-oscilloscope---scpi/205317) with bulk transfers, `5345:1234` | Popular: an EEVblog thread at 383k reads; HDS242 from €92 before tax. Not USBTMC, so it would need a transport of its own |
+| **CA 5292/5293, MTX 3292/3293** | Chauvin Arnoux, Metrix (AEMC in the US) | Handheld DMMs | Optical USB cable as a COM port, or on -BT models classic Bluetooth as a virtual COM port | SCPI, documented by the [maker](https://www.chauvin-arnoux.at/sites/default/files/HLHBJE1A.PDF). Needs a serial link; $895 and up |
 | **BM257** | Brymen | Handheld DMM | Serial (per a community logger) | Named only as the serial variant a community Python logger reads; not investigated |
 
 ## Meters Investigated and Ruled Out
@@ -514,7 +617,7 @@ under Lilliput, ELIT, NTL, PeakTech or Velleman; a UEi-branded 121GW.
 | CEM DT-9989 | USB CDC | Undocumented protocol, niche product |
 | APPA 100/300/500/700 | USB serial + BLE | Niche (European professional), sigrok driver not merged |
 | Gossen Metrawatt | IR-optical, proprietary binary | Niche, complex proprietary protocol |
-| Keysight U1272A | IR to serial | Proprietary protocol |
+| Keysight U1272A | IR to serial | No command document found (2026-12-29). The U1281A/U1282A's guide lists SCPI queries over the same kind of link (search snippet). The Bluetooth adapters found use classic Bluetooth, so all of these need a serial link |
 | ANENG 681, 683 | None (USB-C charging only) | High-volume AliExpress sellers (3,000–10,000+ sold, 2026-10-01); no Bluetooth or data link found in retailer listings or manual pages, 2026-10-01 |
 | FNIRSI DMC-100 | None (USB-C for firmware only) | FNIRSI's product page: the USB port is "only for firmware transmission"; no Bluetooth (2026-10-01) |
 | FNIRSI 2C23T, 2C53T, DST-201/210 | USB mass storage | Scope/meter/generator combos; USB exports saved screenshots and waveforms and updates firmware, with no live readings; FNIRSI's software page lists nothing for them (2026-10-01) |
@@ -535,7 +638,9 @@ under Lilliput, ELIT, NTL, PeakTech or Velleman; a UEi-branded 121GW.
 |-----------|-----------|-----|-----|
 | **OWON B35/B35T (FS9922, before the B35T+)** | BLE (built in) | The supported OWON meters' service per community tools; OWON's PC source keeps a commented-out parser ([research/owon §11](owon/reverse-engineered-protocol.md#11-an-earlier-format-14-byte-ascii-pc-source-commented-out)) | Moderate: a 14-byte ASCII frame whose status bits OWON's source does not define |
 | **UNI-T UT117C, UT197/UT197PV, UT219PV** | BLE (built in) | Three models on one polled frame over the Bluetooth transport we have; vendor-sourced from the iDMM2.0 app; the UT117C draws the most attention of the three, though few sales | Moderate: a new protocol family with a field layout per model |
-| **UNI-T UT8805/UT8806** | LAN (VXI-11, socket 5025); USB TMC; RS-232 | Specified ([research/ut8805](ut8805/reverse-engineered-protocol.md)); plain SCPI query/response that the poll-based `Protocol` trait already fits; a `std::net` VXI-11 transport reaches every model with no dependency change and opens a SCPI family for Rigol/Siglent maps; no cross-platform VISA-free GUI logger exists over LAN or USB (TestController covers RS-232) | Parked 2026-09-30 after costing (see its section): a new link (network or USBTMC), a SCPI protocol family, address-based open and `*IDN?` identification, and a session-end hook |
+| **Siglent SDM3045X/SDM3055/SDM3065X** (then Keysight 34460A series, Rigol DM858) | USBTMC | The most evidenced bench meters on a link we have; one Truevolt-style command layout covers several makers | Moderate: a driver with its functions and ranges as data, a poll that suits remote mode, a return-to-local step, the other models' USB IDs, and an owner to test |
+| **Zoyi ZT-703S/ZT-706S on OpenOSC** | USBTMC | An open firmware with a large and fast-growing following on a $95 meter, with documented SCPI | Moderate: a module of its own, small USBTMC changes, the maintainer's word on the USB ground, and an owner to test |
+| **UNI-T UT8805/UT8806** | USBTMC; LAN (VXI-11, socket 5025); RS-232 | Specified ([research/ut8805](ut8805/reverse-engineered-protocol.md)); a third Truevolt-style dialect on the same driver; no cross-platform VISA-free GUI logger found over LAN or USB (TestController covers RS-232) | The Siglent's, plus queries that may lock the front panel |
 
 ### Tier 3: Lower priority
 
@@ -544,9 +649,10 @@ under Lilliput, ELIT, NTL, PeakTech or Velleman; a UEi-branded 121GW.
 | Victor 70C/86C | USB HID | Protocol documented, but low popularity: no AliExpress listing, one 17-star tool, the 86C replaced by the 86E |
 | UNI-T UT632/UT632N | USB HID (CH9325) | An AC millivoltmeter, discontinued, with no popularity signal found; `uci.dll` gives the payload, which a capture must confirm |
 | Mooshimeter | BLE | Discontinued, shrinking user base |
-| OWON XDM series | USB serial SCPI | Already well-served by rusty_meter (100 stars, Rust/egui) |
+| OWON XDM series, Voltcraft VC-7055BT | USB serial or RS-232, SCPI | The most popular SCPI meter surveyed, but already well-served by rusty_meter (100 stars, Rust/egui), and it needs a serial link |
 | Pokit Pro | BLE | The most popular pending Bluetooth meter, but already well-served by dokit (75 stars) |
-| Rigol/Siglent bench | USB TMC/SCPI, LAN | Well-served by pyvisa/lxi-tools; separate SCPI dialects (Rigol DM3000 tree; Truevolt layout on DM858, Siglent SDM, Teledyne T3DMM). Would ride the UT8805/UT8806 SCPI family (Tier 2) as extra command maps over the same transport, not a project of its own |
+| Hantek HDM3055/HDM3065/HDM3075 | USB TMC/SCPI | Truevolt-style with a known USB ID, but little sign of popularity |
+| Rigol DM3058/DM3068 | USB TMC/SCPI | A command tree of Rigol's own, shared with no other meter surveyed |
 
 ### Strategic notes
 
@@ -561,6 +667,9 @@ under Lilliput, ELIT, NTL, PeakTech or Velleman; a UEi-branded 121GW.
 - **rusty_meter** (100 stars, Rust/egui, OWON XDM) validates the exact
   tech stack dmm-tools uses. Proves community demand for native desktop
   multimeter apps.
+- **No other meter with SCPI over built-in Bluetooth LE turned up** besides the
+  DM40 (makers' pages, manuals and store listings, English and Chinese,
+  2026-12-29).
 - **Other brands' BLE meters need more than names and tables.** A meter
   whose GATT layout no profile we carry covers needs a profile of its own,
   and its protocol needs vendor sources: for OWON, its iMeter app and PC
@@ -569,16 +678,18 @@ under Lilliput, ELIT, NTL, PeakTech or Velleman; a UEi-branded 121GW.
   demand for a multi-device BLE desktop app; it is Windows-only.
 - **Adding serial transport** is smaller scope than BLE but the
   highest-value serial target (Fluke) overlaps more with existing tools.
+  One serial link would reach the Fluke 287/289, the OWON XDM and its
+  rebrands, the UT805A, the HP 34401A's RS-232 port and the Chauvin Arnoux
+  handhelds.
 - **No other UNI-T handheld family publishes a wire protocol**: besides the
   supported UT61+ and UT71, the 2026-09-21 sweep found none for the UT171,
   UT181A, UT161, UT139, UT89, UT19x, UT21x or the clamp line. UNI-T's newer bench multimeters
   (UT8805/UT8806) publish theirs as SCPI over USB TMC, LAN and RS-232, now
   specified ([research/ut8805](ut8805/reverse-engineered-protocol.md)): a
-  Truevolt-style dialect that the poll-based `Protocol` trait fits, needing
-  a network transport and a SCPI protocol family rather than another frame
-  parser. So growth inside UNI-T's catalogue means UT632 over USB, the BLE
-  models (native or over an adapter), or the SCPI bench meters over LAN — the last of which also opens Rigol and
-  Siglent.
+  Truevolt-style dialect that the poll-based `Protocol` trait and the USBTMC
+  link fit. So growth inside UNI-T's catalogue means UT632 over USB, the BLE
+  models (native or over an adapter), or the SCPI bench meters over USBTMC,
+  on a driver shared with Siglent, Keysight and Rigol.
 
 ---
 
@@ -605,6 +716,12 @@ under Lilliput, ELIT, NTL, PeakTech or Velleman; a UEi-branded 121GW.
 - [N0ury/dmm_util](https://github.com/N0ury/dmm_util) — Fluke 287/289 Python utility
 - [FlukeView Forms alternative — EEVBlog thread](https://www.eevblog.com/forum/testgear/flukeview-forms-alternative/)
 - [HKJ's Test Controller](https://lygte-info.dk/project/TestControllerIntro%20UK.html)
+
+### SCPI bench meters
+- [Siglent SDM Series Programming Guide EN02A](https://siglentna.com/wp-content/uploads/dlm_uploads/2017/10/SDM-Series-Digital-Multimeter_ProgrammingGuide_EN02A.pdf) and [SDM4000A Remote Manual EN01A](https://siglentna.com/wp-content/uploads/dlm_uploads/2025/09/SDM4000A_Remote-Manual_EN01A.pdf)
+- [Keysight Truevolt Operating and Service Guide](https://www.keysight.com/content/dam/keysight/en/doc/gate/service-manuals/9018-03876.pdf)
+- [Rigol DM858 Programming Guide](https://download.rigol.com/en/Manual/Digital%20Multimeters/DM858/DM858_ProgrammingGuide_EN.pdf)
+- [Voltcraft VC-7055BT user manual](https://static.rapidonline.com/pdf/65-4050m_v1.pdf)
 
 ### UNI-T Chinese sites
 
