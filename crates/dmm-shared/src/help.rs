@@ -54,6 +54,24 @@ pub fn issues_url() -> String {
     format!("{PROJECT_URL}/issues")
 }
 
+/// Where an owner of an unsupported meter opens an issue.
+pub fn new_issue_url() -> String {
+    format!("{PROJECT_URL}/issues/new")
+}
+
+/// The unsupported test instruments on USB
+/// ([`dmm_lib::list_unsupported_instruments`]), safe to print: their names
+/// are the devices' own text.
+///
+/// Lists the whole bus, so call it once a search has found nothing, off the
+/// GUI's paint path.
+pub fn unsupported_instruments() -> Vec<String> {
+    dmm_lib::list_unsupported_instruments()
+        .iter()
+        .map(|line| crate::export::escape_controls(line).into_owned())
+        .collect()
+}
+
 /// The command that runs a guided capture of the meter on `listing`, as both
 /// binaries show it to the user of a meter short of verified.
 pub fn capture_command(listing: registry::Listing) -> String {
@@ -546,6 +564,21 @@ impl<'a> Help<'a> {
     /// so the CLI can style it.
     pub fn section_label(self, link: &str, check: &str) -> String {
         tr!(self.0, "setup-label", link = link, check = check).into_owned()
+    }
+
+    /// The heading over [`unsupported_instruments`].
+    pub fn unsupported_heading(self) -> Cow<'a, str> {
+        tr!(self.0, "unsupported-heading")
+    }
+
+    /// Under them: scopes and supplies are listed too.
+    pub fn unsupported_question(self) -> Cow<'a, str> {
+        tr!(self.0, "unsupported-question")
+    }
+
+    /// What an owner can do past the report, last.
+    pub fn unsupported_help(self) -> Cow<'a, str> {
+        tr!(self.0, "unsupported-help")
     }
 
     /// A section as plain text, the steps indented under the label.

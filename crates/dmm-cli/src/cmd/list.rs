@@ -5,7 +5,7 @@
 //! printed around them is in the run's language (`cli/list.ftl`).
 
 use crate::l10n::error_label;
-use crate::open::{ADAPTER_SELECTOR, print_setup_sections};
+use crate::open::{ADAPTER_SELECTOR, print_setup_sections, unsupported_lines};
 use console::style;
 use dmm_shared::help::LinksSearched;
 use dmm_shared::tr;
@@ -70,7 +70,13 @@ pub(crate) fn cmd_list(bluetooth: bool) -> bool {
     } else {
         dmm_lib::BluetoothListing::default()
     };
-    let listed = bluetooth_lines(l, cables.len(), cables_failed, &listing);
+    // Another look at the bus, needless when a cable is there.
+    let instruments = if cables.is_empty() {
+        dmm_shared::help::unsupported_instruments()
+    } else {
+        Vec::new()
+    };
+    let listed = bluetooth_lines(l, cables.len(), cables_failed, &listing, &instruments);
     for line in &listed.devices {
         println!("{line}");
     }
@@ -100,12 +106,14 @@ struct Listed {
 }
 
 /// [`Listed`] for `listing`, after `cables` cables, or none when
-/// `cables_failed`. In `l`'s language.
+/// `cables_failed`; the unsupported `instruments` on USB are named when
+/// nothing was found. In `l`'s language.
 fn bluetooth_lines(
     l: &dmm_shared::l10n::Localizer,
     cables: usize,
     cables_failed: bool,
     listing: &dmm_lib::BluetoothListing,
+    instruments: &[String],
 ) -> Listed {
     let adapters = &listing.devices;
     // Shown only when the scan heard nothing we know: a meter going by a
@@ -147,6 +155,10 @@ fn bluetooth_lines(
             tr!(l, "list-none-heard")
         };
         notes.push(style(heading).yellow().to_string());
+        if !instruments.is_empty() {
+            notes.push(String::new());
+            notes.extend(unsupported_lines(l, instruments));
+        }
     }
     if !unrecognised.is_empty() {
         notes.push(String::new());
@@ -222,7 +234,7 @@ mod tests {
                 .map(|line| console::strip_ansi_codes(line).into_owned())
                 .collect()
         };
-        let listed = bluetooth_lines(crate::l10n::english(), cables, failed, &listing);
+        let listed = bluetooth_lines(crate::l10n::english(), cables, failed, &listing, &[]);
         Listed {
             devices: plain(listed.devices),
             notes: plain(listed.notes),
@@ -306,6 +318,28 @@ mod tests {
         assert!(missed.devices[0].starts_with("[0] "), "{missed:?}");
         assert!(missed.setup_help);
         assert!(!missed.ok, "the cables could not be listed and nothing was");
+    }
+
+    /// The unsupported instruments on USB are named only when nothing was
+    /// found, under the heading and before the setup help; a run that could
+    /// not list the cables still fails.
+    #[test]
+    fn unsupported_instruments_are_named_only_when_nothing_was_found() {
+        let l = crate::l10n::english();
+        let instruments = ["1234:5678 — Example Instruments DMM-1".to_string()];
+        let listed = |devices| {
+            let listing = dmm_lib::BluetoothListing {
+                devices,
+                unrecognised: Vec::new(),
+            };
+            bluetooth_lines(l, 0, true, &listing, &instruments)
+        };
+        let alone = listed(Vec::new());
+        assert_eq!(alone.notes[1], "");
+        assert_eq!(alone.notes[2..], unsupported_lines(l, &instruments));
+        assert!(alone.setup_help && !alone.ok);
+        let heard = listed(vec![radio("AA:00", false)]);
+        assert!(heard.notes.is_empty(), "{heard:?}");
     }
 
     /// The devices no entry takes are shown only when nothing known was

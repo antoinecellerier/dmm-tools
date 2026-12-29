@@ -128,6 +128,9 @@ each step settles is in the family's file.
 - The byte order of CP2110 report 0x42's FIFO counts: SLABHIDtoUART.dll reads
   them big-endian, `Cp2110::uart_status` little-endian (UT171 spec §8); idle
   reads give 0. Decides `uart_status`. Needs a read with bytes queued.
+- A real unsupported USBTMC instrument named when no meter is found, on Linux,
+  Windows and macOS: whether its interfaces and names are listed with no driver
+  set up — decides `list_unsupported` (`transport/usbtmc.rs`). Needs any one.
 
 ### Reading and streaming
 

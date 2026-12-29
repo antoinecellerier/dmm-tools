@@ -591,6 +591,18 @@ pub fn list_devices() -> Result<Vec<DeviceInfo>> {
     open::list_usb()
 }
 
+/// The attached USB test instruments (USBTMC) no registry entry names, one
+/// line each: USB ID, then the maker and product as the system has them.
+/// Scopes and supplies as much as meters: nothing is opened or sent, so
+/// only their owner can say which. The text is the devices' own, unescaped,
+/// and leaves their serial numbers out.
+///
+/// Empty when there are none, when the bus could not be listed, and on
+/// Android.
+pub fn list_unsupported_instruments() -> Vec<String> {
+    open::list_unsupported()
+}
+
 /// The Bluetooth adapters and meters with the radio built in that are
 /// in range, then the known ones the scan did not hear
 /// ([`DeviceInfo::not_heard`]).

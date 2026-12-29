@@ -59,9 +59,30 @@ pub(crate) fn print_setup_sections(links: LinksSearched<'_>) {
     }
 }
 
+/// What to say of the unsupported `instruments` on USB when no meter was
+/// found, as an owner's meter may be one: them, and how to report it. Empty
+/// when there are none.
+pub(crate) fn unsupported_lines(l: &Localizer, instruments: &[String]) -> Vec<String> {
+    if instruments.is_empty() {
+        return Vec::new();
+    }
+    let help = l.help();
+    let mut lines = vec![help.unsupported_heading().into_owned()];
+    lines.extend(instruments.iter().map(|line| format!("  {line}")));
+    lines.push(help.sentences(
+        &help.unsupported_question(),
+        &tr!(l, "connect-unsupported-report"),
+    ));
+    lines.push(dmm_shared::help::new_issue_url());
+    lines.push(help.unsupported_help().into_owned());
+    lines
+}
+
 /// Print the whole "nothing found" help: what was looked for, then what to
-/// try on each link it was looked for on.
-fn print_not_found_help(links: LinksSearched<'_>) {
+/// try on each link it was looked for on. The unsupported `instruments` on
+/// USB lead when no meter is named; a named meter is probably just off, and
+/// the instrument a scope that is always plugged in, so its steps come first.
+fn print_not_found_help(links: LinksSearched<'_>, instruments: &[String], meter_named: bool) {
     let l = crate::l10n::get();
     let title = l.help().not_found_title(&links);
     eprintln!(
@@ -71,7 +92,19 @@ fn print_not_found_help(links: LinksSearched<'_>) {
             .bold()
     );
     print_picked();
+    let unsupported = unsupported_lines(l, instruments);
+    let print_unsupported = || {
+        if !unsupported.is_empty() {
+            eprintln!("\n{}", unsupported.join("\n"));
+        }
+    };
+    if !meter_named {
+        print_unsupported();
+    }
     print_setup_sections(links);
+    if meter_named {
+        print_unsupported();
+    }
 }
 
 /// The meter handle every command works through, with the transport picked
@@ -837,7 +870,7 @@ fn open_error_help(
                     opts.adapter,
                     opened_device(selection),
                 );
-            print_not_found_help(if off {
+            let links = if off {
                 LinksSearched::UsbBluetoothOff { hint: &hint, own }
             } else {
                 match own.filter(|_| bluetooth_searched) {
@@ -846,14 +879,23 @@ fn open_error_help(
                     },
                     None => LinksSearched::from_usb_failure(bluetooth_searched),
                 }
-            });
+            };
+            print_not_found_help(
+                links,
+                &dmm_shared::help::unsupported_instruments(),
+                picked(selection).is_some(),
+            );
             print_experimental_note(selection);
             OpenFailed::NotFound.into()
         }
         // A meter with the radio built in, out of range or asleep: its own
         // steps, not a cable's.
         Diagnosis::BluetoothOnlyNotFound { model, activation } => {
-            print_not_found_help(LinksSearched::BluetoothOnly { model, activation });
+            print_not_found_help(
+                LinksSearched::BluetoothOnly { model, activation },
+                &[],
+                true,
+            );
             print_experimental_note(selection);
             OpenFailed::NotFound.into()
         }
@@ -898,7 +940,11 @@ fn open_error_help(
         // point, and the only thing that says which addresses are live is a
         // scan, which the open has just run.
         Diagnosis::NothingAtAddress { address } => {
-            print_not_found_help(LinksSearched::BluetoothAt(&address));
+            print_not_found_help(
+                LinksSearched::BluetoothAt(&address),
+                &[],
+                picked(selection).is_some(),
+            );
             OpenFailed::AdapterNotFound.into()
         }
         Diagnosis::AdapterNotFound => {
@@ -1041,6 +1087,21 @@ mod tests {
         let last = text.lines().last().unwrap_or_default().trim();
         assert!(last.starts_with("Please report it at https://"), "{text}");
         assert_eq!(text.lines().count(), 3, "{text}");
+    }
+
+    /// The unsupported instruments are named between a heading and the way
+    /// to report one, the address on a line of its own; with none, nothing
+    /// is said.
+    #[test]
+    fn unsupported_instruments_are_named_with_how_to_report_one() {
+        let l = crate::l10n::english();
+        let line = "1234:5678 — Example Instruments DMM-1";
+        let lines = unsupported_lines(l, &[line.to_string()]);
+        assert_eq!(lines.len(), 5, "{lines:?}");
+        assert_eq!(lines[1], format!("  {line}"));
+        assert!(lines[2].ends_with(':'), "{}", lines[2]);
+        assert!(lines[3].ends_with("/issues/new"), "{}", lines[3]);
+        assert!(unsupported_lines(l, &[]).is_empty());
     }
 
     /// A failed open whose help says what to try ends on the line that

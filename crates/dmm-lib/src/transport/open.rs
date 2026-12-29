@@ -685,6 +685,21 @@ pub(crate) fn list_usb() -> Result<Vec<DeviceInfo>> {
     Ok(devices)
 }
 
+/// For [`crate::list_unsupported_instruments`].
+#[cfg(not(target_os = "android"))]
+pub(crate) fn list_unsupported() -> Vec<String> {
+    usbtmc::list_unsupported(&registry_usbtmc_ids()).unwrap_or_else(|err| {
+        log::debug!("USBTMC listing failed: {err}");
+        Vec::new()
+    })
+}
+
+/// Android shows an application no class of a device it was not allowed.
+#[cfg(target_os = "android")]
+pub(crate) fn list_unsupported() -> Vec<String> {
+    Vec::new()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

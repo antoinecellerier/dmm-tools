@@ -563,6 +563,66 @@ pub(crate) fn list(usb_ids: &[(u16, u16)]) -> Result<Vec<ListedDevice>> {
         .collect())
 }
 
+/// The attached USBTMC instruments whose vendor/product pair is not in
+/// `known`, one [`instrument_line`] each: a listing only, nothing is opened
+/// or sent. Unlike [`list`], a device whose interfaces the system did not
+/// list is left out, as nothing says it is an instrument.
+#[cfg(not(target_os = "android"))]
+pub(crate) fn list_unsupported(known: &[(u16, u16)]) -> Result<Vec<String>> {
+    let devices = nusb::list_devices()
+        .wait()
+        .map_err(|e| usb_error("list USB devices", e))?;
+    Ok(devices
+        .filter(|info| {
+            is_unsupported_instrument(
+                (info.vendor_id(), info.product_id()),
+                info.interfaces().map(|i| (i.class(), i.subclass())),
+                known,
+            )
+        })
+        .map(|info| {
+            instrument_line(
+                (info.vendor_id(), info.product_id()),
+                info.manufacturer_string(),
+                info.product_string(),
+            )
+        })
+        .collect())
+}
+
+/// Whether a device is a USBTMC instrument no registry entry names, from its
+/// interfaces' class and subclass. Any protocol counts: a plain USBTMC
+/// instrument (protocol 0) is one too, though [`open`] takes USB488 alone.
+#[cfg(any(not(target_os = "android"), test))]
+fn is_unsupported_instrument(
+    id: (u16, u16),
+    mut interfaces: impl Iterator<Item = (u8, u8)>,
+    known: &[(u16, u16)],
+) -> bool {
+    !known.contains(&id) && interfaces.any(|i| i == (CLASS, SUBCLASS))
+}
+
+/// An instrument as its owner reports it, `1234:5678 — Maker Product`, with
+/// the names the system has: Windows keeps no maker. Never the serial.
+#[cfg(any(not(target_os = "android"), test))]
+fn instrument_line(
+    (vid, pid): (u16, u16),
+    manufacturer: Option<&str>,
+    product: Option<&str>,
+) -> String {
+    let names: Vec<&str> = [manufacturer, product]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .collect();
+    if names.is_empty() {
+        format!("{vid:04x}:{pid:04x}")
+    } else {
+        format!("{vid:04x}:{pid:04x} — {}", names.join(" "))
+    }
+}
+
 /// On Android nusb lists nothing: the devices are the application's
 /// `UsbHost`'s, kept to the pairs `usb_ids` names. Whether one of them is
 /// USBTMC is told at the open, which reads the descriptors
@@ -901,6 +961,39 @@ mod tests {
         cancels: usize,
         timeout_reads: usize,
         halts_out: usize,
+    }
+
+    /// Only a USBTMC interface makes an unsupported instrument, whatever its
+    /// protocol, and a pair the registry names is never one.
+    #[test]
+    fn an_unsupported_instrument_has_a_usbtmc_interface_and_an_unknown_id() {
+        let known = [(0x1209, 0xD040)];
+        let is = |id, interfaces: &[(u8, u8)]| {
+            is_unsupported_instrument(id, interfaces.iter().copied(), &known)
+        };
+        let unknown = (0x1234, 0x5678);
+        assert!(is(unknown, &[(CLASS, SUBCLASS)]));
+        assert!(is(unknown, &[(0x02, 0x02), (CLASS, SUBCLASS)]));
+        assert!(!is(known[0], &[(CLASS, SUBCLASS)]));
+        // A keyboard, a DFU bootloader (the same class), and a device the
+        // system listed no interfaces of.
+        assert!(!is(unknown, &[(0x03, 0x01)]));
+        assert!(!is(unknown, &[(CLASS, 0x01)]));
+        assert!(!is(unknown, &[]));
+    }
+
+    /// The line leaves out a name the system doesn't have, and the dash with
+    /// both.
+    #[test]
+    fn an_instrument_line_holds_the_names_there_are() {
+        let line = |maker, product| instrument_line((0x1234, 0x0ABC), maker, product);
+        assert_eq!(
+            line(Some("Example Instruments"), Some("DMM-1 ")),
+            "1234:0abc — Example Instruments DMM-1"
+        );
+        assert_eq!(line(None, Some("DMM-1")), "1234:0abc — DMM-1");
+        assert_eq!(line(Some("Example"), Some(" ")), "1234:0abc — Example");
+        assert_eq!(line(Some(""), None), "1234:0abc");
     }
 
     fn endpoints() -> Endpoints {

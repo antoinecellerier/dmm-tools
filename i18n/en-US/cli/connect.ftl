@@ -95,6 +95,10 @@ connect-report-feedback = Report feedback: { $url }
 # The first line. $title says what was not found, e.g. "No USB cable
 # found"; this message ends the sentence.
 connect-not-found = { $title }.
+# After shared.ftl's unsupported-question, on the same line. The address to
+# report at follows on a line of its own. "Its line" is the one naming the
+# instrument in the list above, e.g. "1234:5678 — Example Instruments DMM-1".
+connect-unsupported-report = Report its model and its line above:
 # The closing line. $warning is the sentence saying how far the meter's
 # support is verified; $url the web address of its issue on GitHub.
 connect-unverified-note = { $warning } Report feedback: { $url }

@@ -15,6 +15,7 @@
 
 ### CLI
 
+- **Unsupported USB test instruments (USBTMC) are named when no meter is found** — with where to report one that is a multimeter.
 - **A capture report's text leaves the Bluetooth address out** — the transport's info and error texts named the meter by it, and a report is written to be shared. Thanks to [@lorf](https://github.com/lorf) ([#81](https://github.com/antoinecellerier/dmm-tools/pull/81)).
 - **`command light` changes the display brightness on an OWON CMS101 or CMS061, or a UNI-T UT217A** — offered on the UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) and [@valiant8086](https://github.com/valiant8086) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
 

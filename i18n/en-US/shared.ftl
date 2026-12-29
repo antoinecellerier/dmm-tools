@@ -82,6 +82,19 @@ mock-clock-mock-only = --mock-clock-scale and --mock-clock-preseed only apply to
 link-usb-cable = USB cable
 link-bluetooth = Bluetooth
 
+## Shown when no meter was found but USB holds test instruments this tool
+## doesn't support: multimeters, oscilloscopes, power supplies. The heading,
+## one line per instrument (its USB ID, maker and product, as the system
+## reports them), the question, how to report one (connect.ftl,
+## connection.ftl), then the last line.
+
+unsupported-heading = Found on USB, not supported:
+# "One" is one of the instruments listed.
+unsupported-question = Is one a multimeter?
+# What comes after the report, not needed for it. "Coding" is writing the
+# program code for the meter.
+unsupported-help = With your help testing, capturing data or coding, we may be able to support it.
+
 ## The help shown when no meter was found: a title, then one section per
 ## link searched — a label line, then steps. The CLI prints them in a
 ## terminal, the GUI in a notice.

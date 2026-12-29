@@ -138,6 +138,8 @@ is looked for over Bluetooth alone (`Error::BluetoothOnly` says why it was not f
 `list_devices()` is USB only and instant, because it backs a GUI control;
 `list_bluetooth_devices()` scans, and also lists the
 named devices it heard that no entry takes, which is where a meter under an unexpected name shows.
+Once nothing was found, `list_unsupported_instruments()` names the USBTMC instruments no entry
+takes, for their owners to report.
 
 For `auto`, the opener takes the first bridge that answers, and `detect.rs`, the engine every
 family's `Fingerprint` plugs into, runs the fingerprints of the registry entries that list that
