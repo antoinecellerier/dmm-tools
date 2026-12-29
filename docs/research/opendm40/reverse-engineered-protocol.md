@@ -50,6 +50,10 @@ bulk-IN endpoint. On Linux the kernel `usbtmc`
 driver may hold it; a host driving it through usbfs detaches that driver from
 the interface first. On Windows the interface must be bound to WinUSB.
 
+`[HARDWARE]` The interface has no setting on the meter: it is up whenever the
+meter is on and a USB host configures it (opendm40 0.4.1, #85). The USB
+Connect row belongs to the stock firmware.
+
 ### 1.2 USBTMC message OUT (bulk OUT)
 
 A host command is one `DEV_DEP_MSG_OUT` transfer:

@@ -63,25 +63,13 @@ finish it, which ends the process.
 The library lists and opens USB devices through `UsbHost` (`usb_host.rs`), which `android_main`
 registers with `dmm_lib::set_usb_host`. Its implementation, `Usb` in `crates/dmm-android`, calls
 `MainActivity.usbCables` and `MainActivity.openUsb`: the latter asks the user where Android
-wants it, opens the device and hands back a duplicate of its descriptor for Rust to own. The
-HID cables and the USBTMC link take it from there: `hid_android.rs` wraps that descriptor in
-`nusb`, takes the HID interface from the kernel's
-driver, and answers the calls the bridges make of hidapi with the bytes hidraw would give, so
-`cp2110.rs`, `ch9329.rs`, `ch9325.rs`, `bu86x.rs` and `open.rs` run unchanged; the `hid`
-module in `transport/mod.rs` keeps one path on every platform. `usbtmc.rs` claims the USBTMC
-interface of the same descriptor the way the desktop's open does.
+wants it, opens the device and hands back a duplicate of its descriptor for Rust to own.
 
-**The system's offer is the permission's ask.** `usb_cables.xml` lists every USB device the
-application opens — the cables and the USBTMC meters of the registry, which a test in
-`open.rs` holds to that list — and the manifest's `USB_DEVICE_ATTACHED` filter turns that
-list into the system's offer when one is plugged in. Accepting it grants the permission
-`openUsb` needs; a device the XML left out would never be offered, and one listed but stale
-would have Android offer the application for hardware nothing opens. A permission asked for
-at run time, or an offer answered for this plug only, ends when the device is unplugged; an
-offer taken for good comes with the permission at every plug — the DM40's replug tests
-reconnected with no new prompt once "Always open with this app" was ticked. A running app
-leaves a device just plugged in to that offer rather than putting its own dialog over it
-(`usbNotAsked` in `MainActivity`).
+For a cable, `hid_android.rs` wraps that descriptor in `nusb`, takes the HID interface from the
+kernel's driver, and answers the calls the bridges make of hidapi with the bytes hidraw would
+give, so `cp2110.rs`, `ch9329.rs`, `ch9325.rs`, `bu86x.rs` and `open.rs` run unchanged; the `hid`
+module in `transport/mod.rs` keeps one path on every platform. For a USBTMC meter, `usbtmc.rs`
+wraps it the same way and claims the interface as it does on a desktop.
 
 **hidapi's calls over `nusb`.** hidapi does not build for Android
 ([the study](research/android-port.md#hidapi-v26) has why), and a regular application cannot
@@ -95,6 +83,13 @@ dependency of its own: the JNI calls, btleplug's initialisation and the system p
 in `crates/dmm-android`, and the library sees a list of cables and a descriptor. Bluetooth's
 Android setting is a plain call too, `dmm_lib::set_short_interval_for_every_peer`, in place of
 an environment variable an Android application does not have.
+
+**The system's offer at plug-in.** A permission asked for at run time, or an offer answered for
+one plug only, lasts until the device is unplugged. The manifest names the devices
+(`res/xml/usb_cables.xml`, which a test in `transport/open.rs` holds to `KNOWN_TRANSPORTS` and
+the registry's USBTMC meters), so Android offers the app when one is plugged in, and an offer
+taken for good opens it with the permission given. A running app leaves a device just plugged in
+to that offer rather than putting its own dialog over it (`usbNotAsked` in `MainActivity`).
 
 The answer to an offer reaches the window by polling: `MainActivity.takeCableOffered`, asked by
 the `watch_the_activity` thread in `crates/dmm-gui/src/lib.rs`, and acted on by
