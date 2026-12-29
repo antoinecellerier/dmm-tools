@@ -86,10 +86,12 @@ const SCAN_POLL: Duration = Duration::from_millis(250);
 /// How often an open looks at its stop flag ([`crate::OpenOptions::stop`]):
 /// with [`DISCONNECT_TIMEOUT`], how long an open called off takes to return.
 const STOP_POLL: Duration = Duration::from_millis(50);
-/// How long a connection attempt may take before it is abandoned.
+/// How long a connection attempt may take to bring the link up before it is
+/// abandoned.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long GATT service discovery and the subscribe may take, the one retry
-/// included.
+/// included, and a connect that is still resolving the services when
+/// [`CONNECT_TIMEOUT`] ends ([`connect_link`]).
 const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(15);
 /// How long a profile's login may take: at least this long from its start,
 /// and never later than this long after the discovery bound, so both tries
@@ -658,13 +660,25 @@ async fn connect(
     if !linked {
         begun.borrow_mut().connecting = Some(peripheral.clone());
     }
-    if !linked && let Err(e) = peripheral.connect_with_timeout(CONNECT_TIMEOUT).await {
-        // The Linux backend waits for BlueZ to resolve the services inside
-        // its connect, and gives up before BlueZ does on this adapter
-        // (research doc §3). With the link up, discovery below waits it out.
-        if peripheral.is_connected().await.unwrap_or(false) {
-            debug!("Bluetooth: connected, services still resolving ({e})");
-        } else {
+    let link_up = async || peripheral.is_connected().await.unwrap_or(false);
+    // The latest discovery may end: a connect past its bound spends
+    // discovery's time, however it ends.
+    let latest = tokio::time::Instant::now() + CONNECT_TIMEOUT + DISCOVERY_TIMEOUT;
+    let connected = if linked {
+        Ok(())
+    } else {
+        connect_link(peripheral.connect(), link_up, CONNECT_TIMEOUT, latest).await
+    };
+    match connected {
+        Ok(()) => {}
+        Err(ConnectFailure::Refused(e)) if link_up().await => {
+            debug!("Bluetooth: the connect failed with the link up, going on: {e}");
+        }
+        Err(ConnectFailure::Unresolved) => {
+            disconnect(&peripheral).await;
+            return Err(missing_characteristic(CharacteristicRole::Write));
+        }
+        Err(ConnectFailure::Refused(e) | ConnectFailure::NoAnswer(e)) => {
             // BlueZ keeps a timed-out connect pending; cancel it, or an
             // adapter that wakes later is linked with nobody reading it.
             disconnect(&peripheral).await;
@@ -682,7 +696,7 @@ async fn connect(
     // is up (an ATT error), and answer the next one: try once more on the
     // same link before giving it up. Both tries share one discovery bound.
     // A refused login is final.
-    let deadline = tokio::time::Instant::now() + DISCOVERY_TIMEOUT;
+    let deadline = latest.min(tokio::time::Instant::now() + DISCOVERY_TIMEOUT);
     let subscribed = match subscribe_profile(&peripheral, deadline).await {
         Err(SetupFailure::Other(e)) => {
             debug!("Bluetooth: link setup failed, trying once more: {e}");
@@ -744,6 +758,45 @@ async fn connect(
         short_interval,
         tied: candidate.tied,
     })
+}
+
+/// Why [`connect_link`] gave no link ready for discovery.
+#[derive(Debug)]
+enum ConnectFailure {
+    /// The stack failed the connect.
+    Refused(btleplug::Error),
+    /// The link was not up in time.
+    NoAnswer(btleplug::Error),
+    /// The link came up, and its services were never resolved.
+    Unresolved,
+}
+
+/// Run `connect` until the link is ready for discovery: for `bound`, and
+/// until `latest` if `link_up` says the link is there by then.
+///
+/// The Linux backend waits for BlueZ to resolve the services inside its
+/// connect, which can take longer than `bound` on the UT-D07B. The connect
+/// is not dropped to look at the services meanwhile: btleplug takes the link
+/// of a dropped connect down (from 0.13.7), and BlueZ exports them only as
+/// it reports them resolved.
+async fn connect_link(
+    connect: impl Future<Output = btleplug::Result<()>>,
+    link_up: impl AsyncFnOnce() -> bool,
+    bound: Duration,
+    latest: tokio::time::Instant,
+) -> std::result::Result<(), ConnectFailure> {
+    let mut connect = std::pin::pin!(connect);
+    if let Ok(done) = tokio::time::timeout(bound, connect.as_mut()).await {
+        return done.map_err(ConnectFailure::Refused);
+    }
+    if !link_up().await {
+        return Err(ConnectFailure::NoAnswer(btleplug::Error::TimedOut(bound)));
+    }
+    debug!("Bluetooth: connected, services still resolving");
+    match tokio::time::timeout_at(latest, connect).await {
+        Ok(done) => done.map_err(ConnectFailure::Refused),
+        Err(_) => Err(ConnectFailure::Unresolved),
+    }
 }
 
 /// The link's ATT MTU, read once while the link is being set up.
@@ -891,7 +944,7 @@ fn handle_in(connections: &str, address: &str) -> Option<u16> {
 /// - BlueZ's is a snapshot of the objects the daemon exports at that moment,
 ///   with no wait for it to finish resolving. The connect waits for that,
 ///   but a peer that was already linked skips the connect, and one whose
-///   connect timed out with the link up goes on without it.
+///   connect failed with the link up goes on without it.
 ///
 /// So one look can miss a service the peer has. The first of [`PROFILES`],
 /// ISSC, is taken the moment it is complete: nothing that arrives later can
@@ -1632,6 +1685,54 @@ mod tests {
         assert_eq!(drain_pending(&mut pending, &mut buf), 3);
         assert_eq!(&buf[..3], &[0xAB, 0xCD, 0x03]);
         assert!(pending.is_empty());
+    }
+
+    /// A connect still running at its bound goes on while the link is up,
+    /// until the latest it may, and is given up when the link is down or the
+    /// services never resolve.
+    #[test]
+    fn a_connect_past_its_bound_goes_on_only_with_the_link_up() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        runtime.block_on(async {
+            let slow = async |done| {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                done
+            };
+            let refused = || Err(btleplug::Error::NotConnected);
+            let short = Duration::from_millis(1);
+            let long = Duration::from_secs(60);
+            let latest = tokio::time::Instant::now() + long;
+
+            assert!(
+                connect_link(slow(Ok(())), async || true, short, latest)
+                    .await
+                    .is_ok()
+            );
+            assert!(matches!(
+                connect_link(slow(Ok(())), async || false, short, latest).await,
+                Err(ConnectFailure::NoAnswer(btleplug::Error::TimedOut(_)))
+            ));
+            assert!(matches!(
+                connect_link(
+                    std::future::pending(),
+                    async || true,
+                    short,
+                    tokio::time::Instant::now() + short
+                )
+                .await,
+                Err(ConnectFailure::Unresolved)
+            ));
+            // Refused within its bound, and past it.
+            for bound in [long, short] {
+                assert!(matches!(
+                    connect_link(slow(refused()), async || true, bound, latest).await,
+                    Err(ConnectFailure::Refused(btleplug::Error::NotConnected))
+                ));
+            }
+        });
     }
 
     /// A bring-up step gets its bound even when it starts at the discovery
