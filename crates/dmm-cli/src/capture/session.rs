@@ -139,7 +139,7 @@ pub(super) fn verify_meter(
                     );
                     eprintln!("{}", tr!(l, "capture-enable-transmission"));
                     let steps = l.label(TextKind::Activation, device.activation_instructions);
-                    for line in steps.lines() {
+                    for line in steps.lines().filter(|line| !line.is_empty()) {
                         eprintln!("  {line}");
                     }
                     eprintln!();

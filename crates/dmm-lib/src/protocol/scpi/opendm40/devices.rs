@@ -13,10 +13,11 @@ pub(crate) const USB_PID: u16 = 0xD040;
 pub(crate) const USB_IDS: &[(u16, u16)] = &[(USB_VID, USB_PID)];
 
 const ACTIVATION: &str = "\
-Bluetooth is on by default: close the Alientek phone app, which takes the
-meter's one Bluetooth connection, and the meter shows up as DM40A, DM40B or
-DM40C. For USB, switch on Settings > Other > USB Connect and plug in the
-USB cable. The meter must run opendm40; the stock firmware has no SCPI link.";
+1. Close the Alientek phone app, which takes the meter's one Bluetooth connection
+2. Look for the meter as DM40A, DM40B or DM40C — Bluetooth is on by default
+
+1. Plug in the USB cable: nothing to switch on, the link is up whenever the meter is on and a USB host configures it
+The meter must run opendm40; the stock firmware has no SCPI link.";
 
 const MANUAL: &str = "https://github.com/opendm40/opendm40/blob/main/docs/manual/README.md";
 

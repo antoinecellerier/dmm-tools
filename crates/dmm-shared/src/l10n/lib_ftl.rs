@@ -137,8 +137,10 @@ number as it is."
         }
         TextKind::Activation => {
             "Activation steps: how to switch a meter's data transmission on, shown
-when a connection gets no data. Keep each step on its own line, and the
-meter's key names, menu items and display text as the meter prints them."
+when a connection gets no data. Keep each step on its own line — a blank
+line separates the radio's steps from the cable's when a meter has both
+links — and the meter's key names, menu items and display text as the meter
+prints them."
         }
         TextKind::Band => {
             "Accuracy bands, beside an accuracy: the condition it holds under, or an

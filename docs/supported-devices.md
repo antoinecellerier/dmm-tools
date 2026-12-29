@@ -43,9 +43,10 @@ Bench multimeter. Links: the meter's own USB cable, over its USBTMC interface
 (VID:PID `1209:D040`), or its built-in Bluetooth LE radio (advertised as
 `DM40A`, `DM40B` or `DM40C`); it is no relay cable. The meter must run the
 open-source opendm40 firmware (target version 0.4.1); the stock firmware has no
-SCPI link. For USB, switch on **Settings > Other > USB Connect** and plug in
-the cable. For Bluetooth LE, Bluetooth is on by default; close the Alientek
-phone app first, as the meter takes one Bluetooth connection at a time.
+SCPI link. For USB, nothing to switch on: the link is up whenever the meter
+is on and a USB host configures it — plug in the cable. For Bluetooth LE,
+Bluetooth is on by default; close the Alientek phone app first, as the meter
+takes one Bluetooth connection at a time.
 Linux needs the udev rule for USB; Windows needs the USBTMC
 interface bound to WinUSB ([setup](setup.md#windows--driver)).
 

@@ -562,8 +562,10 @@ model-mock-ut61e-plus = Mock UT61E+
 model-mock-zt-5b = Mock ZT-5B
 
 ## Activation steps: how to switch a meter's data transmission on, shown
-## when a connection gets no data. Keep each step on its own line, and the
-## meter's key names, menu items and display text as the meter prints them.
+## when a connection gets no data. Keep each step on its own line — a blank
+## line separates the radio's steps from the cable's when a meter has both
+## links — and the meter's key names, menu items and display text as the meter
+## prints them.
 
 # Used by: BM525s/BM521s, BM829s/BM827s/BM822s/BM821s, BM869s/BM867s
 activation-bm52x =
@@ -723,7 +725,8 @@ activation-ut202bt =
 activation-mock = No setup required — this is a simulated device.
 # Used by: DM40 (opendm40)
 activation-opendm40 =
-    Bluetooth is on by default: close the Alientek phone app, which takes the
-    meter's one Bluetooth connection, and the meter shows up as DM40A, DM40B or
-    DM40C. For USB, switch on Settings > Other > USB Connect and plug in the
-    USB cable. The meter must run opendm40; the stock firmware has no SCPI link.
+    1. Close the Alientek phone app, which takes the meter's one Bluetooth connection
+    2. Look for the meter as DM40A, DM40B or DM40C — Bluetooth is on by default
+    
+    1. Plug in the USB cable: nothing to switch on, the link is up whenever the meter is on and a USB host configures it
+    The meter must run opendm40; the stock firmware has no SCPI link.
