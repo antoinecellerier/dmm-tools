@@ -87,12 +87,10 @@ fn redact_report(report: &mut CaptureReport) {
     if let Some(error) = &mut report.no_response_error {
         *error = scrub_addresses(error);
     }
-    if let Some(error) = report
-        .detection
-        .as_mut()
-        .and_then(|check| check.error.as_mut())
-    {
-        *error = scrub_addresses(error);
+    if let Some(check) = &mut report.detection {
+        for error in check.error.iter_mut().chain(&mut check.failed_opens) {
+            *error = scrub_addresses(error);
+        }
     }
     let Some(device) = report
         .device_id
@@ -635,8 +633,7 @@ mod tests {
     }
 
     /// The Bluetooth address in the transport's info text identifies the
-    /// meter as stably as a serial: the report scrubs it to the docs'
-    /// placeholder.
+    /// meter as stably as a serial: the report masks it.
     #[test]
     fn a_bluetooth_address_is_scrubbed_from_the_report_text() {
         let report = CaptureReport {
@@ -657,6 +654,26 @@ mod tests {
             parsed.transport_info.as_deref(),
             Some("DM40C (XX:XX:XX:XX:XX:XX); Advertised: services fff0")
         );
+    }
+
+    /// A capture run on `--adapter <address>` whose detection check does not
+    /// reach the meter again files the address in every open's error, the
+    /// tries before the last included.
+    #[test]
+    fn a_bluetooth_address_is_scrubbed_from_the_detection_errors() {
+        let error =
+            dmm_lib::error::Error::AdapterNotFound("12:34:56:78:9A:BC".to_string()).to_string();
+        let mut report: CaptureReport = from_yaml(&format!(
+            "date: x\ntool_version: x\ndevice_name: x\nsupported: true\nsteps: []\n\
+             detection:\n  outcome: open_failed\n  error: '{error}'\n  \
+             failed_opens: ['{error}', '{error}']\n"
+        ))
+        .unwrap();
+        redact_report(&mut report);
+        let check = report.detection.unwrap();
+        let masked = "adapter not found: XX:XX:XX:XX:XX:XX";
+        assert_eq!(check.error.as_deref(), Some(masked));
+        assert_eq!(check.failed_opens, [masked, masked]);
     }
 
     /// Colon-joined hex pairs are an address, so are Windows' dashes, a
