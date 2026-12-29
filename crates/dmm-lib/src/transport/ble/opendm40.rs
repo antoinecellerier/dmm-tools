@@ -1,6 +1,6 @@
 //! opendm40's GATT profile for the Alientek DM40's dual-mode Bluetooth
-//! module (`docs/research/opendm40/reverse-engineered-protocol.md` §1): the FFF0 service
-//! carries host commands written to FFF3 and replies notified on FFF1.
+//! module (`docs/research/opendm40/reverse-engineered-protocol.md` §1.5): the FFF0
+//! service carries host commands written to FFF3 and replies notified on FFF1.
 //! FFF2 holds the model name (`DM40A`, `DM40B` or `DM40C`) and is left
 //! unread; SCPI identifies the firmware and the profile needs no value
 //! from it at bring-up.

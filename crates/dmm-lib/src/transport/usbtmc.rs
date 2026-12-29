@@ -625,7 +625,7 @@ fn open_interface(info: &nusb::DeviceInfo) -> Result<OpenedInterface> {
     let configuration = device
         .active_configuration()
         .map_err(|e| usb_error("read the active configuration", e))?;
-    // The USBTMC (USB488) interface, spec §1.
+    // The USBTMC (USB488) interface, spec §1.1.
     let descriptor = configuration
         .interface_alt_settings()
         .find(|i| {
