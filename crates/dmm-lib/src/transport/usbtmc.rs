@@ -614,15 +614,8 @@ pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box
         return Err(no_transport());
     };
     let serial = device.serial.clone();
-    // Whether an open or claim failure is reported, not folded into "not
-    // found", is `report_open_failure`'s rule: on Android, where the
-    // listing is the application's own and the device is there for the
-    // user to act on, as a HID cable that would not open there does
-    // (`open_first_match`); and wherever the user named the adapter, whose
-    // failure is about that adapter, as `main` returned before this link
-    // existed. A device gone between the listing and the open — Android
-    // names it anew at every plug — is reported by the same rule, for that
-    // one attempt.
+    // A device unplugged between the listing and the open fails here too,
+    // for that one attempt.
     let device = match open_device(device.open_by) {
         Ok(device) => device,
         Err(err) if report_open_failure(selector.is_some(), cfg!(target_os = "android")) => {
@@ -673,9 +666,10 @@ pub(crate) fn open(selector: Option<&str>, usb_ids: &[(u16, u16)]) -> Result<Box
 /// Whether a failure to open a listed USBTMC device, or to claim its
 /// interface, is reported rather than folded into "not found": on Android
 /// (`android`), where the listing is the application's own and the device
-/// is there for the user to act on; and wherever the user named the adapter
-/// (`named`), whose failure is about that adapter. Selector and platform as
-/// parameters, so a host test can hold the rule without a device.
+/// is there for the user to act on, as a HID cable is (`open_first_match`
+/// in `open.rs`); and wherever the user named the adapter (`named`), whose
+/// failure is about that adapter. Selector and platform are parameters, so
+/// a host test can hold the rule without a device.
 fn report_open_failure(named: bool, android: bool) -> bool {
     named || android
 }
@@ -693,8 +687,7 @@ fn open_device(by: OpenBy) -> Result<nusb::Device> {
 
 /// The device behind a listing, through the application's USB host.
 ///
-/// Exercised on a phone only: nothing off Android builds this module or
-/// `nusb::Device::from_fd`, so no test runs it.
+/// Built for Android alone, so no test runs it.
 #[cfg(target_os = "android")]
 fn open_device(by: OpenBy) -> Result<nusb::Device> {
     let OpenBy::Host(name) = by;
@@ -881,10 +874,7 @@ mod tests {
 
     #[test]
     fn a_usbtmc_open_failure_is_reported_for_android_and_a_named_adapter() {
-        // Android reports it whatever the selector; a named adapter's
-        // failure is about that adapter on every platform, as `main`
-        // returned it. Only the unnamed desktop search folds it into "not
-        // found".
+        // Only the unnamed desktop search folds it into "not found".
         assert!(report_open_failure(false, true));
         assert!(report_open_failure(true, true));
         assert!(report_open_failure(true, false));

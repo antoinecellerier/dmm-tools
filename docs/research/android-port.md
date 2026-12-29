@@ -106,9 +106,9 @@ What worked:
 - The Alientek DM40 on opendm40 over USB: the USBTMC device opened through
   the same descriptor hand-off (`transport/usb_host.rs`), found from
   Auto-detect, reading continuously, its refusal and the screen-off USB
-  suspend each ending in the reconnect loop's clean recovery, and a replug
-  answered by the system's own offer, after which the session reconnects
-  by itself.
+  suspend each ending in the reconnect loop's clean recovery. After a replug
+  the session reconnects by itself, with no new prompt once the system's
+  offer was taken for good.
 
 What it showed about Android:
 
@@ -162,14 +162,14 @@ What it showed about Android:
   `UsbManager` descriptor, and a duplicate of the descriptor outlives the
   Java connection it came from.
 - A USB permission asked for at run time lasts until the cable is
-  unplugged. The manifest names the four cables, so Android offers the
-  application when one is plugged in; taken for good, the offer opens the
-  application at each plug-in with the permission given and no dialog.
-  A running application leaves a cable just plugged in to that offer, as
-  its own request would put a second dialog over it, and connects when the
-  system hands the cable over. The system says nothing of an offer turned
-  down; the application takes it from the focus coming back with the cable
-  still not allowed.
+  unplugged. The manifest names the four cables and the DM40, so Android
+  offers the application when one is plugged in; taken for good, the offer
+  opens the application at each plug-in with the permission given and no
+  dialog. A running application leaves a cable just plugged in to that
+  offer, as its own request would put a second dialog over it, and
+  connects when the system hands the cable over. The system says nothing
+  of an offer turned down; the application takes it from the focus coming
+  back with the cable still not allowed.
   On the Android version tried, the system's page for the application
   takes that back: "Clear default preferences" under "Open by default",
   shown only while there is one.
