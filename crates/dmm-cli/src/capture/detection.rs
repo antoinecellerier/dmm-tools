@@ -259,7 +259,7 @@ pub(super) fn run_detection_check(
     }
     eprintln!("{}", tr!(l, "capture-detect-transmission"));
     let steps = l.label(TextKind::Activation, device.activation_instructions);
-    for line in steps.lines() {
+    for line in steps.lines().filter(|line| !line.is_empty()) {
         eprintln!("{}", style(format!("  {line}")).dim());
     }
     let ready = tr!(l, "capture-detect-ready-prompt", skip = "s");

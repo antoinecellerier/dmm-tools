@@ -977,6 +977,20 @@ mod tests {
         }
     }
 
+    /// An activation text is the radio's steps, then a blank line and the
+    /// cable's steps for a meter with both links. The help splits on the
+    /// blank line, so a second one would go astray.
+    #[test]
+    fn activation_texts_have_at_most_two_paragraphs() {
+        for device in DEVICES {
+            assert!(
+                device.activation_instructions.split("\n\n").count() <= 2,
+                "device {} has three or more activation paragraphs",
+                device.id
+            );
+        }
+    }
+
     /// A meter this table can open but that points at no fingerprint is one
     /// `--device auto` silently never finds.
     #[test]

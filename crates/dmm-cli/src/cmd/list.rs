@@ -16,7 +16,11 @@ use dmm_shared::tr;
 /// searches whatever it was told to and never opens anything.
 fn links_searched(bluetooth: bool, off_hint: &str) -> LinksSearched<'_> {
     if !bluetooth && dmm_lib::BLUETOOTH_SUPPORTED {
-        LinksSearched::UsbBluetoothOff { hint: off_hint }
+        // Nothing is named, so no meter's own steps can apply.
+        LinksSearched::UsbBluetoothOff {
+            hint: off_hint,
+            own: None,
+        }
     } else {
         LinksSearched::from_usb_failure(scans_bluetooth(bluetooth))
     }

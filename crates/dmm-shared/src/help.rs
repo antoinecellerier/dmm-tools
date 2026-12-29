@@ -486,9 +486,9 @@ impl<'a> Help<'a> {
     /// printed.
     pub fn sections(self, links: &LinksSearched<'_>) -> Vec<SetupSection> {
         match *links {
-            LinksSearched::Usb => vec![self.usb_section()],
-            LinksSearched::UsbBluetoothOff { hint } => vec![
-                self.usb_section(),
+            LinksSearched::Usb => vec![self.usb_section(None)],
+            LinksSearched::UsbBluetoothOff { hint, own } => vec![
+                self.usb_section(own),
                 SetupSection {
                     link: self.short_name(Link::Bluetooth).into_owned(),
                     check: tr!(self.0, "setup-bluetooth-off-check").into_owned(),
@@ -496,17 +496,21 @@ impl<'a> Help<'a> {
                 },
             ],
             LinksSearched::UsbAndBluetooth { own: None } => vec![
-                self.usb_section(),
+                self.usb_section(None),
                 self.bluetooth_section(vec![
                     Step::Prose(tr!(self.0, "setup-bluetooth-catalog")),
                     Step::Literal(CATALOG_URL),
                 ]),
             ],
             // The meter the run named has the radio built in: its own steps
-            // say how to wake it, where the catalog would send it shopping.
+            // say how to wake it, and its cable steps go under the cable,
+            // where they sit too when the radio was switched off.
             LinksSearched::UsbAndBluetooth {
                 own: Some(activation),
-            } => vec![self.usb_section(), self.bluetooth_meter_section(activation)],
+            } => vec![
+                self.usb_section(Some(activation)),
+                self.bluetooth_meter_section(activation),
+            ],
             // No cable was looked at, so nothing about cables applies — and
             // the address the user typed is the only thing that did not
             // answer.
@@ -525,7 +529,8 @@ impl<'a> Help<'a> {
     /// activation steps, then the host's Bluetooth.
     fn bluetooth_meter_section(self, activation: &'static str) -> SetupSection {
         let activation = self.0.label(TextKind::Activation, activation);
-        let steps = activation
+        let (radio_steps, _) = split_activation(&activation);
+        let steps = radio_steps
             .lines()
             .map(|l| l.to_string())
             .chain(self.bluetooth_host_steps().into_iter().map(Step::line))
@@ -553,11 +558,22 @@ impl<'a> Help<'a> {
         out
     }
 
-    fn usb_section(self) -> SetupSection {
+    fn usb_section(self, own: Option<&'static str>) -> SetupSection {
+        // A meter with a second link carries its cable steps as the
+        // activation text's second paragraph; a meter whose activation has
+        // no blank line has none.
+        let cable_steps = own
+            .map(|a| self.0.label(TextKind::Activation, a))
+            .map(|a| split_activation(&a).1.to_owned())
+            .unwrap_or_default();
         SetupSection {
             link: self.short_name(Link::UsbCable).into_owned(),
             check: tr!(self.0, "setup-usb-check").into_owned(),
-            steps: self.usb_steps().into_iter().map(Step::line).collect(),
+            steps: cable_steps
+                .lines()
+                .map(|l| l.to_string())
+                .chain(self.usb_steps().into_iter().map(Step::line))
+                .collect(),
         }
     }
 
@@ -915,7 +931,15 @@ pub enum LinksSearched<'a> {
     BluetoothAt(&'a str),
     /// The USB cables alone, because searching the radio was switched off
     /// for a meter it could have found: the app's way to switch it on.
-    UsbBluetoothOff { hint: &'a str },
+    /// `own` is as in [`LinksSearched::UsbAndBluetooth`] — the named
+    /// meter's cable steps go under the cable section here too.
+    UsbBluetoothOff {
+        /// The app's way to switch the radio's search on.
+        hint: &'a str,
+        /// The picked meter's activation steps, or none when `list` named
+        /// nothing.
+        own: Option<&'static str>,
+    },
     /// The radio alone, for a meter with Bluetooth built in: its name as
     /// the help shows it, and the registry's steps that switch its radio
     /// on, in English: [`Help::sections`] looks them up.
@@ -972,6 +996,15 @@ pub fn bluetooth_switched_off(
     picked: Option<&SelectableDevice>,
 ) -> bool {
     !searching && adapter.is_none() && dmm_lib::searches_bluetooth(picked)
+}
+
+/// An activation text's two paragraphs: the radio's steps, then — after the
+/// blank line a meter with a second link carries — the cable's steps. A
+/// text with no blank line is all radio steps and has no cable steps. A
+/// note that follows the cable steps may serve both links; the cable
+/// section is the one a two-link meter's help always prints.
+fn split_activation(activation: &str) -> (&str, &str) {
+    activation.split_once("\n\n").unwrap_or((activation, ""))
 }
 
 /// What the bus held when an `--adapter` selector matched nothing.
@@ -1504,6 +1537,42 @@ mod tests {
         assert_eq!(links(ut60bt()), ["Bluetooth"]);
     }
 
+    /// A two-link meter's activation text carries its cable steps as the
+    /// second paragraph: they print under the cable section, with or
+    /// without the radio searched, and the Bluetooth section holds the
+    /// radio's steps alone.
+    #[test]
+    fn a_two_link_meters_cable_steps_go_under_the_cable() {
+        let activation = registry::find_device("opendm40")
+            .expect("registry entry")
+            .activation_instructions;
+        let links = LinksSearched::UsbBluetoothOff {
+            hint: "Pass --bluetooth in place of --no-bluetooth.",
+            own: Some(activation),
+        };
+        let sections = english().sections(&links);
+        assert!(sections[0].steps[0].starts_with("1. Plug in the USB cable"));
+        assert!(!sections[0].steps.iter().any(|s| s.contains("phone app")));
+        // The radio is switched off, so its section is the hint alone.
+        assert_eq!(
+            sections[1].steps,
+            ["Pass --bluetooth in place of --no-bluetooth."]
+        );
+
+        let links = LinksSearched::UsbAndBluetooth {
+            own: Some(activation),
+        };
+        let sections = english().sections(&links);
+        assert!(
+            sections[0]
+                .steps
+                .iter()
+                .any(|s| s.starts_with("1. Plug in the USB cable"))
+        );
+        assert!(sections[1].steps[0].starts_with("1. Close the Alientek phone app"));
+        assert!(sections[1].steps.iter().all(|s| !s.trim().is_empty()));
+    }
+
     /// A meter with the radio built in, as the binaries build its help from
     /// its registry entry.
     fn ut60bt() -> LinksSearched<'static> {
@@ -1658,6 +1727,7 @@ mod tests {
 
         let links = LinksSearched::UsbBluetoothOff {
             hint: "Pass --bluetooth in place of --no-bluetooth.",
+            own: None,
         };
         assert_eq!(english().not_found_title(&links), "No USB cable found");
         let sections = english().sections(&links);

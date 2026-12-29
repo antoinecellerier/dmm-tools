@@ -825,7 +825,12 @@ fn open_error_help(
     match Diagnosis::of(&error, named, picked(selection)) {
         Diagnosis::NotFound { bluetooth_searched } => {
             // The radio skipped only for its switch: say how to turn it on.
+            // A named two-link meter's cable steps go under the cable
+            // section either way.
             let hint = bluetooth_off_hint(crate::l10n::get());
+            let own = picked(selection)
+                .filter(|meter| meter.device.has_built_in_bluetooth())
+                .map(|meter| meter.device.activation_instructions);
             let off = !bluetooth_searched
                 && dmm_shared::help::bluetooth_switched_off(
                     opts.bluetooth,
@@ -833,13 +838,9 @@ fn open_error_help(
                     opened_device(selection),
                 );
             print_not_found_help(if off {
-                LinksSearched::UsbBluetoothOff { hint: &hint }
+                LinksSearched::UsbBluetoothOff { hint: &hint, own }
             } else {
-                match picked(selection)
-                    .filter(|meter| meter.device.has_built_in_bluetooth())
-                    .map(|meter| meter.device.activation_instructions)
-                    .filter(|_| bluetooth_searched)
-                {
+                match own.filter(|_| bluetooth_searched) {
                     Some(activation) => LinksSearched::UsbAndBluetooth {
                         own: Some(activation),
                     },
@@ -882,7 +883,8 @@ fn open_error_help(
                     .map(|name| l.label(TextKind::Model, name))
                     .collect();
                 eprintln!("\n{}", style(names.join(", ")).yellow());
-                for line in l.label(TextKind::Activation, instructions).lines() {
+                let activation = l.label(TextKind::Activation, instructions);
+                for line in activation.lines().filter(|line| !line.is_empty()) {
                     eprintln!("{}", style(format!("  {line}")).dim());
                 }
             }

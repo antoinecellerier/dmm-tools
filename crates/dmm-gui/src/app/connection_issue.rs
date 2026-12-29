@@ -359,7 +359,13 @@ impl App {
                         self.settings.overrides.adapter.as_deref(),
                         self.selected_device(),
                     ) {
-                    LinksSearched::UsbBluetoothOff { hint: &hint }
+                    LinksSearched::UsbBluetoothOff {
+                        hint: &hint,
+                        own: self
+                            .selected_device()
+                            .filter(|device| device.has_built_in_bluetooth())
+                            .map(|device| device.activation_instructions),
+                    }
                 } else {
                     match self
                         .selected_device()
