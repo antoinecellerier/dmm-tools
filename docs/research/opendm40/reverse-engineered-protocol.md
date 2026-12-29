@@ -46,7 +46,7 @@ ending in `\n`.
 The USBTMC interface enumerates on VID `0x1209`, PID `0xD040`, in a composite
 configuration beside a mass-storage interface: class `0xFE`, subclass `0x03`
 (USB488), protocol `0x01`, alternate setting 0, with one bulk-OUT and one
-bulk-IN endpoint. Only that interface is claimed. On Linux the kernel `usbtmc`
+bulk-IN endpoint. On Linux the kernel `usbtmc`
 driver may hold it; a host driving it through usbfs detaches that driver from
 the interface first. On Windows the interface must be bound to WinUSB.
 
@@ -145,7 +145,7 @@ three characteristics:
 | Characteristic | UUID | Use |
 |---|---|---|
 | notify | `0000fff1-0000-1000-8000-00805f9b34fb` | meter → host: replies, notified |
-| info | `0000fff2-0000-1000-8000-00805f9b34fb` | model name (`DM40C`); not read here |
+| info | `0000fff2-0000-1000-8000-00805f9b34fb` | meter → host: model name (`DM40C`), readable |
 | write | `0000fff3-0000-1000-8000-00805f9b34fb` | host → meter: commands, written without response |
 
 The host subscribes to FFF1, writes one `\n`-terminated SCPI line to FFF3,
