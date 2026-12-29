@@ -204,6 +204,15 @@ Connect's scan is reused because a phone allows few of them. Folded, since a
 meter that is merely switched off is the common case and the list is then
 the neighbours' devices (`Heard`).
 
+**A Connect that finds no meter names the unsupported instruments on USB.**
+Someone with a bench meter we don't read would otherwise see only cable
+steps, and their meter's USB ID, captures and testing are what support
+starts from. The section asks rather than tells, since a scope answers to the
+same USB class. It leads under Auto-detect; with a meter picked, that meter is
+probably just off, so its steps come first. The link fills the issue in, to
+leave the model as the one thing to type, and the heavier asks come after it
+(`Unsupported`).
+
 ## Settings and language
 
 One panel holds every setting, opened from the top bar

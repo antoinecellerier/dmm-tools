@@ -6,6 +6,7 @@ use dmm_lib::protocol::{Choice, MeterKeys, Setting, Stability};
 use dmm_lib::stream::{MeasurementStream, StreamEvent};
 use dmm_lib::transport::Link;
 use dmm_lib::transport::Transport;
+use dmm_shared::help::unsupported_instruments;
 use dmm_shared::reopen::{Attempt, ReopenPin, SeveralCables, reopen_pin};
 use eframe::egui;
 use log::{error, info, warn};
@@ -314,8 +315,9 @@ pub(crate) enum DmmMessage {
     /// The open failed and the thread has ended. Carried whole rather than
     /// pre-formatted, as [`Self::BadFrame`]: the UI classifies it by
     /// [`ErrorKind`] and by variant, which a message string can only be
-    /// string-matched back into.
-    Failed(dmm_lib::error::Error),
+    /// string-matched back into. With the unsupported instruments on USB
+    /// ([`unsupported_instruments`]) when it found no meter.
+    Failed(dmm_lib::error::Error, Vec<String>),
     /// A frame the meter sent could not be read. The link is fine and the
     /// thread reads on; the next good frame clears it.
     BadFrame(dmm_lib::error::Error),
@@ -613,7 +615,13 @@ where
             d
         }
         Err(e) => {
-            let _ = msg_tx.send(DmmMessage::Failed(e));
+            // Listed here, before the notice shows, so the UI thread never
+            // walks the bus and the notice doesn't grow once drawn.
+            let instruments = match e {
+                dmm_lib::error::Error::NoTransportFound { .. } => unsupported_instruments(),
+                _ => Vec::new(),
+            };
+            let _ = msg_tx.send(DmmMessage::Failed(e, instruments));
             ctx.request_repaint();
             return;
         }
@@ -1798,7 +1806,7 @@ mod tests {
         assert!(
             !msg_rx
                 .try_iter()
-                .any(|m| matches!(m, DmmMessage::Failed(_) | DmmMessage::BadFrame(_))),
+                .any(|m| matches!(m, DmmMessage::Failed(..) | DmmMessage::BadFrame(_))),
             "reported an open it stopped itself"
         );
     }
@@ -1892,7 +1900,7 @@ mod tests {
         assert!(
             !messages
                 .iter()
-                .any(|m| matches!(m, DmmMessage::Failed(_) | DmmMessage::BadFrame(_))),
+                .any(|m| matches!(m, DmmMessage::Failed(..) | DmmMessage::BadFrame(_))),
             "a failed reconnect ended in an error notice"
         );
         assert!(messages.iter().any(|m| matches!(

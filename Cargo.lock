@@ -1153,6 +1153,7 @@ dependencies = [
  "jiff",
  "keyboard-types",
  "log",
+ "percent-encoding",
  "raw-window-handle",
  "rfd",
  "rustls",

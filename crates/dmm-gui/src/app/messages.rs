@@ -19,7 +19,7 @@ use super::connection::{
     self, ConnectedMeter, DmmMessage, RECONNECT_INTERVAL, RECONNECT_LIMIT, RemoteCommand,
     ReopenSource, ThreadContext, spawn_acquisition,
 };
-use super::connection_issue::{ConnectionIssue, ConnectionNotice, NoticeKind};
+use super::connection_issue::{ConnectionIssue, ConnectionNotice, NoticeKind, Unsupported};
 use super::toast::{ERROR_GLYPH, Toast, note_dismiss_button, note_dismissed};
 use super::{App, ConnectionState, Worker, named_device};
 use crate::settings::{CaptureAsk, format_sample_count};
@@ -805,9 +805,10 @@ impl App {
                     self.mark_data_loss();
                 }
                 // The thread has ended: the session goes with it.
-                DmmMessage::Failed(e) => {
+                DmmMessage::Failed(e, instruments) => {
                     error!("UI: error: {e}");
-                    self.connection.last_error = Some(self.issue_from(e));
+                    self.connection.last_error =
+                        Some(self.issue_from(e).with_instruments(instruments));
                     self.keep_bluetooth_offer();
                     clear_channel = true;
                 }
@@ -1342,6 +1343,10 @@ impl App {
             _ => 8.0,
         });
         ui.label(RichText::new(&notice.title).color(warn_color));
+        let unsupported = notice.unsupported.as_ref();
+        if let Some(found) = unsupported.filter(|found| found.leads) {
+            self.show_unsupported(ui, found);
+        }
         // One section per link, each under its own bold label, so the cable
         // steps and the Bluetooth steps are never read as one list.
         for section in &notice.sections {
@@ -1381,6 +1386,30 @@ impl App {
         if let Some((text, url)) = &notice.feedback_link {
             ui.hyperlink_to(RichText::new(text).small().color(warn_color), url)
                 .on_hover_text(tr!(self.l10n, "connection-feedback.hover"));
+        }
+        if let Some(found) = unsupported.filter(|found| !found.leads) {
+            self.show_unsupported(ui, found);
+        }
+    }
+
+    /// Draw the unsupported instruments a failed Connect found on USB, as a
+    /// section like the steps', with the link that reports one.
+    fn show_unsupported(&self, ui: &mut Ui, found: &Unsupported) {
+        let help = self.l10n.help();
+        let weak = ui.visuals().weak_text_color();
+        ui.add_space(4.0);
+        ui.label(RichText::new(help.unsupported_heading()).small().strong());
+        let line = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).small().color(weak));
+        for instrument in &found.instruments {
+            line(ui, &format!("  {instrument}"));
+        }
+        line(ui, &help.unsupported_question());
+        let link = RichText::new(tr!(self.l10n, "connection-unsupported-report")).small();
+        ui.hyperlink_to(link, found.report_url())
+            .on_hover_text(tr!(self.l10n, "connection-unsupported-report.hover"));
+        line(ui, &help.unsupported_help());
+        if found.leads {
+            ui.add_space(4.0);
         }
     }
 }
@@ -1933,7 +1962,10 @@ mod tests {
     fn a_failed_open_leaves_connecting() {
         let mut app = app("ut61eplus", false);
         app.connection.state = ConnectionState::Connecting;
-        app.deliver(DmmMessage::Failed(dmm_lib::error::Error::Timeout));
+        app.deliver(DmmMessage::Failed(
+            dmm_lib::error::Error::Timeout,
+            Vec::new(),
+        ));
         assert_eq!(app.connection.state, ConnectionState::Disconnected);
         assert!(app.connection.worker.is_none(), "the thread is let go");
         assert!(app.connection.last_error.is_some());

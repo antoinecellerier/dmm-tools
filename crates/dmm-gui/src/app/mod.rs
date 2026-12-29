@@ -1194,6 +1194,10 @@ impl App {
                 late_readings_note: self.late_readings_note_shown(),
                 capture_ask_note: self.capture_ask_shown(),
                 bluetooth_offer: self.bluetooth_offer_shape(),
+                unsupported: notice
+                    .as_ref()
+                    .and_then(|n| n.unsupported.as_ref())
+                    .map_or(0, |found| found.instruments.len()),
                 screen_only_note: self.screen_only_note_shown(),
                 language: self.l10n.language().id,
                 stats_widths: self.stats_widths.fit_key(),

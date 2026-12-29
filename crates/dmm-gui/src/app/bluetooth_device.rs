@@ -732,9 +732,7 @@ mod tests {
     #[test]
     fn a_chosen_device_not_heard_is_named_and_auto_offered() {
         let mut app = chosen("auto");
-        app.deliver(DmmMessage::Failed(Error::AdapterNotFound(
-            ADDRESS.to_string(),
-        )));
+        app.deliver(failed(Error::AdapterNotFound(ADDRESS.to_string())));
         let notice = app.connection_notice().expect("a notice");
         assert_eq!(notice.title, "Bench clamp not heard over Bluetooth");
         assert!(!notice.body.contains("--adapter"), "{}", notice.body);
@@ -742,9 +740,7 @@ mod tests {
 
         let mut app = test_app();
         app.settings.overrides.adapter = Some(ADDRESS.to_string());
-        app.deliver(DmmMessage::Failed(Error::AdapterNotFound(
-            ADDRESS.to_string(),
-        )));
+        app.deliver(failed(Error::AdapterNotFound(ADDRESS.to_string())));
         let notice = app.connection_notice().expect("a notice");
         assert!(notice.body.contains("--adapter"), "{}", notice.body);
         assert!(!app.offers_bluetooth_auto());
@@ -758,7 +754,7 @@ mod tests {
         use dmm_lib::error::BluetoothIssue;
         let failed = |error: Error| {
             let mut app = chosen("auto");
-            app.deliver(DmmMessage::Failed(error));
+            app.deliver(failed(error));
             app
         };
         let app = failed(Error::DeviceNotIdentified {
@@ -881,8 +877,13 @@ mod tests {
         assert!(app.toasts.take_latest().is_none(), "asked again");
     }
 
+    /// An open that failed, with no instrument on USB.
+    fn failed(error: Error) -> DmmMessage {
+        DmmMessage::Failed(error, Vec::new())
+    }
+
     fn no_meter() -> DmmMessage {
-        DmmMessage::Failed(Error::NoTransportFound {
+        failed(Error::NoTransportFound {
             cables: Vec::new(),
             bluetooth_searched: true,
         })
@@ -918,7 +919,7 @@ mod tests {
         let mut app = test_app();
         let heard = app.begin_bluetooth_offer();
         *heard.lock().unwrap() = scenario_devices(2);
-        app.deliver(DmmMessage::Failed(Error::Timeout));
+        app.deliver(failed(Error::Timeout));
         assert_eq!(app.bluetooth_offer_shape(), 0, "another failure");
     }
 

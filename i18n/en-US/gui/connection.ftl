@@ -67,6 +67,12 @@ connection-others-pick-auto = If one is your meter, pick it. Its model is detect
 # is the scan command the steps above name.
 connection-restart-with-address = Restart with --adapter set to the address it prints.
 
+# A link after shared.ftl's unsupported-question, under the instruments
+# found on USB: it opens a GitHub issue with their USB IDs filled in. "Its"
+# is the multimeter's.
+connection-unsupported-report = Tell us its model on GitHub ↗
+    .hover = Opens an issue form in your browser. Nothing is posted until you submit it.
+
 # A meter that connects over Bluetooth only, and Bluetooth was not looked at.
 connection-bluetooth-not-searched = Bluetooth not searched
 # Under that title when Bluetooth is switched off. $error is the sentence

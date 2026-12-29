@@ -15,6 +15,8 @@ use dmm_shared::l10n::{Localizer, link_key};
 use dmm_shared::reopen::SeveralCables;
 use dmm_shared::tr;
 
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+
 use super::{App, ConnectionState};
 
 /// Why the GUI currently has no readings to show.
@@ -32,6 +34,9 @@ pub(crate) enum ConnectionIssue {
         /// listing it walks every HID device, far too heavy for the paint
         /// path, so it is listed once, when the error arrives.
         adapters: Option<ConnectedAdapters>,
+        /// The unsupported instruments the bus held when a Connect found no
+        /// meter, one line each.
+        instruments: Vec<String>,
     },
     /// A lost link with nothing to say which cable is this meter's. Held as
     /// the reason, and worded where it is drawn.
@@ -99,6 +104,68 @@ pub(super) struct ConnectionNotice {
     pub(super) body: String,
     /// The support-level feedback link, as `(text, url)`.
     pub(super) feedback_link: Option<(String, String)>,
+    /// The unsupported instruments on USB, when no meter was found.
+    pub(super) unsupported: Option<Unsupported>,
+}
+
+/// The unsupported test instruments a Connect that found no meter saw on
+/// USB: the user's meter may be one.
+pub(super) struct Unsupported {
+    /// One line each, as [`dmm_shared::help::unsupported_instruments`]
+    /// gives them. Never empty.
+    pub(super) instruments: Vec<String>,
+    /// Whether they are drawn above the steps: under Auto-detect. A meter
+    /// picked in Settings is probably just off, and the instrument a scope
+    /// that is always plugged in, so its steps come first.
+    pub(super) leads: bool,
+}
+
+impl Unsupported {
+    /// The instruments as text, for the big-meter modes' tooltip, where the
+    /// link to report one can't be clicked and is left out.
+    fn text(&self, l10n: &Localizer) -> String {
+        let help = l10n.help();
+        let mut out = help.unsupported_heading().into_owned();
+        for instrument in &self.instruments {
+            out.push_str("\n  ");
+            out.push_str(instrument);
+        }
+        for line in [help.unsupported_question(), help.unsupported_help()] {
+            out.push('\n');
+            out.push_str(&line);
+        }
+        out
+    }
+
+    /// A new issue on GitHub with everything known filled in, for the user
+    /// to name the model and submit. In English in every language, as the
+    /// tracker is.
+    pub(super) fn report_url(&self) -> String {
+        let title = match self.instruments.as_slice() {
+            [one] => format!("Unsupported USB instrument: {one}"),
+            _ => "Unsupported USB instruments".to_string(),
+        };
+        // The names are the devices' own text: indented, Markdown takes it
+        // as code, so an `@name` in one mentions nobody.
+        let lines: String = self
+            .instruments
+            .iter()
+            .map(|line| format!("    {line}\n"))
+            .collect();
+        let body = format!(
+            "Which model is it?\n\n\n\nFound on USB:\n\n{lines}\ndmm-gui {}, {} {}\n",
+            crate::version_label(),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+        );
+        let encoded = |text: &str| utf8_percent_encode(text, NON_ALPHANUMERIC).to_string();
+        format!(
+            "{}?title={}&body={}",
+            dmm_shared::help::new_issue_url(),
+            encoded(&title),
+            encoded(&body)
+        )
+    }
 }
 
 impl ConnectionNotice {
@@ -110,19 +177,24 @@ impl ConnectionNotice {
             sections: Vec::new(),
             body,
             feedback_link: None,
+            unsupported: None,
         }
     }
 
     /// Everything under the title as one string, for the big-meter modes:
     /// they have room for the title alone and hand this to a tooltip.
     pub(super) fn help_text(&self, l10n: &Localizer) -> String {
-        let mut out = String::new();
-        for section in &self.sections {
-            out.push_str(&l10n.help().section_text(section));
-            out.push_str("\n\n");
+        let mut parts: Vec<String> = self
+            .sections
+            .iter()
+            .map(|section| l10n.help().section_text(section))
+            .collect();
+        parts.push(self.body.clone());
+        if let Some(found) = &self.unsupported {
+            let at = if found.leads { 0 } else { parts.len() };
+            parts.insert(at, found.text(l10n));
         }
-        out.push_str(&self.body);
-        out
+        parts.join("\n\n")
     }
 }
 
@@ -141,7 +213,16 @@ impl ConnectionIssue {
             diagnosis,
             error,
             adapters,
+            instruments: Vec::new(),
         }
+    }
+
+    /// The same with the unsupported instruments the open saw on USB.
+    pub(super) fn with_instruments(mut self, found: Vec<String>) -> Self {
+        if let Self::Lib { instruments, .. } = &mut self {
+            *instruments = found;
+        }
+        self
     }
 
     /// `error` as it arrives from a session with nothing picked and no
@@ -292,7 +373,8 @@ impl App {
                 diagnosis,
                 error,
                 adapters,
-            } => self.lib_notice(diagnosis, error, adapters.as_ref()),
+                instruments,
+            } => self.lib_notice(diagnosis, error, adapters.as_ref(), instruments),
             ConnectionIssue::SeveralCables(several) => notice(
                 NoticeKind::SeveralCables,
                 tr!(l10n, "connection-several-cables").into_owned(),
@@ -342,6 +424,7 @@ impl App {
         diagnosis: &Diagnosis,
         error: &dmm_lib::error::Error,
         adapters: Option<&ConnectedAdapters>,
+        instruments: &[String],
     ) -> ConnectionNotice {
         let l10n = self.l10n.as_ref();
         let notice = ConnectionNotice::plain;
@@ -389,6 +472,10 @@ impl App {
                     sections: l10n.help().sections(&links),
                     body: self.then_click_connect(self.selected_meter_line(false)),
                     feedback_link: self.feedback_link(),
+                    unsupported: (!instruments.is_empty()).then(|| Unsupported {
+                        instruments: instruments.to_vec(),
+                        leads: self.selected_device().is_none(),
+                    }),
                 }
             }
             Diagnosis::BluetoothOnlyNotFound { model, activation } => {
@@ -401,6 +488,7 @@ impl App {
                     sections: l10n.help().sections(&links),
                     body: self.then_click_connect(self.selected_meter_line(true)),
                     feedback_link: self.feedback_link(),
+                    unsupported: None,
                 }
             }
             Diagnosis::BluetoothOnlyUnreachable { model, activation } => ConnectionNotice {
@@ -411,6 +499,7 @@ impl App {
                     .sections(&LinksSearched::BluetoothOnly { model, activation }),
                 body: tr!(l10n, "connection-click-connect").into_owned(),
                 feedback_link: None,
+                unsupported: None,
             },
             Diagnosis::BluetoothNotSearched { model, miss } => {
                 // By the name it was picked by, which the error doesn't carry.
@@ -454,6 +543,7 @@ impl App {
                     sections: l10n.help().sections(&links),
                     body: tr!(l10n, "connection-click-connect").into_owned(),
                     feedback_link: None,
+                    unsupported: None,
                 }
             }
             Diagnosis::NothingAtAddress { address } => {
@@ -466,6 +556,7 @@ impl App {
                     // the address the scan printed.
                     body: tr!(l10n, "connection-restart-with-address").into_owned(),
                     feedback_link: None,
+                    unsupported: None,
                 }
             }
             // The chosen device, found but not linked: the stack's own words,
@@ -477,6 +568,7 @@ impl App {
                     sections: l10n.help().sections(&self.links_with_chosen_device()),
                     body: tr!(l10n, "connection-click-connect").into_owned(),
                     feedback_link: None,
+                    unsupported: None,
                 }
             }
             // Found, or remembered, but the link would not come up: the
@@ -487,6 +579,7 @@ impl App {
                 sections: l10n.help().sections(&LinksSearched::BluetoothAt(address)),
                 body: tr!(l10n, "connection-click-connect").into_owned(),
                 feedback_link: None,
+                unsupported: None,
             },
             Diagnosis::AdapterNotFound => {
                 let selector = l10n.adapter_named(error).unwrap_or_default();
@@ -701,6 +794,67 @@ mod tests {
             expected: 0x01a3,
             actual: 0x0003,
         })
+    }
+
+    const INSTRUMENT: &str = "1234:5678 — Example Instruments DMM-1";
+
+    /// The unsupported instruments go above the steps under Auto-detect, and
+    /// below them with a meter picked, whose cable is the likelier trouble;
+    /// a Connect that saw none has nothing of them.
+    #[test]
+    fn unsupported_instruments_lead_only_under_auto_detect() {
+        let found = || not_found(true).with_instruments(vec![INSTRUMENT.to_string()]);
+        let l10n = crate::l10n::english();
+        for (family, leads) in [(registry::AUTO_DEVICE_ID, true), ("ut61eplus", false)] {
+            let mut app = app(family);
+            let notice = notice_for(&mut app, found());
+            assert_eq!(notice.unsupported.as_ref().unwrap().leads, leads);
+            let text = notice.help_text(&l10n);
+            assert!(text.contains(INSTRUMENT), "{text}");
+            assert_eq!(text.starts_with("Found on USB"), leads, "{text}");
+            assert_eq!(text.ends_with("support it."), !leads, "{text}");
+            assert!(notice_for(&mut app, not_found(true)).unsupported.is_none());
+        }
+        // Looked for over Bluetooth alone, the bus has no say.
+        let ut60bt = registry::find_device("ut60bt").unwrap();
+        let error = Error::BluetoothOnly {
+            model: ut60bt.display_name(),
+            activation: ut60bt.activation_instructions,
+            miss: dmm_lib::error::BluetoothOnlyMiss::NotInRange,
+        };
+        let issue = ConnectionIssue::of(error).with_instruments(vec![INSTRUMENT.to_string()]);
+        assert!(notice_for(&mut app("ut60bt"), issue).unsupported.is_none());
+    }
+
+    /// The link carries the instrument and what runs, encoded whole: text
+    /// from a device can't add a field to the address, nor mention anyone in
+    /// the issue, where its line stands indented as code.
+    #[test]
+    fn the_report_link_opens_a_filled_in_issue() {
+        let hostile = "1234:5678 — A&labels=x#@name";
+        let found = Unsupported {
+            instruments: vec![hostile.to_string()],
+            leads: true,
+        };
+        let url = found.report_url();
+        let (page, query) = url.split_once('?').unwrap();
+        assert!(page.ends_with("/issues/new"), "{url}");
+        let fields: Vec<(&str, String)> = query
+            .split('&')
+            .map(|field| {
+                let (name, value) = field.split_once('=').unwrap();
+                let value = percent_encoding::percent_decode_str(value);
+                (name, value.decode_utf8().unwrap().into_owned())
+            })
+            .collect();
+        assert_eq!(fields.len(), 2, "{url}");
+        assert_eq!(fields[0].0, "title");
+        assert!(fields[0].1.ends_with(hostile), "{url}");
+        assert_eq!(fields[1].0, "body");
+        let body = &fields[1].1;
+        assert!(body.starts_with("Which model is it?"), "{body}");
+        assert!(body.contains(&format!("\n\n    {hostile}\n")), "{body}");
+        assert!(body.contains(&crate::version_label()), "{body}");
     }
 
     /// Under Auto-detect the probe says so while it runs; a picked meter
