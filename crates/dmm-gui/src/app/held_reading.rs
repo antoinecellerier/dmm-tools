@@ -20,6 +20,7 @@ use std::time::Instant;
 
 use dmm_lib::flags::StatusFlags;
 use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement};
+use dmm_lib::transform::RAW_LABEL;
 
 /// Frames without a part before it may be let go. With the time below, keeps
 /// a part across the runs of the other that slower polling produces — the
@@ -60,7 +61,8 @@ pub(super) struct HeldReading {
     /// that mark another sub-value absent, in the order first seen.
     parts: Vec<(AuxValue, Seen)>,
     /// The names of the reading's rows, in the meter's order, once it has
-    /// shown two or more: with fewer there is no row to keep in place.
+    /// shown two or more, a Scale's Raw aside: with fewer there is no row to
+    /// keep in place.
     rows: Vec<Cow<'static, str>>,
 }
 
@@ -106,7 +108,8 @@ impl HeldReading {
             self.rows.clear();
         }
         if self.rows.is_empty() {
-            if m.aux_values.len() > 1 {
+            let sent = m.aux_values.iter().filter(|a| a.label != RAW_LABEL);
+            if sent.count() > 1 {
                 self.rows = m.aux_values.iter().map(|a| a.label.clone()).collect();
             }
             return m;
@@ -622,16 +625,17 @@ mod tests {
         }
     }
 
-    /// With one sub-value there is no row below to hold in place.
+    /// With one sub-value there is no row below to hold in place, a Scale's
+    /// Raw aside.
     #[test]
     fn a_lone_sub_value_leaves_no_row_behind() {
         let t0 = Instant::now();
-        let mut held = HeldReading::default();
-        let shown = show(
-            &mut held,
-            vec![rows_of(&["Frequency"], t0), rows_of(&[], at(t0, 100))],
-        );
-        assert!(shown.aux_values.is_empty());
+        for raw in [&[][..], &[RAW_LABEL]] {
+            let mut held = HeldReading::default();
+            let with = [&["Frequency"], raw].concat();
+            let frames = vec![rows_of(&with, t0), rows_of(raw, at(t0, 100))];
+            assert_eq!(labels(&show(&mut held, frames)), raw);
+        }
     }
 
     /// Rows belong to a reading: another mode, a modifier, COMP or a
