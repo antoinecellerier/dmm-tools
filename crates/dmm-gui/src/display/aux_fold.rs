@@ -18,6 +18,7 @@ use eframe::egui::{
 };
 
 use super::aux_grid::aux_font_size;
+use super::aux_scroll::scrolled_view;
 use super::{ReadingCtx, ReadoutPick};
 use crate::a11y::paint_focus_ring;
 use crate::app::Sizing;
@@ -213,13 +214,19 @@ pub(crate) fn show_corner_warnings(
     let panel = ui.max_rect().intersect(ui.ctx().content_rect());
     let layer = ui.layer_id();
     // The panel's own background aside.
-    let drawn: Vec<Rect> = ui.ctx().graphics(|g| {
+    let mut drawn: Vec<Rect> = ui.ctx().graphics(|g| {
         let shapes = g.get(layer).into_iter().flat_map(|list| list.all_entries());
         shapes
-            .map(|clipped| clipped.shape.visual_bounding_rect())
+            // What a scrolled view cuts off is not there.
+            .map(|clipped| {
+                let shape = clipped.shape.visual_bounding_rect();
+                shape.intersect(clipped.clip_rect)
+            })
             .filter(|rect| rect.is_positive() && !rect.contains_rect(panel))
             .collect()
     });
+    // All of it: what is free there now may not be a row further.
+    drawn.extend(scrolled_view(ui.ctx()));
     let weak = ui.visuals().weak_text_color();
     let font = TextStyle::Small.resolve(ui.style());
     let error = tc.status_error();

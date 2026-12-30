@@ -685,8 +685,8 @@ fn pin_row(
 mod tests {
     use super::*;
     use crate::app::test_support::{
-        a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts, headless_frame,
-        key_tap, node_rect, to_rect,
+        a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts, finger_down, finger_up,
+        headless_frame, key_tap, node_rect, to_rect,
     };
     use crate::settings::Density;
     use dmm_lib::flags::StatusFlags;
@@ -738,6 +738,35 @@ mod tests {
         reading("V DC", labels.iter().map(|l| aux(l, "1.25", "V")).collect())
     }
 
+    /// One text as a frame drew it: where its glyphs are, what cuts them off,
+    /// and its smallest size.
+    struct Ink {
+        text: String,
+        rect: Rect,
+        clip: Rect,
+        size: f32,
+    }
+
+    impl Ink {
+        fn of(shape: &egui::epaint::ClippedShape) -> Option<Self> {
+            let egui::Shape::Text(text) = &shape.shape else {
+                return None;
+            };
+            let rect = text.galley.mesh_bounds.translate(text.pos.to_vec2());
+            let sizes = text.galley.job.sections.iter();
+            rect.is_positive().then(|| Self {
+                text: text.galley.text().trim().to_owned(),
+                rect,
+                clip: shape.clip_rect,
+                size: sizes.map(|s| s.format.font_id.size).fold(1e4, f32::min),
+            })
+        }
+
+        fn seen(&self) -> Rect {
+            self.rect.intersect(self.clip)
+        }
+    }
+
     /// A window with a meter of model `ut181a` in it, whose buttons take the
     /// lines a real one's do.
     struct Window {
@@ -748,6 +777,7 @@ mod tests {
         nodes: Vec<(NodeId, Node)>,
         focus: Option<NodeId>,
         texts: Vec<(String, Rect)>,
+        inks: Vec<Ink>,
         /// The height the reading's column holds past what it shows.
         overflow: f32,
     }
@@ -767,6 +797,7 @@ mod tests {
                 nodes: Vec::new(),
                 focus: None,
                 texts: Vec::new(),
+                inks: Vec::new(),
                 overflow: 0.0,
             };
             window.settle();
@@ -794,6 +825,7 @@ mod tests {
                     (t.galley.text().trim().to_owned(), rect)
                 })
                 .collect();
+            self.inks = out.shapes.iter().filter_map(Ink::of).collect();
             (self.nodes, self.focus) = a11y(&out);
         }
 
@@ -1638,7 +1670,8 @@ mod tests {
             window.app.pins.fit = None;
             window.size = size;
             window.show(power());
-            if window.drawn().len() == 15 {
+            // Some of its rows can be scrolled out of view.
+            if window.app.aux_shown().rows.is_none() {
                 continue;
             }
             assert_eq!(corner(&window), None);
@@ -1659,6 +1692,11 @@ mod tests {
                     assert!(text == name || text == "OL", "{size:?}: {text}");
                     let screen = Rect::from_min_size(egui::Pos2::ZERO, size);
                     assert!(screen.contains_rect(rect), "{size:?}: {rect:?}");
+                    let view = window.view();
+                    assert!(
+                        view.is_none_or(|view| !view.intersects(rect)),
+                        "{size:?}: {rect:?} over {view:?}"
+                    );
                 }
             }
             assert_eq!(now, before, "{size:?}: it moved the reading");
@@ -2126,5 +2164,490 @@ mod tests {
         window.app.unfold(true);
         window.settle();
         assert_eq!(window.item_texts()[0], "Tension 229.53 volts");
+    }
+
+    const VIEW: &str = "Sub-values, scroll with the arrow keys";
+    const LEAVE: &str = "Return to the normal multi-panel layout (Ctrl+B)";
+    const MINIMAL: &str = "Show the reading alone, without its buttons (Ctrl+B)";
+
+    impl Window {
+        /// The big meter with the first `rows` of the fifteen sub-values, at
+        /// least as large as the window may be, all of them drawn.
+        fn every_row(rows: usize, mode: BigMeterMode, density: Density) -> Self {
+            let mut m = power();
+            m.aux_values.truncate(rows);
+            let mut window = Window::new(m, 480.0, 480.0);
+            window.app.settings.density = Some(density);
+            crate::app::appearance::install_styles(&window.ctx, density, 1.0);
+            window.app.big_meter_mode = mode;
+            window.app.choose_pins(Some(vec![true; rows]));
+            window.fit(window.size);
+            window
+        }
+
+        /// The smallest size the app lets the window have.
+        fn least(&self) -> Vec2 {
+            self.app.applied.min_size.unwrap().0
+        }
+
+        /// As [`resize`](Self::resize), until two frames draw the same.
+        fn fit(&mut self, size: Vec2) {
+            self.size = size;
+            for _ in 0..6 {
+                let before = std::mem::take(&mut self.texts);
+                self.frame(vec![]);
+                if self.texts == before {
+                    break;
+                }
+            }
+        }
+
+        /// The size asked for, or the least the app lets the window have.
+        fn at_least(&mut self, width: f32, height: f32) {
+            // The buttons can wrap onto another line in a narrower window.
+            for _ in 0..5 {
+                let size = vec2(width, height).max(self.least());
+                if size == self.size {
+                    break;
+                }
+                self.fit(size);
+            }
+            assert_eq!(self.size, self.size.max(self.least()), "{width}x{height}");
+        }
+
+        /// The view the sub-values scroll in, where they do.
+        fn view(&self) -> Option<Rect> {
+            Some(to_rect(self.node(VIEW)?.bounds()?))
+        }
+
+        fn ink(&self, text: &str) -> Option<&Ink> {
+            self.inks.iter().find(|ink| ink.text == text)
+        }
+
+        fn value_size(&self) -> f32 {
+            self.inks.iter().map(|ink| ink.size).fold(0.0, f32::max)
+        }
+
+        /// The sub-values whose names can be read whole now.
+        fn in_view(&self) -> Vec<&'static str> {
+            let whole = |ink: &Ink| ink.clip.expand(0.5).contains_rect(ink.rect);
+            let rows = POWER.iter().map(|(label, ..)| *label);
+            rows.filter(|label| self.ink(label).is_some_and(whole))
+                .collect()
+        }
+
+        fn events(&mut self, events: Vec<egui::Event>) {
+            self.frame(events);
+            for _ in 0..3 {
+                self.frame(vec![]);
+            }
+        }
+
+        fn wheel(&mut self, at: egui::Pos2, down: f32) {
+            self.events(vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(0.0, -down),
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]);
+            // Before a hover shows up.
+            self.events(vec![egui::Event::PointerGone]);
+        }
+
+        /// A screen reader's action on one of its items.
+        fn action(
+            &mut self,
+            action: egui::accesskit::Action,
+            target_node: egui::accesskit::NodeId,
+        ) {
+            let request = egui::accesskit::ActionRequest {
+                action,
+                target_tree: egui::accesskit::TreeId::ROOT,
+                target_node,
+                data: None,
+            };
+            self.events(vec![egui::Event::AccessKitActionRequest(request)]);
+        }
+
+        fn focus_view(&mut self) {
+            let mut nodes = self.nodes.iter();
+            let view = nodes.find(|(_, n)| n.label() == Some(VIEW)).unwrap().0;
+            self.action(egui::accesskit::Action::Focus, view);
+            assert_eq!(self.focused(), Some(VIEW));
+        }
+
+        /// What is wrong with what is drawn: a text under 11 pt, out of the
+        /// window or cut off but by the view, or over another or the button.
+        fn faults(&self) -> Vec<String> {
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, self.size).expand(0.5);
+            let (view, mut faults) = (self.view(), Vec::new());
+            let button = self.node(LEAVE).or_else(|| self.node(MINIMAL));
+            let button = button.map(|n| to_rect(n.bounds().unwrap()));
+            for (i, ink) in self.inks.iter().enumerate() {
+                let Ink { text, size, .. } = ink;
+                let seen = ink.seen();
+                if !seen.is_positive() {
+                    continue;
+                }
+                if *size < 10.99 {
+                    faults.push(format!("{text} at {size}"));
+                }
+                // A row the view ends in the middle of is cut, by its edges.
+                let scrolls = view.is_some_and(|v| ink.clip.height() < v.height() + 1.0);
+                if !scrolls && !ink.clip.expand(0.5).contains_rect(ink.rect)
+                    || !screen.contains_rect(seen)
+                {
+                    faults.push(format!("{text} cut off"));
+                }
+                // The chips run up to the button in the big meter with buttons.
+                let button = button.filter(|_| !["Scale", "Alarm"].contains(&&**text));
+                if button.is_some_and(|b| b.shrink(2.5).intersects(seen) && !b.contains_rect(seen))
+                {
+                    faults.push(format!("{text} over the button"));
+                }
+                for other in &self.inks[i + 1..] {
+                    let chip = other.text == "Alarm" || text == "Alarm";
+                    if !chip && other.seen().shrink(0.6).intersects(seen.shrink(0.6)) {
+                        faults.push(format!("{text} over {}", other.text));
+                    }
+                }
+            }
+            if let (Some(view), Some(button)) = (view, button)
+                && view.shrink(0.5).intersects(button)
+            {
+                faults.push(format!("the view {view:?} over the button {button:?}"));
+            }
+            faults
+        }
+    }
+
+    /// From the smallest window up, whatever is drawn is whole and readable,
+    /// and the sub-values scroll from the first to the last; one that fits all
+    /// of them has no view to scroll.
+    #[test]
+    fn every_window_holds_the_reading() {
+        let mut scrolled = [0, 0];
+        for (i, mode) in [BigMeterMode::Full, BigMeterMode::Minimal]
+            .into_iter()
+            .enumerate()
+        {
+            // How many the meter sends, how many of them are pinned, and
+            // whether the others are unfolded.
+            for (sent, pinned, unfolded, density) in [
+                (3, 3, false, Density::Compact),
+                (15, 4, true, Density::Compact),
+                (15, 15, false, Density::Touch),
+            ] {
+                let mut window = Window::every_row(sent, mode, density);
+                let pins = (0..sent).map(|i| i < pinned).collect();
+                window.app.choose_pins(Some(pins));
+                window.app.unfold(unfolded);
+                window.fit(window.size);
+                let full = mode == BigMeterMode::Full;
+                let rows = if unfolded && full { sent } else { pinned };
+                for (w, h) in [(0.0, 0.0), (480.0, 0.0), (480.0, 280.0), (1288.0, 0.0)] {
+                    window.at_least(w, h);
+                    let case = format!("{mode:?} {density:?} {rows} of {sent}, {}", window.size);
+                    assert_eq!(window.faults(), [""; 0], "{case}");
+                    let shown = window.in_view();
+                    assert_eq!(shown.first(), Some(&"Voltage"), "{case}");
+                    if window.view().is_none() {
+                        assert_eq!(shown.len(), rows, "{case}");
+                        continue;
+                    }
+                    scrolled[i] += 1;
+                    let at_rest = window.texts.clone();
+                    window.focus_view();
+                    // Every row in the smallest window, and the last in others.
+                    let mut seen = shown;
+                    for _ in 0..rows {
+                        let before = window.texts.clone();
+                        window.key(if w == 0.0 { Key::PageDown } else { Key::End });
+                        if window.texts == before {
+                            break;
+                        }
+                        seen.extend(window.in_view());
+                        assert_eq!(window.faults(), [""; 0], "{case}, scrolled");
+                    }
+                    assert_ne!(window.texts, at_rest, "{case}: nothing to scroll");
+                    if w == 0.0 {
+                        let missing = POWER[..rows].iter().filter(|(l, ..)| !seen.contains(l));
+                        assert_eq!(missing.count(), 0, "{case}: {seen:?}");
+                    }
+                    window.key(Key::Home);
+                }
+            }
+        }
+        assert!(scrolled.iter().all(|n| *n >= 4), "{scrolled:?}");
+    }
+
+    /// From the least height up, one pixel after another where the rows stop
+    /// scrolling: what is drawn stays from frame to frame whatever the values
+    /// do, and the value does not shrink as the window grows but by what the
+    /// measured ratios may settle apart.
+    #[test]
+    fn the_rows_scroll_or_not_at_any_size_and_never_in_turn() {
+        for (mode, w, heights) in [
+            (BigMeterMode::Minimal, 300.0, 61..230),
+            (BigMeterMode::Minimal, 640.0, 48..140),
+            (BigMeterMode::Full, 480.0, 150..330),
+        ] {
+            let mut window = Window::every_row(15, mode, Density::Compact);
+            let mut look = |h: usize| {
+                window.fit(vec2(w, h as f32));
+                let now = (window.view().is_some(), window.value_size());
+                let mut m = power();
+                m.aux_values[1].value =
+                    [MeasuredValue::Overload, MeasuredValue::Absent][h % 2].clone();
+                window.app.last_measurement = Some(m);
+                window.frame(vec![]);
+                let next = (window.view().is_some(), window.value_size());
+                assert_eq!(next, now, "{mode:?} {w}x{h}");
+                // The button in the corner takes room once there is one.
+                let button = window.node(LEAVE).or_else(|| window.node(MINIMAL));
+                (now, button.is_some())
+            };
+            let coarse: Vec<usize> = heights.step_by(20).collect();
+            let seen: Vec<_> = coarse.iter().map(|h| look(*h)).collect();
+            let turns: Vec<usize> = (1..seen.len())
+                .filter(|i| seen[*i].0.0 != seen[i - 1].0.0)
+                .collect();
+            let [turn] = turns[..] else {
+                panic!("{mode:?} {w}: {turns:?} of {seen:?}");
+            };
+            let fine: Vec<_> = (coarse[turn - 1]..=coarse[turn]).map(&mut look).collect();
+            for steps in [seen, fine] {
+                for pair in steps.windows(2) {
+                    let [((scrolls, size), button), ((later, grown), _)] = pair else {
+                        unreachable!()
+                    };
+                    assert!(*scrolls || !later, "{mode:?} {w}: {steps:?}");
+                    assert!(
+                        !button || *grown >= size * 0.95,
+                        "{mode:?} {w}: {size} to {grown}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The smallest window is one size for a mode however large the window was
+    /// and whatever the values and badges do, and the value, the mode line and
+    /// a row are whole in it.
+    #[test]
+    fn the_smallest_window_is_one_size_and_shows_a_row() {
+        for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
+            for rows in [3, 15] {
+                let mut window = Window::every_row(rows, mode, Density::Compact);
+                window.at_least(0.0, 0.0);
+                let least = window.size;
+                for start in [(420.0, 700.0), (600.0, 0.0), (1288.0, 860.0)] {
+                    window.at_least(start.0, start.1);
+                    // By its bottom edge, then by a corner.
+                    window.at_least(start.0, 0.0);
+                    window.at_least(0.0, 0.0);
+                    assert_eq!(window.size, least, "{mode:?} {rows} rows from {start:?}");
+                }
+                assert_eq!(window.faults(), [""; 0], "{mode:?} {rows} rows at {least}");
+                for text in ["13.50", "AC+DC Power", "Voltage"] {
+                    assert!(window.ink(text).is_some(), "{rows} rows: no {text}");
+                }
+                for i in 0..4 {
+                    let mut m = window.app.last_measurement.clone().unwrap();
+                    m.value = [MeasuredValue::Overload, MeasuredValue::Normal(1.0)][i % 2].clone();
+                    m.aux_values[0].value =
+                        [MeasuredValue::Absent, MeasuredValue::Normal(2.0)][i % 2].clone();
+                    m.flags.hold = i % 2 == 0;
+                    window.app.last_measurement = Some(m);
+                    let before = window.size;
+                    window.fit(before);
+                    window.at_least(before.x, before.y);
+                    if i > 1 {
+                        assert_eq!(window.size, before, "{mode:?} {rows}, change {i}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A window with all of the reading in it at a size to read is never made
+    /// larger, however low and wide or narrow and tall.
+    #[test]
+    fn a_window_that_shows_it_all_is_not_grown() {
+        for (mode, density, rows, w, h) in [
+            (BigMeterMode::Full, Density::Compact, 3, 640.0, 100.0),
+            (BigMeterMode::Full, Density::Compact, 6, 1040.0, 100.0),
+            (BigMeterMode::Full, Density::Touch, 3, 720.0, 120.0),
+            (BigMeterMode::Minimal, Density::Compact, 3, 160.0, 140.0),
+            (BigMeterMode::Minimal, Density::Compact, 6, 560.0, 60.0),
+            (BigMeterMode::Minimal, Density::Compact, 15, 1040.0, 60.0),
+        ] {
+            let mut window = Window::every_row(rows, mode, density);
+            // As in a window just opened, once something has been measured.
+            window.app.meter_fit = super::super::meter_fit::MeterFit::new();
+            window.size = vec2(w, h);
+            window.frame(vec![]);
+            let case = format!("{mode:?} {density:?} {rows} rows, {w}x{h}");
+            for _ in 0..4 {
+                window.frame(vec![]);
+                assert_eq!(window.size.max(window.least()), window.size, "{case}");
+            }
+            assert_eq!(window.faults(), [""; 0], "{case}");
+            assert_eq!(window.in_view().len(), rows, "{case}");
+        }
+    }
+
+    /// With dropdowns for the mode and the range too, whose labels fold where
+    /// they do not fit.
+    #[test]
+    fn the_smallest_window_holds_the_dropdowns() {
+        for density in [Density::Compact, Density::Touch] {
+            for rows in [2, 3] {
+                let mut window = Window::every_row(rows, BigMeterMode::Minimal, density);
+                let mut m = window.app.last_measurement.clone().unwrap();
+                (m.mode, m.unit) = ("AC+DC V".into(), "V".into());
+                // Its badge goes to a line of its own.
+                m.flags.auto_range = true;
+                window.show(m);
+                window.app.choose_pins(Some(vec![true; rows]));
+                list_choices(&mut window);
+                window.at_least(0.0, 0.0);
+                let case = format!("{density:?} {rows} rows, {}", window.size);
+                assert_eq!(window.faults(), [""; 0], "{case}");
+                for text in ["AC+DC V", "22V", "AUTO", "Voltage", "229.53V"] {
+                    let ink = window
+                        .ink(text)
+                        .unwrap_or_else(|| panic!("{case}: no {text}"));
+                    assert!(ink.rect.height() < 13.0, "{case}: {text} folded");
+                }
+            }
+        }
+    }
+
+    /// The view scrolls under a wheel, a finger and the keys, once Tab has
+    /// come to it, and stays where it is as the values change; another mode or
+    /// meter starts at the top.
+    #[test]
+    fn the_view_scrolls_by_wheel_finger_and_keys() {
+        let mut window = Window::every_row(15, BigMeterMode::Minimal, Density::Compact);
+        window.resize(200.0, 130.0);
+        let first = window.in_view();
+        assert_eq!(first[0], "Voltage");
+        let view = window.view().unwrap();
+        let spoken = window.spoken().to_owned();
+        window.wheel(view.center(), 1e4);
+        assert_eq!(window.in_view().last(), Some(&"AC A"));
+        assert_eq!(
+            window.spoken(),
+            spoken,
+            "what is said follows the pins alone"
+        );
+
+        let end = window.in_view();
+        for unit in ["mW", "W", "mW"] {
+            let mut m = power();
+            m.unit = unit.into();
+            m.value = MeasuredValue::Overload;
+            window.show(m);
+            assert_eq!(window.in_view(), end, "{unit}");
+        }
+        let mut other = power();
+        other.mode = "AC Power".into();
+        window.show(other);
+        window.app.choose_pins(Some(vec![true; 15]));
+        window.settle();
+        assert_eq!(window.in_view()[0], "Voltage", "another mode");
+        window.show(power());
+        assert_eq!(window.in_view()[0], "Voltage", "and back");
+
+        // egui lets go of the text under a finger once it has seen one.
+        window.frame(finger_down(view.center()));
+        window.events(finger_up(view.center()));
+        let from = view.center() + vec2(0.0, 20.0);
+        window.frame(finger_down(from));
+        for step in 1..=5 {
+            window.frame(vec![egui::Event::PointerMoved(
+                from - vec2(0.0, 12.0 * step as f32),
+            )]);
+        }
+        window.events(finger_up(from - vec2(0.0, 60.0)));
+        assert_ne!(window.in_view().first(), Some(&"Voltage"), "a finger");
+
+        window.key(Key::Tab);
+        for _ in 0..4 {
+            if window.focused() != Some(VIEW) {
+                window.key(Key::Tab);
+            }
+        }
+        assert_eq!(window.focused(), Some(VIEW));
+        window.key(Key::Home);
+        assert_eq!(window.in_view(), first);
+        window.key(Key::ArrowDown);
+        assert_eq!(window.in_view()[0], "Current");
+        window.key(Key::ArrowUp);
+        assert_eq!(window.in_view(), first);
+        window.key(Key::PageDown);
+        assert_eq!(window.in_view()[0], *first.last().unwrap());
+        window.key(Key::End);
+        assert_eq!(window.in_view(), end);
+        assert_eq!(window.focused(), Some(VIEW), "the keys left the view");
+        window.key(Key::Tab);
+        assert_ne!(window.focused(), Some(VIEW), "Tab stayed");
+        window.resize(900.0, 700.0);
+        assert!(window.view().is_none());
+    }
+
+    /// The pin and the fold line stay in reach and work while the rows between
+    /// them are scrolled, and a screen reader moving to a row out of view
+    /// brings it in.
+    #[test]
+    fn the_controls_and_a_screen_reader_reach_past_the_view() {
+        let mut window = Window::big(power(), BigMeterMode::Full, 440.0, 200.0);
+        window.app.unfold(true);
+        window.settle();
+        let view = window.view().expect("unfolded in a low window");
+        window.wheel(view.center(), 1e4);
+        assert_eq!(window.in_view().last(), Some(&"DC A"));
+        let said = |window: &Window| {
+            let mut nodes = window.nodes.iter();
+            nodes
+                .find(|(_, n)| n.value().is_some_and(|v| v.starts_with("DC A 4.28")))
+                .map(|(id, _)| *id)
+        };
+        window.wheel(view.center(), -1e4);
+        let row = said(&window).expect("a row out of view keeps its item");
+        assert!(!window.in_view().contains(&"DC A"));
+        window.action(egui::accesskit::Action::ScrollIntoView, row);
+        assert!(window.in_view().contains(&"DC A"), "{:?}", window.in_view());
+        window.click(PINS);
+        assert!(window.list_open());
+        window.key(Key::Escape);
+        window.click(FEWER);
+        assert_eq!(window.drawn(), ["Voltage", "Current", "Energy", "PF"]);
+
+        let mut window = Window::every_row(15, BigMeterMode::Full, Density::Compact);
+        window.resize(440.0, 200.0);
+        let view = window.view().unwrap();
+        window.wheel(view.center(), 1e4);
+        window.click(PINS);
+        assert!(window.list_open(), "the bare pin");
+    }
+
+    /// A window shrunk under its smallest size, as it is until the app's
+    /// demand reaches the desktop, is still drawn.
+    #[test]
+    fn a_window_under_the_smallest_is_drawn() {
+        for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
+            let mut window = Window::every_row(15, mode, Density::Compact);
+            for (w, h) in [(1.0, 1.0), (20.0, 20.0), (20.0, 700.0), (60.0, 45.0)] {
+                window.size = vec2(w, h);
+                window.frame(vec![]);
+                window.frame(vec![]);
+            }
+        }
     }
 }

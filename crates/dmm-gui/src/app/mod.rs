@@ -1171,6 +1171,10 @@ impl App {
         // A notice's line under a reading still on screen.
         let line_drawn = in_readout.is_some() && self.last_measurement.is_some();
 
+        // From the corner to where the sub-values stop for the button in it: a
+        // little off the button, as text does not scale to the pixel.
+        let button_reach = egui::Vec2::splat(BIG_METER_BUTTON_INSET + 2.0);
+
         let main = egui::CentralPanel::default().frame(frame).show(ui, |ui| {
             let size = ctx.content_rect();
             let mut fit_inputs = FitInputs {
@@ -1223,6 +1227,8 @@ impl App {
             let needs_recalc = self.meter_fit.needs_recalc(&fit_inputs);
 
             let panel_rect = ui.max_rect();
+            let toggle = self.big_meter_toggle_size(ui);
+            let toggle_shown = panel_rect.width() > 100.0 && panel_rect.height() > 80.0;
             let mut add_content = |ui: &mut egui::Ui| {
                 ui.vertical(|ui| {
                     // In minimal mode there's nothing below the reading but
@@ -1260,20 +1266,23 @@ impl App {
                         display::ReadingFit {
                             base_content_height: content_h,
                             ratios: &self.meter_fit.reading_ratios,
+                            guessed: self.meter_fit.guessed(),
+                            button: toggle + button_reach,
+                            button_shown: toggle_shown,
                         },
                         no_reading,
                     );
-                    let scale = drawn.scale;
+                    let (scale, below) = (drawn.scale, drawn.below);
                     let measured_ratios = drawn.ratios;
                     if let Some(pick) = drawn.picked {
                         self.apply_pick(ui.ctx(), pick);
                     }
-                    self.meter_fit.columns = drawn.columns;
+                    self.meter_fit.least = drawn.least;
                     let after_reading = ui.cursor().top();
                     // Under the reading and measured with what is below it,
                     // so the fit makes room for the line as for the buttons.
                     if line_drawn {
-                        no_reading.show_under_reading(ui, scale);
+                        no_reading.show_under_reading(ui, below);
                     }
 
                     if !minimal {
@@ -1282,7 +1291,7 @@ impl App {
                         // No Scale or Alarm row: a row of fields drawn at the
                         // big meter's size takes room the fit gave the
                         // reading. Their chips switch them on and off.
-                        self.show_remote_controls(ui, scale, 0.0);
+                        self.show_remote_controls(ui, below, 0.0);
                     }
 
                     if self.big_meter_mode == BigMeterMode::Off {
@@ -1297,12 +1306,12 @@ impl App {
                         self.show_screen_only_note(ui);
                         self.show_late_readings(ui);
                         self.show_capture_ask(ui);
-                        self.show_specs_section_inline(ui, scale);
+                        self.show_specs_section_inline(ui, below);
 
                         if self.settings.shows(Panel::Statistics) {
-                            ui.add_space(12.0 * scale);
+                            ui.add_space(12.0 * below);
                             ui.separator();
-                            self.show_stats_section(ui, stats_panel::StatsPlace::Column, scale);
+                            self.show_stats_section(ui, stats_panel::StatsPlace::Column, below);
                         }
                     }
 
@@ -1314,7 +1323,7 @@ impl App {
                     // drew more than it was sized for (`MeterFit::grow`), and
                     // only by a frame at the size of the one before it.
                     if scale > 0.0 {
-                        let below_reading = (ui.cursor().top() - after_reading) / scale;
+                        let below_reading = (ui.cursor().top() - after_reading) / below;
                         let as_before = self.meter_fit.drawn_as_before(scale);
                         let redraw = if needs_recalc {
                             self.meter_fit
@@ -1338,8 +1347,7 @@ impl App {
             }
             // Overlay toggle button in the bottom-right, outside the
             // measured content so it doesn't affect scaling convergence.
-            // Hide when the panel is too small to avoid overlapping the reading.
-            let button = (panel_rect.width() > 100.0 && panel_rect.height() > 80.0).then(|| {
+            let button = toggle_shown.then(|| {
                 egui::Rect::from_min_size(
                     panel_rect.max - egui::Vec2::splat(BIG_METER_BUTTON_INSET + 28.0),
                     egui::vec2(28.0, 28.0),
@@ -1458,6 +1466,7 @@ impl App {
                 });
             toast_top = top.response.rect.bottom();
         }
+        let bar_h = toast_top - ctx.content_rect().top();
 
         // Again here, for a caller that draws the window without the frame
         // around it.
@@ -1470,7 +1479,7 @@ impl App {
         } else {
             WindowContent::Panels
         };
-        self.update_min_window_size(ctx, content);
+        self.update_min_window_size(ctx, content, bar_h);
 
         let columns = match content {
             WindowContent::ReadingOnly | WindowContent::Meter => {
@@ -1541,12 +1550,19 @@ impl App {
 
     /// Keep the window's minimum size, and its size, fitting what this frame
     /// shows.
-    fn update_min_window_size(&mut self, ctx: &egui::Context, window_content: WindowContent) {
+    fn update_min_window_size(
+        &mut self,
+        ctx: &egui::Context,
+        window_content: WindowContent,
+        bar_h: f32,
+    ) {
         // Reading dimensions come from cached ratios × minimum big meter
         // font size; the top bar's minimum from the widths it last measured.
         let bar_min_w = top_bar::min_width(ctx);
 
-        let min_size = self.meter_fit.min_window_size(window_content, bar_min_w);
+        let bar = egui::vec2(bar_min_w, bar_h);
+        let margin = ctx.global_style().spacing.window_margin.sum();
+        let min_size = self.meter_fit.min_window_size(window_content, bar, margin);
         // Only when it changes. Its inputs — cached top-bar widths, meter
         // ratios, big-meter mode — are stable across the vast majority of
         // frames, and a viewport command sent every repaint is the same class

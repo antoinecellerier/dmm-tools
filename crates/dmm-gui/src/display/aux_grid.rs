@@ -14,6 +14,8 @@ use eframe::egui::{
 
 use super::aux_columns::{AuxColumns, row_rooms, show_aux_columns};
 use super::aux_fold::{show_bare_pin, show_fold_line};
+use super::aux_scroll::{BAR_ROOM, show_scrolled};
+use super::fit::AuxRows;
 use super::text::{live_region_context, row_fingerprint, row_label};
 use super::{MIN_AUX_FONT_SIZE, MODE_SIZE_RATIO, ReadingCtx, ReadoutPick};
 use crate::theme::ThemeColors;
@@ -282,21 +284,19 @@ pub(super) struct SubValues {
 /// meters keep the layout they had before sub-values existed.
 ///
 /// `font_size` is the caller's mode-line size, floored at
-/// [`MIN_AUX_FONT_SIZE`]. `rows` is how many the caller worked out, `None`
-/// for as few as the width allows, and `width` that of the area they stand
-/// in: the reading's ([`width_under`]), or their column beside the value.
-/// `id` is the rows' scope, used as it is
-/// rather than mixed with the id of the `ui` it is drawn in: the beside
-/// layout nests them deeper than the others do, and a grid under a new id
-/// spends a frame sizing itself unseen, then keeps column widths from another
-/// size.
+/// [`MIN_AUX_FONT_SIZE`]. `rows` is how the caller laid them out, and `width`
+/// that of the area they stand in: the reading's ([`width_under`]), or their
+/// column beside the value. `id` is the rows' scope, used as it is rather
+/// than mixed with the id of the `ui` it is drawn in: the beside layout nests
+/// them deeper than the others do, and a grid under a new id spends a frame
+/// sizing itself unseen, then keeps column widths from another size.
 pub(super) fn show_sub_values(
     ui: &mut Ui,
     cx: &ReadingCtx<'_>,
     id: Id,
     m: &Measurement,
     font_size: f32,
-    rows: Option<usize>,
+    rows: AuxRows,
     width: f32,
 ) -> SubValues {
     let size = aux_font_size(font_size);
@@ -310,9 +310,33 @@ pub(super) fn show_sub_values(
             let right = ui.cursor().left() + width;
             if !shown.aux_values.is_empty() {
                 let room = (width - pin).max(0.0);
-                let columns = show_aux_columns(ui, cx.l10n, id, shown, size, rows, room, cx.tc);
-                speak_rows(ui, cx, shown, &columns.rows);
-                drawn.rects = columns.rows;
+                let show = |ui: &mut Ui, rows: Option<usize>, room: f32| {
+                    let columns = show_aux_columns(ui, cx.l10n, id, shown, size, rows, room, cx.tc);
+                    // With the rows, so that a screen reader moving to one out
+                    // of view scrolls it in.
+                    speak_rows(ui, cx, shown, &columns.rows);
+                    columns
+                };
+                let mut columns = match rows {
+                    AuxRows::Fewest => show(ui, None, room),
+                    AuxRows::Whole(rows) => show(ui, Some(rows), room),
+                    AuxRows::Cut(room) => show(ui, None, room),
+                    AuxRows::Scrolled { rows, view, turn } => {
+                        let row = AuxColumns::measure(ui, cx.l10n, shown, size)
+                            .size(1, size)
+                            .y;
+                        let id = id.with(("scrolled", turn));
+                        let step = row + AUX_ROW_GAP;
+                        let (view, mut columns) =
+                            show_scrolled(ui, cx.l10n, id, view, step, |ui| {
+                                show(ui, Some(rows), view.x - BAR_ROOM)
+                            });
+                        // The pin stays at the first row in view.
+                        columns.first_row = Rect::from_min_size(view.min, vec2(view.width(), row));
+                        columns
+                    }
+                };
+                drawn.rects = std::mem::take(&mut columns.rows);
                 if pin > 0.0 {
                     drawn.picked = show_bare_pin(ui, cx, columns.first_row.with_max_x(right));
                 }

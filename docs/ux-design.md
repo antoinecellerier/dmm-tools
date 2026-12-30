@@ -362,6 +362,16 @@ beside the graph. A limit on what the rows cost it, as a share of its size
 with a few, would fold, show and fold them again as a window grows
 (`App::weigh_big_meter` in `app/pins.rs`).
 
+**In big meter, the reading shrinks with the window, then its sub-values
+scroll.** Shrinking alone would take them under the smallest readable text,
+and cutting them off would hide some with no sign of it. So once they are that
+small only they scroll: the reading, the mode line and the buttons are what a
+glance is for, and stay. The scroll bar shows without a pointer, as the rows
+can end at a whole one. Whether they scroll follows from the window and the
+room their widest values take, never from the current ones, which would turn
+it to and fro (`display/fit.rs`). A lone sub-value has nothing to scroll and
+shrinks on with the rest.
+
 **Minimal mode has no controls for the sub-values.** It shows as little as it
 can: the pinned ones, chosen in the other layouts. A folded value over range
 is named by the button that leaves the mode, in small text laid over blank

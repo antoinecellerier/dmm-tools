@@ -620,6 +620,9 @@ Activated when both graph and recording panels are hidden (in the
 [layout](#layout) or by the toggle). The reading display scales to fill the available space —
 useful as a bench-mount display or for presentations. The mode line and
 sub-values move beside the reading or under it, whichever lets it grow larger.
+In a window too small for all the sub-values, they scroll: with the wheel, a
+finger or, once **Tab** has reached them, the arrow, Page Up, Page Down, Home
+and End keys.
 
 Use the **⊞** button (near the remote control buttons) or **Ctrl+B** to
 quickly enter big meter mode — this temporarily hides graph, recording,

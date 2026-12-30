@@ -778,6 +778,17 @@ impl App {
         RichText::new(icon).size(14.0)
     }
 
+    /// The size [`Self::show_big_meter_toggle_at`] draws the button at.
+    pub(super) fn big_meter_toggle_size(&self, ui: &Ui) -> egui::Vec2 {
+        let icon = egui::WidgetText::from(Self::big_meter_toggle_icon(self.big_meter_mode));
+        let wrap = Some(egui::TextWrapMode::Extend);
+        let icon = icon.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
+        let spacing = ui.spacing();
+        let size = icon.size() + 2.0 * spacing.button_padding;
+        size.max(egui::vec2(0.0, spacing.interact_size.y))
+            .max(Sizing::of(ui.ctx()).glyph())
+    }
+
     /// Paint the big meter toggle button at a given rect (overlay, no layout impact).
     pub(super) fn show_big_meter_toggle_at(&mut self, ui: &mut Ui, rect: egui::Rect) {
         let icon = Self::big_meter_toggle_icon(self.big_meter_mode);

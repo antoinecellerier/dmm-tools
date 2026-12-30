@@ -166,6 +166,8 @@ pub(crate) struct AuxColumns {
     font_size: f32,
     rows: Vec<Widths>,
     text_h: f32,
+    /// What is left of a row under its digits.
+    under_digits: f32,
     /// The width of a digit.
     digit_w: f32,
 }
@@ -174,22 +176,22 @@ impl AuxColumns {
     /// Lay the names out at `size`: the rows drawn of a reading with two
     /// sub-values or more, which can be a single one of them, or none.
     pub(super) fn measure(ui: &Ui, l10n: &Localizer, m: &Measurement, size: f32) -> Self {
-        let width = |text: &str, font: FontId| {
+        let galley = |text: &str, font: FontId| {
             ui.painter()
                 .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
-                .size()
         };
-        let digits = width("0000000000", FontId::monospace(size));
-        let digit_w = digits.x / 10.0;
-        let mut text_h = digits.y;
+        let digits = galley("0000000000", FontId::monospace(size));
+        let digit_w = digits.size().x / 10.0;
+        let mut text_h = digits.size().y;
         let rows = row_rooms(ui.ctx(), m)
             .into_iter()
             .zip(&m.aux_values)
             .map(|(room, aux)| {
-                let name = width(
+                let name = galley(
                     &l10n.label(TextKind::Aux, &aux.label),
                     FontId::proportional(size),
-                );
+                )
+                .size();
                 text_h = text_h.max(name.y);
                 let time_w = room.time.map_or(0.0, |longest| {
                     // Minutes from the start, so that the first one passing
@@ -205,7 +207,7 @@ impl AuxColumns {
                                 Elapsed::At(_) => Elapsed::At(*secs),
                                 Elapsed::Over(_) => Elapsed::Over(*secs),
                             };
-                            width(&time_text(slot), time_font(size)).x
+                            galley(&time_text(slot), time_font(size)).size().x
                         })
                         .fold(0.0, f32::max);
                     time_gap(size) + widest
@@ -225,6 +227,8 @@ impl AuxColumns {
             font_size: size,
             rows,
             text_h,
+            // Centred in their row.
+            under_digits: (text_h + digits.size().y) / 2.0 - digits.mesh_bounds.bottom(),
             digit_w,
         }
     }
@@ -243,6 +247,7 @@ impl AuxColumns {
                 rows
             ],
             text_h: 1.25 * size,
+            under_digits: 0.0,
             digit_w: 0.6 * size,
         }
     }
@@ -261,6 +266,37 @@ impl AuxColumns {
             gap = column_gap(self.font_size);
         }
         width * size / self.font_size
+    }
+
+    /// How many sub-values there are.
+    pub(super) fn count(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// The width of all of them in one column at `size`.
+    pub(super) fn widest(&self, size: f32) -> f32 {
+        self.width(self.rows.len(), size)
+    }
+
+    /// Whether `rows` rows at `size` keep off all that is right of `corner.x`
+    /// and under `corner.y`, from the first row's top left. Each to the end of
+    /// its own unit, as one without leaves room its column has for the others',
+    /// and down to its baseline, as no figure or unit hangs under it.
+    pub(super) fn clear_of(&self, rows: usize, size: f32, corner: Vec2) -> bool {
+        let k = size / self.font_size;
+        // Texts take whole pixels, which adds up over many rows.
+        let row = (self.text_h * k).ceil() + AUX_ROW_GAP;
+        let mut left = 0.0;
+        self.columns(rows)
+            .zip(self.rows.chunks(rows.max(1)))
+            .all(|(column, cells)| {
+                let value_end = left + (column.total(self.font_size) - column.unit) * k;
+                left += (column.total(self.font_size) + column_gap(self.font_size)) * k;
+                cells.iter().enumerate().all(|(i, cell)| {
+                    let bottom = (i + 1) as f32 * row - AUX_ROW_GAP - self.under_digits * k;
+                    bottom <= corner.y || value_end + cell.unit * k <= corner.x
+                })
+            })
     }
 
     /// The rows drawn at `size` in `room` points of width: the fewest whose

@@ -245,6 +245,23 @@ pub(super) fn show_choice_readout(
     (!picked.current).then_some(ReadoutPick::Select(readout.setting, picked.id))
 }
 
+/// The width of a dropdown's arrow and of the gap before it, for text at
+/// `size`.
+fn arrow(size: f32) -> (f32, f32) {
+    ((size * 0.8).max(8.0), (size * 0.25).max(2.0))
+}
+
+/// What a readout's dropdown adds to the width of its label at `size`; zero
+/// for one that is not `offered`.
+pub(super) fn dropdown_extra_width(ui: &Ui, size: f32, offered: bool) -> f32 {
+    let (icon, gap) = arrow(size);
+    if offered {
+        2.0 * ui.spacing().button_padding.x + icon + gap
+    } else {
+        0.0
+    }
+}
+
 /// A readout drawn as a dropdown over `entries`, each a label and whether it
 /// is the live one, which the list marks. Returns the index of the entry
 /// picked this frame, the live one included.
@@ -279,8 +296,7 @@ fn show_dropdown(
             // egui draws its arrow to `icon_width`, a fixed 14 px that is
             // lost beside a big-meter readout; follow the text instead.
             let spacing = ui.spacing_mut();
-            spacing.icon_width = (size * 0.8).max(8.0);
-            spacing.icon_spacing = (size * 0.25).max(2.0);
+            (spacing.icon_width, spacing.icon_spacing) = arrow(size);
             // `ComboBox::show_ui` lays the box out in a nested `ui.horizontal`,
             // whose row starts `interact_size.y` (~18 px) tall and pushes
             // taller content down rather than over the row above (the quirk

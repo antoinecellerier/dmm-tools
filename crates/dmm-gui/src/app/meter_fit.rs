@@ -49,9 +49,9 @@ pub(super) struct MeterFit {
     pub(super) content_height: f32,
     /// Cached reading dimension ratios for big meter mode.
     pub(super) reading_ratios: ReadingRatios,
-    /// The size of the sub-values' columns as last drawn, per point of the
-    /// value's: not in the ratios, as the fit lays them out afresh each frame.
-    pub(super) columns: egui::Vec2,
+    /// The least room the reading last drawn needs, if it has several
+    /// sub-values (`display::LargeReading::least`).
+    pub(super) least: Option<egui::Vec2>,
     /// Key of the inputs the cache was built from.
     cache_key: u64,
     /// The same but for the range.
@@ -73,7 +73,7 @@ impl MeterFit {
         Self {
             content_height: DEFAULT_METER_CONTENT_HEIGHT,
             reading_ratios: ReadingRatios::default(),
-            columns: egui::Vec2::ZERO,
+            least: None,
             cache_key: 0,
             fitted_but_range: 0,
             pass_key: 0,
@@ -102,6 +102,11 @@ impl MeterFit {
             self.line_drawn_with = None;
         }
         inputs.notice_line = self.line_drawn_with.is_some();
+    }
+
+    /// Whether nothing has been measured yet.
+    pub(super) fn guessed(&self) -> bool {
+        self.cache_key == 0 && self.recalc_passes == 0
     }
 
     /// Whether the fit has to be re-measured for these inputs.
@@ -214,22 +219,42 @@ impl MeterFit {
         outgrown
     }
 
-    /// Smallest window that still fits the reading, derived from the cached
+    /// Smallest window that still fits the reading: with several sub-values,
+    /// one of their rows, the others scrolling; with fewer, from the cached
     /// ratios at the minimum big-meter font size.
     ///
-    /// `bar_min_w` is the narrowest the top bar lets the window be
-    /// (`top_bar::min_width`).
-    pub(super) fn min_window_size(&self, content: WindowContent, bar_min_w: f32) -> egui::Vec2 {
+    /// `bar` is the narrowest the top bar lets the window be
+    /// (`top_bar::min_width`) and its height, and `margin` the big meter's at
+    /// its widest, on all its sides together.
+    pub(super) fn min_window_size(
+        &self,
+        content: WindowContent,
+        bar: egui::Vec2,
+        margin: egui::Vec2,
+    ) -> egui::Vec2 {
         let min_font = display::MIN_BIG_METER_FONT_SIZE;
-        let min_scale = min_font / display::BASE_READING_FONT_SIZE;
-        let reading_w = self.reading_ratios.w.max(self.columns.x) * min_font;
-        let reading_h =
-            (self.reading_ratios.h + self.columns.y) * min_font + self.content_height * min_scale;
-        match content {
-            WindowContent::ReadingOnly => egui::vec2(reading_w, reading_h),
-            WindowContent::Meter => egui::vec2(reading_w.max(bar_min_w), reading_h),
-            WindowContent::Panels => egui::vec2(bar_min_w, reading_h),
+        let per_size = egui::vec2(self.reading_ratios.w, self.reading_ratios.h);
+        let content_h = |size: f32| self.content_height * size / display::BASE_READING_FONT_SIZE;
+        let reading = per_size * min_font + egui::vec2(0.0, content_h(min_font));
+        let (least, bar) = match (content, self.least) {
+            (WindowContent::ReadingOnly, Some(least)) => (least, egui::Vec2::ZERO),
+            (WindowContent::Meter, Some(least)) => (least, bar),
+            _ => {
+                return match content {
+                    WindowContent::ReadingOnly => reading,
+                    WindowContent::Meter => egui::vec2(reading.x.max(bar.x), reading.y),
+                    WindowContent::Panels => egui::vec2(bar.x, reading.y),
+                };
+            }
+        };
+        let inside = least + egui::vec2(0.0, bar.y + content_h(display::BUTTONS_STOP_AT));
+        // The margin follows the window's own size.
+        let mut window = inside;
+        for _ in 0..8 {
+            let grown = inside + margin * margin_scale(window);
+            window = egui::vec2(grown.x.max(bar.x), grown.y);
         }
+        window.ceil()
     }
 }
 
@@ -420,14 +445,19 @@ mod tests {
         }
     }
 
+    /// The least window with a top bar `bar_w` wide.
+    fn min_size(fit: &MeterFit, content: WindowContent, bar_w: f32) -> egui::Vec2 {
+        fit.min_window_size(content, egui::vec2(bar_w, 40.0), egui::vec2(16.0, 16.0))
+    }
+
     /// Minimal mode has no top bar, so the bar's width must not hold the
     /// window open — that is the whole point of shrinking to a tiny widget.
     #[test]
     fn minimal_mode_ignores_the_top_bar_width() {
         let fit = MeterFit::new();
-        let size = fit.min_window_size(WindowContent::ReadingOnly, 4000.0);
+        let size = min_size(&fit, WindowContent::ReadingOnly, 4000.0);
         assert!(size.x < 200.0, "{size:?} was held open by the top bar");
-        assert_eq!(size, fit.min_window_size(WindowContent::ReadingOnly, 0.0));
+        assert_eq!(size, min_size(&fit, WindowContent::ReadingOnly, 0.0));
     }
 
     /// With the top bar on screen the window has to fit whichever of the two
@@ -435,8 +465,8 @@ mod tests {
     #[test]
     fn the_meter_window_fits_the_wider_of_reading_and_top_bar() {
         let fit = MeterFit::new();
-        let wide_bar = fit.min_window_size(WindowContent::Meter, 500.0);
-        let narrow_bar = fit.min_window_size(WindowContent::Meter, 10.0);
+        let wide_bar = min_size(&fit, WindowContent::Meter, 500.0);
+        let narrow_bar = min_size(&fit, WindowContent::Meter, 10.0);
         assert_eq!(wide_bar.x, 500.0);
         assert_eq!(
             narrow_bar.x,
@@ -450,9 +480,9 @@ mod tests {
     #[test]
     fn the_full_layout_takes_its_width_from_the_top_bar() {
         let fit = MeterFit::new();
-        let size = fit.min_window_size(WindowContent::Panels, 316.0);
+        let size = min_size(&fit, WindowContent::Panels, 316.0);
         assert_eq!(size.x, 316.0);
-        assert_eq!(size.y, fit.min_window_size(WindowContent::Meter, 316.0).y);
+        assert_eq!(size.y, min_size(&fit, WindowContent::Meter, 316.0).y);
     }
 
     /// Taller content below the reading pushes the minimum height up, scaled
@@ -460,9 +490,9 @@ mod tests {
     #[test]
     fn content_below_the_reading_raises_the_minimum_height() {
         let mut fit = MeterFit::new();
-        let before = fit.min_window_size(WindowContent::Meter, 0.0).y;
+        let before = min_size(&fit, WindowContent::Meter, 0.0).y;
         fit.content_height += 300.0;
-        let after = fit.min_window_size(WindowContent::Meter, 0.0).y;
+        let after = min_size(&fit, WindowContent::Meter, 0.0).y;
         let scale = display::MIN_BIG_METER_FONT_SIZE / display::BASE_READING_FONT_SIZE;
         assert!((after - before - 300.0 * scale).abs() < 1e-3);
     }

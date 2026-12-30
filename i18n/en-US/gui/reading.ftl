@@ -66,6 +66,11 @@ reading-pins = Choose pinned…
 # The name a screen reader gives that list.
 reading-pins-list =
     .a11y = Pinned sub-values
+# The name a screen reader gives the sub-values under the big meter's reading
+# where a small window shows only some of them at a time: the keyboard can
+# move to them and scroll them with the arrow keys.
+reading-sub-values =
+    .a11y = Sub-values, scroll with the arrow keys
 # The first of two buttons at the top of the list, which say who chooses the
 # sub-values that stay in view: the app, by the room there is. "the first
 # four" are the first the meter sends; "few" is the hover on a meter that
