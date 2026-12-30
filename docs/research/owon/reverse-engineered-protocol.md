@@ -1005,8 +1005,10 @@ CMS function but the scope's voltage, and sent no function, prefix and decimal
 code together that a UT217A had not. Its MaxMin set status bit 5 (MAX), with the
 signed running maximum as the sub-value, in all 273 frames. Inrush entered from
 Hz/A keeps Hz as the main reading and AC A as the sub-value, at status 0x20000.
-On both meters HOLD clears AUTO, and mV,AC never sets it [HARDWARE]. The
-CMS101's readings against its LCD are [UNVERIFIED].
+Hz/V, which the manual offers from mV,AC as well as V,AC (CMS101-UM p.27/22),
+keeps the voltage in mV as the sub-value there: 0.00 Hz beside 0.92 mV (#86,
+@valiant8086). On both meters HOLD clears AUTO, and mV,AC never sets it
+[HARDWARE]. The CMS101's readings against its LCD are [UNVERIFIED].
 
 **Keys on the meter.** The CMS has a power key (DMM/OSC), HOLD (held: "DCA
 to zero"), Tab⇌ (menu pages), F1-F4, ▲▼, ◄► and A (CMS101-UM p.11/6,
