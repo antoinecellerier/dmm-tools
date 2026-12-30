@@ -302,8 +302,8 @@ Each item needs the Android build on a phone ("Building for Android" in
   Bluetooth meter found — decides `PermissionActivity`'s pre-12 branch and the
   manifest's pre-12 permissions. Needs a UT-D07B or Bluetooth meter.
 - TalkBack on Android 9: whether the app starts, reads and scrolls there, as it
-  does on Android 8 and 17 — decides `crates/dmm-android/src/adapter.rs`. Needs a
-  phone or an emulator, no meter.
+  does on Android 8 and 17 — decides `crates/dmm-android/src/adapter.rs` and the
+  version in `scrolls.rs`. Needs a phone or an emulator, no meter.
 - TalkBack on Android 7: whether the app reads there too, where it is left out
   untried — decides the version check on `screen_reader` in
   `crates/dmm-android/src/lib.rs`. Needs a phone, no meter.

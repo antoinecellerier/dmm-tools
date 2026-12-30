@@ -19,17 +19,24 @@ import android.widget.ToggleButton;
  * silent on (AccessKit issue 861). TalkBack wants the state in words on the
  * control, and word that it changed. Android 11 brought both.
  *
- * To go once the adapter does it.
+ * That a page scrolled, on Android 8: the adapter's own word of it takes a
+ * method Android 9 brought, and ended the application. The native side keeps
+ * the scrolling from it there (scrolls.rs in crates/dmm-android).
+ *
+ * Each to go once the adapter does it.
  */
 final class AdapterGaps extends View.AccessibilityDelegate {
     private static final int NONE = View.NO_ID;
     private static final boolean TELLS_STATES = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
+    private static final boolean TELLS_SCROLLS = Build.VERSION.SDK_INT < Build.VERSION_CODES.P;
 
     private final View window;
     private final AccessibilityNodeProvider adapter;
     /** The control last pressed, if it can be on or off, and which it was. */
     private int pressed = NONE;
     private boolean wasOn;
+    /** The page the screen reader last asked to scroll. */
+    private int scrolled = NONE;
 
     private final AccessibilityNodeProvider provider = new AccessibilityNodeProvider() {
         @Override
@@ -54,6 +61,9 @@ final class AdapterGaps extends View.AccessibilityDelegate {
                 boolean switches = node != null && node.isCheckable();
                 pressed = switches ? id : NONE;
                 wasOn = switches && node.isChecked();
+            } else if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    || action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
+                scrolled = id;
             }
             return adapter.performAction(id, action, arguments);
         }
@@ -71,7 +81,7 @@ final class AdapterGaps extends View.AccessibilityDelegate {
     // Public since Android 10, there before it: the adapter calls it too.
     @SuppressLint("NewApi")
     static AdapterGaps on(View window) {
-        if (!TELLS_STATES) {
+        if (!TELLS_STATES && !TELLS_SCROLLS) {
             return null;
         }
         View.AccessibilityDelegate delegate = window.getAccessibilityDelegate();
@@ -108,6 +118,26 @@ final class AdapterGaps extends View.AccessibilityDelegate {
             send(event);
         }
         pressed = NONE;
+    }
+
+    /**
+     * Say that the page the screen reader asked to scroll is now at this
+     * offset, of this many at most: it goes on to the next control only then.
+     */
+    void tellScrolled(int offset, int max) {
+        if (!TELLS_SCROLLS || scrolled == NONE) {
+            return;
+        }
+        AccessibilityNodeInfo node = adapter.createAccessibilityNodeInfo(scrolled);
+        if (node == null) {
+            scrolled = NONE;
+            return;
+        }
+        AccessibilityEvent event = event(AccessibilityEvent.TYPE_VIEW_SCROLLED, scrolled, node);
+        event.setScrollable(true);
+        event.setScrollY(offset);
+        event.setMaxScrollY(max);
+        send(event);
     }
 
     // Its replacement came with Android 11.

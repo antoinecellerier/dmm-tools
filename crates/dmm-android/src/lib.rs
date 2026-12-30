@@ -17,6 +17,7 @@
 
 mod adapter;
 mod hover;
+mod scrolls;
 
 use android_system_properties::AndroidSystemProperties;
 use dmm_gui::{AndroidApp, AndroidStart, News, ScreenReaderLink, TreeSink};
@@ -320,8 +321,15 @@ fn screen_reader(app: &AndroidApp, link: ScreenReaderLink) -> Result<TreeSink, j
     with_activity(app, |env, activity| {
         let mut adapter = adapter::make(env, activity, link)?;
         let app = app.clone();
-        Ok(Box::new(move |tree, news: News| {
+        let mut scrolls = scrolls::Scrolls::for_sdk(AndroidApp::sdk_version());
+        Ok(Box::new(move |mut tree, news: News| {
+            let scrolled = scrolls.as_mut().and_then(|s| s.take(&mut tree));
             adapter.update_if_active(|| tree);
+            if let Some(at) = scrolled
+                && let Err(e) = tell_scrolled(&app, &at)
+            {
+                log::warn!("the screen reader was not told of a scroll: {e}");
+            }
             if news.toggled
                 && let Err(e) = tell_state(&app)
             {
@@ -337,6 +345,22 @@ fn tell_state(app: &AndroidApp) -> Result<(), jni::errors::Error> {
     with_activity(app, |env, activity| {
         env.call_method(activity, jni_str!("tellState"), jni_sig!("()V"), &[])?
             .v()
+    })
+}
+
+/// Tell the screen reader that a page scrolled, by `MainActivity.tellScrolled`.
+fn tell_scrolled(app: &AndroidApp, at: &scrolls::Scrolled) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("tellScrolled"),
+            jni_sig!("(II)V"),
+            &[
+                JValue::Int(at.offset.round() as i32),
+                JValue::Int(at.max.round() as i32),
+            ],
+        )?
+        .v()
     })
 }
 

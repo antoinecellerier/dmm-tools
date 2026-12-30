@@ -359,6 +359,15 @@ public class MainActivity extends NativeActivity {
         });
     }
 
+    /** Tell the screen reader that a page scrolled to here, as tellState. */
+    public void tellScrolled(int offset, int max) {
+        runOnUiThread(() -> {
+            if (gaps != null) {
+                gaps.tellScrolled(offset, max);
+            }
+        });
+    }
+
     /** make_adapter in crates/dmm-android, which gives it to this class. */
     private native void makeAdapter(View window);
 

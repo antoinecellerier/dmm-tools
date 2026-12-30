@@ -510,3 +510,4 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `lib.rs` | The shared library the Android activity loads: logs, settings and btleplug set up, then the window |
 | `adapter.rs` | Making AccessKit's adapter, which describes the window to screen readers |
 | `hover.rs` | Letting a finger explore the screen for a screen reader |
+| `scrolls.rs` | Keeping scrolling from AccessKit's adapter on Android 8 |

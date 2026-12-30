@@ -168,6 +168,11 @@ the adapter's delegate, gives each such control its state in words, and once `ta
 one changed in a frame, sends the event for the one that was pressed. Both take Android 11; before
 it, TalkBack goes by the press.
 
+**On Android 8 the application tells of scrolling.** The adapter does it by a method Android 9
+brought, and the first page to scroll ended the application. `scrolls.rs` takes the offsets from
+the tree there, which keeps the adapter from it, and `AdapterGaps` sends the event in its place:
+without one, TalkBack does not go on to the next control.
+
 Smaller choices:
 
 - **Text runs in text fields alone.** The adapter reports every change in a node that has text runs
