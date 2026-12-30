@@ -104,20 +104,10 @@ corner and expire on their own, pausing while the pointer is over them.
 
 - Primary value in large monospace font, as the meter displays it
 - Unit shown adjacent (e.g. "V", "mV", "kΩ")
-- Sub-values under the reading for meters that send them (such as the
-  UT181A, the UT171 and the UT61E+'s AC component in AC+DC V): label, value
-  and unit. Two or more stand in as many columns as fit, read down each
-  column. In AC+DC V the reading itself is captioned **DC**.
-- A sub-value's time: `@2m 5s` is when a MIN/MAX value was caught, `48m 37s`
-  how long an average or an energy covers. A time several values share is
-  shown on the first.
-- Dashes (`---`) in place of a sub-value the meter has stopped sending
-- With many sub-values or little room, only some of them; see
-  [Pinned Sub-values](#pinned-sub-values)
-- Mode and range label below in smaller text, or beside the value where
-  the reading's column is wide enough for both
 - The value's size is the layout's **Reading** size, 100% to 300%, as far as
   its column's width allows. See [Layout](#layout).
+- Mode and range label right under the value in smaller text, or beside it
+  where the reading's column is wide enough for both
 - On meters the tool can switch (UT61+/UT161, UT60BT/UT202BT, UT171, UT181A,
   VC-880, VC650BT, VC-890, and the mock), the mode and range labels are
   dropdowns of what the meter offers from the current dial position, with the
@@ -144,6 +134,16 @@ corner and expire on their own, pausing while the pointer is over them.
   - **SCALE** — a software [scale](#scale) is applied to the reading
   - **HI LIMIT**, **LO LIMIT** — the reading is past an [alarm limit](#alarm) (red)
 - Overload ("OL") rendered in warning red
+- Sub-values under these for meters that send them (such as the
+  UT181A, the UT171 and the UT61E+'s AC component in AC+DC V): label, value
+  and unit. Two or more stand in as many columns as fit, read down each
+  column. In AC+DC V the reading itself is captioned **DC**.
+- A sub-value's time: `@2m 5s` is when a MIN/MAX value was caught, `48m 37s`
+  how long an average or an energy covers. A time several values share is
+  shown on the first.
+- Dashes (`---`) in place of a sub-value the meter has stopped sending
+- With many sub-values or little room, only some of them; see
+  [Pinned Sub-values](#pinned-sub-values)
 
 ### Pinned Sub-values
 

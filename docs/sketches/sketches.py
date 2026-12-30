@@ -357,7 +357,10 @@ def big_meter_forms():
     def part(text, colour, **size):
         return Box(text, colour, center=True, **size)
 
-    over = window(col(part("value", READING, grow=1), part("mode", CHROME, h=32)), w=190, h=150)
+    over = window(
+        col(part("value", READING, grow=1), part("mode", CHROME, h=26), part("sub-values", SPECS, h=44)),
+        w=190, h=150,
+    )
     under = window(
         col(
             row(part("value", READING, grow=1), part("mode", CHROME, w=66), gap=5, grow=1),
@@ -372,11 +375,11 @@ def big_meter_forms():
     write(
         "big-meter-forms",
         "The three forms of the big meter's reading",
-        "The value over the mode line; the value beside the mode with the sub-values under both; the value, "
-        "the sub-values and the mode side by side. The form that draws the value biggest is used.",
+        "The value over the mode line over the sub-values; the value beside the mode with the sub-values under "
+        "both; the value, the sub-values and the mode side by side. The form that draws the value biggest is used.",
         col(
             row(
-                col(over, caption("Value over the mode line"), gap=8),
+                col(over, caption("One under the other"), gap=8),
                 col(under, caption("Sub-values under the line"), gap=8),
                 col(beside, caption("Sub-values beside the value"), gap=8),
                 gap=30,

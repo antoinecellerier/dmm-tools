@@ -102,7 +102,7 @@ pub struct ReadingFit<'a> {
 /// Where the big meter puts the mode line and the sub-values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ReadingLayout {
-    /// Value, then the sub-value rows, then the mode line wrapped under them.
+    /// Value, then the mode line wrapped under it, then the sub-value rows.
     TwoLine,
     /// Value │ mode on one line, the sub-value rows under it.
     Below,

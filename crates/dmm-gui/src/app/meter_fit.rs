@@ -241,7 +241,8 @@ pub(super) struct FitInputs {
     pub(super) aux_values: usize,
     /// The meter's badges on the mode line (HOLD, REL): one more wraps the
     /// line or lengthens the row, so the reading is a little smaller while
-    /// it shows and comes back when it goes.
+    /// it shows and comes back when it goes. A line wrapped over sub-values
+    /// keeps its second row (`display::show_reading_large`).
     pub(super) badges: display::ShownBadges,
     /// The mode and range selectors are framed controls, a little taller
     /// than the plain labels they replace.

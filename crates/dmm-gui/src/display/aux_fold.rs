@@ -41,6 +41,8 @@ const FOLD_PADDING: f32 = 4.0;
 const FOLD_GAP: f32 = 14.0;
 /// Between the warnings in the minimal mode's corner and what is beside them.
 const CORNER_GAP: f32 = 4.0;
+/// How finely they look for room up the window's edge.
+const EDGE_STEP: f32 = 2.0;
 /// The pin at the right edge of the values: its text size, whatever theirs is,
 /// as it is no part of the reading, and the width of its button, that of the
 /// big meter's, which it stands in line with. The glyph's blank in it keeps
@@ -182,8 +184,9 @@ fn fold_job(ui: &Ui, cx: &ReadingCtx<'_>, fold: &AuxFold, font: &FontId) -> Layo
 /// one that comes and goes would move the reading each time, so it is as
 /// long as what is drawn there leaves free: every name, the first and how
 /// many more, or the bare "OL", whole on hover. Where the values reach along
-/// the bottom to the button it stands above that, or in the top corner, right
-/// of the mode.
+/// the bottom to the button it stands above that, in the top corner, or else
+/// as low along the right edge as there is room: beside the mode line, which
+/// can be all that leaves any.
 pub(crate) fn show_corner_warnings(
     ui: &Ui,
     l10n: &Localizer,
@@ -253,7 +256,16 @@ pub(crate) fn show_corner_warnings(
         let apart = rect.expand2(vec2(CORNER_GAP, 0.0));
         panel.contains_rect(*rect) && !drawn.iter().any(|d| d.intersects(apart))
     };
-    let Some((galley, rect)) = places.find(|(_, rect)| free(rect)) else {
+    let along_edge = || {
+        forms.iter().find_map(|galley| {
+            let mut rect = Align2::RIGHT_BOTTOM.anchor_size(above, galley.size());
+            while rect.top() >= panel.top() && !free(&rect) {
+                rect = rect.translate(vec2(0.0, -EDGE_STEP));
+            }
+            free(&rect).then_some((galley, rect))
+        })
+    };
+    let Some((galley, rect)) = places.find(|(_, rect)| free(rect)).or_else(along_edge) else {
         return;
     };
     ui.painter().galley(rect.min, galley.clone(), weak);
@@ -398,7 +410,7 @@ pub(super) fn show_bare_pin(
     let size = vec2(PIN_WIDTH, first_row.height().min(PIN_WIDTH));
     let slot = Rect::from_center_size(pos2(right - size.x / 2.0, first_row.center().y), size);
     // A finger's reach grows down and to the left, over the values, which
-    // take no press: above there may be the mode's dropdown.
+    // take no press: right above are the mode's and the range's dropdowns.
     let reach = slot.size().max(Sizing::of(ui.ctx()).glyph());
     let hit = Rect::from_min_max(
         pos2(slot.right() - reach.x, slot.top()),

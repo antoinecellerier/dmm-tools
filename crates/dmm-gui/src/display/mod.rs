@@ -644,7 +644,41 @@ fn show_reading_sized(
     value_size: f32,
     no_reading: NoReadingText<'_>,
 ) -> Option<ReadoutPick> {
-    show_reading_sized_measured(ui, cx, measurement, value_size, 1.0, None, no_reading).picked
+    let line = ModeLine::WHOLE;
+    show_reading_sized_measured(ui, cx, measurement, value_size, line, None, no_reading).picked
+}
+
+/// How [`show_reading_sized_measured`] draws the mode line under a value.
+#[derive(Clone, Copy)]
+struct ModeLine {
+    /// How much of its size beside this value it has.
+    fit: f32,
+    /// The least height it takes over sub-values, per point of the value's
+    /// size: see [`kept_line_key`].
+    height: f32,
+    /// How far short of that, in the same unit, it is let be.
+    slack: f32,
+}
+
+impl ModeLine {
+    const WHOLE: Self = Self {
+        fit: 1.0,
+        height: 0.0,
+        slack: 0.0,
+    };
+}
+
+/// What the mode line over the sub-values keeps its height for: the mode of
+/// `m`, and `area`, whatever else tells one place from another. A badge that
+/// comes and goes (HOLD, a limit) can wrap the line onto a second row and
+/// back, and the values under it would move each time. It keeps the tallest
+/// it has been there instead, so they move once at most.
+fn kept_line_key(m: &Measurement, area: impl std::hash::Hash) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    // Nothing is kept without a sub-value, and one that goes ends it.
+    (&m.mode, m.aux_values.len().min(2), area).hash(&mut h);
+    h.finish()
 }
 
 /// What [`show_reading_sized_measured`] drew.
@@ -654,19 +688,21 @@ struct SizedReading {
     /// The width the mode line took where it stayed on one row: what it
     /// would add beside the value.
     mode_w: Option<f32>,
+    /// The height it took over the sub-values, per point of the value's
+    /// size; zero without any.
+    mode_h: f32,
     /// The reading's width and height without the sub-values.
     lines: Vec2,
 }
 
-/// As [`show_reading_sized`], with the mode line at `mode_fit` of its size
-/// beside this value, and the sub-values in `aux_rows` rows, `None` for as
-/// few as fit.
+/// As [`show_reading_sized`], with the mode line as `line` has it and the
+/// sub-values under it in `aux_rows` rows, `None` for as few as fit.
 fn show_reading_sized_measured(
     ui: &mut Ui,
     cx: &ReadingCtx<'_>,
     measurement: Option<&Measurement>,
     value_size: f32,
-    mode_fit: f32,
+    line: ModeLine,
     aux_rows: Option<usize>,
     no_reading: NoReadingText<'_>,
 ) -> SizedReading {
@@ -682,16 +718,18 @@ fn show_reading_sized_measured(
             });
 
             let value_w = ui.min_rect().width();
-            let above = ui.cursor().top();
-            let id = aux_grid_id(ui);
-            let aux = show_sub_values(ui, cx, id, m, mode_size, aux_rows, width_under(ui));
-            let aux_h = ui.cursor().top() - above;
-
-            let mode_size = (mode_size * mode_fit).max(MIN_AUX_FONT_SIZE.min(mode_size));
+            // Right under the value: the mode says what the number is, and
+            // the sub-values can be many.
+            let line_top = ui.cursor().top();
+            let aux_size = mode_size;
+            let mode_size = (mode_size * line.fit).max(MIN_AUX_FONT_SIZE.min(mode_size));
             let row = ui.fonts_mut(|f| f.row_height(&FontId::proportional(mode_size)));
             let (picked, drawn) = ui
                 .horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = (mode_size * 0.5).max(2.0);
+                    // A first row is a control tall whatever its text: a gap
+                    // under it as well sets a wrapped badge apart from its
+                    // own line and against what is below.
+                    ui.spacing_mut().item_spacing = vec2((mode_size * 0.5).max(2.0), 0.0);
                     // The range has always been a label on this line, so it
                     // stays one on a meter that lists no rung to pick.
                     let picked = show_mode_line(ui, cx, m, mode_size, RangeAtRest::Label);
@@ -699,10 +737,23 @@ fn show_reading_sized_measured(
                 })
                 .inner;
             let one_row = drawn.height() < 1.5 * row.max(ui.spacing().interact_size.y);
+            let mut mode_h = 0.0;
+            if !m.aux_values.is_empty() {
+                let short = line.height * value_size - (ui.cursor().top() - line_top);
+                if short > line.slack * value_size {
+                    ui.add_space(short);
+                }
+                mode_h = (ui.cursor().top() - line_top) / value_size;
+            }
+            let lines = vec2(value_w.max(drawn.width()), ui.cursor().top() - top);
+
+            let id = aux_grid_id(ui);
+            let aux = show_sub_values(ui, cx, id, m, aux_size, aux_rows, width_under(ui));
             SizedReading {
                 picked: picked.or(aux.picked),
                 mode_w: one_row.then_some(drawn.width()),
-                lines: vec2(value_w.max(drawn.width()), ui.cursor().top() - top - aux_h),
+                mode_h,
+                lines,
             }
         }
         None => {
@@ -720,6 +771,7 @@ fn show_reading_sized_measured(
             SizedReading {
                 picked: None,
                 mode_w: None,
+                mode_h: 0.0,
                 lines: vec2(ui.min_rect().width(), ui.cursor().top() - top),
             }
         }
@@ -924,12 +976,18 @@ struct ScaledReading {
     /// How much of its size the mode line under the value has: less than
     /// all of it where the line would wrap in a narrow column.
     mode_fit: f32,
+    /// What the mode line keeps its height for ([`kept_line_key`]), and
+    /// that height over the sub-values; zero while it is beside the value.
+    line_key: u64,
+    mode_h: f32,
 }
 
 /// Render the reading as a column draws it: the value at `pct` percent of
 /// its standard size, or the largest the column's width allows, and the
 /// mode line beside it where the column is wide enough for both, under it
-/// otherwise.
+/// otherwise. A line over sub-values stays there for as long as the mode and
+/// the column's width do: a badge going would move them up beside the value,
+/// and down again as it comes back.
 ///
 /// `cx.state` is what the app adds to the reading — a software transform,
 /// the alarm's verdict — which its badges and the spoken label say.
@@ -965,12 +1023,17 @@ pub fn show_reading_scaled(
     // The mode line's fit outlives a change of range: it would otherwise
     // start again from its whole size at every auto-range step.
     let mut mode_fit = kept.map_or(1.0, |k| k.mode_fit);
-    let kept = kept.filter(|k| k.key == key);
     let room = ui.available_width();
+    let line_key = kept_line_key(m, (room.to_bits(), pct));
+    let mut mode_h = kept
+        .filter(|k| k.line_key == line_key)
+        .map_or(0.0, |k| k.mode_h);
+    let kept = kept.filter(|k| k.key == key);
+    let stays_under = mode_h > 0.0;
     // On one line while it fits; back onto it only with a margin to spare.
     let fits = |line_per_size: f32, was_one_line: bool| {
         let margin = if was_one_line { 0.0 } else { ONE_LINE_MARGIN };
-        line_per_size > 0.0 && line_per_size * want + margin <= room
+        !stays_under && line_per_size > 0.0 && line_per_size * want + margin <= room
     };
     let one_line = kept.is_some_and(|k| fits(k.line_per_size, k.one_line));
     let (picked, size, line_per_size, measured) = if one_line {
@@ -994,23 +1057,30 @@ pub fn show_reading_scaled(
             .size()
             .x,
         );
-        let SizedReading { picked, mode_w, .. } = show_reading_sized_measured(
-            ui,
-            cx,
-            Some(m),
-            size,
-            mode_fit,
-            None,
-            NoReadingText::Plain,
-        );
+        let line = ModeLine {
+            fit: mode_fit,
+            height: mode_h,
+            slack: 0.0,
+        };
+        let drawn =
+            show_reading_sized_measured(ui, cx, Some(m), size, line, None, NoReadingText::Plain);
+        let SizedReading { picked, mode_w, .. } = drawn;
         // The mode line under a large value in a narrow column: shrunk
         // until it holds on one row, and back as the column widens. Its
         // fit as drawn, which the smallest text size holds up.
         let whole = size * MODE_SIZE_RATIO;
         let least = MIN_AUX_FONT_SIZE.min(whole) / whole;
         let drawn_fit = mode_fit.max(least);
+        let wrapped = mode_w.is_none() && drawn_fit > least;
         mode_fit = match mode_w {
             Some(mode_w) => (drawn_fit * (room - 2.0) / mode_w).clamp(least, 1.0),
+            // Straight to the smallest over sub-values, and drawn again
+            // rather than shown, as they would move with every step.
+            None if wrapped && drawn.mode_h > 0.0 => {
+                ui.ctx()
+                    .request_discard("the mode line wrapped over the sub-values");
+                least
+            }
             None => (drawn_fit * 0.8).max(least),
         };
         if (mode_fit - drawn_fit).abs() < 0.02 {
@@ -1027,10 +1097,14 @@ pub fn show_reading_scaled(
         // One line measured too wide for this column stays so while it is
         // the same line: the estimate alone would put it back, and the two
         // would alternate.
-        match kept.filter(|k| k.measured) {
-            Some(k) => (picked, size, k.line_per_size, true),
-            None => (picked, size, estimate, false),
+        let (line_per_size, measured) = match kept.filter(|k| k.measured) {
+            Some(k) => (k.line_per_size, true),
+            None => (estimate, false),
+        };
+        if !wrapped && !fits(line_per_size, false) {
+            mode_h = drawn.mode_h;
         }
+        (picked, size, line_per_size, measured)
     };
     // Drawn the other way from what its own measure asks for, on the
     // frame a mode or a width changes it: that frame is drawn again
@@ -1049,10 +1123,27 @@ pub fn show_reading_scaled(
                 measured,
                 one_line,
                 mode_fit,
+                line_key,
+                mode_h,
             },
         );
     });
     (picked, size)
+}
+
+/// How far the big meter's value may move from its size, as a share of it,
+/// and its mode line still keep its height: past what a badge and the passes
+/// of the fit it opens change.
+const KEPT_LINE_SIZES: f32 = 0.1;
+
+/// What [`show_reading_large`] keeps from one frame to the next.
+#[derive(Clone, Copy)]
+struct LastLarge {
+    layout: ReadingLayout,
+    size: f32,
+    /// As [`ScaledReading`]'s.
+    line_key: u64,
+    mode_h: f32,
 }
 
 /// What [`show_reading_large`] drew.
@@ -1112,8 +1203,8 @@ pub fn show_reading_large(
         .then(|| no_reading.layout_ratios(ui))
         .flatten();
     let ratios = own_ratios.as_ref().unwrap_or(ratios);
-    let last_id = ui.scope_id().with("big_meter_last_layout");
-    let last: Option<ReadingLayout> = ui.data(|d| d.get_temp(last_id));
+    let last_id = ui.scope_id().with("big_meter_last");
+    let last: Option<LastLarge> = ui.data(|d| d.get_temp(last_id));
     let avail = ui.available_size();
     let content_coeff = base_content_height / BASE_READING_FONT_SIZE;
     let grid_at =
@@ -1129,9 +1220,18 @@ pub fn show_reading_large(
         let (_, size) = pick_layout(avail, content_coeff, ratios, Some(&rough), None);
         grid_at(size.max(MIN_BIG_METER_FONT_SIZE))
     });
-    let (layout, size) = pick_layout(avail, content_coeff, ratios, grid.as_ref(), last);
+    let last_layout = last.map(|last| last.layout);
+    let (layout, size) = pick_layout(avail, content_coeff, ratios, grid.as_ref(), last_layout);
     let size = size.max(MIN_BIG_METER_FONT_SIZE);
-    ui.data_mut(|d| d.insert_temp(last_id, layout));
+    // A much larger or smaller reading is another one: a mode's first frame
+    // is drawn at the size of the mode before.
+    let same = |last: f32| (last - size).abs() <= KEPT_LINE_SIZES * size;
+    let line_key = measurement.map_or(0, |m| {
+        kept_line_key(m, (avail.x.to_bits(), avail.y.to_bits()))
+    });
+    let mut mode_h = last
+        .filter(|last| last.line_key == line_key && same(last.size))
+        .map_or(0.0, |last| last.mode_h);
 
     // The rows the fit weighed at this size, not worked out again as they are
     // drawn: a column that fits by a hair there could miss by one here.
@@ -1155,8 +1255,16 @@ pub fn show_reading_large(
             picked
         }
         (ReadingLayout::TwoLine, ..) => {
+            let line = ModeLine {
+                height: mode_h,
+                // The pixels a row's height is rounded by as the size
+                // settles: made up for, they would shrink the reading.
+                slack: 0.04,
+                ..ModeLine::WHOLE
+            };
             let drawn =
-                show_reading_sized_measured(ui, cx, measurement, size, 1.0, aux_rows, no_reading);
+                show_reading_sized_measured(ui, cx, measurement, size, line, aux_rows, no_reading);
+            mode_h = drawn.mode_h;
             // A lone sub-value is part of these ratios; the columns of
             // several are not (`ReadingRatios`).
             let lines = match measurement {
@@ -1176,6 +1284,14 @@ pub fn show_reading_large(
             picked
         }
     };
+
+    let kept = LastLarge {
+        layout,
+        size,
+        line_key,
+        mode_h,
+    };
+    ui.data_mut(|d| d.insert_temp(last_id, kept));
 
     LargeReading {
         scale: size / BASE_READING_FONT_SIZE,
@@ -1878,6 +1994,225 @@ mod tests {
             Measurement::test_fixture(MeasuredValue::Normal(1.234), "V", StatusFlags::default());
         assert!(m.aux_values.is_empty());
         assert!(layout_aux_rows(&m, 130.0).is_empty());
+    }
+
+    /// A reading with `rows` sub-values, `Sub 1` first.
+    fn reading_with_subs(rows: usize) -> Measurement {
+        let mut m = ranged_reading();
+        m.aux_values = (1..=rows)
+            .map(|i| {
+                let mut a = aux("", "1.025", "");
+                a.label = format!("Sub {i}").into();
+                a
+            })
+            .collect();
+        m
+    }
+
+    /// The texts a frame drew, and where.
+    type Drawn = Vec<(String, egui::Rect)>;
+
+    /// One frame of `m` in an area of `size`: in the big meter, or in a
+    /// column whose value is `pct` percent of its size.
+    fn draw_in(
+        ctx: &egui::Context,
+        size: Vec2,
+        big: bool,
+        pct: u32,
+        cx: &ReadingCtx<'_>,
+        m: &Measurement,
+    ) -> Drawn {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        let out = headless_frame(ctx, Some(screen), None, vec![], |ui| {
+            if big {
+                let fit = ReadingFit {
+                    base_content_height: 0.0,
+                    ratios: &ReadingRatios {
+                        w: 4.9,
+                        h: 1.7,
+                        row_w: 7.0,
+                        row_h: 1.2,
+                    },
+                };
+                show_reading_large(ui, cx, Some(m), fit, NoReadingText::Plain);
+            } else {
+                show_reading_scaled(ui, cx, Some(m), pct);
+            }
+            ui.label("below");
+        });
+        crate::app::test_support::drawn_texts(&out)
+            .into_iter()
+            .map(|t| {
+                let rect = t.galley.rect.translate(t.pos.to_vec2());
+                // A wrapped row's label starts at the row's edge.
+                let first = t.galley.rows[0].rect().translate(t.pos.to_vec2());
+                let rect = egui::Rect::from_min_max(first.min, rect.max);
+                (t.galley.text().trim().to_owned(), rect)
+            })
+            .collect()
+    }
+
+    fn at(drawn: &Drawn, text: &str) -> egui::Rect {
+        drawn
+            .iter()
+            .find(|(t, _)| t == text)
+            .unwrap_or_else(|| panic!("no {text:?} in {drawn:?}"))
+            .1
+    }
+
+    /// Where the mode line is stacked with the reading it stands right under
+    /// the value, over every sub-value and the line that folds the rest;
+    /// where it is beside the value it stays there, after sub-values that
+    /// are beside it too.
+    #[test]
+    fn the_stacked_mode_line_is_right_under_the_value() {
+        let tc = crate::settings::Settings::default().theme_colors(true);
+        let (modes, ranges) = (two_choices(), range_choices());
+        let offered = ReadoutChoices {
+            mode: &modes,
+            range: &ranges,
+            ..ReadoutChoices::default()
+        };
+        #[derive(Debug, PartialEq)]
+        enum Form {
+            Stacked,
+            ModeBeside,
+            AllBeside,
+        }
+        use Form::*;
+        let mut all_beside = 0;
+        for (big, w, h, want) in [
+            (false, 230.0, 800.0, Stacked),
+            (false, 700.0, 800.0, ModeBeside),
+            (true, 300.0, 900.0, Stacked),
+            (true, 1998.0, 275.0, AllBeside),
+        ] {
+            for rows in [1, 3, 15] {
+                for choices in [ReadoutChoices::default(), offered] {
+                    for folded in [false, true] {
+                        let case = format!("{rows} in {w}x{h}, folded {folded}");
+                        let m = reading_with_subs(rows);
+                        let mut shown = all_shown().clone();
+                        if folded {
+                            if rows < 15 {
+                                continue;
+                            }
+                            shown.rows = Some(reading_with_subs(4));
+                            shown.fold = Some(AuxFold {
+                                count: 11,
+                                unfolded: false,
+                                warnings: Vec::new(),
+                            });
+                        }
+                        let cx = ReadingCtx {
+                            aux: &shown,
+                            ..plain(&tc, choices)
+                        };
+                        let ctx = crate::app::styled_context();
+                        let mut drawn = Vec::new();
+                        for _ in 0..4 {
+                            drawn = draw_in(&ctx, vec2(w, h), big, 100, &cx, &m);
+                        }
+                        let (value, mode) = (at(&drawn, "5.678"), at(&drawn, "DC V"));
+                        let subs: Vec<_> = drawn
+                            .iter()
+                            .filter(|(t, _)| t.starts_with("Sub ") || t.contains("11 more"))
+                            .map(|(_, rect)| *rect)
+                            .collect();
+                        assert_eq!(subs.len(), if folded { 5 } else { rows }, "{case}");
+                        let form = if mode.top() >= value.bottom() {
+                            Stacked
+                        } else if subs[0].top() >= value.bottom() {
+                            ModeBeside
+                        } else {
+                            AllBeside
+                        };
+                        // In the wide window the rows can take one line.
+                        if want == AllBeside {
+                            assert_ne!(form, Stacked, "{case}");
+                            all_beside += usize::from(form == AllBeside);
+                        } else {
+                            assert_eq!(form, want, "{case}");
+                        }
+                        for sub in subs {
+                            let ok = match form {
+                                Stacked => sub.top() >= mode.bottom() - 1.0,
+                                ModeBeside => mode.left() > value.right(),
+                                AllBeside => {
+                                    value.right() < sub.left() && sub.right() < mode.left()
+                                }
+                            };
+                            assert!(ok, "{case}: {value:?}, {mode:?}, {sub:?}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(all_beside > 0, "nothing beside the value");
+    }
+
+    /// Badges that come and go wrap the mode line, or push it from beside
+    /// the value to under it, at one width or another. The sub-values move
+    /// once at most for it, seen frame by frame, until the mode changes or
+    /// the column does. Without sub-values the line takes what it needs.
+    #[test]
+    fn badges_coming_and_going_move_the_sub_values_once_at_most() {
+        let tc = crate::settings::Settings::default().theme_colors(true);
+        let (mut moved, mut gave_back) = (0, 0);
+        for (big, pct) in [(false, 100), (false, 220), (true, 100)] {
+            for width in (150..700).step_by(6) {
+                for rows in [0, 1, 3] {
+                    let case = format!("big {big}, {pct} %, {width} pt, {rows}");
+                    let size = vec2(width as f32, 900.0);
+                    let quiet = reading_with_subs(rows);
+                    let mut lit = quiet.clone();
+                    lit.flags.hold = true;
+                    lit.flags.rel = true;
+                    let ctx = crate::app::styled_context();
+                    let frames = |m: &Measurement, limit: bool| -> Vec<Drawn> {
+                        let state = ReadingState {
+                            alarm_set: true,
+                            alarm: limit.then_some(Zone::Above),
+                            ..ReadingState::PLAIN
+                        };
+                        let cx = ReadingCtx {
+                            state,
+                            ..plain(&tc, ReadoutChoices::default())
+                        };
+                        (0..6)
+                            .map(|_| draw_in(&ctx, size, big, pct, &cx, m))
+                            .collect()
+                    };
+                    let settled = frames(&quiet, false).pop().unwrap();
+                    // What is under the reading, and its first sub-value.
+                    let probe = if rows > 0 { "Sub 1" } else { "below" };
+                    let start = at(&settled, probe).top();
+                    let mut tops = vec![start];
+                    for _ in 0..3 {
+                        for (m, limit) in [(&lit, true), (&quiet, false)] {
+                            tops.extend(frames(m, limit).iter().map(|d| at(d, probe).top()));
+                        }
+                    }
+                    let last = *tops.last().unwrap();
+                    tops.dedup_by(|a, b| (*a - *b).abs() < 0.1);
+                    if rows == 0 {
+                        assert_eq!(last, start, "{case}: nothing to hold still");
+                        gave_back += usize::from(tops.len() > 1);
+                        continue;
+                    }
+                    assert!(tops.len() <= 2, "{case}: {tops:?}");
+                    if tops.len() == 2 {
+                        moved += 1;
+                        let mut other = quiet.clone();
+                        other.mode = "AC V".into();
+                        frames(&other, false);
+                        let again = frames(&quiet, false).pop().unwrap();
+                        assert_eq!(at(&again, probe).top(), start, "{case}: another mode");
+                    }
+                }
+            }
+        }
+        assert!(moved > 20 && gave_back > 10, "{moved}, {gave_back}");
     }
 
     // ---- the mode selector ------------------------------------------------

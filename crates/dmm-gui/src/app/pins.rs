@@ -660,6 +660,7 @@ mod tests {
         a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts, headless_frame,
         key_tap, node_rect, to_rect,
     };
+    use crate::settings::Density;
     use dmm_lib::flags::StatusFlags;
     use dmm_lib::measurement::Elapsed;
     use eframe::egui::accesskit::{Node, NodeId, Toggled};
@@ -1095,6 +1096,155 @@ mod tests {
             }
         }
         assert!(checked >= 6, "{checked} stacked");
+    }
+
+    /// Give the window's meter modes and ranges to pick.
+    fn list_choices(window: &mut Window) {
+        use dmm_lib::protocol::{Choice, Setting};
+        let listed = |labels: [&'static str; 3]| -> Vec<Choice> {
+            let choice = |(id, label): (usize, &'static str)| Choice {
+                id: id as u16,
+                label: label.into(),
+                current: id == 0,
+            };
+            labels.into_iter().enumerate().map(choice).collect()
+        };
+        let choices = &mut window.app.connection.choices;
+        choices.set(Setting::Mode, listed(["V DC", "V AC", "V AC Hz"]));
+        choices.set(Setting::Range, listed(["Auto", "2.2V", "22V"]));
+        window.app.last_measurement.as_mut().unwrap().range_label = "22V".into();
+        window.settle();
+    }
+
+    /// The mode line is right above the first sub-value and its pin, and the
+    /// two dropdowns, the fold line and the pin each take the presses on all
+    /// of their own area, the pin's reach for a finger included. Tab goes
+    /// down the screen: mode, range, fold line, pin.
+    #[test]
+    fn the_mode_line_and_the_pin_keep_their_presses() {
+        let mut stacked = 0;
+        for density in [Density::Compact, Density::Touch] {
+            for big in [BigMeterMode::Off, BigMeterMode::Full] {
+                for m in [few(&["Max", "Average", "Min"]), power()] {
+                    for (w, h) in [(1280.0, 560.0), (260.0, 640.0), (300.0, 900.0)] {
+                        let case = format!("{density:?} {big:?} {w}x{h}, {}", m.mode);
+                        let mut window = Window::new(m.clone(), w, h);
+                        window.app.settings.density = Some(density);
+                        window.app.big_meter_mode = big;
+                        list_choices(&mut window);
+                        let mut names = vec!["Mode", "Range"];
+                        if window.node(MORE).is_some() {
+                            names.push(MORE);
+                        }
+                        names.push(PINS);
+                        let rects: Vec<Rect> = names
+                            .iter()
+                            .map(|name| to_rect(window.node(name).unwrap().bounds().unwrap()))
+                            .collect();
+                        for (i, a) in rects.iter().enumerate() {
+                            for (j, b) in rects.iter().enumerate().skip(i + 1) {
+                                assert!(
+                                    !a.shrink(0.1).intersects(b.shrink(0.1)),
+                                    "{case}: {} {a:?} over {} {b:?}",
+                                    names[i],
+                                    names[j]
+                                );
+                            }
+                        }
+                        let first = window.texts.iter().find(|(t, _)| t == window.drawn()[0]);
+                        if first.unwrap().1.top() >= rects[0].bottom() - 1.0 {
+                            stacked += 1;
+                        }
+
+                        // A press by the top and the bottom of each.
+                        for (name, rect) in names.iter().zip(&rects) {
+                            for y in [rect.top() + 1.0, rect.bottom() - 1.0] {
+                                let at = pos2(rect.center().x, y);
+                                for events in click_frames(at, egui::PointerButton::Primary) {
+                                    window.frame(events);
+                                }
+                                window.settle();
+                                let lists = window
+                                    .nodes
+                                    .iter()
+                                    .any(|(_, n)| n.label().is_some_and(|l| l.contains("V AC Hz")));
+                                let rungs = window
+                                    .nodes
+                                    .iter()
+                                    .any(|(_, n)| n.label().is_some_and(|l| l.contains("2.2V")));
+                                let unfolded = window.node(FEWER).is_some();
+                                let got = match (lists, rungs, unfolded, window.list_open()) {
+                                    (true, false, false, false) => "Mode",
+                                    (false, true, false, false) => "Range",
+                                    (false, false, true, false) => MORE,
+                                    (false, false, false, true) => PINS,
+                                    other => panic!("{case}, {name} at {at:?}: {other:?}"),
+                                };
+                                assert_eq!(got, *name, "{case} at {at:?}");
+                                if unfolded {
+                                    window.click(FEWER);
+                                } else {
+                                    window.key(Key::Escape);
+                                }
+                            }
+                        }
+
+                        window.ctx.memory_mut(|memory| {
+                            memory.request_focus(egui::Id::unique("nowhere"));
+                        });
+                        let mut tabs = Vec::new();
+                        for _ in 0..60 {
+                            window.key(Key::Tab);
+                            let focused = window.focused().unwrap_or_default();
+                            if let Some(name) = names.iter().find(|name| **name == focused)
+                                && !tabs.contains(name)
+                            {
+                                tabs.push(*name);
+                            }
+                        }
+                        assert_eq!(tabs, names, "{case}");
+                    }
+                }
+            }
+        }
+        assert!(stacked >= 12, "{stacked} stacked");
+    }
+
+    /// In the big meter the fit follows the badges, and still the sub-values
+    /// move once at most while the reading keeps its size.
+    #[test]
+    fn a_badge_moves_the_sub_values_of_the_big_meter_once_at_most() {
+        let mut moved = 0;
+        for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
+            for (w, h) in (260..620).step_by(20).flat_map(|w| [(w, 860), (w, 420)]) {
+                let mut window =
+                    Window::big(few(&["Max", "Average", "Min"]), mode, w as f32, h as f32);
+                let place = |window: &Window| {
+                    let of = |text: &str| window.texts.iter().find(|(t, _)| t == text).unwrap().1;
+                    (of("13.50").height(), of("Max").top())
+                };
+                let mut places = vec![place(&window)];
+                for _ in 0..3 {
+                    for lit in [true, false] {
+                        let flags = &mut window.app.last_measurement.as_mut().unwrap().flags;
+                        (flags.hold, flags.rel, flags.auto_range) = (lit, lit, lit);
+                        window.settle();
+                        window.settle();
+                        places.push(place(&window));
+                    }
+                }
+                // Fitted afresh, it settles within a pixel or two. Where the
+                // badges make the line the widest thing in the window the
+                // reading itself shrinks for them, sub-values and all.
+                let moves = places
+                    .windows(2)
+                    .filter(|p| (p[0].0 - p[1].0).abs() <= 2.0 && (p[0].1 - p[1].1).abs() > 2.0)
+                    .count();
+                assert!(moves <= 1, "{mode:?} {w}x{h}: {places:?}");
+                moved += moves;
+            }
+        }
+        assert!(moved > 0, "no window wraps the line");
     }
 
     /// Unfolding shows them all under the same form, for as long as the

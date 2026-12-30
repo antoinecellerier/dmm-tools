@@ -267,6 +267,12 @@ text colour, a control lines up on the edge its neighbours use, a row says no
 word twice, and a heading adds no gap of its own: emphasis and stray spacing
 pull the eye from the measurement.
 
+**The mode stands right under the value, above the sub-values.** It says what
+the number is, and up to fifteen rows between the two would part them. A
+badge can wrap the mode line onto a second row, and the line then keeps that
+row until the mode or the width changes: the sub-values move once, not each
+time the badge comes and goes (`display/mod.rs`).
+
 **Several sub-values stand in columns, at every size.** Two or more fill as
 many columns as fit, a name at the left and digits right-aligned, where a
 run-on line would shift each value whenever one before it changed length.
@@ -340,10 +346,11 @@ kept, as a small readout window would cramp the next launch's full layout
 (`App::track_layout` in `app/layout.rs`).
 
 **In big meter, the reading's layout is whichever gives the biggest value.**
-Value over mode line, value │ mode with the sub-values under it, or value │
-sub-values │ mode: there is no width breakpoint (`display/fit.rs`). Beside
-the value, the sub-values come before the mode. They are readings and the
-mode is a control.
+Value over mode line over sub-values, value │ mode with the sub-values under
+both, or value │ sub-values │ mode: there is no width breakpoint
+(`display/fit.rs`). With all three side by side the sub-values come before
+the mode: they are readings, the mode is a control, and it is still on the
+value's own line.
 
 **In big meter, all the sub-values show while the reading stays large.** The
 limit is the reading's size with every row drawn, still larger than it is
@@ -356,7 +363,7 @@ can: the pinned ones, chosen in the other layouts. A folded value over range
 is named by the button that leaves the mode, in small text laid over blank
 space: one that flickers must not resize the reading.
 
-![The big meter's three forms: the value over the mode line, the sub-values under the value and the mode, and all three side by side](sketches/big-meter-forms.svg)
+![The big meter's three forms: the value over the mode line over the sub-values, the sub-values under the value and the mode, and all three side by side](sketches/big-meter-forms.svg)
 
 **Under a window-sized reading, one line at most.** In big meter and minimal
 mode a connection problem shows its title, with the steps in its hover text:
