@@ -619,7 +619,7 @@ scale. A layout showing neither the graph nor the recording is the
 
 ### Big Meter Mode
 
-![Big meter mode — a UT181A reading scaled to fill the window, with its frequency and period, the mode line and the remote-control buttons](../assets/gui-big-meter.webp)
+![Big meter mode — a UT181A reading scaled to fill the window, with the mode line under it, its frequency and period, and the remote-control buttons](../assets/gui-big-meter.webp)
 
 Activated when both graph and recording panels are hidden (in the
 [layout](#layout) or by the toggle). The reading display scales to fill the available space —
