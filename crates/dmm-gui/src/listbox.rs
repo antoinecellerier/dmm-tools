@@ -237,8 +237,7 @@ pub(crate) struct TickList {
     /// Its top left corner.
     at: Pos2,
     width: f32,
-    /// Its focus is asked for again on the frame after it opens: the click
-    /// that opened it is a click outside the entry, which then loses it.
+    /// Its rows are yet to take the focus: they do as they are first drawn.
     focus_pending: bool,
 }
 
@@ -295,7 +294,10 @@ impl TickList {
         }
         if leave || !wanted || !Popup::is_id_open(ctx, id) {
             Popup::close_id(ctx, id);
-            ctx.memory_mut(|m| m.request_focus(opener));
+            // One opened in its place has taken the focus.
+            if !Popup::is_any_open(ctx) {
+                ctx.memory_mut(|m| m.request_focus(opener));
+            }
             return None;
         }
         let shown = Popup::new(id, ctx.clone(), self.at, egui::LayerId::background())

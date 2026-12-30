@@ -575,6 +575,7 @@ fn pin_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::DmmMessage;
     use crate::app::test_support::{
         a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts, finger_down, finger_up,
         headless_frame, key_tap, node_rect, to_rect,
@@ -985,6 +986,34 @@ mod tests {
         sweep((500..=1000).map(|h| vec2(1280.0, h as f32)).collect());
         sweep((325..=1300).map(|w| vec2(w as f32, 900.0)).collect());
         assert!(edges >= 4, "{edges} edges met");
+    }
+
+    /// The graph's list of lines, opened over the list of pins by a click,
+    /// keeps the keyboard: the one it replaces doesn't take it back.
+    #[test]
+    fn a_list_opened_over_the_pins_keeps_the_keyboard() {
+        let mut window = Window::new(power(), 900.0, 800.0);
+        window.app.last_measurement = None;
+        for _ in 0..3 {
+            window.app.deliver(DmmMessage::Measurement(power()));
+        }
+        window.settle();
+        window.click(PINS);
+        assert!(window.list_open());
+        let mut names = window.nodes.iter().filter_map(|(_, node)| node.label());
+        let more = names.find(|name| name.starts_with("Choose the traces to draw"));
+        let more = more.expect("a button for the rest").to_owned();
+        window.click(&more);
+        assert!(!window.list_open());
+        assert_eq!(window.focused(), Some("Show Voltage trace"));
+        // And hands it back to its own button.
+        window.key(Key::Escape);
+        assert_eq!(window.focused(), Some(&*more));
+
+        window.click(&more);
+        window.click(PINS);
+        assert!(window.list_open());
+        assert_eq!(window.focused(), Some("Automatic"));
     }
 
     /// Nothing the fold and the pin add leaves the reading's column, nor
