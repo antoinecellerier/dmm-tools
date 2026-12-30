@@ -4,7 +4,7 @@
 //! waveform its readings trace. Nothing here knows about button presses or
 //! meter state — [`super::state`] holds that.
 
-use std::f64::consts::TAU;
+use std::f64::consts::{SQRT_2, TAU};
 
 use super::MockMode;
 use crate::measurement::{Elapsed, MainLabel, MeasuredValue, NO_UNIT};
@@ -28,7 +28,10 @@ pub(super) struct Scenario {
     pub(super) mode: &'static str,
     pub(super) mode_raw: u16,
     pub(super) range_raw: u8,
-    pub(super) unit: &'static str,
+    /// Every unit the main reading is shown in, as [`AuxSpec::units`].
+    /// `value_fn` and `range_max` are in the first; with a second,
+    /// [`autoranged`] picks between them.
+    pub(super) units: &'static [&'static str],
     pub(super) range_label: &'static str,
     pub(super) range_max: f64,
     /// Period of the waveform, and of the auto-cycle's stay on this
@@ -450,8 +453,13 @@ fn shown(value: f64, decimals: usize) -> Option<AuxReading> {
 /// A sub-value with `digits` digits in all, one of them at least before the
 /// point.
 fn shown_digits(value: f64, digits: usize) -> Option<AuxReading> {
+    shown(value, decimals_for(value, digits))
+}
+
+/// Digits after the point that give `value` `digits` in all.
+fn decimals_for(value: f64, digits: usize) -> usize {
     let before_point = value.abs().max(1.0).log10() as usize + 1;
-    shown(value, digits.saturating_sub(before_point))
+    digits.saturating_sub(before_point)
 }
 
 /// Watt-hours or volt-ampere-hours up to `t`: S integrated, each stage's
@@ -605,6 +613,136 @@ const MINMAX_AUX: &[AuxSpec] = &[
     aux("Min", &["V"], |t, _| minmax_extreme(t, f64::lt)),
 ];
 
+/// The first reading four digits with one after the point can't show, where
+/// an autoranged value goes to its next unit: 999.9 mV, then 1.000 V.
+const FULL_COUNT: f64 = 1000.0;
+
+/// `value` as an autoranging meter shows it, with four digits: in its first
+/// unit, or in its second, a thousand times it, once it would read
+/// [`FULL_COUNT`].
+pub(super) fn autoranged(value: f64) -> AuxReading {
+    // As shown, so 999.96 is 1.000 of the next unit and never 1000.0.
+    let full = (value.abs() * 10.0).round() / 10.0 >= FULL_COUNT;
+    let (value, unit) = if full {
+        (value / 1000.0, 1)
+    } else {
+        (value, 0)
+    };
+    AuxReading {
+        unit,
+        decimals: Some(decimals_for(value, 4)),
+        ..MeasuredValue::Normal(value).into()
+    }
+}
+
+/// The `autorange` scenario's period. A graph of one minute shows it whole.
+const AUTORANGE_PERIOD_SECS: f64 = 60.0;
+
+/// The level at which the `autorange` load draws 1 mA, half the one where the
+/// main reading changes unit. Its current grows with the level's square: a
+/// resistor's trace would lie under the main one on a graph.
+const AUTORANGE_MILLIAMP_AT: f64 = 500.0;
+
+/// The `autorange` signal's RMS level: seconds into the period and mV, with
+/// a steady ratio per second between two points.
+///
+/// Three parts, each a worse case for a layout than the one before:
+/// 1. A sweep up and back down, in which each unit changes on its own.
+/// 2. The level hovers ([`AUTORANGE_HOVERS`]) where Current changes unit,
+///    then where the main reading does.
+/// 3. The level swings across both, while the frequency swings at a pace of
+///    its own across the one where Frequency changes unit.
+///
+/// The flipping of parts 2 and 3 is a deliberate worst case: a real meter
+/// ranges with hysteresis and doesn't change unit every few readings.
+const AUTORANGE_LEVEL: &[(f64, f64)] = &[
+    (0.0, 300.0),
+    (AUTORANGE_PEAK_SECS, 1700.0),
+    (30.0, 300.0),
+    (32.5, 500.0),
+    (39.5, 500.0),
+    (41.5, 1000.0),
+    (48.5, 1000.0),
+    (49.5, 350.0),
+    (50.7, 1400.0),
+    (51.9, 350.0),
+    (53.1, 1400.0),
+    (54.3, 350.0),
+    (55.5, 1400.0),
+    (56.7, 350.0),
+    (AUTORANGE_PERIOD_SECS, 300.0),
+];
+
+/// When [`AUTORANGE_LEVEL`] is at its highest.
+const AUTORANGE_PEAK_SECS: f64 = 15.0;
+
+/// The `autorange` signal's frequency, in Hz, as [`AUTORANGE_LEVEL`] gives
+/// its level: one slower sweep, then the swings of part 3.
+const AUTORANGE_HERTZ: &[(f64, f64)] = &[
+    (0.0, 400.0),
+    (22.5, 1600.0),
+    (45.0, 400.0),
+    (49.2, 800.0),
+    (51.0, 1250.0),
+    (52.8, 800.0),
+    (54.6, 1250.0),
+    (56.4, 800.0),
+    (AUTORANGE_PERIOD_SECS, 400.0),
+];
+
+/// When the level starts to hover, how long it does, and how: by 1% either
+/// side, slowly enough for a few readings on each. It ends on the upper side
+/// as it starts there, so the level leaves without one more, shorter flip.
+const AUTORANGE_HOVERS: [f64; 2] = [32.5, 41.5];
+const AUTORANGE_HOVER_SECS: f64 = 7.0;
+const AUTORANGE_RIPPLE: f64 = 0.01;
+const AUTORANGE_RIPPLE_SECS: f64 = AUTORANGE_HOVER_SECS / 7.5;
+
+/// The sweep through `points` at `in_period`.
+fn swept(points: &[(f64, f64)], in_period: f64) -> f64 {
+    let next = points
+        .partition_point(|&(secs, _)| secs <= in_period)
+        .clamp(1, points.len() - 1);
+    let ((from, start), (to, end)) = (points[next - 1], points[next]);
+    start * (end / start).powf((in_period - from) / (to - from))
+}
+
+fn autorange_millivolts(t: f64) -> f64 {
+    let in_period = t.rem_euclid(AUTORANGE_PERIOD_SECS);
+    let ripple = AUTORANGE_HOVERS
+        .iter()
+        .map(|start| in_period - start)
+        .find(|hovered| (0.0..AUTORANGE_HOVER_SECS).contains(hovered))
+        .map_or(0.0, |hovered| {
+            AUTORANGE_RIPPLE * (hovered / AUTORANGE_RIPPLE_SECS * TAU).sin()
+        });
+    swept(AUTORANGE_LEVEL, in_period) * (1.0 + ripple)
+}
+
+fn autorange_value(t: f64, _duration: f64) -> MeasuredValue {
+    MeasuredValue::Normal(autorange_millivolts(t))
+}
+
+/// The signal's current and frequency, and the highest its wave has reached
+/// since the period started.
+const AUTORANGE_AUX: &[AuxSpec] = &[
+    aux("Current", &["\u{00B5}A", "mA"], |t, _| {
+        let level = autorange_millivolts(t) / AUTORANGE_MILLIAMP_AT;
+        Some(autoranged(1000.0 * level * level))
+    }),
+    aux("Frequency", &["Hz", "kHz"], |t, _| {
+        let in_period = t.rem_euclid(AUTORANGE_PERIOD_SECS);
+        Some(autoranged(swept(AUTORANGE_HERTZ, in_period)))
+    }),
+    // A sine's crest, not its RMS level: Max would otherwise go to V with
+    // the main reading, never on its own. The level only rises up to its
+    // peak, so the highest so far is the one there or the live one.
+    aux("Max", &["mV", "V"], |t, _| {
+        let highest_at = t.rem_euclid(AUTORANGE_PERIOD_SECS).min(AUTORANGE_PEAK_SECS);
+        Some(autoranged(SQRT_2 * autorange_millivolts(highest_at)))
+    }),
+];
+
 /// Every scenario, in [`MockMode`]'s declaration order: a mode's index here
 /// is its discriminant, its place in [`MockMode::ALL`] and its
 /// `Protocol::choices` id. Those up to `Noise` come in auto-cycle order; the
@@ -612,7 +750,7 @@ const MINMAX_AUX: &[AuxSpec] = &[
 /// the first nine entries is load-bearing for the GUI demo and several
 /// tests; the multi-display and differential modes, and the noisy one after
 /// them, were appended so it stayed unchanged.
-pub(super) static SCENARIOS: [Scenario; 16] = [
+pub(super) static SCENARIOS: [Scenario; 17] = [
     Scenario {
         id: MockMode::DcV,
         label: "dcv",
@@ -621,7 +759,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "DC V",
         mode_raw: 0x02,
         range_raw: 1,
-        unit: "V",
+        units: &["V"],
         range_label: "22V",
         range_max: 22.0,
         duration_secs: 10.0,
@@ -637,7 +775,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "AC V",
         mode_raw: 0x00,
         range_raw: 2,
-        unit: "V",
+        units: &["V"],
         range_label: "220V",
         range_max: 220.0,
         duration_secs: AC_DURATION_SECS,
@@ -653,7 +791,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "\u{03A9}",
         mode_raw: 0x06,
         range_raw: 2,
-        unit: "k\u{03A9}",
+        units: &["k\u{03A9}"],
         range_label: "22k\u{03A9}",
         range_max: 22.0,
         duration_secs: 10.0,
@@ -669,7 +807,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "Capacitance",
         mode_raw: 0x09,
         range_raw: 3,
-        unit: "\u{00B5}F",
+        units: &["\u{00B5}F"],
         range_label: "22\u{00B5}F",
         range_max: 22.0,
         duration_secs: 10.0,
@@ -685,7 +823,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "Hz",
         mode_raw: 0x04,
         range_raw: 1,
-        unit: "Hz",
+        units: &["Hz"],
         range_label: "220Hz",
         range_max: 220.0,
         duration_secs: 8.0,
@@ -701,7 +839,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "Temp \u{00B0}C",
         mode_raw: 0x0A,
         range_raw: 0,
-        unit: "\u{00B0}C",
+        units: &["\u{00B0}C"],
         range_label: "",
         range_max: 400.0,
         duration_secs: 8.0,
@@ -717,7 +855,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "DC mA",
         mode_raw: 0x0E,
         range_raw: 1,
-        unit: "mA",
+        units: &["mA"],
         range_label: "220mA",
         range_max: 220.0,
         duration_secs: 8.0,
@@ -733,7 +871,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "\u{03A9}",
         mode_raw: 0x06,
         range_raw: 5,
-        unit: "M\u{03A9}",
+        units: &["M\u{03A9}"],
         range_label: "22M\u{03A9}",
         range_max: 22.0,
         duration_secs: 2.0,
@@ -749,7 +887,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "NCV",
         mode_raw: 0x14,
         range_raw: 0,
-        unit: "",
+        units: &[""],
         range_label: "",
         range_max: 4.0,
         duration_secs: 4.0,
@@ -774,7 +912,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "AC V Hz",
         mode_raw: 0x00,
         range_raw: 2,
-        unit: "V",
+        units: &["V"],
         range_label: "220V",
         range_max: 220.0,
         duration_secs: AC_DURATION_SECS,
@@ -790,7 +928,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "Temp \u{00B0}C T1 (T2)",
         mode_raw: 0x0A,
         range_raw: 0,
-        unit: "\u{00B0}C",
+        units: &["\u{00B0}C"],
         range_label: "",
         range_max: 400.0,
         duration_secs: 8.0,
@@ -811,7 +949,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "Temp \u{00B0}C T1-T2",
         mode_raw: 0x0A,
         range_raw: 0,
-        unit: "\u{00B0}C",
+        units: &["\u{00B0}C"],
         range_label: "",
         range_max: 400.0,
         duration_secs: 8.0,
@@ -827,7 +965,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "Temp \u{00B0}C T2-T1",
         mode_raw: 0x0A,
         range_raw: 0,
-        unit: "\u{00B0}C",
+        units: &["\u{00B0}C"],
         range_label: "",
         range_max: 400.0,
         duration_secs: 8.0,
@@ -849,7 +987,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "DC mV",
         mode_raw: 0x03,
         range_raw: 0,
-        unit: "mV",
+        units: &["mV"],
         range_label: "220mV",
         range_max: 220.0,
         duration_secs: 60.0,
@@ -868,7 +1006,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         // its bytes would bring that mode's ranges and specifications.
         mode_raw: 0x40,
         range_raw: 0,
-        unit: "W",
+        units: &["W"],
         range_label: "",
         range_max: 360.0,
         duration_secs: POWER_PERIOD_SECS,
@@ -884,7 +1022,7 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         mode: "V DC",
         mode_raw: 0x02,
         range_raw: 1,
-        unit: "V",
+        units: &["V"],
         range_label: "22V",
         range_max: 22.0,
         duration_secs: MINMAX_PERIOD_SECS as f64,
@@ -892,11 +1030,29 @@ pub(super) static SCENARIOS: [Scenario; 16] = [
         aux: MINMAX_AUX,
         main_label: None,
     },
+    Scenario {
+        id: MockMode::AutoRange,
+        label: "autorange",
+        description: "AC Voltage, current and frequency, each changing unit on its own",
+        aliases: &["auto-range", "auto_range"],
+        mode: "AC V",
+        // No byte of the UT61+ mode table: its AC V has no mV range, and its
+        // ranges and specifications would not be this reading's.
+        mode_raw: 0x41,
+        range_raw: 0,
+        units: &["mV", "V"],
+        range_label: "",
+        range_max: 2000.0,
+        duration_secs: AUTORANGE_PERIOD_SECS,
+        value_fn: autorange_value,
+        aux: AUTORANGE_AUX,
+        main_label: None,
+    },
 ];
 
 // `MockMode::scenario` indexes the table by discriminant, so every entry must
 // sit at its own variant's index, and the table must reach the last variant
-// (`MinMax` — a variant declared after it moves the second check there).
+// (`AutoRange` — a variant declared after it moves the second check there).
 const _: () = {
     let mut i = 0;
     while i < SCENARIOS.len() {
@@ -907,7 +1063,7 @@ const _: () = {
         i += 1;
     }
     assert!(
-        MockMode::MinMax as usize + 1 == SCENARIOS.len(),
+        MockMode::AutoRange as usize + 1 == SCENARIOS.len(),
         "SCENARIOS must have one entry per MockMode variant"
     );
 };

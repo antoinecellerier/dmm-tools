@@ -62,6 +62,7 @@ pub enum MockMode {
     Noise,
     Power,
     MinMax,
+    AutoRange,
 }
 
 /// How many scenarios the auto-cycle and SELECT go round: those up to
@@ -364,17 +365,7 @@ impl MockProtocol {
             .iter()
             .filter_map(|spec| {
                 let reading = (spec.read_fn)(elapsed, duration)?;
-                let (value, display_raw) = match (reading.value, reading.decimals) {
-                    (MeasuredValue::Normal(v), Some(decimals)) => {
-                        let v = Self::rounded(v, decimals);
-                        (MeasuredValue::Normal(v), Some(format!("{v:.decimals$}")))
-                    }
-                    (value, _) => {
-                        let value = Self::as_displayed(value);
-                        let display_raw = Self::format_display(&value);
-                        (value, display_raw)
-                    }
-                };
+                let (value, display_raw) = Self::shown(reading.value, reading.decimals);
                 Some(AuxValue {
                     label: Cow::Borrowed(spec.label),
                     display_raw,
@@ -384,6 +375,22 @@ impl MockProtocol {
                 })
             })
             .collect()
+    }
+
+    /// `value` as the display shows it, and its digits: `decimals` after the
+    /// point, or as many as the display holds.
+    fn shown(value: MeasuredValue, decimals: Option<usize>) -> (MeasuredValue, Option<String>) {
+        match (value, decimals) {
+            (MeasuredValue::Normal(v), Some(decimals)) => {
+                let v = Self::rounded(v, decimals);
+                (MeasuredValue::Normal(v), Some(format!("{v:.decimals$}")))
+            }
+            (value, _) => {
+                let value = Self::as_displayed(value);
+                let display_raw = Self::format_display(&value);
+                (value, display_raw)
+            }
+        }
     }
 
     /// Elapsed seconds since the current scenario started. Uses
@@ -506,7 +513,15 @@ impl Protocol for MockProtocol {
             self.state.aux_elapsed(elapsed),
             scenario.duration_secs,
         );
+        // The buttons act on the first unit's numbers, so a REL baseline or a
+        // stored extreme outlasts a change of unit.
         let value = Self::as_displayed(self.state.apply(raw));
+        let progress = Self::compute_progress(&value, scenario.range_max);
+        let reading = match value {
+            MeasuredValue::Normal(v) if scenario.units.len() > 1 => scenarios::autoranged(v),
+            value => value.into(),
+        };
+        let (value, display_raw) = Self::shown(reading.value, reading.decimals);
         let range_raw = self.reported_range();
 
         let measurement = Measurement {
@@ -514,9 +529,9 @@ impl Protocol for MockProtocol {
             mode_raw: scenario.mode_raw,
             range_raw,
             range_label: self.range_label(scenario, range_raw),
-            unit: Cow::Borrowed(scenario.unit),
-            display_raw: Self::format_display(&value),
-            progress: Self::compute_progress(&value, scenario.range_max),
+            unit: Cow::Borrowed(scenario.units[reading.unit]),
+            display_raw,
+            progress,
             flags: self.state.flags(),
             aux_values,
             main_label: scenario.main_label,
@@ -855,8 +870,8 @@ pub fn open_simulated(
 pub(crate) fn all_units(out: &mut crate::protocol::Units) {
     use crate::measurement::NO_UNIT;
     for scenario in &SCENARIOS {
-        out.insert(scenario.unit);
         let units = scenario.aux.iter().flat_map(|aux| aux.units);
+        let units = scenario.units.iter().chain(units);
         // Walked as it is shown: none.
         out.extend(units.map(|&unit| if unit == NO_UNIT { "" } else { unit }));
     }
@@ -1125,7 +1140,7 @@ mod tests {
         for &mode in MockMode::ALL {
             let count = match mode {
                 MockMode::Power => 15,
-                MockMode::MinMax => 3,
+                MockMode::MinMax | MockMode::AutoRange => 3,
                 _ => widest,
             };
             let profile = *MockProtocol::with_mode(mode).profile();
@@ -1144,7 +1159,10 @@ mod tests {
             .copied()
             .filter(|mode| mode.pinned_only())
             .collect();
-        assert_eq!(pinned_only, [MockMode::Power, MockMode::MinMax]);
+        assert_eq!(
+            pinned_only,
+            [MockMode::Power, MockMode::MinMax, MockMode::AutoRange]
+        );
 
         let clock = Clock::manual();
         let mut cycling = MockProtocol::new().with_clock(clock.clone());
@@ -1370,6 +1388,146 @@ mod tests {
         }
         assert!(max.0 > 7.0 && min.0 < 3.0, "{max:?} {min:?}");
         assert!(renewed > 10, "Max was only set {renewed} times");
+    }
+
+    /// What `autorange` shows over its first `secs` seconds, a reading every
+    /// `step_ms`: the time, then value and unit of the main reading and of
+    /// each sub-value, in the frame's order.
+    fn autorange_over(secs: u64, step_ms: u64) -> Vec<(f64, [(f64, String); 4])> {
+        let clock = Clock::manual();
+        let mut proto = MockProtocol::with_mode(MockMode::AutoRange).with_clock(clock.clone());
+        (0..=secs * 1000 / step_ms)
+            .map(|i| {
+                let m = proto.request_measurement(&NullTransport).unwrap();
+                clock.advance(Duration::from_millis(step_ms));
+                assert_eq!(m.mode, "AC V");
+                let labels: Vec<&str> = m.aux_values.iter().map(|a| a.label.as_ref()).collect();
+                assert_eq!(labels, ["Current", "Frequency", "Max"]);
+                let mains = (&m.value, m.display_raw.as_deref(), m.unit.as_ref());
+                let row = |i: usize| {
+                    let a = &m.aux_values[i];
+                    (&a.value, a.display_raw.as_deref(), a.unit.as_ref())
+                };
+                let shown = [mains, row(0), row(1), row(2)].map(|(value, digits, unit)| {
+                    let digits = digits.unwrap();
+                    assert_eq!(digits.len(), 5, "{digits} is not four digits and a point");
+                    let v = digits.parse().unwrap();
+                    assert!(matches!(value, MeasuredValue::Normal(n) if *n == v));
+                    (v, unit.to_string())
+                });
+                ((i * step_ms) as f64 / 1000.0, shown)
+            })
+            .collect()
+    }
+
+    /// Each unit of `autorange` changes on its own on the way up and back
+    /// down; then Current's and after it the main reading's flips every few
+    /// readings; then all but Max's do, no two at one reading.
+    #[test]
+    fn autorange_units_change_at_different_points() {
+        const MAIN: usize = 0;
+        const CURRENT: usize = 1;
+        const FREQUENCY: usize = 2;
+        const MAX: usize = 3;
+        let readings = autorange_over(59, 100);
+        assert_eq!(
+            readings[0].1.clone().map(|(_, unit)| unit),
+            ["mV", "\u{00B5}A", "Hz", "mV"]
+        );
+        let mut changes = Vec::new();
+        for pair in readings.windows(2) {
+            let ((_, before), (t, now)) = (&pair[0], &pair[1]);
+            changes.extend((0..4).filter(|&i| before[i].1 != now[i].1).map(|i| (*t, i)));
+        }
+        let during = |from: f64, to: f64| -> (Vec<usize>, Vec<f64>) {
+            let part: Vec<_> = changes
+                .iter()
+                .filter(|c| (from..to).contains(&c.0))
+                .collect();
+            let gaps = part.windows(2).map(|w| w[1].0 - w[0].0).collect();
+            (part.iter().map(|c| c.1).collect(), gaps)
+        };
+
+        let (which, gaps) = during(0.0, 32.0);
+        let up = [CURRENT, MAX, MAIN, FREQUENCY];
+        assert_eq!(which, [&up[..], &[MAIN, CURRENT, FREQUENCY]].concat());
+        assert!(gaps.iter().all(|gap| *gap > 2.0), "{gaps:?}");
+
+        for (from, to, hovering) in [(32.0, 40.0, CURRENT), (40.0, 49.0, MAIN)] {
+            let (which, gaps) = during(from, to);
+            assert!(which.len() > 10, "{which:?}");
+            assert!(which.iter().all(|i| *i == hovering), "{which:?}");
+            assert!(gaps.iter().all(|gap| (0.15..1.0).contains(gap)), "{gaps:?}");
+        }
+
+        let (which, gaps) = during(49.0, 60.0);
+        for i in [MAIN, CURRENT, FREQUENCY] {
+            assert!(which.iter().filter(|w| **w == i).count() >= 4, "{which:?}");
+        }
+        assert!(!which.contains(&MAX), "{which:?}");
+        assert!(gaps.iter().all(|gap| *gap > 0.15), "{gaps:?}");
+    }
+
+    /// A change of unit moves no value: in base units each reads on from the
+    /// reading before. Max is the exception where a period starts, and never
+    /// falls within one.
+    #[test]
+    fn autorange_values_are_continuous_across_a_change_of_unit() {
+        let (mut last, mut max_alone_in_volts) = (None::<[f64; 4]>, false);
+        for (t, shown) in autorange_over(121, 5) {
+            let base = shown
+                .clone()
+                .map(|(value, unit)| value * crate::transform::si_prefix(&unit).1);
+            let starts = t % 60.0 == 0.0;
+            if let Some(last) = last {
+                for (i, (a, b)) in last.into_iter().zip(base).enumerate() {
+                    if i == 3 && starts {
+                        assert!(b < a / 2.0, "t={t}: Max goes on from {a} to {b}");
+                    } else {
+                        assert!((b / a - 1.0).abs() < 0.02, "t={t}: {i} from {a} to {b}");
+                    }
+                }
+                assert!(starts || base[3] >= last[3], "t={t}: Max fell");
+            }
+            assert!(base[3] > base[0], "t={t}: {shown:?}");
+            let milliamps = (base[0] / 0.5).powi(2);
+            assert!(
+                (base[1] * 1000.0 / milliamps - 1.0).abs() < 2e-3,
+                "t={t}: {shown:?}"
+            );
+            max_alone_in_volts |= shown[3].1 == "V" && shown[0].1 == "mV" && t > 20.0;
+            last = Some(base);
+        }
+        assert!(max_alone_in_volts);
+    }
+
+    #[test]
+    fn autoranged_neighbours_meet_at_the_full_count() {
+        for (value, unit, digits) in [
+            (999.94, 0, "999.9"),
+            (999.96, 1, "1.000"),
+            (1000.0, 1, "1.000"),
+            (-1000.0, 1, "-1.000"),
+            (-300.0, 0, "-300.0"),
+        ] {
+            let reading = scenarios::autoranged(value);
+            assert_eq!(reading.unit, unit, "{value}");
+            let (_, shown) = MockProtocol::shown(reading.value, reading.decimals);
+            assert_eq!(shown.as_deref(), Some(digits), "{value}");
+        }
+    }
+
+    /// REL's baseline is the reading it was taken at, whatever unit that was
+    /// in and the difference is.
+    #[test]
+    fn rel_outlasts_a_change_of_unit() {
+        let clock = Clock::manual();
+        let mut proto = MockProtocol::with_mode(MockMode::AutoRange).with_clock(clock.clone());
+        proto.send_command(&NullTransport, cmd::REL).unwrap();
+        clock.advance(Duration::from_secs(15));
+        let m = proto.request_measurement(&NullTransport).unwrap();
+        // 300 mV at the start, 1.7 V at the top of the sweep.
+        assert_eq!((m.display_raw.as_deref(), &*m.unit), (Some("1.400"), "V"));
     }
 
     /// Every unit a sub-value can name is one its table lists.
@@ -1851,6 +2009,7 @@ mod tests {
                     | MockMode::TempDiffRev
                     | MockMode::Power
                     | MockMode::MinMax
+                    | MockMode::AutoRange
             ) {
                 continue;
             }

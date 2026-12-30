@@ -902,11 +902,11 @@ dmm-cli completions powershell >> $PROFILE
 
 ### Mock modes
 
-`--device mock` cycles through these scenarios, except `power` and `minmax`,
-which only show when pinned. `--mock-mode <MODE>` on `read`, `get` or `set`
-pins one, and without it the saved `mock_mode` does, which is `dmm-gui`'s Mock
-mode setting. `--mock-mode` is refused unless the mock is the run's device,
-typed or saved:
+`--device mock` cycles through these scenarios, except `power`, `minmax` and
+`autorange`, which only show when pinned. `--mock-mode <MODE>` on `read`,
+`get` or `set` pins one, and without it the saved `mock_mode` does, which is
+`dmm-gui`'s Mock mode setting. `--mock-mode` is refused unless the mock is the
+run's device, typed or saved:
 
 | Mode | Description |
 |---|---|
@@ -926,6 +926,7 @@ typed or saved:
 | `noise` | DC mV, noisy with spikes (for graph and minimap checks) |
 | `power` | AC+DC power of a mains load, with 15 sub-displays |
 | `minmax` | DC Voltage with maximum, average and minimum sub-displays |
+| `autorange` | AC Voltage, current and frequency, each changing unit on its own |
 
 ```bash
 dmm-cli --device mock read --mock-mode dcv

@@ -21,7 +21,7 @@
 - **Unsupported USB test instruments (USBTMC) are named when no meter is found** — with where to report one that is a multimeter.
 - **A capture report's text leaves the Bluetooth address out** — the transport's info and error texts named the meter by it, and a report is written to be shared. Thanks to [@lorf](https://github.com/lorf) ([#81](https://github.com/antoinecellerier/dmm-tools/pull/81)).
 - **`command light` changes the display brightness on an OWON CMS101 or CMS061, or a UNI-T UT217A** — offered on the UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) and [@valiant8086](https://github.com/valiant8086) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
-- **Mock modes with many sub-values** — `--mock-mode power` has 15, `minmax` has Max, Average and Min with their times.
+- **Mock modes with many sub-values** — `--mock-mode power` has 15, `minmax` Max, Average and Min with their times, `autorange` values that each change unit on their own.
 - **A UT181A's MIN/MAX times read in minutes and hours** — `@2m 5s`, not `@125s`; Average's reads `(2m 5s)`, the time it covers, marked in JSON by `elapsed_kind`.
 
 ### Bug fixes
