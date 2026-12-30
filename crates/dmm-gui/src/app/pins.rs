@@ -1,0 +1,1507 @@
+//! Which of several sub-values stay in view when the rest are folded: the
+//! user's choice per meter and mode, or the first ones the meter sends, and
+//! the list the pin opens to choose them.
+//!
+//! The choice is the settings' (`settings/meters.rs`), looked up by the
+//! model whose readings are on screen. How the values left are drawn, with
+//! the line that shows the others, is `display/aux_fold.rs`.
+
+use std::borrow::Cow;
+
+use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement};
+use dmm_lib::text::TextKind;
+use dmm_lib::transform::RAW_LABEL;
+use dmm_shared::tr;
+use eframe::egui::{
+    self, Align2, FontId, Key, Modifiers, Popup, Rect, Response, Role, Sense, TextStyle, Ui, Vec2,
+    WidgetInfo, pos2, vec2,
+};
+
+use super::layout::{Forms, ReadingRoom};
+use super::{App, BigMeterMode, Panel, Sizing};
+use crate::a11y::ResponseA11yExt;
+use crate::display::{self, AuxFold, AuxShown};
+use crate::listbox::navigate_choice_entries;
+use crate::settings::Meters;
+
+/// A meter that sends no more than this many keeps them all in view until
+/// the user chooses.
+const FEW: usize = 5;
+/// Of more, how many stay when they don't all fit.
+const FIRST: usize = 4;
+
+/// How much larger than it needs to be the room has to grow before folded
+/// values that would fit are all shown again: more than the pixel a resize
+/// may come and go by.
+const UNFOLD_MARGIN: f32 = 16.0;
+
+/// The big meter shows every value while that leaves its reading this many
+/// times the size it has beside the graph; the values under it are then as
+/// much larger than theirs. One limit rather than a share of the size the
+/// pinned ones alone would leave it, which falls and rises again as a window
+/// grows.
+const BIG_ENOUGH: f32 = 1.25;
+
+/// The tick of a value that stays. `✓` has no glyph in the bundled fonts.
+const TICK: &str = "\u{2714}";
+
+/// The values' text and the gaps between the parts of a row of the list.
+const TICK_WIDTH: f32 = 16.0;
+const ROW_GAP: f32 = 8.0;
+const ROW_PADDING: Vec2 = vec2(4.0, 2.0);
+/// Characters a value and its unit have room for, so that the list keeps
+/// its width as they change.
+const VALUE_CHARS: usize = 8;
+const UNIT_CHARS: usize = 3;
+/// Between the opener and the list, and the list and the window's edge.
+const LIST_GAP: f32 = 4.0;
+
+/// What the folding keeps from one frame to the next, and for the session.
+#[derive(Default)]
+pub(super) struct Pins {
+    /// The choices made for readings of no known meter, those of an imported
+    /// CSV or JSON: under an empty id, and never saved.
+    session: Meters,
+    /// The meters and modes whose folded values are shown for now.
+    unfolded: Vec<(Option<&'static str>, String)>,
+    /// Whether all the values fitted when last asked, and of which reading.
+    fit: Option<(u64, bool)>,
+    list: Option<OpenList>,
+}
+
+/// The open list of values to pin.
+struct OpenList {
+    /// Its top left corner: where it opened, though the reading under it
+    /// changes size as values are ticked.
+    at: egui::Pos2,
+    width: f32,
+    /// The mode it was opened in: it closes with it.
+    mode: String,
+    /// Its focus is asked for again on the frame after it opens: the click
+    /// that opened it is a click outside the entry, which then loses it.
+    focus_pending: bool,
+}
+
+/// Which sub-values stay when the rest are folded, in the reading's order.
+struct Choice {
+    pinned: Vec<bool>,
+    /// The user's, rather than automatic.
+    own: bool,
+}
+
+/// A reading with some of its sub-values folded.
+struct Folded {
+    /// The reading with the others.
+    rest: Measurement,
+    fold: AuxFold,
+}
+
+/// Which of `labels` stay until the user chooses: all of a few, else the
+/// first ones. A Scale's `Raw`, which the app adds, is not one the meter
+/// sends.
+fn automatic(labels: &[&str]) -> Vec<bool> {
+    let sent = labels.iter().filter(|label| **label != RAW_LABEL).count();
+    (0..labels.len())
+        .map(|i| sent <= FEW || i < FIRST)
+        .collect()
+}
+
+fn labels(m: &Measurement) -> Vec<&str> {
+    m.aux_values.iter().map(|aux| &*aux.label).collect()
+}
+
+fn list_id() -> egui::Id {
+    egui::Id::unique("pin_list")
+}
+
+impl App {
+    /// The choices kept for the meter on screen, and what it is kept under.
+    fn meter_choices(&self) -> (&Meters, &'static str) {
+        match self.capture.meter_id {
+            Some(id) => (&self.settings.meters, id),
+            None => (&self.pins.session, ""),
+        }
+    }
+
+    fn meter_choices_mut(&mut self) -> (&mut Meters, &'static str) {
+        match self.capture.meter_id {
+            Some(id) => (&mut self.settings.meters, id),
+            None => (&mut self.pins.session, ""),
+        }
+    }
+
+    fn pin_choice(&self, m: &Measurement) -> Choice {
+        let labels = labels(m);
+        let (meters, id) = self.meter_choices();
+        match meters.pins(id, &m.mode, &labels) {
+            Some(pinned) => Choice { pinned, own: true },
+            None => Choice {
+                pinned: automatic(&labels),
+                own: false,
+            },
+        }
+    }
+
+    /// `m` with the sub-values that stay, and what is said of the others;
+    /// `None` when none is folded. `all_fit` is whether they all have room,
+    /// which counts until the user chooses.
+    fn folded(&self, m: &Measurement, all_fit: bool) -> Option<Folded> {
+        if m.aux_values.len() < 2 {
+            return None;
+        }
+        let Choice { pinned, own } = self.pin_choice(m);
+        let all = if own {
+            // Something has to be on screen.
+            !m.has_main_reading() && !pinned.contains(&true)
+        } else {
+            all_fit
+        };
+        if all || !pinned.contains(&false) {
+            return None;
+        }
+        let mut rest = m.clone();
+        let mut stays = pinned.iter();
+        rest.aux_values.retain(|_| stays.next() == Some(&true));
+        let folded = || m.aux_values.iter().zip(&pinned).filter(|(_, on)| !**on);
+        Some(Folded {
+            rest,
+            fold: AuxFold {
+                count: folded().count(),
+                unfolded: self.is_unfolded(m),
+                warnings: folded()
+                    .filter(|(aux, _)| display::warns(&aux.value))
+                    .map(|(aux, _)| (aux.label.clone(), aux.value_str().into_owned()))
+                    .collect(),
+            },
+        })
+    }
+
+    fn is_unfolded(&self, m: &Measurement) -> bool {
+        let meter = self.capture.meter_id;
+        let mut unfolded = self.pins.unfolded.iter();
+        unfolded.any(|(id, mode)| *id == meter && **mode == *m.mode)
+    }
+
+    /// Show the folded sub-values of this meter's mode, or fold them again:
+    /// for the session, whatever happens to the window.
+    pub(super) fn unfold(&mut self, show: bool) {
+        let Some(m) = &self.last_measurement else {
+            return;
+        };
+        let (meter, mode) = (self.capture.meter_id, m.mode.to_string());
+        self.pins
+            .unfolded
+            .retain(|(id, kept)| (*id, kept) != (meter, &mode));
+        if show {
+            self.pins.unfolded.push((meter, mode));
+        }
+    }
+
+    /// What a reading layout draws of the sub-values on screen. The minimal
+    /// mode shows as little as it can: what is pinned, whatever was unfolded
+    /// elsewhere, and none of the controls.
+    pub(super) fn aux_shown(&self) -> AuxShown {
+        let all_fit = self.pins.fit.is_some_and(|(_, all)| all);
+        let m = self.last_measurement.as_ref();
+        let folded = m.and_then(|m| self.folded(m, all_fit));
+        if self.big_meter_mode == BigMeterMode::Minimal {
+            return AuxShown {
+                rows: folded.map(|folded| folded.rest),
+                ..AuxShown::default()
+            };
+        }
+        let mut shown = AuxShown {
+            choosing: self.pins.list.is_some(),
+            pin: Some(if self.meter_only() {
+                super::BIG_METER_BUTTON_INSET
+            } else {
+                0.0
+            }),
+            ..AuxShown::default()
+        };
+        if let Some(Folded { rest, fold }) = folded {
+            shown.rows = (!fold.unfolded).then_some(rest);
+            shown.fold = Some(fold);
+        }
+        shown
+    }
+
+    /// The folded values the user has to know of, name and value.
+    pub(super) fn folded_warnings(&self) -> Vec<(Cow<'static, str>, String)> {
+        let all_fit = self.pins.fit.is_some_and(|(_, all)| all);
+        let m = self.last_measurement.as_ref();
+        m.and_then(|m| self.folded(m, all_fit))
+            .map_or_else(Vec::new, |folded| folded.fold.warnings)
+    }
+
+    /// Weigh whether all of `m`'s values fit in `room`, unless the user has
+    /// chosen or there are few. A room that refused them has to grow past
+    /// what they need by a margin; `place` tells the big meter's modes from
+    /// the panels, whose answers say nothing of each other's.
+    fn weigh_fit(
+        &self,
+        m: &Measurement,
+        place: Option<BigMeterMode>,
+        room: Vec2,
+        fits: impl Fn(Vec2) -> bool,
+    ) -> Option<(u64, bool)> {
+        use std::hash::{Hash, Hasher};
+        let Choice { pinned, own } = self.pin_choice(m);
+        if own || !pinned.contains(&false) {
+            return self.pins.fit;
+        }
+        let mut h = std::hash::DefaultHasher::new();
+        (self.capture.meter_id, place, &m.mode, labels(m)).hash(&mut h);
+        let key = h.finish();
+        let refused = self.pins.fit == Some((key, false));
+        let margin = if refused { UNFOLD_MARGIN } else { 0.0 };
+        Some((key, fits(room - Vec2::splat(margin))))
+    }
+
+    /// Work out whether the big meter shows all the sub-values in `room`:
+    /// while the reading stays [`BIG_ENOUGH`] with them. Nothing it is worked
+    /// out from follows the values: not the reading's own width, nor how the
+    /// buttons under it wrap.
+    pub(super) fn weigh_big_meter(&mut self, ui: &Ui, room: Vec2) {
+        let Some(m) = self.last_measurement.as_ref() else {
+            return;
+        };
+        let minimal = self.big_meter_mode == BigMeterMode::Minimal;
+        let line = Sizing::of(ui.ctx()).control + ui.spacing().item_spacing.y;
+        let content = match self.big_meter_mode {
+            BigMeterMode::Minimal => 0.0,
+            // One line of buttons, as in the wide, low window where the height
+            // decides.
+            BigMeterMode::Full => line,
+            // The specifications and statistics are under the buttons.
+            BigMeterMode::Off => super::meter_fit::DEFAULT_METER_CONTENT_HEIGHT,
+        };
+        let all = AuxShown {
+            pin: (!minimal).then_some(super::BIG_METER_BUTTON_INSET),
+            ..AuxShown::default()
+        };
+        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        let cx = display::ReadingCtx {
+            l10n: &self.l10n,
+            tc: &tc,
+            state: self.reading_state(),
+            choices: self.readouts(),
+            aux: &all,
+        };
+        let fit = self.weigh_fit(m, Some(self.big_meter_mode), room, |room| {
+            let size = display::ordinary_big_meter_size(ui, &cx, m, room, content);
+            size >= BIG_ENOUGH * display::BASE_READING_FONT_SIZE
+        });
+        self.pins.fit = fit;
+    }
+
+    /// Work out whether the column holding the reading has room for all its
+    /// sub-values, and the rows they take folded, for its panels' forms:
+    /// unfolding them changes no form, and what then doesn't fit scrolls.
+    ///
+    /// `room` is the column's, and `size` the size its value is drawn at.
+    /// The answer comes from the fixed budgets [`Forms`] are picked with,
+    /// and the number of rows from the room their text keeps, which only
+    /// grows: no value, unit or dash can turn it to and fro. A room that
+    /// refused them has to grow past what they need by a margin.
+    pub(super) fn reading_room(
+        &mut self,
+        ui: &Ui,
+        panels: &[Panel],
+        room: Vec2,
+        size: f32,
+    ) -> ReadingRoom {
+        let enlarged = self.settings.reading_zoom_pct() > 100;
+        let empty = ReadingRoom {
+            rows_short: 0,
+            rows_full: 0,
+            enlarged,
+            size,
+        };
+        let Some(m) = self.last_measurement.as_ref() else {
+            return empty;
+        };
+        if !panels.contains(&Panel::Reading) {
+            return empty;
+        }
+        let rows = |m: &Measurement, size: f32, width: f32| {
+            let of = |size| display::aux_rows_drawn(ui, &self.l10n, m, size, width);
+            ReadingRoom {
+                rows_short: of(None),
+                rows_full: of(Some(size)),
+                enlarged,
+                size,
+            }
+        };
+        let scale = Sizing::of(ui.ctx()).control / super::appearance::ROW_HEIGHT;
+        // The largest the reading can be in this room, not the size drawn,
+        // which follows the length of its value and unit.
+        let wish =
+            display::BASE_READING_FONT_SIZE * self.settings.reading_zoom_pct() as f32 / 100.0;
+        self.pins.fit = self.weigh_fit(m, None, room, |room| {
+            let size = wish.min(display::largest_value_size(room.x));
+            let reading = rows(m, size, room.x - display::pin_room(m));
+            let recording = self.settings.recording_height();
+            Forms::hold(panels, room.x, room.y, scale, recording, reading)
+        });
+        let all_fit = self.pins.fit.is_some_and(|(_, all)| all);
+        match self.folded(m, all_fit) {
+            None => rows(m, size, room.x - display::pin_room(m)),
+            Some(folded) => {
+                // The line under them takes a row's height.
+                let ReadingRoom {
+                    rows_short,
+                    rows_full,
+                    ..
+                } = rows(&folded.rest, size, room.x);
+                ReadingRoom {
+                    rows_short: rows_short + 1,
+                    rows_full: rows_full + 1,
+                    ..empty
+                }
+            }
+        }
+    }
+
+    /// Open the list of values to pin under the pin, or close it.
+    pub(super) fn toggle_pin_list(&mut self, ctx: &egui::Context) {
+        if self.pins.list.is_some() {
+            Popup::close_id(ctx, list_id());
+            return;
+        }
+        let (Some(m), Some(pin)) = (&self.last_measurement, ctx.read_response(display::pin_id()))
+        else {
+            return;
+        };
+        let font = |style: TextStyle| style.resolve(&ctx.global_style());
+        let measure = |text: &str, font: FontId| {
+            ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER))
+                .size()
+        };
+        let names = m
+            .aux_values
+            .iter()
+            .map(|aux| self.l10n.label(TextKind::Aux, &aux.label))
+            .map(|name| measure(&name, font(TextStyle::Body)).x)
+            .fold(0.0, f32::max);
+        let digit = measure("0", font(TextStyle::Monospace)).x;
+        let values = (VALUE_CHARS + UNIT_CHARS) as f32 * digit;
+        let frame = egui::Frame::popup(&ctx.global_style()).total_margin().sum();
+        let window = ctx.content_rect().shrink(LIST_GAP);
+        let width = (2.0 * ROW_PADDING.x + TICK_WIDTH + names + 2.0 * ROW_GAP + values)
+            .min(window.width() - frame.x)
+            .ceil();
+        // Under the pin while there is room, and up from the window's edge
+        // where there is not: from its left end on the line with its words,
+        // back from its right end at the values' edge.
+        let list = vec2(width, self.pin_list_height(ctx, m.aux_values.len())) + frame;
+        let folded = self.folded(m, self.pins.fit.is_some_and(|(_, all)| all));
+        let left = if folded.is_some() {
+            pin.rect.left()
+        } else {
+            pin.rect.right() - list.x
+        };
+        let at = pos2(
+            left.min(window.right() - list.x).max(window.left()),
+            (pin.rect.bottom() + LIST_GAP)
+                .min(window.bottom() - list.y)
+                .max(window.top()),
+        );
+        self.pins.list = Some(OpenList {
+            at,
+            width,
+            mode: m.mode.to_string(),
+            focus_pending: true,
+        });
+        Popup::open_id(ctx, list_id());
+    }
+
+    fn pin_row_height(ctx: &egui::Context) -> f32 {
+        let body = TextStyle::Body.resolve(&ctx.global_style());
+        let text = ctx.fonts_mut(|f| f.row_height(&body));
+        (text + 2.0 * ROW_PADDING.y).max(Sizing::of(ctx).glyph().y)
+    }
+
+    /// The height of the list with `rows` values, its two buttons included.
+    fn pin_list_height(&self, ctx: &egui::Context, rows: usize) -> f32 {
+        let buttons = Sizing::of(ctx).control + ctx.global_style().spacing.item_spacing.y;
+        buttons + rows as f32 * Self::pin_row_height(ctx)
+    }
+
+    /// Draw the open list of values to pin: who chooses, then a row for each
+    /// value on offer. It stays open, and where it is, while they are ticked.
+    ///
+    /// The keyboard goes into it as it opens and walks it with the arrows;
+    /// Esc and Tab close it, and the focus goes back to the pin, wherever
+    /// ticking has left it.
+    pub(super) fn show_pin_list(&mut self, ctx: &egui::Context) {
+        let Some(mut list) = self.pins.list.take() else {
+            return;
+        };
+        let leave = ctx.input_mut(|i| {
+            i.consume_key(Modifiers::NONE, Key::Tab)
+                | i.consume_key(Modifiers::SHIFT, Key::Tab)
+                | i.consume_key(Modifiers::NONE, Key::Escape)
+        });
+        if leave {
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+        }
+        // Nor is there a pin to hang it from, or to go back to, in minimal
+        // mode.
+        if self.big_meter_mode == BigMeterMode::Minimal {
+            Popup::close_id(ctx, list_id());
+            if let Some(focus) = ctx.memory(|m| m.focused()) {
+                ctx.memory_mut(|m| m.surrender_focus(focus));
+            }
+            return;
+        }
+        let m = self
+            .last_measurement
+            .as_ref()
+            .filter(|m| m.aux_values.len() > 1 && *m.mode == *list.mode);
+        let Some(m) = m.filter(|_| !leave && Popup::is_id_open(ctx, list_id())) else {
+            Popup::close_id(ctx, list_id());
+            ctx.memory_mut(|m| m.request_focus(display::pin_id()));
+            return;
+        };
+
+        let Choice { pinned, own } = self.pin_choice(m);
+        let few = !automatic(&labels(m)).contains(&false);
+        let tc = self
+            .settings
+            .theme_colors(ctx.global_style().visuals.dark_mode);
+        let mut wanted = None;
+        let shown = Popup::new(list_id(), ctx.clone(), list.at, egui::LayerId::background())
+            .style(Sizing::menu_style(ctx))
+            .open_memory(None)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .align(egui::RectAlign::BOTTOM_START)
+            .align_alternatives(&[])
+            .gap(0.0)
+            .width(list.width)
+            .accessible_name(&*tr!(self.l10n, "reading-pins-list.a11y"))
+            .show(|ui| {
+                ui.set_width(list.width);
+                let mut entries = Vec::with_capacity(pinned.len() + 2);
+                ui.horizontal(|ui| {
+                    let mut choice = |on, text: &str, hover: &str| {
+                        let button = egui::Button::new(text).selected(on);
+                        entries.push(
+                            ui.add(button.frame(true))
+                                .on_hover_text(hover)
+                                .a11y_role(egui::accesskit::Role::RadioButton),
+                        );
+                    };
+                    let hover = if few {
+                        tr!(self.l10n, "reading-pins-automatic.few")
+                    } else {
+                        tr!(self.l10n, "reading-pins-automatic.hover")
+                    };
+                    let l10n = &self.l10n;
+                    choice(!own, &tr!(l10n, "reading-pins-automatic"), &hover);
+                    let hover = tr!(l10n, "reading-pins-own.hover");
+                    choice(own, &tr!(l10n, "reading-pins-own"), &hover);
+                });
+                if own && entries[0].clicked() {
+                    wanted = Some(None);
+                }
+                if !own && entries[1].clicked() {
+                    wanted = Some(Some(pinned.clone()));
+                }
+                let left = ctx.content_rect().bottom() - LIST_GAP - ui.cursor().top();
+                let margin = egui::Frame::popup(ui.style()).total_margin().bottom;
+                egui::ScrollArea::vertical()
+                    .max_height((left - margin).max(3.0 * Self::pin_row_height(ctx)))
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for (i, (aux, on)) in m.aux_values.iter().zip(&pinned).enumerate() {
+                            // Weak while the choice is automatic: the text's
+                            // own colour is too close to that to tell the
+                            // user's ticks from the app's.
+                            let tick = if own {
+                                tc.accent()
+                            } else {
+                                ui.visuals().weak_text_color()
+                            };
+                            let name = self.l10n.label(TextKind::Aux, &aux.label);
+                            let row = pin_row(ui, &name, aux, &m.unit, on.then_some(tick), &tc);
+                            if row.clicked() {
+                                let mut pinned = pinned.clone();
+                                pinned[i] = !pinned[i];
+                                wanted = Some(Some(pinned));
+                                row.request_focus();
+                            }
+                            entries.push(row);
+                        }
+                        // Between the two buttons, which stand side by side.
+                        for (from, to, key) in [(0, 1, Key::ArrowRight), (1, 0, Key::ArrowLeft)] {
+                            if entries[from].has_focus()
+                                && ui.input_mut(|i| i.consume_key(Modifiers::NONE, key))
+                            {
+                                entries[to].request_focus();
+                            }
+                        }
+                        let first = &entries[usize::from(own)];
+                        if list.focus_pending {
+                            first.request_focus();
+                        }
+                        navigate_choice_entries(ui.ctx(), &entries);
+                        // Last, so it brings the entry just gone to into view.
+                        crate::a11y::scroll_to_focus(ui);
+                    });
+                for button in &entries[..2] {
+                    crate::a11y::paint_focus_ring(ui, button);
+                }
+            });
+        if let Some(wanted) = wanted {
+            self.choose_pins(wanted);
+            ctx.request_repaint();
+        }
+        if !Popup::is_id_open(ctx, list_id()) {
+            // A click elsewhere is the user's choice of focus.
+            if !shown.is_some_and(|list| list.response.clicked_elsewhere()) {
+                ctx.memory_mut(|m| m.request_focus(display::pin_id()));
+            }
+            return;
+        }
+        if std::mem::take(&mut list.focus_pending) {
+            ctx.request_repaint();
+        }
+        self.pins.list = Some(list);
+    }
+
+    /// Keep `pinned` as the user's choice for the sub-values on offer, or
+    /// with `None` leave them to the window's room again.
+    fn choose_pins(&mut self, pinned: Option<Vec<bool>>) {
+        let Some(m) = self.last_measurement.take() else {
+            return;
+        };
+        let labels = labels(&m);
+        let (meters, id) = self.meter_choices_mut();
+        match pinned {
+            Some(pinned) => meters.set_pins(id, &m.mode, labels.into_iter().zip(pinned)),
+            None => meters.clear_pins(id, &m.mode, &labels),
+        }
+        self.last_measurement = Some(m);
+    }
+}
+
+/// A row of the list: a tick where the value stays, its name, and what it
+/// reads now. A check box to a screen reader, which hears the reading apart.
+fn pin_row(
+    ui: &mut Ui,
+    name: &str,
+    aux: &AuxValue,
+    main_unit: &str,
+    tick: Option<egui::Color32>,
+    tc: &crate::theme::ThemeColors,
+) -> Response {
+    let size = vec2(ui.available_width(), App::pin_row_height(ui.ctx()));
+    let (rect, row) = ui.allocate_exact_size(size, Sense::click());
+    let on = tick.is_some();
+    row.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, name));
+    if row.hovered() {
+        let fill = ui.visuals().widgets.hovered.weak_bg_fill;
+        ui.painter().rect_filled(rect, 2.0, fill);
+    }
+    let rect = rect.shrink2(vec2(ROW_PADDING.x, 0.0));
+    let body = TextStyle::Body.resolve(ui.style());
+    let mono = TextStyle::Monospace.resolve(ui.style());
+    let digit = ui.fonts_mut(|f| f.glyph_width(&mono, '0'));
+    let text = ui.visuals().text_color();
+    let paint = |x: f32, align: Align2, text: &str, font: FontId, color| -> Rect {
+        ui.painter()
+            .text(pos2(x, rect.center().y), align, text, font, color)
+    };
+    if let Some(color) = tick {
+        paint(rect.left(), Align2::LEFT_CENTER, TICK, body.clone(), color);
+    }
+    let unit_left = rect.right() - UNIT_CHARS as f32 * digit;
+    let (value, unit, color) = match aux.value {
+        MeasuredValue::Absent => (display::DASHES.into(), "", ui.visuals().weak_text_color()),
+        _ => (
+            aux.value_str(),
+            aux.unit_or(main_unit),
+            display::aux_color(aux, tc),
+        ),
+    };
+    paint(
+        unit_left,
+        Align2::LEFT_CENTER,
+        unit,
+        mono.clone(),
+        tc.reading(),
+    );
+    let value = paint(
+        unit_left - 2.0,
+        Align2::RIGHT_CENTER,
+        value.trim(),
+        mono,
+        color,
+    );
+    let name_left = rect.left() + TICK_WIDTH;
+    let mut job = egui::text::LayoutJob::simple_singleline(name.to_owned(), body, text);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(value.left() - ROW_GAP - name_left);
+    let name = ui.painter().layout_job(job);
+    let at = pos2(name_left, rect.center().y - name.size().y / 2.0);
+    ui.painter().galley(at, name, text);
+    // Inside the row: the rows touch, and a ring around one would cut
+    // through the text of the next.
+    let mut inside = row.clone();
+    inside.rect = row.rect.shrink(4.0);
+    crate::a11y::paint_focus_ring(ui, &inside);
+    row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::test_support::{
+        a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts, headless_frame,
+        key_tap, node_rect, to_rect,
+    };
+    use dmm_lib::flags::StatusFlags;
+    use dmm_lib::measurement::Elapsed;
+    use eframe::egui::accesskit::{Node, NodeId, Toggled};
+
+    const POWER: [(&str, &str, &str); 15] = [
+        ("Voltage", "229.53", "V"),
+        ("Current", "142.71", "mA"),
+        ("Energy", "23.665", "Wh"),
+        ("PF", "0.412", ""),
+        ("Apparent power", "32.76", "VA"),
+        ("Reactive power", "29.85", "var"),
+        ("Frequency", "50.1", "Hz"),
+        ("Apparent energy", "31.994", "VAh"),
+        ("Burden voltage", "0.071", "V"),
+        ("DC power", "0.01", "W"),
+        ("AC power", "13.49", "W"),
+        ("DC V", "1.39", "V"),
+        ("AC V", "229.53", "V"),
+        ("DC A", "4.28", "mA"),
+        ("AC A", "142.64", "mA"),
+    ];
+
+    fn aux(label: &'static str, digits: &str, unit: &'static str) -> AuxValue {
+        AuxValue {
+            label: label.into(),
+            value: MeasuredValue::Normal(digits.parse().unwrap()),
+            unit: unit.into(),
+            display_raw: Some(digits.to_owned()),
+            elapsed_secs: label.ends_with("nergy").then_some(Elapsed::Over(2412)),
+        }
+    }
+
+    fn reading(mode: &'static str, aux_values: Vec<AuxValue>) -> Measurement {
+        let mut m =
+            Measurement::test_fixture(MeasuredValue::Normal(13.5), "W", StatusFlags::default());
+        m.mode = mode.into();
+        m.display_raw = Some("  13.50".into());
+        m.aux_values = aux_values;
+        m
+    }
+
+    fn power() -> Measurement {
+        reading("AC+DC Power", POWER.map(|(l, d, u)| aux(l, d, u)).to_vec())
+    }
+
+    fn few(labels: &[&'static str]) -> Measurement {
+        reading("V DC", labels.iter().map(|l| aux(l, "1.25", "V")).collect())
+    }
+
+    /// A window with a meter of model `ut181a` in it, whose buttons take the
+    /// lines a real one's do.
+    struct Window {
+        app: App,
+        ctx: egui::Context,
+        size: Vec2,
+        time: f64,
+        nodes: Vec<(NodeId, Node)>,
+        focus: Option<NodeId>,
+        texts: Vec<(String, Rect)>,
+        /// The height the reading's column holds past what it shows.
+        overflow: f32,
+    }
+
+    impl Window {
+        fn new(m: Measurement, width: f32, height: f32) -> Self {
+            let mut app = connected_to("ut181a");
+            app.capture.meter_id = Some("ut181a");
+            app.last_measurement = Some(m);
+            let ctx = crate::app::styled_context();
+            ctx.enable_accesskit();
+            let mut window = Self {
+                app,
+                ctx,
+                size: vec2(width, height),
+                time: 0.0,
+                nodes: Vec::new(),
+                focus: None,
+                texts: Vec::new(),
+                overflow: 0.0,
+            };
+            window.settle();
+            window
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            // Time for a scroll to land, but not between a click's press and
+            // its release.
+            self.time += if events.is_empty() { 1.0 } else { 0.01 };
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, self.size);
+            let app = &mut self.app;
+            let mut columns = None;
+            let out = headless_frame(&self.ctx, Some(screen), Some(self.time), events, |ui| {
+                let ctx = ui.ctx().clone();
+                columns = app.show_window(ui, &ctx).1;
+            });
+            self.overflow = columns.map_or(0.0, |c| {
+                c.reading.content_size.y - c.reading.inner_rect.height()
+            });
+            self.texts = drawn_texts(&out)
+                .iter()
+                .map(|t| {
+                    let rect = Rect::from_min_size(t.pos, t.galley.size());
+                    (t.galley.text().trim().to_owned(), rect)
+                })
+                .collect();
+            (self.nodes, self.focus) = a11y(&out);
+        }
+
+        fn settle(&mut self) {
+            for _ in 0..6 {
+                self.frame(vec![]);
+            }
+        }
+
+        fn resize(&mut self, width: f32, height: f32) {
+            self.size = vec2(width, height);
+            self.settle();
+        }
+
+        fn show(&mut self, m: Measurement) {
+            self.app.last_measurement = Some(m);
+            self.settle();
+        }
+
+        fn key(&mut self, key: Key) {
+            self.frame(key_tap(key));
+            self.frame(vec![]);
+            self.frame(vec![]);
+        }
+
+        fn node(&self, label: &str) -> Option<&Node> {
+            let mut nodes = self.nodes.iter().map(|(_, node)| node);
+            nodes.find(|n| n.label() == Some(label))
+        }
+
+        fn click(&mut self, label: &str) {
+            let at = node_rect(&self.nodes, |n| n.label() == Some(label))
+                .unwrap_or_else(|| panic!("no {label:?}"))
+                .center();
+            for events in click_frames(at, egui::PointerButton::Primary) {
+                self.frame(events);
+            }
+            self.settle();
+        }
+
+        /// The sub-values the reading draws, by name, in their order.
+        fn drawn(&self) -> Vec<&str> {
+            let m = self.app.last_measurement.as_ref().unwrap();
+            let shown = self.app.aux_shown();
+            let rows = shown.rows.as_ref().unwrap_or(m);
+            m.aux_values
+                .iter()
+                .map(|aux| &*aux.label)
+                .filter(|label| rows.aux_values.iter().any(|aux| aux.label == *label))
+                .inspect(|label| {
+                    // Its name cut short in the narrowest windows.
+                    let is = |t: &str| match t.strip_suffix('\u{2026}') {
+                        Some(cut) => label.starts_with(cut),
+                        None => t == *label,
+                    };
+                    assert!(self.texts.iter().any(|(t, _)| is(t)), "{label} not drawn");
+                })
+                .collect()
+        }
+
+        fn focused(&self) -> Option<&str> {
+            let focus = self.focus?;
+            let (_, node) = self.nodes.iter().find(|(id, _)| *id == focus)?;
+            node.label()
+        }
+
+        fn ticks(&self) -> Vec<&str> {
+            let ticked: Vec<&str> = self
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.role() == Role::CheckBox && n.toggled() == Some(Toggled::True))
+                .filter_map(|(_, n)| n.label())
+                .collect();
+            let rows = POWER.iter().map(|(label, ..)| *label);
+            rows.filter(|label| ticked.contains(label)).collect()
+        }
+
+        fn list_open(&self) -> bool {
+            self.node("Automatic").is_some()
+        }
+
+        fn saved(&self) -> serde_json::Value {
+            serde_json::to_value(&self.app.settings.meters).unwrap()
+        }
+    }
+
+    const MORE: &str = "Show 11 more sub-values";
+    const FEWER: &str = "Show only the pinned sub-values";
+    const PINS: &str = "Choose pinned sub-values";
+
+    #[test]
+    fn the_symbols_have_a_glyph() {
+        for size in [11.0, 14.0] {
+            assert_glyphs_drawn(FontId::proportional(size), &[TICK]);
+        }
+    }
+
+    #[test]
+    fn a_few_values_are_all_automatic_and_more_leave_the_first() {
+        assert_eq!(automatic(&["a"; 5]), [true; 5]);
+        let six = [true, true, true, true, false, false];
+        assert_eq!(automatic(&["a"; 6]), six);
+        // The app's own is not one the meter sends, but is folded with them.
+        assert_eq!(automatic(&["a", "a", "a", "a", "a", RAW_LABEL]), [true; 6]);
+        let mut seven = six.to_vec();
+        seven.push(false);
+        assert_eq!(automatic(&["a", "a", "a", "a", "a", "a", RAW_LABEL]), seven);
+    }
+
+    /// Fifteen where there is room and four where there is not; five and
+    /// fewer are never folded, with the bare pin from two up.
+    #[test]
+    fn until_chosen_the_values_fold_only_where_they_do_not_fit() {
+        let first: Vec<&str> = POWER[..4].iter().map(|(l, ..)| *l).collect();
+        let mut window = Window::new(power(), 1280.0, 800.0);
+        assert_eq!(window.drawn().len(), 15, "beside the graph");
+        assert!(window.node(MORE).is_none() && window.node(PINS).is_some());
+        for (w, h) in [
+            (462.0, 700.0),
+            (400.0, 700.0),
+            (860.0, 412.0),
+            (900.0, 600.0),
+        ] {
+            window.resize(w, h);
+            assert_eq!(window.drawn(), first, "{w}x{h}");
+            assert!(window.node(MORE).is_some() && window.node(PINS).is_some());
+        }
+        for (w, h) in [(462.0, 860.0), (780.0, 360.0), (1280.0, 800.0)] {
+            for labels in [vec!["Max", "Min"], vec!["A", "B", "C", "D", "E"]] {
+                window.resize(w, h);
+                window.show(few(&labels));
+                assert_eq!(window.drawn(), labels, "{w}x{h}");
+                assert!(window.node(PINS).is_some());
+            }
+            window.show(few(&["Frequency"]));
+            assert!(window.node(PINS).is_none(), "one value has no pin");
+        }
+    }
+
+    /// Wherever all the values show beside the graph, their column holds
+    /// them, and where the graph is under them it keeps its height.
+    #[test]
+    fn what_is_shown_as_fitting_fits() {
+        let mut window = Window::new(power(), 700.0, 600.0);
+        let mut shown = [0, 0];
+        for w in (300..=1600).step_by(100) {
+            for h in (400..=1200).step_by(50) {
+                window.size = vec2(w as f32, h as f32);
+                window.settle();
+                if window.drawn().len() < 15 {
+                    continue;
+                }
+                let columns = window.app.settings.layouts.current().columns();
+                shown[usize::from(columns > 1)] += 1;
+                assert!(window.overflow <= 0.5, "{w}x{h}: {} over", window.overflow);
+                if columns == 1 {
+                    let (_, left, _) = window.app.column_seen[0].unwrap();
+                    let least = 320.0 + window.app.settings.recording_height();
+                    assert!(left >= least, "{w}x{h}: {left} left the graph and log");
+                }
+            }
+        }
+        assert!(shown.iter().all(|n| *n > 5), "{shown:?}");
+    }
+
+    /// The decision holds through any change of a value, unit, time or dash,
+    /// at the sizes where it is closest.
+    #[test]
+    fn values_never_flip_the_fold() {
+        let folds = |window: &Window| window.node(MORE).is_some();
+        for w in [440.0, 640.0, 1100.0] {
+            let mut window = Window::new(power(), w, 300.0);
+            while folds(&window) {
+                window.resize(w, window.size.y + 5.0);
+                assert!(window.size.y < 2000.0, "never fits at {w}");
+            }
+            for back in [0.0, 1.0, 5.0, 30.0] {
+                window.resize(w, window.size.y - back);
+                let before = folds(&window);
+                let mut flips = 0;
+                for i in 0..12 {
+                    let mut m = power();
+                    match i % 4 {
+                        0 => m.aux_values[1] = aux("Current", "-1234.56", "uA"),
+                        1 => m.aux_values[6].value = MeasuredValue::Absent,
+                        2 => m.unit = "mW".into(),
+                        _ => m.aux_values[2].elapsed_secs = Some(Elapsed::Over(360_000)),
+                    }
+                    let was = folds(&window);
+                    window.show(m);
+                    flips += usize::from(folds(&window) != was);
+                }
+                // Text longer than any before may cost the room, once.
+                assert!(flips <= usize::from(!before), "{w}, {back} back: {flips}");
+            }
+        }
+    }
+
+    /// A window dragged a pixel to and fro over any edge of the decision
+    /// changes it once at most.
+    #[test]
+    fn a_pixel_of_resize_never_flips_the_fold() {
+        let mut window = Window::new(power(), 462.0, 700.0);
+        let mut edges = 0;
+        let mut sweep = |sizes: Vec<Vec2>| {
+            let mut last = None;
+            for size in sizes {
+                window.size = size;
+                window.frame(vec![]);
+                window.frame(vec![]);
+                let now = window.app.pins.fit.unwrap().1;
+                if last.is_some_and(|last| last != now) {
+                    edges += 1;
+                    for step in [-1.0, 0.0, -1.0, 0.0] {
+                        for axis in [vec2(step, 0.0), vec2(0.0, step)] {
+                            window.size = size + axis;
+                            window.frame(vec![]);
+                            window.frame(vec![]);
+                            let still = window.app.pins.fit.unwrap().1;
+                            assert!(!still || now, "{size:?} by {axis:?} shows them again");
+                        }
+                    }
+                }
+                last = Some(window.app.pins.fit.unwrap().1);
+            }
+        };
+        sweep((650..1100).map(|h| vec2(462.0, h as f32)).collect());
+        sweep((650..1100).rev().map(|h| vec2(462.0, h as f32)).collect());
+        sweep((500..1000).map(|h| vec2(1280.0, h as f32)).collect());
+        sweep((320..1300).map(|w| vec2(w as f32, 900.0)).collect());
+        assert!(edges >= 4, "{edges} edges met");
+    }
+
+    /// Nothing the fold and the pin add leaves the reading's column, nor
+    /// touches what is beside it, at any width.
+    #[test]
+    fn nothing_overflows_at_any_width() {
+        let mut ol = power();
+        ol.aux_values[11].value = MeasuredValue::Overload;
+        for (m, unfold) in [
+            (power(), false),
+            (ol, false),
+            (power(), true),
+            (few(&["Max", "Average", "Min"]), false),
+            (few(&["A", "B"]), false),
+        ] {
+            for big in [BigMeterMode::Off, BigMeterMode::Full] {
+                let mut window = Window::new(m.clone(), 700.0, 620.0);
+                window.app.big_meter_mode = big;
+                window.app.unfold(unfold);
+                for w in (240..=1600).step_by(20) {
+                    let w = w as f32;
+                    window.size.x = w;
+                    window.settle();
+                    let pin = window.node(PINS).expect("the pin").bounds().unwrap();
+                    let pin = to_rect(pin);
+                    assert!(pin.right() <= w && pin.width() > 8.0, "{w}: {pin:?}");
+                    if let Some(more) = window.node(MORE).or(window.node(FEWER)) {
+                        let more = to_rect(more.bounds().unwrap());
+                        assert!(more.right() < pin.left(), "{w}: {more:?} {pin:?}");
+                    }
+                    for (text, rect) in &window.texts {
+                        let on_pin = text.starts_with('\u{1F4CC}');
+                        assert!(
+                            !on_pin || pin.expand(3.0).contains_rect(*rect),
+                            "{w}, {big:?}: drawn at {rect:?}, not in {pin:?}"
+                        );
+                        assert!(
+                            on_pin || !rect.shrink(1.0).intersects(pin.shrink(1.0)),
+                            "{w}, {big:?}: {text:?} at {rect:?} under the pin at {pin:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// The pin stands at the right edge of the reading, in line with the big
+    /// meter's button, on the first row: neither the values, their widths nor
+    /// a scroll bar move it.
+    #[test]
+    fn the_pin_stands_in_line_with_the_big_meter_button() {
+        let toggle = |window: &Window| {
+            // What a press does next, by the big meter's mode.
+            let names = ["Hide side panels", "Show the reading alone"];
+            let mut nodes = window.nodes.iter().map(|(_, n)| n);
+            let button = nodes.find(|n| {
+                let label = n.label().unwrap_or_default();
+                names.iter().any(|name| label.starts_with(name))
+            });
+            to_rect(button.expect("the button").bounds().unwrap())
+        };
+        let short = few(&["Max", "Average", "Min"]);
+        let mut long = short.clone();
+        long.aux_values[0] = aux("Max", "-1234.5678", "mV");
+        let mut checked = 0;
+        for big in [BigMeterMode::Off, BigMeterMode::Full] {
+            for (w, h) in [
+                (462.0, 860.0),
+                (1280.0, 800.0),
+                (860.0, 300.0),
+                (300.0, 400.0),
+            ] {
+                let mut window = Window::new(short.clone(), w, h);
+                window.app.big_meter_mode = big;
+                window.settle();
+                let pin = |window: &Window| to_rect(window.node(PINS).unwrap().bounds().unwrap());
+                let at = pin(&window);
+                // Beside the value, the values have an area of their own.
+                let row = |window: &Window, text: &str| {
+                    let mut texts = window.texts.iter();
+                    texts.find(|(t, _)| t == text).unwrap().1
+                };
+                assert!((row(&window, "Max").center().y - at.center().y).abs() < 3.0);
+                let stacked = row(&window, "Max").top() >= row(&window, "13.50").bottom();
+                if stacked {
+                    checked += 1;
+                    let edge = toggle(&window).right();
+                    assert!(
+                        (edge - at.right()).abs() < 1.0,
+                        "{big:?} {w}x{h}: {at:?}, {edge}"
+                    );
+                    if big == BigMeterMode::Off {
+                        window.show(long.clone());
+                        assert_eq!(pin(&window), at, "{w}x{h}");
+                    }
+                }
+            }
+        }
+        assert!(checked >= 6, "{checked} stacked");
+    }
+
+    /// Unfolding shows them all under the same form, for as long as the
+    /// session is in the mode, and saves nothing.
+    #[test]
+    fn unfolding_lasts_for_the_mode_and_changes_no_form() {
+        let mut window = Window::new(power(), 462.0, 700.0);
+        let forms = window.app.forms;
+        window.click(MORE);
+        assert_eq!(window.drawn().len(), 15);
+        assert_eq!(window.app.forms, forms);
+        let mut other = power();
+        other.mode = "AC Power".into();
+        window.show(other);
+        assert_eq!(window.drawn().len(), 4, "another mode");
+        window.show(power());
+        assert_eq!(window.drawn().len(), 15, "back in the mode");
+        window.click(FEWER);
+        assert_eq!(window.drawn().len(), 4);
+        assert_eq!(window.saved(), serde_json::json!({}));
+    }
+
+    /// What the user chose shows at every size, and in no other mode.
+    #[test]
+    fn chosen_values_show_in_every_window() {
+        let mut window = Window::new(power(), 1280.0, 800.0);
+        window.click(PINS);
+        window.click("My pins");
+        assert_eq!(window.drawn().len(), 4, "the ticked ones");
+        // The list writes every value on offer, on or off.
+        let pins = &window.saved()["ut181a"]["modes"]["AC+DC Power"]["pins"];
+        assert_eq!(pins.as_object().unwrap().len(), 15);
+        assert_eq!((&pins["PF"], &pins["DC V"]), (&true.into(), &false.into()));
+        window.click("DC V");
+        window.click("PF");
+        window.key(Key::Escape);
+        let mine = ["Voltage", "Current", "Energy", "DC V"];
+        for (w, h) in [(1600.0, 1000.0), (462.0, 860.0), (780.0, 360.0)] {
+            window.resize(w, h);
+            assert_eq!(window.drawn(), mine, "{w}x{h}");
+        }
+        window.app.big_meter_mode = BigMeterMode::Full;
+        window.settle();
+        assert_eq!(window.drawn(), mine, "the big meter");
+        window.app.big_meter_mode = BigMeterMode::Off;
+        let mut other = power();
+        other.mode = "AC Power".into();
+        window.resize(1600.0, 1000.0);
+        window.show(other);
+        assert_eq!(window.drawn().len(), 15);
+        window.show(power());
+        window.click(PINS);
+        window.click("Automatic");
+        assert_eq!(window.drawn().len(), 15);
+        assert_eq!(window.saved(), serde_json::json!({}));
+    }
+
+    /// With nothing pinned the main reading stands alone over the line; a
+    /// frame without one shows every value rather than none.
+    #[test]
+    fn nothing_pinned_leaves_the_main_reading() {
+        let mut window = Window::new(few(&["DC", "AC"]), 462.0, 860.0);
+        window.click(PINS);
+        window.click("DC");
+        window.click("AC");
+        assert_eq!(window.drawn(), [""; 0]);
+        assert!(window.node("Show 2 more sub-values").is_some());
+        assert!(window.texts.iter().any(|(t, _)| t == "13.50"));
+        let mut no_main = few(&["DC", "AC"]);
+        no_main.value = MeasuredValue::Absent;
+        window.show(no_main);
+        assert_eq!(window.drawn(), ["DC", "AC"]);
+    }
+
+    /// A folded value over range, or a comparison that failed, is named on
+    /// the line; neither is while it shows.
+    #[test]
+    fn a_folded_warning_is_on_the_line() {
+        let line = |window: &Window| {
+            let mut texts = window.texts.iter().map(|(t, _)| t.clone());
+            texts.find(|t| t.contains("more"))
+        };
+        let mut m = power();
+        m.aux_values[11].value = MeasuredValue::Overload;
+        let mut window = Window::new(m.clone(), 462.0, 700.0);
+        assert_eq!(line(&window).unwrap(), "\u{25BE} 11 more · DC V OL");
+        assert!(window.node("Show 11 more sub-values · DC V OL").is_some());
+        m.aux_values.swap(0, 11);
+        window.show(m);
+        assert_eq!(line(&window).unwrap(), "\u{25BE} 11 more");
+
+        let mut comp = few(&["COMP", "High"]);
+        comp.aux_values[0].value = MeasuredValue::Verdict { pass: false };
+        comp.aux_values[0].display_raw = None;
+        window.show(comp);
+        window.click(PINS);
+        window.click("COMP");
+        assert_eq!(line(&window).unwrap(), "\u{25BE} 1 more · COMP FAIL");
+    }
+
+    /// The keyboard goes into the list, walks it, ticks without closing it,
+    /// and comes back to the pin wherever ticking has left it.
+    #[test]
+    fn the_list_by_keyboard() {
+        let mut window = Window::new(power(), 1280.0, 800.0);
+        window
+            .ctx
+            .memory_mut(|m| m.request_focus(display::pin_id()));
+        window.frame(vec![]);
+        for open in [Key::Enter, Key::Space] {
+            window.key(open);
+            assert!(window.list_open(), "{open:?}");
+            window.key(Key::Tab);
+            assert!(!window.list_open(), "Tab closes it");
+            assert_eq!(window.focused(), Some(PINS));
+        }
+        // The bare pin, at the values' right.
+        let bare = window.node(PINS).unwrap().bounds();
+        window.key(Key::Enter);
+        assert_eq!(window.focused(), Some("Automatic"));
+        let node = window.node("Automatic").unwrap();
+        assert_eq!(node.role(), Role::RadioButton);
+        assert_eq!(node.toggled(), Some(Toggled::True));
+        assert_eq!(window.ticks(), ["Voltage", "Current", "Energy", "PF"]);
+        window.key(Key::ArrowRight);
+        assert_eq!(window.focused(), Some("My pins"));
+        window.key(Key::ArrowDown);
+        window.key(Key::ArrowDown);
+        assert_eq!(window.focused(), Some("Current"));
+        let at = window.app.pins.list.as_ref().unwrap().at;
+        window.key(Key::Space);
+        assert_eq!(window.ticks(), ["Voltage", "Energy", "PF"]);
+        assert_eq!(window.focused(), Some("Current"));
+        let node = window.node("My pins").unwrap();
+        assert_eq!(node.toggled(), Some(Toggled::True));
+        window.key(Key::End);
+        assert_eq!(window.focused(), Some("AC A"));
+        window.key(Key::Enter);
+        assert_eq!(window.ticks(), ["Voltage", "Energy", "PF", "AC A"]);
+        assert_eq!(window.app.pins.list.as_ref().unwrap().at, at);
+        window.key(Key::Escape);
+        assert!(!window.list_open());
+        assert_eq!(window.focused(), Some(PINS));
+        assert_ne!(window.node(PINS).unwrap().bounds(), bare, "on the line");
+        assert!(!window.app.settings_open);
+    }
+
+    /// The list stays inside the window and scrolls where it is the taller,
+    /// and closes with a click elsewhere, on its opener, or with the mode.
+    #[test]
+    fn the_list_keeps_to_the_window_and_closes() {
+        for (w, h) in [
+            (240.0, 400.0),
+            (462.0, 260.0),
+            (860.0, 412.0),
+            (1280.0, 800.0),
+        ] {
+            let mut window = Window::new(power(), w, h);
+            window.click(PINS);
+            let list = window.ctx.read_response(list_id()).expect("open").rect;
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, window.size);
+            assert!(screen.contains_rect(list), "{w}x{h}: {list:?}");
+            window.key(Key::End);
+            let last =
+                node_rect(&window.nodes, |n| n.label() == Some("AC A")).expect("scrolled to");
+            assert!(list.contains_rect(last), "{w}x{h}: {last:?} in {list:?}");
+        }
+        let mut window = Window::new(power(), 1280.0, 800.0);
+        window.click(PINS);
+        window.click(PINS);
+        assert!(!window.list_open(), "the pin closes it");
+        window.click(PINS);
+        for events in click_frames(pos2(900.0, 500.0), egui::PointerButton::Primary) {
+            window.frame(events);
+        }
+        window.settle();
+        assert!(!window.list_open(), "a click elsewhere closes it");
+        window.click(PINS);
+        assert!(window.list_open());
+        let mut other = power();
+        other.mode = "AC Power".into();
+        window.show(other);
+        assert!(!window.list_open(), "another mode closes it");
+    }
+
+    /// The choices are kept under the model connected, not the one the
+    /// settings name, and for a file that names none for the session only.
+    #[test]
+    fn choices_are_kept_under_the_model_on_screen() {
+        use crate::app::connection::{ConnectedMeter, DmmMessage};
+        let mut window = Window::new(power(), 462.0, 700.0);
+        window.app.settings.shared.device_family = "auto".into();
+        window.app.connection.detecting = true;
+        window.app.deliver(DmmMessage::Connected(ConnectedMeter {
+            device: dmm_lib::protocol::registry::find_device("ut61eplus"),
+            ..ConnectedMeter::test_fixture(None)
+        }));
+        assert_eq!(window.app.capture.meter_id, Some("ut61eplus"));
+        window.app.choose_pins(Some(vec![false; 15]));
+        assert!(window.saved().get("ut61eplus").is_some());
+
+        window.app.capture.meter_id = None;
+        let saved = window.saved();
+        window.settle();
+        assert_eq!(window.drawn().len(), 4, "a file of an unknown meter");
+        window.click(PINS);
+        window.click("DC V");
+        window.key(Key::Escape);
+        assert_eq!(window.drawn().len(), 5);
+        assert_eq!(window.saved(), saved);
+    }
+
+    impl Window {
+        fn big(m: Measurement, mode: BigMeterMode, width: f32, height: f32) -> Self {
+            let mut window = Window::new(m, width, height);
+            window.app.big_meter_mode = mode;
+            window.settle();
+            window
+        }
+
+        /// Whether the fold line, its button or the pin is on screen.
+        fn has_controls(&self) -> bool {
+            let words = |t: &str| t.contains("more") || t.contains('\u{1F4CC}');
+            self.node(PINS).is_some() || self.texts.iter().any(|(t, _)| words(t))
+        }
+    }
+
+    /// The reading alone, at any size: the pinned values and no control,
+    /// whatever was unfolded elsewhere, which is still so afterwards.
+    #[test]
+    fn the_minimal_mode_draws_the_pinned_values_alone() {
+        let first: Vec<&str> = POWER[..4].iter().map(|(l, ..)| *l).collect();
+        let mut window = Window::new(power(), 462.0, 700.0);
+        window.click(MORE);
+        window.app.big_meter_mode = BigMeterMode::Minimal;
+        for w in (240..=1600).step_by(40) {
+            for h in [182.0, 360.0, 800.0] {
+                window.resize(w as f32, h);
+                assert!(!window.has_controls(), "{w}x{h}");
+                let drawn = window.drawn();
+                assert!(drawn == first || drawn.len() == 15, "{w}x{h}: {drawn:?}");
+            }
+        }
+        window.app.big_meter_mode = BigMeterMode::Off;
+        window.resize(462.0, 700.0);
+        assert!(window.node(FEWER).is_some(), "still unfolded");
+
+        window.app.big_meter_mode = BigMeterMode::Minimal;
+        window.app.choose_pins(Some(vec![false; 15]));
+        window.resize(1280.0, 800.0);
+        assert_eq!(window.drawn(), [""; 0]);
+        let mut no_main = power();
+        no_main.value = MeasuredValue::Absent;
+        window.show(no_main);
+        assert_eq!(window.drawn().len(), 15);
+    }
+
+    #[test]
+    fn entering_the_minimal_mode_closes_the_list() {
+        let mut window = Window::new(power(), 1280.0, 800.0);
+        window.click(PINS);
+        window.app.big_meter_mode = BigMeterMode::Minimal;
+        window.settle();
+        assert!(!window.list_open());
+        assert_eq!(window.ctx.memory(|m| m.focused()), None);
+        // Nor does the pin keep the focus with no list open.
+        window.app.big_meter_mode = BigMeterMode::Off;
+        window.settle();
+        window
+            .ctx
+            .memory_mut(|m| m.request_focus(display::pin_id()));
+        window.settle();
+        assert_eq!(window.focused(), Some(PINS));
+        window.app.big_meter_mode = BigMeterMode::Minimal;
+        window.settle();
+        assert_eq!(window.ctx.memory(|m| m.focused()), None);
+    }
+
+    /// Until the user chooses, a large window's big meter shows them all, and
+    /// one where they would cost the reading its size folds them.
+    #[test]
+    fn a_large_big_meter_shows_every_value() {
+        for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
+            for (w, h, all) in [
+                (1280.0, 800.0, true),
+                (3000.0, 420.0, true),
+                (1288.0, 182.0, true),
+                (462.0, 860.0, true),
+                (462.0, 300.0, false),
+                (800.0, 150.0, false),
+            ] {
+                let window = Window::big(power(), mode, w, h);
+                let drawn = window.drawn().len();
+                assert_eq!(drawn, if all { 15 } else { 4 }, "{mode:?} {w}x{h}");
+            }
+        }
+    }
+
+    /// At the closest sizes, neither what the values show nor a pixel to and
+    /// fro changes which of them the big meter draws.
+    #[test]
+    fn nothing_flips_the_fold_of_the_big_meter() {
+        for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
+            for w in [700.0, 1280.0] {
+                let mut window = Window::big(power(), mode, w, 200.0);
+                while window.drawn().len() < 15 {
+                    window.resize(w, window.size.y + 4.0);
+                    assert!(window.size.y < 3000.0, "never at {w}");
+                }
+                let at = window.size.y;
+                for step in [-1.0, 0.0, -1.0, 0.0] {
+                    window.resize(w, at + step);
+                    assert_eq!(window.drawn().len(), 15, "{mode:?} {w}x{at} {step}");
+                }
+                while window.drawn().len() == 15 {
+                    window.resize(w, window.size.y - 1.0);
+                }
+                let at = window.size.y;
+                for step in [1.0, 0.0, 1.0, 0.0] {
+                    window.resize(w, at + step);
+                    assert_eq!(window.drawn().len(), 4, "{mode:?} {w}x{at} {step}");
+                }
+                // Past the margin, which counts both ways.
+                window.resize(w + UNFOLD_MARGIN, at + UNFOLD_MARGIN + 4.0);
+                assert_eq!(window.drawn().len(), 15);
+                for i in 0..8 {
+                    let mut m = power();
+                    match i % 4 {
+                        0 => m.aux_values[1] = aux("Current", "4.7", "uA"),
+                        1 => m.aux_values[6].value = MeasuredValue::Absent,
+                        2 => (m.unit, m.display_raw) = ("mW".into(), Some("-1234.56".into())),
+                        _ => m.value = MeasuredValue::Overload,
+                    }
+                    window.show(m);
+                    assert_eq!(window.drawn().len(), 15, "{mode:?} {w}: change {i}");
+                }
+            }
+        }
+    }
+
+    /// In minimal mode a folded value that warns is named in the corner, over
+    /// nothing that is drawn, and moves nothing as it comes and goes.
+    #[test]
+    fn a_folded_warning_stands_in_the_corner_of_the_minimal_mode() {
+        let corner = |window: &Window| {
+            let mut nodes = window.nodes.iter().map(|(_, n)| n);
+            let node = nodes.find(|n| {
+                let text = n.value().unwrap_or_default();
+                let named = text.ends_with("OL") || text.ends_with("FAIL");
+                named && n.role() == Role::Label && !text.starts_with(' ')
+            });
+            node.map(|n| (n.value().unwrap().to_owned(), to_rect(n.bounds().unwrap())))
+        };
+        let mut window = Window::big(power(), BigMeterMode::Minimal, 300.0, 300.0);
+        let mut sizes = Vec::new();
+        for w in (120..1300).step_by(60) {
+            for h in (80..320).step_by(20) {
+                sizes.push(vec2(w as f32, h as f32));
+            }
+        }
+        let mut missing = Vec::new();
+        for size in sizes {
+            window.app.pins.fit = None;
+            window.size = size;
+            window.show(power());
+            if window.drawn().len() == 15 {
+                continue;
+            }
+            assert_eq!(corner(&window), None);
+            let before = window.texts.clone();
+            let mut ol = power();
+            ol.aux_values[11].value = MeasuredValue::Overload;
+            window.show(ol);
+            let mut now = window.texts.clone();
+            match corner(&window) {
+                None => missing.push(size),
+                Some((name, rect)) => {
+                    assert_eq!(name, "DC V OL");
+                    let (text, _) = now.remove(
+                        now.iter()
+                            .position(|(t, _)| name.contains(&**t) && t.contains("OL"))
+                            .unwrap(),
+                    );
+                    assert!(text == name || text == "OL", "{size:?}: {text}");
+                    let screen = Rect::from_min_size(egui::Pos2::ZERO, size);
+                    assert!(screen.contains_rect(rect), "{size:?}: {rect:?}");
+                }
+            }
+            assert_eq!(now, before, "{size:?}: it moved the reading");
+        }
+        // The smallest are full: their own text is cut short or tiny.
+        missing.retain(|size| size.x > 160.0 || size.y > 100.0);
+        assert_eq!(missing, []);
+        let mut two = power();
+        two.aux_values[11].value = MeasuredValue::Overload;
+        two.aux_values[12].value = MeasuredValue::Overload;
+        window.show(two);
+        window.resize(462.0, 250.0);
+        assert_eq!(corner(&window).unwrap().0, "DC V OL · AC V OL");
+
+        let mut comp = few(&["COMP", "High"]);
+        comp.aux_values[0].value = MeasuredValue::Verdict { pass: false };
+        comp.aux_values[0].display_raw = None;
+        window.show(comp);
+        assert_eq!(corner(&window), None, "in its own row");
+        window.app.choose_pins(Some(vec![false, true]));
+        window.settle();
+        assert_eq!(corner(&window).unwrap().0, "COMP FAIL");
+    }
+}

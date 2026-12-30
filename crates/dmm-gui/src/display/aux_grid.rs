@@ -1,5 +1,6 @@
 //! The sub-values under or beside the reading: a lone one in a row of its
-//! own, drawn here, or two and more in columns (`aux_columns`), with the
+//! own, drawn here, or the ones shown of two and more in columns
+//! (`aux_columns`) with the controls that fold them (`aux_fold`), and the
 //! measurements the big meter's fit weighs either by.
 
 use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement};
@@ -12,12 +13,13 @@ use eframe::egui::{
 };
 
 use super::aux_columns::{AuxColumns, show_aux_columns};
-use super::{MIN_AUX_FONT_SIZE, MODE_SIZE_RATIO};
+use super::aux_fold::{show_bare_pin, show_fold_line};
+use super::{MIN_AUX_FONT_SIZE, MODE_SIZE_RATIO, ReadingCtx, ReadoutPick};
 use crate::theme::ThemeColors;
 
 /// Screen rects of one sub-value row: (label, value+unit).
 ///
-/// Returned by [`show_aux_rows`] so a test can assert the two are on the same
+/// Returned by [`show_sub_values`] so a test can assert the two are on the same
 /// baseline. Production callers drop it — the rows are laid out by the grid,
 /// not by their caller.
 pub(super) type AuxRowRects = (Rect, Rect);
@@ -35,7 +37,7 @@ pub(super) const AUX_ROW_GAP: f32 = 2.0;
 /// The colour of a sub-value's digits: the error colour for an overload, as
 /// the main value has it, and for a failed comparison — and the text still
 /// reads "OL" or "FAIL", so the state is never signalled by color alone.
-pub(super) fn aux_color(aux: &AuxValue, tc: &ThemeColors) -> Color32 {
+pub(crate) fn aux_color(aux: &AuxValue, tc: &ThemeColors) -> Color32 {
     match aux.value {
         MeasuredValue::Overload | MeasuredValue::Verdict { pass: false } => tc.status_error(),
         _ => tc.reading(),
@@ -174,16 +176,19 @@ impl AuxMetrics {
     /// measurement has no sub-values and nothing is drawn.
     pub(super) fn measure(
         ui: &Ui,
-        l10n: &Localizer,
+        cx: &ReadingCtx<'_>,
         m: &Measurement,
         font_size: f32,
-        tc: &ThemeColors,
     ) -> Option<Self> {
+        let ReadingCtx { l10n, tc, .. } = *cx;
         let size = aux_font_size(font_size);
         let aux = match m.aux_values.as_slice() {
             [] => return None,
             [aux] => aux,
-            _ => return Some(Self::Columns(AuxColumns::measure(ui, l10n, m, size))),
+            _ => {
+                let drawn = cx.aux.of(m);
+                return Some(Self::Columns(AuxColumns::measure(ui, l10n, drawn, size)));
+            }
         };
         let galley = |text: WidgetText| {
             text.into_galley(
@@ -236,9 +241,9 @@ impl AuxMetrics {
     }
 }
 
-/// How many rows `m`'s sub-values take under a value at `value_size`, or
-/// under the compact reading where that is `None`, in `room` points of
-/// width. Nothing is laid out for a lone one or none.
+/// How many rows the sub-values of `m`, all of them drawn, take under a
+/// value at `value_size`, or under the compact reading where that is `None`,
+/// in `room` points of width. Nothing is laid out for a lone one or none.
 pub(crate) fn aux_rows_drawn(
     ui: &Ui,
     l10n: &Localizer,
@@ -255,38 +260,82 @@ pub(crate) fn aux_rows_drawn(
     }
 }
 
+/// What [`show_sub_values`] drew.
+#[derive(Default)]
+pub(super) struct SubValues {
+    /// One [`AuxRowRects`] per sub-value, which only tests read.
+    pub(super) rects: Vec<AuxRowRects>,
+    /// What the user asked of the controls beside or under them.
+    pub(super) picked: Option<ReadoutPick>,
+}
+
 /// Render the sub-values: beneath the primary reading, or in their own column
-/// beside it.
+/// beside it. Of several, the ones `cx.aux` leaves, with the pin at the right
+/// edge of the first row or the line that shows the rest under them.
 ///
 /// Draws nothing at all when the measurement has none, so single-display
 /// meters keep the layout they had before sub-values existed.
 ///
 /// `font_size` is the caller's mode-line size, floored at
 /// [`MIN_AUX_FONT_SIZE`]. `rows` is how many the caller worked out, `None`
-/// for as few as the width allows. `id` is the rows' scope, used as it is
+/// for as few as the width allows, and `width` that of the area they stand
+/// in: the reading's ([`width_under`]), or their column beside the value.
+/// `id` is the rows' scope, used as it is
 /// rather than mixed with the id of the `ui` it is drawn in: the beside
 /// layout nests them deeper than the others do, and a grid under a new id
 /// spends a frame sizing itself unseen, then keeps column widths from another
 /// size.
-///
-/// Returns one [`AuxRowRects`] per sub-value, which production callers drop —
-/// it exists so a test can assert the label and its value stay on one line.
-pub(super) fn show_aux_rows(
+pub(super) fn show_sub_values(
     ui: &mut Ui,
-    l10n: &Localizer,
+    cx: &ReadingCtx<'_>,
     id: Id,
     m: &Measurement,
     font_size: f32,
     rows: Option<usize>,
-    tc: &ThemeColors,
-) -> Vec<AuxRowRects> {
+    width: f32,
+) -> SubValues {
     let size = aux_font_size(font_size);
-    let aux = match m.aux_values.as_slice() {
-        [] => return Vec::new(),
-        [aux] => aux,
-        _ => return show_aux_columns(ui, l10n, id, m, size, rows, tc),
-    };
-    let mut rects = Vec::with_capacity(1);
+    let mut drawn = SubValues::default();
+    match m.aux_values.as_slice() {
+        [] => {}
+        [aux] => drawn.rects.push(show_lone_row(ui, cx, id, m, aux, size)),
+        _ => {
+            let shown = cx.aux.of(m);
+            let pin = cx.aux.pin_room(m);
+            let right = ui.cursor().left() + width;
+            if !shown.aux_values.is_empty() {
+                let room = (width - pin).max(0.0);
+                let columns = show_aux_columns(ui, cx.l10n, id, shown, size, rows, room, cx.tc);
+                drawn.rects = columns.rows;
+                if pin > 0.0 {
+                    drawn.picked = show_bare_pin(ui, cx, columns.first_row.with_max_x(right));
+                }
+            }
+            if let Some(fold) = &cx.aux.fold {
+                drawn.picked = show_fold_line(ui, cx, fold, size, width);
+            }
+        }
+    }
+    drawn
+}
+
+/// The width of the area under a value: up to the right edge of its column, or
+/// of what the window shows of it.
+pub(super) fn width_under(ui: &Ui) -> f32 {
+    let left = ui.cursor().left();
+    ui.available_width().min(ui.clip_rect().right() - left)
+}
+
+/// Draw a lone sub-value, `aux` of `m`, in a row of cells.
+fn show_lone_row(
+    ui: &mut Ui,
+    cx: &ReadingCtx<'_>,
+    id: Id,
+    m: &Measurement,
+    aux: &AuxValue,
+    size: f32,
+) -> AuxRowRects {
+    let mut rects = (Rect::NOTHING, Rect::NOTHING);
     // Hidden from screen readers, as the reading's own labels are: the spoken
     // reading says the sub-values.
     let scope = ui.scope_builder(UiBuilder::new().scope_id(id), |ui| {
@@ -294,10 +343,10 @@ pub(super) fn show_aux_rows(
             .num_columns(3)
             .spacing([aux_column_gap(size), AUX_ROW_GAP])
             .show(ui, |ui| {
-                let cells = aux_cells(ui, l10n, m, aux, size, tc);
+                let cells = aux_cells(ui, cx.l10n, m, aux, size, cx.tc);
                 let label = ui.label(cells.label);
                 let value = ui.label(cells.value);
-                rects.push((label.rect, value.rect));
+                rects = (label.rect, value.rect);
                 if let Some(time) = cells.time {
                     ui.label(time);
                 }

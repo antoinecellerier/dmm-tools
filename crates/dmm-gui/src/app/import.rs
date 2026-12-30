@@ -540,6 +540,7 @@ impl App {
             return None;
         }
         self.capture.device_aux_slots = family_slots;
+        self.capture.meter_id = device_id;
         self.capture.recording_layout = CaptureLayout {
             device: device.map(Into::into),
             device_id,

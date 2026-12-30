@@ -107,6 +107,11 @@ pub(super) struct Capture {
     /// profile. 0 until the first `Connected`, and kept on disconnect so a
     /// capture stays exportable with its full column layout.
     pub(super) device_aux_slots: usize,
+    /// Registry id of the meter the readings on screen come from: the one
+    /// connected, whatever the Settings pick, or the one an imported replay
+    /// names. What the settings kept per meter are looked up by; `None` for
+    /// a file that names none. Kept on disconnect, as the last reading is.
+    pub(super) meter_id: Option<&'static str>,
     /// The meter whose readings these stores hold, from the first reading
     /// since another meter last answered; `None` before any. Clear keeps it:
     /// a recording still holds that meter's samples.
@@ -125,6 +130,7 @@ impl Capture {
             recording_layout: CaptureLayout::default(),
             history_layout: CaptureLayout::default(),
             device_aux_slots: 0,
+            meter_id: None,
             source: None,
         }
     }

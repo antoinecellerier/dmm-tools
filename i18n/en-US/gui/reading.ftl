@@ -41,6 +41,42 @@ reading-badge-above = HI LIMIT
 # limit.
 reading-badge-below = LO LIMIT
 
+## The sub-values of a meter that sends several, such as a power meter's
+## fifteen: the ones pinned stay in view, and the rest fold behind a line
+## under them, "▾ 11 more   📌 Choose pinned…". The triangles and the pin are
+## drawn apart from these messages.
+
+# Under the sub-values, after a triangle: shows the $count folded ones. Kept
+# short: the line shares a narrow column with reading-pins.
+reading-fold-more = { $count } more
+    .a11y =
+        { $count ->
+            [one] Show { $count } more sub-value
+           *[other] Show { $count } more sub-values
+        }
+# In the same place once they are shown: folds them again.
+reading-fold-fewer = Fewer
+    .a11y = Show only the pinned sub-values
+# After the pin, beside reading-fold-more: opens the list of the sub-values
+# with a tick on the ones that stay in view. Only the pin shows where the
+# words don't fit, or where nothing is folded.
+reading-pins = Choose pinned…
+    .hover = Choose which values stay in view
+    .a11y = Choose pinned sub-values
+# The name a screen reader gives that list.
+reading-pins-list =
+    .a11y = Pinned sub-values
+# The first of two buttons at the top of the list, which say who chooses the
+# sub-values that stay in view: the app, by the room there is. "the first
+# four" are the first the meter sends; "few" is the hover on a meter that
+# sends five or fewer.
+reading-pins-automatic = Automatic
+    .hover = Show all if they fit, else the first four
+    .few = Show all
+# The second button: the user chooses, by the ticks in the list.
+reading-pins-own = My pins
+    .hover = Show the ticked values, fold the rest
+
 ## What stands where the reading goes when there is none.
 
 # Beside or under dashes (---) while no meter is connected or none has sent

@@ -28,6 +28,7 @@ mod layout;
 mod marker_list;
 mod messages;
 mod meter_fit;
+mod pins;
 mod plot_input;
 mod recording_panel;
 mod shortcuts;
@@ -74,6 +75,10 @@ use transform_ui::TransformEditor;
 /// label rounds to whole seconds, and a quarter-second tick keeps it at most
 /// that late whatever the clock's scale.
 const RECORDING_LABEL_TICK: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// How far in from the panel's right and bottom edges the big meter's own
+/// button stands.
+const BIG_METER_BUTTON_INSET: f32 = 4.0;
 
 use connection::{ConnectedMeter, DmmMessage, ThreadControl};
 
@@ -563,6 +568,8 @@ pub struct App {
     /// Parts of the reading on screen that came in frames of their own; see
     /// `held_reading`.
     held: held_reading::HeldReading,
+    /// Which of several sub-values are folded, and the list to choose them.
+    pins: pins::Pins,
     /// Software transform applied to every incoming reading. Session-only:
     /// see [`transform_ui`] for why it is never written to settings.
     transform: Transform,
@@ -836,6 +843,7 @@ impl App {
             connection: Connection::default(),
             last_measurement: None,
             held: held_reading::HeldReading::default(),
+            pins: pins::Pins::default(),
             transform: Transform::default(),
             transform_editor: TransformEditor::default(),
             alarm: None,
@@ -956,8 +964,10 @@ impl App {
 
     /// Act on a readout dropdown's pick: a switch, or a key press. Either
     /// one's refusal comes back as a toast; the stream shows the outcome.
-    pub(super) fn apply_pick(&mut self, pick: display::ReadoutPick) {
+    pub(super) fn apply_pick(&mut self, ctx: &egui::Context, pick: display::ReadoutPick) {
         match pick {
+            display::ReadoutPick::Unfold(show) => self.unfold(show),
+            display::ReadoutPick::ChoosePins => self.toggle_pin_list(ctx),
             display::ReadoutPick::Select(setting, id) => self.select(setting, id),
             display::ReadoutPick::Press(command) => self.send_command(command),
         }
@@ -1227,11 +1237,14 @@ impl App {
                         },
                         _ => display::NoReadingText::Plain,
                     };
+                    self.weigh_big_meter(ui, ui.available_size());
+                    let aux = self.aux_shown();
                     let cx = display::ReadingCtx {
                         l10n: &self.l10n,
                         tc: &tc,
                         state: self.reading_state(),
                         choices: self.readouts(),
+                        aux: &aux,
                     };
                     let drawn = display::show_reading_large(
                         ui,
@@ -1246,7 +1259,7 @@ impl App {
                     let scale = drawn.scale;
                     let measured_ratios = drawn.ratios;
                     if let Some(pick) = drawn.picked {
-                        self.apply_pick(pick);
+                        self.apply_pick(ui.ctx(), pick);
                     }
                     self.meter_fit.columns = drawn.columns;
                     let after_reading = ui.cursor().top();
@@ -1319,12 +1332,19 @@ impl App {
             // Overlay toggle button in the bottom-right, outside the
             // measured content so it doesn't affect scaling convergence.
             // Hide when the panel is too small to avoid overlapping the reading.
-            if panel_rect.width() > 100.0 && panel_rect.height() > 80.0 {
-                let btn_rect = egui::Rect::from_min_size(
-                    egui::pos2(panel_rect.right() - 32.0, panel_rect.bottom() - 32.0),
+            let button = (panel_rect.width() > 100.0 && panel_rect.height() > 80.0).then(|| {
+                egui::Rect::from_min_size(
+                    panel_rect.max - egui::Vec2::splat(BIG_METER_BUTTON_INSET + 28.0),
                     egui::vec2(28.0, 28.0),
-                );
-                self.show_big_meter_toggle_at(ui, btn_rect);
+                )
+            });
+            if minimal {
+                let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+                let warnings = self.folded_warnings();
+                display::show_corner_warnings(ui, &self.l10n, &tc, &warnings, button);
+            }
+            if let Some(button) = button {
+                self.show_big_meter_toggle_at(ui, button);
             }
         });
         main.response.a11y_role(egui::accesskit::Role::Main);
@@ -1452,6 +1472,8 @@ impl App {
             }
             WindowContent::Panels => self.show_layout(ui, frame_fill),
         };
+        // After the reading, whose pin opens it.
+        self.show_pin_list(ctx);
         (toast_top, columns)
     }
 

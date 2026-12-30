@@ -16,7 +16,7 @@ use super::connection_issue::NoticeKind;
 use crate::display::{self, ReadingRatios};
 
 /// Initial estimate for non-reading content height in big meter mode.
-const DEFAULT_METER_CONTENT_HEIGHT: f32 = 200.0;
+pub(super) const DEFAULT_METER_CONTENT_HEIGHT: f32 = 200.0;
 
 /// Re-measure passes before the fit is accepted as it stands. A button row
 /// that wraps differently at two neighbouring scales never converges, so the

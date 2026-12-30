@@ -6,7 +6,7 @@
 //! comes from the characters its row keeps room for, a digit being as wide as
 //! any other in the reading's font, never from the text of the moment: room
 //! for seven digits, signs and points, for the longest value and unit the row
-//! has shown since the mode or its rows last changed, and for a time in
+//! has shown since the mode or the rows drawn last changed, and for a time in
 //! minutes, with one more digit from ten minutes on. A row therefore only
 //! ever gets wider, and what it shows can cost a column once but never win it
 //! back and lose it again.
@@ -33,7 +33,7 @@ use crate::theme::ThemeColors;
 
 /// What a row shows when the meter stopped sending its value: several dashes,
 /// as one is easily missed at the smallest text size.
-const DASHES: &str = "---";
+pub(crate) const DASHES: &str = "---";
 
 /// Size of a row's time relative to its name.
 const TIME_SIZE_RATIO: f32 = 0.8;
@@ -73,29 +73,41 @@ struct RowRoom {
     time: Option<Elapsed>,
 }
 
-/// The rooms of the reading's rows, kept from frame to frame.
-#[derive(Clone, Default)]
+/// The rooms of a reading's rows, kept from frame to frame.
+#[derive(Clone)]
 struct KeptRooms {
     /// The mode and the rows' names they were gathered under.
-    key: u64,
+    mode: u64,
+    names: u64,
     rows: Vec<RowRoom>,
 }
+
+/// How many sets of rows of one mode are kept: all of them, which decide
+/// whether they fit, and the ones drawn while the rest are folded.
+const KEPT_SETS: usize = 2;
 
 /// The room each row of `m` keeps, widened to what it shows now. One set for
 /// the window, whichever layout draws the reading.
 fn row_rooms(ctx: &Context, m: &Measurement) -> Vec<RowRoom> {
-    let mut h = std::hash::DefaultHasher::new();
-    m.mode.hash(&mut h);
-    m.aux_values.iter().for_each(|aux| aux.label.hash(&mut h));
-    let key = h.finish();
+    let hash = |add: &dyn Fn(&mut std::hash::DefaultHasher)| {
+        let mut h = std::hash::DefaultHasher::new();
+        add(&mut h);
+        h.finish()
+    };
+    let mode = hash(&|h| m.mode.hash(h));
+    let names = hash(&|h| m.aux_values.iter().for_each(|aux| aux.label.hash(h)));
     ctx.data_mut(|d| {
-        let kept: &mut KeptRooms = d.get_temp_mut_or_default(Id::unique("aux_row_rooms"));
-        if kept.key != key {
-            *kept = KeptRooms {
-                key,
+        let sets: &mut Vec<KeptRooms> = d.get_temp_mut_or_default(Id::unique("aux_row_rooms"));
+        sets.retain(|set| set.mode == mode);
+        // The set asked for goes last, so the first is the one to drop.
+        let mut kept = match sets.iter().position(|set| set.names == names) {
+            Some(at) => sets.remove(at),
+            None => KeptRooms {
+                mode,
+                names,
                 rows: vec![RowRoom::default(); m.aux_values.len()],
-            };
-        }
+            },
+        };
         for (room, (aux, time)) in kept.rows.iter_mut().zip(aux_with_times(m)) {
             let (value, unit) = shown(aux, &m.unit);
             room.value = room.value.max(value.chars().count()).max(AUX_VALUE_WIDTH);
@@ -105,7 +117,12 @@ fn row_rooms(ctx: &Context, m: &Measurement) -> Vec<RowRoom> {
                 (kept, time) => time.or(kept),
             };
         }
-        kept.rows.clone()
+        let rows = kept.rows.clone();
+        sets.push(kept);
+        if sets.len() > KEPT_SETS {
+            sets.remove(0);
+        }
+        rows
     })
 }
 
@@ -154,7 +171,8 @@ pub(crate) struct AuxColumns {
 }
 
 impl AuxColumns {
-    /// Lay the names out at `size`; `m` has two sub-values or more.
+    /// Lay the names out at `size`: the rows drawn of a reading with two
+    /// sub-values or more, which can be a single one of them, or none.
     pub(super) fn measure(ui: &Ui, l10n: &Localizer, m: &Measurement, size: f32) -> Self {
         let width = |text: &str, font: FontId| {
             ui.painter()
@@ -260,14 +278,21 @@ impl AuxColumns {
         let rows_f = rows as f32;
         vec2(
             self.width(rows, size),
-            rows_f * row + (rows_f - 1.0) * AUX_ROW_GAP,
+            rows_f * row + (rows_f - 1.0).max(0.0) * AUX_ROW_GAP,
         )
     }
 }
 
-/// Draw `m`'s sub-values, two or more, in the width `ui` has left, with text
-/// at `size` and `rows` rows in a column: where the caller has not worked
-/// them out, the fewest that fit.
+/// What [`show_aux_columns`] drew.
+pub(super) struct DrawnColumns {
+    pub(super) rows: Vec<AuxRowRects>,
+    /// The first row, over all the columns.
+    pub(super) first_row: Rect,
+}
+
+/// Draw the sub-values of `m`, one with two or more, in `room` points of
+/// width, with text at `size` and `rows` rows in a column: where the caller
+/// has not worked them out, the fewest that fit.
 ///
 /// One column wider than the room is drawn smaller, and from the smallest
 /// text size down its names are cut short, whole on hover: a value is never
@@ -275,6 +300,7 @@ impl AuxColumns {
 ///
 /// Hidden from screen readers, as the single row is: the spoken reading says
 /// the sub-values.
+#[expect(clippy::too_many_arguments, reason = "what the rows are drawn with")]
 pub(super) fn show_aux_columns(
     ui: &mut Ui,
     l10n: &Localizer,
@@ -282,28 +308,35 @@ pub(super) fn show_aux_columns(
     m: &Measurement,
     size: f32,
     rows: Option<usize>,
+    room: f32,
     tc: &ThemeColors,
-) -> Vec<AuxRowRects> {
-    let room = ui.available_width();
+) -> DrawnColumns {
     let mut size = size;
     let mut columns = AuxColumns::measure(ui, l10n, m, size);
     let mut rows = rows.unwrap_or_else(|| columns.rows_in(size, room));
+    // Beside the value the room is the very width worked out for them.
+    let too_wide = |width: f32| width > room + 0.1;
     let wanted = columns.width(rows, size);
-    if wanted > room && size > MIN_AUX_FONT_SIZE {
+    if too_wide(wanted) && size > MIN_AUX_FONT_SIZE {
         // A little under the exact ratio: text does not scale to the pixel.
         size = (size * room / wanted * 0.99).max(MIN_AUX_FONT_SIZE);
         columns = AuxColumns::measure(ui, l10n, m, size);
     }
-    if columns.width(rows, size) > room {
+    if too_wide(columns.width(rows, size)) {
         rows = columns.rows_in(size, room);
     }
     let drawn = columns.size(rows, size);
     // Only a single column is ever too wide here.
-    let cut = (drawn.x - room).max(0.0);
+    let cut = if rows < m.aux_values.len() || !too_wide(drawn.x) {
+        0.0
+    } else {
+        drawn.x - room
+    };
 
     let weak = ui.visuals().weak_text_color();
     let row_h = columns.text_h;
     let mut rects = Vec::with_capacity(m.aux_values.len());
+    let left = ui.cursor().left();
     let scope = ui.scope_builder(UiBuilder::new().scope_id(id), |ui| {
         let (rect, _) = ui.allocate_exact_size(vec2(drawn.x - cut, drawn.y), Sense::hover());
         let mut shown_rows = aux_with_times(m);
@@ -372,7 +405,13 @@ pub(super) fn show_aux_columns(
         }
     });
     crate::a11y::hide_from_screen_readers(ui, scope.response.id);
-    rects
+    DrawnColumns {
+        rows: rects,
+        first_row: Rect::from_min_size(
+            pos2(left, scope.response.rect.top()),
+            vec2(drawn.x - cut, row_h),
+        ),
+    }
 }
 
 /// Draw `label` from the left of `slot`, whose place the caller worked out
@@ -462,7 +501,7 @@ mod tests {
         let mut rects = Vec::new();
         let out = headless_frame(ctx, Some(screen), None, vec![], |ui| {
             let id = aux_grid_id(ui);
-            rects = show_aux_columns(ui, &l10n, id, m, size, None, &tc);
+            rects = show_aux_columns(ui, &l10n, id, m, size, None, ui.available_width(), &tc).rows;
         });
         let texts: Vec<Rect> = out
             .shapes
@@ -650,7 +689,8 @@ mod tests {
                     let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(room as f32, 900.0));
                     let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
                         let id = aux_grid_id(ui);
-                        show_aux_columns(ui, &l10n, id, &m, size, None, &tc);
+                        let room = ui.available_width();
+                        show_aux_columns(ui, &l10n, id, &m, size, None, room, &tc);
                     });
                     // Texts start on a whole pixel when painted.
                     let baselines: Vec<f32> = out

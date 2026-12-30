@@ -44,13 +44,18 @@ impl ReadoutChoices<'_> {
     }
 }
 
-/// What a pick in a readout dropdown asks of the meter.
+/// What a pick on the reading asks for: of the meter, in a readout dropdown,
+/// or of the window, on the line that folds the sub-values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadoutPick {
     /// Switch a setting to one of the ids `Dmm::choices` listed.
     Select(Setting, u16),
     /// Press one of the meter's keys, by its command.
     Press(&'static str),
+    /// Show the folded sub-values, or fold them again.
+    Unfold(bool),
+    /// Open the list of the sub-values to keep in view, or close it.
+    ChoosePins,
 }
 
 /// Whether a readout is a selector rather than a plain label.

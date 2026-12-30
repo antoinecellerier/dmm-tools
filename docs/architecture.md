@@ -463,6 +463,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/capture.rs` | The reading pipeline and the stores it fills |
 | `app/plot_input.rs` | What the graph plots from one reading |
 | `app/held_reading.rs` | Keeping a split reading, and the rows of its sub-values, whole on screen |
+| `app/pins.rs` | Which sub-values stay in view, and the list that chooses them |
 | `app/top_bar.rs` | The top bar |
 | `app/toast.rs` | The status toasts and their stack |
 | `app/controls/` | The settings panel, its rows and the meter's remote buttons |
@@ -496,7 +497,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `text_marks.rs` | The marks under a text field's entry that won't be used as typed |
 | `recording.rs` | The sample store and its CSV, JSON and replay rendering |
 | `markers.rs` | The markers on readings |
-| `settings.rs`, `settings/` | Persisted settings, colour presets and the window's layouts |
+| `settings.rs`, `settings/` | Persisted settings, colour presets, the window's layouts and the choices kept per meter and mode |
 | `specs.rs` | Specification rendering |
 | `theme/` | The palette: preset colours, named themes and the themes folder, linked colours |
 | `a11y.rs` | AccessKit helpers |

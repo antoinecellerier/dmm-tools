@@ -929,6 +929,7 @@ impl App {
         self.held.clear();
         self.capture.device_aux_slots = meter.max_aux_values;
         let device_id = meter.device.map(|d| d.id);
+        self.capture.meter_id = device_id;
         let reported = meter.name.clone().unwrap_or_default();
         let (named, picked) = (meter.named_other, meter.device);
         // A reconnect is the same meter, told about already.

@@ -281,6 +281,31 @@ the reading they belong to: another mode, HOLD, REL, MIN/MAX, COMP or a
 recording (`app/held_reading.rs`). A lone sub-value just goes, having
 nothing under it to hold in place.
 
+**Many sub-values fold when they don't fit.** Fifteen rows push the
+statistics and the graph away. Until the user chooses, all show where there is
+room, else the first ones the meter sends. What fits is worked out from the
+room the rows may need, never from the values of the moment, and with a margin
+before they show again, so nothing flickers in and out (`app/pins.rs`).
+
+**A choice of pins holds in every window.** The ticked values show and nothing
+else: a set that changed with the window would be no choice. It is saved per
+meter and mode, the values left out as well as the ones kept, as one mode name
+can cover a comparison and MIN/MAX, and a choice made for one says nothing of
+the other (`settings/meters.rs`).
+
+**Unfolding is a look, not a setting.** It lasts for the session, and the
+panels keep their forms while the column scrolls, so folding again puts
+everything back. An over range or a failed comparison among the folded values
+is named on their line: folding must not hide a warning. That is why the line
+is not shared with the last values, where one coming up would have no room or
+move what is under it.
+
+**The pin belongs to the section, not to a value.** With nothing folded it
+stands at the right edge, in line with **⊞** and the Specifications triangle,
+and takes no line of its own. Beside **▾ more** it has its words, as that is
+where the question of what stays comes up. Its list holds still while the
+reading behind it changes size.
+
 **A button promises a press.** The remote buttons mirror the meter's front
 panel and send a raw press, so their labels and tooltips promise no more;
 naming a destination is the readout dropdowns' job. A model whose key goes by
@@ -319,6 +344,17 @@ Value over mode line, value │ mode with the sub-values under it, or value │
 sub-values │ mode: there is no width breakpoint (`display/fit.rs`). Beside
 the value, the sub-values come before the mode. They are readings and the
 mode is a control.
+
+**In big meter, all the sub-values show while the reading stays large.** The
+limit is the reading's size with every row drawn, still larger than it is
+beside the graph. A limit on what the rows cost it, as a share of its size
+with a few, would fold, show and fold them again as a window grows
+(`App::weigh_big_meter` in `app/pins.rs`).
+
+**Minimal mode has no controls for the sub-values.** It shows as little as it
+can: the pinned ones, chosen in the other layouts. A folded value over range
+is named by the button that leaves the mode, in small text laid over blank
+space: one that flickers must not resize the reading.
 
 ![The big meter's three forms: the value over the mode line, the sub-values under the value and the mode, and all three side by side](sketches/big-meter-forms.svg)
 

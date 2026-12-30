@@ -112,6 +112,8 @@ corner and expire on their own, pausing while the pointer is over them.
   how long an average or an energy covers. A time several values share is
   shown on the first.
 - Dashes (`---`) in place of a sub-value the meter has stopped sending
+- With many sub-values or little room, only some of them; see
+  [Pinned Sub-values](#pinned-sub-values)
 - Mode and range label below in smaller text, or beside the value where
   the reading's column is wide enough for both
 - The value's size is the layout's **Reading** size, 100% to 300%, as far as
@@ -142,6 +144,25 @@ corner and expire on their own, pausing while the pointer is over them.
   - **SCALE** — a software [scale](#scale) is applied to the reading
   - **HI LIMIT**, **LO LIMIT** — the reading is past an [alarm limit](#alarm) (red)
 - Overload ("OL") rendered in warning red
+
+### Pinned Sub-values
+
+A meter that sends more than five sub-values shows them all where they fit,
+else the first four. **▾ 11 more** shows the others and **▴ Fewer** folds them
+again, in that mode until the app closes. A folded value that is over range,
+or a COMP that fails, is named on that line: **▾ 11 more · DC V OL**.
+
+**📌**, on that line or at the right edge of the sub-values, lists them all,
+each with a tick if it stays in view:
+
+| Button | What shows |
+|---|---|
+| **Automatic** | All of them if they fit, else the first four; with five or fewer, all |
+| **My pins** | The ticked values, whatever the window's size. Ticking or unticking a value picks it. |
+
+The choice is saved for that meter and mode. For an imported file that doesn't
+name its meter, it lasts until the app closes. The graph, the recording and
+exports keep every sub-value.
 
 ## Remote Control
 
@@ -606,7 +627,9 @@ Press either again to enter **minimal mode**, which also hides the
 top bar and command buttons, leaving only the reading and mode line, with
 the button, as **⊟**, in the bottom-right corner. Press either a third
 time to return to your normal layout. In a window too small to show the
-button, **Ctrl+B** is the way out. **Scale** and
+button, **Ctrl+B** is the way out. Minimal mode shows the
+[pinned sub-values](#pinned-sub-values) without the controls to change them;
+a folded one over range is named in the corner. **Scale** and
 **Alarm** turn on and off there with the values set in the normal layout,
 which has their fields.
 
@@ -874,7 +897,7 @@ When started from a terminal, dmm-gui logs there as [dmm-cli](cli-reference.md#e
 - Every feature is reachable from the keyboard. See [Keyboard Shortcuts](#keyboard-shortcuts) for the full list.
 - Tab and Shift+Tab cycle through every control in visual order, with a visible focus outline.
 - Custom widgets respond to arrow keys when focused: **Left/Right** pans the graph minimap, **Up/Down** resizes the recording-panel divider, and **Left/Right** resizes a column by the line beside it, and the arrow keys move a panel by its grip in the [Layout](#layout) settings. Inside the Customize colors popup, the saturation/value square and the hue gradient also accept arrow keys.
-- The mode and range dropdowns under the reading, and the Settings **Device**, **Bluetooth device** and **Language** lists, open on Enter or Space; Up/Down move, Enter picks, Esc or Tab closes. In the **Device** list, Left/Right move to the next column.
+- The mode and range dropdowns under the reading, and the Settings **Device**, **Bluetooth device** and **Language** lists, open on Enter or Space; Up/Down move, Enter picks, Esc or Tab closes. In the **Device** list, Left/Right move to the next column. The list under **📌** works the same, and stays open as Enter or Space ticks a value.
 - Text inputs (Y axis min/max, envelope window seconds, reference values) carry hint text that screen readers announce as the field name.
 - The `?` help overlay and the **What's New** window keep focus inside while open and return it to the control that opened them when closed.
 

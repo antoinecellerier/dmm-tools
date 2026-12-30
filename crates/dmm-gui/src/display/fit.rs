@@ -1,10 +1,12 @@
 //! How the big meter sizes its reading: the cached text ratios, the
 //! candidate layouts and the pick between them.
 
-use eframe::egui::Vec2;
+use eframe::egui::{Ui, Vec2, vec2};
 
-use super::aux_grid::AuxMetrics;
-use super::{MODE_SIZE_RATIO, SEPARATOR_WIDTH, divider_gap};
+use super::aux_fold::FoldSize;
+use super::aux_grid::{AuxMetrics, aux_font_size};
+use super::{MODE_SIZE_RATIO, ReadingCtx, SEPARATOR_WIDTH, divider_gap};
+use dmm_lib::measurement::Measurement;
 
 /// Cached ratios of rendered reading dimensions to font size.
 /// Used by `show_reading_large` to compute the optimal font size and
@@ -110,7 +112,8 @@ pub(super) enum ReadingLayout {
 
 impl ReadingLayout {
     /// The width the sub-values have in this layout, `value_size` the
-    /// value's: the window's, or what the line leaves of it beside the value.
+    /// value's: the window's, or what the line leaves of it beside the value,
+    /// less the pin's.
     pub(super) fn grid_room(
         self,
         avail: Vec2,
@@ -118,19 +121,24 @@ impl ReadingLayout {
         grid: &GridFit,
         value_size: f32,
     ) -> f32 {
-        match self {
+        let width = match self {
             Self::TwoLine | Self::Below => avail.x,
             Self::Beside => {
                 avail.x - ratios.row_w * value_size - grid.beside_extra_width(value_size, 0.0)
             }
-        }
+        };
+        width - grid.pin
     }
 }
 
-/// The sub-value grid as the fit weighs it: its text, laid out once, and
-/// the pixel spacing egui puts around it.
+/// The sub-value grid as the fit weighs it: its text, laid out once, the
+/// controls that fold it, and the pixel spacing egui puts around it.
 pub(super) struct GridFit {
     pub(super) metrics: AuxMetrics,
+    /// The line under the values, when some are folded or unfolded.
+    pub(super) fold: Option<FoldSize>,
+    /// The width the pin takes right of the values, in points at any size.
+    pub(super) pin: f32,
     /// egui's `interact_size`, the floor under every cell of a lone row.
     pub(super) min_cell: Vec2,
     /// egui's vertical `item_spacing`, left under the grid as under any
@@ -142,6 +150,25 @@ pub(super) struct GridFit {
 }
 
 impl GridFit {
+    /// The grid of `m`'s sub-values, laid out beside or under a value at
+    /// `value_size`; `None` when it has none.
+    pub(super) fn measure(
+        ui: &Ui,
+        cx: &ReadingCtx<'_>,
+        m: &Measurement,
+        value_size: f32,
+    ) -> Option<Self> {
+        let mode_size = value_size * MODE_SIZE_RATIO;
+        Some(Self {
+            metrics: AuxMetrics::measure(ui, cx, m, mode_size)?,
+            fold: FoldSize::measure(ui, cx, aux_font_size(mode_size)),
+            pin: cx.aux.pin_room(m),
+            min_cell: ui.spacing().interact_size,
+            spacing_y: ui.spacing().item_spacing.y,
+            selectors: cx.choices.any_offered(),
+        })
+    }
+
     /// The rows the grid has in `room` points of width, beside or under a
     /// value at `value_size`.
     pub(super) fn rows(&self, value_size: f32, room: f32) -> usize {
@@ -150,21 +177,26 @@ impl GridFit {
 
     /// The grid's size with those rows.
     pub(super) fn size(&self, value_size: f32, room: f32) -> Vec2 {
-        self.metrics.size(
-            self.rows(value_size, room),
-            value_size * MODE_SIZE_RATIO,
-            self.min_cell,
-        )
+        self.size_of(self.rows(value_size, room), value_size)
     }
 
-    /// What the beside layout adds to the line's width at `value_size`: a
-    /// grid `grid_width` wide, a second separator, and the spacing either
-    /// side of it.
+    /// The size of `rows` rows and the line under them, without the pin.
+    pub(super) fn size_of(&self, rows: usize, value_size: f32) -> Vec2 {
+        let mode_size = value_size * MODE_SIZE_RATIO;
+        let values = self.metrics.size(rows, mode_size, self.min_cell);
+        let Some(fold) = &self.fold else {
+            return values;
+        };
+        let line = fold.at(aux_font_size(mode_size));
+        let gap = if values.y > 0.0 { self.spacing_y } else { 0.0 };
+        vec2(values.x.max(line.x), values.y + gap + line.y)
+    }
+
+    /// What the beside layout adds to the line's width at `value_size` for a
+    /// grid `grid_width` wide, without the pin.
     pub(super) fn beside_extra_width(&self, value_size: f32, grid_width: f32) -> f32 {
-        beside_extra_width(
-            grid_width,
-            divider_gap(value_size * MODE_SIZE_RATIO, self.selectors),
-        )
+        let gap = divider_gap(value_size * MODE_SIZE_RATIO, self.selectors);
+        beside_extra_width(grid_width, gap)
     }
 }
 
@@ -228,9 +260,10 @@ pub(super) fn pick_layout(
     // The largest size at which the reading and the grid under it fit.
     let over = |grid: &GridFit, w: f32, h: f32| {
         largest_fitting_size(avail.x.max(avail.y), |s| {
-            let g = grid.size(s, avail.x);
+            let room = avail.x - grid.pin;
+            let g = grid.size(s, room);
             w * s <= avail.x
-                && g.x <= avail.x
+                && g.x <= room
                 && (h + content_coeff) * s + g.y + grid.spacing_y <= avail.y
         })
     };
@@ -247,7 +280,7 @@ pub(super) fn pick_layout(
             let beside = largest_fitting_size(avail.x.max(avail.y), |s| {
                 let room = ReadingLayout::Beside.grid_room(avail, ratios, grid, s);
                 let g = grid.size(s, room);
-                ratios.row_w * s + grid.beside_extra_width(s, g.x) <= avail.x
+                ratios.row_w * s + grid.beside_extra_width(s, g.x) + grid.pin <= avail.x
                     && (ratios.row_h * s).max(g.y + grid.spacing_y) + content_coeff * s <= avail.y
             });
             (below, beside)
@@ -300,6 +333,8 @@ mod tests {
                 18.0,
                 80.0,
             )),
+            fold: None,
+            pin: 0.0,
             min_cell: vec2(40.0, 18.0),
             spacing_y: 3.0,
             selectors: true,

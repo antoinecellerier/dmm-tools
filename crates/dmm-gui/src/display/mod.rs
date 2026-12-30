@@ -1,4 +1,5 @@
 mod aux_columns;
+mod aux_fold;
 mod aux_grid;
 mod fit;
 mod readout;
@@ -16,8 +17,10 @@ use eframe::egui::{
 
 use crate::a11y::{AnnouncePolicy, UiA11yExt};
 use crate::theme::ThemeColors;
-pub(crate) use aux_grid::aux_rows_drawn;
-use aux_grid::{AuxMetrics, aux_grid_id, aux_summary_job, show_aux_rows};
+pub(crate) use aux_columns::DASHES;
+pub(crate) use aux_fold::{AuxFold, AuxShown, pin_id, pin_room, show_corner_warnings, warns};
+use aux_grid::{AuxMetrics, aux_grid_id, aux_summary_job, show_sub_values, width_under};
+pub(crate) use aux_grid::{aux_color, aux_rows_drawn};
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use fit::{GridFit, ReadingLayout, beside_extra_width, pick_layout};
@@ -110,6 +113,8 @@ pub(crate) struct ReadingCtx<'a> {
     pub(crate) tc: &'a ThemeColors,
     pub(crate) state: ReadingState,
     pub(crate) choices: ReadoutChoices<'a>,
+    /// Which of the reading's sub-values are drawn.
+    pub(crate) aux: &'a AuxShown,
 }
 
 /// Size of the big meter's hint line relative to the notice title above it.
@@ -253,6 +258,14 @@ fn value_size_within(ui: &Ui, m: &Measurement, size: f32) -> f32 {
     } else {
         (size * room / width).max(MIN_AUX_FONT_SIZE)
     }
+}
+
+/// The largest size at which seven digits, signs and points and a unit of one
+/// character fit a column `room` wide, whatever the reading's own are.
+pub(crate) fn largest_value_size(room: f32) -> f32 {
+    /// A character's width over its size, in the reading's font.
+    const DIGIT: f32 = 0.6;
+    room / (8.0 * DIGIT)
 }
 
 /// The value and its unit as the layouts that size the reading draw them:
@@ -657,9 +670,7 @@ fn show_reading_sized_measured(
     aux_rows: Option<usize>,
     no_reading: NoReadingText<'_>,
 ) -> SizedReading {
-    let ReadingCtx {
-        l10n, tc, state, ..
-    } = *cx;
+    let ReadingCtx { l10n, state, .. } = *cx;
     let mode_size = value_size * MODE_SIZE_RATIO;
     let top = ui.cursor().top();
 
@@ -672,7 +683,8 @@ fn show_reading_sized_measured(
 
             let value_w = ui.min_rect().width();
             let above = ui.cursor().top();
-            let _ = show_aux_rows(ui, l10n, aux_grid_id(ui), m, mode_size, aux_rows, tc);
+            let id = aux_grid_id(ui);
+            let aux = show_sub_values(ui, cx, id, m, mode_size, aux_rows, width_under(ui));
             let aux_h = ui.cursor().top() - above;
 
             let mode_size = (mode_size * mode_fit).max(MIN_AUX_FONT_SIZE.min(mode_size));
@@ -688,7 +700,7 @@ fn show_reading_sized_measured(
                 .inner;
             let one_row = drawn.height() < 1.5 * row.max(ui.spacing().interact_size.y);
             SizedReading {
-                picked,
+                picked: picked.or(aux.picked),
                 mode_w: one_row.then_some(drawn.width()),
                 lines: vec2(value_w.max(drawn.width()), ui.cursor().top() - top - aux_h),
             }
@@ -752,9 +764,7 @@ fn show_reading_inline(
     aux_rows: Option<usize>,
     no_reading: NoReadingText<'_>,
 ) -> (Option<ReadoutPick>, Vec2) {
-    let ReadingCtx {
-        l10n, tc, state, ..
-    } = *cx;
+    let ReadingCtx { l10n, state, .. } = *cx;
     let mode_size = value_size * MODE_SIZE_RATIO;
     let grid_id = aux_grid_id(ui);
     let top = ui.cursor().top();
@@ -774,8 +784,8 @@ fn show_reading_inline(
                 .inner
             };
             let line = line(ui);
-            let _ = show_aux_rows(ui, l10n, grid_id, m, mode_size, aux_rows, tc);
-            (picked, line)
+            let aux = show_sub_values(ui, cx, grid_id, m, mode_size, aux_rows, width_under(ui));
+            (picked.or(aux.picked), line)
         }
         None => {
             no_reading_placeholder(ui, l10n, state, &no_reading, |ui| {
@@ -813,15 +823,14 @@ fn show_reading_beside(
 ) -> (Option<ReadoutPick>, Vec2) {
     let ReadingCtx {
         l10n,
-        tc,
         state,
         choices,
+        ..
     } = *cx;
     let mode_size = value_size * MODE_SIZE_RATIO;
     let grid_id = aux_grid_id(ui);
-    let grid = AuxMetrics::measure(ui, l10n, m, mode_size, tc).map_or(Vec2::ZERO, |g| {
-        g.size(aux_rows, mode_size, ui.spacing().interact_size)
-    });
+    let grid = GridFit::measure(ui, cx, m, value_size)
+        .map_or(Vec2::ZERO, |grid| grid.size_of(aux_rows, value_size));
     let value_h = ui.fonts_mut(|f| f.row_height(&FontId::monospace(value_size)));
     let spacing_y = ui.spacing().item_spacing.y;
     let gap = divider_gap(mode_size, choices.any_offered());
@@ -847,14 +856,15 @@ fn show_reading_beside(
                 .response
                 .rect;
             ui.separator();
-            let grid_drawn = ui
-                .allocate_ui_with_layout(
-                    vec2(ui.available_width(), grid.y),
-                    Layout::top_down(Align::Min),
-                    |ui| show_aux_rows(ui, l10n, grid_id, m, mode_size, Some(aux_rows), tc),
-                )
-                .response
-                .rect;
+            let grid_drawn = ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), grid.y),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    let width = grid.x + cx.aux.pin_room(m);
+                    ui.set_min_width(width);
+                    show_sub_values(ui, cx, grid_id, m, mode_size, Some(aux_rows), width).picked
+                },
+            );
             ui.separator();
             // Past the dividers, the readouts space as the line under the
             // value spaces them.
@@ -868,7 +878,11 @@ fn show_reading_beside(
             } else {
                 value.height()
             };
-            (picked, line_h, grid_drawn.width())
+            (
+                picked.or(grid_drawn.inner),
+                line_h,
+                grid_drawn.response.rect.width(),
+            )
         })
         .inner;
     // The width the grid took on this row, not the one its text measures: an
@@ -1049,12 +1063,30 @@ pub struct LargeReading {
     /// recalculating (e.g. on window resize), to avoid frame-to-frame
     /// oscillation.
     pub ratios: ReadingRatios,
-    /// The size of the sub-values' columns per point of the value's, which
-    /// `ratios` leaves out; zero for a lone sub-value, which it counts.
+    /// The size of the sub-values' columns and of the line under them, per
+    /// point of the value's, which `ratios` leaves out; zero for a lone
+    /// sub-value, which it counts.
     pub columns: Vec2,
     /// The setting and value the user chose in a selector, as for
     /// [`show_reading_scaled`].
     pub picked: Option<ReadoutPick>,
+}
+
+/// The size of the value in the big meter with the sub-values `cx.aux`
+/// leaves of `m`, in `avail` with `content` points under the reading at
+/// scale 1. From a value and a mode line of ordinary length, not the ones on
+/// screen, so that it depends on the window and the values' names alone.
+pub(crate) fn ordinary_big_meter_size(
+    ui: &Ui,
+    cx: &ReadingCtx<'_>,
+    m: &Measurement,
+    avail: Vec2,
+    content: f32,
+) -> f32 {
+    let grid = GridFit::measure(ui, cx, m, BASE_READING_FONT_SIZE);
+    let ratios = ReadingRatios::default();
+    let content = content / BASE_READING_FONT_SIZE;
+    pick_layout(avail, content, &ratios, grid.as_ref(), None).1
 }
 
 /// Render an extra-large reading that scales to fill available space.
@@ -1069,9 +1101,6 @@ pub fn show_reading_large(
     fit: ReadingFit<'_>,
     no_reading: NoReadingText<'_>,
 ) -> LargeReading {
-    let ReadingCtx {
-        l10n, tc, choices, ..
-    } = *cx;
     let ReadingFit {
         base_content_height,
         ratios,
@@ -1087,16 +1116,8 @@ pub fn show_reading_large(
     let last: Option<ReadingLayout> = ui.data(|d| d.get_temp(last_id));
     let avail = ui.available_size();
     let content_coeff = base_content_height / BASE_READING_FONT_SIZE;
-    let grid_at = |value_size: f32| {
-        measurement
-            .and_then(|m| AuxMetrics::measure(ui, l10n, m, value_size * MODE_SIZE_RATIO, tc))
-            .map(|metrics| GridFit {
-                metrics,
-                min_cell: ui.spacing().interact_size,
-                spacing_y: ui.spacing().item_spacing.y,
-                selectors: choices.any_offered(),
-            })
-    };
+    let grid_at =
+        |value_size: f32| measurement.and_then(|m| GridFit::measure(ui, cx, m, value_size));
     // Text does not scale exactly — a row's height is whole pixels — so the
     // sub-values are weighed twice: laid out at the side panel's size, whose
     // glyphs are cached, for a first size, then at that size for the one
@@ -1202,22 +1223,23 @@ pub fn show_reading_compact(
             };
 
             match m.aux_values.as_slice() {
-                [] => {}
                 // A line rather than a row: the compact layout is the
                 // narrow-window one, and the line takes less of it. Hidden
                 // from screen readers like the row: the spoken reading says
                 // the sub-value.
-                [aux] if matches!(aux.value, MeasuredValue::Absent) => {}
+                [aux] if matches!(aux.value, MeasuredValue::Absent) => picked,
                 [aux] => {
                     let label = ui.label(aux_summary_job(ui, l10n, m, aux, tc));
                     crate::a11y::hide_from_screen_readers(ui, label.id);
+                    picked
                 }
                 _ => {
                     let id = aux_grid_id(ui);
-                    let _ = show_aux_rows(ui, l10n, id, m, MIN_AUX_FONT_SIZE, None, tc);
+                    let aux =
+                        show_sub_values(ui, cx, id, m, MIN_AUX_FONT_SIZE, None, width_under(ui));
+                    picked.or(aux.picked)
                 }
             }
-            picked
         }
         None => {
             no_reading_placeholder(ui, l10n, state, &NoReadingText::Plain, |ui| {
@@ -1312,6 +1334,15 @@ mod tests {
         &EN
     }
 
+    /// Every sub-value drawn.
+    fn all_shown() -> &'static AuxShown {
+        static ALL: std::sync::LazyLock<AuxShown> = std::sync::LazyLock::new(|| AuxShown {
+            pin: Some(0.0),
+            ..AuxShown::default()
+        });
+        &ALL
+    }
+
     /// A reading drawn in English, with no transform or alarm on it.
     fn plain<'a>(tc: &'a ThemeColors, choices: ReadoutChoices<'a>) -> ReadingCtx<'a> {
         ReadingCtx {
@@ -1319,6 +1350,7 @@ mod tests {
             tc,
             state: ReadingState::PLAIN,
             choices,
+            aux: all_shown(),
         }
     }
 
@@ -1348,7 +1380,9 @@ mod tests {
         for _ in 0..3 {
             rects.clear();
             headless_frame(&ctx, None, None, vec![], |ui| {
-                rects = show_aux_rows(ui, en(), aux_grid_id(ui), m, font_size, None, &tc);
+                let cx = plain(&tc, ReadoutChoices::default());
+                let id = aux_grid_id(ui);
+                rects = show_sub_values(ui, &cx, id, m, font_size, None, width_under(ui)).rects;
             });
         }
         rects
@@ -1645,8 +1679,9 @@ mod tests {
         for _ in 0..3 {
             headless_frame(&ctx, None, None, vec![], |ui| {
                 let id = aux_grid_id(ui);
+                let cx = plain(&tc, ReadoutChoices::default());
                 rect = ui
-                    .scope(|ui| show_aux_rows(ui, en(), id, m, font_size, None, &tc))
+                    .scope(|ui| show_sub_values(ui, &cx, id, m, font_size, None, width_under(ui)))
                     .response
                     .rect;
             });
@@ -1660,7 +1695,8 @@ mod tests {
         let mut metrics = None;
         let mut min_cell = Vec2::ZERO;
         headless_frame(&ctx, None, None, vec![], |ui| {
-            metrics = AuxMetrics::measure(ui, en(), m, font_size, &tc);
+            let cx = plain(&tc, ReadoutChoices::default());
+            metrics = AuxMetrics::measure(ui, &cx, m, font_size);
             min_cell = ui.spacing().interact_size;
         });
         (metrics.expect("the reading has sub-values"), min_cell)

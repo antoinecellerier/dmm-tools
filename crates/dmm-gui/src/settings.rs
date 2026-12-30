@@ -1,4 +1,7 @@
 pub(crate) mod layouts;
+mod meters;
+
+pub(crate) use meters::Meters;
 
 use crate::graph::histogram;
 use crate::theme::ThemeColors;
@@ -523,6 +526,14 @@ pub struct Settings {
     /// dismissed (`App::show_capture_ask`). Kept here and sent nowhere.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub capture_asks: BTreeMap<String, CaptureAsk>,
+    /// What the user chose for each meter model in each of its modes: the
+    /// sub-values pinned.
+    #[serde(
+        default,
+        deserialize_with = "meters::lenient",
+        skip_serializing_if = "Meters::is_empty"
+    )]
+    pub(crate) meters: Meters,
     /// The keyboard shortcuts the user changed: an action's id
     /// (`Shortcut::id`) to the keys that trigger it, each as a chord string
     /// (`Chord::parse`). An entry replaces the action's default keys, all of
@@ -629,6 +640,7 @@ impl Default for Settings {
             histogram_height: histogram::BAND_HEIGHT,
             hidden_series: BTreeSet::new(),
             capture_asks: BTreeMap::new(),
+            meters: Meters::default(),
             keybindings: BTreeMap::new(),
             overrides: Overrides::default(),
             user_themes: Arc::default(),
@@ -1466,6 +1478,11 @@ mod tests {
                     dismissed: true,
                 },
             )]),
+            meters: {
+                let mut meters = Meters::default();
+                meters.set_pins("ut181a", "V DC", [("Max", true), ("Min", false)]);
+                meters
+            },
             keybindings: BTreeMap::from([
                 ("pause".to_string(), vec!["F14".to_string()]),
                 ("connect".to_string(), Vec::new()),
@@ -1488,6 +1505,7 @@ mod tests {
         assert_eq!(deserialized.unknown, s.unknown);
         assert_eq!(deserialized.hidden_series, s.hidden_series);
         assert_eq!(deserialized.capture_asks, s.capture_asks);
+        assert_eq!(deserialized.meters, s.meters);
         assert_eq!(deserialized.keybindings, s.keybindings);
         assert_eq!(deserialized.graph_lines, GraphLines::Solid);
         assert_eq!(deserialized.density, Some(Density::Touch));

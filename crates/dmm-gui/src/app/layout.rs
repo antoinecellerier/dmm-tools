@@ -109,7 +109,8 @@ pub(super) struct Forms {
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct ReadingRoom {
     /// How many rows the reading's sub-values are drawn in, in its short
-    /// form and in its full one, whose text is larger.
+    /// form and in its full one, whose text is larger: with the line that
+    /// folds the others, and without the ones it unfolded.
     pub(super) rows_short: usize,
     pub(super) rows_full: usize,
     /// Whether the layout asks for the reading larger than standard: the
@@ -149,6 +150,38 @@ impl Forms {
         specs_full: true,
     };
 
+    /// Whether a column holds everything the reading has to show, with every
+    /// panel in it at its short form: without scrolling, and beside the graph
+    /// or the log with a comfortable height left to it. The arguments are
+    /// [`Self::for_column`]'s.
+    pub(super) fn hold(
+        panels: &[Panel],
+        width: f32,
+        height: f32,
+        scale: f32,
+        recording_height: f32,
+        reading_room: ReadingRoom,
+    ) -> bool {
+        let has = |panel| panels.contains(&panel);
+        let budgets = Budgets::at(width, scale, reading_room);
+        let stretched = stretched_height(panels, recording_height);
+        // The reading has no short form in a column of its own, nor in one
+        // too narrow for it.
+        let short = stretched > 0.0 && !needs_full_reading(width, scale, reading_room);
+        let mut need = if short {
+            budgets.reading.0
+        } else {
+            budgets.reading.1
+        };
+        if has(Panel::Statistics) {
+            need += budgets.stats.0.min(budgets.stats.1);
+        }
+        if has(Panel::Specifications) {
+            need += budgets.specs.0;
+        }
+        stretched + need * scale <= height
+    }
+
     fn full(self, panel: Panel) -> bool {
         match panel {
             Panel::Reading => self.reading_full,
@@ -179,27 +212,11 @@ impl Forms {
         let has = |panel| panels.contains(&panel);
         let graph = has(Panel::Graph);
         let stretch = graph || has(Panel::Recording);
-        // (short, full), in points at the Compact density. The reading's
-        // rows of sub-values are counted: they change with the mode alone,
-        // when the whole reading changes.
-        let (rows_short, rows_full) = (
-            reading_room.rows_short as f32,
-            reading_room.rows_full as f32,
-        );
-        // A larger reading is not a matter of density: its extra height
-        // is undone here for the `scale` every budget is multiplied by.
-        let extra = reading_room.extra() / scale;
-        let reading = (90.0 + 16.0 * rows_short, 120.0 + 20.0 * rows_full + extra);
-        // The statistics by the shape each form takes at this width: the
-        // strip folds onto more lines as it narrows, and under a few
-        // hundred points the table is the shorter of the two.
-        let stats = match width {
-            w if w < 230.0 => (160.0, 270.0),
-            w if w < 420.0 => (140.0, 130.0),
-            w if w < 700.0 => (75.0, 130.0),
-            _ => (60.0, 60.0),
-        };
-        let specs = (16.0, 110.0);
+        let Budgets {
+            reading,
+            stats,
+            specs,
+        } = Budgets::at(width, scale, reading_room);
         if !stretch {
             // Nothing here gives way, so what does not fit is cut off at
             // the column's foot: the specifications fold first, then the
@@ -224,11 +241,7 @@ impl Forms {
                 specs_full,
             };
         }
-        let mut need = match (graph, has(Panel::Recording)) {
-            (true, true) => GRAPH_COMFORT + recording_height,
-            (true, false) => GRAPH_COMFORT,
-            (false, _) => RECORDING_COMFORT,
-        };
+        let mut need = stretched_height(panels, recording_height);
         for (panel, (short, _)) in [
             (Panel::Reading, reading),
             (Panel::Statistics, stats),
@@ -259,7 +272,7 @@ impl Forms {
         let reading_full = grow(
             Panel::Reading,
             reading,
-            reading_room.enlarged || width < ONE_LINE_READING * scale,
+            needs_full_reading(width, scale, reading_room),
             true,
         );
         let stats_full = grow(Panel::Statistics, stats, false, true);
@@ -270,6 +283,62 @@ impl Forms {
             specs_full,
         }
     }
+}
+
+/// What each panel whose form is picked takes in its short form and in its
+/// full one, in points at the Compact density.
+struct Budgets {
+    reading: (f32, f32),
+    stats: (f32, f32),
+    specs: (f32, f32),
+}
+
+impl Budgets {
+    fn at(width: f32, scale: f32, reading_room: ReadingRoom) -> Self {
+        // The reading's rows of sub-values are counted: they change with the
+        // mode and with what the user pins, when the whole reading changes.
+        let (rows_short, rows_full) = (
+            reading_room.rows_short as f32,
+            reading_room.rows_full as f32,
+        );
+        // A larger reading is not a matter of density: its extra height
+        // is undone here for the `scale` every budget is multiplied by.
+        let extra = reading_room.extra() / scale;
+        let reading = (90.0 + 16.0 * rows_short, 120.0 + 20.0 * rows_full + extra);
+        // The statistics by the shape each form takes at this width: the
+        // strip folds onto more lines as it narrows, and under a few
+        // hundred points the table is the shorter of the two.
+        let stats = match width {
+            w if w < 230.0 => (160.0, 270.0),
+            w if w < 420.0 => (140.0, 130.0),
+            w if w < 700.0 => (75.0, 130.0),
+            _ => (60.0, 60.0),
+        };
+        let specs = (16.0, 110.0);
+        Self {
+            reading,
+            stats,
+            specs,
+        }
+    }
+}
+
+/// The height a column keeps for the graph and the log, those of `panels`
+/// that take what the others leave.
+fn stretched_height(panels: &[Panel], recording_height: f32) -> f32 {
+    let has = |panel| panels.contains(&panel);
+    match (has(Panel::Graph), has(Panel::Recording)) {
+        (true, true) => GRAPH_COMFORT + recording_height,
+        (true, false) => GRAPH_COMFORT,
+        (false, true) => RECORDING_COMFORT,
+        (false, false) => 0.0,
+    }
+}
+
+/// Whether the reading has its full form whatever the height: enlarged, or in
+/// a column too narrow for its one line.
+fn needs_full_reading(width: f32, scale: f32, reading_room: ReadingRoom) -> bool {
+    reading_room.enlarged || width < ONE_LINE_READING * scale
 }
 
 /// The plot's comfortable height with its toolbar, axis and minimap, and
@@ -521,26 +590,14 @@ impl App {
         let size = self
             .reading_size_drawn
             .min(display::BASE_READING_FONT_SIZE * self.settings.reading_zoom_pct() as f32 / 100.0);
-        let rows = |value_size: Option<f32>| {
-            self.last_measurement
-                .as_ref()
-                .filter(|_| shown.contains(&Panel::Reading))
-                .map_or(0, |m| {
-                    display::aux_rows_drawn(ui, &self.l10n, m, value_size, room.x)
-                })
-        };
+        let reading_room = self.reading_room(ui, &shown, room, size);
         self.forms = Forms::for_column(
             &shown,
             room.x,
             room.y,
             sizing.control / crate::app::appearance::ROW_HEIGHT,
             self.settings.recording_height(),
-            ReadingRoom {
-                rows_short: rows(None),
-                rows_full: rows(Some(size)),
-                enlarged: self.settings.reading_zoom_pct() > 100,
-                size,
-            },
+            reading_room,
         );
         let first = shown.iter().position(|p| p.stretches());
         let last = shown.iter().rposition(|p| p.stretches());
@@ -642,11 +699,13 @@ impl App {
     /// `compact` draws the reading on one line.
     fn show_reading_panel(&mut self, ui: &mut Ui, compact: bool) {
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        let aux = self.aux_shown();
         let cx = display::ReadingCtx {
             l10n: &self.l10n,
             tc: &tc,
             state: self.reading_state(),
             choices: self.readouts(),
+            aux: &aux,
         };
         let measurement = self.last_measurement.as_ref();
         // In a scope, which counts as one widget whatever it holds: the two
@@ -666,7 +725,7 @@ impl App {
             })
             .inner;
         if let Some(pick) = picked {
-            self.apply_pick(pick);
+            self.apply_pick(ui.ctx(), pick);
         }
         // The forms are picked from the size drawn: the frame after it
         // changes picks them again.
