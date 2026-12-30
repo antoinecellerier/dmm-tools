@@ -2,7 +2,7 @@
 //! description a screen reader announces, with the fingerprint that says when
 //! it has to be rebuilt.
 
-use super::ReadingState;
+use super::{DASHES, ReadingState};
 use dmm_lib::alarm::Zone;
 use dmm_lib::flags::{Flag, StatusFlags};
 use dmm_lib::measurement::{AuxValue, Elapsed, MeasuredValue, Measurement, overload_str};
@@ -162,6 +162,7 @@ fn spoken_aux<'a>(
     let word = match &aux.value {
         MeasuredValue::Overload => tr!(l10n, "reading-spoken-overload"),
         MeasuredValue::NoReading(word) => spoken_no_reading(l10n, word),
+        MeasuredValue::Absent => spoken_no_reading(l10n, DASHES),
         _ => {
             let value = spoken_amount(l10n, &aux.value_str(), aux.unit_or(main_unit));
             return spoken_labelled(l10n, label, value, time);
@@ -169,6 +170,24 @@ fn spoken_aux<'a>(
     };
     let label = spoken_name(l10n, &aux.label, label);
     spoken_labelled(l10n, label, word.into_owned(), time)
+}
+
+/// What a screen reader reads on a row of its own, `aux` of `m`, in the words
+/// the spoken reading has for one. Its time always: the row that gives it for
+/// several is not read with this one.
+pub(super) fn row_label(l10n: &Localizer, m: &Measurement, aux: &AuxValue) -> String {
+    let sent = !matches!(aux.value, MeasuredValue::Absent);
+    let time = aux.elapsed_secs.filter(|_| sent);
+    spoken_aux(l10n, aux, &m.unit, time).into_owned()
+}
+
+/// Changes whenever [`row_label`] would.
+pub(super) fn row_fingerprint(l10n: &Localizer, m: &Measurement, aux: &AuxValue) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    l10n.language().id.hash(&mut h);
+    m.unit.hash(&mut h);
+    hash_aux(aux, &mut h);
+    h.finish()
 }
 
 /// A sub-value with its name and its time, whose sign on screen ("@2m 5s",
@@ -577,15 +596,23 @@ pub(super) fn live_region_fingerprint(
             // value may be unchanged.
             m.aux_values.len().hash(&mut h);
             for aux in &m.aux_values {
-                aux.label.hash(&mut h);
-                hash_value(&aux.value, aux.display_raw.as_deref(), &mut h);
-                aux.unit.hash(&mut h);
-                aux.elapsed_secs.hash(&mut h);
+                hash_aux(aux, &mut h);
             }
             flags_bits(&m.flags).hash(&mut h);
         }
     }
     h.finish()
+}
+
+/// Feed what is said of a sub-value into a fingerprint: its unit only with a
+/// number, as over range a meter can go on switching it.
+fn hash_aux(aux: &AuxValue, h: &mut impl Hasher) {
+    aux.label.hash(h);
+    hash_value(&aux.value, aux.display_raw.as_deref(), h);
+    if matches!(aux.value, MeasuredValue::Normal(_)) {
+        aux.unit.hash(h);
+    }
+    aux.elapsed_secs.hash(h);
 }
 
 /// Feed one value, the reading's or a sub-value's, into a fingerprint.

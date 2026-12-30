@@ -14,6 +14,7 @@ use eframe::egui::{
 
 use super::aux_columns::{AuxColumns, row_rooms, show_aux_columns};
 use super::aux_fold::{show_bare_pin, show_fold_line};
+use super::text::{live_region_context, row_fingerprint, row_label};
 use super::{MIN_AUX_FONT_SIZE, MODE_SIZE_RATIO, ReadingCtx, ReadoutPick};
 use crate::theme::ThemeColors;
 
@@ -310,6 +311,7 @@ pub(super) fn show_sub_values(
             if !shown.aux_values.is_empty() {
                 let room = (width - pin).max(0.0);
                 let columns = show_aux_columns(ui, cx.l10n, id, shown, size, rows, room, cx.tc);
+                speak_rows(ui, cx, shown, &columns.rows);
                 drawn.rects = columns.rows;
                 if pin > 0.0 {
                     drawn.picked = show_bare_pin(ui, cx, columns.first_row.with_max_x(right));
@@ -321,6 +323,28 @@ pub(super) fn show_sub_values(
         }
     }
     drawn
+}
+
+/// Give a screen reader an item over each row of `m` the spoken reading
+/// leaves out, in the order drawn. Its id is the row's name's, so that the
+/// reader's cursor keeps its place whatever the row shows.
+fn speak_rows(ui: &Ui, cx: &ReadingCtx<'_>, m: &Measurement, rows: &[AuxRowRects]) {
+    if !crate::a11y::screen_reader_on(ui.ctx()) {
+        return;
+    }
+    let context = live_region_context(Some(m));
+    let rows = m.aux_values.iter().zip(rows).zip(&cx.aux.unspoken);
+    for ((aux, (name, value)), _) in rows.filter(|(_, unspoken)| **unspoken) {
+        crate::a11y::speak_item(
+            ui,
+            Id::unique(("sub_value", &aux.label)),
+            name.union(*value),
+            cx.state.announce,
+            row_fingerprint(cx.l10n, m, aux),
+            context,
+            || row_label(cx.l10n, m, aux),
+        );
+    }
 }
 
 /// The width of the area under a value: up to the right edge of its column, or

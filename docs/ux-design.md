@@ -614,8 +614,22 @@ it changes, and Narrator cuts itself off to do so, so a new value waits out
 the **Screen reader updates** interval; a new mode or the connection state is
 news the user acts on and is spoken at once (`Announcer` in `a11y.rs`).
 
+**Speech follows the pins, not the window.** Fifteen sub-values take longer
+to say than the usual interval, so only the pinned ones are said with the
+reading, or the first few until the user pins some. A set that grew with the
+window would change what is heard for a reason the listener can't see. An
+unpinned value over range is said by name while it lasts, as the fold line
+names it. The other rows drawn are items to read one by one, so no value is
+read twice and none is out of reach (`app/pins.rs`).
+
 Smaller choices:
 
+- **A row read on its own is paced too.** A screen reader starts over on the
+  item its cursor is on whenever the text changes, and at the meter's rate
+  would never get to the value (`speak_item` in `a11y.rs`).
+- **A tick is heard before what it changes.** Pinning a value holds the
+  reading back a whole interval, or the new sentence would cut off the word
+  that says the value is ticked (`hold_reading` in `a11y.rs`).
 - **The focus-only reading is no live region.** With **Only while the
   reading has focus** on, a screen reader reads the item its cursor is on
   again whenever its text changes, so the paced text alone speaks the

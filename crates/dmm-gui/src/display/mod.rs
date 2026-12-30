@@ -115,7 +115,7 @@ pub(crate) struct ReadingCtx<'a> {
     pub(crate) choices: ReadoutChoices<'a>,
     /// The registry id of the meter whose readings these are, where known.
     pub(crate) meter: Option<&'static str>,
-    /// Which of the reading's sub-values are drawn.
+    /// Which of the reading's sub-values are drawn, and which are said.
     pub(crate) aux: &'a AuxShown,
 }
 
@@ -371,7 +371,7 @@ fn show_reading_line_with_selector(
 ) -> Option<ReadoutPick> {
     let ReadingCtx { l10n, state, .. } = *cx;
     ui.horizontal(|ui| {
-        spoken_measurement(ui, l10n, state, Some(m), "", |ui| {
+        spoken_measurement(ui, l10n, state, Some(cx.aux.said(m)), "", |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             draw_value(ui);
         });
@@ -398,7 +398,7 @@ fn show_reading_line_plain(
     mode_size: f32,
 ) {
     let ReadingCtx { l10n, state, .. } = *cx;
-    spoken_measurement(ui, l10n, state, Some(m), "", |ui| {
+    spoken_measurement(ui, l10n, state, Some(cx.aux.said(m)), "", |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         draw_value(ui);
         ui.separator();
@@ -743,7 +743,7 @@ fn show_reading_sized_measured(
 
     match measurement {
         Some(m) => {
-            spoken_measurement(ui, l10n, state, Some(m), "", |ui| {
+            spoken_measurement(ui, l10n, state, Some(cx.aux.said(m)), "", |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 show_value_and_unit(ui, cx, m, value_size);
             });
@@ -930,7 +930,7 @@ fn show_reading_beside(
                     // value's height low. From the top it fills the slot exactly.
                     Layout::left_to_right(Align::Min),
                     |ui| {
-                        spoken_measurement(ui, l10n, state, Some(m), "", |ui| {
+                        spoken_measurement(ui, l10n, state, Some(cx.aux.said(m)), "", |ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
                             show_value_and_unit(ui, cx, m, value_size);
                         });

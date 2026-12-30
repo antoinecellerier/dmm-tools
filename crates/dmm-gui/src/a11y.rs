@@ -346,22 +346,81 @@ fn speak_reading(
     };
     let response = ui.interact(rect, id, sense);
     paint_focus_ring(ui, &response);
-    let key = id.with("announcer");
-    let now = ui.input(|i| i.time);
-    let mut announcer: Announcer = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
-    let decision = announcer.decide(now, fingerprint, context, announce);
-    announcer.apply(decision, now, fingerprint, context, make_label);
-    if let Some(secs) = decision.due_in {
-        ui.ctx()
-            .request_repaint_after(Duration::from_secs_f64(secs));
-    }
-    let label = announcer.shown.as_ref().map(|(_, l)| Arc::clone(l));
+    let (label, live) = paced_label(ui.ctx(), id, announce, fingerprint, context, make_label);
     // With the reading focused in focus mode, its cursor already reads each
     // change, the placeholder's included: a live region on top would read it
     // twice.
-    let live = announcer.live && !(announce.focus_only && response.has_focus());
-    ui.ctx().data_mut(|d| d.insert_temp(key, announcer));
-    ui.ctx().accesskit_node_builder(id, |node| {
+    let live = live && !(announce.focus_only && response.has_focus());
+    label_node(ui.ctx(), id, rect, label, live);
+}
+
+/// Give a screen reader an item over `rect` to move to and read, with a text
+/// that changes at the reading's pace: a screen reader on an item new with
+/// every reading would only ever start on it. Never live, and no Tab stop.
+/// The arguments are [`speak_reading`]'s.
+pub(crate) fn speak_item(
+    ui: &Ui,
+    id: egui::Id,
+    rect: egui::Rect,
+    announce: AnnouncePolicy,
+    fingerprint: u64,
+    context: Option<u64>,
+    make_label: impl FnOnce() -> String,
+) {
+    ui.interact(rect, id, egui::Sense::hover());
+    let (label, _) = paced_label(ui.ctx(), id, announce, fingerprint, context, make_label);
+    label_node(ui.ctx(), id, rect, label, false);
+}
+
+fn announcer_key(id: egui::Id) -> egui::Id {
+    id.with("announcer")
+}
+
+/// What the [`Announcer`] kept for `id` shows this frame, and whether live.
+fn paced_label(
+    ctx: &egui::Context,
+    id: egui::Id,
+    announce: AnnouncePolicy,
+    fingerprint: u64,
+    context: Option<u64>,
+    make_label: impl FnOnce() -> String,
+) -> (Option<Arc<str>>, bool) {
+    let key = announcer_key(id);
+    let now = ctx.input(|i| i.time);
+    let mut announcer: Announcer = ctx.data(|d| d.get_temp(key)).unwrap_or_default();
+    let decision = announcer.decide(now, fingerprint, context, announce);
+    announcer.apply(decision, now, fingerprint, context, make_label);
+    if let Some(secs) = decision.due_in {
+        ctx.request_repaint_after(Duration::from_secs_f64(secs));
+    }
+    let label = announcer.shown.as_ref().map(|(_, l)| Arc::clone(l));
+    let live = announcer.live;
+    ctx.data_mut(|d| d.insert_temp(key, announcer));
+    (label, live)
+}
+
+/// Hold back the spoken reading for a whole interval from now: what the user
+/// just did changed what it says, and is what they are listening to.
+pub(crate) fn hold_reading(ctx: &egui::Context) {
+    let key = announcer_key(reading_region_id());
+    let now = ctx.input(|i| i.time);
+    ctx.data_mut(|d| {
+        if let Some(mut announcer) = d.get_temp::<Announcer>(key) {
+            announcer.shown_at = now;
+            d.insert_temp(key, announcer);
+        }
+    });
+}
+
+/// Make `id` the item over `rect` that says `label`.
+fn label_node(
+    ctx: &egui::Context,
+    id: egui::Id,
+    rect: egui::Rect,
+    label: Option<Arc<str>>,
+    live: bool,
+) {
+    ctx.accesskit_node_builder(id, |node| {
         node.set_role(egui::accesskit::Role::Label);
         if let Some(label) = label {
             node.set_value(&*label);

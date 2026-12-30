@@ -3,7 +3,7 @@
 //! list of the ones to keep in view.
 //!
 //! What is folded is worked out by the app (`app/pins.rs`); this only draws
-//! it. The spoken reading, the exports and the graph keep every value.
+//! it. The exports and the graph keep every value.
 
 use std::borrow::Cow;
 
@@ -59,6 +59,12 @@ pub(crate) struct AuxShown {
     /// The reading with only the sub-values to draw, in their order; `None`
     /// for all of them.
     pub(crate) rows: Option<Measurement>,
+    /// The reading as a screen reader says it, where that is not with all
+    /// its sub-values: the same whichever of them are drawn.
+    pub(crate) spoken: Option<Measurement>,
+    /// Which of the rows drawn the spoken reading leaves out, in their
+    /// order: a screen reader moves to those one by one. Empty for none.
+    pub(crate) unspoken: Vec<bool>,
     /// The line under them, whenever some are folded or unfolded.
     pub(crate) fold: Option<AuxFold>,
     /// Whether the list of the values to keep is open.
@@ -86,6 +92,11 @@ impl AuxShown {
         self.rows.as_ref().unwrap_or(m)
     }
 
+    /// The reading whose sub-values are the ones said with it, out of `m`.
+    pub(super) fn said<'a>(&'a self, m: &'a Measurement) -> &'a Measurement {
+        self.spoken.as_ref().unwrap_or(m)
+    }
+
     /// The width the pin takes at the right edge of `m`'s values, on their
     /// first row: zero where the fold line has it.
     pub(super) fn pin_room(&self, m: &Measurement) -> f32 {
@@ -106,7 +117,8 @@ pub(crate) fn pin_room(m: &Measurement) -> f32 {
     }
 }
 
-/// Whether a folded sub-value is named on the line that folds it.
+/// Whether a sub-value is one the user has to know of though it is not
+/// pinned: named on the line that folds it, and with the spoken reading.
 pub(crate) fn warns(value: &MeasuredValue) -> bool {
     matches!(
         value,
@@ -271,6 +283,8 @@ pub(crate) fn show_corner_warnings(
     ui.painter().galley(rect.min, galley.clone(), weak);
     let response = ui.interact(rect, Id::unique("aux_warnings"), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &text));
+    // The spoken reading names them.
+    crate::a11y::hide_from_screen_readers(ui, response.id);
     if galley.text() != text {
         response.on_hover_text(text);
     }

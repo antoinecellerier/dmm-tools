@@ -463,7 +463,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/capture.rs` | The reading pipeline and the stores it fills |
 | `app/plot_input.rs` | What the graph plots from one reading |
 | `app/held_reading.rs` | Keeping a split reading, and the rows of its sub-values, whole on screen |
-| `app/pins.rs` | Which sub-values stay in view, and the list that chooses them |
+| `app/pins.rs` | Which sub-values stay in view and are spoken, and the list that chooses them |
 | `app/top_bar.rs` | The top bar |
 | `app/toast.rs` | The status toasts and their stack |
 | `app/controls/` | The settings panel, its rows and the meter's remote buttons |

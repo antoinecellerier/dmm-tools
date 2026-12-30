@@ -299,7 +299,7 @@ pub(super) struct DrawnColumns {
 /// cut, nor drawn past the column's edge.
 ///
 /// Hidden from screen readers, as the single row is: the spoken reading says
-/// the sub-values.
+/// them, or an item of their own over the row (`aux_grid::speak_rows`).
 #[expect(clippy::too_many_arguments, reason = "what the rows are drawn with")]
 pub(super) fn show_aux_columns(
     ui: &mut Ui,

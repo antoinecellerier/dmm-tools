@@ -161,8 +161,9 @@ each with a tick if it stays in view:
 | **My pins** | The ticked values, whatever the window's size. Ticking or unticking a value picks it. |
 
 The choice is saved for that meter and mode. For an imported file that doesn't
-name its meter, it lasts until the app closes. The graph, the recording and
-exports keep every sub-value.
+name its meter, it lasts until the app closes. A
+[screen reader](#screen-reader) says the pinned values with the reading. The
+graph, the recording and exports keep every sub-value.
 
 ## Remote Control
 
@@ -909,7 +910,8 @@ Screen reader support is built on [AccessKit](https://accesskit.dev/) and expose
 - Toggle buttons like HOLD, REL, RANGE, AUTO, MAX/MIN, PEAK, the graph's LIVE button, **Scale** and **Alarm** announce whether they are on or off. The **▸** beside **Scale** and **Alarm** announces as "Scale settings" or "Alarm settings", expanded or collapsed.
 - The **Device** list announces each meter by its full name, brand included (a brand heading shows it once on screen), and a real meter's support level.
 - The graph toolbar's **Plot:** chips announce as "Plot \<name\>" radio buttons and its **Show:** chips as "Show \<name\> trace" toggles.
-- The main reading, its sub-values included, is one item for a screen reader, its units said by name (millivolts, kilohms), spoken as it changes, at most once per **Screen reader updates** interval ([Settings](#settings)); a change of mode is spoken at once, except under **Never**, and a lost connection always is. Under **Never**, the reading a screen reader reads on demand is at most 5 s old. With Narrator's cursor left on the reading, each change is read twice, unless **Only while the reading has focus** is on. Sub-values are spoken after the mode, MIN/MAX timestamps included. Active status flags (HOLD, REL, MIN, MAX, AUTO, ...) are spoken alongside the value so toggling them via the on-device buttons gives audible confirmation. A reading passed through a software [scale](#scale) ends with ", software scaled"; one past an [alarm limit](#alarm) with ", above the high limit" or ", below the low limit".
+- The reading is one item for a screen reader, its units said by name (millivolts, kilohms), spoken as it changes, at most once per **Screen reader updates** interval ([Settings](#settings)); a change of mode is spoken at once, except under **Never**, and a lost connection always is. Under **Never**, the reading a screen reader reads on demand is at most 5 s old. With Narrator's cursor left on the reading, each change is read twice, unless **Only while the reading has focus** is on. Active status flags (HOLD, REL, MIN, MAX, AUTO, ...) are spoken alongside the value so toggling them via the on-device buttons gives audible confirmation. A reading passed through a software [scale](#scale) ends with ", software scaled"; one past an [alarm limit](#alarm) with ", above the high limit" or ", below the low limit".
+- Sub-values are spoken after the mode, MIN/MAX times included: the [pinned](#pinned-sub-values) ones, whatever the window shows. Under **Automatic** they are the first four, or all with five or fewer. An unpinned value that is over range, or a COMP that fails, is spoken by name while it lasts. The other rows on screen are items to read one by one, each changing at most once per **Screen reader updates** interval; **▾ 11 more** brings up the folded ones.
 - The graph announces a one-line summary of what it's showing: which series is plotted, time window, Y-axis range, number of samples, the sub-value traces drawn beside it, whether it's following live, and the most recent reading (using the same digit string the sighted user sees) — or that the meter is currently over range. The summary updates whenever any of those change.
 - A key that goes to a place on the graph speaks what is there: a marker's number and note, a gap, an overload, a trigger and its direction, a cursor.
 - The window tells the screen reader which language its text is in; the **What's New** window, whose notes are in English, says English. Narrator speaks in the voice chosen in its own settings whatever the window says: pick a voice for the app's language to hear its text in it. Narrator's own words, such as "button" or "checked", follow the Windows display language.

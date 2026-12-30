@@ -1,6 +1,6 @@
-//! Which of several sub-values stay in view when the rest are folded: the
-//! user's choice per meter and mode, or the first ones the meter sends, and
-//! the list the pin opens to choose them.
+//! Which of several sub-values stay in view when the rest are folded, and are
+//! said with the reading: the user's choice per meter and mode, or the first
+//! ones the meter sends, and the list the pin opens to choose them.
 //!
 //! The choice is the settings' (`settings/meters.rs`), looked up by the
 //! model whose readings are on screen. How the values left are drawn, with
@@ -142,10 +142,9 @@ impl App {
         }
     }
 
-    /// `m` with the sub-values that stay, and what is said of the others;
-    /// `None` when none is folded. `all_fit` is whether they all have room,
-    /// which counts until the user chooses.
-    fn folded(&self, m: &Measurement, all_fit: bool) -> Option<Folded> {
+    /// Which of `m`'s sub-values stay, `None` for all of them. `all_fit` is
+    /// whether they all have room, which counts until the user chooses.
+    fn staying(&self, m: &Measurement, all_fit: bool) -> Option<Vec<bool>> {
         if m.aux_values.len() < 2 {
             return None;
         }
@@ -156,9 +155,33 @@ impl App {
         } else {
             all_fit
         };
-        if all || !pinned.contains(&false) {
-            return None;
-        }
+        (!all && pinned.contains(&false)).then_some(pinned)
+    }
+
+    /// `m` as a screen reader says it, and which of its sub-values are said
+    /// for being pinned; `None` when all are. The ones that stay where they
+    /// don't all fit, so that the speech never depends on the window.
+    ///
+    /// Of the others, one the user has to know of is said too, with nothing
+    /// that changes while it lasts: only its start and its end are news.
+    fn spoken(&self, m: &Measurement) -> Option<(Measurement, Vec<bool>)> {
+        let pinned = self.staying(m, false)?;
+        let mut said = m.clone();
+        let mut stays = pinned.iter();
+        said.aux_values.retain_mut(|aux| {
+            let stays = stays.next() == Some(&true);
+            if !stays {
+                aux.elapsed_secs = None;
+            }
+            stays || display::warns(&aux.value)
+        });
+        Some((said, pinned))
+    }
+
+    /// `m` with the sub-values that stay, and what is said of the others;
+    /// `None` when none is folded.
+    fn folded(&self, m: &Measurement, all_fit: bool) -> Option<Folded> {
+        let pinned = self.staying(m, all_fit)?;
         let mut rest = m.clone();
         let mut stays = pinned.iter();
         rest.aux_values.retain(|_| stays.next() == Some(&true));
@@ -204,24 +227,27 @@ impl App {
         let all_fit = self.pins.fit.is_some_and(|(_, all)| all);
         let m = self.last_measurement.as_ref();
         let folded = m.and_then(|m| self.folded(m, all_fit));
+        let mut shown = AuxShown::default();
         if self.big_meter_mode == BigMeterMode::Minimal {
-            return AuxShown {
-                rows: folded.map(|folded| folded.rest),
-                ..AuxShown::default()
-            };
-        }
-        let mut shown = AuxShown {
-            choosing: self.pins.list.is_some(),
-            pin: Some(if self.meter_only() {
+            shown.rows = folded.map(|folded| folded.rest);
+        } else {
+            shown.choosing = self.pins.list.is_some();
+            shown.pin = Some(if self.meter_only() {
                 super::BIG_METER_BUTTON_INSET
             } else {
                 0.0
-            }),
-            ..AuxShown::default()
-        };
-        if let Some(Folded { rest, fold }) = folded {
-            shown.rows = (!fold.unfolded).then_some(rest);
-            shown.fold = Some(fold);
+            });
+            if let Some(Folded { rest, fold }) = folded {
+                shown.rows = (!fold.unfolded).then_some(rest);
+                shown.fold = Some(fold);
+            }
+        }
+        if let Some((said, pinned)) = m.and_then(|m| self.spoken(m)) {
+            shown.spoken = Some(said);
+            // Folded, only the pinned ones are drawn.
+            if shown.rows.is_none() {
+                shown.unspoken = pinned.iter().map(|pinned| !pinned).collect();
+            }
         }
         shown
     }
@@ -556,6 +582,7 @@ impl App {
             });
         if let Some(wanted) = wanted {
             self.choose_pins(wanted);
+            crate::a11y::hold_reading(ctx);
             ctx.request_repaint();
         }
         if !Popup::is_id_open(ctx, list_id()) {
@@ -663,14 +690,14 @@ mod tests {
     };
     use crate::settings::Density;
     use dmm_lib::flags::StatusFlags;
-    use dmm_lib::measurement::Elapsed;
+    use dmm_lib::measurement::{Elapsed, NO_UNIT};
     use eframe::egui::accesskit::{Node, NodeId, Toggled};
 
     const POWER: [(&str, &str, &str); 15] = [
         ("Voltage", "229.53", "V"),
         ("Current", "142.71", "mA"),
         ("Energy", "23.665", "Wh"),
-        ("PF", "0.412", ""),
+        ("PF", "0.412", NO_UNIT),
         ("Apparent power", "32.76", "VA"),
         ("Reactive power", "29.85", "var"),
         ("Frequency", "50.1", "Hz"),
@@ -1654,5 +1681,450 @@ mod tests {
         window.app.choose_pins(Some(vec![false, true]));
         window.settle();
         assert_eq!(corner(&window).unwrap().0, "COMP FAIL");
+    }
+
+    /// What a screen reader is told.
+    impl Window {
+        /// Every item it can read, in the order it meets them.
+        fn readable(&self) -> Vec<(NodeId, &Node)> {
+            let mut found = Vec::new();
+            let mut next = vec![egui::accesskit_root_id().accesskit_id()];
+            while let Some(id) = next.pop() {
+                let Some((_, node)) = self.nodes.iter().find(|(of, _)| *of == id) else {
+                    continue;
+                };
+                if !node.is_hidden() {
+                    found.push((id, node));
+                    next.extend(node.children().iter().rev());
+                }
+            }
+            found
+        }
+
+        fn spoken(&self) -> &str {
+            let id = crate::a11y::reading_region_id().accesskit_id();
+            let (_, node) = self.nodes.iter().find(|(of, _)| *of == id).unwrap();
+            node.value().unwrap()
+        }
+
+        /// The rows it can read one by one, with their ids.
+        fn items(&self) -> Vec<(NodeId, &str)> {
+            let m = self.app.last_measurement.as_ref().unwrap();
+            let ids: Vec<NodeId> = m
+                .aux_values
+                .iter()
+                .map(|aux| egui::Id::unique(("sub_value", &aux.label)).accesskit_id())
+                .collect();
+            let readable = self.readable().into_iter();
+            let items = readable.filter(|(id, _)| ids.contains(id));
+            items
+                .inspect(|(_, node)| {
+                    assert_eq!(node.role(), Role::Label);
+                    assert_eq!(node.live(), Some(egui::accesskit::Live::Off));
+                    assert!(!node.supports_action(egui::accesskit::Action::Focus));
+                    assert!(to_rect(node.bounds().unwrap()).is_positive());
+                })
+                .map(|(id, node)| (id, node.value().unwrap()))
+                .collect()
+        }
+
+        fn item_texts(&self) -> Vec<&str> {
+            self.items().into_iter().map(|(_, text)| text).collect()
+        }
+
+        /// One frame of `m`, a second after the last.
+        fn next(&mut self, m: &Measurement) -> &str {
+            self.app.last_measurement = Some(m.clone());
+            self.frame(vec![]);
+            self.spoken()
+        }
+
+        fn pin(&mut self, pinned: &[&str]) {
+            let m = self.app.last_measurement.as_ref().unwrap();
+            let on = labels(m).iter().map(|l| pinned.contains(l)).collect();
+            self.app.choose_pins(Some(on));
+            self.settle();
+        }
+    }
+
+    /// Everywhere the reading can be drawn, unfolded where it can be.
+    fn everywhere(window: &mut Window, mut check: impl FnMut(&Window, &str)) {
+        for big in [BigMeterMode::Off, BigMeterMode::Full, BigMeterMode::Minimal] {
+            window.app.big_meter_mode = big;
+            for (w, h) in [(1280.0, 800.0), (462.0, 700.0), (800.0, 150.0)] {
+                for unfold in [false, true] {
+                    window.app.unfold(unfold);
+                    window.resize(w, h);
+                    check(window, &format!("{big:?} {w}x{h}, unfolded: {unfold}"));
+                }
+            }
+        }
+        window.app.unfold(false);
+        window.app.big_meter_mode = BigMeterMode::Off;
+    }
+
+    const MAIN: &str = "13.50 watts, AC+DC Power";
+    const FIRST: &str = "Voltage 229.53 volts, Current 142.71 milliamperes, \
+                         Energy 23.665 watt-hours over 40 minutes 12 seconds, PF 0.412";
+
+    /// The pinned values are said with the reading, the same in every window,
+    /// and each row drawn beyond them is an item of its own: no value is read
+    /// twice, and none that is drawn is out of reach.
+    #[test]
+    fn the_speech_follows_the_pins_and_not_the_window() {
+        let mut window = Window::new(power(), 1280.0, 800.0);
+        let mut no_main = power();
+        no_main.value = MeasuredValue::Absent;
+        for (m, pinned, want, said) in [
+            (power(), None, format!("{MAIN}, {FIRST}"), 4),
+            (
+                power(),
+                Some(vec!["Frequency", "DC V"]),
+                format!("{MAIN}, Frequency 50.1 hertz, DC V 1.39 volts"),
+                2,
+            ),
+            (power(), Some(vec![]), MAIN.to_owned(), 0),
+            (
+                no_main.clone(),
+                Some(vec!["PF"]),
+                "AC+DC Power, PF 0.412".to_owned(),
+                1,
+            ),
+        ] {
+            window.show(m);
+            window.app.choose_pins(None);
+            if let Some(pinned) = &pinned {
+                window.pin(pinned);
+            }
+            let mut counts = Vec::new();
+            everywhere(&mut window, |window, case| {
+                assert_eq!(window.spoken(), want, "{pinned:?}, {case}");
+                // Scrolled out of view included.
+                let shown = window.app.aux_shown().rows;
+                let shown = shown.or(window.app.last_measurement.clone()).unwrap();
+                let drawn = labels(&shown);
+                let items = window.item_texts();
+                assert_eq!(items.len(), drawn.len().max(said) - said, "{case}");
+                let readable = window.readable();
+                let texts = readable.iter().filter_map(|(_, node)| node.value());
+                let texts: Vec<&str> = texts.collect();
+                for label in drawn {
+                    let start = format!("{label} ");
+                    let own = items.iter().filter(|text| text.starts_with(&start)).count();
+                    let with_the_reading = want.contains(&format!(", {start}"));
+                    assert_eq!(own + usize::from(with_the_reading), 1, "{label}, {case}");
+                    let twice = texts.iter().filter(|text| text.starts_with(&start)).count();
+                    assert_eq!(twice, own, "{label}, {case}");
+                }
+                counts.push(items.len());
+            });
+            assert!(
+                counts.contains(&0) && counts.contains(&(15 - said)),
+                "{counts:?}"
+            );
+        }
+
+        // With nothing else to say, all of them, as they are all drawn.
+        window.show(no_main);
+        window.pin(&[]);
+        everywhere(&mut window, |window, case| {
+            let spoken = window.spoken();
+            assert!(
+                spoken.starts_with(&format!("AC+DC Power, {FIRST}")),
+                "{case}"
+            );
+            assert!(spoken.ends_with("AC A 142.64 milliamperes"), "{case}");
+            assert_eq!(window.item_texts(), [""; 0], "{case}");
+        });
+    }
+
+    /// Five and fewer are all said until the user chooses, and so is the Raw
+    /// a Scale adds to them; to more, it is one more that is not.
+    #[test]
+    fn a_few_values_are_all_said_with_the_raw_of_a_scale() {
+        let raw = |mut m: Measurement| {
+            m.aux_values.push(aux(RAW_LABEL, "1.35", "V"));
+            m
+        };
+        let mut window = Window::new(few(&["A", "B"]), 1280.0, 800.0);
+        let five = ["A", "B", "C", "D", "E"];
+        for (m, said) in [
+            (few(&five[..1]), 1),
+            (few(&five[..2]), 2),
+            (few(&five), 5),
+            (raw(few(&five[..1])), 2),
+            (raw(few(&five)), 6),
+        ] {
+            window.show(m);
+            everywhere(&mut window, |window, case| {
+                assert_eq!(window.spoken().split(", ").count(), 2 + said, "{case}");
+                assert_eq!(window.item_texts(), [""; 0], "{case}");
+            });
+        }
+        window.resize(1280.0, 800.0);
+        window.show(raw(power()));
+        assert_eq!(window.spoken(), format!("{MAIN}, {FIRST}"));
+        assert_eq!(window.item_texts().last(), Some(&"Raw 1.35 volts"));
+        window.pin(&["PF", RAW_LABEL]);
+        assert_eq!(window.spoken(), format!("{MAIN}, PF 0.412, Raw 1.35 volts"));
+        assert_eq!(window.item_texts(), [""; 0], "folded");
+    }
+
+    /// A value not said with the reading never has it announced, nor uses up
+    /// the interval of one that is.
+    #[test]
+    fn an_unpinned_value_announces_nothing() {
+        let mut window = Window::new(power(), 1280.0, 800.0);
+        let before = window.spoken().to_owned();
+        let mut m = power();
+        for i in 0..20 {
+            m.aux_values[11] = aux(
+                "DC V",
+                &format!("{i}.39"),
+                if i % 2 == 0 { "V" } else { "mV" },
+            );
+            m.aux_values[7].elapsed_secs = Some(Elapsed::Over(2413 + i));
+            m.aux_values[6].value = if i % 3 == 0 {
+                MeasuredValue::Absent
+            } else {
+                MeasuredValue::Normal(50.0)
+            };
+            assert_eq!(window.next(&m), before);
+        }
+        m.aux_values[0] = aux("Voltage", "230.01", "V");
+        assert!(window.next(&m).contains("Voltage 230.01 volts"));
+    }
+
+    /// An unpinned value over range, or a comparison that fails, is said by
+    /// name for as long as it lasts. Its start and its end wait for the
+    /// interval, so one that ends within it is never heard, and nothing that
+    /// changes meanwhile is news.
+    #[test]
+    fn an_unpinned_warning_is_said_while_it_lasts() {
+        let mut window = Window::new(power(), 1280.0, 800.0);
+        let quiet = format!("{MAIN}, {FIRST}");
+        let ol = |i: usize| {
+            let mut m = power();
+            m.aux_values[i].value = MeasuredValue::Overload;
+            m
+        };
+        // Something said, which starts an interval.
+        let mut m = power();
+        m.aux_values[3] = aux("PF", "0.500", NO_UNIT);
+        window.next(&m);
+        assert!(window.spoken().ends_with("PF 0.500"));
+        for m in [&ol(11), &power(), &ol(11), &power()] {
+            assert!(window.next(m).ends_with("PF 0.500"), "within the interval");
+        }
+        assert_eq!(window.next(&ol(11)), format!("{quiet}, DC volts overload"));
+        for m in [&power(), &ol(11), &power(), &ol(11)] {
+            assert!(window.next(m).ends_with("DC volts overload"));
+        }
+        // Lasting, with its unit and its time going on changing.
+        let mut m = ol(7);
+        window.show(m.clone());
+        let lasting = format!("{quiet}, Apparent energy overload");
+        assert_eq!(window.spoken(), lasting);
+        for i in 0..12 {
+            m.aux_values[7].elapsed_secs = Some(Elapsed::Over(2413 + i));
+            m.aux_values[7].unit = if i % 2 == 0 { "VAh" } else { "mVAh" }.into();
+            assert_eq!(window.next(&m), lasting);
+        }
+        assert_eq!(
+            window.next(&power()),
+            quiet,
+            "its end, as none was said since"
+        );
+        // One that is pinned is said once, in its place.
+        window.show(ol(0));
+        assert_eq!(window.spoken().matches("overload").count(), 1);
+        // Everywhere, the corner of the minimal mode included.
+        window.pin(&[]);
+        window.show(ol(11));
+        everywhere(&mut window, |window, case| {
+            assert_eq!(
+                window.spoken(),
+                format!("{MAIN}, DC volts overload"),
+                "{case}"
+            );
+            let readable = window.readable();
+            let bare = readable
+                .iter()
+                .filter(|(_, n)| n.value() == Some("DC V OL"));
+            assert_eq!(bare.count(), 0, "{case}");
+        });
+
+        let mut comp = few(&["COMP", "High"]);
+        comp.aux_values[0] = AuxValue {
+            value: MeasuredValue::Verdict { pass: false },
+            unit: NO_UNIT.into(),
+            display_raw: None,
+            ..aux("COMP", "0", "")
+        };
+        window.show(comp.clone());
+        window.pin(&["High"]);
+        assert!(
+            window
+                .spoken()
+                .ends_with("volts DC, COMP FAIL, High 1.25 volts")
+        );
+        comp.aux_values[0].value = MeasuredValue::Verdict { pass: true };
+        window.show(comp);
+        assert!(window.spoken().ends_with("volts DC, High 1.25 volts"));
+    }
+
+    /// Ticking values, though the reading has been the same for long, leaves
+    /// the screen reader to say the tick: the reading follows once, an
+    /// interval after the last.
+    #[test]
+    fn a_change_of_pins_is_said_once_after_an_interval() {
+        let mut window = Window::new(power(), 1280.0, 800.0);
+        window.settle();
+        window.click(PINS);
+        let before = window.spoken().to_owned();
+        let tick = |window: &mut Window, name: &str| {
+            let at = node_rect(&window.nodes, |n| n.label() == Some(name)).unwrap();
+            for events in click_frames(at.center(), egui::PointerButton::Primary) {
+                window.frame(events);
+            }
+        };
+        for name in ["PF", "Frequency"] {
+            tick(&mut window, name);
+            for _ in 0..4 {
+                assert_eq!(window.next(&power()), before, "{name}");
+            }
+        }
+        for _ in 0..2 {
+            window.next(&power());
+        }
+        let after = format!(
+            "{}, Frequency 50.1 hertz",
+            before.strip_suffix(", PF 0.412").unwrap()
+        );
+        assert_eq!(window.spoken(), after);
+    }
+
+    /// The items are where the rows are, between the mode line and the fold
+    /// line, and one keeps its id while its value and unit change and while
+    /// the meter leaves it out. Its text changes at the reading's pace.
+    #[test]
+    fn a_row_keeps_its_item() {
+        let mut window = Window::new(power(), 462.0, 700.0);
+        list_choices(&mut window);
+        assert_eq!(window.item_texts(), [""; 0]);
+        window.click(MORE);
+        assert_eq!(
+            window.item_texts(),
+            [
+                "Apparent power 32.76 volt-amperes",
+                "Reactive power 29.85 vars",
+                "Frequency 50.1 hertz",
+                "Apparent energy 31.994 volt-ampere-hours over 40 minutes 12 seconds",
+                "Burden voltage 0.071 volts",
+                "DC power 0.01 watts",
+                "AC power 13.49 watts",
+                "DC V 1.39 volts",
+                "AC V 229.53 volts",
+                "DC A 4.28 milliamperes",
+                "AC A 142.64 milliamperes",
+            ]
+        );
+        let ids = |window: &Window| -> Vec<NodeId> {
+            window.items().into_iter().map(|(id, _)| id).collect()
+        };
+        let before = ids(&window);
+        let readable: Vec<NodeId> = window.readable().into_iter().map(|(id, _)| id).collect();
+        let place = |id: NodeId| readable.iter().position(|of| *of == id).unwrap();
+        let named = |name: &str| {
+            let mut nodes = window.nodes.iter();
+            nodes.find(|(_, n)| n.label() == Some(name)).unwrap().0
+        };
+        let mut order = vec![
+            place(crate::a11y::reading_region_id().accesskit_id()),
+            place(named("Mode")),
+            place(named("Range")),
+        ];
+        order.extend(before.iter().map(|id| place(*id)));
+        order.extend([place(named(FEWER)), place(named(PINS))]);
+        assert!(order.is_sorted(), "{order:?}");
+
+        let mut m = window.app.last_measurement.clone().unwrap();
+        m.aux_values[6].value = MeasuredValue::Absent;
+        m.aux_values[6].display_raw = None;
+        m.aux_values[9] = aux("DC power", "10.5", "mW");
+        m.aux_values[11].value = MeasuredValue::Overload;
+        window.next(&m);
+        window.settle();
+        assert_eq!(ids(&window), before);
+        let texts = window.item_texts();
+        assert_eq!(texts[2], "Frequency no reading (---)");
+        assert_eq!(texts[5], "DC power 10.5 milliwatts");
+        assert_eq!(texts[7], "DC volts overload");
+        m.aux_values[6] = aux("Frequency", "50.2", "Hz");
+        for _ in 0..3 {
+            m.aux_values[9] = aux("DC power", "11.5", "mW");
+            window.next(&m);
+        }
+        let texts = window.item_texts();
+        assert_eq!(texts[2], "Frequency 50.2 hertz", "the same for long before");
+        assert_eq!(ids(&window), before);
+        m.aux_values[6] = aux("Frequency", "50.3", "Hz");
+        window.next(&m);
+        assert_eq!(window.item_texts()[2], "Frequency 50.2 hertz", "paced");
+        window.settle();
+        assert_eq!(window.item_texts()[2], "Frequency 50.3 hertz");
+        window.click(FEWER);
+        assert_eq!(window.item_texts(), [""; 0]);
+    }
+
+    /// The screen reader settings hold as without pins, and no item is ever
+    /// live or a Tab stop.
+    #[test]
+    fn the_screen_reader_settings_leave_the_items_alone() {
+        use egui::accesskit::Live;
+        for (every, focus_only) in [(None, false), (Some(5), true), (None, true)] {
+            let mut window = Window::new(power(), 1280.0, 800.0);
+            window.app.settings.announce_interval_secs = every;
+            window.app.settings.announce_only_focused = focus_only;
+            let mut m = power();
+            m.aux_values[0] = aux("Voltage", "230.01", "V");
+            window.show(m);
+            assert!(window.spoken().contains("Voltage 230.01 volts"));
+            assert_eq!(window.items().len(), 11);
+            let mut live = window
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.live() == Some(Live::Polite));
+            assert!(live.next().is_none(), "{every:?}, {focus_only}");
+            let items: Vec<NodeId> = window.items().into_iter().map(|(id, _)| id).collect();
+            let mut stops = Vec::new();
+            for _ in 0..60 {
+                window.key(Key::Tab);
+                stops.extend(window.focus);
+            }
+            assert!(!stops.iter().any(|id| items.contains(id)));
+            let reading = crate::a11y::reading_region_id().accesskit_id();
+            assert_eq!(stops.contains(&reading), focus_only, "{every:?}");
+        }
+    }
+
+    /// The names are the language's, in the meter's order.
+    #[test]
+    fn the_pinned_values_are_said_in_french() {
+        let mut window = Window::new(power(), 1280.0, 800.0);
+        window.app.l10n = std::sync::Arc::new(dmm_shared::l10n::Localizer::new(
+            dmm_shared::l10n::find("fr").expect("French ships"),
+            &crate::l10n::resources(),
+            &dmm_shared::l10n::Options::default(),
+        ));
+        window.pin(&["Frequency", "Current"]);
+        assert_eq!(
+            window.spoken(),
+            "13.50 watts, AC+DC Power, Courant 142.71 milliampères, \
+             Fréquence 50.1 hertz"
+        );
+        window.app.unfold(true);
+        window.settle();
+        assert_eq!(window.item_texts()[0], "Tension 229.53 volts");
     }
 }
