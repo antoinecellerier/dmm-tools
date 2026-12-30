@@ -1,0 +1,18 @@
+# mV DC after a remote Max/Min, the running maximum as the sub-value. Not compared with the LCD.
+# Captured 2026-12-27 from an OWON CMS101 over Bluetooth (issue #45, @valiant8086, 0.13.0 c616f8a report, step key_minmax).
+raw_hex: "1A 10 F0 2F 00 00 1A 10 F0 2F 00 00 20 00 00"
+mode_byte: "0x00"
+mode: "DC mV"
+display_raw: "0.47"
+value: "0.47"
+unit: "mV"
+range_label: ""
+progress: 0
+flags:
+  max: true
+  dc: true
+aux:
+  - label: "Max"
+    value: "0.47"
+    unit: "mV"
+resolution: "0.01mV"

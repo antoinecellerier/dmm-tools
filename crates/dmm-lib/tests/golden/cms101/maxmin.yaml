@@ -1,0 +1,18 @@
+# mV DC under MaxMin, the running maximum above the live reading. Not compared with the LCD.
+# Captured 2026-12-27 from an OWON CMS101 over Bluetooth (issue #45, @valiant8086, 0.13.0 c616f8a report, step maxmin).
+raw_hex: "1B 10 F0 A6 00 00 1B 10 F0 C6 00 00 20 00 00"
+mode_byte: "0x00"
+mode: "DC mV"
+display_raw: "0.166"
+value: "0.166"
+unit: "mV"
+range_label: ""
+progress: 0
+flags:
+  max: true
+  dc: true
+aux:
+  - label: "Max"
+    value: "0.198"
+    unit: "mV"
+resolution: "0.001mV"

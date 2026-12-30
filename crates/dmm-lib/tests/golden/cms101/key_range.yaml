@@ -1,0 +1,13 @@
+# mV DC in the 200 mV range after a remote Range. Not compared with the LCD.
+# Captured 2026-12-27 from an OWON CMS101 over Bluetooth (issue #45, @valiant8086, 0.13.0 c616f8a report, step key_range).
+raw_hex: "1A 00 F0 73 00 00 22 00 F0 00 00 00 00 00 00"
+mode_byte: "0x00"
+mode: "DC mV"
+display_raw: "1.15"
+value: "1.15"
+unit: "mV"
+range_label: ""
+progress: 0
+flags:
+  dc: true
+resolution: "0.01mV"
