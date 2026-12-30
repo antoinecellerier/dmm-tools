@@ -20,6 +20,88 @@ pub(crate) fn set_role(ui: &Ui, id: egui::Id, role: egui::accesskit::Role) {
         .accesskit_node_builder(id, |builder| builder.set_role(role));
 }
 
+/// How much of a page is still in view after a screen reader turns it.
+const PAGE_OVERLAP: f32 = 0.2;
+
+/// Show a vertical scroll area that a screen reader on Android can scroll,
+/// alone in `ui`, whose node stands for it. egui describes none: swiping
+/// through the controls walked on past the edge of the panel, and nothing
+/// moved. The node clips its rows, so the walk ends at the edge and the
+/// screen reader asks for the next page.
+///
+/// Off Android the tree is as egui makes it.
+pub(crate) fn show_scrolling<R>(
+    ui: &mut Ui,
+    area: egui::ScrollArea,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> egui::scroll_area::ScrollAreaOutput<R> {
+    use egui::accesskit::{Action, Rect, Role};
+
+    let id = ui.unique_id();
+    // Taken before egui answers with a fixed step of its own, once this area
+    // has already been laid out.
+    let mut pages = 0.0;
+    ui.input_mut(|i| {
+        i.consume_accesskit_action_requests(id, |request| {
+            pages += match request.action {
+                Action::ScrollDown => 1.0,
+                Action::ScrollUp => -1.0,
+                _ => return false,
+            };
+            true
+        });
+    });
+
+    let mut top = 0.0;
+    let shown = area.show(ui, |ui| {
+        top = ui.min_rect().top();
+        let added = add(ui);
+        // After the rows: a scroll area among them would take the move.
+        if pages != 0.0 {
+            let page = ui.clip_rect().height() * (1.0 - PAGE_OVERLAP);
+            ui.scroll_with_delta_animation(
+                egui::vec2(0.0, -pages * page),
+                egui::style::ScrollAnimation::none(),
+            );
+        }
+        added
+    });
+
+    if cfg!(any(test, target_os = "android")) {
+        let view = shown.inner_rect;
+        // Where this frame's rows are, not where `shown.state` puts the next
+        // frame's: the screen reader looks for the next row as soon as it
+        // hears of the move.
+        let offset = view.top() - top;
+        let max = (shown.content_size.y - view.height()).max(0.0);
+        // That next frame has to come, for the move to be heard of.
+        if (shown.state.unclamped_offset().y - offset).abs() > 1.0 {
+            ui.ctx().request_repaint();
+        }
+        ui.ctx().accesskit_node_builder(id, |node| {
+            node.set_role(Role::ScrollView);
+            node.set_bounds(Rect {
+                x0: view.left().into(),
+                y0: view.top().into(),
+                x1: view.right().into(),
+                y1: view.bottom().into(),
+            });
+            node.set_clips_children();
+            node.set_scroll_y(offset.into());
+            node.set_scroll_y_min(0.0);
+            node.set_scroll_y_max(max.into());
+            // Within a point of an end is at it.
+            if offset > 1.0 {
+                node.add_action(Action::ScrollUp);
+            }
+            if offset < max - 1.0 {
+                node.add_action(Action::ScrollDown);
+            }
+        });
+    }
+    shown
+}
+
 /// Whichever of the two selection colours stands out against the panel.
 ///
 /// Neither one alone works in both palettes: egui's own `selection.stroke` is
