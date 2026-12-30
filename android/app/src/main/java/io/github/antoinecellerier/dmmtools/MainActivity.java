@@ -65,6 +65,8 @@ public class MainActivity extends NativeActivity {
      */
     private final Set<String> usbNotAsked = ConcurrentHashMap.newKeySet();
     private BroadcastReceiver usbReceiver;
+    /** Set and used on the UI thread; null where nothing is to be added. */
+    private AdapterGaps gaps;
     /**
      * The devices plugged in while the application runs whose offer by the
      * system is not known to be answered.
@@ -339,7 +341,22 @@ public class MainActivity extends NativeActivity {
     public void attachScreenReader() {
         runOnUiThread(() -> findViewById(android.R.id.content)
                 .setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS));
-        makeAdapter(getWindow().getDecorView());
+        View window = getWindow().getDecorView();
+        makeAdapter(window);
+        // Behind the adapter, which puts itself on the view this way.
+        window.post(() -> gaps = AdapterGaps.on(window));
+    }
+
+    /**
+     * Have the screen reader say the new state of the control its user
+     * switched, for the native side to call once the tree holds it.
+     */
+    public void tellState() {
+        runOnUiThread(() -> {
+            if (gaps != null) {
+                gaps.tellState();
+            }
+        });
     }
 
     /** make_adapter in crates/dmm-android, which gives it to this class. */

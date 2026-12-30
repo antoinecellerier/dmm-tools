@@ -7,8 +7,8 @@
 //! frame as input. The JNI stays in that crate.
 
 use eframe::egui;
-use egui::accesskit::{ActionRequest, NodeId, Role, TreeUpdate};
-use std::collections::HashSet;
+use egui::accesskit::{ActionRequest, NodeId, Role, Toggled, TreeUpdate};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Makes the adapter to Android's accessibility service, which the link lets
@@ -16,8 +16,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// when it could not be made. Called once, on the window's thread.
 pub type ScreenReader = Box<dyn FnOnce(ScreenReaderLink) -> Option<TreeSink>>;
 
-/// Takes the tree of a frame just drawn. Called on the window's thread.
-pub type TreeSink = Box<dyn FnMut(TreeUpdate) + Send + Sync>;
+/// Takes the tree of a frame just drawn, and what is new in it. Called on the
+/// window's thread.
+pub type TreeSink = Box<dyn FnMut(TreeUpdate, News) + Send + Sync>;
+
+/// What a tree has that the adapter does not tell the screen reader of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct News {
+    /// A control was switched on or off since the last tree.
+    pub toggled: bool,
+}
 
 /// The adapter's way back to the window, from any thread.
 #[derive(Clone)]
@@ -52,13 +60,19 @@ pub(crate) fn install(ctx: &egui::Context, start: ScreenReader) {
         requests: Arc::clone(&requests),
     };
     if let Some(sink) = start(link) {
-        ctx.add_plugin(TalkBack { sink, requests });
+        ctx.add_plugin(TalkBack {
+            sink,
+            requests,
+            toggled: HashMap::new(),
+        });
     }
 }
 
 struct TalkBack {
     sink: TreeSink,
     requests: Arc<Mutex<Vec<ActionRequest>>>,
+    /// Which controls were on in the last frame, of those that can be.
+    toggled: HashMap<NodeId, Toggled>,
 }
 
 impl egui::Plugin for TalkBack {
@@ -77,8 +91,8 @@ impl egui::Plugin for TalkBack {
     }
 
     fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
-        // A pass about to be drawn again can lack most of the window, whose
-        // controls would go and come back.
+        // A pass about to be drawn again can lack most of the window: a zoom
+        // button came back from one already on, and was not told of.
         let passes = output.platform_output.num_completed_passes;
         if output.platform_output.requested_discard()
             && passes < ctx.options(|o| o.max_passes.get())
@@ -88,7 +102,18 @@ impl egui::Plugin for TalkBack {
         if let Some(mut update) = output.platform_output.accesskit_update.take() {
             keep_text_runs_to_fields(&mut update);
             hide_scroll_bars(&mut update);
-            (self.sink)(update);
+            let toggled: HashMap<_, _> = update
+                .nodes
+                .iter()
+                .filter_map(|(id, node)| Some((*id, node.toggled()?)))
+                .collect();
+            let news = News {
+                toggled: toggled
+                    .iter()
+                    .any(|(id, on)| self.toggled.get(id).is_some_and(|was| was != on)),
+            };
+            self.toggled = toggled;
+            (self.sink)(update, news);
         }
     }
 }
@@ -215,9 +240,9 @@ mod tests {
         assert_eq!(hidden(Role::Label), [false; 20]);
     }
 
-    /// A pass drawn again, which can lack most of the window, is not given on.
+    /// A checkbox switched is told once, and one that comes or goes is not.
     #[test]
-    fn a_pass_drawn_again_is_not_given_on() {
+    fn a_checkbox_switched_is_told_once() {
         let ctx = egui::Context::default();
         let told: Arc<Mutex<Vec<bool>>> = Arc::default();
         let seen = Arc::clone(&told);
@@ -225,9 +250,39 @@ mod tests {
             &ctx,
             Box::new(move |link| {
                 link.activate();
-                Some(Box::new(move |tree: TreeUpdate| {
+                Some(Box::new(move |_, news: News| {
+                    seen.lock().unwrap().push(news.toggled);
+                }))
+            }),
+        );
+        for on in [None, Some(true), Some(false), Some(false), Some(true), None] {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if let Some(mut on) = on {
+                    ui.checkbox(&mut on, "Statistics");
+                }
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(
+            *told.lock().unwrap(),
+            [false, false, true, false, true, false]
+        );
+    }
+
+    /// A pass drawn again is not given on, and a checkbox missing from it is
+    /// told of from the next, once.
+    #[test]
+    fn a_checkbox_switched_as_a_pass_is_discarded_is_told() {
+        let ctx = egui::Context::default();
+        let told: Arc<Mutex<Vec<(bool, bool)>>> = Arc::default();
+        let seen = Arc::clone(&told);
+        install(
+            &ctx,
+            Box::new(move |link| {
+                link.activate();
+                Some(Box::new(move |tree: TreeUpdate, news: News| {
                     let whole = tree.nodes.iter().any(|(_, n)| n.toggled().is_some());
-                    seen.lock().unwrap().push(whole);
+                    seen.lock().unwrap().push((whole, news.toggled));
                 }))
             }),
         );
@@ -241,7 +296,10 @@ mod tests {
             });
             output.textures_delta.clear();
         }
-        assert_eq!(*told.lock().unwrap(), [true, true, true]);
+        assert_eq!(
+            *told.lock().unwrap(),
+            [(true, false), (true, true), (true, false)]
+        );
     }
 
     /// The tree reaches the sink only once a screen reader looks, and what
@@ -256,7 +314,7 @@ mod tests {
             &ctx,
             Box::new(move |link| {
                 *kept.lock().unwrap() = Some(link);
-                Some(Box::new(move |tree| seen.lock().unwrap().push(tree)))
+                Some(Box::new(move |tree, _| seen.lock().unwrap().push(tree)))
             }),
         );
         let link = link.lock().unwrap().take().unwrap();

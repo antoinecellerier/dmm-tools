@@ -19,7 +19,7 @@ mod adapter;
 mod hover;
 
 use android_system_properties::AndroidSystemProperties;
-use dmm_gui::{AndroidApp, AndroidStart, ScreenReaderLink, TreeSink};
+use dmm_gui::{AndroidApp, AndroidStart, News, ScreenReaderLink, TreeSink};
 use dmm_lib::{UsbCable, UsbHost, UsbRefusal};
 use jni::objects::{JObject, JString};
 use jni::{JValue, jni_sig, jni_str};
@@ -319,9 +319,24 @@ fn set_full_screen(app: &AndroidApp, on: bool) -> Result<(), jni::errors::Error>
 fn screen_reader(app: &AndroidApp, link: ScreenReaderLink) -> Result<TreeSink, jni::errors::Error> {
     with_activity(app, |env, activity| {
         let mut adapter = adapter::make(env, activity, link)?;
-        Ok(Box::new(move |tree| {
+        let app = app.clone();
+        Ok(Box::new(move |tree, news: News| {
             adapter.update_if_active(|| tree);
+            if news.toggled
+                && let Err(e) = tell_state(&app)
+            {
+                log::warn!("the screen reader was not told of a switch: {e}");
+            }
         }) as TreeSink)
+    })
+}
+
+/// Have the screen reader say the new state of the control its user switched,
+/// by `MainActivity.tellState`.
+fn tell_state(app: &AndroidApp) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        env.call_method(activity, jni_str!("tellState"), jni_sig!("()V"), &[])?
+            .v()
     })
 }
 

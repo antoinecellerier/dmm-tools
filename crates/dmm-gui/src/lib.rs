@@ -690,7 +690,7 @@ const FIRST_RENDERER: eframe::Renderer = eframe::Renderer::Glow;
 pub use winit::platform::android::activity::AndroidApp;
 
 #[cfg(target_os = "android")]
-pub use talkback::{ScreenReader, ScreenReaderLink, TreeSink};
+pub use talkback::{News, ScreenReader, ScreenReaderLink, TreeSink};
 
 #[cfg(target_os = "android")]
 pub use file_dialog::FilePicker;

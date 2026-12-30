@@ -161,13 +161,20 @@ control to control but not a finger. The linker sends that report through `hover
 corrects it, rather than the repository carrying a copy of winit. It goes once a winit release
 reports them unhandled.
 
+**A switched control says its new state.** The adapter tells TalkBack nothing when a checkbox
+changes, and TalkBack said nothing
+([AccessKit #861](https://github.com/AccessKit/accesskit/issues/861)). `AdapterGaps` stands before
+the adapter's delegate, gives each such control its state in words, and once `talkback.rs` finds
+one changed in a frame, sends the event for the one that was pressed. Both take Android 11; before
+it, TalkBack goes by the press.
+
 Smaller choices:
 
 - **Text runs in text fields alone.** The adapter reports every change in a node that has text runs
   as an edit, and TalkBack read out the characters replaced each time a count went up
   ([AccessKit #844](https://github.com/AccessKit/accesskit/issues/844)).
 - **No tree from a pass drawn again.** egui draws a frame twice after a change of zoom, the first
-  time almost empty: controls would go and come back.
+  time almost empty: controls went and came back, and one switched was not seen to change.
 - **Android 7 stays unread.** Nobody has tried it there.
 
 ## Files, settings and logs
