@@ -9,14 +9,14 @@
 
 ### GUI
 
-- **LIGHT changes the display brightness on an OWON CMS061 or UNI-T UT217A** — offered on the CMS101 and UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
+- **LIGHT changes the display brightness on an OWON CMS101 or CMS061, or a UNI-T UT217A** — offered on the UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) and [@valiant8086](https://github.com/valiant8086) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
 - **The Specifications panel covers the Alientek DM40 on opendm40** — accuracy from the DM40 manual, with opendm40's ranges, resolutions and overload notes. Thanks to [@lorf](https://github.com/lorf) ([#80](https://github.com/antoinecellerier/dmm-tools/pull/80)).
 - **A Close settings button and `Esc` close the Settings panel** — only the gear and `Ctrl+,` did. A screen reader now says whether the gear's panel is open.
 
 ### CLI
 
 - **A capture report's text leaves the Bluetooth address out** — the transport's info and error texts named the meter by it, and a report is written to be shared. Thanks to [@lorf](https://github.com/lorf) ([#81](https://github.com/antoinecellerier/dmm-tools/pull/81)).
-- **`command light` changes the display brightness on an OWON CMS061 or UNI-T UT217A** — offered on the CMS101 and UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
+- **`command light` changes the display brightness on an OWON CMS101 or CMS061, or a UNI-T UT217A** — offered on the UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) and [@valiant8086](https://github.com/valiant8086) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
 
 ### Bug fixes
 

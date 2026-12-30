@@ -1252,7 +1252,7 @@ flags. OW67, which shares the VC871's key list, gets the ordinary parser.
 The VC915/925 "Hold" long press is `03 00`. That code 9 is the light is
 [INFERRED from the label "Hold/Light"]; the CMS manual gives its HOLD key's
 long press as "DCA to zero" (CMS101-UM p.13/8) and names no light key.
-On a CMS061 `09 01` is the light (below).
+On a CMS061 and a CMS101 `09 01` is the light (below).
 Every list key is offered both ways; none is labelled Bluetooth
 [VENDOR, app]. Which code, if any, the meters' BLE keys (§9.4) map to is
 [UNVERIFIED]. The control page
@@ -1285,6 +1285,12 @@ report gives no code for the first six. `09 01` changes the display's
 brightness [HARDWARE]; what it does to the reading in DC A is [UNVERIFIED].
 Short presses of `07` to `14` never switched between the F1-F4 function groups
 [HARDWARE]; the app's list has no key for that either [VENDOR, app].
+
+On a CMS101 over Bluetooth (#45, @valiant8086), `09 01` steps the display
+through its brightness levels, three by the report and none of them off
+[HARDWARE]. No level is reported in scope mode: nine presses there, the display
+not watched, left every FFF4 frame and readable characteristic as it was
+(FFF5, readable on this meter, held `00`), and AE02 sent nothing [HARDWARE].
 
 ### 10.9 Offline words
 

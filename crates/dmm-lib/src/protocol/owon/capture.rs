@@ -1398,15 +1398,17 @@ const CMS061_VERIFIED: &[&str] = &[
     "key_inrush",
 ];
 
-/// The steps a CMS101 confirmed, #45: the keys, whose effect the frames show
-/// by themselves. Every other step ran too and sent what a UT217A sends, but
-/// nobody compared its readings with the screen. Hold, Rel, Range and
-/// Max/Min were sent in mV,DC.
+/// The steps a CMS101 confirmed, #45: the keys. The frames show the effect of
+/// all but Light, whose brightness steps were seen on the display, sent by
+/// dmm-gui rather than in the step. Every other step ran too and sent what a
+/// UT217A sends, but nobody compared its readings with the screen. Hold, Rel,
+/// Range and Max/Min were sent in mV,DC.
 const CMS101_VERIFIED: &[&str] = &[
     "key_select",
     "key_hold",
     "key_rel",
     "key_range",
+    "key_light",
     "key_minmax",
     "key_hz_duty",
     "key_inrush",

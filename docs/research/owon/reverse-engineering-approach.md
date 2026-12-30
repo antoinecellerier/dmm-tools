@@ -455,8 +455,8 @@ Resolved disagreements (`findings/adjudication.md`, and drafting):
     the keys match the meter's, which has no Hz/Duty or light key. Taken as
     generic screens; open for `05 01`.
 18. **Hold/Light long press `09 01` on the CMS**, whose manual gives HOLD's
-    long press as "DCA to zero" and no light key; the bytes recorded, the
-    effect open.
+    long press as "DCA to zero" and no light key; the light, by a CMS061's
+    and a CMS101's display (spec §10.8).
 19. **Spec corrections from the app**: Compare (`0F`) is on the VC925's list
     too, and the VC915/925 Hold long press is `03 00`, not `09 01`; code
     223's full-scale lines are 1095-1101.

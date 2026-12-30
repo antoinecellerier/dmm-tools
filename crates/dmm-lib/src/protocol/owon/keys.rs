@@ -12,7 +12,7 @@
 //! taps, and the long presses their own manuals give; one of those, REL held,
 //! is code 4, which goes out only once FFF2 has named the model
 //! ([`Key::needs_confirmed`]). The app's Hold/Light long press, `09 01`, goes
-//! to the CMS only, where a CMS061 showed it is the light (spec §10.8, #45);
+//! to the CMS only, where both models showed it is the light (spec §10.8, #45);
 //! on the others that is inferred from a label.
 
 use super::decode::function;
@@ -155,7 +155,7 @@ const EXIT_REL: Key = Key {
 /// The CMS101 and CMS061: the app's `_cms101Keys` (spec §10.8). HOLD held
 /// is "DCA to zero" (CMS101-UM p.13/8), not the light the app's label
 /// names, so it goes as a tap only; the light is a code of its own, `09 01`,
-/// which changed a CMS061's display brightness (#45).
+/// which changed both models' display brightness (#45).
 pub(super) static CMS: [Key; 8] = [
     SELECT,
     RANGE,

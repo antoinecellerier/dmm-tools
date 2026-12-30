@@ -310,7 +310,7 @@ Voltcraft meters, until the Bluetooth symbol shows.
 A UT217A has run the CMS061's modes, NCV, negative DC V, every remote key but
 Light, and auto-detection ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45));
 oscilloscope mode shows no reading, as the meter sends none. A CMS101 has run
-the same modes and keys, and auto-detection; its readings against its screen
+the same modes, every remote key and auto-detection; its readings against its screen
 are still to confirm, and no UT217B has run. A CM2100B has
 run auto-detection, the SELECT, HOLD and ZERO keys and every function but
 VFC ([#44](https://github.com/antoinecellerier/dmm-tools/issues/44)); its

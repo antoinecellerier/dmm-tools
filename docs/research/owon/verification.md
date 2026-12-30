@@ -290,9 +290,9 @@ and each still wants a capture of our own.
 - Which code the 15-byte meters' BLE key is, and what its long press does
   sent remotely (§10.8) — decides whether any further long press may be
   offered. Needs a dev build that holds each key code, the ᛒ icon noted.
-- Light, `09 01`: whether it leaves DC A alone, where HOLD held zeroes it, and whether
-  it is the light on a CMS101 too (§10.8) — decides whether `light` stays offered.
-  Needs `dmm-cli command light` in DC A reading other than 0; `key_light` on a CMS101. (#45)
+- Whether Light, `09 01`, leaves DC A alone on a CMS, where HOLD held zeroes it (§10.8)
+  — decides whether `light` stays offered in DC A. Needs `dmm-cli command light` in DC A
+  reading other than 0. (#45)
 - Hold/Light long `09 01` on the other 15-byte meters: whether it is the light
   (§10.8) — decides whether they offer `light`. Needs a dev build that sends it,
   on each.

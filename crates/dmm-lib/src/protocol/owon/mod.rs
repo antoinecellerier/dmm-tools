@@ -171,9 +171,9 @@ pub(crate) struct OwonProtocol {
 /// Light, and been detected after a restart (#45); MaxMin's sub-value
 /// against the LCD is open. A CM2100B has run its functions, NCV and three
 /// of its four keys, and been detected after a restart (#44); VFC and the
-/// backlight key are open. A CMS101 has run its modes and every key but
-/// Light (#45); its readings against the LCD and its detection after a restart
-/// are open. No other OWON or Voltcraft meter has run the tool.
+/// backlight key are open. A CMS101 has run its modes and every key, and been
+/// detected after a restart (#45); its readings against the LCD are open. No
+/// other OWON or Voltcraft meter has run the tool.
 const fn stability(model: &Model) -> Stability {
     if model.code == model::CMS061.code || model.code == model::CM2100B.code {
         Stability::Verified
