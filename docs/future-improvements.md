@@ -600,6 +600,14 @@ Making room means opening Settings and unticking Statistics, Recording or Specif
 
 Use cases: a phone in landscape, a small window beside other apps, hiding the statistics while watching the trace.
 
+### A table of AC, DC and AC+DC values
+
+**Complexity:** Medium
+
+A power meter in AC+DC sends the same quantity three times: the power, voltage and current of the whole, of the DC part and of the AC part. The reading lists them as sub-values in columns like any others, so comparing the parts means finding them by name. A small table, one row per quantity and one column each for AC+DC, DC and AC, would put them side by side; what has no parts (power factor, frequency, energy) stays in the list. It needs the driver to say which part of which quantity a sub-value is, rather than the app reading it from names, and a form for windows too narrow for the columns.
+
+Use cases: ripple on a supply, telling a load's DC draw from its AC draw at a glance.
+
 ### Settings in a window of its own
 
 **Complexity:** Medium-high
