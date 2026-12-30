@@ -154,6 +154,13 @@ through every row recorded before it reached what follows, so two fingers scroll
 is hidden from the tree: it has no name, and as the last control in its container it kept the
 swipe from the next page.
 
+**Exploring by touch, past winit.** A finger exploring the screen under TalkBack arrives as hover
+events, which a `NativeActivity` offers its native side first. winit 0.30 does nothing with them
+but reports them handled, so the views never got them, and TalkBack could follow a swipe from
+control to control but not a finger. The linker sends that report through `hover.rs`, which
+corrects it, rather than the repository carrying a copy of winit. It goes once a winit release
+reports them unhandled.
+
 Smaller choices:
 
 - **Text runs in text fields alone.** The adapter reports every change in a node that has text runs

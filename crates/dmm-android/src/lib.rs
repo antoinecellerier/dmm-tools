@@ -16,6 +16,7 @@
 #![cfg(target_os = "android")]
 
 mod adapter;
+mod hover;
 
 use android_system_properties::AndroidSystemProperties;
 use dmm_gui::{AndroidApp, AndroidStart, ScreenReaderLink, TreeSink};
