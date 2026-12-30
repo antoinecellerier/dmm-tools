@@ -19,6 +19,11 @@ dmm-lib = { path = "../dmm-lib" }
 dmm-shared = { path = "../dmm-shared" }
 btleplug = "0.13.3"
 jni = "0.22"
+# TalkBack's way into the window, on the accesskit egui builds its tree with.
+# Its Java class is built into the APK (android/app/build.gradle): the copy
+# embedded in the crate does not load on Android 8 and 9.
+accesskit = "0.25"
+accesskit_android = "0.10"
 android_logger = "0.15"
 android_system_properties = "0.1"
 log.workspace = true

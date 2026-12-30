@@ -498,6 +498,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `specs.rs` | Specification rendering |
 | `theme/` | The palette: preset colours, named themes and the themes folder, linked colours |
 | `a11y.rs` | AccessKit helpers |
+| `talkback.rs` | The window's accessibility tree, for Android's screen readers |
 | `changelog.rs` | The embedded changelog |
 | `l10n.rs` | The resources dmm-gui shows, the localizers built from them, and key names in the window's language |
 | `desktop_entry.rs` | The Linux desktop entry dmm-gui installs for itself |
@@ -507,3 +508,4 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | Module | Responsibility |
 |---|---|
 | `lib.rs` | The shared library the Android activity loads: logs, settings and btleplug set up, then the window |
+| `adapter.rs` | Making AccessKit's adapter, which describes the window to screen readers |

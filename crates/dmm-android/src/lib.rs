@@ -15,8 +15,10 @@
 //! `debug.dmm.replay_draws_keys=1` does what `--replay-draws-keys` does.
 #![cfg(target_os = "android")]
 
+mod adapter;
+
 use android_system_properties::AndroidSystemProperties;
-use dmm_gui::{AndroidApp, AndroidStart};
+use dmm_gui::{AndroidApp, AndroidStart, ScreenReaderLink, TreeSink};
 use dmm_lib::{UsbCable, UsbHost, UsbRefusal};
 use jni::objects::{JObject, JString};
 use jni::{JValue, jni_sig, jni_str};
@@ -89,6 +91,7 @@ fn android_main(app: AndroidApp) {
     let offers = app.clone();
     let bars = app.clone();
     let task = app.clone();
+    let window = app.clone();
     let start = AndroidStart {
         mock: set("debug.dmm.mock").as_deref() == Some("1"),
         replay,
@@ -119,6 +122,12 @@ fn android_main(app: AndroidApp) {
             if let Err(e) = leave(&task) {
                 log::warn!("the application stays in front: {e}");
             }
+        })),
+        // Not tried on Android 7.
+        screen_reader: (AndroidApp::sdk_version() >= 26).then_some(Box::new(move |link| {
+            screen_reader(&window, link)
+                .inspect_err(|e| log::error!("screen readers cannot read the window: {e}"))
+                .ok()
         })),
         pick_file: Some(Box::new(move || match pick_file(&activity) {
             Ok(picked) => picked,
@@ -301,6 +310,17 @@ fn set_full_screen(app: &AndroidApp, on: bool) -> Result<(), jni::errors::Error>
             &[JValue::Bool(on)],
         )?
         .v()
+    })
+}
+
+/// The window as TalkBack and the other accessibility services see it, on
+/// the view `MainActivity.attachScreenReader` gives.
+fn screen_reader(app: &AndroidApp, link: ScreenReaderLink) -> Result<TreeSink, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let mut adapter = adapter::make(env, activity, link)?;
+        Ok(Box::new(move |tree| {
+            adapter.update_if_active(|| tree);
+        }) as TreeSink)
     })
 }
 

@@ -327,6 +327,25 @@ public class MainActivity extends NativeActivity {
     }
 
     /**
+     * Have the native side describe the window's controls to screen readers.
+     * On the window's own view, as they are placed from the window's corner:
+     * the content view starts below the status bar. That one is empty, and
+     * hidden from screen readers so a finger on the screen finds the control
+     * there and not it.
+     *
+     * The native side calls this for {@link #makeAdapter} to be called from
+     * a class of the application, which it finds its Java half by.
+     */
+    public void attachScreenReader() {
+        runOnUiThread(() -> findViewById(android.R.id.content)
+                .setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS));
+        makeAdapter(getWindow().getDecorView());
+    }
+
+    /** make_adapter in crates/dmm-android, which gives it to this class. */
+    private native void makeAdapter(View window);
+
+    /**
      * The radius of the screen's rounded corners in pixels, 0 for square
      * ones, for the native side to keep its drawing clear of them: full
      * screen, the window reaches into the corners.

@@ -14,11 +14,12 @@ the crates surveyed and what the first experiment showed in the
 
 | Piece | Role |
 |---|---|
-| `android/` | The Gradle project that packages the APK: the manifest and the activities, with btleplug's Java compiled in |
+| `android/` | The Gradle project that packages the APK: the manifest and the activities, with btleplug's and AccessKit's Java compiled in |
 | `PermissionActivity.java` | The launcher: asks for the Bluetooth permissions, then starts `MainActivity` |
 | `MainActivity.java` | A `NativeActivity` that loads the library, plus the methods only Java can do |
 | `crates/dmm-android` | The shared library: `android_main` sets the process up and calls `dmm_gui::run_android` |
 | `crates/dmm-gui/src/lib.rs` | `run_android` and `AndroidStart`, the Android entry beside the desktop's `run` |
+| `crates/dmm-gui/src/talkback.rs` | The egui plugin that passes the accessibility tree out and a screen reader's requests in |
 | `transport/usb_host.rs` | `dmm-lib`'s way to the USB devices: listing them and opening one, which only the application's Java can do |
 | `transport/hid_android.rs` | `dmm-lib`'s stand-in for hidapi: the cables `UsbManager` opened, driven with `nusb` |
 | `scripts/android-build.sh` | Cross-compiles the library with `cargo-ndk` and runs Gradle |
@@ -41,8 +42,7 @@ small methods the Rust side calls.
 **Glow alone.** The desktop starts on wgpu and, when wgpu fails to start, runs the window again
 on glow. winit builds one event loop per process on Android, so there is no second run there,
 and the Android build of eframe carries glow only (`FIRST_RENDERER` in
-`crates/dmm-gui/src/lib.rs`). Its eframe is also built without AccessKit, which eframe refuses
-beside `android-native-activity` (`crates/dmm-gui/Cargo.toml`).
+`crates/dmm-gui/src/lib.rs`).
 
 **One process, one activity.** winit's event loop is built once per process and does not end
 with the activity. The manifest therefore keeps `MainActivity` alive across rotations and
@@ -127,6 +127,42 @@ a subscribe that is never answered is given up (`subscribe_until` in `ble/mod.rs
 request for a shorter interval on the UT-D07B's link is made from the reading path
 (`Ble::request_short_interval_once`).
 
+## Screen readers
+
+TalkBack reads the tree of names and roles the desktop's screen readers do. eframe passes that
+tree on by itself only from a `GameActivity`: beside `android-native-activity` it refuses its
+`accesskit` feature (`crates/dmm-gui/Cargo.toml`). So `talkback.rs`, an egui plugin, takes each
+frame's tree and gives it to `accesskit_android`'s `InjectingAdapter`, which `screen_reader` in
+`crates/dmm-android` makes, and a request coming back, such as a double tap, is an event of the
+next frame. No tree is built until a screen reader asks for one.
+
+**The adapter's Java is built into the APK.** Like btleplug's, it comes from the crate's source at
+build time. The copy the crate embeds, and loads at run time, does not load on Android 8 and 9
+([AccessKit #880](https://github.com/AccessKit/accesskit/issues/880)), and the application ended
+as it started. The adapter finds its class by JNI's `FindClass`, which on a native thread does not
+see the APK's: `MainActivity.attachScreenReader` calls the native side back to make it, and under
+that call it does (`adapter.rs`).
+
+**On the window's own view.** The adapter places controls from the corner of its view and egui
+from the corner of the window. `MainActivity.attachScreenReader` therefore gives the decor view,
+and hides the empty content view, which starts below the status bar.
+
+**Swiping scrolls the page.** A screen reader at the last control in view asks its container for
+the next page, and egui describes no container. `a11y::show_scrolling` describes Settings and each
+column of the window as one. The recording's log, inside a column, is not one: a swipe would walk
+through every row recorded before it reached what follows, so two fingers scroll it. A scroll bar
+is hidden from the tree: it has no name, and as the last control in its container it kept the
+swipe from the next page.
+
+Smaller choices:
+
+- **Text runs in text fields alone.** The adapter reports every change in a node that has text runs
+  as an edit, and TalkBack read out the characters replaced each time a count went up
+  ([AccessKit #844](https://github.com/AccessKit/accesskit/issues/844)).
+- **No tree from a pass drawn again.** egui draws a frame twice after a change of zoom, the first
+  time almost empty: controls would go and come back.
+- **Android 7 stays unread.** Nobody has tried it there.
+
 ## Files, settings and logs
 
 | What | Where |
@@ -189,13 +225,13 @@ brings the field back into view once the keyboard is up.
 ## Build and packaging
 
 `scripts/android-build.sh` builds `crates/dmm-android` for `arm64-v8a` with `cargo-ndk` into the
-Gradle project's `jniLibs`, then runs Gradle, which compiles the activities and btleplug's Java
-and packages them with the library the manifest names (`android.app.lib_name`). The NDK version
-is named in both the script and `build.gradle`. `build.gradle` takes the version name from
-`cargo metadata`, as the desktop binaries print it, and the launcher icon from `assets/`.
+Gradle project's `jniLibs`, then runs Gradle, which compiles the activities, btleplug's Java and
+AccessKit's, and packages them with the library the manifest names (`android.app.lib_name`). The
+NDK version is named in both the script and `build.gradle`. `build.gradle` takes the version name
+from `cargo metadata`, as the desktop binaries print it, and the launcher icon from `assets/`.
 `minSdk` is 24, btleplug's Android floor.
 
-**Gradle around `cargo-ndk`.** The APK needs Java classes, btleplug's and the activities, and
+**Gradle around `cargo-ndk`.** The APK needs Java classes, the crates' and the activities, and
 Gradle is the route btleplug and `android-activity` document; `cargo-apk` documents no way to
 add them.
 
