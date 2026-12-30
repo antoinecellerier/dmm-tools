@@ -12,16 +12,13 @@ use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement};
 use dmm_lib::text::TextKind;
 use dmm_lib::transform::RAW_LABEL;
 use dmm_shared::tr;
-use eframe::egui::{
-    self, Align2, FontId, Key, Modifiers, Popup, Rect, Response, Role, Sense, TextStyle, Ui, Vec2,
-    WidgetInfo, pos2, vec2,
-};
+use eframe::egui::{self, Key, Modifiers, Popup, Response, Role, Ui, Vec2, vec2};
 
 use super::layout::{Forms, ReadingRoom};
 use super::{App, BigMeterMode, Panel, Sizing};
 use crate::a11y::ResponseA11yExt;
 use crate::display::{self, AuxFold, AuxShown};
-use crate::listbox::navigate_choice_entries;
+use crate::listbox::{self, TICK, TickList, ValueRow, navigate_choice_entries};
 use crate::settings::Meters;
 
 /// A meter that sends no more than this many keeps them all in view until
@@ -42,25 +39,12 @@ const UNFOLD_MARGIN: f32 = 16.0;
 /// grows.
 const BIG_ENOUGH: f32 = 1.25;
 
-/// The tick of a value that stays. `✓` has no glyph in the bundled fonts.
-const TICK: &str = "\u{2714}";
-
-/// The values' text and the gaps between the parts of a row of the list.
-const TICK_WIDTH: f32 = 16.0;
-const ROW_GAP: f32 = 8.0;
-const ROW_PADDING: Vec2 = vec2(4.0, 2.0);
-/// Characters a value and its unit have room for, so that the list keeps
-/// its width as they change.
-const VALUE_CHARS: usize = 8;
-const UNIT_CHARS: usize = 3;
-/// Between the opener and the list, and the list and the window's edge.
-const LIST_GAP: f32 = 4.0;
-
 /// What the folding keeps from one frame to the next, and for the session.
 #[derive(Default)]
 pub(super) struct Pins {
     /// The choices made for readings of no known meter, those of an imported
-    /// CSV or JSON: under an empty id, and never saved.
+    /// CSV or JSON, the graph's lines among them: under an empty id, and
+    /// never saved.
     session: Meters,
     /// The meters and modes whose folded values are shown for now.
     unfolded: Vec<(Option<&'static str>, String)>,
@@ -69,17 +53,26 @@ pub(super) struct Pins {
     list: Option<OpenList>,
 }
 
+impl Pins {
+    /// The choices kept for `meter`, in the settings' `saved` ones or the
+    /// session's, and the id they are kept under.
+    pub(super) fn choices<'a>(
+        &'a self,
+        saved: &'a Meters,
+        meter: Option<&'static str>,
+    ) -> (&'a Meters, &'static str) {
+        match meter {
+            Some(id) => (saved, id),
+            None => (&self.session, ""),
+        }
+    }
+}
+
 /// The open list of values to pin.
 struct OpenList {
-    /// Its top left corner: where it opened, though the reading under it
-    /// changes size as values are ticked.
-    at: egui::Pos2,
-    width: f32,
+    list: TickList,
     /// The mode it was opened in: it closes with it.
     mode: String,
-    /// Its focus is asked for again on the frame after it opens: the click
-    /// that opened it is a click outside the entry, which then loses it.
-    focus_pending: bool,
 }
 
 /// Which sub-values stay when the rest are folded, in the reading's order.
@@ -117,13 +110,11 @@ fn list_id() -> egui::Id {
 impl App {
     /// The choices kept for the meter on screen, and what it is kept under.
     fn meter_choices(&self) -> (&Meters, &'static str) {
-        match self.capture.meter_id {
-            Some(id) => (&self.settings.meters, id),
-            None => (&self.pins.session, ""),
-        }
+        self.pins
+            .choices(&self.settings.meters, self.capture.meter_id)
     }
 
-    fn meter_choices_mut(&mut self) -> (&mut Meters, &'static str) {
+    pub(super) fn meter_choices_mut(&mut self) -> (&mut Meters, &'static str) {
         match self.capture.meter_id {
             Some(id) => (&mut self.settings.meters, id),
             None => (&mut self.pins.session, ""),
@@ -400,59 +391,28 @@ impl App {
         else {
             return;
         };
-        let font = |style: TextStyle| style.resolve(&ctx.global_style());
-        let measure = |text: &str, font: FontId| {
-            ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER))
-                .size()
-        };
-        let names = m
+        let names: Vec<_> = m
             .aux_values
             .iter()
             .map(|aux| self.l10n.label(TextKind::Aux, &aux.label))
-            .map(|name| measure(&name, font(TextStyle::Body)).x)
-            .fold(0.0, f32::max);
-        let digit = measure("0", font(TextStyle::Monospace)).x;
-        let values = (VALUE_CHARS + UNIT_CHARS) as f32 * digit;
-        let frame = egui::Frame::popup(&ctx.global_style()).total_margin().sum();
-        let window = ctx.content_rect().shrink(LIST_GAP);
-        let width = (2.0 * ROW_PADDING.x + TICK_WIDTH + names + 2.0 * ROW_GAP + values)
-            .min(window.width() - frame.x)
-            .ceil();
-        // Under the pin while there is room, and up from the window's edge
-        // where there is not: from its left end on the line with its words,
-        // back from its right end at the values' edge.
-        let list = vec2(width, self.pin_list_height(ctx, m.aux_values.len())) + frame;
-        let folded = self.folded(m, self.pins.fit.is_some_and(|(_, all)| all));
-        let left = if folded.is_some() {
-            pin.rect.left()
-        } else {
-            pin.rect.right() - list.x
-        };
-        let at = pos2(
-            left.min(window.right() - list.x).max(window.left()),
-            (pin.rect.bottom() + LIST_GAP)
-                .min(window.bottom() - list.y)
-                .max(window.top()),
+            .collect();
+        let size = vec2(
+            listbox::values_width(ctx, names.iter().map(|name| &**name)),
+            self.pin_list_height(ctx, m.aux_values.len()),
         );
+        // From the pin's left end on the line with its words, back from its
+        // right end at the values' edge.
+        let folded = self.folded(m, self.pins.fit.is_some_and(|(_, all)| all));
         self.pins.list = Some(OpenList {
-            at,
-            width,
+            list: TickList::open(ctx, list_id(), pin.rect, folded.is_none(), size),
             mode: m.mode.to_string(),
-            focus_pending: true,
         });
-        Popup::open_id(ctx, list_id());
-    }
-
-    fn pin_row_height(ctx: &egui::Context) -> f32 {
-        let body = TextStyle::Body.resolve(&ctx.global_style());
-        let text = ctx.fonts_mut(|f| f.row_height(&body));
-        (text + 2.0 * ROW_PADDING.y).max(Sizing::of(ctx).glyph().y)
     }
 
     /// The height of the list with `rows` values, its two buttons included.
     fn pin_list_height(&self, ctx: &egui::Context, rows: usize) -> f32 {
         let buttons = Sizing::of(ctx).control + ctx.global_style().spacing.item_spacing.y;
-        buttons + rows as f32 * Self::pin_row_height(ctx)
+        buttons + rows as f32 * listbox::row_height(ctx)
     }
 
     /// Draw the open list of values to pin: who chooses, then a row for each
@@ -462,17 +422,9 @@ impl App {
     /// Esc and Tab close it, and the focus goes back to the pin, wherever
     /// ticking has left it.
     pub(super) fn show_pin_list(&mut self, ctx: &egui::Context) {
-        let Some(mut list) = self.pins.list.take() else {
+        let Some(OpenList { list, mode }) = self.pins.list.take() else {
             return;
         };
-        let leave = ctx.input_mut(|i| {
-            i.consume_key(Modifiers::NONE, Key::Tab)
-                | i.consume_key(Modifiers::SHIFT, Key::Tab)
-                | i.consume_key(Modifiers::NONE, Key::Escape)
-        });
-        if leave {
-            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-        }
         // Nor is there a pin to hang it from, or to go back to, in minimal
         // mode.
         if self.big_meter_mode == BigMeterMode::Minimal {
@@ -482,33 +434,26 @@ impl App {
             }
             return;
         }
-        let m = self
-            .last_measurement
-            .as_ref()
-            .filter(|m| m.aux_values.len() > 1 && *m.mode == *list.mode);
-        let Some(m) = m.filter(|_| !leave && Popup::is_id_open(ctx, list_id())) else {
+        let Some(m) = &self.last_measurement else {
             Popup::close_id(ctx, list_id());
             ctx.memory_mut(|m| m.request_focus(display::pin_id()));
             return;
         };
-
+        let wanted_open = m.aux_values.len() > 1 && *m.mode == *mode;
         let Choice { pinned, own } = self.pin_choice(m);
         let few = !automatic(&labels(m)).contains(&false);
         let tc = self
             .settings
             .theme_colors(ctx.global_style().visuals.dark_mode);
         let mut wanted = None;
-        let shown = Popup::new(list_id(), ctx.clone(), list.at, egui::LayerId::background())
-            .style(Sizing::menu_style(ctx))
-            .open_memory(None)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .align(egui::RectAlign::BOTTOM_START)
-            .align_alternatives(&[])
-            .gap(0.0)
-            .width(list.width)
-            .accessible_name(&*tr!(self.l10n, "reading-pins-list.a11y"))
-            .show(|ui| {
-                ui.set_width(list.width);
+        let name = tr!(self.l10n, "reading-pins-list.a11y");
+        let list = list.show(
+            ctx,
+            list_id(),
+            display::pin_id(),
+            &name,
+            wanted_open,
+            |ui, take_focus| {
                 let mut entries = Vec::with_capacity(pinned.len() + 2);
                 ui.horizontal(|ui| {
                     let mut choice = |on, text: &str, hover: &str| {
@@ -535,67 +480,51 @@ impl App {
                 if !own && entries[1].clicked() {
                     wanted = Some(Some(pinned.clone()));
                 }
-                let left = ctx.content_rect().bottom() - LIST_GAP - ui.cursor().top();
-                let margin = egui::Frame::popup(ui.style()).total_margin().bottom;
-                egui::ScrollArea::vertical()
-                    .max_height((left - margin).max(3.0 * Self::pin_row_height(ctx)))
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        for (i, (aux, on)) in m.aux_values.iter().zip(&pinned).enumerate() {
-                            // Weak while the choice is automatic: the text's
-                            // own colour is too close to that to tell the
-                            // user's ticks from the app's.
-                            let tick = if own {
-                                tc.accent()
-                            } else {
-                                ui.visuals().weak_text_color()
-                            };
-                            let name = self.l10n.label(TextKind::Aux, &aux.label);
-                            let row = pin_row(ui, &name, aux, &m.unit, on.then_some(tick), &tc);
-                            if row.clicked() {
-                                let mut pinned = pinned.clone();
-                                pinned[i] = !pinned[i];
-                                wanted = Some(Some(pinned));
-                                row.request_focus();
-                            }
-                            entries.push(row);
+                listbox::scrolled_rows(ui, |ui| {
+                    for (i, (aux, on)) in m.aux_values.iter().zip(&pinned).enumerate() {
+                        // Weak while the choice is automatic: the text's
+                        // own colour is too close to that to tell the
+                        // user's ticks from the app's.
+                        let tick = if own {
+                            tc.accent()
+                        } else {
+                            ui.visuals().weak_text_color()
+                        };
+                        let name = self.l10n.label(TextKind::Aux, &aux.label);
+                        let row = pin_row(ui, &name, aux, &m.unit, on.then_some(tick), &tc);
+                        if row.clicked() {
+                            let mut pinned = pinned.clone();
+                            pinned[i] = !pinned[i];
+                            wanted = Some(Some(pinned));
+                            row.request_focus();
                         }
-                        // Between the two buttons, which stand side by side.
-                        for (from, to, key) in [(0, 1, Key::ArrowRight), (1, 0, Key::ArrowLeft)] {
-                            if entries[from].has_focus()
-                                && ui.input_mut(|i| i.consume_key(Modifiers::NONE, key))
-                            {
-                                entries[to].request_focus();
-                            }
+                        entries.push(row);
+                    }
+                    // Between the two buttons, which stand side by side.
+                    for (from, to, key) in [(0, 1, Key::ArrowRight), (1, 0, Key::ArrowLeft)] {
+                        if entries[from].has_focus()
+                            && ui.input_mut(|i| i.consume_key(Modifiers::NONE, key))
+                        {
+                            entries[to].request_focus();
                         }
-                        let first = &entries[usize::from(own)];
-                        if list.focus_pending {
-                            first.request_focus();
-                        }
-                        navigate_choice_entries(ui.ctx(), &entries);
-                        // Last, so it brings the entry just gone to into view.
-                        crate::a11y::scroll_to_focus(ui);
-                    });
+                    }
+                    let first = &entries[usize::from(own)];
+                    if take_focus {
+                        first.request_focus();
+                    }
+                    navigate_choice_entries(ui.ctx(), &entries);
+                });
                 for button in &entries[..2] {
                     crate::a11y::paint_focus_ring(ui, button);
                 }
-            });
+            },
+        );
         if let Some(wanted) = wanted {
             self.choose_pins(wanted);
             crate::a11y::hold_reading(ctx);
             ctx.request_repaint();
         }
-        if !Popup::is_id_open(ctx, list_id()) {
-            // A click elsewhere is the user's choice of focus.
-            if !shown.is_some_and(|list| list.response.clicked_elsewhere()) {
-                ctx.memory_mut(|m| m.request_focus(display::pin_id()));
-            }
-            return;
-        }
-        if std::mem::take(&mut list.focus_pending) {
-            ctx.request_repaint();
-        }
-        self.pins.list = Some(list);
+        self.pins.list = list.map(|list| OpenList { list, mode });
     }
 
     /// Keep `pinned` as the user's choice for the sub-values on offer, or
@@ -624,27 +553,6 @@ fn pin_row(
     tick: Option<egui::Color32>,
     tc: &crate::theme::ThemeColors,
 ) -> Response {
-    let size = vec2(ui.available_width(), App::pin_row_height(ui.ctx()));
-    let (rect, row) = ui.allocate_exact_size(size, Sense::click());
-    let on = tick.is_some();
-    row.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, name));
-    if row.hovered() {
-        let fill = ui.visuals().widgets.hovered.weak_bg_fill;
-        ui.painter().rect_filled(rect, 2.0, fill);
-    }
-    let rect = rect.shrink2(vec2(ROW_PADDING.x, 0.0));
-    let body = TextStyle::Body.resolve(ui.style());
-    let mono = TextStyle::Monospace.resolve(ui.style());
-    let digit = ui.fonts_mut(|f| f.glyph_width(&mono, '0'));
-    let text = ui.visuals().text_color();
-    let paint = |x: f32, align: Align2, text: &str, font: FontId, color| -> Rect {
-        ui.painter()
-            .text(pos2(x, rect.center().y), align, text, font, color)
-    };
-    if let Some(color) = tick {
-        paint(rect.left(), Align2::LEFT_CENTER, TICK, body.clone(), color);
-    }
-    let unit_left = rect.right() - UNIT_CHARS as f32 * digit;
     let (value, unit, color) = match aux.value {
         MeasuredValue::Absent => (display::DASHES.into(), "", ui.visuals().weak_text_color()),
         _ => (
@@ -653,32 +561,14 @@ fn pin_row(
             display::aux_color(aux, tc),
         ),
     };
-    paint(
-        unit_left,
-        Align2::LEFT_CENTER,
-        unit,
-        mono.clone(),
-        tc.reading(),
-    );
-    let value = paint(
-        unit_left - 2.0,
-        Align2::RIGHT_CENTER,
-        value.trim(),
-        mono,
-        color,
-    );
-    let name_left = rect.left() + TICK_WIDTH;
-    let mut job = egui::text::LayoutJob::simple_singleline(name.to_owned(), body, text);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(value.left() - ROW_GAP - name_left);
-    let name = ui.painter().layout_job(job);
-    let at = pos2(name_left, rect.center().y - name.size().y / 2.0);
-    ui.painter().galley(at, name, text);
-    // Inside the row: the rows touch, and a ring around one would cut
-    // through the text of the next.
-    let mut inside = row.clone();
-    inside.rect = row.rect.shrink(4.0);
-    crate::a11y::paint_focus_ring(ui, &inside);
-    row
+    let row = ValueRow {
+        name,
+        value: (value.trim(), color),
+        unit: (unit, tc.reading()),
+        mark: tick.map(|color| (TICK, color)),
+        enabled: true,
+    };
+    listbox::value_row(ui, Role::CheckBox, name, &row)
 }
 
 #[cfg(test)]
@@ -692,6 +582,7 @@ mod tests {
     use dmm_lib::flags::StatusFlags;
     use dmm_lib::measurement::{Elapsed, NO_UNIT};
     use eframe::egui::accesskit::{Node, NodeId, Toggled};
+    use eframe::egui::{FontId, Rect, pos2};
 
     const POWER: [(&str, &str, &str); 15] = [
         ("Voltage", "229.53", "V"),
@@ -1434,7 +1325,7 @@ mod tests {
         window.key(Key::ArrowDown);
         window.key(Key::ArrowDown);
         assert_eq!(window.focused(), Some("Current"));
-        let at = window.app.pins.list.as_ref().unwrap().at;
+        let at = window.app.pins.list.as_ref().unwrap().list.at();
         window.key(Key::Space);
         assert_eq!(window.ticks(), ["Voltage", "Energy", "PF"]);
         assert_eq!(window.focused(), Some("Current"));
@@ -1444,7 +1335,7 @@ mod tests {
         assert_eq!(window.focused(), Some("AC A"));
         window.key(Key::Enter);
         assert_eq!(window.ticks(), ["Voltage", "Energy", "PF", "AC A"]);
-        assert_eq!(window.app.pins.list.as_ref().unwrap().at, at);
+        assert_eq!(window.app.pins.list.as_ref().unwrap().list.at(), at);
         window.key(Key::Escape);
         assert!(!window.list_open());
         assert_eq!(window.focused(), Some(PINS));

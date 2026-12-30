@@ -520,6 +520,27 @@ impl PlotItem for SegmentedLine<'_> {
     }
 }
 
+/// `points`, in time order, without those in the middle of a flat run, such
+/// as a meter's repeated readings draw. epaint rounds the ends of a flat
+/// segment to whole pixels, so a dash in pieces shorter than one, as over a
+/// long window, would lose most of them.
+///
+/// Flat to the bit: what passes for straight in a sloping run depends on its
+/// first point, which moves as the view does, and the pattern with it.
+fn join_flat_runs(points: &[Pos2]) -> Vec<Pos2> {
+    let mut joined: Vec<Pos2> = Vec::with_capacity(points.len());
+    for &p in points {
+        if let [.., a, b] = joined[..]
+            && a.y == b.y
+            && b.y == p.y
+        {
+            joined.pop();
+        }
+        joined.push(p);
+    }
+    joined
+}
+
 /// Whether `c` carries on from `a` through `b` in the same direction, so `b`
 /// is no corner. Doubling back is a corner, however straight.
 fn runs_straight_on(a: Pos2, b: Pos2, c: Pos2) -> bool {
@@ -607,7 +628,7 @@ impl PlotItem for PatternedLine<'_> {
             self.starts_here,
         );
         walk_pattern(
-            &screen,
+            &join_flat_runs(&screen),
             phase0,
             self.style,
             self.stroke,
@@ -826,6 +847,28 @@ pub(super) mod tests {
         let spans = dash_spans(&out);
         assert!((spans[0].0 - 0.0).abs() < 1e-3 && (spans[0].1 - 6.0).abs() < 1e-3);
         assert!((spans[1].0 - (6.0 + gap)).abs() < 1e-3, "{spans:?}");
+    }
+
+    /// Readings closer than a pixel on a flat line draw its dashes whole,
+    /// each as one segment: in pieces they would be rounded away.
+    #[test]
+    fn a_flat_run_of_close_readings_keeps_its_dashes_whole() {
+        let points: Vec<Pos2> = (0..=300).map(|i| Pos2::new(i as f32 * 0.3, 10.0)).collect();
+        let line = join_flat_runs(&points);
+        assert_eq!(line, [Pos2::new(0.0, 10.0), Pos2::new(90.0, 10.0)]);
+        let style = LineStyle::Dashed { length: 10.0 };
+        let mut out = Vec::new();
+        let clip = Rect::from_min_max(Pos2::ZERO, Pos2::new(90.0, 20.0));
+        let stroke = Stroke::new(1.5, Color32::WHITE);
+        walk_pattern(&line, 0.0, style, stroke, false, clip, &mut out);
+        let spans = dash_spans(&out);
+        assert_eq!(spans.len(), 6, "{spans:?}");
+        for (from, to) in &spans[..5] {
+            assert!((to - from - 10.0).abs() < 0.01, "{spans:?}");
+        }
+        let step = [(0.0, 0.0), (1.0, 0.0), (1.0, 5.0), (2.0, 5.0)];
+        let step = step.map(|(x, y)| Pos2::new(x, y));
+        assert_eq!(join_flat_runs(&step), step, "a corner stays");
     }
 
     #[test]

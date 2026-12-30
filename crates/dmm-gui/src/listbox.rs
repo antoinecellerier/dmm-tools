@@ -1,11 +1,17 @@
 //! The open-list widgets the readout selectors, the language and device
-//! pickers, the graph menu and the export menu share: an entry marked when
-//! it is the live one, a listbox popup that takes focus, and arrow-key
-//! navigation over the entries.
+//! pickers, the graph's menu and its lists of series, the pinned values and
+//! the export menu share: an entry marked when it is the live one, a listbox
+//! popup that takes focus, a list that stays open while its rows are ticked,
+//! a row with a value's name and reading, and arrow-key navigation over the
+//! entries.
 
 use eframe::egui::{
-    ComboBox, Context, EventFilter, FocusDirection, IdSalt, Key, Modifiers, Popup, Response, Ui,
+    self, Align2, Color32, ComboBox, Context, EventFilter, FocusDirection, FontId, Id, IdSalt, Key,
+    Modifiers, Popup, Pos2, Rect, Response, Role, Sense, TextStyle, Ui, Vec2, WidgetInfo, pos2,
+    vec2,
 };
+
+use crate::app::Sizing;
 
 /// Marks the live entry in a readout selector's popup, in text as well as in
 /// the selection colour.
@@ -164,4 +170,231 @@ pub(crate) fn navigate_choice_entries(ctx: &Context, entries: &[Response]) {
             },
         );
     });
+}
+
+/// The mark of a ticked row. `✓` has no glyph in the bundled fonts.
+pub(crate) const TICK: &str = "\u{2714}";
+
+/// The width of a row's mark, and the gaps between the parts of a row.
+const MARK_WIDTH: f32 = 16.0;
+const ROW_GAP: f32 = 8.0;
+pub(crate) const ROW_PADDING: Vec2 = vec2(4.0, 2.0);
+/// Characters a value and its unit have room for, so that a list keeps its
+/// width as they change.
+const VALUE_CHARS: usize = 8;
+const UNIT_CHARS: usize = 3;
+/// Between an opener and its list, and a list and the window's edge.
+const LIST_GAP: f32 = 4.0;
+
+/// The width of a list of values called `names`, without its frame, in a
+/// window that may be narrower.
+pub(crate) fn values_width<'a>(ctx: &Context, names: impl Iterator<Item = &'a str>) -> f32 {
+    let measure = |text: &str, style: TextStyle| {
+        let font = style.resolve(&ctx.global_style());
+        ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER))
+            .size()
+            .x
+    };
+    let names = names
+        .map(|name| measure(name, TextStyle::Body))
+        .fold(0.0, f32::max);
+    let values = (VALUE_CHARS + UNIT_CHARS) as f32 * measure("0", TextStyle::Monospace);
+    let frame = egui::Frame::popup(&ctx.global_style()).total_margin().sum();
+    let window = ctx.content_rect().shrink(LIST_GAP);
+    (2.0 * ROW_PADDING.x + MARK_WIDTH + names + 2.0 * ROW_GAP + values)
+        .min(window.width() - frame.x)
+        .ceil()
+}
+
+/// The height of a [`value_row`].
+pub(crate) fn row_height(ctx: &Context) -> f32 {
+    let body = TextStyle::Body.resolve(&ctx.global_style());
+    let text = ctx.fonts_mut(|f| f.row_height(&body));
+    (text + 2.0 * ROW_PADDING.y).max(Sizing::of(ctx).glyph().y)
+}
+
+/// The rows of an open list, scrolled where the window is too short for them.
+pub(crate) fn scrolled_rows(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) {
+    let ctx = ui.ctx().clone();
+    let left = ctx.content_rect().bottom() - LIST_GAP - ui.cursor().top();
+    let margin = egui::Frame::popup(ui.style()).total_margin().bottom;
+    egui::ScrollArea::vertical()
+        .max_height((left - margin).max(3.0 * row_height(&ctx)))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            rows(ui);
+            // Last, so it brings the entry just gone to into view.
+            crate::a11y::scroll_to_focus(ui);
+        });
+}
+
+/// A list that stays open, and where it opened, while its rows are ticked:
+/// what is under it may move and change size with each of them.
+///
+/// The keyboard goes into it as it opens; Esc and Tab close it, and the
+/// focus goes back to its opener.
+pub(crate) struct TickList {
+    /// Its top left corner.
+    at: Pos2,
+    width: f32,
+    /// Its focus is asked for again on the frame after it opens: the click
+    /// that opened it is a click outside the entry, which then loses it.
+    focus_pending: bool,
+}
+
+impl TickList {
+    /// Open the list `id` under `opener`, `size` without its frame: from the
+    /// opener's left end, or with `ends_with` back from its right end. Up
+    /// from the window's edge where there is no room under it.
+    pub(crate) fn open(ctx: &Context, id: Id, opener: Rect, ends_with: bool, size: Vec2) -> Self {
+        let frame = egui::Frame::popup(&ctx.global_style()).total_margin().sum();
+        let list = size + frame;
+        let window = ctx.content_rect().shrink(LIST_GAP);
+        let left = if ends_with {
+            opener.right() - list.x
+        } else {
+            opener.left()
+        };
+        Popup::open_id(ctx, id);
+        Self {
+            at: pos2(
+                left.min(window.right() - list.x).max(window.left()),
+                (opener.bottom() + LIST_GAP)
+                    .min(window.bottom() - list.y)
+                    .max(window.top()),
+            ),
+            width: size.x,
+            focus_pending: true,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn at(&self) -> Pos2 {
+        self.at
+    }
+
+    /// Draw the list, called `name` to a screen reader, with `rows`, which
+    /// are told whether to take the focus. `None` once it is closed: by the
+    /// user, or as it is no longer `wanted`.
+    pub(crate) fn show(
+        mut self,
+        ctx: &Context,
+        id: Id,
+        opener: Id,
+        name: &str,
+        wanted: bool,
+        rows: impl FnOnce(&mut Ui, bool),
+    ) -> Option<Self> {
+        let leave = ctx.input_mut(|i| {
+            i.consume_key(Modifiers::NONE, Key::Tab)
+                | i.consume_key(Modifiers::SHIFT, Key::Tab)
+                | i.consume_key(Modifiers::NONE, Key::Escape)
+        });
+        if leave {
+            ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
+        }
+        if leave || !wanted || !Popup::is_id_open(ctx, id) {
+            Popup::close_id(ctx, id);
+            ctx.memory_mut(|m| m.request_focus(opener));
+            return None;
+        }
+        let shown = Popup::new(id, ctx.clone(), self.at, egui::LayerId::background())
+            .style(Sizing::menu_style(ctx))
+            .open_memory(None)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .align(egui::RectAlign::BOTTOM_START)
+            .align_alternatives(&[])
+            .gap(0.0)
+            .width(self.width)
+            .accessible_name(name)
+            .show(|ui| {
+                ui.set_width(self.width);
+                rows(ui, self.focus_pending);
+            });
+        if !Popup::is_id_open(ctx, id) {
+            // A click elsewhere is the user's choice of focus.
+            if !shown.is_some_and(|list| list.response.clicked_elsewhere()) {
+                ctx.memory_mut(|m| m.request_focus(opener));
+            }
+            return None;
+        }
+        if std::mem::take(&mut self.focus_pending) {
+            ctx.request_repaint();
+        }
+        Some(self)
+    }
+}
+
+/// A row of a list of values, as [`value_row`] draws it.
+pub(crate) struct ValueRow<'a> {
+    pub(crate) name: &'a str,
+    /// What it reads now, its colour, and its unit in the readings' own.
+    pub(crate) value: (&'a str, Color32),
+    pub(crate) unit: (&'a str, Color32),
+    /// The mark before the name, and its colour.
+    pub(crate) mark: Option<(&'a str, Color32)>,
+    /// One that is not can't be picked, nor reached with the arrows.
+    pub(crate) enabled: bool,
+}
+
+/// Draw a row of a list of values: its mark, its name and what it reads now.
+/// To a screen reader it is a `role` called `a11y_name`, on while it is
+/// marked, and the reading is heard apart.
+pub(crate) fn value_row(ui: &mut Ui, role: Role, a11y_name: &str, row: &ValueRow<'_>) -> Response {
+    let size = vec2(ui.available_width(), row_height(ui.ctx()));
+    let sense = if row.enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    let on = row.mark.is_some();
+    response.widget_info(|| WidgetInfo::selected(role, row.enabled, on, a11y_name));
+    if response.hovered() && row.enabled {
+        let fill = ui.visuals().widgets.hovered.weak_bg_fill;
+        ui.painter().rect_filled(rect, 2.0, fill);
+    }
+    let rect = rect.shrink2(vec2(ROW_PADDING.x, 0.0));
+    let body = TextStyle::Body.resolve(ui.style());
+    let mono = TextStyle::Monospace.resolve(ui.style());
+    let digit = ui.fonts_mut(|f| f.glyph_width(&mono, '0'));
+    let weak = ui.visuals().weak_text_color();
+    let look = |color| if row.enabled { color } else { weak };
+    let text = look(ui.visuals().text_color());
+    let paint = |x: f32, align: Align2, text: &str, font: FontId, color| -> Rect {
+        ui.painter()
+            .text(pos2(x, rect.center().y), align, text, font, color)
+    };
+    if let Some((mark, color)) = row.mark {
+        paint(rect.left(), Align2::LEFT_CENTER, mark, body.clone(), color);
+    }
+    let unit_left = rect.right() - UNIT_CHARS as f32 * digit;
+    let (unit, color) = row.unit;
+    paint(
+        unit_left,
+        Align2::LEFT_CENTER,
+        unit,
+        mono.clone(),
+        look(color),
+    );
+    let (value, color) = row.value;
+    let value = paint(
+        unit_left - 2.0,
+        Align2::RIGHT_CENTER,
+        value,
+        mono,
+        look(color),
+    );
+    let name_left = rect.left() + MARK_WIDTH;
+    let mut job = egui::text::LayoutJob::simple_singleline(row.name.to_owned(), body, text);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(value.left() - ROW_GAP - name_left);
+    let name = ui.painter().layout_job(job);
+    let at = pos2(name_left, rect.center().y - name.size().y / 2.0);
+    ui.painter().galley(at, name, text);
+    // Inside the row: the rows touch, and a ring around one would cut
+    // through the text of the next.
+    let mut inside = response.clone();
+    inside.rect = response.rect.shrink(4.0);
+    crate::a11y::paint_focus_ring(ui, &inside);
+    response
 }

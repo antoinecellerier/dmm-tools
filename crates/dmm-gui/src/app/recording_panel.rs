@@ -798,9 +798,9 @@ impl App {
         }
     }
 
-    /// What the graph asked of the app this frame: its marker actions, and a
-    /// **Show:** chip the user clicked or a histogram size dragged, which the
-    /// settings remember.
+    /// What the graph asked of the app this frame: its marker actions, and the
+    /// lines the user chose or a histogram size dragged, which the settings
+    /// remember.
     fn take_graph_actions(&mut self, ctx: &egui::Context) {
         self.take_clicked_marker();
         match self.graph.take_menu_action() {
@@ -834,13 +834,21 @@ impl App {
                 self.settings.histogram_height,
             ) = sizes;
         }
-        if let Some((label, hidden)) = self.graph.take_trace_choice() {
-            if hidden {
-                self.settings.hidden_series.insert(label);
-            } else {
-                self.settings.hidden_series.remove(&label);
-            }
+        if let Some((mode, chosen)) = self.graph.take_trace_choice() {
+            let (meters, id) = self.meter_choices_mut();
+            meters.set_traces(id, &mode, chosen);
         }
+    }
+
+    /// Tell the graph which lines the user chose for the meter's readings in
+    /// `mode`, one of which is about to reach it.
+    pub(super) fn give_trace_choice(&mut self, mode: &str) {
+        let (meters, id) = self
+            .pins
+            .choices(&self.settings.meters, self.capture.meter_id);
+        let named = meters.traces(id, mode);
+        self.graph
+            .set_trace_choice(id, named, &self.settings.hidden_series);
     }
 
     /// Put `text`, a reading's digits, on the clipboard and say so.
@@ -1031,6 +1039,9 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::connection::DmmMessage;
+    use crate::app::test_support::connected_to;
+    use dmm_lib::measurement::{MeasuredValue, Measurement};
 
     /// The count moves under the buttons whole where it fits a line, and
     /// folds within a column too narrow for it rather than running past
@@ -1192,24 +1203,109 @@ mod tests {
         );
     }
 
-    /// A **Show:** chip click lands in the settings and saves them; turning
-    /// it back on forgets it.
+    /// An app reading a `meter`, or a file that names none, on `settings`.
+    fn reading_app(meter: Option<&'static str>, settings: crate::settings::Settings) -> App {
+        let mut app = connected_to("ut181a");
+        app.settings = settings;
+        app.capture.meter_id = meter;
+        app
+    }
+
+    /// Two readings in `mode` with the sub-values `labels`; what the graph
+    /// draws beside the main one.
+    fn read(app: &mut App, mode: &'static str, labels: &[&'static str]) -> Vec<String> {
+        for _ in 0..2 {
+            let mut m = Measurement::test_fixture(
+                MeasuredValue::Normal(1.0),
+                "V",
+                dmm_lib::flags::StatusFlags::default(),
+            );
+            m.mode = mode.into();
+            m.aux_values = labels
+                .iter()
+                .map(|&label| dmm_lib::measurement::AuxValue {
+                    label: label.into(),
+                    value: MeasuredValue::Normal(2.0),
+                    unit: "V".into(),
+                    display_raw: None,
+                    elapsed_secs: None,
+                })
+                .collect();
+            app.deliver(DmmMessage::Measurement(m));
+        }
+        app.graph.drawn_lines()
+    }
+
+    fn click_line(app: &mut App, label: &str) {
+        app.graph.click_overlay_chip(label.to_owned());
+        app.take_graph_actions(&crate::app::styled_context());
+    }
+
+    /// The settings as the next start reads them.
+    fn restarted(app: &App) -> crate::settings::Settings {
+        let saved = serde_json::to_string(&app.settings).expect("settings are JSON");
+        serde_json::from_str(&saved).expect("and read back")
+    }
+
+    /// The lines chosen are kept for the meter and mode they were chosen in,
+    /// through a restart, and nowhere else. A mode name two sets of values
+    /// share keeps a choice for each.
     #[test]
-    fn a_hidden_trace_is_remembered() {
-        let mut app = test_app();
-        let ctx = crate::app::styled_context();
-        app.graph.click_overlay_chip("Period".to_string());
-        app.take_graph_actions(&ctx);
-        assert!(app.settings.hidden_series.contains("Period"));
-        assert!(app.settings_save_owed());
+    fn the_lines_chosen_are_kept_per_meter_and_mode() {
+        const PAIR: [&str; 2] = ["Frequency", "Period"];
+        const EXTREMES: [&str; 3] = ["Max", "Average", "Min"];
+        let mut app = reading_app(Some("ut181a"), Default::default());
+        assert_eq!(read(&mut app, "V AC", &PAIR), PAIR);
+        let kept = |app: &App| app.settings.meters.traces("ut181a", "V AC").clone();
+        assert!(kept(&app).is_empty(), "automatic");
+        click_line(&mut app, "Period");
+        assert!(!kept(&app)["Period"]);
+        assert!(kept(&app)["Frequency"]);
+        assert_eq!(read(&mut app, "V AC", &PAIR), ["Frequency"]);
+        assert_eq!(read(&mut app, "V DC", &PAIR), PAIR, "another mode");
 
-        app.take_graph_actions(&ctx);
-        assert!(!app.settings_save_owed(), "no click, no save");
+        let mut app = reading_app(Some("ut181a"), restarted(&app));
+        assert_eq!(read(&mut app, "V AC", &EXTREMES), EXTREMES);
+        click_line(&mut app, "Average");
+        let mut app = reading_app(Some("ut181a"), restarted(&app));
+        assert_eq!(read(&mut app, "V AC", &EXTREMES), ["Max", "Min"]);
+        let mut app = reading_app(Some("ut181a"), restarted(&app));
+        assert_eq!(read(&mut app, "V AC", &PAIR), ["Frequency"]);
 
-        app.graph.click_overlay_chip("Period".to_string());
-        app.take_graph_actions(&ctx);
-        assert!(app.settings.hidden_series.is_empty());
-        assert!(app.settings_save_owed());
+        let settings = restarted(&app);
+        let mut app = reading_app(Some("ut61eplus"), settings);
+        assert_eq!(read(&mut app, "V AC", &PAIR), PAIR, "another meter");
+    }
+
+    /// Readings of no known meter keep a choice while the app runs.
+    #[test]
+    fn the_lines_of_an_unknown_meter_are_not_saved() {
+        let mut app = reading_app(None, Default::default());
+        read(&mut app, "V DC", &["AC", "Hz"]);
+        click_line(&mut app, "AC");
+        assert_eq!(read(&mut app, "V AC", &["AC", "Hz"]), ["AC", "Hz"]);
+        assert_eq!(read(&mut app, "V DC", &["AC", "Hz"]), ["Hz"]);
+        let mut app = reading_app(None, restarted(&app));
+        assert_eq!(read(&mut app, "V DC", &["AC", "Hz"]), ["AC", "Hz"]);
+    }
+
+    /// A trace an earlier version hid starts hidden in every mode, until one
+    /// is chosen there: the old list itself is neither added to nor cut.
+    #[test]
+    fn a_trace_hidden_by_an_earlier_version_starts_hidden() {
+        let old = r#"{"hidden_series":["Period"]}"#;
+        let settings: crate::settings::Settings = serde_json::from_str(old).expect("reads");
+        let mut app = reading_app(Some("ut181a"), settings);
+        let labels = ["Frequency", "Period"];
+        assert_eq!(read(&mut app, "V AC", &labels), ["Frequency"]);
+        click_line(&mut app, "Period");
+        assert_eq!(read(&mut app, "V AC", &labels), labels);
+        assert_eq!(read(&mut app, "mV AC", &labels), ["Frequency"]);
+        click_line(&mut app, "Frequency");
+        let mut app = reading_app(Some("ut181a"), restarted(&app));
+        assert!(app.settings.hidden_series.iter().eq(["Period"]));
+        assert_eq!(read(&mut app, "V AC", &labels), labels);
+        assert!(read(&mut app, "mV AC", &labels).is_empty());
     }
 
     /// The recording row in a headless window, driven a frame at a time.

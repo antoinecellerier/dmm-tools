@@ -2,9 +2,14 @@
 //! `meters` key of the settings file:
 //!
 //! ```json
-//! "meters": {"ut181a": {"modes": {"V DC": {"pins": {"Max": true, "Min": false}}}}}
+//! "meters": {"ut181a": {"modes": {"V DC": {
+//!     "pins": {"Max": true, "Min": false},
+//!     "traces": {"Max": false, "Min": true}
+//! }}}}
 //! ```
 //!
+//! `pins` are the sub-values that stay in view when the others are folded,
+//! `traces` the ones the graph draws beside the plotted series.
 //! The meter is its registry id, the mode and the sub-values the library's
 //! English names. Keys this build does not know are kept at every level, so
 //! a file a newer build wrote loses nothing here.
@@ -36,6 +41,10 @@ struct ModeSettings {
     /// sending later is told from one the user turned off.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pins: BTreeMap<String, bool>,
+    /// Which sub-values the graph draws beside the plotted series, by name:
+    /// on and off, as `pins` are.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    traces: BTreeMap<String, bool>,
     #[serde(flatten)]
     unknown: BTreeMap<String, serde_json::Value>,
 }
@@ -48,7 +57,7 @@ impl MeterSettings {
 
 impl ModeSettings {
     fn is_empty(&self) -> bool {
-        self.pins.is_empty() && self.unknown.is_empty()
+        self.pins.is_empty() && self.traces.is_empty() && self.unknown.is_empty()
     }
 }
 
@@ -84,11 +93,37 @@ impl Meters {
         mode: &str,
         pins: impl IntoIterator<Item = (&'a str, bool)>,
     ) {
-        let meter = self.0.entry(meter.to_owned()).or_default();
-        let mode = meter.modes.entry(mode.to_owned()).or_default();
+        let mode = self.mode_mut(meter, mode);
         for (label, on) in pins {
             mode.pins.insert(label.to_owned(), on);
         }
+    }
+
+    /// The lines the user chose for the graph of `meter` in `mode`, on and
+    /// off by name; empty while the choice is automatic. A name it lacks is
+    /// off beside one it has: which of them are on offer, and so whether
+    /// there is one, is the graph's to say (`graph/choice.rs`).
+    pub(crate) fn traces(&self, meter: &str, mode: &str) -> &BTreeMap<String, bool> {
+        static NONE: BTreeMap<String, bool> = BTreeMap::new();
+        self.0
+            .get(meter)
+            .and_then(|meter| meter.modes.get(mode))
+            .map_or(&NONE, |mode| &mode.traces)
+    }
+
+    /// Keep the user's choice for every line on offer, on or off.
+    pub(crate) fn set_traces(
+        &mut self,
+        meter: &str,
+        mode: &str,
+        traces: impl IntoIterator<Item = (String, bool)>,
+    ) {
+        self.mode_mut(meter, mode).traces.extend(traces);
+    }
+
+    fn mode_mut(&mut self, meter: &str, mode: &str) -> &mut ModeSettings {
+        let meter = self.0.entry(meter.to_owned()).or_default();
+        meter.modes.entry(mode.to_owned()).or_default()
     }
 
     /// Back to automatic for `labels`, the values on offer: what was chosen
@@ -196,22 +231,50 @@ mod tests {
             "AC+DC Power",
             [("Voltage", true), ("PF", false)],
         );
+        let traces = [("Voltage", false), ("Frequency", true)];
+        settings.meters.set_traces(
+            "opendm40",
+            "AC+DC Power",
+            traces.map(|(label, on)| (label.to_owned(), on)),
+        );
         let saved = file(&settings);
         assert_eq!(
             saved["meters"],
             serde_json::json!({
-                "opendm40": {"modes": {"AC+DC Power": {"pins": {"Voltage": true, "PF": false}}}}
+                "opendm40": {"modes": {"AC+DC Power": {
+                    "pins": {"Voltage": true, "PF": false},
+                    "traces": {"Voltage": false, "Frequency": true},
+                }}}
             })
         );
         let read: Settings = serde_json::from_value(saved).unwrap();
         assert_eq!(read.meters, settings.meters);
     }
 
+    /// The lines of a graph are chosen apart from the pins, and stay when the
+    /// pins go back to automatic.
+    #[test]
+    fn the_lines_are_a_choice_of_their_own() {
+        let mut meters = Meters::default();
+        assert!(meters.traces("ut181a", "V DC").is_empty());
+        meters.set_traces("ut181a", "V DC", [("Max".to_owned(), false)]);
+        assert_eq!(meters.pins("ut181a", "V DC", &MIN_MAX), None);
+        assert!(meters.traces("ut181a", "V AC").is_empty());
+        meters.set_pins("ut181a", "V DC", [("Max", true)]);
+        meters.clear_pins("ut181a", "V DC", &MIN_MAX);
+        // The meter's other set of values under the same name.
+        meters.set_traces("ut181a", "V DC", [("High".to_owned(), true)]);
+        assert_eq!(
+            meters.traces("ut181a", "V DC"),
+            &BTreeMap::from([("High".to_owned(), true), ("Max".to_owned(), false)])
+        );
+    }
+
     /// What a newer build keeps beside the pins, at both levels, outlives a
     /// choice made here and a return to automatic.
     #[test]
     fn nested_keys_this_build_does_not_know_are_kept() {
-        let text = r#"{"ut181a":{"modes":{"V DC":{"pins":{"Max":true},"traces":{"Max":true}}},"nickname":"bench"}}"#;
+        let text = r#"{"ut181a":{"modes":{"V DC":{"pins":{"Max":true},"notes":{"Max":true}}},"nickname":"bench"}}"#;
         let mut meters: Meters = serde_json::from_str(text).unwrap();
         assert_eq!(json(&meters), text);
         meters.set_pins("ut181a", "V DC", [("Max", false)]);
@@ -219,7 +282,7 @@ mod tests {
         meters.clear_pins("ut181a", "V DC", &MIN_MAX);
         assert_eq!(
             json(&meters),
-            r#"{"ut181a":{"modes":{"V DC":{"traces":{"Max":true}}},"nickname":"bench"}}"#
+            r#"{"ut181a":{"modes":{"V DC":{"notes":{"Max":true}}},"nickname":"bench"}}"#
         );
     }
 
@@ -231,6 +294,7 @@ mod tests {
             "null",
             "[1]",
             r#"{"ut181a":{"modes":{"V DC":{"pins":["Max"]}}}}"#,
+            r#"{"ut181a":{"modes":{"V DC":{"traces":{"Max":"on"}}}}}"#,
         ] {
             let text = format!(r#"{{"zoom_pct":130,"meters":{bad}}}"#);
             let settings: Settings = serde_json::from_str(&text).unwrap();

@@ -531,9 +531,8 @@ fn a_kept_trace_restarts_alone_on_a_change_of_quantity() {
     assert_eq!(g.overlay_values("Period").len(), 4);
 }
 
-/// The fixed range of a kept trace's right axis follows its decade step,
-/// and moves to the new unit's axis; a range another trace still uses on
-/// the old one stays there.
+/// The fixed range of a right axis follows the decade step of the trace that
+/// leads it, with every trace on it; a step of another one moves nothing.
 #[test]
 fn a_kept_traces_pinned_range_follows_its_decade_step() {
     let mut g = Graph::new();
@@ -548,20 +547,25 @@ fn a_kept_traces_pinned_range_follows_its_decade_step() {
     assert_eq!(g.y_axis.pins.get("Hz"), None, "no trace left in Hz");
     assert_eq!(g.y_axis.pins.get("ms"), Some(&(0.0, 40.0)));
 
-    // A second trace in Hz keeps the Hz axis and its range.
     let mut g = Graph::new();
-    let push = |g: &mut Graph, t: Instant, hz: (f64, &str)| {
+    let push = |g: &mut Graph, t: Instant, hz: (f64, &str), max: (f64, &str)| {
         g.push_sample(PlotSample {
-            overlays: &[("Frequency", hz.1, Some(hz.0)), ("Max", "Hz", Some(999.0))],
+            overlays: &[("Frequency", hz.1, Some(hz.0)), ("Max", max.1, Some(max.0))],
             ..sample(Some(230.0), t, "V AC Hz", "V")
         });
     };
-    push(&mut g, at(0), (999.0, "Hz"));
+    push(&mut g, at(0), (998.0, "Hz"), (999.0, "Hz"));
     g.y_axis.fixed = true;
     g.y_axis.pins.insert("Hz".into(), (900.0, 1100.0));
-    push(&mut g, at(1), (1.001, "kHz"));
-    assert_eq!(g.y_axis.pins.get("kHz"), Some(&(0.9, 1.1)));
+    push(&mut g, at(1), (999.0, "Hz"), (1.001, "kHz"));
+    assert_eq!(g.axis_units(), ["V", "Hz"]);
     assert_eq!(g.y_axis.pins.get("Hz"), Some(&(900.0, 1100.0)));
+    push(&mut g, at(2), (1.001, "kHz"), (1.001, "kHz"));
+    assert_eq!(g.axis_units(), ["V", "kHz"]);
+    assert_eq!(g.y_axis.pins.get("kHz"), Some(&(0.9, 1.1)));
+    assert_eq!(g.y_axis.pins.get("Hz"), None);
+    let max = g.overlay_values("Max");
+    assert!((max[1].expect("a value") - 1.001).abs() < 1e-9, "{max:?}");
 }
 
 /// An over-range sub-value in another decade re-expresses nothing: its
@@ -655,27 +659,42 @@ fn a_kept_trace_in_another_unit_leaves_the_y_range_alone() {
     assert!(lo > 200.0, "got {lo}");
 }
 
-/// Kept traces fill the cap as they come, but must not keep a trace in the
-/// plotted unit off the plot: MIN/MAX's Min, arriving with Frequency and
-/// Period kept and Max and Average already in, takes the slot of one in
-/// another unit.
+/// A sub-value the meter stopped sending gives its place up: V AC Hz going
+/// into MIN/MAX under the same mode name draws Min, Max and Average, though
+/// Frequency and Period had two of the places.
 #[test]
-fn a_sub_value_in_the_plotted_unit_takes_the_slot_of_one_in_another() {
+fn a_stopped_sub_value_gives_its_place_up() {
     let mut g = Graph::new();
     let t0 = Instant::now();
-    push_vac_hz(&mut g, t0, None, 230.0, (50.0, "Hz"));
-    g.push_sample(PlotSample {
-        overlays: &[
-            ("Max", "V", Some(231.0)),
-            ("Average", "V", Some(230.0)),
-            ("Min", "V", Some(229.0)),
-        ],
-        ..sample(Some(230.0), t0 + Duration::from_secs(1), "V AC Hz", "V")
-    });
-    assert_eq!(g.overlays_len(), MAX_OVERLAYS);
+    let send = |g: &mut Graph, s: u64, sent: &[(&str, &str, f64)]| {
+        let at = t0 + Duration::from_secs(s);
+        let options: Vec<_> = sent.iter().map(|&(label, unit, _)| (label, unit)).collect();
+        g.set_series_options(&options, at);
+        let overlays: Vec<_> = sent
+            .iter()
+            .map(|&(l, unit, v)| (l, unit, Some(v)))
+            .collect();
+        g.push_sample(PlotSample {
+            overlays: &overlays,
+            ..sample(Some(230.0), at, "V AC Hz", "V")
+        });
+    };
+    send(
+        &mut g,
+        0,
+        &[("Frequency", "Hz", 50.0), ("Period", "ms", 20.0)],
+    );
+    let extremes = [
+        ("Max", "V", 231.0),
+        ("Average", "V", 230.0),
+        ("Min", "V", 229.0),
+    ];
+    for s in 1..=u64::from(SERIES_DROP_FRAMES) {
+        send(&mut g, s, &extremes);
+    }
     let mut drawn = drawn_overlay_labels(&g);
     drawn.sort();
-    assert_eq!(drawn, vec!["Average", "Max", "Min", "Period"]);
+    assert_eq!(drawn, ["Average", "Max", "Min", "Period"]);
 }
 
 /// Colours and line styles go to the kept traces in turn, so hiding one
@@ -702,7 +721,7 @@ fn the_overlay_palette_follows_the_kept_order() {
         slots(&g),
         named(&[(0, "Frequency"), (1, "Period"), (2, "Max")])
     );
-    g.toggle_overlay_hidden("Period".to_string());
+    g.click_overlay_chip("Period".to_string());
     assert_eq!(slots(&g), named(&[(0, "Frequency"), (2, "Max")]));
 }
 

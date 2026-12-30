@@ -3,16 +3,13 @@
 //! mode or quantity change, re-expressing it on an auto-range step, and
 //! evicting the oldest points.
 
-use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use dmm_lib::transform::{PrefixRatio, prefix_ratio};
 
 use super::breaks::Breaks;
 use super::minimap::MinimapDrag;
-use super::{
-    Graph, MAX_OVERLAYS, OverlayPoint, OverlaySeries, PlotSample, SERIES_DROP_FRAMES, pattern,
-};
+use super::{Graph, OverlayPoint, PlotSample, SERIES_DROP_FRAMES, pattern};
 
 impl Graph {
     /// Judge gaps by a sample interval of `ms`, as the session integral
@@ -173,44 +170,40 @@ impl Graph {
         // switching from one to the other would otherwise append onto the
         // previous one's trace with nothing to mark the join — unless the new
         // series is already kept beside the old one, and the two traces only
-        // change places. The kept traces take this frame's units first, so a
-        // switch on the frame a unit steps lands on a trace in that unit.
-        self.reconcile_overlay_units(sample.overlays);
-        let incoming = sample.series.unwrap_or(self.main_name());
-        self.follow_unit(incoming, unit, value.is_some());
-        let same_mode = self.current_mode.as_deref() == Some(mode);
-        let series_changed = self.current_series.as_deref() != sample.series;
-        // A frame over range in another decade left the kept trace in the
-        // prefix its readings are in, and it is plotted in that prefix.
-        let swap_unit = self
-            .overlays
-            .iter()
-            .find(|o| o.label == incoming && prefix_ratio(&o.unit, unit).is_some())
-            .map_or_else(|| unit.to_string(), |o| o.unit.clone());
-        let swapped =
-            same_mode && series_changed && self.swap_plotted_series(sample.series, &swap_unit);
-        if !swapped && (!same_mode || self.current_unit != unit || series_changed) {
-            let step = (same_mode && !series_changed)
-                .then(|| prefix_ratio(&self.current_unit, unit))
-                .flatten();
-            match step {
-                Some(ratio) if value.is_some() => self.rescale(ratio, unit),
-                // A frame over range in another decade ("OL MΩ" between kΩ
-                // readings) with its sub-values still coming: the trace
-                // stays in the prefix its readings are in.
-                Some(_) => {}
-                None => self.restart_trace(now, mode, unit, sample.series),
+        // change places.
+        if self.current_mode.as_deref() == Some(mode)
+            && self.current_series.as_deref() != sample.series
+        {
+            let incoming = sample.series.unwrap_or(self.main_name()).to_owned();
+            if let Some(i) = self.overlays.iter().position(|o| o.label == incoming) {
+                if prefix_ratio(&self.overlays[i].unit, unit).is_none() {
+                    self.restart_overlay(i, unit);
+                }
+                let kept_in = self.overlays[i].unit.clone();
+                self.swap_plotted_series(sample.series, &kept_in);
             }
+        }
+        let same = self.current_mode.as_deref() == Some(mode)
+            && self.current_series.as_deref() == sample.series;
+        match prefix_ratio(&self.current_unit, unit).filter(|_| same) {
+            None => self.restart_trace(now, mode, unit, sample.series),
+            Some(ratio) if value.is_some() && self.current_unit != unit => {
+                self.rescale(ratio, unit);
+            }
+            // The same unit, or a frame over range in another decade ("OL
+            // MΩ" between kΩ readings) with its sub-values still coming: the
+            // trace stays in the prefix its readings are in.
+            Some(_) => {}
         }
         // The reference lines keep the units they were typed in.
         let plotted = self.plotted_unit_if_any().map(str::to_string);
         self.ref_lines.follow(plotted.as_deref());
-        // The plotted axis is framed by the Y fields, never a pin: one a
-        // kept trace left under the unit now plotted would frame that trace
-        // again once another series is plotted.
+        // The plotted axis is framed by the Y fields, never a pin: one left
+        // under the unit now plotted would frame a trace again once another
+        // series is plotted.
         self.y_axis.pins.remove(&self.current_unit);
         self.heard(now);
-        self.register_overlays(sample.overlays);
+        self.place_overlays(sample.overlays);
         match value {
             Some(value) => {
                 self.levels = sample.levels;
@@ -225,10 +218,11 @@ impl Graph {
         }
         for i in 0..self.overlays.len() {
             let label = self.overlays[i].label.as_str();
-            let Some(&(_, _, v)) = sample.overlays.iter().find(|(l, _, _)| *l == label) else {
+            let Some(&(_, unit, v)) = sample.overlays.iter().find(|(l, _, _)| *l == label) else {
                 self.overlays[i].missing_frames += 1;
                 continue;
             };
+            let v = self.on_its_axis(i, unit, v);
             let o = &self.overlays[i];
             let last = o.points.back().copied();
             if self.stopped_for(o.missing_frames, last.map(|p| p.time), now)
@@ -315,43 +309,36 @@ impl Graph {
         self.history_epoch += 1;
     }
 
-    /// Bring each kept trace to the unit it has in this frame (see
-    /// [`Graph::follow_unit`]). The series being plotted is checked by the
-    /// caller: a frame carries it apart from the others.
-    fn reconcile_overlay_units(&mut self, overlays: &[(&str, &str, Option<f64>)]) {
-        for &(label, unit, v) in overlays {
-            self.follow_unit(label, unit, v.is_some());
-        }
-    }
-
-    /// Re-express the plotted trace in `unit`, the prefix `ratio` takes its
-    /// unit to: the meter auto-ranged a decade (Ω→kΩ). The fixed Y range
-    /// follows, so the view keeps framing the same readings; the reference
-    /// lines, which keep the units they were typed in, are read again in
-    /// `push_sample`, as after any change of the plotted unit. A kept
-    /// trace's step is [`Graph::follow_unit`]'s; what either has to reach,
-    /// `a_decade_step_reaches_every_value_bearing_field` lists.
+    /// Re-express the plotted axis in `unit`, the prefix `ratio` takes its
+    /// unit to: the meter auto-ranged a decade (Ω→kΩ). The kept traces on it
+    /// follow, and the fixed Y range, so the view keeps framing the same
+    /// readings; the reference lines, which keep the units they were typed
+    /// in, are read again in `push_sample`, as after any change of the
+    /// plotted unit. A right axis's step is [`Graph::on_its_axis`]'s; what
+    /// either has to reach, `a_decade_step_reaches_every_value_bearing_field`
+    /// lists.
     fn rescale(&mut self, ratio: PrefixRatio, unit: &str) {
         for p in &mut self.history {
             p.value = ratio.apply(p.value);
         }
         let old = std::mem::replace(&mut self.current_unit, unit.to_string());
-        // A trace left in the old prefix moves to a right axis of its own,
-        // framed as the plotted axis framed it, as a pin of a trace that
-        // steps keeps its range (`follow_unit`); one that stepped into the
-        // old prefix in this frame keeps the range it brought.
-        if (self.y_axis.fixed || self.y_axis.user_set)
-            && self.overlays.iter().any(|o| o.unit == old)
-        {
-            let range = (self.y_axis.min.value(), self.y_axis.max.value());
-            self.y_axis.pins.entry(old).or_insert(range);
-        }
+        self.rescale_overlays(&old, ratio, unit);
         self.y_axis.min.rescale(ratio);
         self.y_axis.max.rescale(ratio);
         // The same readings, numbered as before, but every figure cached on
         // them and every bucket of the minimap is in the old prefix.
         self.history_epoch += 1;
         self.minimap_level = None;
+    }
+
+    /// Re-express the kept traces of the axis in `old` in `unit`.
+    fn rescale_overlays(&mut self, old: &str, ratio: PrefixRatio, unit: &str) {
+        for o in self.overlays.iter_mut().filter(|o| o.unit == old) {
+            for v in o.points.iter_mut().filter_map(|p| p.value.as_mut()) {
+                *v = ratio.apply(*v);
+            }
+            o.unit = unit.to_string();
+        }
     }
 
     /// Start a new trace for `mode`, `unit` and `series` at `now`: a
@@ -363,6 +350,16 @@ impl Graph {
         self.clear();
         self.last_heard = last_heard;
         self.minimap_drag = minimap_drag;
+        if self.last_mode != mode {
+            // The last mode's sub-values are not this one's to draw, though
+            // their chips stay for the frames an option may be missing.
+            for o in &mut self.series_options {
+                if o.missing_frames > 0 {
+                    o.missing_frames = o.missing_frames.max(SERIES_DROP_FRAMES);
+                }
+            }
+            self.last_mode = mode.to_string();
+        }
         self.current_mode = Some(mode.to_string());
         self.current_unit = unit.to_string();
         self.current_series = series.map(str::to_owned);
@@ -371,89 +368,65 @@ impl Graph {
         self.origin = Some(now);
     }
 
-    /// Bring the kept trace `label` to `unit` if that is no longer its unit:
-    /// re-expressed when `unit` is another prefix of it (a frequency
-    /// auto-ranging Hz→kHz), with its right axis's fixed range, else
-    /// restarted alone. The plotted trace's step is [`Graph::rescale`]'s. A point without a value (`valued` false) re-expresses
-    /// nothing: an over-range sub-value in another decade leaves its trace in
-    /// the prefix its readings are in.
-    fn follow_unit(&mut self, label: &str, unit: &str, valued: bool) {
-        let Some(i) = self
-            .overlays
-            .iter()
-            .position(|o| o.label == label && o.unit != unit)
-        else {
-            return;
-        };
-        let ratio = prefix_ratio(&self.overlays[i].unit, unit);
-        if ratio.is_some() && !valued {
-            return;
+    /// The value `v` that the kept trace `i` has in `unit` in this frame, in
+    /// the unit of its axis.
+    ///
+    /// The traces of one base unit share an axis, whatever prefix the meter
+    /// sends each in: the plotted series', or a right axis, in the prefix of
+    /// the first of them that is switched on. When that one steps to another
+    /// prefix (a frequency auto-ranging Hz→kHz), the axis is re-expressed
+    /// with all its traces and its fixed range; a frame without a value for
+    /// it steps nothing. A trace whose quantity changed under the same name
+    /// starts again, on its new axis.
+    fn on_its_axis(&mut self, i: usize, unit: &str, v: Option<f64>) -> Option<f64> {
+        let old = self.overlays[i].unit.clone();
+        if old == unit {
+            return v;
         }
-        let old = std::mem::replace(&mut self.overlays[i].unit, unit.to_string());
-        // A trace leaving the plotted axis takes the range the Y fields
-        // framed it with, as one the plotted trace leaves behind does
-        // (`rescale`); another trace still on the old unit's axis keeps its
-        // range.
-        let pin = if old == self.current_unit {
-            (self.y_axis.fixed || self.y_axis.user_set)
-                .then(|| (self.y_axis.min.value(), self.y_axis.max.value()))
-        } else if self.overlays.iter().any(|o| o.unit == old) {
-            self.y_axis.pins.get(&old).copied()
-        } else {
-            self.y_axis.pins.remove(&old)
-        };
-        let o = &mut self.overlays[i];
-        match ratio {
-            Some(ratio) => {
-                for v in o.points.iter_mut().filter_map(|p| p.value.as_mut()) {
-                    *v = ratio.apply(*v);
-                }
-                // Kept even under the plotted unit, which may be about to
-                // step away in this frame; `push_sample` drops it otherwise.
-                if let Some((lo, hi)) = pin {
-                    self.y_axis
-                        .pins
-                        .entry(unit.to_string())
-                        .or_insert((ratio.apply(lo), ratio.apply(hi)));
-                }
-            }
-            // A range fixed for another quantity means nothing in this one,
-            // nor when the unit comes back: the axis fits its data again.
+        match prefix_ratio(&old, unit) {
             None => {
-                o.points.clear();
-                o.missing_frames = 0;
+                self.restart_overlay(i, unit);
+                // A range fixed for another quantity means nothing in this
+                // one, nor when the unit comes back: the axis fits its data
+                // again.
+                if !self.overlays.iter().any(|o| o.unit == old) {
+                    self.y_axis.pins.remove(&old);
+                }
             }
+            Some(ratio) if old != self.current_unit && v.is_some() && self.leads_its_axis(i) => {
+                self.rescale_overlays(&old, ratio, unit);
+                if let Some((lo, hi)) = self.y_axis.pins.remove(&old) {
+                    let pin = (ratio.apply(lo), ratio.apply(hi));
+                    self.y_axis.pins.insert(unit.to_string(), pin);
+                }
+            }
+            Some(_) => {}
         }
+        let ratio = prefix_ratio(unit, &self.overlays[i].unit);
+        v.zip(ratio).map(|(v, ratio)| ratio.apply(v))
     }
 
-    /// Start a trace for each sub-value seen for the first time. It begins at
-    /// its first point: nothing is back-filled.
-    ///
-    /// Past [`MAX_OVERLAYS`], a trace in the plotted unit takes the place of
-    /// one in another: kept Frequency and Period traces must not keep a
-    /// MIN/MAX's Min off the plot. Otherwise the new one is skipped.
-    fn register_overlays(&mut self, overlays: &[(&str, &str, Option<f64>)]) {
-        for &(label, unit, _) in overlays {
-            if self.overlays.iter().any(|o| o.label == label) {
-                continue;
-            }
-            let trace = OverlaySeries {
-                label: label.to_string(),
-                unit: unit.to_string(),
-                points: VecDeque::new(),
-                missing_frames: 0,
-            };
-            if self.overlays.len() < MAX_OVERLAYS {
-                self.overlays.push(trace);
-            } else if unit == self.current_unit
-                && let Some(i) = self
-                    .overlays
-                    .iter()
-                    .position(|o| o.unit != self.current_unit)
-            {
-                self.overlays[i] = trace;
-            }
-        }
+    /// Start the kept trace `i` again, in `unit`: another quantity than its
+    /// points were in.
+    fn restart_overlay(&mut self, i: usize, unit: &str) {
+        let o = &mut self.overlays[i];
+        o.points.clear();
+        o.missing_frames = 0;
+        // On no axis itself while the others are asked for theirs.
+        o.unit.clear();
+        self.overlays[i].unit = self.axis_of(unit).to_string();
+    }
+
+    /// Whether the kept trace `i` is the one whose prefix its right axis is
+    /// in: the first on it that is switched on, or the first.
+    fn leads_its_axis(&self, i: usize) -> bool {
+        let unit = &self.overlays[i].unit;
+        let mut on_it = (0..self.overlays.len()).filter(|&k| self.overlays[k].unit == *unit);
+        let first = on_it.clone().next();
+        on_it
+            .find(|&k| !self.is_hidden(&self.overlays[k]))
+            .or(first)
+            == Some(i)
     }
 
     /// Append one point of the plotted series.
@@ -580,7 +553,7 @@ impl Graph {
         self.history.clear();
         // `selected_series` deliberately survives: Ctrl+L clears the data, not
         // the user's choice of what to plot. `series_options` and
-        // `hidden_overlays` survive too — the meter is still sending, and the
+        // `trace_choice` survive too — the meter is still sending, and the
         // next sample refreshes the offer.
         self.overlays.clear();
         self.current_series = None;

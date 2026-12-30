@@ -516,9 +516,9 @@ pub struct Settings {
     /// graph fits each to its room without changing it.
     pub histogram_width: f32,
     pub histogram_height: f32,
-    /// Sub-value traces switched off with the graph's **Show:** chips, by
-    /// label. Remembered, unlike the plotted series: hiding a trace loses no
-    /// reading, and its chip still lists it, unlit.
+    /// Sub-value traces an earlier version hid from the graph, by label,
+    /// whatever the meter and the mode. Off until the user chooses for the
+    /// mode (`meters`); never changed, and written back for that version.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden_series: BTreeSet<String>,
     /// The experimental meters this machine has read, by registry id: what
@@ -527,7 +527,7 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub capture_asks: BTreeMap<String, CaptureAsk>,
     /// What the user chose for each meter model in each of its modes: the
-    /// sub-values pinned.
+    /// sub-values pinned, and the ones the graph draws.
     #[serde(
         default,
         deserialize_with = "meters::lenient",

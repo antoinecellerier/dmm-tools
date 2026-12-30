@@ -29,13 +29,13 @@ fn a_fifth_unit_waits_for_a_free_axis() {
     assert_eq!(g.axis_units(), vec!["V", "Hz", "ms", "A"]);
     let refusal = |g: &Graph, label: &str| {
         let o = g.overlays.iter().find(|o| o.label == label).expect("kept");
-        g.axis_refusal(o)
+        g.axis_refusal(&o.unit)
     };
     assert_eq!(refusal(&g, "Impedance"), Some(AxisRefusal::Full));
     assert_eq!(refusal(&g, "Current"), None);
     assert!(!drawn_overlay_labels(&g).contains(&"Impedance".to_string()));
 
-    g.toggle_overlay_hidden("Period".to_string());
+    g.click_overlay_chip("Period".to_string());
     assert_eq!(g.axis_units(), vec!["V", "Hz", "A", "\u{2126}"]);
     assert_eq!(refusal(&g, "Impedance"), None);
     assert_eq!(refusal(&g, "Period"), Some(AxisRefusal::Full));
@@ -65,7 +65,7 @@ fn a_narrow_graph_drops_the_right_column() {
     push_units(&mut g, Instant::now(), &FIVE_UNITS[..3]);
     let refusal = |g: &Graph, label: &str| {
         let o = g.overlays.iter().find(|o| o.label == label).expect("kept");
-        g.axis_refusal(o)
+        g.axis_refusal(&o.unit)
     };
     g.fit_axes_to(LEFT_AXIS_ROOM + MIN_PLOT_WIDTH + RIGHT_AXIS_ROOM);
     assert_eq!(g.drawn_units(), vec!["V", "Hz", "ms", "A"]);
@@ -73,6 +73,9 @@ fn a_narrow_graph_drops_the_right_column() {
     assert_eq!(g.drawn_units(), vec!["V"]);
     assert!(drawn_overlay_labels(&g).is_empty());
     assert_eq!(refusal(&g, "Frequency"), Some(AxisRefusal::Narrow));
+    let state = g.line_state("Frequency");
+    assert_eq!(state, choice::LineState::Refused(AxisRefusal::Narrow));
+    assert!(!state.can_toggle(), "nothing a click would change");
 }
 
 /// A right axis frames its own traces only, in its own unit.
@@ -178,11 +181,11 @@ fn a_unit_step_drops_its_axis_pin() {
     assert!(g.y_axis.pins.contains_key("ms"), "the others keep theirs");
 }
 
-/// A decade step of the plotted series keeps no pin under its new unit,
-/// which its fields frame, and gives a trace left in the old prefix the
-/// range it was framed by.
+/// The meter auto-ranging under a fixed Y takes the fields' range along,
+/// and the lines on the axis with it, whatever prefix each is sent in: none
+/// leaves it for a right axis and none needs a pin.
 #[test]
-fn a_plotted_step_re_keys_the_pins() {
+fn a_plotted_step_keeps_its_axis_framed() {
     let mut g = Graph::new();
     let t0 = Instant::now();
     let push = |g: &mut Graph, s: u64, v: f64, unit: &'static str, overlays| {
@@ -191,76 +194,30 @@ fn a_plotted_step_re_keys_the_pins() {
             ..sample(Some(v), t0 + Duration::from_secs(s), "DC V", unit)
         });
     };
-    push(
-        &mut g,
-        0,
-        950.0,
-        "mV",
-        &[("AC", "V", Some(1.2)), ("Min", "mV", Some(940.0))],
-    );
+    let mixed = [("AC", "V", Some(1.2)), ("Min", "mV", Some(940.0))];
+    push(&mut g, 0, 950.0, "mV", &mixed);
+    assert_eq!(g.axis_units(), ["mV"]);
+    assert_eq!(g.overlay_values("AC"), [Some(1200.0)]);
     g.y_axis.fixed = true;
     g.y_axis.user_set = true;
     g.y_axis.min.set(900.0);
     g.y_axis.max.set(1000.0);
-    g.y_axis.pins.insert("V".into(), (1.0, 1.5));
-    push(
-        &mut g,
-        1,
-        1.01,
-        "V",
-        &[("AC", "V", Some(1.2)), ("Min", "mV", Some(940.0))],
-    );
-    assert_eq!(g.plotted_unit(), "V");
-    assert_eq!(
-        g.y_axis.pins.get("V"),
-        None,
-        "the plotted axis takes no pin"
-    );
-    assert_eq!(g.y_axis.pins.get("mV"), Some(&(900.0, 1000.0)));
+
+    push(&mut g, 1, 1.01, "V", &mixed);
+    assert_eq!(g.axis_units(), ["V"]);
+    assert_eq!(g.overlay_values("AC"), [Some(1.2); 2]);
+    assert_eq!(g.overlay_values("Min"), [Some(0.94); 2]);
     assert_eq!((g.y_axis.min.value(), g.y_axis.max.value()), (0.9, 1.0));
-}
+    assert!(g.y_axis.pins.is_empty(), "{:?}", g.y_axis.pins);
 
-/// The plotted series and a kept one stepping opposite ways in one frame:
-/// the kept trace keeps its own range, re-expressed, and no trace left in
-/// the old prefix means no pin there.
-#[test]
-fn opposite_steps_in_one_frame_keep_each_axis_framed() {
-    let mut g = Graph::new();
-    let t0 = Instant::now();
-    let push = |g: &mut Graph, s: u64, v: f64, unit: &'static str, overlays| {
-        g.push_sample(PlotSample {
-            overlays,
-            ..sample(Some(v), t0 + Duration::from_secs(s), "DC V", unit)
-        });
-    };
-    push(&mut g, 0, 950.0, "mV", &[("AC", "V", Some(1.2))]);
-    g.y_axis.fixed = true;
-    g.y_axis.user_set = true;
-    g.y_axis.min.set(900.0);
-    g.y_axis.max.set(1000.0);
-    g.y_axis.pins.insert("V".into(), (1.0, 1.5));
-    push(&mut g, 1, 1.01, "V", &[("AC", "mV", Some(1200.0))]);
-    assert_eq!(g.y_axis.pins.get("mV"), Some(&(1000.0, 1500.0)));
-    assert_eq!(g.y_axis.pins.get("V"), None);
-
-    // A kept trace stepping off the plotted axis alone takes the fields'
-    // range with it.
-    let mut g = Graph::new();
-    push(&mut g, 0, 950.0, "mV", &[("Min", "mV", Some(940.0))]);
-    g.y_axis.fixed = true;
-    g.y_axis.user_set = true;
-    g.y_axis.min.set(900.0);
-    g.y_axis.max.set(1000.0);
-    push(&mut g, 1, 960.0, "mV", &[("Min", "V", Some(1.01))]);
-    assert_eq!(g.y_axis.pins.get("V"), Some(&(0.9, 1.0)));
-
-    // Nothing left in mV: no pin is made for it.
-    let mut g = Graph::new();
-    push(&mut g, 0, 950.0, "mV", &[("AC", "V", Some(1.2))]);
-    g.y_axis.fixed = true;
-    g.y_axis.min.set(900.0);
-    g.y_axis.max.set(1000.0);
-    push(&mut g, 1, 1.01, "V", &[("AC", "V", Some(1.2))]);
+    // The plotted series and a kept one stepping opposite ways at once, and
+    // a kept one stepping alone, move nothing.
+    push(&mut g, 2, 950.0, "mV", &[("AC", "V", Some(1.2))]);
+    push(&mut g, 3, 1.01, "V", &[("AC", "mV", Some(1200.0))]);
+    push(&mut g, 4, 1.02, "V", &[("AC", "V", Some(1.3))]);
+    assert_eq!(g.axis_units(), ["V"]);
+    assert_eq!(g.overlay_values("AC").last(), Some(&Some(1.3)));
+    assert_eq!((g.y_axis.min.value(), g.y_axis.max.value()), (0.9, 1.0));
     assert!(g.y_axis.pins.is_empty(), "{:?}", g.y_axis.pins);
 }
 

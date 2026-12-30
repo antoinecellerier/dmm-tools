@@ -5,14 +5,15 @@
 //! declared here, so callers see a single type: [`ingest`] (taking readings
 //! in), [`view`] (what slice is shown and the gestures that move it),
 //! [`action`] (what its keys do, the keys being the app's to bind),
-//! [`view_state`] (the view as an export saves it), [`toolbar`], [`render`]
-//! (the main plot), [`hover`] (the readings under the pointer), [`labels`]
-//! (the text painted over the plot), [`key`] (the line samples on the toolbar's chips), [`menu`] (the
-//! right-click menu), [`limits`] (the alarm limits drawn), [`minimap`],
-//! [`analysis`] (visible-slice statistics), [`figures`] (the caches the
-//! statistics and the histogram read) and [`traces`] (the drawn lines, kept
-//! between frames). These hold types and functions of
-//! their own: [`breaks`] (the interruption the trace is in before its next
+//! [`view_state`] (the view as an export saves it), [`toolbar`] and
+//! [`series`] (its row of series), [`choice`] (which lines are drawn),
+//! [`render`] (the main plot), [`hover`] (the readings under the pointer),
+//! [`labels`] (the text painted over the plot), [`key`] (the line samples on
+//! the toolbar's chips), [`menu`] (the right-click menu), [`limits`] (the
+//! alarm limits drawn), [`minimap`], [`analysis`] (visible-slice statistics),
+//! [`figures`] (the caches the statistics and the histogram read) and
+//! [`traces`] (the drawn lines, kept between frames). These hold types and
+//! functions of their own: [`breaks`] (the interruption the trace is in before its next
 //! point), [`pattern`] (its dashed and dotted lines), [`axes`] (the Y axes
 //! of sub-values in other units), [`level`] (the minimap's bucketed trace),
 //! [`histogram`] (the histogram pane), [`field`] (the toolbar's text-edit
@@ -30,6 +31,7 @@ mod action;
 mod analysis;
 mod axes;
 mod breaks;
+mod choice;
 mod empty;
 mod field;
 mod figures;
@@ -45,6 +47,7 @@ mod menu;
 mod minimap;
 mod pattern;
 mod render;
+mod series;
 mod time;
 mod toolbar;
 mod traces;
@@ -67,7 +70,7 @@ use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, Ui};
 use std::borrow::Cow;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use crate::markers::{Marker, Markers};
@@ -82,11 +85,9 @@ use menu::MenuPoint;
 use minimap::MinimapDrag;
 use view::{BoxZoom, YAxis};
 
-/// Maximum number of sub-value traces the graph keeps beside the plotted
-/// series, in its unit or another.
-///
-/// The protocols send at most four sub-values per frame (UT181A), so this is
-/// the ceiling the wire imposes rather than a display choice.
+/// Most lines drawn beside the plotted series, in its unit or another, and
+/// the places the graph keeps for them ([`choice`]): more would be hard to
+/// tell apart. Most meters send no more sub-values than this.
 pub(crate) const MAX_OVERLAYS: usize = 4;
 
 /// Most units drawn at once, each on its own Y axis: the plotted series' on
@@ -239,9 +240,9 @@ pub(super) struct OverlayPoint {
     value: Option<f64>,
 }
 
-/// One sub-value trace kept beside the plotted series: drawn when it is in
-/// the plotted unit, kept in the background otherwise so that **Plot:** can
-/// switch to it with its past.
+/// One sub-value trace kept beside the plotted series: drawn while it is
+/// switched on and its unit has an axis, kept in the background otherwise so
+/// that **Plot:** can switch to it with its past.
 ///
 /// Its points keep their own times rather than riding on the plotted
 /// series' points: a meter that sends the parts of one reading in frames of
@@ -251,7 +252,8 @@ pub(super) struct OverlayPoint {
 /// most of the device table pay nothing.
 struct OverlaySeries {
     label: String,
-    /// What its points measure in. A trace in another unit than the plotted
+    /// The unit of its axis, which its points are held in: see
+    /// [`Graph::axis_of`]. A trace of another base unit than the plotted
     /// series is drawn on an axis of its own: see [`Graph::axis_units`].
     unit: String,
     points: VecDeque<OverlayPoint>,
@@ -284,9 +286,8 @@ struct SeriesOption {
 
 /// One measurement as the graph should plot it.
 ///
-/// Built by the App, which decides *which* series is plotted and which
-/// sub-values share its unit; the graph never sees `dmm_lib` measurement
-/// types.
+/// Built by the App, which decides *which* series is plotted; the graph never
+/// sees `dmm_lib` measurement types.
 pub struct PlotSample<'a> {
     /// The plotted series' value, or `None` for a frame that carries only
     /// sub-values: its overlays are recorded and nothing else is touched.
@@ -308,10 +309,10 @@ pub struct PlotSample<'a> {
     /// quantity: its axis steps in whole numbers and its readouts drop the
     /// decimals.
     pub levels: bool,
-    /// The frame's other series, as (label, unit, value), drawn beside the
-    /// plotted series — those in another unit than `unit` on axes of their
-    /// own. `None` for an over-range sub-value — it breaks that trace without
-    /// breaking the others.
+    /// The frame's other series, as (label, unit, value), of which the graph
+    /// draws those chosen beside the plotted series — those of another base
+    /// unit than `unit` on axes of their own. `None` for an over-range
+    /// sub-value — it breaks that trace without breaking the others.
     pub overlays: &'a [(&'a str, &'a str, Option<f64>)],
 }
 
@@ -465,8 +466,9 @@ pub struct Graph {
     /// numbers start over on other readings: see [`ReadingsKey`](figures::ReadingsKey).
     history_epoch: u64,
     origin: Option<Instant>,
-    /// Sub-value traces, each point at its own frame's time: the ones in the
-    /// plotted unit drawn, the others kept (see [`Graph::drawn`]).
+    /// Sub-value traces, each point at its own frame's time, at most
+    /// [`MAX_OVERLAYS`]: the ones chosen drawn, the others kept ([`choice`]).
+    /// An index here is a line's place, which gives it its colour and dash.
     overlays: Vec<OverlaySeries>,
     /// The interruption since the last plotted point, if any, which the
     /// next one records as its break.
@@ -530,18 +532,23 @@ pub struct Graph {
     /// silently plot a sub-value the next session may not even have. Dropped
     /// with its option, see [`Graph::set_series_options`].
     selected_series: Option<String>,
-    /// Sub-value labels switched off in the toolbar's **Show:** group, seeded
-    /// from the settings at start-up (see [`Graph::take_trace_choice`]).
-    /// Keyed by label rather than by index so a choice survives `clear()`, a
-    /// change of plotted series, a sub-value that disappears and comes back,
-    /// and a relaunch. Hidden overlays are still recorded in lockstep —
-    /// re-showing one brings its history with it.
-    hidden_overlays: HashSet<String>,
+    /// Which of the sub-values are drawn beside the plotted series.
+    trace_choice: choice::TraceChoice,
     /// The main reading's own trace switched off, while a sub-value is
-    /// plotted. Session-only and apart from `hidden_overlays`, whose
-    /// remembered labels can name another mode's main reading: a UT181A
-    /// hiding its T2 sub-value must still draw T2 where T2 is the main one.
+    /// plotted. Session-only and apart from `trace_choice`, whose
+    /// labels can name another arrangement's main reading: a UT181A hiding
+    /// its T2 sub-value must still draw T2 where T2 is the main one.
     main_hidden: bool,
+    /// The open list of lines to draw, if it is.
+    show_list: Option<series::ShowList>,
+    /// The keyboard goes to the button that opens it as it is next drawn:
+    /// the chip it was on has left for the list.
+    focus_more: bool,
+    /// The meter the readings are of, and the mode of the last one, past a
+    /// clear: what the widths kept from frame to frame are kept for
+    /// ([`Graph::widest`]).
+    meter: &'static str,
+    last_mode: String,
     /// Sub-value lines drawn solid rather than dashed and dotted, as the
     /// user chose in Settings → Graph lines.
     pub(crate) solid_lines: bool,
@@ -677,9 +684,9 @@ pub struct Graph {
     minimap_id: Option<egui::Id>,
 
     // -- Requests for the app, collected by the take_* methods --
-    /// A **Show:** chip the user clicked since the last call, with whether
-    /// it is now hidden — see [`Graph::take_trace_choice`].
-    trace_choice: Option<(String, bool)>,
+    /// The lines the user chose since the last call, on and off by label —
+    /// see [`Graph::take_trace_choice`].
+    traces_chosen: Option<BTreeMap<String, bool>>,
     /// The marker whose flag was clicked this frame, for the app to open its
     /// note — see [`Graph::take_clicked_marker`].
     clicked_marker: Option<u32>,
@@ -721,8 +728,12 @@ impl Graph {
             last_display_raw: None,
             series_options: Vec::new(),
             selected_series: None,
-            hidden_overlays: HashSet::new(),
+            trace_choice: choice::TraceChoice::default(),
             main_hidden: false,
+            show_list: None,
+            focus_more: false,
+            meter: "",
+            last_mode: String::new(),
             solid_lines: false,
             feed: Feed::default(),
             pressed: Vec::new(),
@@ -769,7 +780,7 @@ impl Graph {
             view_row_rest: 0.0,
             pin: None,
             landed: None,
-            trace_choice: None,
+            traces_chosen: None,
             clicked_marker: None,
             menu_action: None,
             no_further: None,
@@ -925,7 +936,7 @@ impl Graph {
     }
 
     /// The units given a Y axis, the plotted series' first, then each shown
-    /// trace's in the order the meter first sent them, up to [`MAX_AXES`].
+    /// trace's in the order of their places, up to [`MAX_AXES`].
     /// A hidden trace claims none, so hiding one frees its axis for the next,
     /// and nor does one with no reading in view: a sub-value the meter
     /// stopped sending doesn't hold an axis it has nothing to draw on.
@@ -954,22 +965,6 @@ impl Graph {
         let mut units = self.axis_units();
         units.truncate(self.axis_room.max(1));
         units
-    }
-
-    /// Whether a kept trace is drawn, when shown: its unit has an axis.
-    fn drawn(&self, o: &OverlaySeries) -> bool {
-        self.drawn_units().contains(&o.unit.as_str())
-    }
-
-    /// Why a kept trace's unit has no axis, if it hasn't: the axes are all
-    /// taken, or the window is too narrow for them. `None` while it has one,
-    /// or while hidden with an axis free to take.
-    fn axis_refusal(&self, o: &OverlaySeries) -> Option<AxisRefusal> {
-        let units = self.axis_units();
-        if units.contains(&o.unit.as_str()) {
-            return (!self.drawn(o)).then_some(AxisRefusal::Narrow);
-        }
-        (units.len() == MAX_AXES).then_some(AxisRefusal::Full)
     }
 
     /// Set how many axes fit a graph `width` points wide: room for the plot
@@ -1285,7 +1280,7 @@ impl Graph {
         // Before the toolbar, whose Show: chips say which units have no axis.
         let width = ui.available_width();
         self.fit_axes_to(width);
-        self.show_toolbar(ui, l10n, tc);
+        self.show_toolbar(ui, l10n, tc, digits);
         let height = ui.available_height();
         // What the band may grow into is reckoned over a minimap at its full
         // height, so the band's size does not follow the plot's share.
@@ -1369,33 +1364,10 @@ impl Graph {
             .collect()
     }
 
-    /// The **Show:** chip the user clicked since the last call, with whether
-    /// its trace is now hidden, for the settings to remember. `None` for the
-    /// main reading's own chip (shown when a sub-value is plotted): kept, it
-    /// would hide that reading on the next meter to plot a sub-value.
-    pub(crate) fn take_trace_choice(&mut self) -> Option<(String, bool)> {
-        self.trace_choice.take()
-    }
-
-    /// Whether the user switched a kept trace off: the main reading's by its
-    /// own chip ([`Graph::main_hidden`]), a sub-value's by label.
-    fn is_hidden(&self, o: &OverlaySeries) -> bool {
-        if self.is_main_trace(&o.label) {
-            self.main_hidden
-        } else {
-            self.hidden_overlays.contains(&o.label)
-        }
-    }
-
     /// Whether `label` names the main reading's trace, drawn beside a
     /// plotted sub-value.
     fn is_main_trace(&self, label: &str) -> bool {
         self.current_series.is_some() && label == self.main_name()
-    }
-
-    /// Hide the traces the settings remember hidden, at start-up.
-    pub(crate) fn hide_overlays<'a>(&mut self, labels: impl IntoIterator<Item = &'a String>) {
-        self.hidden_overlays.extend(labels.into_iter().cloned());
     }
 
     /// The number of the marker whose flag was clicked since the last call.
@@ -1488,6 +1460,20 @@ impl Graph {
             .iter()
             .find(|o| o.label == label)
             .unwrap_or_else(|| panic!("no overlay {label:?}"))
+    }
+
+    /// The lines drawn beside the plotted one, by label.
+    #[cfg(test)]
+    pub(crate) fn drawn_lines(&self) -> Vec<String> {
+        let drawn = self.shown_overlays().map(|(_, o)| o.label.clone());
+        drawn.collect()
+    }
+
+    /// How the line `label` stands.
+    #[cfg(test)]
+    fn line_state(&self, label: &str) -> choice::LineState {
+        let line = self.lines().into_iter().find(|line| line.label == label);
+        line.unwrap_or_else(|| panic!("no line {label:?}")).state
     }
 
     /// Labels the series selector offers, in order.

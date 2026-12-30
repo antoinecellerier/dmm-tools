@@ -641,6 +641,7 @@ fn main_plot(
     y_axes: Vec<AxisHints<'static>>,
     levels: bool,
     grid_step: Option<f64>,
+    left_axis: f32,
 ) -> Plot<'static> {
     let mut plot = Plot::new("main_plot")
         .height(height)
@@ -662,7 +663,7 @@ fn main_plot(
         .reset()
         .custom_x_axes(vec![x_axis])
         .custom_y_axes(y_axes)
-        .y_axis_min_width(super::LEFT_AXIS_ROOM)
+        .y_axis_min_width(left_axis)
         // The hover is ours, painted after `plot.show`: egui_plot's
         // snaps to the nearest drawn point and reads the height there, so
         // one number was a reading or a height with nothing to say which.
@@ -1160,6 +1161,7 @@ impl Graph {
         // is drawn (`paint_stacked_ticks`); egui_plot only keeps its width.
         let (right_labels, column_width) = self.right_axis_labels(ui, tc, &right, &overlay_traces);
         if !right_labels.is_empty() {
+            let column_width = self.widest(ui, "right axes", column_width);
             y_axes.push(unlabelled(
                 AxisHints::new_y()
                     .placement(egui_plot::HPlacement::Right)
@@ -1235,6 +1237,14 @@ impl Graph {
         // drops out of live (see handle_interaction). Bbox and shift-drag
         // always suppress the built-in pan.
         let allow_x_drag = !ui.input(|i| i.modifiers.shift) && self.box_zoom.is_none();
+        // Among sub-values the axis takes in each one's readings as they
+        // come and go, so it keeps the room its labels have needed.
+        let keeps_room = self.has_series_row();
+        let left_axis = if keeps_room {
+            self.widest(ui, "left axis", super::LEFT_AXIS_ROOM)
+        } else {
+            super::LEFT_AXIS_ROOM
+        };
         let plot = main_plot(
             plot_height,
             allow_x_drag,
@@ -1242,6 +1252,7 @@ impl Graph {
             y_axes,
             self.levels,
             grid_step,
+            left_axis,
         );
         let PlotResponse {
             response,
@@ -1250,6 +1261,12 @@ impl Graph {
         } = plot.show(ui, |plot_ui| frame.draw(plot_ui, &patterns, tc, &overlay));
 
         self.dash_phases = phases.into_inner();
+        // Not of the first reading alone: the axis of its sliver of a range
+        // has the longest labels, for that moment.
+        if keeps_room && time_labelled && y_range.is_some() {
+            let left_axis = response.rect.left() - complete_rect.left();
+            self.widest(ui, "left axis", left_axis);
+        }
         self.plot_rect = Some(response.rect);
         self.plot_transform = Some(transform);
         let body = response.rect;

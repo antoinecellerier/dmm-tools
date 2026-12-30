@@ -449,13 +449,14 @@ without misleading.
 
 ![Left, one plot with the plotted series' axis on its left and the other units' axes sharing a column on its right; right, the alternative of one short lane per unit](sketches/graph-axes.svg)
 
-**Each unit gets its own axis.** A sub-value in another unit is drawn
-against a Y axis of its own on the right, up to a fixed number of units, as
-more axes would squeeze the plot; a further unit's chip waits for one to be
-hidden (`MAX_AXES` in `graph/mod.rs`). The right axes label the plotted
-unit's gridlines in round steps of their own, stacked in one column, so they
-fit far narrower windows (`graph/axes.rs`). Stacked lanes, one per unit,
-were the alternative: no false crossings, but every lane shorter ([issue
+**Each quantity gets its own axis.** A sub-value of another quantity is drawn
+against a Y axis of its own on the right, up to a fixed number of them, as
+more axes would squeeze the plot; a further one waits for one to be hidden
+(`MAX_AXES` in `graph/mod.rs`). Millivolts beside volts share an axis, in one
+prefix. The right axes label the plotted unit's gridlines in round steps of
+their own, stacked in one column, so they fit far narrower windows
+(`graph/axes.rs`). Stacked lanes, one per unit, were the alternative: no false
+crossings, but every lane shorter ([issue
 #5](https://github.com/antoinecellerier/dmm-tools/issues/5)).
 
 **Analysis stays on the plotted series.** Where lines of two units cross
@@ -465,11 +466,12 @@ lists every series at a reading's time, and the crosshair's height is tagged
 on each axis, against its scale, so no number leaves you guessing which it
 is (`graph/hover.rs`).
 
-**The chips are the key.** The selected **Plot:** chip and each **Show:**
-chip carry their line's sample, so the control that hides a line is what
-names it, and nothing is painted over the traces. egui_plot's legend can't
-be that control: it loses its show/hide state while the view is pinned every
-frame (`graph/key.rs`).
+**The chips are the key.** The selected **Plot:** chip and each **Show:** chip
+carry their line's sample, so the control that hides a line is what names it,
+and nothing is painted over the traces. A line keeps its colour and dash as
+others come and go, until one the user picks needs its place
+(`graph/choice.rs`). egui_plot's legend can't be that control: it loses its
+show/hide state while the view is pinned every frame (`graph/key.rs`).
 
 **A change of mode or quantity clears the graph, an auto-range step does
 not.** The old and new scales are incompatible. An auto-range step (Ω→kΩ)
@@ -477,28 +479,35 @@ keeps the quantity, so the trace, the fixed Y range and the reference lines
 are re-expressed in the new prefix: a sweep across a decade stays one trace,
 and the axis reads in the unit the meter shows (`graph/ingest.rs`).
 
-**Session choices are never saved, hidden traces are.** A scale or plotted
-series restored silently at the next launch would corrupt readings or plot a
-sub-value the user doesn't suspect; a plotted series lasts while the meter
-sends it. Hiding a trace loses no reading and its chip still lists it, unlit,
-so a **Show:** click is remembered by label (`Settings::hidden_series`) — but
-not the main reading's own chip, which would hide it on the next meter.
+**The plotted series is never saved, the lines beside it are.** A scale or
+plotted series restored silently at the next launch would corrupt readings or
+plot a sub-value the user doesn't suspect; a plotted series lasts while the
+meter sends it. A line left out loses no reading and is still on offer, so
+which ones are drawn is kept per meter and mode, those left out included, as
+the pins are (`settings/meters.rs`). Until the user picks, they are the first
+the meter sends. The main reading's own line isn't kept: hidden, it would be
+missing beside the next sub-value plotted.
 
 Smaller choices:
 
-![The graph toolbar's three rows, and a narrow window where the time windows fold into one list while the other chips wrap](sketches/graph-toolbar.svg)
+![The graph toolbar's three rows, and a narrow window where the time windows and the plotted series fold into lists while the other chips stay](sketches/graph-toolbar.svg)
 
 - **The toolbar reads view, series, overlays.** The boxed **Plot:** and
   **Show:** groups get a row between the time window and the analysis
   toggles: inline, nothing told the controls apart (`graph/toolbar.rs`).
-- **Only the time windows fold.** Where the first row would wrap, its
-  time-window chips become one list: the windows are a pick-one choice the
-  keys also step through. Overlays keep their chips and wrap, each one tap
-  from on or off with its field beside it: folding them into a menu hid
-  their state or listed them twice. **Plot:** wraps too: it rarely has more
-  than three choices, and its chips are the graph's key, as **Show:**'s are.
-  Rows that fit side by side stay apart, as chips under a finger would move
-  with every toggle.
+- **Pick-one chips fold, toggles stay.** Where the first row would wrap, its
+  time windows become one list: they are a pick-one choice the keys also step
+  through. **Plot:** folds the same way once its chips need a second line,
+  into a button with the plotted line's sample. **Show:**, past a line of its
+  own, keeps a chip for each line drawn, the graph's key and one tap from off,
+  and lists them all behind a button, with what each reads and why some can't
+  be drawn (`graph/series.rs`). Overlays wrap, each with its field beside it:
+  a menu hid their state or listed them twice. Rows that fit side by side stay
+  apart, as chips under a finger would move with every toggle.
+- **The graph holds still as units change.** Its chips and the columns of its
+  axis labels keep the widest they have needed until the mode or the meter
+  changes. An auto-range step then moves no edge, and flips no group between
+  chips and a list (`Graph::widest` in `graph/series.rs`).
 - **A short plot takes round steps.** Decades are ten times apart, so a
   short plot's range can fall between two and show no value label. Where two
   decade lines can't carry readable labels the plot takes the right axes'

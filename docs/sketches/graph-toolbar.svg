@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 889 288" width="889" height="288" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 838 288" width="838" height="288" role="img" aria-labelledby="t d">
 <title id="t">The graph toolbar's three rows, wide and narrow</title>
-<desc id="d">Wide: a row of time windows and view controls, a row with the Plot and Show series chips, a row of overlay toggles. Narrow: the time windows become one list; the series and overlay chips wrap onto more rows.</desc>
+<desc id="d">Wide: a row of time windows and view controls, a row with the Plot and Show series chips, a row of overlay toggles. Narrow: the time windows become one list, and so does a Plot group past one line; Show keeps the chips of the lines drawn and lists the rest; the overlay chips wrap onto more rows.</desc>
 <style>
 .bg{fill:#f4f5f7}.win{fill:#f4f5f7;stroke:#5d6878;stroke-width:1.5}.bar{fill:#e4e7ec}
 .t{font:10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#1c2330}
@@ -17,7 +17,7 @@
 .tr1{stroke:#ff8a80}.tr2{stroke:#5cc0dc}.tr3{stroke:#b9a6ef}
 }
 </style>
-<rect class="bg" width="889" height="288" rx="8"/>
+<rect class="bg" width="838" height="288" rx="8"/>
 <rect class="win" x="24" y="24" width="430" height="124" rx="6"/>
 <rect class="G" x="29" y="29" width="24.2" height="18" rx="3"/>
 <text class="t" x="41.1" y="41.5" text-anchor="middle">5s</text>
@@ -73,15 +73,15 @@
 <rect class="G" x="550.2" y="53" width="73" height="18" rx="3"/>
 <text class="t" x="586.7" y="65.5" text-anchor="middle">Reset Zoom</text>
 <text class="t m" x="550.2" y="89.5" text-anchor="start">Plot:</text>
-<rect class="Sp" x="584.7" y="77" width="36.4" height="18" rx="3"/>
-<text class="t" x="602.9" y="89.5" text-anchor="middle">Main</text>
-<rect class="Sp" x="625.1" y="77" width="36.4" height="18" rx="3"/>
-<text class="t" x="643.3" y="89.5" text-anchor="middle">Freq</text>
+<rect class="Sp" x="584.7" y="77" width="48.6" height="18" rx="3"/>
+<text class="t" x="609" y="89.5" text-anchor="middle">Main ▾</text>
 <text class="t m" x="550.2" y="113.5" text-anchor="start">Show:</text>
 <rect class="Sp" x="584.7" y="101" width="36.4" height="18" rx="3"/>
 <text class="t" x="602.9" y="113.5" text-anchor="middle">Freq</text>
 <rect class="Sp" x="625.1" y="101" width="48.6" height="18" rx="3"/>
 <text class="t" x="649.4" y="113.5" text-anchor="middle">Period</text>
+<rect class="Sp" x="677.7" y="101" width="36.4" height="18" rx="3"/>
+<text class="t" x="695.9" y="113.5" text-anchor="middle">+4 ▾</text>
 <rect class="St" x="550.2" y="125" width="36.4" height="18" rx="3"/>
 <text class="t" x="568.4" y="137.5" text-anchor="middle">Mean</text>
 <rect class="St" x="590.6" y="125" width="54.7" height="18" rx="3"/>
@@ -94,6 +94,6 @@
 <text class="t" x="611.85" y="161.5" text-anchor="middle">Cursors</text>
 <rect class="C" x="550.2" y="173" width="210" height="36" rx="3"/>
 <text class="t" x="655.2" y="194.5" text-anchor="middle">plot</text>
-<text class="cap" x="545.2" y="234.5" text-anchor="start"><tspan class="capb">Narrow</tspan>: only the time windows fold</text>
-<text class="cap" x="545.2" y="259.5" text-anchor="start">The chips wrap, each still one tap from on or off.</text>
+<text class="cap" x="545.2" y="234.5" text-anchor="start"><tspan class="capb">Narrow</tspan>: the pick-one chips fold</text>
+<text class="cap" x="545.2" y="259.5" text-anchor="start">Toggles stay, each still one tap from off.</text>
 </svg>

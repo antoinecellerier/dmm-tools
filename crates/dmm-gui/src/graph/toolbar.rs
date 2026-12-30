@@ -1,16 +1,13 @@
-//! The graph's toolbar: the **Plot:** and **Show:** chip groups, the analysis
-//! toggles, and the text fields feeding them.
+//! The graph's toolbar: the time windows, the analysis toggles, and the text
+//! fields feeding them. The row between the two, the **Plot:** and **Show:**
+//! groups, is [`super::series`].
 
-use std::borrow::Cow;
-
-use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::{input, tr, tr_keys};
 use eframe::egui::{self, Ui};
 
 use super::field::{Mark, Undrawn};
-use super::key::{KeyStyle, SAMPLE_STROKE, SAMPLE_WIDTH, line_sample};
-use super::{AxisRefusal, Graph, GraphAction, KeyText, MAX_AXES, SeriesOption, TIME_WINDOWS};
+use super::{Graph, GraphAction, KeyText, ReadingDigits, TIME_WINDOWS};
 use crate::a11y::ResponseA11yExt;
 use crate::text_marks::{self, MarkStyle, TextMark};
 
@@ -18,127 +15,6 @@ use crate::text_marks::{self, MarkStyle, TextMark};
 const READOUT_SIZE: f32 = 11.0;
 use crate::app::Sizing;
 use crate::theme::ThemeColors;
-
-/// Faint container for one labelled toolbar group (**Plot:**, **Show:**).
-///
-/// The two groups do different things — one picks the series the graph plots,
-/// the other picks which sub-value traces are drawn over it — and inline chips
-/// gave a first-time user nothing to tell them apart, or apart from the
-/// analysis toggles beside them. Boxing each group makes that grouping
-/// visible.
-///
-/// Both colours come from `Visuals`, so the box follows the theme. The fill is
-/// `faint_bg_color`, well clear of `selection.bg_fill`: the frame is only a
-/// container, and a selected chip inside it must still read as selected.
-///
-/// The border is `widgets.noninteractive.bg_stroke` — the same stroke egui
-/// draws separators with, and the palette's Border colour. It is decorative
-/// under the presets that leave that colour at egui's own grey, landing around
-/// 1.6:1 against the panel in dark mode and 1.8:1 in light, under WCAG's 3:1
-/// threshold for graphical elements; the High Contrast preset pins a border
-/// that clears 3:1. Nothing depends on seeing it either way: the grouping is
-/// carried by the **Plot:**/**Show:** caption text inside each box, and every
-/// chip states its own group in its accessible name.
-fn group_frame(ui: &Ui) -> egui::Frame {
-    egui::Frame::new()
-        .corner_radius(4)
-        .inner_margin(egui::Margin::symmetric(6, 2))
-        .fill(ui.visuals().faint_bg_color)
-        .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-}
-
-/// Caption naming one toolbar group, sitting on the same line as its chips.
-///
-/// Body size, not `.small()`: these name a group of controls rather than
-/// annotating one, so they sit at the same size as the labels inside it and
-/// are set apart by weight and colour instead.
-///
-/// `add_sized` at `interact_size.y` is what keeps the caption's text level
-/// with the chip text, and it is load-bearing rather than cosmetic. A plain
-/// `ui.label` here rendered ~2 logical px high. The group frame's content ui
-/// inherits the toolbar's `horizontal_wrapped` layout, and when the caption is
-/// added the row is only as tall as the space the frame started with.
-/// `Layout::next_frame_ignore_wrap` sizes each widget to
-/// `max(child_size.y, cursor.height())` and then force-translates it down to
-/// the row top ("we always want to expand down, or we will overlap the row
-/// above") — so the caption and the chips are both top-aligned, and egui never
-/// re-centres the caption once the taller chips grow the row. A
-/// `selectable_label` is a `Button`: it takes `interact_size.y` and centres
-/// its text in that box, while a bare label's text fills its own shorter box
-/// from the top. Giving the caption the chips' height and letting `add_sized`
-/// centre it inside closes the gap.
-///
-/// A plain `Label`, deliberately: the caption must stay `Role::Label` for
-/// AccessKit. Sizing it as a button would line it up too, but would announce a
-/// control that isn't one.
-fn group_caption(ui: &mut Ui, text: &str) {
-    let text = egui::RichText::new(text)
-        .strong()
-        .color(ui.visuals().weak_text_color());
-    // Zero width: only the height is being imposed, the label keeps its own.
-    let height = ui.spacing().interact_size.y;
-    ui.add_sized(egui::vec2(0.0, height), egui::Label::new(text));
-}
-
-/// How wide what `add_group` draws is with a row of any length to itself.
-///
-/// Known before the group is drawn for good, so that one the rest of the
-/// row can't hold starts a row of its own. Left where it is, a frame is
-/// handed what remains of the row and wraps its chips inside that: a column
-/// of them beside the group before it, taller than the plot in a narrow
-/// window.
-///
-/// Measured by laying the group out once more, so its width has the one
-/// definition: what egui makes of the widgets. The rehearsal leaves nothing
-/// behind. Invisible, it paints nothing, its widgets are disabled and egui
-/// keeps them out of the accessibility tree; and it stands far under the
-/// window, since a disabled widget still shows its hover text wherever the
-/// pointer is over its rect.
-fn width_on_one_row(ui: &mut Ui, add_group: impl FnOnce(&mut Ui)) -> f32 {
-    const FAR_BELOW: f32 = 1e6;
-    let row = egui::Rect::from_min_size(egui::pos2(0.0, FAR_BELOW), egui::vec2(f32::INFINITY, 0.0));
-    let mut rehearsal = ui.new_child(egui::UiBuilder::new().max_rect(row).invisible());
-    add_group(&mut rehearsal);
-    rehearsal.min_rect().width()
-}
-
-/// Accessible name for one **Plot:** chip. `None` is the main reading.
-///
-/// The chips are `selectable_label`s whose visible text is just the
-/// sub-value's name, so a screen reader would otherwise announce a **Plot:**
-/// chip and a **Show:** chip identically ("T2, button"). egui passes the
-/// hover text on only as the description, which a screen reader reads after
-/// the name if at all, so the distinction has to be in the name.
-/// `series` is the chip's series by name: a sub-value's label, or the name
-/// the meter gives its main reading; `None` for an unnamed main reading.
-pub(super) fn series_chip_label<'a>(l10n: &'a Localizer, series: Option<&str>) -> Cow<'a, str> {
-    match series {
-        Some(label) => tr!(l10n, "graph-plot-series.a11y", series = label),
-        None => tr!(l10n, "graph-plot-main.a11y"),
-    }
-}
-
-/// Accessible name for one **Show:** chip. See [`series_chip_label`].
-pub(super) fn overlay_chip_label<'a>(l10n: &'a Localizer, label: &str) -> Cow<'a, str> {
-    tr!(l10n, "graph-show-chip.a11y", series = label)
-}
-
-/// What a **Plot:** or **Show:** chip reads: its series' `label`, with its
-/// `unit` where the meter's series are in more than one (`with_units`). The
-/// **Plot:** chips then say which one plots hertz, and a **Show:** chip
-/// ties its line to an axis, where two traces share one.
-pub(super) fn chip_text<'a>(
-    l10n: &'a Localizer,
-    label: &'a str,
-    unit: &str,
-    with_units: bool,
-) -> Cow<'a, str> {
-    if with_units && !unit.is_empty() {
-        tr!(l10n, "graph-chip-with-unit", series = label, unit = unit)
-    } else {
-        Cow::Borrowed(label)
-    }
-}
 
 /// One toolbar chip: a `selectable_label` showing `on`'s state, with hover
 /// text, reporting whether it was clicked and changing nothing itself.
@@ -153,7 +29,7 @@ fn chip(ui: &mut Ui, on: bool, label: &str, hover: &str) -> bool {
 
 /// How wide a chip showing `text` is, known before it is drawn, so a row
 /// can tell whether a group would wrap.
-fn chip_width(ui: &Ui, text: impl Into<egui::WidgetText>) -> f32 {
+pub(super) fn chip_width(ui: &Ui, text: impl Into<egui::WidgetText>) -> f32 {
     text.into()
         .into_galley(
             ui,
@@ -209,42 +85,6 @@ impl RowWidth {
     fn width(&self) -> f32 {
         (self.width - self.spacing).max(0.0)
     }
-}
-
-/// Room a chip's line sample has around it on its ground, each side.
-const SAMPLE_PAD: egui::Vec2 = egui::vec2(4.0, 5.0);
-
-/// A chip's line sample with its ground.
-fn sample_size() -> egui::Vec2 {
-    egui::vec2(SAMPLE_WIDTH, SAMPLE_STROKE) + 2.0 * SAMPLE_PAD
-}
-
-/// A **Plot:** or **Show:** chip carrying a sample of its trace's line left
-/// of its `label`, so the chips are the graph's key.
-///
-/// The sample lies on a patch of the plot's background, not on the chip's
-/// fill: a line's colour is picked to show on the plot, and against a
-/// selected chip's fill most of them fall under the 3:1 a graphic needs —
-/// the default dark theme's plotted line among them. On its own ground the
-/// sample is the line as the plot draws it, whatever the chip's state and
-/// the palette.
-///
-/// One `Button` with the sample as a painted atom, not a row of two
-/// widgets: it wraps in the toolbar as one unit, and its accessible name is
-/// its text alone.
-fn sampled_chip<'a>(
-    selected: bool,
-    label: &'a str,
-    ground: egui::Color32,
-    (color, style): (egui::Color32, egui_plot::LineStyle),
-) -> egui::Button<'a> {
-    let sample = egui::Atom::paint(sample_size(), move |ui, args| {
-        let painter = ui.painter();
-        painter.rect_filled(args.rect, 2.0, ground);
-        let left = args.rect.left_center() + egui::vec2(SAMPLE_PAD.x, 0.0);
-        painter.extend(line_sample(left, color, style));
-    });
-    egui::Button::selectable(selected, (sample, label))
 }
 
 /// A [`chip`] over a plain flag, flipped in place when clicked.
@@ -375,17 +215,9 @@ pub(super) const REF_FIELD: &str = "graph-ref-field";
 const ENVELOPE_FIELD: &str = "graph-envelope-window-field";
 
 impl Graph {
-    /// Whether the toolbar's series row has anything to show: a sub-value to
-    /// pick from (**Plot:**) or a trace to draw beside the plotted series
-    /// (**Show:**). False for single-display meters, which keep the two-row
-    /// toolbar they had before sub-values existed.
-    pub(super) fn has_series_row(&self) -> bool {
-        !self.series_options.is_empty() || !self.overlays.is_empty()
-    }
-
     /// Render the toolbar. Row 1: time presets, LIVE, Y-axis, Reset Zoom.
     /// Row 2, present only for meters that send sub-values: the boxed
-    /// **Plot:** series selector and **Show:** trace toggles. Row 3: the
+    /// **Plot:** and **Show:** groups ([`super::series`]). Row 3: the
     /// analysis overlays (Mean, Min/Max, Histogram, Ref, Cursors).
     ///
     /// The series controls get a row of their own rather than sharing one
@@ -393,16 +225,28 @@ impl Graph {
     /// of control for a user who didn't already know them. The rows now read
     /// view → what is plotted → what is drawn over it. Each uses
     /// `horizontal_wrapped` so items wrap instead of clipping.
-    pub fn show_toolbar(&mut self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) {
+    pub(super) fn show_toolbar(
+        &mut self,
+        ui: &mut Ui,
+        l10n: &Localizer,
+        tc: &ThemeColors,
+        digits: ReadingDigits,
+    ) {
         // Captions ("Plot:") and labels level with the chips beside them;
         // the plot below keeps the column's own row height.
         let row = ui.spacing().interact_size.y;
         Sizing::rows_fit_controls(ui);
-        self.show_toolbar_rows(ui, l10n, tc);
+        self.show_toolbar_rows(ui, l10n, tc, digits);
         ui.spacing_mut().interact_size.y = row;
     }
 
-    fn show_toolbar_rows(&mut self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) {
+    fn show_toolbar_rows(
+        &mut self,
+        ui: &mut Ui,
+        l10n: &Localizer,
+        tc: &ThemeColors,
+        digits: ReadingDigits,
+    ) {
         // Row 1
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = Sizing::of(ui.ctx()).gap(2.0);
@@ -411,13 +255,7 @@ impl Graph {
 
         // Row 2: what is plotted, and what is drawn beside it. Skipped
         // entirely for single-display meters, which keep the two-row toolbar.
-        if self.has_series_row() {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = Sizing::of(ui.ctx()).gap(2.0);
-                self.show_series_selector(ui, l10n, tc);
-                self.show_overlay_toggles(ui, l10n, tc);
-            });
-        }
+        self.show_series_row(ui, l10n, tc, digits);
 
         // Row 3
         ui.horizontal_wrapped(|ui| {
@@ -843,226 +681,6 @@ impl Graph {
         }
     }
 
-    /// The main reading's unit, where the graph knows it: it is plotted, or
-    /// kept beside the plotted series. Empty otherwise.
-    fn main_unit(&self) -> &str {
-        if self.current_series.is_none() {
-            return &self.current_unit;
-        }
-        let main = self.main_name();
-        self.overlays
-            .iter()
-            .find(|o| o.label == main)
-            .map_or("", |o| o.unit.as_str())
-    }
-
-    /// Whether the meter's series are in more than one unit, so that a chip
-    /// has to say which is its own ([`chip_text`]).
-    pub(super) fn series_in_several_units(&self) -> bool {
-        let mut units = std::iter::once(self.current_unit.as_str())
-            .chain(self.series_options.iter().map(|s| s.unit.as_str()))
-            .chain(self.overlays.iter().map(|o| o.unit.as_str()))
-            .filter(|unit| !unit.is_empty());
-        units
-            .next()
-            .is_some_and(|first| units.any(|unit| unit != first))
-    }
-
-    /// Chips choosing which series the graph plots: the meter's main reading
-    /// or any sub-value it is currently sending.
-    ///
-    /// Only rendered when the meter sends sub-values, so single-display
-    /// meters see the toolbar exactly as before. `selectable_label` rather
-    /// than a combo box because that is the toolbar's idiom throughout — and
-    /// with at most five choices the chips stay readable.
-    ///
-    /// The chip of the series drawn as the plotted line carries its sample:
-    /// it is the only thing naming that line. The others carry none: picking
-    /// one doesn't draw the line its series has now, and a series drawn
-    /// beside the plotted one has its sample on its **Show:** chip.
-    fn show_series_selector(&mut self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) {
-        if self.series_options.is_empty() {
-            return;
-        }
-
-        // `None` = the main reading, `Some(i)` = `series_options[i]`. Applied
-        // after the loop so the click handler doesn't need a mutable borrow
-        // while the option list is being read.
-        let mut choice: Option<Option<usize>> = None;
-
-        let frame = group_frame(ui);
-        frame.show(ui, |ui| {
-            group_caption(ui, &tr!(l10n, "graph-plot"));
-            let plotted = KeyStyle::Plotted.line(tc, self.solid_lines);
-            let look = (tc.plot_background(), plotted);
-            // The sample goes with the series drawn, the selected look with
-            // the one chosen: they part while a choice waits for its first
-            // reading, as it does while paused.
-            fn chip(
-                (selected, drawn): (bool, bool),
-                text: &str,
-                (ground, plotted): (egui::Color32, (egui::Color32, egui_plot::LineStyle)),
-            ) -> egui::Button<'_> {
-                match drawn {
-                    true => sampled_chip(selected, text, ground, plotted),
-                    false => egui::Button::selectable(selected, text),
-                }
-            }
-
-            // `Role::RadioButton` rather than the default button role: exactly
-            // one chip is selected at a time, and egui maps its own radio
-            // widgets to that role with a toggled state, so AT handling of the
-            // pairing is proven.
-            let with_units = self.series_in_several_units();
-            let main_selected = self.selected_series.is_none();
-            let main_text = self.main_text(l10n);
-            let main_chip = chip_text(l10n, &main_text, self.main_unit(), with_units);
-            let named = self.main_label.is_some().then_some(main_text.as_ref());
-            let main_hover = match named {
-                Some(name) => tr!(l10n, "graph-plot-main-named.hover", series = name),
-                None => tr!(l10n, "graph-plot-main.hover"),
-            };
-            if ui
-                .add(chip(
-                    (main_selected, self.current_series.is_none()),
-                    main_chip.as_ref(),
-                    look,
-                ))
-                .on_hover_text(main_hover)
-                .a11y_label(&series_chip_label(l10n, named))
-                .a11y_role(egui::accesskit::Role::RadioButton)
-                .clicked()
-            {
-                choice = Some(None);
-            }
-
-            for (i, SeriesOption { label, unit, .. }) in self.series_options.iter().enumerate() {
-                let selected = self.selected_series.as_deref() == Some(label.as_str());
-                let text = l10n.label(TextKind::Aux, label);
-                if ui
-                    .add(chip(
-                        (
-                            selected,
-                            self.current_series.as_deref() == Some(label.as_str()),
-                        ),
-                        chip_text(l10n, &text, unit, with_units).as_ref(),
-                        look,
-                    ))
-                    .on_hover_text(tr!(
-                        l10n,
-                        "graph-plot-series.hover",
-                        series = text.as_ref(),
-                        unit = unit
-                    ))
-                    .a11y_label(&series_chip_label(l10n, Some(&text)))
-                    .a11y_role(egui::accesskit::Role::RadioButton)
-                    .clicked()
-                {
-                    choice = Some(Some(i));
-                }
-            }
-        });
-
-        // A series kept beside the plotted one changes places with it now, so
-        // the switch shows with no reading coming (paused, a replay that has
-        // ended). One not kept yet takes over at its next sample:
-        // `push_sample` restarts the graph on it.
-        match choice {
-            Some(None) => self.selected_series = None,
-            Some(Some(i)) => self.selected_series = Some(self.series_options[i].label.clone()),
-            None => {}
-        }
-        if choice.is_some() {
-            self.swap_to_selected();
-            ui.ctx().request_repaint();
-        }
-    }
-
-    /// Chips choosing which sub-value traces are drawn beside the plotted
-    /// series, in its unit or on an axis of their own.
-    ///
-    /// Each chip carries its trace's line sample, shown or not: the chip
-    /// says which line a click hides, or which one it will draw. Hiding a
-    /// trace stops it being drawn but not recorded — turning it back on
-    /// brings its history with it.
-    /// A trace whose unit can't have an axis says why: with every axis taken
-    /// its chip is unlit and disabled, while one shed for width stays as the
-    /// user left it.
-    fn show_overlay_toggles(&mut self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) {
-        if self.overlays.is_empty() {
-            return;
-        }
-
-        // Beside the **Plot:** group while it fits there whole, else on a
-        // row of its own ([`width_on_one_row`]).
-        if !self.series_options.is_empty() {
-            // The gap between the two groups, where they share a row: after
-            // a **Plot:** group filling its row it would overhang the toolbar.
-            const GROUP_GAP: f32 = 6.0;
-            let group = width_on_one_row(ui, |ui| {
-                self.overlay_group(ui, l10n, tc);
-            });
-            if GROUP_GAP + group > ui.available_size_before_wrap().x {
-                ui.end_row();
-            } else {
-                ui.add_space(GROUP_GAP);
-            }
-        }
-
-        // Applied once the group is drawn: the click handler would otherwise
-        // need a mutable borrow while the overlay list is being read.
-        if let Some(label) = self.overlay_group(ui, l10n, tc) {
-            self.click_overlay_chip(label);
-        }
-    }
-
-    /// The **Show:** group: its frame, its caption and a chip for each
-    /// trace. Returns the label of the trace whose chip was clicked.
-    fn overlay_group(&self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) -> Option<String> {
-        let mut toggled = None;
-        let with_units = self.series_in_several_units();
-        group_frame(ui).show(ui, |ui| {
-            group_caption(ui, &tr!(l10n, "graph-show"));
-
-            let ground = tc.plot_background();
-            for (k, o) in self.overlays.iter().enumerate() {
-                let label = self.series_text(l10n, &o.label);
-                let label = label.as_ref();
-                let text = chip_text(l10n, label, &o.unit, with_units);
-                let refusal = self.axis_refusal(o);
-                let full = refusal == Some(AxisRefusal::Full);
-                let shown = !full && !self.is_hidden(o);
-                let state = match refusal {
-                    Some(AxisRefusal::Full) => "full",
-                    Some(AxisRefusal::Narrow) if shown => "narrow",
-                    _ if shown => "shown",
-                    _ => "hidden",
-                };
-                let hover = tr!(
-                    l10n,
-                    "graph-show-chip.hover",
-                    state = state,
-                    series = label,
-                    max = MAX_AXES
-                );
-                // Toggle buttons, unlike the mutually exclusive **Plot:**
-                // chips — but with the same naming problem, so the group goes
-                // in the accessible name here too.
-                let line = KeyStyle::Overlay(k).line(tc, self.solid_lines);
-                if ui
-                    .add_enabled(!full, sampled_chip(shown, &text, ground, line))
-                    .on_hover_text(hover.clone())
-                    .on_disabled_hover_text(hover)
-                    .a11y_label(&overlay_chip_label(l10n, label))
-                    .clicked()
-                {
-                    toggled = Some(o.label.clone());
-                }
-            }
-        });
-        toggled
-    }
-
     /// Flip the reference lines, taking the caret into the values field when
     /// they come on: the field is where the lines are actually chosen, and
     /// on an empty one the chip alone draws nothing.
@@ -1087,41 +705,6 @@ impl Graph {
     /// Stop drawing the reference line at `v`: the plot's menu.
     pub(super) fn remove_ref_line(&mut self, v: f64) {
         self.ref_lines.remove(v, &self.current_unit);
-    }
-
-    /// A **Show:** chip was clicked: flip its trace, and leave the choice for
-    /// the settings to remember ([`Graph::take_trace_choice`]).
-    ///
-    /// The main reading's own chip flips [`Graph::main_hidden`] instead and
-    /// leaves nothing to remember: kept, it would hide that reading on the
-    /// next meter to plot a sub-value.
-    pub(crate) fn click_overlay_chip(&mut self, label: String) {
-        if self.is_main_trace(&label) {
-            self.main_hidden = !self.main_hidden;
-        } else {
-            let hidden = self.toggle_overlay_hidden(label.clone());
-            self.trace_choice = Some((label, hidden));
-        }
-    }
-
-    /// Flip one sub-value trace between drawn and hidden, returning whether
-    /// it is now hidden.
-    pub(super) fn toggle_overlay_hidden(&mut self, label: String) -> bool {
-        if self.hidden_overlays.remove(&label) {
-            false
-        } else {
-            self.hidden_overlays.insert(label);
-            true
-        }
-    }
-
-    /// Switch one sub-value trace off, as if its **Show:** chip had been
-    /// clicked off. The chip still lists it, unlit, so the user can turn it
-    /// back on; unlike [`Graph::toggle_overlay_hidden`] this is idempotent,
-    /// which is what a caller reacting to a state change (rather than to a
-    /// click) needs.
-    pub(crate) fn hide_overlay(&mut self, label: &str) {
-        self.hidden_overlays.insert(label.to_string());
     }
 }
 

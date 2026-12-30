@@ -20,6 +20,7 @@ mod markers;
 mod menu;
 mod minimap;
 mod overlays;
+mod series;
 mod traces;
 mod view;
 

@@ -1059,6 +1059,7 @@ impl App {
             return None;
         }
 
+        self.give_trace_choice(&m.mode);
         let (m, filled) =
             self.capture
                 .ingest(m, &self.transform, &mut self.graph, &self.connection);

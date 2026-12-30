@@ -580,6 +580,7 @@ impl App {
             let Some((m, extra_aux)) = ingest.readings.next() else {
                 break;
             };
+            self.give_trace_choice(&m.mode);
             full = self.capture.ingest_imported(&m, extra_aux, &mut self.graph);
             while let Some(&(index, number, _)) = ingest.markers.front()
                 && index <= ingest.taken

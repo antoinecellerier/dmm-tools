@@ -53,7 +53,7 @@ The messages split by source, one file or folder each under `i18n/<locale>/`:
 - a match key for spec tables and capture expectations;
 - the text a user types in `dmm-cli set mode`;
 - a value in the CSV/JSON `mode` and `auxN_label` columns, and part of the export file name;
-- a saved setting key: the GUI remembers hidden traces by aux label.
+- a saved setting key: the GUI remembers the pinned sub-values and the traces drawn by mode and aux label.
 
 `Flag` already separates the two roles: `name()` is the key and `label()` is the text. But the CSV `flags` cell holds the labels, and import reads them back, so they are part of the file format.
 

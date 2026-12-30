@@ -931,7 +931,7 @@ button") if their group lived only in the hover text.
 
 **Workaround we used.** Fold the distinction into the accessible name:
 `series_chip_label` and `overlay_chip_label` in
-`crates/dmm-gui/src/graph/toolbar.rs` name the chips "Plot \<name\>" and
+`crates/dmm-gui/src/graph/series.rs` name the chips "Plot \<name\>" and
 "Show \<name\> trace". The names stay: with 0.37 the tooltip arrives
 as the description, but the name is still what has to tell the chips apart.
 

@@ -1093,8 +1093,12 @@ fn a_decade_step_reaches_every_value_bearing_field() {
         last_display_raw: _,
         series_options: _,
         selected_series: _,
-        hidden_overlays: _,
+        trace_choice: _,
         main_hidden: _,
+        show_list: _,
+        focus_more: _,
+        meter: _,
+        last_mode: _,
         solid_lines: _,
         feed: _,
         pressed: _,
@@ -1133,7 +1137,7 @@ fn a_decade_step_reaches_every_value_bearing_field() {
         minimap_id: _,
         no_further: _,
         menu_action: _,
-        trace_choice: _,
+        traces_chosen: _,
         clicked_marker: _,
         histogram_resized: _,
     } = &g;
@@ -1145,10 +1149,10 @@ fn a_decade_step_reaches_every_value_bearing_field() {
     let kept = |label: &str| overlays.iter().find(|o| o.label == label).expect(label);
     assert_eq!(kept("Hz").unit, "kHz");
     assert_eq!(kept("Hz").points.front().and_then(|p| p.value), Some(0.999));
-    assert_eq!(kept("Min").unit, "mV", "left in the old prefix");
+    assert_eq!(kept("Min").unit, "V");
+    assert_eq!(g.overlay_values("Min"), [Some(0.94); 2]);
     assert_eq!(y_axis.pins.get("kHz"), Some(&(0.9, 1.1)));
     assert_eq!(y_axis.pins.get("Hz"), None, "no trace left in Hz");
-    assert_eq!(y_axis.pins.get("mV"), Some(&(900.0, 1000.0)));
     assert!(*history_epoch > epoch, "figures cached on the old values");
     assert!(*revision > revised, "traces drawn from the old values");
     assert!(minimap_level.is_none());

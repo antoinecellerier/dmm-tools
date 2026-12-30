@@ -14,9 +14,11 @@
 - **The Specifications panel covers the Alientek DM40 on opendm40** — accuracy from the DM40 manual, with opendm40's ranges, resolutions and overload notes. Thanks to [@lorf](https://github.com/lorf) ([#80](https://github.com/antoinecellerier/dmm-tools/pull/80)).
 - **Choose which sub-values stay in view, per meter and mode** — a pin beside them opens the list, the rest fold into one line, and a screen reader says the pinned ones with the reading.
 - **Several sub-values stand in columns that hold still as they change** — with dashes for one the meter stops sending, and times in minutes and hours (`@2m 5s`, not `@125s`).
+- **Any sub-value can be drawn on the graph, up to four at once** — only the first four could. **Plot:** and **Show:** become lists where their chips need more than one line.
+- **Traces hidden on the graph are remembered for each meter and mode** — hiding one hid it on every meter. Those already hidden start hidden, until you change a trace there.
 - **The mode and range sit right under the reading, above its sub-values** — in a narrow column or window they came last.
 - **A Close settings button and `Esc` close the Settings panel** — only the gear and `Ctrl+,` did. A screen reader now says whether the gear's panel is open.
-- **The reading's layout holds still when autoranging changes the unit** — at each step between mV and V the mode beside it moved, and the big meter could change size.
+- **The reading and the graph hold still when autoranging changes the unit** — between mV and V the mode moved, the big meter could change size, and sub-value lines changed axis.
 
 ### CLI
 
@@ -32,6 +34,8 @@
 - **`capture` tries again when its auto-detection check can't reach a Bluetooth meter** — it gave up after one try, and a resumed run never offered the check again.
 - **An OWON CMS101 or CMS061 in mV has DC mV or AC mV as its mode** — it had DC V or AC V, as in volts, on screen and in exports. Thanks to [@valiant8086](https://github.com/valiant8086) ([#86](https://github.com/antoinecellerier/dmm-tools/pull/86)).
 - **Android's Back closes Settings, lists and dialogs, then leaves the app** — it did nothing.
+- **A trace that can't be drawn in a narrow graph has its Show: chip greyed out** — the chip stayed lit.
+- **Flat dashed lines on the graph keep all their dashes** — some were missing in a narrow graph or over a long time window.
 
 ## v0.13.0 — Configurable Layout, Marked-Reading Export
 

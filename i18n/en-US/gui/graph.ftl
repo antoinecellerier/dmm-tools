@@ -51,7 +51,7 @@ graph-reset-zoom = Reset Zoom
 ## The second row, only for meters that send more than one value: Plot:,
 ## the series the graph plots, then Show:, the traces drawn beside it, each
 ## in a box of its own. Each box holds one chip per series, labelled with
-## the series' name.
+## the series' name, or where they don't all fit one line, a list of them.
 
 # The caption at the start of the first box.
 graph-plot = Plot:
@@ -75,22 +75,53 @@ graph-plot-main-named =
 graph-plot-series =
     .hover = Plot the { $series } sub-value ({ $unit })
     .a11y = Plot { $series }
+# The one button of the first box where its chips don't fit: it names the
+# series plotted and opens the list of them all, each with what it reads now.
+graph-plot-list =
+    .hover = Choose what the graph plots
+    .a11y = Plotted series
 # The caption at the start of the second box.
 graph-show = Show:
 # A Show: chip, which draws or hides a trace beside the plotted series:
 # $series is its name. $state is full when the graph already has $max axes
-# in other units (the chip is greyed out; $max is 4), narrow when the window
-# is too narrow for the trace's own axis, shown while it is drawn, hidden
-# while it is not. .a11y is its name for a screen reader.
+# in other units, crowded when it already draws $max traces beside the
+# plotted series ($max is 4), narrow when the window is too narrow for the
+# trace's own axis: the chip is greyed out in all three. It is shown while
+# the trace is drawn, hidden while it is not. .a11y is its name for a screen reader.
 graph-show-chip =
     .hover =
         { $state ->
             [full] { $max } units at most — hide one to show { $series }
-            [narrow] Widen the window to show the { $series } axis, or click to hide it
+            [crowded] { $max } traces at most — hide one to show { $series }
+            [narrow] Widen the window to show the { $series } axis
             [shown] Hide the { $series } trace
            *[hidden] Draw the { $series } trace beside the plotted series
         }
     .a11y = Show { $series } trace
+# After the chips of the traces drawn, where the others don't fit: $count is
+# how many others there are. It opens the list of them all, each with a tick while it
+# is drawn and what it reads now.
+graph-show-more = +{ $count }
+    .hover = Choose the traces to draw
+    .a11y =
+        { $count ->
+            [one] Choose the traces to draw, { $count } more
+           *[other] Choose the traces to draw, { $count } more
+        }
+# The name a screen reader gives that list.
+graph-show-list =
+    .a11y = Traces to draw
+# A caption in the list, over the traces whose unit has an axis already.
+graph-show-list-drawn = On an axis already drawn
+# A caption over the traces that would add an axis.
+graph-show-list-own = Need an axis of their own
+# In place of either caption, why the traces under it can't be ticked: the
+# graph draws $max traces already ($max is 4).
+graph-show-list-lines = { $max } lines drawn. Hide one to draw another
+# The same for the traces that would add an axis: there are $max already.
+graph-show-list-axes = All { $max } axes in use. Hide a unit to draw these
+# The same: the window has room for one axis only.
+graph-show-list-narrow = Need a wider window for their axis
 
 ## The last row: what the graph draws over the trace.
 

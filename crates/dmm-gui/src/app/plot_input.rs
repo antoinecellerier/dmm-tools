@@ -3,7 +3,7 @@
 
 use dmm_lib::measurement::{MainLabel, MeasuredValue, Measurement};
 
-use crate::graph::{MAIN_SERIES, MAX_OVERLAYS};
+use crate::graph::MAIN_SERIES;
 
 /// What a frame holds for the plotted series.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -75,7 +75,8 @@ fn overlay_value(v: &MeasuredValue) -> Option<Option<f64>> {
 /// Decide what the graph plots for this measurement, given the toolbar's
 /// series selection as (label, unit) and the mode the graph is plotting.
 ///
-/// Every other series goes along with its unit. A frequency in Hz beside an
+/// Every other series goes along with its unit: which of them are drawn is
+/// the graph's to say, and the user's. A frequency in Hz beside an
 /// AC voltage measures something else entirely, so the graph draws it on an
 /// axis of its own, never on the volt axis, and picking it under **Plot:**
 /// brings its past along.
@@ -122,9 +123,6 @@ pub(super) fn resolve_plot_input<'a>(
 
     let mut overlays: Vec<(&str, &str, Option<f64>)> = Vec::new();
     for aux in &m.aux_values {
-        if overlays.len() >= MAX_OVERLAYS {
-            break;
-        }
         if Some(aux.label.as_ref()) == series {
             continue;
         }
@@ -136,7 +134,6 @@ pub(super) fn resolve_plot_input<'a>(
     // — choosing T2 should still show T1 next to it, and choosing Frequency
     // keeps the voltage beside it, on a right axis.
     if series.is_some()
-        && overlays.len() < MAX_OVERLAYS
         && let Some(v) = overlay_value(&m.value)
     {
         overlays.push((
@@ -270,50 +267,19 @@ mod tests {
         assert_eq!(plot.overlays, vec![("Main", "\u{00B0}C", Some(23.5))]);
     }
 
-    /// The App picks which series make the cut, so it must hand the graph no
-    /// more than the graph will register — `push_sample` drops the surplus
-    /// silently, which would show as a series vanishing from the chips.
+    /// Every series goes to the graph, however many the meter sends: any of
+    /// them may be one the user chose to draw. The main reading is the last.
     #[test]
-    fn same_unit_sub_values_past_the_cap_are_dropped_here_not_by_the_graph() {
-        let aux_values = ["A1", "A2", "A3", "A4", "A5", "A6"]
-            .into_iter()
-            .enumerate()
-            .map(|(i, label)| aux(label, "V", MeasuredValue::Normal(i as f64)))
-            .collect::<Vec<_>>();
-        assert_eq!(
-            aux_values.len(),
-            MAX_OVERLAYS + 2,
-            "fixture overfills the cap"
-        );
-        let m = meter(4.9, "V", aux_values);
-        let plot = resolve(&m, None).expect("plottable");
-        assert_eq!(plot.overlays.len(), MAX_OVERLAYS, "got {:?}", plot.overlays);
-    }
-
-    /// "Main" is an overlay like any other: with the cap already full it has
-    /// to be left out, not appended past it.
-    #[test]
-    fn the_main_reading_is_not_overlaid_past_the_cap() {
-        let mut aux_values = vec![aux("Sel", "V", MeasuredValue::Normal(1.0))];
-        aux_values.extend(
-            ["A1", "A2", "A3", "A4"]
-                .into_iter()
-                .map(|label| aux(label, "V", MeasuredValue::Normal(2.0))),
-        );
-        assert_eq!(
-            aux_values.len() - 1,
-            MAX_OVERLAYS,
-            "fixture must fill the cap without the main reading"
-        );
-        let m = meter(4.9, "V", aux_values);
-        let plot = resolve(&m, Some("Sel")).expect("plottable");
-        assert_eq!(plot.series, Some("Sel"));
-        assert_eq!(plot.overlays.len(), MAX_OVERLAYS, "got {:?}", plot.overlays);
-        assert!(
-            !plot.overlays.iter().any(|(label, _, _)| *label == "Main"),
-            "got {:?}",
-            plot.overlays
-        );
+    fn every_series_goes_along() {
+        let labels = ["A1", "A2", "A3", "A4", "A5", "A6"];
+        let aux_values = labels.map(|label| aux(label, "V", MeasuredValue::Normal(1.0)));
+        let m = meter(4.9, "V", aux_values.to_vec());
+        let along = |selected| -> Vec<&str> {
+            let plot = resolve(&m, selected).expect("plottable");
+            plot.overlays.iter().map(|(label, ..)| *label).collect()
+        };
+        assert_eq!(along(None), labels);
+        assert_eq!(along(Some("A2")), ["A1", "A3", "A4", "A5", "A6", "Main"]);
     }
 
     /// A frame of the plotted mode that omits the selected sub-value is not

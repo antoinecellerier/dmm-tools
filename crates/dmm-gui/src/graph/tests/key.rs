@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::graph::key::{KeyStyle, SAMPLE_WIDTH};
-use crate::graph::toolbar::{overlay_chip_label, series_chip_label};
+use crate::graph::series::{overlay_chip_label, series_chip_label};
 use crate::settings::{Settings, ThemeMode};
 use crate::theme::contrast;
 
@@ -68,7 +68,7 @@ fn hiding_an_overlay_drops_it_from_the_plot_and_the_y_range() {
     let (_, hi) = g.y_min_max_padded(0.0, 2.0, true).expect("range");
     assert!(hi >= 60.0, "both overlays framed to start with: {hi}");
 
-    g.toggle_overlay_hidden("T3".to_string());
+    g.click_overlay_chip("T3".to_string());
 
     assert_eq!(drawn_overlay_labels(&g), vec!["T2"]);
     let (_, hi) = g.y_min_max_padded(0.0, 2.0, true).expect("range");
@@ -80,11 +80,11 @@ fn hiding_an_overlay_drops_it_from_the_plot_and_the_y_range() {
 #[test]
 fn a_hidden_overlay_is_still_recorded() {
     let mut g = graph_with_two_overlays();
-    g.toggle_overlay_hidden("T3".to_string());
+    g.click_overlay_chip("T3".to_string());
     assert_eq!(g.overlay_values("T3"), vec![Some(60.0); 3]);
     assert!(drawn_overlay_labels(&g).iter().all(|l| l != "T3"));
 
-    g.toggle_overlay_hidden("T3".to_string());
+    g.click_overlay_chip("T3".to_string());
     assert_eq!(g.overlay_segments("T3").len(), 1);
     assert_eq!(drawn_overlay_labels(&g), vec!["T2", "T3"]);
 }
@@ -97,11 +97,15 @@ fn a_chip_click_is_left_for_the_settings() {
     g.hide_overlay("T2");
     assert_eq!(g.take_trace_choice(), None);
 
+    let chosen = |lines: &[(&str, bool)]| {
+        let lines = lines.iter().map(|&(label, on)| (label.to_string(), on));
+        Some(("Temp".to_string(), lines.collect::<BTreeMap<_, _>>()))
+    };
     g.click_overlay_chip("T3".to_string());
-    assert_eq!(g.take_trace_choice(), Some(("T3".to_string(), true)));
+    assert_eq!(g.take_trace_choice(), chosen(&[("T3", false)]));
     assert_eq!(g.take_trace_choice(), None, "taken once");
     g.click_overlay_chip("T3".to_string());
-    assert_eq!(g.take_trace_choice(), Some(("T3".to_string(), false)));
+    assert_eq!(g.take_trace_choice(), chosen(&[("T3", true)]));
 }
 
 /// The main reading's chip, shown while a sub-value is plotted, flips its
@@ -127,13 +131,19 @@ fn the_main_reading_s_chip_is_not_remembered() {
     assert_eq!(g.take_trace_choice(), None);
 }
 
+/// Leave the label an earlier version's settings name off.
+fn remember_hidden(g: &mut Graph, label: &str) {
+    let off = std::collections::BTreeSet::from([label.to_string()]);
+    g.set_trace_choice("", &BTreeMap::new(), &off);
+}
+
 /// A remembered hidden label names a sub-value, never the main reading: a
 /// UT181A that hid its T2 sub-value still draws T2 where T2 is the main
 /// reading, beside a plotted T1.
 #[test]
 fn a_remembered_label_never_hides_the_main_reading() {
     let mut g = Graph::new();
-    g.hide_overlays(&["T2".to_string()]);
+    remember_hidden(&mut g, "T2");
     let t0 = Instant::now();
     for i in 0..3 {
         g.push_sample(PlotSample {
@@ -169,7 +179,7 @@ fn a_hidden_main_trace_comes_back_in_the_next_mode() {
 #[test]
 fn remembered_hidden_traces_start_hidden() {
     let mut g = Graph::new();
-    g.hide_overlays(&["T3".to_string()]);
+    remember_hidden(&mut g, "T3");
     let t0 = Instant::now();
     for i in 0..3 {
         push_aux(
@@ -187,8 +197,8 @@ fn remembered_hidden_traces_start_hidden() {
 #[test]
 fn hiding_every_overlay_draws_none() {
     let mut g = graph_with_two_overlays();
-    g.hidden_overlays.insert("T2".to_string());
-    g.hidden_overlays.insert("T3".to_string());
+    g.hide_overlay("T2");
+    g.hide_overlay("T3");
     assert_eq!(drawn_names(&g), vec!["Main"]);
     assert!(drawn_overlay_labels(&g).is_empty());
 }
@@ -202,7 +212,6 @@ fn hide_overlay_switches_a_trace_off_and_is_idempotent() {
     assert_eq!(drawn_overlay_labels(&g), vec!["T2", "T3"]);
 
     g.hide_overlay("T3");
-    assert!(g.hidden_overlays.contains("T3"));
     assert_eq!(drawn_overlay_labels(&g), vec!["T2"]);
 
     g.hide_overlay("T3");
@@ -215,14 +224,12 @@ fn hide_overlay_switches_a_trace_off_and_is_idempotent() {
 #[test]
 fn hidden_overlays_survive_clear_and_a_series_change() {
     let mut g = graph_with_two_overlays();
-    g.hidden_overlays.insert("T3".to_string());
+    g.hide_overlay("T3");
 
     g.clear();
-    assert!(g.hidden_overlays.contains("T3"));
 
     let t0 = Instant::now();
     push_aux(&mut g, 50.0, t0, Some("T2"), &[("T3", Some(60.0))]);
-    assert!(g.hidden_overlays.contains("T3"));
     assert!(drawn_overlay_labels(&g).is_empty(), "T3 must stay hidden");
 }
 
@@ -235,7 +242,7 @@ fn a_label_that_vanishes_and_returns_is_still_hidden() {
     let mut g = Graph::new();
     let t0 = Instant::now();
     push_aux(&mut g, 20.0, t0, None, &[("T2", Some(50.0))]);
-    g.hidden_overlays.insert("T2".to_string());
+    g.hide_overlay("T2");
     assert!(drawn_overlay_labels(&g).is_empty());
 
     // The meter leaves the mode: the graph resets and T2 goes away.
@@ -316,7 +323,7 @@ fn toolbar_frame(
         let out = headless_frame(ctx, Some(screen), None, vec![], |ui| {
             let room = ui.available_width();
             let rect = ui
-                .scope(|ui| g.show_toolbar(ui, &crate::l10n::english(), tc))
+                .scope(|ui| g.show_toolbar(ui, &crate::l10n::english(), tc, NO_DIGITS))
                 .response
                 .rect;
             taken = (rect, room);
@@ -369,14 +376,14 @@ fn the_chips_carry_their_lines_samples() {
         "a pattern on each Show: chip: {on:?}"
     );
 
-    g.toggle_overlay_hidden("T3".to_string());
+    g.click_overlay_chip("T3".to_string());
     assert_eq!(marks(&mut g), on, "a chip switched off keeps its sample");
 }
 
 /// A chip names its unit only where the meter's series are in several.
 #[test]
 fn a_chip_names_its_unit_where_the_series_have_several() {
-    use crate::graph::toolbar::chip_text;
+    use crate::graph::series::chip_text;
     let l10n = crate::l10n::english();
     assert_eq!(chip_text(&l10n, "Frequency", "Hz", true), "Frequency (Hz)");
     assert_eq!(chip_text(&l10n, "T2", "\u{00B0}C", false), "T2");
@@ -503,7 +510,7 @@ fn a_screen_reader_finds_each_show_chip_once() {
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 400.0));
     let mut frame = || {
         headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-            g.show_toolbar(ui, &crate::l10n::english(), &tc)
+            g.show_toolbar(ui, &crate::l10n::english(), &tc, NO_DIGITS)
         })
     };
     frame();
@@ -609,7 +616,7 @@ fn toolbar_names(g: &mut Graph, width: f32, touch: bool) -> Vec<String> {
     let mut out = None;
     for _ in 0..3 {
         out = Some(headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-            g.show_toolbar(ui, &crate::l10n::english(), &tc);
+            g.show_toolbar(ui, &crate::l10n::english(), &tc, NO_DIGITS);
         }));
     }
     let (nodes, _) = a11y(&out.expect("drawn"));

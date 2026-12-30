@@ -276,21 +276,28 @@ AC+DC V) get two more toolbar groups:
   or **T2**, **Relative** or **Peak Max** on a UT181A) or a sub-value. It
   shows with a software [scale](#scale) too, offering **Raw**. Switching
   keeps the graph: the two series change places with their past, and the
-  left Y axis moves to the new series' unit. If the meter stops sending the
-  chosen sub-value, the graph returns to **Main**, which kept its past too.
+  left Y axis moves to the new series' unit; one whose past isn't kept
+  (below) starts a new graph. If the meter stops sending the chosen
+  sub-value, the graph returns to **Main**, which kept its past too.
 - **Show:** has one chip per sub-value, drawing or hiding its trace beside
-  the plotted series. Up to four units are drawn at once; a chip past that is
-  greyed out until another unit is hidden. Hidden traces are still recorded,
-  and stay hidden at the next launch.
+  the plotted series. Up to four are drawn at once, in up to four units; a
+  chip past that is greyed out until another trace or unit is hidden. The
+  choice is saved for that meter and mode; before you make one, the first
+  four are drawn. The graph keeps the past of a hidden trace, except where
+  one picked beyond the first four has taken its place.
+- A group whose chips need more than one line is a list. **Plot:** is one
+  button that opens it. **Show:** has the chips of the traces drawn, then a
+  button such as **+12** that lists every sub-value, ticked while drawn. Both
+  lists give what each series reads.
 - The chips are the graph's key: the selected **Plot:** chip and every
   **Show:** chip carry a sample of their line, and every chip names its
-  unit when the series are in more than one.
+  unit when the series measure more than one quantity.
 - Sub-values are drawn as dashed or dotted lines. Each keeps going where the
   plotted series is over range.
-- A sub-value in another unit, such as a UT181A's frequency and period beside
-  its AC voltage, gets a Y axis of its own on the right, its labels in the
-  unit. Two or more right axes share one column. A narrow window drops the
-  right axes until it is widened.
+- A sub-value of another quantity, such as a UT181A's frequency and period
+  beside its AC voltage, gets a Y axis of its own on the right, its labels in
+  the unit. Two or more right axes share one column. A window too narrow for
+  them greys out the traces that need one.
 - The minimap, the cursors, the Mean/Min/Max/Ref overlays, the histogram and
   the visible-window statistics follow the plotted series, on the left axis.
 
@@ -901,7 +908,7 @@ When started from a terminal, dmm-gui logs there as [dmm-cli](cli-reference.md#e
 - Every feature is reachable from the keyboard. See [Keyboard Shortcuts](#keyboard-shortcuts) for the full list.
 - Tab and Shift+Tab cycle through every control in visual order, with a visible focus outline.
 - Custom widgets respond to arrow keys when focused: **Left/Right** pans the graph minimap, **Up/Down** resizes the recording-panel divider, and **Left/Right** resizes a column by the line beside it, and the arrow keys move a panel by its grip in the [Layout](#layout) settings. Inside the Customize colors popup, the saturation/value square and the hue gradient also accept arrow keys.
-- The mode and range dropdowns under the reading, and the Settings **Device**, **Bluetooth device** and **Language** lists, open on Enter or Space; Up/Down move, Enter picks, Esc or Tab closes. In the **Device** list, Left/Right move to the next column. The list under **📌** works the same, and stays open as Enter or Space ticks a value.
+- The mode and range dropdowns under the reading, and the Settings **Device**, **Bluetooth device** and **Language** lists, open on Enter or Space; Up/Down move, Enter picks, Esc or Tab closes. In the **Device** list, Left/Right move to the next column. The graph's **Plot:** list works the same. So do the lists under **📌** and the graph's **Show:**, which stay open as Enter or Space ticks a value.
 - Text inputs (Y axis min/max, envelope window seconds, reference values) carry hint text that screen readers announce as the field name.
 - The `?` help overlay and the **What's New** window keep focus inside while open and return it to the control that opened them when closed.
 
@@ -912,7 +919,7 @@ Screen reader support is built on [AccessKit](https://accesskit.dev/) and expose
 - Every button, toggle, text field, and custom widget has a spoken name; icon-only buttons, color swatches, the graph minimap and the resize bars announce what they do instead of their glyph or color.
 - Toggle buttons like HOLD, REL, RANGE, AUTO, MAX/MIN, PEAK, the graph's LIVE button, **Scale** and **Alarm** announce whether they are on or off. The **▸** beside **Scale** and **Alarm** announces as "Scale settings" or "Alarm settings", expanded or collapsed.
 - The **Device** list announces each meter by its full name, brand included (a brand heading shows it once on screen), and a real meter's support level.
-- The graph toolbar's **Plot:** chips announce as "Plot \<name\>" radio buttons and its **Show:** chips as "Show \<name\> trace" toggles.
+- The graph toolbar's **Plot:** chips and list entries announce as "Plot \<name\>" radio buttons and its **Show:** ones as "Show \<name\> trace" toggles.
 - The reading is one item for a screen reader, its units said by name (millivolts, kilohms), spoken as it changes, at most once per **Screen reader updates** interval ([Settings](#settings)); a change of mode is spoken at once, except under **Never**, and a lost connection always is. Under **Never**, the reading a screen reader reads on demand is at most 5 s old. With Narrator's cursor left on the reading, each change is read twice, unless **Only while the reading has focus** is on. Active status flags (HOLD, REL, MIN, MAX, AUTO, ...) are spoken alongside the value so toggling them via the on-device buttons gives audible confirmation. A reading passed through a software [scale](#scale) ends with ", software scaled"; one past an [alarm limit](#alarm) with ", above the high limit" or ", below the low limit".
 - Sub-values are spoken after the mode, MIN/MAX times included: the [pinned](#pinned-sub-values) ones, whatever the window shows. Under **Automatic** they are the first four, or all with five or fewer. An unpinned value that is over range, or a COMP that fails, is spoken by name while it lasts. The other rows on screen are items to read one by one, each changing at most once per **Screen reader updates** interval; **▾ 11 more** brings up the folded ones.
 - The graph announces a one-line summary of what it's showing: which series is plotted, time window, Y-axis range, number of samples, the sub-value traces drawn beside it, whether it's following live, and the most recent reading (using the same digit string the sighted user sees) — or that the meter is currently over range. The summary updates whenever any of those change.
