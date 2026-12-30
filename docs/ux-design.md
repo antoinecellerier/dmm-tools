@@ -267,6 +267,20 @@ text colour, a control lines up on the edge its neighbours use, a row says no
 word twice, and a heading adds no gap of its own: emphasis and stray spacing
 pull the eye from the measurement.
 
+**Several sub-values stand in columns, at every size.** Two or more fill as
+many columns as fit, a name at the left and digits right-aligned, where a
+run-on line would shift each value whenever one before it changed length.
+The columns are sized by the room a value may need, not by its text of the
+moment: digits and signs move nothing, and a longer unit or time widens its
+row once, for good (`display/aux_columns.rs`). A time stands by the name, in
+the weak colour, as it qualifies the value rather than being one.
+
+**A value that stops coming keeps its row.** It shows dashes, so the rows
+under it hold still while someone reads them. The rows are forgotten with
+the reading they belong to: another mode, HOLD, REL, MIN/MAX, COMP or a
+recording (`app/held_reading.rs`). A lone sub-value just goes, having
+nothing under it to hold in place.
+
 **A button promises a press.** The remote buttons mirror the meter's front
 panel and send a raw press, so their labels and tooltips promise no more;
 naming a destination is the readout dropdowns' job. A model whose key goes by

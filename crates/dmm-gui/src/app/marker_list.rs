@@ -228,7 +228,7 @@ pub(super) fn log_line(l10n: &Localizer, m: &Measurement) -> String {
             label.as_ref(),
             aux.value_str(),
             aux.unit_or(&m.unit),
-            aux.elapsed_secs.map(|time| format!("@{}s", time.secs())),
+            aux.elapsed_secs,
         )
     }));
     let aux = if summary.is_empty() {

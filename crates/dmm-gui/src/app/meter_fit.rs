@@ -49,6 +49,9 @@ pub(super) struct MeterFit {
     pub(super) content_height: f32,
     /// Cached reading dimension ratios for big meter mode.
     pub(super) reading_ratios: ReadingRatios,
+    /// The size of the sub-values' columns as last drawn, per point of the
+    /// value's: not in the ratios, as the fit lays them out afresh each frame.
+    pub(super) columns: egui::Vec2,
     /// Key of the inputs the cache was built from.
     cache_key: u64,
     /// Key of the inputs being re-measured, whose passes `recalc_passes`
@@ -68,6 +71,7 @@ impl MeterFit {
         Self {
             content_height: DEFAULT_METER_CONTENT_HEIGHT,
             reading_ratios: ReadingRatios::default(),
+            columns: egui::Vec2::ZERO,
             cache_key: 0,
             pass_key: 0,
             recalc_passes: 0,
@@ -203,8 +207,9 @@ impl MeterFit {
     pub(super) fn min_window_size(&self, content: WindowContent, bar_min_w: f32) -> egui::Vec2 {
         let min_font = display::MIN_BIG_METER_FONT_SIZE;
         let min_scale = min_font / display::BASE_READING_FONT_SIZE;
-        let reading_w = self.reading_ratios.w * min_font;
-        let reading_h = self.reading_ratios.h * min_font + self.content_height * min_scale;
+        let reading_w = self.reading_ratios.w.max(self.columns.x) * min_font;
+        let reading_h =
+            (self.reading_ratios.h + self.columns.y) * min_font + self.content_height * min_scale;
         match content {
             WindowContent::ReadingOnly => egui::vec2(reading_w, reading_h),
             WindowContent::Meter => egui::vec2(reading_w.max(bar_min_w), reading_h),
@@ -229,9 +234,10 @@ pub(super) struct FitInputs {
     /// ([`MeterFit::grow`]): a line as wide as the window would stay a
     /// character past its edge.
     pub(super) range_label: Cow<'static, str>,
-    /// Sub-value rows change the reading's height without changing the mode
-    /// word (a UT181A entering MIN/MAX), so the fitted font has to be
-    /// re-measured.
+    /// None, one, or two for several. A lone sub-value's row is part of the
+    /// ratios the fit measures, and comes and goes without changing the mode
+    /// word; the columns of several are not, whatever their rows: each frame
+    /// adds the ones it draws (`display::ReadingRatios`).
     pub(super) aux_values: usize,
     /// The meter's badges on the mode line (HOLD, REL): one more wraps the
     /// line or lengthens the row, so the reading is a little smaller while

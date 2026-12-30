@@ -922,7 +922,7 @@ impl App {
             // stretch never exist — a data gap the graph should show even if
             // the pause is shorter than its elapsed-time threshold.
             self.mark_data_loss();
-            self.held.clear();
+            self.held.clear_values();
         }
         if let Some(worker) = &self.connection.worker {
             worker.control(ThreadControl::SetPaused(paused));
@@ -1175,7 +1175,7 @@ impl App {
                 aux_values: self
                     .last_measurement
                     .as_ref()
-                    .map_or(0, |m| m.aux_values.len()),
+                    .map_or(0, |m| m.aux_values.len().min(2)),
                 badges: self
                     .last_measurement
                     .as_ref()
@@ -1233,7 +1233,7 @@ impl App {
                         state: self.reading_state(),
                         choices: self.readouts(),
                     };
-                    let (scale, measured_ratios, picked) = display::show_reading_large(
+                    let drawn = display::show_reading_large(
                         ui,
                         &cx,
                         self.last_measurement.as_ref(),
@@ -1243,9 +1243,12 @@ impl App {
                         },
                         no_reading,
                     );
-                    if let Some(pick) = picked {
+                    let scale = drawn.scale;
+                    let measured_ratios = drawn.ratios;
+                    if let Some(pick) = drawn.picked {
                         self.apply_pick(pick);
                     }
+                    self.meter_fit.columns = drawn.columns;
                     let after_reading = ui.cursor().top();
                     // Under the reading and measured with what is below it,
                     // so the fit makes room for the line as for the buttons.
@@ -2985,13 +2988,13 @@ mod tests {
         Some(to_rect(node.bounds().expect("a drawn label has bounds")))
     }
 
-    /// The user's case: a T2-T1 difference with T1 and T2 under it, in a
+    /// A T2-T1 difference with T1 and T2, or a UT181A's MIN/MAX and Raw, in a
     /// wide, short minimal-mode window. Through the real fit loop the
-    /// sub-values settle beside the value, before the mode line, and the
-    /// row's far end — the AUTO badge — stays inside the window; the same
-    /// with a UT181A's four MIN/MAX rows, which outgrow the value.
+    /// sub-values settle where they cost the value least height: beside it,
+    /// before the mode line, or all on one line under it. Either way the
+    /// row's far end — the AUTO badge — stays inside the window.
     #[test]
-    fn a_wide_minimal_window_settles_with_the_sub_values_beside_the_value() {
+    fn a_wide_minimal_window_spends_little_height_on_the_sub_values() {
         use dmm_lib::flags::StatusFlags;
         use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement};
         let row = |label: &'static str, digits: &str| AuxValue {
@@ -3043,9 +3046,14 @@ mod tests {
                 let first = find(rows[0].label.as_ref());
                 let mode = find("Temp \u{00B0}C T2-T1");
                 let auto = find("AUTO");
+                let beside = value.right() < first.left() && first.right() < mode.left();
+                let one_line = rows.iter().all(|row| {
+                    let row = find(row.label.as_ref());
+                    row.top() == first.top() && row.top() >= value.bottom()
+                });
                 assert!(
-                    value.right() < first.left() && first.right() < mode.left(),
-                    "{case}: value {value:?}, sub-values {first:?}, mode {mode:?} not side by side"
+                    beside || one_line,
+                    "{case}: value {value:?}, sub-values from {first:?}, mode {mode:?}"
                 );
                 assert!(
                     screen.contains_rect(auto),
@@ -3477,7 +3485,7 @@ mod tests {
     fn a_notice_that_comes_and_goes_resizes_the_big_meter_once() {
         use dmm_lib::error::Error;
         for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
-            for (w, h) in [(1000.0, 540.0), (454.0, 300.0)] {
+            for (w, h) in [(1000.0, 540.0), (454.0, 240.0)] {
                 let case = format!("{mode:?} at {w}x{h}");
                 let mut app = ac_volts_with(["59.951", "Hz"], ["16.680", "ms"]);
                 app.big_meter_mode = mode;

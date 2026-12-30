@@ -69,6 +69,56 @@ reading-spoken-labelled-at =
         [one] { $label } { $value } at { $seconds } second
        *[other] { $label } { $value } at { $seconds } seconds
     }
+# The same from a minute up: caught $minutes minutes (1 to 59) and $seconds
+# seconds (0 to 59) after MIN/MAX began, drawn as "@2m 5s". $label and
+# $value as in reading-spoken-labelled.
+reading-spoken-labelled-at-minutes =
+    { $label } { $value } at { $minutes ->
+        [one] { $minutes } minute
+       *[other] { $minutes } minutes
+    } { $seconds ->
+        [one] { $seconds } second
+       *[other] { $seconds } seconds
+    }
+# The same from an hour up: $hours hours and $minutes minutes (0 to 59),
+# drawn as "@1h 03m". $label and $value as in reading-spoken-labelled.
+reading-spoken-labelled-at-hours =
+    { $label } { $value } at { $hours ->
+        [one] { $hours } hour
+       *[other] { $hours } hours
+    } { $minutes ->
+        [one] { $minutes } minute
+       *[other] { $minutes } minutes
+    }
+# A sub-value counted or averaged over $seconds seconds (0 to 59), such as an
+# energy or an average, e.g. "Energy 23.6 Wh over 12 seconds": how long it
+# was measured, not when. $label and $value as in reading-spoken-labelled.
+reading-spoken-labelled-over =
+    { $seconds ->
+        [one] { $label } { $value } over { $seconds } second
+       *[other] { $label } { $value } over { $seconds } seconds
+    }
+# The same from a minute up: over $minutes minutes (1 to 59) and $seconds
+# seconds (0 to 59), drawn as "48m 37s". $label and $value as in
+# reading-spoken-labelled.
+reading-spoken-labelled-over-minutes =
+    { $label } { $value } over { $minutes ->
+        [one] { $minutes } minute
+       *[other] { $minutes } minutes
+    } { $seconds ->
+        [one] { $seconds } second
+       *[other] { $seconds } seconds
+    }
+# The same from an hour up: over $hours hours and $minutes minutes (0 to
+# 59), drawn as "1h 03m". $label and $value as in reading-spoken-labelled.
+reading-spoken-labelled-over-hours =
+    { $label } { $value } over { $hours ->
+        [one] { $hours } hour
+       *[other] { $hours } hours
+    } { $minutes ->
+        [one] { $minutes } minute
+       *[other] { $minutes } minutes
+    }
 # Said in place of the digits when the input is past the range (OL).
 reading-spoken-overload = overload
 # The non-contact voltage detector's level; $level is a number from 1 up.

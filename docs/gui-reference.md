@@ -104,11 +104,14 @@ corner and expire on their own, pausing while the pointer is over them.
 
 - Primary value in large monospace font, as the meter displays it
 - Unit shown adjacent (e.g. "V", "mV", "kΩ")
-- Sub-value rows under the reading for meters that send them (such as the
+- Sub-values under the reading for meters that send them (such as the
   UT181A, the UT171 and the UT61E+'s AC component in AC+DC V): label, value
-  and unit, plus `@Ns` for the MIN/MAX timestamps. The one-line reading
-  condenses them to one line; in a wide big-meter window they sit beside the
-  reading. In AC+DC V the reading itself is captioned **DC**.
+  and unit. Two or more stand in as many columns as fit, read down each
+  column. In AC+DC V the reading itself is captioned **DC**.
+- A sub-value's time: `@2m 5s` is when a MIN/MAX value was caught, `48m 37s`
+  how long an average or an energy covers. A time several values share is
+  shown on the first.
+- Dashes (`---`) in place of a sub-value the meter has stopped sending
 - Mode and range label below in smaller text, or beside the value where
   the reading's column is wide enough for both
 - The value's size is the layout's **Reading** size, 100% to 300%, as far as

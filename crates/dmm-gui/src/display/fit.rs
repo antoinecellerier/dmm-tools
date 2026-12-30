@@ -3,7 +3,7 @@
 
 use eframe::egui::Vec2;
 
-use super::aux_grid::AuxGridMetrics;
+use super::aux_grid::AuxMetrics;
 use super::{MODE_SIZE_RATIO, SEPARATOR_WIDTH, divider_gap};
 
 /// Cached ratios of rendered reading dimensions to font size.
@@ -14,7 +14,9 @@ use super::{MODE_SIZE_RATIO, SEPARATOR_WIDTH, divider_gap};
 /// differ only in where the sub-value grid goes, under it or beside it. So
 /// the cache holds the line alone, and the fit adds the grid, whose size it
 /// works out from the text: either layout measures the line for both, and
-/// the one not drawn is never judged by a stale guess.
+/// the one not drawn is never judged by a stale guess. The two-line layout's
+/// leave the sub-values' columns out too, whose number follows the size being
+/// weighed; a lone sub-value's row is in them.
 #[derive(Clone)]
 pub struct ReadingRatios {
     /// Two-line layout: reading width / font_size.
@@ -106,11 +108,30 @@ pub(super) enum ReadingLayout {
     Beside,
 }
 
+impl ReadingLayout {
+    /// The width the sub-values have in this layout, `value_size` the
+    /// value's: the window's, or what the line leaves of it beside the value.
+    pub(super) fn grid_room(
+        self,
+        avail: Vec2,
+        ratios: &ReadingRatios,
+        grid: &GridFit,
+        value_size: f32,
+    ) -> f32 {
+        match self {
+            Self::TwoLine | Self::Below => avail.x,
+            Self::Beside => {
+                avail.x - ratios.row_w * value_size - grid.beside_extra_width(value_size, 0.0)
+            }
+        }
+    }
+}
+
 /// The sub-value grid as the fit weighs it: its text, laid out once, and
 /// the pixel spacing egui puts around it.
 pub(super) struct GridFit {
-    pub(super) metrics: AuxGridMetrics,
-    /// egui's `interact_size`, the floor under every grid cell.
+    pub(super) metrics: AuxMetrics,
+    /// egui's `interact_size`, the floor under every cell of a lone row.
     pub(super) min_cell: Vec2,
     /// egui's vertical `item_spacing`, left under the grid as under any
     /// widget.
@@ -121,17 +142,27 @@ pub(super) struct GridFit {
 }
 
 impl GridFit {
-    /// The grid's size beside or under a value at `value_size`.
-    pub(super) fn size(&self, value_size: f32) -> Vec2 {
-        self.metrics
-            .size(value_size * MODE_SIZE_RATIO, self.min_cell)
+    /// The rows the grid has in `room` points of width, beside or under a
+    /// value at `value_size`.
+    pub(super) fn rows(&self, value_size: f32, room: f32) -> usize {
+        self.metrics.rows_in(value_size * MODE_SIZE_RATIO, room)
     }
 
-    /// What the beside layout adds to the line's width at `value_size`: the
-    /// grid, a second separator, and the spacing either side of it.
-    pub(super) fn beside_extra_width(&self, value_size: f32) -> f32 {
+    /// The grid's size with those rows.
+    pub(super) fn size(&self, value_size: f32, room: f32) -> Vec2 {
+        self.metrics.size(
+            self.rows(value_size, room),
+            value_size * MODE_SIZE_RATIO,
+            self.min_cell,
+        )
+    }
+
+    /// What the beside layout adds to the line's width at `value_size`: a
+    /// grid `grid_width` wide, a second separator, and the spacing either
+    /// side of it.
+    pub(super) fn beside_extra_width(&self, value_size: f32, grid_width: f32) -> f32 {
         beside_extra_width(
-            self.size(value_size).x,
+            grid_width,
             divider_gap(value_size * MODE_SIZE_RATIO, self.selectors),
         )
     }
@@ -191,24 +222,32 @@ pub(super) fn pick_layout(
     grid: Option<&GridFit>,
     last: Option<ReadingLayout>,
 ) -> (ReadingLayout, f32) {
-    let two_line = (avail.x / ratios.w).min(avail.y / (ratios.h + content_coeff));
+    // The closed form, as the ratios are of the whole reading: with no
+    // sub-values, or for the two-line layout with a lone one.
+    let closed = |w: f32, h: f32| (avail.x / w).min(avail.y / (h + content_coeff));
+    // The largest size at which the reading and the grid under it fit.
+    let over = |grid: &GridFit, w: f32, h: f32| {
+        largest_fitting_size(avail.x.max(avail.y), |s| {
+            let g = grid.size(s, avail.x);
+            w * s <= avail.x
+                && g.x <= avail.x
+                && (h + content_coeff) * s + g.y + grid.spacing_y <= avail.y
+        })
+    };
+    let two_line = match grid {
+        Some(grid) if matches!(grid.metrics, AuxMetrics::Columns(_)) => {
+            over(grid, ratios.w, ratios.h)
+        }
+        _ => closed(ratios.w, ratios.h),
+    };
     let (below, beside) = match grid {
-        // The closed form, as with no grid the line is the whole reading.
-        None => (
-            (avail.x / ratios.row_w).min(avail.y / (ratios.row_h + content_coeff)),
-            0.0,
-        ),
+        None => (closed(ratios.row_w, ratios.row_h), 0.0),
         Some(grid) => {
-            let limit = avail.x.max(avail.y);
-            let below = largest_fitting_size(limit, |s| {
-                let g = grid.size(s);
-                ratios.row_w * s <= avail.x
-                    && g.x <= avail.x
-                    && (ratios.row_h + content_coeff) * s + g.y + grid.spacing_y <= avail.y
-            });
-            let beside = largest_fitting_size(limit, |s| {
-                let g = grid.size(s);
-                ratios.row_w * s + grid.beside_extra_width(s) <= avail.x
+            let below = over(grid, ratios.row_w, ratios.row_h);
+            let beside = largest_fitting_size(avail.x.max(avail.y), |s| {
+                let room = ReadingLayout::Beside.grid_room(avail, ratios, grid, s);
+                let g = grid.size(s, room);
+                ratios.row_w * s + grid.beside_extra_width(s, g.x) <= avail.x
                     && (ratios.row_h * s).max(g.y + grid.spacing_y) + content_coeff * s <= avail.y
             });
             (below, beside)
@@ -248,20 +287,19 @@ const LAYOUT_SWITCH_MARGIN: f32 = 0.02;
 mod tests {
     use super::*;
     use crate::display::BASE_READING_FONT_SIZE;
+    use crate::display::aux_columns::AuxColumns;
     use eframe::egui::vec2;
 
     /// Two T1/T2-sized sub-values, as `GridFit` sees them at the side
     /// panel's size: a 2-row grid about 120 px wide and 40 tall there.
     fn two_row_grid() -> GridFit {
         GridFit {
-            metrics: AuxGridMetrics {
-                font_size: BASE_READING_FONT_SIZE * MODE_SIZE_RATIO,
-                label_w: 18.0,
-                value_w: 80.0,
-                secs_w: 0.0,
-                text_h: 18.0,
-                rows: 2,
-            },
+            metrics: AuxMetrics::Columns(AuxColumns::of_rows(
+                2,
+                BASE_READING_FONT_SIZE * MODE_SIZE_RATIO,
+                18.0,
+                80.0,
+            )),
             min_cell: vec2(40.0, 18.0),
             spacing_y: 3.0,
             selectors: true,
@@ -287,12 +325,14 @@ mod tests {
             let (layout, size) = pick_layout(avail, 0.0, &line_ratios(), Some(&grid), None);
             assert_eq!(layout, ReadingLayout::Beside, "{avail:?}");
             // And what it picked fits.
-            let width = line_ratios().row_w * size + grid.beside_extra_width(size);
+            let room = layout.grid_room(avail, &line_ratios(), &grid, size);
+            let g = grid.size(size, room);
+            let width = line_ratios().row_w * size + grid.beside_extra_width(size, g.x);
             assert!(
                 width <= avail.x + 0.01,
                 "{avail:?}: {width} px wide at {size}"
             );
-            let height = (line_ratios().row_h * size).max(grid.size(size).y + grid.spacing_y);
+            let height = (line_ratios().row_h * size).max(g.y + grid.spacing_y);
             assert!(
                 height <= avail.y + 0.01,
                 "{avail:?}: {height} px tall at {size}"

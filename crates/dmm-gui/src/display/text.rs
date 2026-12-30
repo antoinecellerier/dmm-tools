@@ -115,28 +115,14 @@ pub(super) fn live_region_label(
     // spoken order follows neither; it stays put while the layout moves.
     // Without them a UT181A user in MIN/MAX hears only the live value and
     // never the extremes the meter is actually displaying.
-    for aux in m.present_aux() {
+    for (aux, time) in aux_with_times(m) {
+        if matches!(aux.value, MeasuredValue::Absent) {
+            continue;
+        }
         let shown = spoken_aux_value(l10n, aux);
         let value = spoken_amount(l10n, &shown, aux.unit_or(&m.unit));
         let label = l10n.label(TextKind::Aux, &aux.label);
-        phrases.push(match aux.elapsed_secs.map(Elapsed::secs) {
-            // The visible row ends in "@12s"; spelling it out is the only
-            // way an AT user learns *when* a MIN/MAX extreme was caught,
-            // which is half of what those readings mean.
-            Some(secs) => tr!(
-                l10n,
-                "reading-spoken-labelled-at",
-                label = label,
-                value = value,
-                seconds = secs
-            ),
-            None => tr!(
-                l10n,
-                "reading-spoken-labelled",
-                label = label,
-                value = value
-            ),
-        });
+        phrases.push(spoken_labelled(l10n, label, value, time));
     }
     // Speak the same status flags that the visible badge row shows. Without
     // this, a screen reader user toggling HOLD/REL/MIN/MAX/AUTO via the
@@ -157,6 +143,76 @@ pub(super) fn live_region_label(
         Some(Zone::Inside) | None => {}
     }
     phrases.join(&*tr!(l10n, "reading-spoken-separator"))
+}
+
+/// A sub-value with its name and its time, whose sign on screen ("@2m 5s",
+/// or a span alone) says nothing aloud: "at 2 minutes 5 seconds", the only
+/// way a listener learns when a MIN/MAX extreme was caught, or "over" them.
+/// In the units drawn: from an hour up, hours and minutes.
+fn spoken_labelled<'a>(
+    l10n: &'a Localizer,
+    label: Cow<'a, str>,
+    value: String,
+    time: Option<Elapsed>,
+) -> Cow<'a, str> {
+    let Some(time) = time else {
+        return tr!(
+            l10n,
+            "reading-spoken-labelled",
+            label = label,
+            value = value
+        );
+    };
+    let secs = time.secs();
+    let (hours, minutes, seconds) = (secs / 3600, secs / 60 % 60, secs % 60);
+    match (time, hours, minutes) {
+        (Elapsed::At(_), 0, 0) => tr!(
+            l10n,
+            "reading-spoken-labelled-at",
+            label = label,
+            value = value,
+            seconds = seconds
+        ),
+        (Elapsed::At(_), 0, _) => tr!(
+            l10n,
+            "reading-spoken-labelled-at-minutes",
+            label = label,
+            value = value,
+            minutes = minutes,
+            seconds = seconds
+        ),
+        (Elapsed::At(_), _, _) => tr!(
+            l10n,
+            "reading-spoken-labelled-at-hours",
+            label = label,
+            value = value,
+            hours = hours,
+            minutes = minutes
+        ),
+        (Elapsed::Over(_), 0, 0) => tr!(
+            l10n,
+            "reading-spoken-labelled-over",
+            label = label,
+            value = value,
+            seconds = seconds
+        ),
+        (Elapsed::Over(_), 0, _) => tr!(
+            l10n,
+            "reading-spoken-labelled-over-minutes",
+            label = label,
+            value = value,
+            minutes = minutes,
+            seconds = seconds
+        ),
+        (Elapsed::Over(_), _, _) => tr!(
+            l10n,
+            "reading-spoken-labelled-over-hours",
+            label = label,
+            value = value,
+            hours = hours,
+            minutes = minutes
+        ),
+    }
 }
 
 /// `value` as shown, then `unit` (its symbol, which may be empty) said by
@@ -535,13 +591,23 @@ fn hash_value(value: &MeasuredValue, display_raw: Option<&str>, h: &mut impl Has
     }
 }
 
-/// Right-align a sub-value to the primary reading's 7-character width.
-///
-/// Same reasoning as [`format_display_raw`]: every caller draws this with
-/// `FontId::monospace`, so a fixed width keeps the digits from shifting
-/// sideways between frames and lines the sub-value rows up with each other.
-pub(super) fn format_aux_value(aux: &AuxValue) -> String {
-    format!("{:>7}", aux.value_str())
+/// `m`'s sub-values, each with the time to show and speak beside it. Several
+/// counted over the same span, as an energy and an apparent energy on one
+/// timer are, give it once, on the first of them. A missing value has none.
+pub(super) fn aux_with_times(
+    m: &Measurement,
+) -> impl Iterator<Item = (&AuxValue, Option<Elapsed>)> {
+    let present = |aux: &AuxValue| !matches!(aux.value, MeasuredValue::Absent);
+    m.aux_values.iter().enumerate().map(move |(i, aux)| {
+        let given = |time: &Elapsed| {
+            matches!(time, Elapsed::Over(_))
+                && m.aux_values[..i]
+                    .iter()
+                    .any(|before| present(before) && before.elapsed_secs.as_ref() == Some(time))
+        };
+        let time = aux.elapsed_secs.filter(|time| present(aux) && !given(time));
+        (aux, time)
+    })
 }
 
 #[cfg(test)]
@@ -1036,6 +1102,70 @@ mod tests {
         assert!(label.ends_with("Avg 4.5000 volts"), "got {label:?}");
     }
 
+    /// A moment is said "at" and a span "over", in the units drawn, each
+    /// with its own plural; under a minute a moment is said as in seconds.
+    #[test]
+    fn a_time_is_spoken_as_the_moment_or_the_span_it_is() {
+        let en = en();
+        let said = |time| spoken_labelled(&en, "Max".into(), "5 volts".into(), Some(time));
+        for (time, want) in [
+            (Elapsed::At(1), "at 1 second"),
+            (Elapsed::At(59), "at 59 seconds"),
+            (Elapsed::At(125), "at 2 minutes 5 seconds"),
+            (Elapsed::At(61), "at 1 minute 1 second"),
+            (Elapsed::At(3661), "at 1 hour 1 minute"),
+            (Elapsed::At(7800), "at 2 hours 10 minutes"),
+            (Elapsed::Over(1), "over 1 second"),
+            (Elapsed::Over(12), "over 12 seconds"),
+            (Elapsed::Over(2917), "over 48 minutes 37 seconds"),
+            (Elapsed::Over(3780), "over 1 hour 3 minutes"),
+        ] {
+            assert_eq!(said(time), format!("Max 5 volts {want}"));
+        }
+    }
+
+    /// Values on one timer give their span once, on the first, drawn and
+    /// spoken alike, wherever the others stand; a moment is each value's
+    /// own, and a missing value has no time to give.
+    #[test]
+    fn a_span_several_values_share_is_given_once() {
+        let timed = |label, time| {
+            let mut a = aux(label, "1.0", "Wh");
+            a.elapsed_secs = Some(time);
+            a
+        };
+        let mut m =
+            Measurement::test_fixture(MeasuredValue::Normal(5.0), "W", StatusFlags::default());
+        m.aux_values = vec![
+            timed("Energy", Elapsed::Over(70)),
+            aux("PF", "0.98", ""),
+            timed("Apparent energy", Elapsed::Over(70)),
+            timed("Average", Elapsed::Over(71)),
+            timed("Max", Elapsed::At(70)),
+            timed("Min", Elapsed::At(70)),
+        ];
+        let times = |m: &Measurement| -> Vec<Option<Elapsed>> {
+            aux_with_times(m).map(|(_, time)| time).collect()
+        };
+        let (over, at) = (Some(Elapsed::Over(70)), Some(Elapsed::At(70)));
+        assert_eq!(
+            times(&m),
+            [over, None, None, Some(Elapsed::Over(71)), at, at]
+        );
+        let label = live_region_label(&en(), Some(&m), ReadingState::PLAIN, NO_READING_TITLE);
+        assert_eq!(label.matches("over 1 minute 10 seconds").count(), 1);
+
+        // The first gone quiet, the next one gives it.
+        m.aux_values[0].value = MeasuredValue::Absent;
+        assert_eq!(times(&m)[..3], [None, None, over]);
+        let label = live_region_label(&en(), Some(&m), ReadingState::PLAIN, NO_READING_TITLE);
+        assert!(!label.contains("Energy"), "a missing value is not spoken");
+        assert!(
+            label.contains("Apparent energy 1.0 Wh over 1 minute 10 seconds"),
+            "{label:?}"
+        );
+    }
+
     /// The unit falls back to the main reading's when the sub-value doesn't
     /// carry its own (MIN/MAX), and an overloaded sub-value is spoken as a
     /// word rather than as the letters "O L".
@@ -1221,19 +1351,6 @@ mod tests {
             live_region_fingerprint(&en(), Some(&m), ReadingState::PLAIN, NO_READING_TITLE),
             "a relabelled sub-value must be noticed"
         );
-    }
-
-    /// The sub-value rows are monospace, so a fixed width keeps the digits
-    /// from shifting sideways as the reading changes.
-    #[test]
-    fn format_aux_value_pads_to_the_reading_width() {
-        assert_eq!(
-            format_aux_value(&aux("Frequency", "50.01", "Hz")),
-            "  50.01"
-        );
-        let mut over = aux("Max", "0", "");
-        over.value = MeasuredValue::Overload;
-        assert_eq!(format_aux_value(&over), "     OL");
     }
 
     /// The SCALE badge is visual; the spoken label is how an AT user learns

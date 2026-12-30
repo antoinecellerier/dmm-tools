@@ -10,7 +10,12 @@
 //! sub-value a frame marks absent shows the last value that came under its
 //! label. Without it the digits would blank every other frame and the rows
 //! come and go.
+//!
+//! A meter that sends several sub-values may leave one out for a while — a
+//! frequency with no signal to count. Its row stays, marked absent, so the
+//! rows after it keep their places.
 
+use std::borrow::Cow;
 use std::time::Instant;
 
 use dmm_lib::flags::StatusFlags;
@@ -54,13 +59,22 @@ pub(super) struct HeldReading {
     /// Sub-values that came in frames without the main reading, or in frames
     /// that mark another sub-value absent, in the order first seen.
     parts: Vec<(AuxValue, Seen)>,
+    /// The names of the reading's rows, in the meter's order, once it has
+    /// shown two or more: with fewer there is no row to keep in place.
+    rows: Vec<Cow<'static, str>>,
 }
 
 impl HeldReading {
     /// Forget everything: the next frame is shown as it came. For a
-    /// reconnect, a pause or a clear — a reading from before one of those
-    /// must never sit beside one from after it.
+    /// reconnect or a clear.
     pub(super) fn clear(&mut self) {
+        self.clear_values();
+        self.rows.clear();
+    }
+
+    /// Forget the readings, but not which rows there are: for a pause, as a
+    /// reading from before one must never sit beside one from after it.
+    pub(super) fn clear_values(&mut self) {
         self.main = None;
         self.parts.clear();
     }
@@ -74,7 +88,46 @@ impl HeldReading {
     /// meter that never sends a frame without the main reading, nor a
     /// sub-value marked absent beside it, never gets past the first check,
     /// and nothing is cloned for it.
+    ///
+    /// A row the reading had and this frame lacks is there all the same,
+    /// marked absent.
     pub(super) fn fill_in(&mut self, shown: Option<&Measurement>, m: Measurement) -> Measurement {
+        let m = self.fill_in_values(shown, m);
+        self.keep_rows(shown, m)
+    }
+
+    /// `m` with a row marked absent for each one the reading had and `m`
+    /// lacks, in its place among the others; what rows there are is learnt
+    /// afresh from a frame of another reading, or with a row not seen before.
+    fn keep_rows(&mut self, shown: Option<&Measurement>, mut m: Measurement) -> Measurement {
+        if shown.is_some_and(|s| !same_rows(s, &m))
+            || m.aux_values.iter().any(|a| !self.rows.contains(&a.label))
+        {
+            self.rows.clear();
+        }
+        if self.rows.is_empty() {
+            if m.aux_values.len() > 1 {
+                self.rows = m.aux_values.iter().map(|a| a.label.clone()).collect();
+            }
+            return m;
+        }
+        for (i, label) in self.rows.iter().enumerate() {
+            if !m.aux_values.iter().any(|a| a.label == *label) {
+                let missing = AuxValue {
+                    label: label.clone(),
+                    value: MeasuredValue::Absent,
+                    unit: Cow::Borrowed(""),
+                    display_raw: None,
+                    elapsed_secs: None,
+                };
+                m.aux_values.insert(i.min(m.aux_values.len()), missing);
+            }
+        }
+        m
+    }
+
+    /// [`HeldReading::fill_in`]'s values, the rows left as they come.
+    fn fill_in_values(&mut self, shown: Option<&Measurement>, m: Measurement) -> Measurement {
         let now = m.timestamp;
         let absent = !m.has_main_reading();
         // The frame carries only some of the reading: the rest comes in the
@@ -160,6 +213,14 @@ fn is_absent(aux: &AuxValue) -> bool {
 fn same_reading(shown: &Measurement, m: &Measurement) -> bool {
     let shows = |f: &StatusFlags| (f.hold, f.rel, f.min, f.max, f.avg, f.peak_min, f.peak_max);
     shown.mode == m.mode && shows(&shown.flags) == shows(&m.flags)
+}
+
+/// Whether `m` has the rows of the reading `shown` is of: as
+/// [`same_reading`], and COMP and the meter's own recording, which bring
+/// rows of theirs, as they were.
+fn same_rows(shown: &Measurement, m: &Measurement) -> bool {
+    let shows = |f: &StatusFlags| (f.comp, f.record);
+    same_reading(shown, m) && shows(&shown.flags) == shows(&m.flags)
 }
 
 #[cfg(test)]
@@ -520,5 +581,116 @@ mod tests {
         held.clear();
         let m = held.fill_in(Some(&m), ac(0.0124, at(t0, 1334)));
         assert!(matches!(m.value, MeasuredValue::Absent));
+    }
+
+    /// A frame with these rows, in this order.
+    fn rows_of(labels: &[&'static str], t: Instant) -> Measurement {
+        let mut m = dc(1.0, t);
+        m.mode = "V AC".into();
+        m.aux_values = labels.iter().map(|l| row(l, 1.0)).collect();
+        m
+    }
+
+    /// A value the meter stops sending leaves its row, marked absent, where
+    /// it was: first, last or in between.
+    #[test]
+    fn a_sub_value_left_out_keeps_its_row() {
+        let t0 = Instant::now();
+        let all = ["Voltage", "Frequency", "PF"];
+        for (left_out, i) in [("Voltage", 0), ("Frequency", 1), ("PF", 2)] {
+            let some: Vec<_> = all.into_iter().filter(|l| *l != left_out).collect();
+            let mut held = HeldReading::default();
+            let shown = show(
+                &mut held,
+                vec![
+                    rows_of(&all, t0),
+                    rows_of(&some, at(t0, 100)),
+                    rows_of(&some, at(t0, 60_000)),
+                ],
+            );
+            assert_eq!(labels(&shown), all, "{left_out} left out");
+            assert!(matches!(shown.aux_values[i].value, MeasuredValue::Absent));
+            assert_eq!(shown.present_aux().count(), 2);
+
+            // Even with every value gone.
+            let shown = held.fill_in(Some(&shown), rows_of(&[], at(t0, 60_100)));
+            assert_eq!(labels(&shown), all);
+            // And it comes back into its row.
+            let shown = held.fill_in(Some(&shown), rows_of(&all, at(t0, 60_200)));
+            assert_eq!(labels(&shown), all);
+            assert_eq!(shown.present_aux().count(), 3);
+        }
+    }
+
+    /// With one sub-value there is no row below to hold in place.
+    #[test]
+    fn a_lone_sub_value_leaves_no_row_behind() {
+        let t0 = Instant::now();
+        let mut held = HeldReading::default();
+        let shown = show(
+            &mut held,
+            vec![rows_of(&["Frequency"], t0), rows_of(&[], at(t0, 100))],
+        );
+        assert!(shown.aux_values.is_empty());
+    }
+
+    /// Rows belong to a reading: another mode, a modifier, COMP or a
+    /// recording has its own.
+    #[test]
+    fn a_change_of_mode_or_flags_forgets_the_rows() {
+        let t0 = Instant::now();
+        type Change = fn(&mut Measurement);
+        let changes: [(&str, Change); 10] = [
+            ("mode", |m| m.mode = "V DC".into()),
+            ("hold", |m| m.flags.hold = true),
+            ("rel", |m| m.flags.rel = true),
+            ("min", |m| m.flags.min = true),
+            ("max", |m| m.flags.max = true),
+            ("avg", |m| m.flags.avg = true),
+            ("peak max", |m| m.flags.peak_max = true),
+            ("peak min", |m| m.flags.peak_min = true),
+            ("comp", |m| m.flags.comp = true),
+            ("record", |m| m.flags.record = true),
+        ];
+        for (what, change) in changes {
+            let mut next = rows_of(&["Max"], at(t0, 100));
+            change(&mut next);
+            let mut held = HeldReading::default();
+            let shown = show(&mut held, vec![rows_of(&["Max", "Min"], t0), next]);
+            assert_eq!(labels(&shown), ["Max"], "{what}");
+        }
+    }
+
+    /// A row not seen before means other rows: a Brymen naming its displays
+    /// anew keeps none of the old names.
+    #[test]
+    fn a_row_not_seen_before_forgets_the_others() {
+        let t0 = Instant::now();
+        let mut held = HeldReading::default();
+        let shown = show(
+            &mut held,
+            vec![
+                rows_of(&["T1", "T2"], t0),
+                rows_of(&["T1", "T1-T2"], at(t0, 100)),
+            ],
+        );
+        assert_eq!(labels(&shown), ["T1", "T1-T2"]);
+    }
+
+    /// A pause keeps the rows but none of the readings; a clear keeps none.
+    #[test]
+    fn a_pause_keeps_the_rows_and_a_clear_does_not() {
+        let t0 = Instant::now();
+        for (cleared, want) in [(false, vec!["A", "B"]), (true, vec!["A"])] {
+            let mut held = HeldReading::default();
+            let shown = show(&mut held, vec![rows_of(&["A", "B"], t0)]);
+            if cleared {
+                held.clear();
+            } else {
+                held.clear_values();
+            }
+            let shown = held.fill_in(Some(&shown), rows_of(&["A"], at(t0, 100)));
+            assert_eq!(labels(&shown), want);
+        }
     }
 }

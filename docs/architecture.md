@@ -462,7 +462,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/bluetooth_device.rs` | The **Bluetooth device** setting: which device the radio's turn opens |
 | `app/capture.rs` | The reading pipeline and the stores it fills |
 | `app/plot_input.rs` | What the graph plots from one reading |
-| `app/held_reading.rs` | Keeping a split reading whole on screen |
+| `app/held_reading.rs` | Keeping a split reading, and the rows of its sub-values, whole on screen |
 | `app/top_bar.rs` | The top bar |
 | `app/toast.rs` | The status toasts and their stack |
 | `app/controls/` | The settings panel, its rows and the meter's remote buttons |

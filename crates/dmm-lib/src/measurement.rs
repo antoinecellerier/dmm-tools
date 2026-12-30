@@ -201,7 +201,7 @@ impl std::fmt::Display for Elapsed {
 /// A duration in its two largest units, zeros included so that it keeps its
 /// shape as it counts: `12s`, `2m 0s`, `1h 03m`. From an hour up the seconds
 /// are left out.
-fn duration_str(secs: u32) -> String {
+pub fn duration_str(secs: u32) -> String {
     let (hours, minutes) = (secs / 3600, secs / 60 % 60);
     if hours > 0 {
         format!("{hours}h {minutes:02}m")

@@ -108,8 +108,10 @@ pub(super) struct Forms {
 /// What the reading asks of its column, for [`Forms::for_column`].
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct ReadingRoom {
-    /// How many sub-values the reading shows.
-    pub(super) sub_values: usize,
+    /// How many rows the reading's sub-values are drawn in, in its short
+    /// form and in its full one, whose text is larger.
+    pub(super) rows_short: usize,
+    pub(super) rows_full: usize,
     /// Whether the layout asks for the reading larger than standard: the
     /// one-line form, which is smaller, is then not offered.
     pub(super) enlarged: bool,
@@ -118,11 +120,12 @@ pub(super) struct ReadingRoom {
 }
 
 impl ReadingRoom {
-    /// The reading at its standard size with `sub_values` sub-values.
+    /// The reading at its standard size with `rows` rows of sub-values.
     #[cfg(test)]
-    pub(super) fn standard(sub_values: usize) -> Self {
+    pub(super) fn standard(rows: usize) -> Self {
         Self {
-            sub_values,
+            rows_short: rows,
+            rows_full: rows,
             enlarged: false,
             size: display::BASE_READING_FONT_SIZE,
         }
@@ -133,7 +136,7 @@ impl ReadingRoom {
     /// grow with the value.
     fn extra(self) -> f32 {
         let over = (self.size - display::BASE_READING_FONT_SIZE).max(0.0);
-        over * (1.7 + 0.5 * self.sub_values as f32)
+        over * (1.7 + 0.5 * self.rows_full as f32)
     }
 }
 
@@ -177,13 +180,16 @@ impl Forms {
         let graph = has(Panel::Graph);
         let stretch = graph || has(Panel::Recording);
         // (short, full), in points at the Compact density. The reading's
-        // sub-values are counted: they change with the mode alone, when
-        // the whole reading changes.
-        let subs = reading_room.sub_values as f32;
+        // rows of sub-values are counted: they change with the mode alone,
+        // when the whole reading changes.
+        let (rows_short, rows_full) = (
+            reading_room.rows_short as f32,
+            reading_room.rows_full as f32,
+        );
         // A larger reading is not a matter of density: its extra height
         // is undone here for the `scale` every budget is multiplied by.
         let extra = reading_room.extra() / scale;
-        let reading = (90.0 + 16.0 * subs.min(1.0), 120.0 + 20.0 * subs + extra);
+        let reading = (90.0 + 16.0 * rows_short, 120.0 + 20.0 * rows_full + extra);
         // The statistics by the shape each form takes at this width: the
         // strip folds onto more lines as it narrows, and under a few
         // hundred points the table is the shorter of the two.
@@ -510,6 +516,19 @@ impl App {
         let taken = self.columns_under_window.unwrap_or_default();
         let room = egui::vec2(ui.available_width(), window - taken);
         let sizing = Sizing::of(ui.ctx());
+        // No more than the layout asks for: the size drawn under another
+        // layout, or before the size was turned down.
+        let size = self
+            .reading_size_drawn
+            .min(display::BASE_READING_FONT_SIZE * self.settings.reading_zoom_pct() as f32 / 100.0);
+        let rows = |value_size: Option<f32>| {
+            self.last_measurement
+                .as_ref()
+                .filter(|_| shown.contains(&Panel::Reading))
+                .map_or(0, |m| {
+                    display::aux_rows_drawn(ui, &self.l10n, m, value_size, room.x)
+                })
+        };
         self.forms = Forms::for_column(
             &shown,
             room.x,
@@ -517,17 +536,10 @@ impl App {
             sizing.control / crate::app::appearance::ROW_HEIGHT,
             self.settings.recording_height(),
             ReadingRoom {
-                sub_values: self
-                    .last_measurement
-                    .as_ref()
-                    .map_or(0, |m| m.aux_values.len()),
+                rows_short: rows(None),
+                rows_full: rows(Some(size)),
                 enlarged: self.settings.reading_zoom_pct() > 100,
-                // No more than the layout asks for: the size drawn under
-                // another layout, or before the size was turned down.
-                size: self.reading_size_drawn.min(
-                    display::BASE_READING_FONT_SIZE * self.settings.reading_zoom_pct() as f32
-                        / 100.0,
-                ),
+                size,
             },
         );
         let first = shown.iter().position(|p| p.stretches());
