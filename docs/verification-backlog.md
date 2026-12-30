@@ -414,6 +414,10 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
   the main trace and each sub-value separately (`graph/mod.rs`), bending the one
   shared `max_samples` bound. Fix, untried: count both components against one
   bound. A UT61E+ in AC+DC V past `max_samples`.
+- **A graph axis takes the last reading's prefix, whatever its range.** A
+  current back in µA after readings in mA labels its axis up to "300000 µA": an
+  axis follows the meter's steps (`graph/ingest.rs`), not what is in view. Fix,
+  untried: take the prefix from the range drawn. `--mock-mode autorange`, Current.
 - **A noisy sub-value at wide zoom is told apart by colour alone.** Its dashes
   merge into a solid band. Dashes laid along time were tried and drop a one-sample
   spike or a Min/Max step that falls in a gap. Fix, untried: a lighter fill or an

@@ -139,8 +139,8 @@ corner and expire on their own, pausing while the pointer is over them.
   and unit. Two or more stand in as many columns as fit, read down each
   column. In AC+DC V the reading itself is captioned **DC**.
 - A sub-value's time: `@2m 5s` is when a MIN/MAX value was caught, `48m 37s`
-  how long an average or an energy covers. A time several values share is
-  shown on the first.
+  how long an average or an energy covers. Where several cover the same
+  time, it is shown on the first.
 - Dashes (`---`) in place of a sub-value the meter has stopped sending
 - With many sub-values or little room, only some of them; see
   [Pinned Sub-values](#pinned-sub-values)
