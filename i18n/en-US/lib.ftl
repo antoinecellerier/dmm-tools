@@ -69,7 +69,7 @@ mode-ac-ua = AC µA
 mode-ac-uva = AC µVA
 # Used by: 18 meters
 mode-ac-plus-dc-a = AC+DC A
-# Used by: DM40 (opendm40)
+# Used by: DM40 (opendm40), Mock UT61E+
 mode-ac-plus-dc-power = AC+DC Power
 # Used by: 31 meters
 mode-ac-plus-dc-v = AC+DC V
@@ -265,7 +265,7 @@ mode-v-ac-dbv = V AC dBV
 mode-v-ac-dbm = V AC dBm
 # Used by: UT171A/B/C
 mode-v-ac-plus-dc = V AC+DC
-# Used by: UT171A/B/C, UT181A
+# Used by: Mock UT61E+, UT171A/B/C, UT181A
 mode-v-dc = V DC
 # Used by: UT181A
 mode-v-dc-ac-plus-dc = V DC AC+DC
@@ -375,13 +375,13 @@ range-temp = Temp
 
 # Used by: 16 meters
 aux-ac = AC
-# Used by: 11 meters
+# Used by: 12 meters
 aux-ac-a = AC A
-# Used by: 11 meters
+# Used by: 12 meters
 aux-ac-v = AC V
 # Used by: CMS061, CMS101
 aux-ac-mv = AC mV
-# Used by: DM40 (opendm40)
+# Used by: DM40 (opendm40), Mock UT61E+
 aux-ac-power = AC power
 # Used by: 9 meters
 aux-ac-plus-dc-v = AC+DC V
@@ -389,17 +389,17 @@ aux-ac-plus-dc-v = AC+DC V
 aux-absolute = Absolute
 # Used by: 9 meters
 aux-angle = Angle
-# Used by: DM40 (opendm40)
+# Used by: DM40 (opendm40), Mock UT61E+
 aux-apparent-energy = Apparent energy
-# Used by: DM40 (opendm40)
+# Used by: DM40 (opendm40), Mock UT61E+
 aux-apparent-power = Apparent power
 # Used by: UT171A/B/C
 aux-aux = Aux
-# Used by: UT181A
+# Used by: Mock UT61E+, UT181A
 aux-average = Average
 # Used by: 121GW
 aux-battery = Battery
-# Used by: 121GW, DM40 (opendm40)
+# Used by: 121GW, DM40 (opendm40), Mock UT61E+
 aux-burden-voltage = Burden voltage
 # Used by: UT181A
 aux-comp-above = COMP >Value
@@ -423,23 +423,23 @@ aux-clamp-lpf-a = Clamp LPF A
 aux-compass = Compass
 # Used by: 10 meters
 aux-continuity = Continuity
-# Used by: 121GW, DM40 (opendm40)
+# Used by: 121GW, DM40 (opendm40), Mock UT61E+
 aux-current = Current
 # Used by: 13 meters
 aux-dc = DC
-# Used by: 10 meters
-aux-dc-a = DC A
 # Used by: 11 meters
+aux-dc-a = DC A
+# Used by: 12 meters
 aux-dc-v = DC V
 # Used by: CMS061, CMS101
 aux-dc-mv = DC mV
-# Used by: DM40 (opendm40)
+# Used by: DM40 (opendm40), Mock UT61E+
 aux-dc-power = DC power
 # Used by: 9 meters
 aux-diode = Diode
 # Used by: 11 meters
 aux-duty = Duty
-# Used by: DM40 (opendm40)
+# Used by: DM40 (opendm40), Mock UT61E+
 aux-energy = Energy
 # Used by: 10 meters
 aux-frequency = Frequency
@@ -457,15 +457,15 @@ aux-internal-temperature = Internal temperature
 aux-lpf-v = LPF V
 # Used by: VC871
 aux-live = Live
-# Used by: CMS061, CMS101, UT181A
+# Used by: CMS061, CMS101, Mock UT61E+, UT181A
 aux-max = Max
-# Used by: CMS061, CMS101, UT181A
+# Used by: CMS061, CMS101, Mock UT61E+, UT181A
 aux-min = Min
 # Used by: 9 meters
 aux-motor = Motor
 # Used by: CMS061, CMS101
 aux-ncv = NCV
-# Used by: 10 meters
+# Used by: 11 meters
 aux-pf = PF
 # Used by: UT181A
 aux-peak-min = Peak Min
@@ -473,7 +473,7 @@ aux-peak-min = Peak Min
 aux-period = Period
 # Used by: UT171A/B/C
 aux-pulse-width = Pulse Width
-# Used by: DM40 (opendm40)
+# Used by: DM40 (opendm40), Mock UT61E+
 aux-reactive-power = Reactive power
 # Used by: CMS061, CMS101, UT171A/B/C, UT181A, VC871
 aux-reference = Reference
@@ -487,7 +487,7 @@ aux-t2 = T2
 aux-temperature = Temperature
 # Used by: 9 meters
 aux-time = Time
-# Used by: 121GW, DM40 (opendm40), UT181A
+# Used by: 121GW, DM40 (opendm40), Mock UT61E+, UT181A
 aux-voltage = Voltage
 # Used by: 9 meters
 aux-hfe = hFE

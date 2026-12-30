@@ -60,7 +60,13 @@ pub enum MockMode {
     TempDiff,
     TempDiffRev,
     Noise,
+    Power,
+    MinMax,
 }
+
+/// How many scenarios the auto-cycle and SELECT go round: those up to
+/// `Noise`.
+const CYCLE_LEN: usize = MockMode::Noise as usize + 1;
 
 /// [`SCENARIOS`] projected to bare variants, so `ALL` can't drift from the table.
 const fn all_modes() -> [MockMode; SCENARIOS.len()] {
@@ -72,6 +78,9 @@ const fn all_modes() -> [MockMode; SCENARIOS.len()] {
     }
     out
 }
+
+/// Most sub-values a frame of the auto-cycling scenarios carries.
+const CYCLE_MAX_AUX_VALUES: usize = 2;
 
 impl MockMode {
     /// All available modes in scenario order.
@@ -97,6 +106,14 @@ impl MockMode {
     /// `Protocol::choices` and takes back in `Protocol::select`.
     fn choice_id(self) -> u16 {
         self as u16
+    }
+
+    /// Whether only pinning reaches this mode: it is outside the auto-cycle
+    /// and SELECT's round. A frame there may carry more sub-values than
+    /// [`CYCLE_MAX_AUX_VALUES`], and the CSV columns of the cycling mock are
+    /// sized by that count.
+    fn pinned_only(self) -> bool {
+        self as usize >= CYCLE_LEN
     }
 
     /// Every label, comma-separated: the list `--mock-mode` help and the
@@ -186,7 +203,8 @@ pub struct MockProtocol {
 }
 
 impl MockProtocol {
-    /// Create a mock protocol that auto-cycles through all scenarios.
+    /// Create a mock protocol that auto-cycles through every scenario that is
+    /// not pinned-only.
     pub fn new() -> Self {
         let clock = Clock::real();
         Self {
@@ -202,7 +220,7 @@ impl MockProtocol {
                 // mock behavior is deterministic and needs no hardware validation.
                 stability: Stability::Verified,
                 supported_commands: UT61EPLUS_COMMANDS,
-                max_aux_values: 2,
+                max_aux_values: CYCLE_MAX_AUX_VALUES,
                 verification_issue: None,
                 meter_keys: METER_KEYS,
             },
@@ -215,6 +233,11 @@ impl MockProtocol {
         let mut proto = Self::new();
         proto.current = mode;
         proto.auto_cycle = false;
+        // The other modes keep the cycle's count, as SELECT leads from one to
+        // another.
+        if mode.pinned_only() {
+            proto.profile.max_aux_values = mode.scenario().aux.len();
+        }
         proto
     }
 
@@ -239,7 +262,10 @@ impl MockProtocol {
     }
 
     fn advance_scenario(&mut self) {
-        self.current = SCENARIOS[(self.current as usize + 1) % SCENARIOS.len()].id;
+        // A pinned-only scenario is not on the round; SELECT leaves it for
+        // the first one.
+        let next = self.current as usize + 1;
+        self.current = SCENARIOS[if next < CYCLE_LEN { next } else { 0 }].id;
         self.scenario_started = self.clock.now();
         self.state.leave_scenario();
     }
@@ -315,7 +341,9 @@ impl MockProtocol {
     /// there is no ring to walk, so the scenario is switched outright and its
     /// waveform restarted.
     fn select_scenario(&mut self, id: u16) -> Result<()> {
-        let Some(mode) = MockMode::from_choice_id(id) else {
+        let mode = MockMode::from_choice_id(id)
+            .filter(|&mode| !mode.pinned_only() || mode == self.current);
+        let Some(mode) = mode else {
             return Err(Unsupported::NoSuchChoice {
                 setting: Setting::Mode,
                 id,
@@ -334,15 +362,26 @@ impl MockProtocol {
     fn aux_values(specs: &'static [AuxSpec], elapsed: f64, duration: f64) -> Vec<AuxValue> {
         specs
             .iter()
-            .map(|spec| {
-                let value = Self::as_displayed((spec.value_fn)(elapsed, duration));
-                AuxValue {
+            .filter_map(|spec| {
+                let reading = (spec.read_fn)(elapsed, duration)?;
+                let (value, display_raw) = match (reading.value, reading.decimals) {
+                    (MeasuredValue::Normal(v), Some(decimals)) => {
+                        let v = Self::rounded(v, decimals);
+                        (MeasuredValue::Normal(v), Some(format!("{v:.decimals$}")))
+                    }
+                    (value, _) => {
+                        let value = Self::as_displayed(value);
+                        let display_raw = Self::format_display(&value);
+                        (value, display_raw)
+                    }
+                };
+                Some(AuxValue {
                     label: Cow::Borrowed(spec.label),
-                    display_raw: Self::format_display(&value),
+                    display_raw,
                     value,
-                    unit: Cow::Borrowed(spec.unit),
-                    elapsed_secs: None,
-                }
+                    unit: Cow::Borrowed(spec.units[reading.unit]),
+                    elapsed_secs: reading.elapsed_secs,
+                })
             })
             .collect()
     }
@@ -370,13 +409,17 @@ impl MockProtocol {
         }
     }
 
+    fn rounded(v: f64, decimals: usize) -> f64 {
+        let scale = 10f64.powi(decimals as i32);
+        (v * scale).round() / scale
+    }
+
     /// `value` as the display shows it: a meter sends the reading it
     /// displays, in steps of its last digit, never the waveform behind it.
     fn as_displayed(value: MeasuredValue) -> MeasuredValue {
         match value {
             MeasuredValue::Normal(v) => {
-                let scale = 10f64.powi(Self::display_decimals(v) as i32);
-                MeasuredValue::Normal((v * scale).round() / scale)
+                MeasuredValue::Normal(Self::rounded(v, Self::display_decimals(v)))
             }
             other => other,
         }
@@ -488,8 +531,10 @@ impl Protocol for MockProtocol {
         if elapsed >= scenario.duration_secs {
             if self.auto_cycle {
                 self.advance_scenario();
-            } else {
-                // Loop the pattern without changing mode.
+            } else if !self.current.pinned_only() {
+                // Loop the pattern without changing mode. A pinned-only
+                // scenario runs on: its waveform repeats by itself, and its
+                // energy or extremes carry over from one period to the next.
                 self.scenario_started = self.clock.now();
             }
         }
@@ -808,21 +853,24 @@ pub fn open_simulated(
 /// Every unit a mock reading can carry, for [`crate::protocol::all_units`].
 #[cfg(test)]
 pub(crate) fn all_units(out: &mut crate::protocol::Units) {
+    use crate::measurement::NO_UNIT;
     for scenario in &SCENARIOS {
         out.insert(scenario.unit);
-        out.extend(scenario.aux.iter().map(|aux| aux.unit));
+        let units = scenario.aux.iter().flat_map(|aux| aux.units);
+        // Walked as it is shown: none.
+        out.extend(units.map(|&unit| if unit == NO_UNIT { "" } else { unit }));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::measurement::MainLabel;
+    use crate::measurement::{MainLabel, NO_UNIT};
     use scenarios::{
         scenario_duration, temp_diff_rev_value, temp_diff_value, temp_value, temp2_value,
     };
 
-    /// A mock that auto-cycles through all scenarios.
+    /// A mock that auto-cycles.
     fn open_mock() -> Result<Dmm<NullTransport>> {
         open_mock_clocked(None, Clock::real())
     }
@@ -1066,8 +1114,267 @@ mod tests {
     fn profile_max_aux_values_covers_every_scenario() {
         // The CLI and GUI size their fixed sub-value columns from this, so a
         // scenario may never emit more than the profile promises.
-        let widest = SCENARIOS.iter().map(|s| s.aux.len()).max().unwrap_or(0);
+        let widest = SCENARIOS[..CYCLE_LEN]
+            .iter()
+            .map(|s| s.aux.len())
+            .max()
+            .unwrap_or(0);
+        assert_eq!(widest, 2);
         assert_eq!(MockProtocol::new().profile().max_aux_values, widest);
+        // A pinned-only mode has its own count; the others keep the cycle's.
+        for &mode in MockMode::ALL {
+            let count = match mode {
+                MockMode::Power => 15,
+                MockMode::MinMax => 3,
+                _ => widest,
+            };
+            let profile = *MockProtocol::with_mode(mode).profile();
+            assert_eq!(profile.max_aux_values, count, "{mode:?}");
+            assert!(mode.scenario().aux.len() <= count, "{mode:?}");
+        }
+    }
+
+    /// Neither the auto-cycle, SELECT nor a pick by id reaches a pinned-only
+    /// mode, whose frames would outgrow the profile's count.
+    #[test]
+    fn pinned_only_modes_are_reached_by_pinning_alone() {
+        let transport = NullTransport;
+        let pinned_only: Vec<MockMode> = MockMode::ALL
+            .iter()
+            .copied()
+            .filter(|mode| mode.pinned_only())
+            .collect();
+        assert_eq!(pinned_only, [MockMode::Power, MockMode::MinMax]);
+
+        let clock = Clock::manual();
+        let mut cycling = MockProtocol::new().with_clock(clock.clone());
+        let mut selected = MockProtocol::with_mode(MockMode::DcV);
+        for step in 1..=2 * CYCLE_LEN {
+            clock.advance(Duration::from_secs(60));
+            cycling.request_measurement(&transport).unwrap();
+            selected.send_command(&transport, cmd::SELECT).unwrap();
+            let expected = MockMode::ALL[step % CYCLE_LEN];
+            assert_eq!(cycling.current_mode(), expected);
+            assert_eq!(selected.current_mode(), expected);
+        }
+
+        for mode in pinned_only {
+            let mut proto = MockProtocol::new();
+            let picked = proto.select(&transport, Setting::Mode, mode.choice_id());
+            assert!(
+                matches!(picked, Err(Error::UnsupportedCommand(_))),
+                "{mode:?}: {picked:?}"
+            );
+            assert_eq!(proto.current_mode(), MockMode::DcV);
+            // SELECT leaves one for the start of the round, not for the next
+            // pinned-only one.
+            let mut proto = MockProtocol::with_mode(mode);
+            proto.send_command(&transport, cmd::SELECT).unwrap();
+            assert_eq!(proto.current_mode(), MockMode::DcV);
+        }
+    }
+
+    /// `mode`'s readings every 100 ms for `secs` seconds, with their time.
+    fn readings_over(mode: MockMode, secs: u64) -> Vec<(f64, Measurement)> {
+        let clock = Clock::manual();
+        let mut proto = MockProtocol::with_mode(mode).with_clock(clock.clone());
+        (0..secs * 10)
+            .map(|i| {
+                let m = proto.request_measurement(&NullTransport).unwrap();
+                clock.advance(Duration::from_millis(100));
+                (i as f64 / 10.0, m)
+            })
+            .collect()
+    }
+
+    fn aux<'a>(m: &'a Measurement, label: &str) -> Option<&'a AuxValue> {
+        m.aux_values.iter().find(|a| a.label == label)
+    }
+
+    /// A sub-value's number, its current in mA whatever unit it is shown in.
+    fn number(m: &Measurement, label: &str) -> f64 {
+        let a = aux(m, label).unwrap_or_else(|| panic!("no {label}"));
+        match a.value {
+            MeasuredValue::Normal(v) if a.unit == "\u{00B5}A" => v / 1000.0,
+            MeasuredValue::Normal(v) => v,
+            ref other => panic!("{label}: expected Normal, got {other:?}"),
+        }
+    }
+
+    fn main_number(m: &Measurement) -> f64 {
+        match m.value {
+            MeasuredValue::Normal(v) => v,
+            ref other => panic!("expected Normal, got {other:?}"),
+        }
+    }
+
+    #[track_caller]
+    fn assert_close(a: f64, b: f64, tolerance: f64, what: &str) {
+        assert!((a - b).abs() <= tolerance, "{what}: {a} vs {b}");
+    }
+
+    /// The first frame, whole: labels, order, units, digits and timestamps
+    /// as the DM40's decoder gives them for a mains load.
+    #[test]
+    fn power_sends_the_dm40s_fifteen_sub_values() {
+        let (_, m) = &readings_over(MockMode::Power, 1)[0];
+        assert_eq!((m.mode.as_ref(), m.unit.as_ref()), ("AC+DC Power", "W"));
+        let row = |a: &AuxValue| {
+            let text = a.display_raw.clone().unwrap();
+            (
+                a.label.to_string(),
+                text,
+                a.unit.to_string(),
+                a.elapsed_secs,
+            )
+        };
+        let rows: Vec<_> = m.aux_values.iter().map(row).collect();
+        let expected = [
+            ("Voltage", "230.00", "V", None),
+            ("Current", "143.00", "mA", None),
+            ("Energy", "23.619", "Wh", Some(2400)),
+            ("PF", "0.412", NO_UNIT, None),
+            ("Apparent power", "32.89", "VA", None),
+            ("Reactive power", "29.97", "var", None),
+            ("Frequency", "50.0", "Hz", None),
+            ("Apparent energy", "31.884", "VAh", Some(2400)),
+            ("Burden voltage", "0.072", "V", None),
+            ("DC power", "0.01", "W", None),
+            ("AC power", "13.54", "W", None),
+            ("DC V", "1.42", "V", None),
+            ("AC V", "230.00", "V", None),
+            ("DC A", "4.29", "mA", None),
+            ("AC A", "142.94", "mA", None),
+        ];
+        let expected =
+            expected.map(|(l, t, u, e)| (l.to_string(), t.to_string(), u.to_string(), e));
+        assert_eq!(rows, expected);
+    }
+
+    /// Frequency leaves the frame, DC V reads OL and the currents go to µA
+    /// and back, each for a few seconds with neither of the others.
+    #[test]
+    fn power_shows_its_three_events_one_at_a_time() {
+        let period = scenario_duration(MockMode::Power) as u64;
+        // Runs of the same state over two periods, with their readings.
+        let mut runs: Vec<([bool; 3], usize)> = Vec::new();
+        for (t, m) in readings_over(MockMode::Power, 2 * period) {
+            let no_frequency = aux(&m, "Frequency").is_none();
+            assert_eq!(m.aux_values.len(), 15 - usize::from(no_frequency), "t={t}");
+            let dc_v_ol = matches!(aux(&m, "DC V").unwrap().value, MeasuredValue::Overload);
+            let units = ["Current", "DC A", "AC A"].map(|l| aux(&m, l).unwrap().unit.clone());
+            assert!(units.iter().all(|u| *u == units[0]), "t={t}: {units:?}");
+            let state = [no_frequency, dc_v_ol, units[0] == "\u{00B5}A"];
+            match runs.last_mut() {
+                Some((last, readings)) if *last == state => *readings += 1,
+                _ => runs.push((state, 1)),
+            }
+        }
+        let states: Vec<[bool; 3]> = runs.iter().map(|(state, _)| *state).collect();
+        let none = [false; 3];
+        let pass = [
+            none,
+            [true, false, false],
+            none,
+            [false, true, false],
+            none,
+            [false, false, true],
+        ];
+        assert_eq!(states, [&pass[..], &pass[..], &[none]].concat());
+        assert!(runs.iter().all(|(_, readings)| *readings >= 30), "{runs:?}");
+    }
+
+    /// Every frame's numbers agree with one another to the digits shown, and
+    /// the energies are the powers summed over the time that passed.
+    #[test]
+    fn power_values_are_consistent() {
+        let period = scenario_duration(MockMode::Power) as u64;
+        let readings = readings_over(MockMode::Power, 2 * period + 1);
+        let (mut watt_hours, mut volt_ampere_hours) = (0.0, 0.0);
+        let mut last = [0.0; 2];
+        for (t, m) in &readings {
+            let n = |label| number(m, label);
+            let w = main_number(m);
+            let (v, a, s) = (n("Voltage"), n("Current") / 1000.0, n("Apparent power"));
+            assert_close(s, v * a, 0.01, "S = V\u{00B7}I");
+            assert_close(w, s * n("PF"), 0.01, "P = S\u{00B7}PF");
+            assert_close(s, w.hypot(n("Reactive power")), 0.02, "S = P and Q");
+            assert_close(w, n("AC power") + n("DC power"), 0.011, "P = AC + DC");
+            assert_close(n("Current"), n("AC A").hypot(n("DC A")), 0.02, "I parts");
+            if !matches!(aux(m, "DC V").unwrap().value, MeasuredValue::Overload) {
+                assert_close(v, n("AC V").hypot(n("DC V")), 0.02, "V parts");
+                assert_close(
+                    n("DC power"),
+                    n("DC V") * n("DC A") / 1000.0,
+                    0.01,
+                    "DC power",
+                );
+            }
+
+            let energies = [n("Energy"), n("Apparent energy")];
+            assert!(energies[0] >= last[0] && energies[1] >= last[1], "t={t}");
+            last = energies;
+            assert_eq!(
+                aux(m, "Energy").unwrap().elapsed_secs,
+                Some(2400 + *t as u32)
+            );
+            watt_hours += w / 36_000.0;
+            volt_ampere_hours += s / 36_000.0;
+        }
+        let start = |label| number(&readings[0].1, label);
+        assert_close(last[0] - start("Energy"), watt_hours, 0.01, "Energy");
+        assert_close(
+            last[1] - start("Apparent energy"),
+            volt_ampere_hours,
+            0.01,
+            "Apparent energy",
+        );
+    }
+
+    /// Max, Average and Min are those of the readings shown so far, over
+    /// more than one period, with the UT181A's timestamps.
+    #[test]
+    fn minmax_sub_values_follow_the_live_reading() {
+        let period = scenario_duration(MockMode::MinMax) as u64;
+        let (mut max, mut min, mut sum) = ((f64::MIN, 0), (f64::MAX, 0), 0.0);
+        let mut renewed = 0;
+        for (i, (t, m)) in readings_over(MockMode::MinMax, 2 * period + 5)
+            .iter()
+            .enumerate()
+        {
+            let labels: Vec<&str> = m.aux_values.iter().map(|a| a.label.as_ref()).collect();
+            assert_eq!(labels, ["Max", "Average", "Min"]);
+            assert!(m.aux_values.iter().all(|a| a.unit == m.unit));
+            // The main reading is the live one, neither extreme.
+            assert!(m.flags.auto_range && !m.flags.min && !m.flags.max);
+            let v = main_number(m);
+            sum += v;
+            if v > max.0 {
+                max = (v, *t as u32);
+                renewed += 1;
+            }
+            if v < min.0 {
+                min = (v, *t as u32);
+            }
+            let secs = |label| aux(m, label).unwrap().elapsed_secs.unwrap();
+            assert_eq!((number(m, "Max"), secs("Max")), max, "t={t}");
+            assert_eq!((number(m, "Min"), secs("Min")), min, "t={t}");
+            assert_close(number(m, "Average"), sum / (i + 1) as f64, 1e-4, "Average");
+            assert_eq!(secs("Average"), *t as u32);
+        }
+        assert!(max.0 > 7.0 && min.0 < 3.0, "{max:?} {min:?}");
+        assert!(renewed > 10, "Max was only set {renewed} times");
+    }
+
+    /// Every unit a sub-value can name is one its table lists.
+    #[test]
+    fn every_scenarios_units_are_listed() {
+        for &mode in MockMode::ALL {
+            let secs = mode.scenario().duration_secs.ceil() as u64;
+            for (_, m) in readings_over(mode, secs) {
+                crate::protocol::assert_units_walked(&m);
+            }
+        }
     }
 
     #[test]
@@ -1248,6 +1555,9 @@ mod tests {
         assert_eq!("noise".parse::<MockMode>().unwrap(), MockMode::Noise);
         assert_eq!("noisy".parse::<MockMode>().unwrap(), MockMode::Noise);
         assert_eq!("spikes".parse::<MockMode>().unwrap(), MockMode::Noise);
+        assert_eq!("power".parse::<MockMode>().unwrap(), MockMode::Power);
+        assert_eq!("minmax".parse::<MockMode>().unwrap(), MockMode::MinMax);
+        assert_eq!("min-max".parse::<MockMode>().unwrap(), MockMode::MinMax);
         assert!("invalid".parse::<MockMode>().is_err());
     }
 
@@ -1529,7 +1839,12 @@ mod tests {
         for mode in MockMode::ALL {
             if matches!(
                 mode,
-                MockMode::AcVHz | MockMode::TempDual | MockMode::TempDiff | MockMode::TempDiffRev
+                MockMode::AcVHz
+                    | MockMode::TempDual
+                    | MockMode::TempDiff
+                    | MockMode::TempDiffRev
+                    | MockMode::Power
+                    | MockMode::MinMax
             ) {
                 continue;
             }

@@ -7,7 +7,7 @@
 use std::f64::consts::TAU;
 
 use super::MockMode;
-use crate::measurement::{MainLabel, MeasuredValue};
+use crate::measurement::{MainLabel, MeasuredValue, NO_UNIT};
 
 /// A scenario defines a measurement mode with a time-varying value pattern.
 ///
@@ -15,7 +15,9 @@ use crate::measurement::{MainLabel, MeasuredValue};
 /// so displayed waveforms trace smooth curves regardless of read cadence or
 /// scheduling jitter. Each waveform is periodic over `duration_secs` — it
 /// returns identical values at `t = 0` and `t = duration_secs`, so the
-/// scenario can loop without a visible jump when it wraps.
+/// scenario can loop without a visible jump when it wraps. Only the sub-values
+/// of a pinned-only scenario ([`MockMode::pinned_only`]) may accumulate: its
+/// elapsed time runs on past the period.
 pub(super) struct Scenario {
     pub(super) id: MockMode,
     /// Short string label for CLI and display.
@@ -44,15 +46,55 @@ pub(super) struct Scenario {
 
 /// A secondary reading a scenario emits alongside its main value.
 ///
-/// Same `(elapsed, duration)` signature as the main `value_fn`, so sub-values
+/// Same `(elapsed, duration)` arguments as the main `value_fn`, so sub-values
 /// are evaluated at the same instant as the main reading and stay consistent
 /// with it (and with each other) at any read cadence.
 pub(super) struct AuxSpec {
     pub(super) label: &'static str,
-    /// Unit of this sub-value. Empty means "same as the main reading", the
+    /// Every unit this sub-value is shown in, which [`AuxReading::unit`]
+    /// picks from. An empty one means "same as the main reading", the
     /// convention `AuxValue::unit_or` resolves.
-    pub(super) unit: &'static str,
-    pub(super) value_fn: fn(f64, f64) -> MeasuredValue,
+    pub(super) units: &'static [&'static str],
+    /// `None` leaves the sub-value out of the frame, as a decoder leaves out
+    /// one the meter has not measured.
+    pub(super) read_fn: fn(f64, f64) -> Option<AuxReading>,
+}
+
+/// A row of a scenario's sub-value table.
+const fn aux(
+    label: &'static str,
+    units: &'static [&'static str],
+    read_fn: fn(f64, f64) -> Option<AuxReading>,
+) -> AuxSpec {
+    AuxSpec {
+        label,
+        units,
+        read_fn,
+    }
+}
+
+/// What a sub-value reads at one instant.
+pub(super) struct AuxReading {
+    pub(super) value: MeasuredValue,
+    /// Index into [`AuxSpec::units`].
+    pub(super) unit: usize,
+    /// Digits after the point; `None` for as many as the main reading would
+    /// show.
+    pub(super) decimals: Option<usize>,
+    pub(super) elapsed_secs: Option<u32>,
+}
+
+/// A value in the sub-value's first unit, with the main reading's digits and
+/// no timestamp.
+impl From<MeasuredValue> for AuxReading {
+    fn from(value: MeasuredValue) -> Self {
+        Self {
+            value,
+            unit: 0,
+            decimals: None,
+            elapsed_secs: None,
+        }
+    }
 }
 
 /// Triangle wave on `[lo, hi]`, period-1 in phase. `phase = 0` and `phase = 1`
@@ -231,47 +273,346 @@ fn noise_value(t: f64, duration: f64) -> MeasuredValue {
 
 /// Frequency then period — the order the UT181A's `0x1121` frame sends them.
 const ACV_HZ_AUX: &[AuxSpec] = &[
-    AuxSpec {
-        label: "Frequency",
-        unit: "Hz",
-        value_fn: acv_hz_freq_value,
-    },
-    AuxSpec {
-        label: "Period",
-        unit: "ms",
-        value_fn: acv_hz_period_value,
-    },
+    aux("Frequency", &["Hz"], |t, d| {
+        Some(acv_hz_freq_value(t, d).into())
+    }),
+    aux("Period", &["ms"], |t, d| {
+        Some(acv_hz_period_value(t, d).into())
+    }),
 ];
 
 /// The second thermocouple of the UT181A's `0x4211` frame.
-const TEMP_DUAL_AUX: &[AuxSpec] = &[AuxSpec {
-    label: "T2",
-    unit: "\u{00B0}C",
-    value_fn: temp2_value,
-}];
+const TEMP_DUAL_AUX: &[AuxSpec] = &[aux("T2", &["\u{00B0}C"], |t, d| {
+    Some(temp2_value(t, d).into())
+})];
 
 /// A temperature difference carries both probes, T1 then T2, as a real
 /// UT181A sends them (issue #5, 2026-09-27).
 const TEMP_BOTH_AUX: &[AuxSpec] = &[
-    AuxSpec {
-        label: "T1",
-        unit: "\u{00B0}C",
-        value_fn: temp_value,
+    aux("T1", &["\u{00B0}C"], |t, d| Some(temp_value(t, d).into())),
+    aux("T2", &["\u{00B0}C"], |t, d| Some(temp2_value(t, d).into())),
+];
+
+/// The `power` scenario's period, one pass through [`POWER_STAGES`].
+const POWER_PERIOD_SECS: f64 = 40.0;
+
+/// How long the energy meter had run when the scenario starts: whole periods,
+/// so Energy is in Wh from the first reading.
+const POWER_ENERGY_HEAD_START_SECS: f64 = 60.0 * POWER_PERIOD_SECS;
+
+/// One setting of the mains load behind the `power` scenario.
+struct PowerStage {
+    /// Seconds into the period this stage ends at.
+    until: f64,
+    /// RMS current at [`POWER_VOLTS`]; it follows the voltage, as a
+    /// resistor's does.
+    amps: f64,
+    /// P over S.
+    pf: f64,
+    /// Current is shown in µA with one decimal, the DM40's 6 mA rung, rather
+    /// than mA with two, its 600 mA one.
+    micro: bool,
+}
+
+const POWER_STAGES: [PowerStage; 4] = [
+    PowerStage {
+        until: 14.0,
+        amps: 0.143,
+        pf: 0.412,
+        micro: false,
     },
-    AuxSpec {
-        label: "T2",
-        unit: "\u{00B0}C",
-        value_fn: temp2_value,
+    PowerStage {
+        until: 24.0,
+        amps: 0.42,
+        pf: 0.93,
+        micro: false,
+    },
+    PowerStage {
+        until: 32.0,
+        amps: 0.0048,
+        pf: 0.45,
+        micro: true,
+    },
+    PowerStage {
+        until: POWER_PERIOD_SECS,
+        amps: 0.26,
+        pf: 0.68,
+        micro: false,
     },
 ];
 
-/// Every scenario, in auto-cycle order, which is also [`MockMode`]'s
-/// declaration order: a mode's index here is its discriminant, its place in
-/// [`MockMode::ALL`] and its `Protocol::choices` id. The order of the first
-/// nine entries is load-bearing for the GUI demo and several tests; the
-/// multi-display and differential modes, and the noisy one after them, were
-/// appended so it stayed unchanged.
-pub(super) static SCENARIOS: [Scenario; 14] = [
+/// Seconds into the period, start and end, with no Frequency in the frame.
+const POWER_NO_FREQUENCY: std::ops::Range<f64> = 4.0..8.0;
+/// Seconds into the period, start and end, with DC V over range. The values
+/// a real meter would derive from it read on: one over-range sub-value among
+/// normal ones is what this is for.
+const POWER_DC_V_OL: std::ops::Range<f64> = 17.0..21.0;
+
+/// The mains voltage around which [`power_volts`] drifts, and by how much.
+const POWER_VOLTS: f64 = 230.0;
+const POWER_VOLTS_SWING: f64 = 0.8;
+/// Angular speed of that drift: three cycles per period.
+const POWER_VOLTS_OMEGA: f64 = 3.0 * TAU / POWER_PERIOD_SECS;
+
+/// RMS volts across the load, DC part included.
+fn power_volts(t: f64) -> f64 {
+    POWER_VOLTS + POWER_VOLTS_SWING * (POWER_VOLTS_OMEGA * t).sin()
+}
+
+/// The integral of [`power_volts`] squared from 0 to `t`. S is proportional
+/// to that square within a stage, so this makes the energies the exact
+/// integrals of the powers, whatever the read cadence.
+fn power_volts_squared_integral(t: f64) -> f64 {
+    let (v, a, w) = (POWER_VOLTS, POWER_VOLTS_SWING, POWER_VOLTS_OMEGA);
+    v * v * t
+        + 2.0 * v * a * (1.0 - (w * t).cos()) / w
+        + a * a * (t / 2.0 - (2.0 * w * t).sin() / (4.0 * w))
+}
+
+/// Everything the DM40's power page measures at once. The rest of the page
+/// is derived from it: V and I each the hypotenuse of their AC and DC parts,
+/// P the sum of its own.
+struct PowerPage {
+    stage: &'static PowerStage,
+    volts: f64,
+    volts_dc: f64,
+    amps: f64,
+    amps_dc: f64,
+}
+
+impl PowerPage {
+    fn at(t: f64) -> Self {
+        let in_period = t.rem_euclid(POWER_PERIOD_SECS);
+        let stage = POWER_STAGES
+            .iter()
+            .find(|stage| in_period < stage.until)
+            .unwrap_or(&POWER_STAGES[POWER_STAGES.len() - 1]);
+        let volts = power_volts(in_period);
+        let amps = stage.amps * volts / POWER_VOLTS;
+        Self {
+            stage,
+            volts,
+            volts_dc: 1.42 + 0.05 * (in_period / POWER_PERIOD_SECS * 2.0 * TAU).sin(),
+            amps,
+            amps_dc: 0.03 * amps,
+        }
+    }
+
+    fn apparent(&self) -> f64 {
+        self.volts * self.amps
+    }
+
+    fn active(&self) -> f64 {
+        self.apparent() * self.stage.pf
+    }
+
+    fn active_dc(&self) -> f64 {
+        self.volts_dc * self.amps_dc
+    }
+
+    // The DM40's digits on its 600 V range, those of W and A by the current's
+    // rung.
+
+    fn volts_reading(volts: f64) -> Option<AuxReading> {
+        shown(volts, 2)
+    }
+
+    fn watts_reading(&self, watts: f64) -> Option<AuxReading> {
+        shown(watts, if self.stage.micro { 4 } else { 2 })
+    }
+
+    fn amps_reading(&self, amps: f64) -> Option<AuxReading> {
+        let (scale, unit, decimals) = if self.stage.micro {
+            (1e6, 1, 1)
+        } else {
+            (1e3, 0, 2)
+        };
+        Some(AuxReading {
+            unit,
+            ..shown(amps * scale, decimals)?
+        })
+    }
+}
+
+/// The other part of a hypotenuse.
+fn leg(hypotenuse: f64, part: f64) -> f64 {
+    (hypotenuse * hypotenuse - part * part).max(0.0).sqrt()
+}
+
+/// A sub-value in its first unit with `decimals` digits after the point.
+fn shown(value: f64, decimals: usize) -> Option<AuxReading> {
+    Some(AuxReading {
+        decimals: Some(decimals),
+        ..MeasuredValue::Normal(value).into()
+    })
+}
+
+/// A sub-value with `digits` digits in all, one of them at least before the
+/// point.
+fn shown_digits(value: f64, digits: usize) -> Option<AuxReading> {
+    let before_point = value.abs().max(1.0).log10() as usize + 1;
+    shown(value, digits.saturating_sub(before_point))
+}
+
+/// Watt-hours or volt-ampere-hours up to `t`: S integrated, each stage's
+/// share weighted by `weight`, with the seconds it ran.
+fn power_energy(t: f64, weight: fn(&PowerStage) -> f64) -> Option<AuxReading> {
+    let t = t + POWER_ENERGY_HEAD_START_SECS;
+    let joules_until = |in_period: f64| -> f64 {
+        let mut from = 0.0;
+        let mut joules = 0.0;
+        for stage in &POWER_STAGES {
+            let to = in_period.min(stage.until);
+            if to > from {
+                let volts_squared =
+                    power_volts_squared_integral(to) - power_volts_squared_integral(from);
+                joules += weight(stage) * stage.amps / POWER_VOLTS * volts_squared;
+            }
+            from = stage.until;
+        }
+        joules
+    };
+    let periods = (t / POWER_PERIOD_SECS).floor();
+    let joules =
+        periods * joules_until(POWER_PERIOD_SECS) + joules_until(t - periods * POWER_PERIOD_SECS);
+    Some(AuxReading {
+        elapsed_secs: Some(t as u32),
+        ..shown_digits(joules / 3600.0, 5)?
+    })
+}
+
+fn power_value(t: f64, _duration: f64) -> MeasuredValue {
+    MeasuredValue::Normal(PowerPage::at(t).active())
+}
+
+/// The DM40's power page in AC+DC coupling, in the order, units and digits
+/// its decoder gives.
+const POWER_AUX: &[AuxSpec] = &[
+    aux("Voltage", &["V"], |t, _| {
+        PowerPage::volts_reading(PowerPage::at(t).volts)
+    }),
+    aux("Current", &["mA", "\u{00B5}A"], |t, _| {
+        let page = PowerPage::at(t);
+        page.amps_reading(page.amps)
+    }),
+    aux("Energy", &["Wh"], |t, _| power_energy(t, |stage| stage.pf)),
+    aux("PF", &[NO_UNIT], |t, _| shown(PowerPage::at(t).stage.pf, 3)),
+    aux("Apparent power", &["VA"], |t, _| {
+        shown_digits(PowerPage::at(t).apparent(), 4)
+    }),
+    aux("Reactive power", &["var"], |t, _| {
+        let page = PowerPage::at(t);
+        shown_digits(leg(page.apparent(), page.active()), 4)
+    }),
+    aux("Frequency", &["Hz"], |t, _| {
+        let in_period = t.rem_euclid(POWER_PERIOD_SECS);
+        if POWER_NO_FREQUENCY.contains(&in_period) {
+            return None;
+        }
+        let phase = in_period / POWER_PERIOD_SECS;
+        shown_digits(50.0 + 0.1 * (phase * 4.0 * TAU).sin(), 3)
+    }),
+    aux("Apparent energy", &["VAh"], |t, _| power_energy(t, |_| 1.0)),
+    // The capture this page is modelled on: 72 mV at 143 mA.
+    aux("Burden voltage", &["V"], |t, _| {
+        shown_digits(0.5 * PowerPage::at(t).amps, 4)
+    }),
+    aux("DC power", &["W"], |t, _| {
+        let page = PowerPage::at(t);
+        page.watts_reading(page.active_dc())
+    }),
+    aux("AC power", &["W"], |t, _| {
+        let page = PowerPage::at(t);
+        page.watts_reading(page.active() - page.active_dc())
+    }),
+    aux("DC V", &["V"], |t, _| {
+        if POWER_DC_V_OL.contains(&t.rem_euclid(POWER_PERIOD_SECS)) {
+            return Some(MeasuredValue::Overload.into());
+        }
+        PowerPage::volts_reading(PowerPage::at(t).volts_dc)
+    }),
+    aux("AC V", &["V"], |t, _| {
+        let page = PowerPage::at(t);
+        PowerPage::volts_reading(leg(page.volts, page.volts_dc))
+    }),
+    aux("DC A", &["mA", "\u{00B5}A"], |t, _| {
+        let page = PowerPage::at(t);
+        page.amps_reading(page.amps_dc)
+    }),
+    aux("AC A", &["mA", "\u{00B5}A"], |t, _| {
+        let page = PowerPage::at(t);
+        page.amps_reading(leg(page.amps, page.amps_dc))
+    }),
+];
+
+/// Readings per second of the `minmax` scenario. Its voltage moves in steps,
+/// so the extremes are those of readings that were shown and never of a peak
+/// between two.
+const MINMAX_STEPS_PER_SEC: u64 = 10;
+const MINMAX_PERIOD_SECS: u64 = 40;
+const MINMAX_STEPS: u64 = MINMAX_PERIOD_SECS * MINMAX_STEPS_PER_SEC;
+
+fn minmax_step(t: f64) -> u64 {
+    (t * MINMAX_STEPS_PER_SEC as f64) as u64
+}
+
+/// The voltage at a step: a sine whose swing grows over half the period and
+/// shrinks back, so new extremes keep coming before they settle.
+fn minmax_volts(step: u64) -> f64 {
+    let phase = (step % MINMAX_STEPS) as f64 / MINMAX_STEPS as f64;
+    5.0 + triangle(phase, 0.5, 3.0) * (phase * 8.0 * TAU).sin()
+}
+
+fn minmax_value(t: f64, _duration: f64) -> MeasuredValue {
+    MeasuredValue::Normal(minmax_volts(minmax_step(t)))
+}
+
+/// The reading since the start that `beats` every one before it, with the
+/// second it was set.
+fn minmax_extreme(t: f64, beats: fn(&f64, &f64) -> bool) -> Option<AuxReading> {
+    // Later periods repeat the first one's readings and beat none.
+    let last = minmax_step(t).min(MINMAX_STEPS - 1);
+    let (mut set_at, mut extreme) = (0, minmax_volts(0));
+    for step in 1..=last {
+        let volts = minmax_volts(step);
+        if beats(&volts, &extreme) {
+            (set_at, extreme) = (step, volts);
+        }
+    }
+    Some(AuxReading {
+        elapsed_secs: Some((set_at / MINMAX_STEPS_PER_SEC) as u32),
+        ..MeasuredValue::Normal(extreme).into()
+    })
+}
+
+/// The mean of every reading since the start, with the seconds it covers.
+fn minmax_average(t: f64) -> Option<AuxReading> {
+    let readings = minmax_step(t) + 1;
+    let sum = |steps: u64| (0..steps).map(minmax_volts).sum::<f64>();
+    let total = (readings / MINMAX_STEPS) as f64 * sum(MINMAX_STEPS) + sum(readings % MINMAX_STEPS);
+    Some(AuxReading {
+        elapsed_secs: Some(t as u32),
+        ..MeasuredValue::Normal(total / readings as f64).into()
+    })
+}
+
+/// Max, Average, Min beside the live reading, as the UT181A's min/max frame
+/// sends them (ut181 spec §5.3): the extremes with the second each was set,
+/// the average with the seconds elapsed.
+const MINMAX_AUX: &[AuxSpec] = &[
+    aux("Max", &["V"], |t, _| minmax_extreme(t, f64::gt)),
+    aux("Average", &["V"], |t, _| minmax_average(t)),
+    aux("Min", &["V"], |t, _| minmax_extreme(t, f64::lt)),
+];
+
+/// Every scenario, in [`MockMode`]'s declaration order: a mode's index here
+/// is its discriminant, its place in [`MockMode::ALL`] and its
+/// `Protocol::choices` id. Those up to `Noise` come in auto-cycle order; the
+/// ones after it are pinned-only ([`MockMode::pinned_only`]). The order of
+/// the first nine entries is load-bearing for the GUI demo and several
+/// tests; the multi-display and differential modes, and the noisy one after
+/// them, were appended so it stayed unchanged.
+pub(super) static SCENARIOS: [Scenario; 16] = [
     Scenario {
         id: MockMode::DcV,
         label: "dcv",
@@ -516,11 +857,46 @@ pub(super) static SCENARIOS: [Scenario; 14] = [
         aux: &[],
         main_label: None,
     },
+    // Pinned-only scenarios from here on.
+    Scenario {
+        id: MockMode::Power,
+        label: "power",
+        description: "AC+DC power of a mains load, with 15 sub-displays",
+        aliases: &[],
+        mode: "AC+DC Power",
+        // No byte of the UT61+ mode table, which has no power mode: one of
+        // its bytes would bring that mode's ranges and specifications.
+        mode_raw: 0x40,
+        range_raw: 0,
+        unit: "W",
+        range_label: "",
+        range_max: 360.0,
+        duration_secs: POWER_PERIOD_SECS,
+        value_fn: power_value,
+        aux: POWER_AUX,
+        main_label: None,
+    },
+    Scenario {
+        id: MockMode::MinMax,
+        label: "minmax",
+        description: "DC Voltage with maximum, average and minimum sub-displays",
+        aliases: &["min-max", "min_max"],
+        mode: "V DC",
+        mode_raw: 0x02,
+        range_raw: 1,
+        unit: "V",
+        range_label: "22V",
+        range_max: 22.0,
+        duration_secs: MINMAX_PERIOD_SECS as f64,
+        value_fn: minmax_value,
+        aux: MINMAX_AUX,
+        main_label: None,
+    },
 ];
 
 // `MockMode::scenario` indexes the table by discriminant, so every entry must
 // sit at its own variant's index, and the table must reach the last variant
-// (`Noise` — a variant declared after it moves the second check there).
+// (`MinMax` — a variant declared after it moves the second check there).
 const _: () = {
     let mut i = 0;
     while i < SCENARIOS.len() {
@@ -531,7 +907,7 @@ const _: () = {
         i += 1;
     }
     assert!(
-        MockMode::Noise as usize + 1 == SCENARIOS.len(),
+        MockMode::MinMax as usize + 1 == SCENARIOS.len(),
         "SCENARIOS must have one entry per MockMode variant"
     );
 };
@@ -597,7 +973,9 @@ mod tests {
     fn test_waveforms_loop_continuously() {
         // Every scenario must satisfy f(0) == f(duration): when the pattern
         // wraps back to t=0 the displayed value must not jump. Sub-value
-        // waveforms wrap on the same schedule, so they get the same check.
+        // waveforms wrap on the same schedule, so they get the same check,
+        // except a pinned-only scenario's: it runs on past its period, and an
+        // energy or an extreme must not go back.
         fn assert_loops(start: &MeasuredValue, end: &MeasuredValue, what: &str) {
             match (start, end) {
                 (MeasuredValue::Normal(a), MeasuredValue::Normal(b)) => {
@@ -617,10 +995,18 @@ mod tests {
                 &(s.value_fn)(s.duration_secs, s.duration_secs),
                 &format!("{:?}", s.id),
             );
+            if s.id.pinned_only() {
+                continue;
+            }
             for spec in s.aux {
+                let value = |t| {
+                    (spec.read_fn)(t, s.duration_secs)
+                        .expect("a cycled scenario always sends its sub-values")
+                        .value
+                };
                 assert_loops(
-                    &(spec.value_fn)(0.0, s.duration_secs),
-                    &(spec.value_fn)(s.duration_secs, s.duration_secs),
+                    &value(0.0),
+                    &value(s.duration_secs),
                     &format!("{:?} aux {}", s.id, spec.label),
                 );
             }
