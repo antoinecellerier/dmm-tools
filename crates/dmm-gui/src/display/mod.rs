@@ -11,7 +11,7 @@ use dmm_lib::measurement::{MeasuredValue, Measurement};
 use dmm_lib::text::TextKind;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    Align, Color32, FontId, Layout, RichText, TextFormat, TextStyle, TextWrapMode, Ui, Vec2,
+    Align, Color32, FontId, Id, Layout, RichText, TextFormat, TextStyle, TextWrapMode, Ui, Vec2,
     WidgetText, vec2,
 };
 
@@ -113,6 +113,8 @@ pub(crate) struct ReadingCtx<'a> {
     pub(crate) tc: &'a ThemeColors,
     pub(crate) state: ReadingState,
     pub(crate) choices: ReadoutChoices<'a>,
+    /// The registry id of the meter whose readings these are, where known.
+    pub(crate) meter: Option<&'static str>,
     /// Which of the reading's sub-values are drawn.
     pub(crate) aux: &'a AuxShown,
 }
@@ -214,11 +216,37 @@ fn value_color(m: &Measurement, tc: &ThemeColors, state: ReadingState) -> Color3
     }
 }
 
+/// The unit of `m` as every layout draws it, with blanks after it up to the
+/// longest the meter has shown in this mode: a change from mV to V then moves
+/// nothing beside the value and changes no size, and one to a longer unit
+/// does once. Nothing is kept for a unit not seen, nor for the one a Scale
+/// shows, which no range changes.
+///
+/// Kept in characters, all as wide in the reading's font, so that it holds at
+/// every size, and once for the window, whichever layout draws the reading.
+fn unit_with_room(ui: &Ui, cx: &ReadingCtx<'_>, m: &Measurement) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut room = m.unit.chars().count();
+    if !cx.state.scaled {
+        let mut h = std::hash::DefaultHasher::new();
+        (cx.meter, &m.mode).hash(&mut h);
+        let kept_for = h.finish();
+        ui.data_mut(|d| {
+            let kept: &mut (u64, usize) = d.get_temp_mut_or_default(Id::unique("unit_room"));
+            if kept.0 == kept_for {
+                room = room.max(kept.1);
+            }
+            *kept = (kept_for, room);
+        });
+    }
+    format!("{:<room$}", m.unit)
+}
+
 /// The value and its unit as two labels, the drawing every layout shares:
 /// both at `size`, the value's own name, where it has one, at `caption_size`.
 fn value_and_unit_labels(
     ui: &mut Ui,
-    l10n: &Localizer,
+    cx: &ReadingCtx<'_>,
     m: &Measurement,
     size: f32,
     caption_size: f32,
@@ -227,7 +255,7 @@ fn value_and_unit_labels(
 ) {
     ui.label(value_label(
         ui,
-        l10n,
+        cx.l10n,
         m,
         &format_value_display(m),
         FontId::monospace(size),
@@ -235,23 +263,28 @@ fn value_and_unit_labels(
         caption_size,
     ));
     ui.label(
-        RichText::new(&*m.unit)
+        RichText::new(unit_with_room(ui, cx, m))
             .font(FontId::monospace(size))
             .color(unit_color),
     );
 }
 
+/// The width of the value and the room of its unit at `size`, without the gap
+/// between them.
+fn value_and_unit_width(ui: &Ui, cx: &ReadingCtx<'_>, m: &Measurement, size: f32) -> f32 {
+    let text = format!("{}{}", format_value_display(m), unit_with_room(ui, cx, m));
+    ui.fonts_mut(|f| f.layout_no_wrap(text, FontId::monospace(size), Color32::WHITE))
+        .size()
+        .x
+}
+
 /// `size`, or the largest size under it at which the value and its unit
 /// fit the width `ui` has left: a column dragged narrow shrinks the
 /// reading rather than cutting its unit off. The value's text keeps its
-/// length from one reading to the next, so the size holds still.
-fn value_size_within(ui: &Ui, m: &Measurement, size: f32) -> f32 {
-    let text = format!("{}{}", format_value_display(m), m.unit);
-    let width = ui
-        .fonts_mut(|f| f.layout_no_wrap(text, FontId::monospace(size), Color32::WHITE))
-        .size()
-        .x
-        + ui.spacing().item_spacing.x;
+/// length from one reading to the next, and the unit its room, so the size
+/// holds still.
+fn value_size_within(ui: &Ui, cx: &ReadingCtx<'_>, m: &Measurement, size: f32) -> f32 {
+    let width = value_and_unit_width(ui, cx, m, size) + ui.spacing().item_spacing.x;
     let room = ui.available_width();
     if width <= room || room <= 0.0 {
         size
@@ -271,12 +304,10 @@ pub(crate) fn largest_value_size(room: f32) -> f32 {
 /// The value and its unit as the layouts that size the reading draw them:
 /// the value in [`value_color`], the unit in the plain reading colour.
 fn show_value_and_unit(ui: &mut Ui, cx: &ReadingCtx<'_>, m: &Measurement, value_size: f32) {
-    let ReadingCtx {
-        l10n, tc, state, ..
-    } = *cx;
+    let ReadingCtx { tc, state, .. } = *cx;
     value_and_unit_labels(
         ui,
-        l10n,
+        cx,
         m,
         value_size,
         value_size * MODE_SIZE_RATIO,
@@ -668,16 +699,16 @@ impl ModeLine {
     };
 }
 
-/// What the mode line over the sub-values keeps its height for: the mode of
-/// `m`, and `area`, whatever else tells one place from another. A badge that
-/// comes and goes (HOLD, a limit) can wrap the line onto a second row and
-/// back, and the values under it would move each time. It keeps the tallest
-/// it has been there instead, so they move once at most.
-fn kept_line_key(m: &Measurement, area: impl std::hash::Hash) -> u64 {
+/// What the mode line over the sub-values keeps its height for: the meter,
+/// the mode of `m`, and `area`, whatever else tells one place from another. A
+/// badge that comes and goes (HOLD, a limit) can wrap the line onto a second
+/// row and back, and the values under it would move each time. It keeps the
+/// tallest it has been there instead, so they move once at most.
+fn kept_line_key(cx: &ReadingCtx<'_>, m: &Measurement, area: impl std::hash::Hash) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     // Nothing is kept without a sub-value, and one that goes ends it.
-    (&m.mode, m.aux_values.len().min(2), area).hash(&mut h);
+    (cx.meter, &m.mode, m.aux_values.len().min(2), area).hash(&mut h);
     h.finish()
 }
 
@@ -960,8 +991,8 @@ const ONE_LINE_MARGIN: f32 = 16.0;
 /// What [`show_reading_scaled`] keeps from one frame to the next.
 #[derive(Clone, Copy)]
 struct ScaledReading {
-    /// What the line was measured for: the mode, range, unit, badges and
-    /// size.
+    /// What the line was measured for: the meter, mode, room of the unit,
+    /// badges and size.
     key: u64,
     /// The size the value was last drawn at.
     size: f32,
@@ -1013,7 +1044,11 @@ pub fn show_reading_scaled(
     let key = {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (&m.mode, &m.range_label, &m.unit, pct).hash(&mut h);
+        // The room of the unit, not the unit; nor the range, whose name
+        // changes with it: a line too wide for the column with the longer
+        // one would go under the value and back up at each change.
+        let unit = unit_with_room(ui, cx, m).chars().count();
+        (cx.meter, &m.mode, unit, pct).hash(&mut h);
         // Not how many sub-values, nor their rows: neither is on the line.
         (cx.choices.any_offered(), m.aux_values.len().min(2)).hash(&mut h);
         // The badges are on the line too.
@@ -1024,7 +1059,7 @@ pub fn show_reading_scaled(
     // start again from its whole size at every auto-range step.
     let mut mode_fit = kept.map_or(1.0, |k| k.mode_fit);
     let room = ui.available_width();
-    let line_key = kept_line_key(m, (room.to_bits(), pct));
+    let line_key = kept_line_key(cx, m, (room.to_bits(), pct));
     let mut mode_h = kept
         .filter(|k| k.line_key == line_key)
         .map_or(0.0, |k| k.mode_h);
@@ -1048,15 +1083,8 @@ pub fn show_reading_scaled(
         );
         (picked, want, line.x / want, true)
     } else {
-        let size = value_size_within(ui, m, want);
-        let value_w = room.min(
-            ui.fonts_mut(|f| {
-                let text = format!("{}{}", format_value_display(m), m.unit);
-                f.layout_no_wrap(text, FontId::monospace(size), Color32::WHITE)
-            })
-            .size()
-            .x,
-        );
+        let size = value_size_within(ui, cx, m, want);
+        let value_w = room.min(value_and_unit_width(ui, cx, m, size));
         let line = ModeLine {
             fit: mode_fit,
             height: mode_h,
@@ -1096,10 +1124,14 @@ pub fn show_reading_scaled(
         });
         // One line measured too wide for this column stays so while it is
         // the same line: the estimate alone would put it back, and the two
-        // would alternate.
-        let (line_per_size, measured) = match kept.filter(|k| k.measured) {
-            Some(k) => (k.line_per_size, true),
-            None => (estimate, false),
+        // would alternate. The widest estimate in this column stays too: a
+        // range with a shorter name would put it back until the longer one.
+        let (line_per_size, measured) = match kept {
+            Some(k) if k.measured => (k.line_per_size, true),
+            Some(k) if k.line_key == line_key && k.line_per_size.is_finite() => {
+                (estimate.max(k.line_per_size), false)
+            }
+            _ => (estimate, false),
         };
         if !wrapped && !fits(line_per_size, false) {
             mode_h = drawn.mode_h;
@@ -1227,7 +1259,7 @@ pub fn show_reading_large(
     // is drawn at the size of the mode before.
     let same = |last: f32| (last - size).abs() <= KEPT_LINE_SIZES * size;
     let line_key = measurement.map_or(0, |m| {
-        kept_line_key(m, (avail.x.to_bits(), avail.y.to_bits()))
+        kept_line_key(cx, m, (avail.x.to_bits(), avail.y.to_bits()))
     });
     let mut mode_h = last
         .filter(|last| last.line_key == line_key && same(last.size))
@@ -1319,7 +1351,7 @@ pub fn show_reading_compact(
             let draw_value = |ui: &mut Ui| {
                 value_and_unit_labels(
                     ui,
-                    l10n,
+                    cx,
                     m,
                     COMPACT_READING_FONT_SIZE,
                     MIN_AUX_FONT_SIZE,
@@ -1466,6 +1498,7 @@ mod tests {
             tc,
             state: ReadingState::PLAIN,
             choices,
+            meter: None,
             aux: all_shown(),
         }
     }
@@ -2213,6 +2246,63 @@ mod tests {
             }
         }
         assert!(moved > 20 && gave_back > 10, "{moved}, {gave_back}");
+    }
+
+    /// A unit and a range's name changing back and forth, in a column of any
+    /// width and at two sizes: the digits, the mode and what is under them
+    /// each move once at most, when the longer ones first show, also where
+    /// the line only just fits beside the value, or the value the column.
+    /// An overload in between keeps the room.
+    #[test]
+    fn a_unit_changing_moves_nothing_twice_at_any_width() {
+        let tc = crate::settings::Settings::default().theme_colors(true);
+        let (modes, ranges) = (two_choices(), range_choices());
+        let offered = ReadoutChoices {
+            mode: &modes,
+            range: &ranges,
+            ..ReadoutChoices::default()
+        };
+        let reading = |rows: usize, unit: &'static str, range: &'static str| {
+            let mut m = reading_with_subs(rows);
+            (m.unit, m.range_label) = (unit.into(), range.into());
+            m
+        };
+        let mut moved = 0;
+        let cases = [(100, ReadoutChoices::default()), (220, offered)];
+        for (pct, choices) in cases {
+            let cx = plain(&tc, choices);
+            for width in (150..900).step_by(10) {
+                for rows in [0, 1, 3] {
+                    let ctx = crate::app::styled_context();
+                    let frames = |m: &Measurement| -> Vec<Drawn> {
+                        let size = vec2(width as f32, 900.0);
+                        (0..4)
+                            .map(|_| draw_in(&ctx, size, false, pct, &cx, m))
+                            .collect()
+                    };
+                    let volts = reading(rows, "V", "2.2V");
+                    let millivolts = reading(rows, "mV", "220mV");
+                    let mut over = millivolts.clone();
+                    over.value = MeasuredValue::Overload;
+                    let start = frames(&volts).pop().unwrap();
+                    let settled = frames(&millivolts).pop().unwrap();
+                    let digits = |drawn: &Drawn| drawn[0].1;
+                    let case = format!("{pct} %, {width} pt, {rows} rows");
+                    assert_eq!(digits(&settled).min, digits(&start).min, "{case}");
+                    moved += usize::from(at(&settled, "DC V") != at(&start, "DC V"));
+                    for m in [&over, &volts, &millivolts, &volts] {
+                        for drawn in frames(m) {
+                            assert_eq!(digits(&drawn), digits(&settled), "{case}: digits");
+                            for probe in ["DC V", "below"] {
+                                let (now, then) = (at(&drawn, probe), at(&settled, probe));
+                                assert_eq!(now, then, "{case}: {probe}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(moved > 100, "{moved}");
     }
 
     // ---- the mode selector ------------------------------------------------

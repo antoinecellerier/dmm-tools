@@ -16,6 +16,7 @@
 - **Several sub-values stand in columns that hold still as they change** — with dashes for one the meter stops sending, and times in minutes and hours (`@2m 5s`, not `@125s`).
 - **The mode and range sit right under the reading, above its sub-values** — in a narrow column or window they came last.
 - **A Close settings button and `Esc` close the Settings panel** — only the gear and `Ctrl+,` did. A screen reader now says whether the gear's panel is open.
+- **The reading's layout holds still when autoranging changes the unit** — at each step between mV and V the mode beside it moved, and the big meter could change size.
 
 ### CLI
 

@@ -54,6 +54,8 @@ pub(super) struct MeterFit {
     pub(super) columns: egui::Vec2,
     /// Key of the inputs the cache was built from.
     cache_key: u64,
+    /// The same but for the range.
+    fitted_but_range: u64,
     /// Key of the inputs being re-measured, whose passes `recalc_passes`
     /// counts.
     pass_key: u64,
@@ -73,6 +75,7 @@ impl MeterFit {
             reading_ratios: ReadingRatios::default(),
             columns: egui::Vec2::ZERO,
             cache_key: 0,
+            fitted_but_range: 0,
             pass_key: 0,
             recalc_passes: 0,
             drawn_scale: 0.0,
@@ -120,6 +123,12 @@ impl MeterFit {
     /// The cap counts passes for one set of inputs: a resize in the middle
     /// of a fit starts a new count rather than inheriting the old one's.
     ///
+    /// Where only the range has changed the fit is raised, never lowered: a
+    /// meter ranging itself between 220 mV and 2.2 V would otherwise draw
+    /// the reading at two sizes in turn. It holds the widest range shown, as
+    /// the reading keeps room for the longest unit, until another input
+    /// moves.
+    ///
     /// Returns whether another frame is owed: the fit is still open, or it
     /// closed on more than this frame was drawn with. A pass settles within
     /// a tolerance, and a mode line one character longer is inside it: the
@@ -128,10 +137,15 @@ impl MeterFit {
     pub(super) fn record_pass(
         &mut self,
         inputs: &FitInputs,
-        measured_content_height: f32,
-        measured_ratios: ReadingRatios,
+        mut measured_content_height: f32,
+        mut measured_ratios: ReadingRatios,
     ) -> bool {
         let key = inputs.key();
+        let but_range = inputs.key_but_range();
+        if but_range == self.fitted_but_range {
+            measured_content_height = measured_content_height.max(self.content_height);
+            measured_ratios = measured_ratios.max(&self.reading_ratios);
+        }
         if key != self.pass_key {
             self.pass_key = key;
             self.recalc_passes = 0;
@@ -144,6 +158,7 @@ impl MeterFit {
             self.content_height = self.content_height.max(measured_content_height);
             self.reading_ratios = self.reading_ratios.max(&measured_ratios);
             self.cache_key = key;
+            self.fitted_but_range = but_range;
             self.recalc_passes = 0;
             raised
         } else {
@@ -220,19 +235,24 @@ impl MeterFit {
 
 /// Everything that changes how much room the reading gets. When any of it
 /// moves, the fit is re-measured.
-#[derive(Hash)]
+#[derive(Clone, Hash)]
 pub(super) struct FitInputs {
     /// Window size, in whole logical pixels — sub-pixel drift is not a
     /// reason to re-measure.
     pub(super) width: u32,
     pub(super) height: u32,
-    /// The mode word, which the reading is laid out around.
+    /// The meter, which may show the same mode in other units.
+    pub(super) meter: Option<&'static str>,
+    /// The mode word and the mode's name, which the reading is laid out
+    /// around: on some meters either changes without the other.
     pub(super) mode_raw: u16,
+    pub(super) mode: Cow<'static, str>,
     /// The range the mode line shows. A meter stepping from 22 V to 220 V
     /// keeps its mode word and its badges, and the character the line gains
     /// is less than a frame must outgrow a closed fit by to raise it
     /// ([`MeterFit::grow`]): a line as wide as the window would stay a
-    /// character past its edge.
+    /// character past its edge. One it loses is not given back
+    /// ([`MeterFit::record_pass`]).
     pub(super) range_label: Cow<'static, str>,
     /// None, one, or two for several. A lone sub-value's row is part of the
     /// ratios the fit measures, and comes and goes without changing the mode
@@ -300,6 +320,13 @@ impl FitInputs {
         self.hash(&mut h);
         h.finish()
     }
+
+    /// The key of all the inputs but the range.
+    fn key_but_range(&self) -> u64 {
+        let mut others = self.clone();
+        others.range_label = "".into();
+        others.key()
+    }
 }
 
 /// Fraction of the panel's normal margin the big meter keeps.
@@ -366,7 +393,9 @@ mod tests {
         FitInputs {
             width: 800,
             height: 600,
+            meter: None,
             mode_raw: 0,
+            mode: "DC V".into(),
             range_label: "22V".into(),
             aux_values: 0,
             badges: display::ShownBadges::default(),
@@ -637,6 +666,32 @@ mod tests {
         assert_eq!(fit.reading_ratios.w, 5.05);
     }
 
+    /// A range with a shorter name keeps the fit of the longer one, so that
+    /// a meter ranging itself to and fro draws one size; another mode is
+    /// fitted afresh.
+    #[test]
+    fn a_shorter_range_keeps_the_fit_of_the_longer_one() {
+        let mut fit = MeterFit::new();
+        let settle = |fit: &mut MeterFit, inputs: &FitInputs, w: f32| {
+            while fit.needs_recalc(inputs) {
+                fit.record_pass(inputs, 40.0, ratios(w));
+            }
+            fit.reading_ratios.w
+        };
+        let on = |range: &'static str| FitInputs {
+            range_label: range.into(),
+            ..inputs()
+        };
+        assert_eq!(settle(&mut fit, &on("2.2V"), 5.0), 5.0);
+        assert_eq!(settle(&mut fit, &on("220mV"), 5.4), 5.4);
+        assert_eq!(settle(&mut fit, &on("2.2V"), 5.0), 5.4);
+        let other_mode = FitInputs {
+            mode: "AC V".into(),
+            ..on("2.2V")
+        };
+        assert_eq!(settle(&mut fit, &other_mode, 5.0), 5.0);
+    }
+
     /// A content height that keeps moving would re-measure forever. After
     /// the cap the largest height seen wins, so nothing is clipped.
     #[test]
@@ -813,7 +868,15 @@ mod tests {
             ..inputs()
         });
         mutations.push(FitInputs {
+            meter: Some("ut61eplus"),
+            ..inputs()
+        });
+        mutations.push(FitInputs {
             mode_raw: 1,
+            ..inputs()
+        });
+        mutations.push(FitInputs {
+            mode: "AC V".into(),
             ..inputs()
         });
         mutations.push(FitInputs {

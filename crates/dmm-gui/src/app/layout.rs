@@ -705,6 +705,7 @@ impl App {
             tc: &tc,
             state: self.reading_state(),
             choices: self.readouts(),
+            meter: self.capture.meter_id,
             aux: &aux,
         };
         let measurement = self.last_measurement.as_ref();

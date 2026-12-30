@@ -1176,7 +1176,13 @@ impl App {
             let mut fit_inputs = FitInputs {
                 width: size.width() as u32,
                 height: size.height() as u32,
+                meter: self.capture.meter_id,
                 mode_raw: self.last_measurement.as_ref().map_or(0, |m| m.mode_raw),
+                mode: self
+                    .last_measurement
+                    .as_ref()
+                    .map(|m| m.mode.clone())
+                    .unwrap_or_default(),
                 range_label: self
                     .last_measurement
                     .as_ref()
@@ -1244,6 +1250,7 @@ impl App {
                         tc: &tc,
                         state: self.reading_state(),
                         choices: self.readouts(),
+                        meter: self.capture.meter_id,
                         aux: &aux,
                     };
                     let drawn = display::show_reading_large(
@@ -3269,6 +3276,128 @@ mod tests {
             assert!(shows_text(&ranged, next), "{case}: the range is drawn");
             assert_eq!(outside(&ranged, screen), [""; 0], "{case}: ranged");
         }
+    }
+
+    /// A meter ranging itself between mV and V, with the range's name
+    /// changing too: in every layout the digits stay where they are, and
+    /// what is beside or under them moves once, when the longer unit first
+    /// shows, and never again. The big meter shrinks once with it. A resize
+    /// in between loses none of the unit's room; another mode or another
+    /// meter starts over.
+    #[test]
+    fn a_unit_changing_back_and_forth_moves_the_reading_once() {
+        use crate::settings::Density;
+        use dmm_lib::measurement::{AuxValue, MeasuredValue};
+        const V: [&str; 4] = [" 1.1826", "V", "AC V", "2.2V"];
+        const MV: [&str; 4] = [" 1.1826", "mV", "AC V", "220mV"];
+        const OTHER_MODE: [&str; 4] = [" 1.1826", "V", "DC V", "2.2V"];
+        /// Where the digits, the mode and the first sub-value are, each with
+        /// its text's size, and the unit as drawn.
+        type Places = (Vec<[f32; 3]>, String);
+        // Eight frames of `shown`, the last one settled.
+        let window = |app: &mut App, ctx: &egui::Context, (w, h): (f32, f32), shown, rows| {
+            show_reading(app, shown);
+            app.last_measurement.as_mut().expect("a reading").aux_values = (1..=rows)
+                .map(|i| AuxValue {
+                    label: format!("Sub {i}").into(),
+                    value: MeasuredValue::Normal(1.025),
+                    unit: "".into(),
+                    display_raw: Some("1.025".into()),
+                    elapsed_secs: None,
+                })
+                .collect();
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
+            let mut frame = || {
+                headless_frame(ctx, Some(screen), None, vec![], |ui| {
+                    let ctx = ui.ctx().clone();
+                    app.show_window(ui, &ctx);
+                })
+            };
+            for _ in 0..7 {
+                frame();
+            }
+            let out = frame();
+            let texts = crate::app::test_support::drawn_texts(&out);
+            let places: Vec<[f32; 3]> = [shown[0], shown[2], "Sub 1"]
+                .iter()
+                .filter_map(|want| texts.iter().find(|t| t.galley.text() == *want))
+                .map(|t| {
+                    let size = t.galley.job.sections[0].format.font_id.size;
+                    [t.pos.x, t.pos.y, size]
+                })
+                .collect();
+            let digits = texts.iter().position(|t| t.galley.text() == shown[0]);
+            let unit = &texts[digits.expect("the digits are drawn") + 1];
+            (places, unit.galley.text().to_owned())
+        };
+        let (mut moved, mut shrunk) = (0, 0);
+        for (view, w, h) in [
+            (BigMeterMode::Off, 462.0, 860.0),
+            (BigMeterMode::Off, 780.0, 360.0),
+            (BigMeterMode::Off, 1280.0, 800.0),
+            (BigMeterMode::Full, 480.0, 364.0),
+            (BigMeterMode::Full, 780.0, 360.0),
+            (BigMeterMode::Full, 1288.0, 182.0),
+            (BigMeterMode::Minimal, 780.0, 360.0),
+            (BigMeterMode::Minimal, 1288.0, 182.0),
+        ] {
+            let big = view != BigMeterMode::Off;
+            // The big meter's fit settles within a few pixels.
+            let near = if big { w / 100.0 } else { 0.1 };
+            let same = |(a, _): &Places, (b, _): &Places| {
+                let mut pairs = a.iter().flatten().zip(b.iter().flatten());
+                a.len() == b.len() && pairs.all(|(a, b)| (a - b).abs() <= near)
+            };
+            for (rows, density, listed) in [
+                (0, Density::Compact, false),
+                (0, Density::Touch, true),
+                (1, Density::Compact, true),
+                (1, Density::Touch, false),
+                (3, Density::Compact, false),
+                (15, Density::Compact, true),
+            ] {
+                let case = format!("{view:?} {w}x{h}, {rows} rows, {density:?}, listed {listed}");
+                let mut app = big_meter_app(V);
+                app.big_meter_mode = view;
+                app.capture.meter_id = Some("ut61eplus");
+                if listed {
+                    list_choices(&mut app, ["AC V", "DC V"], ["2.2V", "220mV"]);
+                }
+                let ctx = crate::app::styled_context();
+                crate::app::appearance::install_styles(&ctx, density, 1.0);
+                let start = window(&mut app, &ctx, (w, h), V, rows);
+                assert_eq!(start.0.len(), 2 + usize::from(rows > 0), "{case}");
+                assert_eq!(start.1, "V", "{case}: room for a unit not seen");
+                let first = window(&mut app, &ctx, (w, h), MV, rows);
+                for flip in 0..4 {
+                    let shown = if flip % 2 == 0 { V } else { MV };
+                    let now = window(&mut app, &ctx, (w, h), shown, rows);
+                    assert!(same(&now, &first), "{case}, flip {flip}: {first:?} {now:?}");
+                }
+                let (digits, before) = (first.0[0], start.0[0]);
+                assert_eq!(digits[0], before[0], "{case}: the digits moved");
+                assert!(big || digits == before, "{case}: {before:?} to {digits:?}");
+                moved += usize::from(first.0[1][0] > start.0[1][0] + 5.0);
+                shrunk += usize::from(digits[2] < before[2] - 1.0);
+
+                let resized = window(&mut app, &ctx, (w + 45.0, h + 30.0), V, rows);
+                assert_eq!(resized.1, "V ", "{case}: resized");
+                assert_eq!(window(&mut app, &ctx, (w, h), V, rows).1, "V ", "{case}");
+
+                let other_mode = window(&mut app, &ctx, (w, h), OTHER_MODE, rows);
+                assert_eq!(other_mode.1, "V", "{case}: another mode");
+                let again = window(&mut app, &ctx, (w, h), V, rows);
+                assert_eq!(again.1, "V", "{case}: the mode again");
+                // The big meter can settle on another of two good fits.
+                assert!(big || same(&again, &start), "{case}: {start:?} {again:?}");
+
+                assert_eq!(window(&mut app, &ctx, (w, h), MV, rows).1, "mV", "{case}");
+                app.capture.meter_id = Some("ut181a");
+                let other_meter = window(&mut app, &ctx, (w, h), V, rows);
+                assert_eq!(other_meter.1, "V", "{case}: another meter");
+            }
+        }
+        assert!(moved > 5 && shrunk > 5, "{moved} moved, {shrunk} shrunk");
     }
 
     /// The reading ratios a fit holds, for a test that it kept them.

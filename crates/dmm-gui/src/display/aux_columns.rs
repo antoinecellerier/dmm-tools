@@ -66,9 +66,9 @@ fn time_text(time: Elapsed) -> String {
 /// What one row keeps room for, in characters so that it holds at every text
 /// size.
 #[derive(Clone, Copy, Default)]
-struct RowRoom {
+pub(super) struct RowRoom {
     value: usize,
-    unit: usize,
+    pub(super) unit: usize,
     /// The longest time the row has shown.
     time: Option<Elapsed>,
 }
@@ -88,7 +88,7 @@ const KEPT_SETS: usize = 2;
 
 /// The room each row of `m` keeps, widened to what it shows now. One set for
 /// the window, whichever layout draws the reading.
-fn row_rooms(ctx: &Context, m: &Measurement) -> Vec<RowRoom> {
+pub(super) fn row_rooms(ctx: &Context, m: &Measurement) -> Vec<RowRoom> {
     let hash = |add: &dyn Fn(&mut std::hash::DefaultHasher)| {
         let mut h = std::hash::DefaultHasher::new();
         add(&mut h);

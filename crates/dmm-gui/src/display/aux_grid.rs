@@ -12,7 +12,7 @@ use eframe::egui::{
     Vec2, WidgetText, vec2,
 };
 
-use super::aux_columns::{AuxColumns, show_aux_columns};
+use super::aux_columns::{AuxColumns, row_rooms, show_aux_columns};
 use super::aux_fold::{show_bare_pin, show_fold_line};
 use super::{MIN_AUX_FONT_SIZE, MODE_SIZE_RATIO, ReadingCtx, ReadoutPick};
 use crate::theme::ThemeColors;
@@ -92,12 +92,16 @@ fn aux_cells(
         text.font(FontId::proportional(size))
             .color(ui.visuals().weak_text_color())
     };
+    // As wide as its unit has been in this mode, as a row in columns is: the
+    // mode line can stand beside it.
+    let unit = aux.unit_or(&m.unit);
+    let unit_room = row_rooms(ui.ctx(), m).first().map_or(0, |row| row.unit);
     AuxCells {
         label: weak(RichText::new(l10n.label(TextKind::Aux, &aux.label))),
         value: value_job(
             (&aux.value_str(), aux_color(aux, tc)),
             AUX_VALUE_WIDTH,
-            (aux.unit_or(&m.unit), tc.reading()),
+            (&format!("{unit:<unit_room$}"), tc.reading()),
             size,
         ),
         time: aux

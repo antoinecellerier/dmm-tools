@@ -286,6 +286,7 @@ impl App {
             tc: &tc,
             state: self.reading_state(),
             choices: self.readouts(),
+            meter: self.capture.meter_id,
             aux: &all,
         };
         let fit = self.weigh_fit(m, Some(self.big_meter_mode), room, |room| {

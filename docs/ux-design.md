@@ -260,7 +260,11 @@ range and flags, and under it the buttons that press the meter's keys
 
 **The meter's own digits.** The reading is the meter's display string in
 monospace at a fixed width, so digits and a minus sign coming and going never
-shift it (`format_display_raw` in `display/text.rs`).
+shift it (`format_display_raw` in `display/text.rs`). Its unit keeps the width
+of the longest one shown in the mode: what stands beside the reading, and the
+big meter's size, change once, when a longer unit first shows, not at each
+step between mV and V, and a reading that never changes its unit stays compact
+(`display/mod.rs`).
 
 **Data outranks chrome.** Near the reading, headings and labels take the weak
 text colour, a control lines up on the edge its neighbours use, a row says no
