@@ -28,7 +28,8 @@
 //!
 //! `aux` lists the sub-values the reading carries, as the capture report
 //! stores them: `label`, `value` (the display form), `unit` resolved against
-//! the reading's, and `elapsed_secs` where the meter timestamps one. A
+//! the reading's, `elapsed_secs` where the meter sends a time with it, and
+//! `elapsed_kind` where that time is one it counts over (`Elapsed::kind`). A
 //! fixture that omits it expects none, as the report omits it.
 //!
 //! `main_label` is the reading's own name beside sub-values of the same
@@ -46,7 +47,7 @@
 //! test rather than being ignored, so a typo can't silently check nothing.
 
 use dmm_lib::flags::Flag;
-use dmm_lib::measurement::{MainLabel, MeasuredValue, Measurement};
+use dmm_lib::measurement::{Elapsed, MainLabel, MeasuredValue, Measurement};
 use dmm_lib::protocol::registry::find_device;
 use dmm_lib::protocol::{Protocol, capture_reports};
 use serde::Deserialize;
@@ -102,9 +103,11 @@ struct GoldenAux {
     label: String,
     value: String,
     unit: String,
-    /// Seconds into the mode the meter stamped it with, where it does.
+    /// The time the meter sends with it, where it does.
     #[serde(default)]
     elapsed_secs: Option<u32>,
+    #[serde(default)]
+    elapsed_kind: Option<String>,
 }
 
 fn golden_root() -> PathBuf {
@@ -354,7 +357,8 @@ fn check_reading(
             label: a.label.to_string(),
             value: a.value_str().into_owned(),
             unit: a.unit_or(&measurement.unit).to_string(),
-            elapsed_secs: a.elapsed_secs,
+            elapsed_secs: a.elapsed_secs.map(Elapsed::secs),
+            elapsed_kind: a.elapsed_secs.and_then(Elapsed::kind).map(str::to_string),
         })
         .collect();
     expect(errors, stem, "aux", &aux, &case.aux);

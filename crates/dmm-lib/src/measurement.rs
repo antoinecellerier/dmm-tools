@@ -144,20 +144,88 @@ fn shown_decimals(value: &MeasuredValue, display_raw: Option<&str>) -> Option<us
     }
 }
 
+/// The time a meter sends with a sub-value, in whole seconds. Seconds alone
+/// don't say which of the two it is, so the decoder does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Elapsed {
+    /// When the value was caught, counted from the mode's start: a MIN/MAX
+    /// extreme.
+    At(u32),
+    /// How long the value has been counted or averaged over: an energy, a
+    /// running mean.
+    Over(u32),
+}
+
+impl Elapsed {
+    /// [`Elapsed::kind`] of [`Elapsed::Over`].
+    const OVER: &'static str = "over";
+
+    /// The seconds, whichever kind they are.
+    pub fn secs(self) -> u32 {
+        match self {
+            Self::At(secs) | Self::Over(secs) => secs,
+        }
+    }
+
+    /// What a file writes beside the seconds: nothing for [`Elapsed::At`],
+    /// which is what seconds alone mean.
+    pub fn kind(self) -> Option<&'static str> {
+        match self {
+            Self::At(_) => None,
+            Self::Over(_) => Some(Self::OVER),
+        }
+    }
+
+    /// The time a file holds, from its seconds and its [`Elapsed::kind`]. A
+    /// kind this build doesn't know reads as [`Elapsed::At`], so the file
+    /// still opens.
+    pub fn from_file(secs: u32, kind: Option<&str>) -> Self {
+        match kind {
+            Some(Self::OVER) => Self::Over(secs),
+            _ => Self::At(secs),
+        }
+    }
+}
+
+/// As it follows a value in a line of text: `@2m 5s` or `(48m 37s)`.
+impl std::fmt::Display for Elapsed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let duration = duration_str(self.secs());
+        match self {
+            Self::At(_) => write!(f, "@{duration}"),
+            Self::Over(_) => write!(f, "({duration})"),
+        }
+    }
+}
+
+/// A duration in its two largest units, zeros included so that it keeps its
+/// shape as it counts: `12s`, `2m 0s`, `1h 03m`. From an hour up the seconds
+/// are left out.
+fn duration_str(secs: u32) -> String {
+    let (hours, minutes) = (secs / 3600, secs / 60 % 60);
+    if hours > 0 {
+        format!("{hours}h {minutes:02}m")
+    } else if minutes > 0 {
+        format!("{minutes}m {}s", secs % 60)
+    } else {
+        format!("{secs}s")
+    }
+}
+
 /// Render sub-values as one `", "`-joined line, each entry reading
 /// `"{label} {value}"` plus `" {unit}"` when the sub-value has a unit
-/// (unitless modes like NCV would otherwise trail a space) and `" @{n}s"`
-/// when it carries a mode-elapsed timestamp.
+/// (unitless modes like NCV would otherwise trail a space) and `" {time}"`
+/// when it carries one, usually an [`Elapsed`].
 ///
 /// Takes already-resolved strings rather than [`AuxValue`]s so the same line
 /// can be built from a capture report loaded off disk, where the sub-values
 /// are plain strings and the originating [`Measurement`] is long gone. See
 /// [`Measurement::aux_summary`] for the common case.
-pub fn aux_summary_line<'a, V: AsRef<str>>(
-    entries: impl IntoIterator<Item = (&'a str, V, &'a str, Option<u32>)>,
+pub fn aux_summary_line<'a, V: AsRef<str>, T: std::fmt::Display>(
+    entries: impl IntoIterator<Item = (&'a str, V, &'a str, Option<T>)>,
 ) -> String {
     let mut out = String::new();
-    for (label, value, unit, elapsed_secs) in entries {
+    for (label, value, unit, time) in entries {
         if !out.is_empty() {
             out.push_str(", ");
         }
@@ -168,8 +236,8 @@ pub fn aux_summary_line<'a, V: AsRef<str>>(
             out.push(' ');
             out.push_str(unit);
         }
-        if let Some(secs) = elapsed_secs {
-            out.push_str(&format!(" @{secs}s"));
+        if let Some(time) = time {
+            out.push_str(&format!(" {time}"));
         }
     }
     out
@@ -194,7 +262,7 @@ pub fn own_unit(unit: Cow<'static, str>) -> Cow<'static, str> {
 /// Used by protocols that report multiple related values per reading:
 /// UT181A secondary displays (a second thermocouple, a frequency and its
 /// period), relative mode (delta/reference/absolute), min/max mode
-/// (current/max/avg/min with timestamps), peak mode (max/min).
+/// (current/max/avg/min with times), peak mode (max/min).
 #[derive(Debug, Clone)]
 pub struct AuxValue {
     /// Human-readable label (e.g. "Reference", "Max", "Peak Min").
@@ -206,8 +274,8 @@ pub struct AuxValue {
     pub unit: Cow<'static, str>,
     /// Formatted display string (like `Measurement::display_raw`).
     pub display_raw: Option<String>,
-    /// Elapsed seconds from mode start (min/max timestamps).
-    pub elapsed_secs: Option<u32>,
+    /// The time the meter sends with the value, if any.
+    pub elapsed_secs: Option<Elapsed>,
 }
 
 impl AuxValue {
@@ -442,11 +510,11 @@ impl Measurement {
     ///
     /// Each entry reads `"{label} {value} {unit}"`, with the main reading's
     /// unit substituted where the sub-value doesn't carry its own (see
-    /// [`AuxValue::unit_or`]), and `" @{n}s"` appended when the sub-value
-    /// carries a timestamp. Entries are joined by `", "`:
+    /// [`AuxValue::unit_or`]), and its [`Elapsed`] appended when it carries
+    /// one. Entries are joined by `", "`:
     ///
     /// - `"Frequency 50.01 Hz, Period 20.00 ms"`
-    /// - `"Max 5.0123 V @12s, Average 4.9902 V @12s, Min 4.9654 V @3s"`
+    /// - `"Max 5.0123 V @12s, Average 4.9902 V (2m 5s), Min 4.9654 V @3s"`
     ///
     /// Empty when the measurement has no sub-values, so callers can print it
     /// unconditionally and get nothing for single-display meters. A
@@ -751,20 +819,51 @@ mod tests {
     }
 
     #[test]
-    fn aux_summary_uses_the_main_unit_and_timestamps() {
+    fn aux_summary_uses_the_main_unit_and_times() {
         let mut m =
             Measurement::test_fixture(MeasuredValue::Normal(5.0), "V", StatusFlags::default());
         let mut max = aux("Max", "5.0123", "");
-        max.elapsed_secs = Some(12);
+        max.elapsed_secs = Some(Elapsed::At(12));
         let mut avg = aux("Average", "4.9902", "");
-        avg.elapsed_secs = Some(12);
+        avg.elapsed_secs = Some(Elapsed::Over(125));
         let mut min = aux("Min", "4.9654", "");
-        min.elapsed_secs = Some(3);
+        min.elapsed_secs = Some(Elapsed::At(3));
         m.aux_values = vec![max, avg, min];
         assert_eq!(
             m.aux_summary(),
-            "Max 5.0123 V @12s, Average 4.9902 V @12s, Min 4.9654 V @3s"
+            "Max 5.0123 V @12s, Average 4.9902 V (2m 5s), Min 4.9654 V @3s"
         );
+    }
+
+    #[test]
+    fn a_duration_shows_its_two_largest_units() {
+        for (secs, shown) in [
+            (0, "0s"),
+            (59, "59s"),
+            (60, "1m 0s"),
+            (125, "2m 5s"),
+            (2917, "48m 37s"),
+            (3599, "59m 59s"),
+            (3600, "1h 00m"),
+            (3839, "1h 03m"),
+            (90_000, "25h 00m"),
+            (u32::MAX, "1193046h 28m"),
+        ] {
+            assert_eq!(duration_str(secs), shown, "{secs}");
+        }
+        assert_eq!(Elapsed::At(125).to_string(), "@2m 5s");
+        assert_eq!(Elapsed::Over(2917).to_string(), "(48m 37s)");
+    }
+
+    /// Seconds without a kind, or with one from a later version, are a
+    /// moment, as in every file written before there was a kind.
+    #[test]
+    fn a_time_survives_a_file() {
+        for time in [Elapsed::At(12), Elapsed::Over(12)] {
+            assert_eq!(Elapsed::from_file(time.secs(), time.kind()), time);
+        }
+        assert_eq!(Elapsed::At(12).kind(), None);
+        assert_eq!(Elapsed::from_file(12, Some("until")), Elapsed::At(12));
     }
 
     #[test]

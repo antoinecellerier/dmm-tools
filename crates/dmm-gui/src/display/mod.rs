@@ -1220,7 +1220,7 @@ mod tests {
     use crate::app::test_support::{a11y, click_frames, headless_frame, to_rect};
     use crate::listbox::LIVE_CHOICE_MARK;
     use dmm_lib::flags::StatusFlags;
-    use dmm_lib::measurement::AuxValue;
+    use dmm_lib::measurement::{AuxValue, Elapsed};
     use dmm_lib::protocol::{Choice, MeterKey, Setting};
     use std::borrow::Cow;
 
@@ -1316,7 +1316,7 @@ mod tests {
             Measurement::test_fixture(MeasuredValue::Normal(5.0), "V", StatusFlags::default());
         let mut over = aux("Max", "0", "");
         over.value = MeasuredValue::Overload;
-        over.elapsed_secs = Some(12);
+        over.elapsed_secs = Some(Elapsed::At(12));
         m.aux_values = vec![aux("Frequency", "50.01", "Hz"), over];
         let ctx = crate::app::styled_context();
         let tc = crate::settings::Settings::default().theme_colors(true);
@@ -1543,7 +1543,7 @@ mod tests {
         m.aux_values = (0..rows)
             .map(|i| {
                 let mut a = aux(["Max", "Average", "Min", "Raw"][i], &format!("1.{i}25"), "");
-                a.elapsed_secs = (i < with_secs).then_some(12);
+                a.elapsed_secs = (i < with_secs).then_some(Elapsed::At(12));
                 a
             })
             .collect();

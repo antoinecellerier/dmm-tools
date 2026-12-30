@@ -2295,7 +2295,7 @@ mod tests {
     /// and a range of digits and a unit only.
     fn labelled_reading() -> Measurement {
         use dmm_lib::flags::StatusFlags;
-        use dmm_lib::measurement::{AuxValue, MainLabel, MeasuredValue};
+        use dmm_lib::measurement::{AuxValue, Elapsed, MainLabel, MeasuredValue};
         let mut m = Measurement::test_fixture(
             MeasuredValue::Normal(1.234),
             "V",
@@ -2316,7 +2316,7 @@ mod tests {
             display_raw: Some("0.500".to_string()),
             elapsed_secs: secs,
         };
-        m.aux_values = vec![aux("AC", None), aux("Max", Some(3))];
+        m.aux_values = vec![aux("AC", None), aux("Max", Some(Elapsed::At(3)))];
         m
     }
 

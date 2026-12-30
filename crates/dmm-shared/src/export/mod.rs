@@ -17,7 +17,7 @@ pub use read::{
 pub use read_error::{ReadError, ReadReason};
 
 use dmm_lib::flags::StatusFlags;
-use dmm_lib::measurement::{MeasuredValue, Measurement};
+use dmm_lib::measurement::{Elapsed, MeasuredValue, Measurement};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::borrow::Cow;
@@ -130,7 +130,8 @@ pub fn write_measurement_json<W: std::io::Write + ?Sized>(
                     _ => Some(aux.value_export_str()),
                 },
                 unit: aux.unit_or(&m.unit),
-                elapsed_secs: aux.elapsed_secs,
+                elapsed_secs: aux.elapsed_secs.map(Elapsed::secs),
+                elapsed_kind: aux.elapsed_secs.and_then(Elapsed::kind),
             })
             .collect(),
         integral: integral.map(|(v, _)| v),
@@ -191,6 +192,10 @@ struct JsonAuxValue<'a> {
     value: Option<Cow<'a, str>>,
     unit: &'a str,
     elapsed_secs: Option<u32>,
+    /// Only on a time that isn't a moment, so every other line is what it
+    /// was before there were two kinds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    elapsed_kind: Option<&'static str>,
 }
 
 /// Which readings an export writes: every one, or only those carrying a
@@ -510,7 +515,7 @@ mod tests {
         m.aux_values = vec![
             aux(MeasuredValue::Normal(5.7), "", Some(" 5.700")),
             AuxValue {
-                elapsed_secs: Some(12),
+                elapsed_secs: Some(Elapsed::At(12)),
                 ..aux(MeasuredValue::Normal(0.25), "Hz", Some("0.250"))
             },
             aux(MeasuredValue::Overload, "", Some(" 9.999")),
@@ -518,6 +523,10 @@ mod tests {
             aux(MeasuredValue::Normal(0.1), "mV", None),
             aux(MeasuredValue::Normal(-1.2), "", Some("- 1.2")),
             aux(MeasuredValue::Absent, "", None),
+            AuxValue {
+                elapsed_secs: Some(Elapsed::Over(2917)),
+                ..aux(MeasuredValue::Normal(23.6), "Wh", Some("23.6"))
+            },
         ];
         rows.push(Shape::new(
             "sub-values",
@@ -539,7 +548,9 @@ mod tests {
             \"value\":\"0.1\",\"unit\":\"mV\",\
             \"elapsed_secs\":null},{\"label\":\"Max\",\"value\":\"-1.2\",\
             \"unit\":\"V\",\"elapsed_secs\":null},{\"label\":\"Max\",\"value\":null,\
-            \"unit\":\"V\",\"elapsed_secs\":null}]}",
+            \"unit\":\"V\",\"elapsed_secs\":null},{\"label\":\"Max\",\
+            \"value\":\"23.6\",\"unit\":\"Wh\",\"elapsed_secs\":2917,\
+            \"elapsed_kind\":\"over\"}]}",
         ));
 
         rows.push(Shape {

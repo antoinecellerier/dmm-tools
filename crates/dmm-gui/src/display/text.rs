@@ -5,7 +5,7 @@
 use super::ReadingState;
 use dmm_lib::alarm::Zone;
 use dmm_lib::flags::{Flag, StatusFlags};
-use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement, overload_str};
+use dmm_lib::measurement::{AuxValue, Elapsed, MeasuredValue, Measurement, overload_str};
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::{Arg, Localizer};
 use dmm_shared::tr;
@@ -119,7 +119,7 @@ pub(super) fn live_region_label(
         let shown = spoken_aux_value(l10n, aux);
         let value = spoken_amount(l10n, &shown, aux.unit_or(&m.unit));
         let label = l10n.label(TextKind::Aux, &aux.label);
-        phrases.push(match aux.elapsed_secs {
+        phrases.push(match aux.elapsed_secs.map(Elapsed::secs) {
             // The visible row ends in "@12s"; spelling it out is the only
             // way an AT user learns *when* a MIN/MAX extreme was caught,
             // which is half of what those readings mean.
@@ -1017,9 +1017,9 @@ mod tests {
         let mut m =
             Measurement::test_fixture(MeasuredValue::Normal(4.9871), "V", StatusFlags::default());
         let mut max = aux("Max", "5.9010", "");
-        max.elapsed_secs = Some(12);
+        max.elapsed_secs = Some(Elapsed::At(12));
         let mut min = aux("Min", "4.1200", "");
-        min.elapsed_secs = Some(1);
+        min.elapsed_secs = Some(Elapsed::At(1));
         let plain = aux("Avg", "4.5000", "");
         m.aux_values = vec![max, min, plain];
 
@@ -1044,7 +1044,7 @@ mod tests {
         let mut m =
             Measurement::test_fixture(MeasuredValue::Normal(4.9871), "V", StatusFlags::default());
         let mut max = aux("Max", "5.0123", "");
-        max.elapsed_secs = Some(12);
+        max.elapsed_secs = Some(Elapsed::At(12));
         let mut min = aux("Min", "0", "");
         min.value = MeasuredValue::Overload;
         m.aux_values = vec![max, min];
@@ -1210,7 +1210,7 @@ mod tests {
         let moved = live_region_fingerprint(&en(), Some(&m), ReadingState::PLAIN, NO_READING_TITLE);
         assert_ne!(with_aux, moved, "a sub-value changing must be noticed");
 
-        m.aux_values[0].elapsed_secs = Some(12);
+        m.aux_values[0].elapsed_secs = Some(Elapsed::At(12));
         let stamped =
             live_region_fingerprint(&en(), Some(&m), ReadingState::PLAIN, NO_READING_TITLE);
         assert_ne!(moved, stamped, "the @Ns column changing must be noticed");
@@ -1325,10 +1325,10 @@ mod tests {
         );
         extremes.display_raw = Some("   23.5".to_string());
         let mut max = aux("Max", "24.10", "");
-        max.elapsed_secs = Some(1);
+        max.elapsed_secs = Some(Elapsed::At(1));
         let mut min = aux("Min", "0", "");
         min.value = MeasuredValue::Overload;
-        min.elapsed_secs = Some(12);
+        min.elapsed_secs = Some(Elapsed::At(12));
         extremes.aux_values = vec![max, min, aux("T2", " 22.00", "\u{00B0}F")];
         let breached = ReadingState {
             scaled: true,

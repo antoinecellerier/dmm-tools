@@ -625,7 +625,7 @@ fn scaled_decimals(raw_decimals: Option<usize>, value: f64, gain: f64) -> usize 
 mod tests {
     use super::*;
     use crate::flags::StatusFlags;
-    use crate::measurement::MainLabel;
+    use crate::measurement::{Elapsed, MainLabel};
 
     /// A reading with the meter's digit string spelled out (`test_fixture`
     /// always uses "  5.678").
@@ -1067,7 +1067,7 @@ mod tests {
         let t = Transform::linear(100.0, 0.0, Some("A".to_string()));
         let mut m = reading(123.4, "mV", "123.4");
         let mut max = aux("Max", 130.0, "", "130.0");
-        max.elapsed_secs = Some(12);
+        max.elapsed_secs = Some(Elapsed::At(12));
         m.aux_values.push(max);
         m.aux_values.push(aux("Average", 120.0, "", "120.0"));
         m.aux_values.push(aux("Min", 110.0, "", "110.0"));
@@ -1082,7 +1082,7 @@ mod tests {
         assert_eq!(max.display_raw.as_deref(), Some("13.00"));
         assert_eq!(max.unit, "");
         assert_eq!(max.unit_or(&m.unit), "A");
-        assert_eq!(max.elapsed_secs, Some(12));
+        assert_eq!(max.elapsed_secs, Some(Elapsed::At(12)));
 
         assert_eq!(m.aux_values[1].display_raw.as_deref(), Some("12.00"));
         assert_eq!(m.aux_values[2].display_raw.as_deref(), Some("11.00"));

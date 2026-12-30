@@ -76,8 +76,8 @@ fn aux_cells(
             },
         );
     }
-    let secs = aux.elapsed_secs.map(|secs| {
-        RichText::new(format!("@{secs}s"))
+    let secs = aux.elapsed_secs.map(|time| {
+        RichText::new(format!("@{}s", time.secs()))
             .font(FontId::proportional(size))
             .color(ui.visuals().weak_text_color())
     });
@@ -85,8 +85,9 @@ fn aux_cells(
 }
 
 /// The compact layout's one-line summary, `Measurement::aux_summary`'s text
-/// coloured as the grid's cells are: weak labels and timestamps, values and
-/// units in the reading colour, an overload in the error colour.
+/// but for the times, which are in seconds as in the grid, and coloured as
+/// the grid's cells are: weak labels and timestamps, values and units in the
+/// reading colour, an overload in the error colour.
 pub(super) fn aux_summary_job(
     ui: &Ui,
     l10n: &Localizer,
@@ -116,8 +117,8 @@ pub(super) fn aux_summary_job(
             job.append(" ", 0.0, format(weak));
             job.append(unit, 0.0, format(tc.reading()));
         }
-        if let Some(secs) = aux.elapsed_secs {
-            job.append(&format!(" @{secs}s"), 0.0, format(weak));
+        if let Some(time) = aux.elapsed_secs {
+            job.append(&format!(" @{}s", time.secs()), 0.0, format(weak));
         }
     }
     job

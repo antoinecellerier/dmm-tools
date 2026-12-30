@@ -10,7 +10,7 @@
 
 use super::{ReadError, ReadReason};
 use dmm_lib::flags::{Flag, StatusFlags};
-use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement, own_unit};
+use dmm_lib::measurement::{AuxValue, Elapsed, MeasuredValue, Measurement, own_unit};
 use dmm_lib::transform::RAW_LABEL;
 use serde::Deserialize;
 use std::borrow::Cow;
@@ -166,7 +166,7 @@ pub struct ImportedAux {
     pub value: MeasuredValue,
     pub unit: String,
     pub display_raw: Option<String>,
-    pub elapsed_secs: Option<u32>,
+    pub elapsed_secs: Option<Elapsed>,
 }
 
 impl ImportedReading {
@@ -540,6 +540,9 @@ struct JsonAuxIn {
     unit: String,
     #[serde(default)]
     elapsed_secs: Option<u32>,
+    /// Any JSON value: one this build doesn't know must not refuse the file.
+    #[serde(default)]
+    elapsed_kind: serde_json::Value,
 }
 
 /// The next line of `input` without its end, which is `\n`, `\r\n` or a
@@ -620,7 +623,9 @@ pub fn read_json_from(input: impl BufRead, limit: Option<usize>) -> Result<Impor
                 value: value.unwrap_or(MeasuredValue::NoReading("")),
                 unit: a.unit,
                 display_raw,
-                elapsed_secs: a.elapsed_secs,
+                elapsed_secs: a
+                    .elapsed_secs
+                    .map(|secs| Elapsed::from_file(secs, a.elapsed_kind.as_str())),
             });
         }
         let value = match &r.value {
@@ -1010,7 +1015,8 @@ mod tests {
     fn a_json_export_reads_back_to_the_same_file() {
         let (mut readings, marks) = shapes();
         readings[0].progress = Some(40);
-        readings[5].aux_values[1].elapsed_secs = Some(12);
+        readings[5].aux_values[0].elapsed_secs = Some(Elapsed::Over(2917));
+        readings[5].aux_values[1].elapsed_secs = Some(Elapsed::At(12));
         // One reading from a model not yet verified, the rest not.
         let text = json_flagged(&readings, &marks, |i| i == 2);
         let imported = read_json(&text).expect("a JSON export");
@@ -1024,6 +1030,34 @@ mod tests {
             json_flagged(&again, &marks_again, |i| experimental[i]),
             text
         );
+    }
+
+    /// A sub-value's time is a moment unless its kind says otherwise: a file
+    /// from before there was a kind, or with one this build doesn't know,
+    /// still opens.
+    #[test]
+    fn a_time_without_a_known_kind_is_a_moment() {
+        let line = |kind: &str| {
+            format!(
+                r#"{{"_metadata":{{"device":"UT181A"}}}}
+{{"timestamp":"2026-09-15T14:30:05+02:00","mode":"V DC","value":1.0,"unit":"V","range":"6V","aux":[{{"label":"Max","value":"1.5","unit":"V","elapsed_secs":12{kind}}}]}}
+"#
+            )
+        };
+        for (kind, time) in [
+            ("", Elapsed::At(12)),
+            (r#","elapsed_kind":null"#, Elapsed::At(12)),
+            (r#","elapsed_kind":"until""#, Elapsed::At(12)),
+            (r#","elapsed_kind":{"until":3}"#, Elapsed::At(12)),
+            (r#","elapsed_kind":"over""#, Elapsed::Over(12)),
+        ] {
+            let imported = read_json(&line(kind)).expect("a JSON export");
+            assert_eq!(
+                imported.readings[0].aux[0].elapsed_secs,
+                Some(time),
+                "{kind}"
+            );
+        }
     }
 
     /// The view goes into the metadata as an object and comes back as its

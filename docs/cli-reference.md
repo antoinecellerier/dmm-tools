@@ -261,8 +261,10 @@ frequency, duty, period, REL reference, AC and DC parts) report those **sub-valu
 output and in an `aux` array in JSON. CSV adds one
 `auxN_label,auxN_value,auxN_unit` group per sub-value the meter family can
 send (five for the UT181A, two for the UT171, one for the UT61E+), left empty when
-a reading uses fewer. The time a sub-value carries (the
-UT181A's MIN/MAX times) is in text and JSON only.
+a reading uses fewer. The time a sub-value carries is in text and JSON only.
+In text, `@2m 5s` is when the value was caught (a UT181A's Max and Min), and
+`(2m 5s)` how long it covers (its Average, an opendm40 DM40's Energy). JSON has
+both as `elapsed_secs`, the second with `"elapsed_kind":"over"` beside it.
 Single-display meters keep the six base columns. With `--integrate`, the
 `integral` columns come before the aux groups.
 

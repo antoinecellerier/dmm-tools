@@ -4,7 +4,7 @@
 use super::watch::Baseline;
 use dmm_lib::Dmm;
 use dmm_lib::flags::StatusFlags;
-use dmm_lib::measurement::Measurement;
+use dmm_lib::measurement::{Elapsed, Measurement};
 use serde::{Deserialize, Serialize};
 
 mod file;
@@ -357,9 +357,20 @@ pub(crate) struct AuxSample {
     pub label: String,
     pub value: String,
     pub unit: String,
-    /// Seconds since the mode started, for the UT181A's MIN/MAX timestamps.
+    /// The seconds of the time the meter sends with it, as on a UT181A in
+    /// MIN/MAX.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub elapsed_secs: Option<u32>,
+    /// [`Elapsed::kind`] of that time.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub elapsed_kind: Option<String>,
+}
+
+impl AuxSample {
+    fn elapsed(&self) -> Option<Elapsed> {
+        let kind = self.elapsed_kind.as_deref();
+        self.elapsed_secs.map(|secs| Elapsed::from_file(secs, kind))
+    }
 }
 
 /// Status flags recorded per sample.
@@ -549,7 +560,8 @@ impl SampleData {
                     // Resolve the "empty means main unit" convention here so
                     // the report stands on its own.
                     unit: a.unit_or(&m.unit).to_string(),
-                    elapsed_secs: a.elapsed_secs,
+                    elapsed_secs: a.elapsed_secs.map(Elapsed::secs),
+                    elapsed_kind: a.elapsed_secs.and_then(Elapsed::kind).map(str::to_string),
                 })
                 .collect(),
             main_label: m.main_label.map(|l| l.as_str().to_string()),
@@ -617,7 +629,7 @@ impl SampleData {
                     a.label.as_str(),
                     a.value.as_str(),
                     a.unit.as_str(),
-                    a.elapsed_secs,
+                    a.elapsed(),
                 )
             }))
         });
@@ -1051,10 +1063,10 @@ mod tests {
         );
     }
 
-    /// MIN/MAX sub-values carry the time since the mode started; that is on
-    /// the meter's screen, so it belongs on the line being confirmed.
+    /// MIN/MAX sub-values carry a time; that is on the meter's screen, so it
+    /// belongs on the line being confirmed.
     #[test]
-    fn summary_shows_minmax_timestamps() {
+    fn summary_shows_minmax_times() {
         use dmm_lib::measurement::AuxValue;
 
         let mut m = make_test_measurement(0x02, 0x01, b"  5.000", (0x00, 0x00), (0x00, 0x00, 0x00));
@@ -1064,11 +1076,11 @@ mod tests {
             // Empty: same quantity as the main reading, resolved on capture.
             unit: "".into(),
             display_raw: Some("5.0123".to_string()),
-            elapsed_secs: Some(12),
+            elapsed_secs: Some(Elapsed::At(125)),
         }];
         assert_eq!(
             SampleData::from_measurement(&m).summary(),
-            "5.000 V [AUTO] (Max 5.0123 V @12s)"
+            "5.000 V [AUTO] (Max 5.0123 V @2m 5s)"
         );
     }
 
@@ -1145,9 +1157,9 @@ mod tests {
     }
 
     /// Resuming an interrupted capture reloads the report, so sub-values have
-    /// to survive the round-trip — including the optional timestamp, which is
-    /// omitted from the YAML when absent so single-display reports are
-    /// unchanged.
+    /// to survive the round-trip — including the optional time and its kind,
+    /// each omitted from the YAML when there is nothing to say so that other
+    /// reports are unchanged.
     #[test]
     fn aux_samples_survive_a_yaml_roundtrip() {
         use dmm_lib::measurement::AuxValue;
@@ -1166,7 +1178,14 @@ mod tests {
                 value: MeasuredValue::Overload,
                 unit: "".into(),
                 display_raw: None,
-                elapsed_secs: Some(12),
+                elapsed_secs: Some(Elapsed::At(12)),
+            },
+            AuxValue {
+                label: "Average".into(),
+                value: MeasuredValue::Normal(5.0),
+                unit: "".into(),
+                display_raw: Some("5.000".to_string()),
+                elapsed_secs: Some(Elapsed::Over(125)),
             },
         ];
         let sample = SampleData::from_measurement(&m);
@@ -1174,20 +1193,23 @@ mod tests {
         let yaml = to_yaml(&sample).unwrap();
         assert_eq!(
             yaml.matches("elapsed_secs").count(),
-            1,
+            2,
             "elapsed_secs: None must be omitted: {yaml}"
         );
+        assert_eq!(yaml.matches("elapsed_kind: over").count(), 1, "{yaml}");
+        assert_eq!(yaml.matches("elapsed_kind").count(), 1, "{yaml}");
 
         let parsed: SampleData = from_yaml(&yaml).unwrap();
-        assert_eq!(parsed.aux.len(), 2);
+        assert_eq!(parsed.aux.len(), 3);
         assert_eq!(parsed.aux[0].label, "Frequency");
         assert_eq!(parsed.aux[0].value, "50.01");
         assert_eq!(parsed.aux[0].unit, "Hz");
-        assert_eq!(parsed.aux[0].elapsed_secs, None);
+        assert_eq!(parsed.aux[0].elapsed(), None);
         assert_eq!(parsed.aux[1].value, "OL");
         // The empty "same as the main reading" unit is resolved on capture.
         assert_eq!(parsed.aux[1].unit, "V");
-        assert_eq!(parsed.aux[1].elapsed_secs, Some(12));
+        assert_eq!(parsed.aux[1].elapsed(), Some(Elapsed::At(12)));
+        assert_eq!(parsed.aux[2].elapsed(), Some(Elapsed::Over(125)));
         assert_eq!(parsed.summary(), sample.summary());
     }
 

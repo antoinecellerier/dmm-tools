@@ -19,6 +19,7 @@ aux:
     value: "0.0015"
     unit: V
     elapsed_secs: 1
+    elapsed_kind: "over"
   - label: Min
     value: "0.0002"
     unit: V

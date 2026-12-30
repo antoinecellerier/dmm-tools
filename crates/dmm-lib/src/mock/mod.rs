@@ -865,7 +865,7 @@ pub(crate) fn all_units(out: &mut crate::protocol::Units) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::measurement::{MainLabel, NO_UNIT};
+    use crate::measurement::{Elapsed, MainLabel, NO_UNIT};
     use scenarios::{
         scenario_duration, temp_diff_rev_value, temp_diff_value, temp_value, temp2_value,
     };
@@ -1213,7 +1213,7 @@ mod tests {
         assert!((a - b).abs() <= tolerance, "{what}: {a} vs {b}");
     }
 
-    /// The first frame, whole: labels, order, units, digits and timestamps
+    /// The first frame, whole: labels, order, units, digits and times
     /// as the DM40's decoder gives them for a mains load.
     #[test]
     fn power_sends_the_dm40s_fifteen_sub_values() {
@@ -1232,12 +1232,17 @@ mod tests {
         let expected = [
             ("Voltage", "230.00", "V", None),
             ("Current", "143.00", "mA", None),
-            ("Energy", "23.619", "Wh", Some(2400)),
+            ("Energy", "23.619", "Wh", Some(Elapsed::Over(2400))),
             ("PF", "0.412", NO_UNIT, None),
             ("Apparent power", "32.89", "VA", None),
             ("Reactive power", "29.97", "var", None),
             ("Frequency", "50.0", "Hz", None),
-            ("Apparent energy", "31.884", "VAh", Some(2400)),
+            (
+                "Apparent energy",
+                "31.884",
+                "VAh",
+                Some(Elapsed::Over(2400)),
+            ),
             ("Burden voltage", "0.072", "V", None),
             ("DC power", "0.01", "W", None),
             ("AC power", "13.54", "W", None),
@@ -1316,7 +1321,7 @@ mod tests {
             last = energies;
             assert_eq!(
                 aux(m, "Energy").unwrap().elapsed_secs,
-                Some(2400 + *t as u32)
+                Some(Elapsed::Over(2400 + *t as u32))
             );
             watt_hours += w / 36_000.0;
             volt_ampere_hours += s / 36_000.0;
@@ -1332,7 +1337,7 @@ mod tests {
     }
 
     /// Max, Average and Min are those of the readings shown so far, over
-    /// more than one period, with the UT181A's timestamps.
+    /// more than one period, with the UT181A's times.
     #[test]
     fn minmax_sub_values_follow_the_live_reading() {
         let period = scenario_duration(MockMode::MinMax) as u64;
@@ -1356,11 +1361,12 @@ mod tests {
             if v < min.0 {
                 min = (v, *t as u32);
             }
-            let secs = |label| aux(m, label).unwrap().elapsed_secs.unwrap();
-            assert_eq!((number(m, "Max"), secs("Max")), max, "t={t}");
-            assert_eq!((number(m, "Min"), secs("Min")), min, "t={t}");
+            let time = |label| aux(m, label).unwrap().elapsed_secs.unwrap();
+            let at = |(v, secs)| (v, Elapsed::At(secs));
+            assert_eq!((number(m, "Max"), time("Max")), at(max), "t={t}");
+            assert_eq!((number(m, "Min"), time("Min")), at(min), "t={t}");
             assert_close(number(m, "Average"), sum / (i + 1) as f64, 1e-4, "Average");
-            assert_eq!(secs("Average"), *t as u32);
+            assert_eq!(time("Average"), Elapsed::Over(*t as u32));
         }
         assert!(max.0 > 7.0 && min.0 < 3.0, "{max:?} {min:?}");
         assert!(renewed > 10, "Max was only set {renewed} times");

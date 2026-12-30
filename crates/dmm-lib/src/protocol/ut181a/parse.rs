@@ -4,7 +4,7 @@
 use super::mode;
 use crate::error::{Error, Result};
 use crate::flags::StatusFlags;
-use crate::measurement::{AuxValue, MainLabel, MeasuredValue, Measurement, NO_UNIT};
+use crate::measurement::{AuxValue, Elapsed, MainLabel, MeasuredValue, Measurement, NO_UNIT};
 use crate::protocol::unrecognised::report_unknown;
 use crate::protocol::{check_len, unknown_mode16};
 use crate::text::qualify;
@@ -563,7 +563,7 @@ fn make_aux(
     value: MeasuredValue,
     unit: Cow<'static, str>,
     display_raw: Option<String>,
-    elapsed_secs: Option<u32>,
+    elapsed_secs: Option<Elapsed>,
 ) -> AuxValue {
     AuxValue {
         label: Cow::Borrowed(label),
@@ -878,10 +878,30 @@ fn parse_minmax(payload: &[u8]) -> Result<Parsed> {
     let min_ts = u32::from_le_bytes([data[28], data[29], data[30], data[31]]);
 
     let unit = parse_unit_string(&data[32..40]);
+    // Max and Min carry the second each was set, Average the seconds its
+    // mean covers so far (spec §5.3).
     let aux_values = vec![
-        make_aux(MAX, max_val, unit.clone(), max_disp, Some(max_ts)),
-        make_aux(AVERAGE, avg_val, unit.clone(), avg_disp, Some(avg_ts)),
-        make_aux(MIN, min_val, unit.clone(), min_disp, Some(min_ts)),
+        make_aux(
+            MAX,
+            max_val,
+            unit.clone(),
+            max_disp,
+            Some(Elapsed::At(max_ts)),
+        ),
+        make_aux(
+            AVERAGE,
+            avg_val,
+            unit.clone(),
+            avg_disp,
+            Some(Elapsed::Over(avg_ts)),
+        ),
+        make_aux(
+            MIN,
+            min_val,
+            unit.clone(),
+            min_disp,
+            Some(Elapsed::At(min_ts)),
+        ),
     ];
 
     Ok(Parsed {
@@ -1476,7 +1496,8 @@ raw_payload=45"#
     }
 
     /// The main value is the current reading; max, average and min follow as
-    /// sub-values, each with the seconds since the mode started.
+    /// sub-values, the extremes with the second each was set and the average
+    /// with the seconds it covers.
     #[test]
     fn parse_minmax_format() {
         let payload = minmax_payload(0x3111);
@@ -1492,9 +1513,9 @@ range_label=Auto
 display_raw=Some("5.000")
 flags=auto_range,min,max
 aux=3
-aux1=Max value=Normal(10.0) unit=V display_raw=Some("10.000") elapsed_secs=Some(120)
-aux2=Average value=Normal(7.5) unit=V display_raw=Some("7.500") elapsed_secs=Some(60)
-aux3=Min value=Normal(3.0) unit=V display_raw=Some("3.000") elapsed_secs=Some(30)
+aux1=Max value=Normal(10.0) unit=V display_raw=Some("10.000") elapsed_secs=Some(At(120))
+aux2=Average value=Normal(7.5) unit=V display_raw=Some("7.500") elapsed_secs=Some(Over(60))
+aux3=Min value=Normal(3.0) unit=V display_raw=Some("3.000") elapsed_secs=Some(At(30))
 raw_payload=46"#
         );
     }

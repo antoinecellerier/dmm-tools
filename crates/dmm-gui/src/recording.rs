@@ -859,7 +859,7 @@ impl Default for Recording {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dmm_lib::measurement::{AuxValue, MeasuredValue};
+    use dmm_lib::measurement::{AuxValue, Elapsed, MeasuredValue};
     use std::time::Duration;
 
     /// A UT61E+ DC V reading on range 1 showing `display`, AUTO on.
@@ -1686,7 +1686,7 @@ mod tests {
     fn render_csv_resolves_empty_aux_unit_to_main() {
         let mut m = make_measurement(b"  5.678");
         let mut max = aux("Max", "5.9010", "");
-        max.elapsed_secs = Some(12);
+        max.elapsed_secs = Some(Elapsed::At(12));
         m.aux_values = vec![max];
         let s = Sample::from_measurement(&m, 0);
 

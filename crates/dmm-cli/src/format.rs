@@ -167,7 +167,7 @@ fn format_text(
 ) -> std::io::Result<()> {
     // Sub-values, indented under the reading they belong to. The UT181A
     // produces these in REL (Reference/Absolute), MIN/MAX (Max/Average/Min
-    // with timestamps) and peak modes, and the UT171 for the AC frequency
+    // with times) and peak modes, and the UT171 for the AC frequency
     // aux; before this they were parsed and discarded. A frame without a main
     // reading already prints its sub-values in the value's place.
     let aux: &[_] = if m.has_main_reading() {
@@ -206,7 +206,7 @@ fn format_text(
         };
         let elapsed = aux
             .elapsed_secs
-            .map(|s| format!(" @{s}s"))
+            .map(|time| format!(" {time}"))
             .unwrap_or_default();
         writeln!(
             w,
@@ -293,7 +293,7 @@ crate::l10n::localized_error!(NoFrame);
 mod tests {
     use super::*;
     use dmm_lib::flags::StatusFlags;
-    use dmm_lib::measurement::{AuxValue, MainLabel, MeasuredValue};
+    use dmm_lib::measurement::{AuxValue, Elapsed, MainLabel, MeasuredValue};
     use dmm_lib::protocol::make_test_measurement;
 
     /// One reading, as `output` writes it.
@@ -372,7 +372,7 @@ mod tests {
                 value: MeasuredValue::Overload,
                 unit: "mV".into(),
                 display_raw: None,
-                elapsed_secs: Some(42),
+                elapsed_secs: Some(Elapsed::At(125)),
             },
         ];
     }
@@ -452,8 +452,12 @@ mod tests {
         assert!(lines[1].contains("Reference"), "got {}", lines[1]);
         // Empty aux unit falls back to the main reading's unit.
         assert!(lines[1].trim().ends_with("1.2340 V"), "got {}", lines[1]);
-        // Overloaded sub-value reads OL, and carries its timestamp.
-        assert!(lines[2].contains("OL mV @42s"), "got {}", lines[2]);
+        // Overloaded sub-value reads OL, and carries its time.
+        assert!(lines[2].ends_with("OL mV @2m 5s"), "got {}", lines[2]);
+
+        m.aux_values[1].elapsed_secs = Some(Elapsed::Over(2917));
+        let out = text_for(&m);
+        assert!(out.ends_with("OL mV (48m 37s)\n"), "got {out}");
     }
 
     #[test]
@@ -475,7 +479,7 @@ mod tests {
         assert_eq!(aux[0]["label"], "Reference");
         assert_eq!(aux[0]["unit"], "V");
         assert_eq!(aux[1]["value"], "OL");
-        assert_eq!(aux[1]["elapsed_secs"], 42);
+        assert_eq!(aux[1]["elapsed_secs"], 125);
     }
 
     /// Families that report no sub-values must produce byte-identical output

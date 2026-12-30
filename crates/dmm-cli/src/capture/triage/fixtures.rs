@@ -140,6 +140,9 @@ fn fixture(s: &SampleData, resolution: Option<&str>) -> String {
             if let Some(secs) = a.elapsed_secs {
                 out.push_str(&format!("    elapsed_secs: {secs}\n"));
             }
+            if let Some(kind) = &a.elapsed_kind {
+                out.push_str(&format!("    elapsed_kind: {}\n", quoted(kind)));
+            }
         }
     }
     if let Some(label) = &s.main_label {
@@ -214,7 +217,7 @@ mod tests {
         assert!(!text.contains("main_label"), "{text}");
     }
 
-    /// A sub-value carries the meter's timestamp where it has one, and a
+    /// A sub-value carries the meter's time where it has one, and a
     /// reading without sub-values lists none, as the report leaves them out.
     #[test]
     fn a_fixture_lists_sub_values_only_when_there_are_some() {
@@ -225,6 +228,7 @@ mod tests {
             value: "0.0040".to_string(),
             unit: "V".to_string(),
             elapsed_secs: Some(3),
+            elapsed_kind: None,
         });
         let text = fixture(&sample, None);
         assert!(
@@ -232,6 +236,13 @@ mod tests {
                 "aux:\n  - label: \"Max\"\n    value: \"0.0040\"\n    unit: \"V\"\n    \
                  elapsed_secs: 3\n"
             ),
+            "{text}"
+        );
+        assert!(!text.contains("elapsed_kind"), "{text}");
+        sample.aux[0].elapsed_kind = Some("over".to_string());
+        let text = fixture(&sample, None);
+        assert!(
+            text.contains("    elapsed_secs: 3\n    elapsed_kind: \"over\"\n"),
             "{text}"
         );
     }

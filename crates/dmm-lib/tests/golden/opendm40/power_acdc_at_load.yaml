@@ -27,6 +27,7 @@ aux:
     value: "5.3766"
     unit: "mWh"
     elapsed_secs: 1830
+    elapsed_kind: "over"
   - label: "PF"
     value: "0.702"
     unit: ""
@@ -43,6 +44,7 @@ aux:
     value: "0.0083"
     unit: "VAh"
     elapsed_secs: 1830
+    elapsed_kind: "over"
   - label: "Burden voltage"
     value: "0.005"
     unit: "V"

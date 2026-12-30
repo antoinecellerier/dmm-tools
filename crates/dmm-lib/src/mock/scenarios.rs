@@ -7,7 +7,7 @@
 use std::f64::consts::TAU;
 
 use super::MockMode;
-use crate::measurement::{MainLabel, MeasuredValue, NO_UNIT};
+use crate::measurement::{Elapsed, MainLabel, MeasuredValue, NO_UNIT};
 
 /// A scenario defines a measurement mode with a time-varying value pattern.
 ///
@@ -81,11 +81,11 @@ pub(super) struct AuxReading {
     /// Digits after the point; `None` for as many as the main reading would
     /// show.
     pub(super) decimals: Option<usize>,
-    pub(super) elapsed_secs: Option<u32>,
+    pub(super) elapsed_secs: Option<Elapsed>,
 }
 
 /// A value in the sub-value's first unit, with the main reading's digits and
-/// no timestamp.
+/// no time.
 impl From<MeasuredValue> for AuxReading {
     fn from(value: MeasuredValue) -> Self {
         Self {
@@ -476,7 +476,7 @@ fn power_energy(t: f64, weight: fn(&PowerStage) -> f64) -> Option<AuxReading> {
     let joules =
         periods * joules_until(POWER_PERIOD_SECS) + joules_until(t - periods * POWER_PERIOD_SECS);
     Some(AuxReading {
-        elapsed_secs: Some(t as u32),
+        elapsed_secs: Some(Elapsed::Over(t as u32)),
         ..shown_digits(joules / 3600.0, 5)?
     })
 }
@@ -580,7 +580,7 @@ fn minmax_extreme(t: f64, beats: fn(&f64, &f64) -> bool) -> Option<AuxReading> {
         }
     }
     Some(AuxReading {
-        elapsed_secs: Some((set_at / MINMAX_STEPS_PER_SEC) as u32),
+        elapsed_secs: Some(Elapsed::At((set_at / MINMAX_STEPS_PER_SEC) as u32)),
         ..MeasuredValue::Normal(extreme).into()
     })
 }
@@ -591,7 +591,7 @@ fn minmax_average(t: f64) -> Option<AuxReading> {
     let sum = |steps: u64| (0..steps).map(minmax_volts).sum::<f64>();
     let total = (readings / MINMAX_STEPS) as f64 * sum(MINMAX_STEPS) + sum(readings % MINMAX_STEPS);
     Some(AuxReading {
-        elapsed_secs: Some(t as u32),
+        elapsed_secs: Some(Elapsed::Over(t as u32)),
         ..MeasuredValue::Normal(total / readings as f64).into()
     })
 }

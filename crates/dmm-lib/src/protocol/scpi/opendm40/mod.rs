@@ -24,7 +24,7 @@ mod specs;
 
 use crate::error::{Error, Result, Sent, Unsupported};
 use crate::flags::StatusFlags;
-use crate::measurement::{AuxValue, MeasuredValue, Measurement, NO_UNIT};
+use crate::measurement::{AuxValue, Elapsed, MeasuredValue, Measurement, NO_UNIT};
 use crate::protocol::unrecognised::report_unknown;
 use crate::protocol::{
     AUTO_RANGE_ID, AUTO_RANGE_LABEL, CaptureStep, Choice, Delivery, DeviceFamily, DeviceProfile,
@@ -1546,7 +1546,7 @@ fn power_sub_values(
     out.extend(have(i).then(|| aux("Current", native(i, i_scale, i_decimals), i_unit)));
     let energy_secs = (0.0..=u32::MAX as f64)
         .contains(&secs)
-        .then_some(secs as u32);
+        .then_some(Elapsed::Over(secs as u32));
     if have(wh) {
         // mWh below 1 Wh, kWh from 1000 Wh, five digits.
         let (unit, scale, decimals) = energy_format(wh);
@@ -2031,8 +2031,8 @@ mod tests {
             ]
         );
         // The energies' time is the meter's one timer.
-        assert_eq!(m.aux_values[2].elapsed_secs, Some(1016));
-        assert_eq!(m.aux_values[3].elapsed_secs, Some(1016));
+        assert_eq!(m.aux_values[2].elapsed_secs, Some(Elapsed::Over(1016)));
+        assert_eq!(m.aux_values[3].elapsed_secs, Some(Elapsed::Over(1016)));
         // AC+DC coupling adds the DC parts and derives the AC ones; no
         // field, none of it.
         let m = proto().parse_payload(reply("ACDC").as_bytes()).unwrap();

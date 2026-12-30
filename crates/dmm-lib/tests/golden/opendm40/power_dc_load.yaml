@@ -25,10 +25,12 @@ aux:
     value: "34.785"
     unit: "Wh"
     elapsed_secs: 6431
+    elapsed_kind: "over"
   - label: "Apparent energy"
     value: "77.414"
     unit: "VAh"
     elapsed_secs: 6431
+    elapsed_kind: "over"
   - label: "Burden voltage"
     value: "0.009"
     unit: "V"
