@@ -429,7 +429,8 @@ mod tests {
                 ..Measurement::test_fixture(value, "V", StatusFlags::default())
             };
             let named = &self.named;
-            self.graph.set_trace_choice("", named, &BTreeSet::new());
+            self.graph
+                .set_trace_choice("", mode, named, &BTreeSet::new());
             if self.imported {
                 self.capture.ingest_imported(&m, 0, &mut self.graph);
                 return;
@@ -730,7 +731,7 @@ mod tests {
                     aux_values: aux_values.collect(),
                     ..Measurement::test_fixture(value.clone(), "V", StatusFlags::default())
                 };
-                graph.set_trace_choice("", &named, &BTreeSet::new());
+                graph.set_trace_choice("", &m.mode, &named, &BTreeSet::new());
                 let connection = Connection::default();
                 capture.ingest(m, &Transform::default(), &mut graph, &connection);
             }

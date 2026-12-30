@@ -89,11 +89,15 @@ fn a_hidden_overlay_is_still_recorded() {
     assert_eq!(drawn_overlay_labels(&g), vec!["T2", "T3"]);
 }
 
-/// A chip click is left for the settings to remember, both ways; hiding it
-/// in code (Raw under a scale) is not.
+/// A chip click is left for the settings to remember, both ways, with how the
+/// other lines stand; hiding one in code (Raw under a scale) is not.
 #[test]
 fn a_chip_click_is_left_for_the_settings() {
-    let mut g = graph_with_two_overlays();
+    let mut g = Graph::new();
+    let t0 = Instant::now();
+    g.set_series_options(&[("T2", "\u{00B0}C"), ("T3", "\u{00B0}C")], t0);
+    let both = [("T2", Some(50.0)), ("T3", Some(60.0))];
+    push_aux(&mut g, 20.0, t0, None, &both);
     g.hide_overlay("T2");
     assert_eq!(g.take_trace_choice(), None);
 
@@ -102,10 +106,16 @@ fn a_chip_click_is_left_for_the_settings() {
         Some(("Temp".to_string(), lines.collect::<BTreeMap<_, _>>()))
     };
     g.click_overlay_chip("T3".to_string());
-    assert_eq!(g.take_trace_choice(), chosen(&[("T3", false)]));
+    assert_eq!(
+        g.take_trace_choice(),
+        chosen(&[("T2", false), ("T3", false)])
+    );
     assert_eq!(g.take_trace_choice(), None, "taken once");
     g.click_overlay_chip("T3".to_string());
-    assert_eq!(g.take_trace_choice(), chosen(&[("T3", true)]));
+    assert_eq!(
+        g.take_trace_choice(),
+        chosen(&[("T2", false), ("T3", true)])
+    );
 }
 
 /// The main reading's chip, shown while a sub-value is plotted, flips its
@@ -134,7 +144,7 @@ fn the_main_reading_s_chip_is_not_remembered() {
 /// Leave the label an earlier version's settings name off.
 fn remember_hidden(g: &mut Graph, label: &str) {
     let off = std::collections::BTreeSet::from([label.to_string()]);
-    g.set_trace_choice("", &BTreeMap::new(), &off);
+    g.set_trace_choice("", "Temp", &BTreeMap::new(), &off);
 }
 
 /// A remembered hidden label names a sub-value, never the main reading: a

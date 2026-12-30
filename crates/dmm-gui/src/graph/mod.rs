@@ -555,7 +555,7 @@ pub struct Graph {
 
     // -- Series choice: the toolbar's Plot: and Show: groups --
     /// Sub-values the meter is sending, with their resolved units, in the
-    /// order first offered. Drives the toolbar's selector.
+    /// order first sent. Drives the toolbar's selector.
     series_options: Vec<SeriesOption>,
     /// Which series the toolbar is asking for. Session-only — a selection is
     /// about the meter's current mode, so persisting it across restarts would
@@ -1047,6 +1047,7 @@ impl Graph {
                 .is_some_and(|d| d.as_secs_f64() > threshold);
             o.missing_frames < SERIES_DROP_FRAMES || !unseen
         });
+        let kept = self.series_options.len();
         for &(label, unit) in options {
             if !self.series_options.iter().any(|o| o.label == label) {
                 self.series_options.push(SeriesOption {
@@ -1056,6 +1057,12 @@ impl Graph {
                     last_seen: now,
                 });
             }
+        }
+        if self.series_options.len() > kept {
+            // One that is back takes its turn again.
+            let mut options = std::mem::take(&mut self.series_options);
+            options.sort_by_key(|o| self.turn_of(&o.label));
+            self.series_options = options;
         }
         if let Some(sel) = &self.selected_series
             && !self.series_options.iter().any(|o| &o.label == sel)
@@ -1510,6 +1517,12 @@ impl Graph {
     fn line_state(&self, label: &str) -> choice::LineState {
         let line = self.lines().into_iter().find(|line| line.label == label);
         line.unwrap_or_else(|| panic!("no line {label:?}")).state
+    }
+
+    /// Whether the line `label` is drawn beside the plotted series.
+    #[cfg(test)]
+    pub(crate) fn line_drawn(&self, label: &str) -> bool {
+        self.line_state(label) == choice::LineState::Drawn
     }
 
     /// Labels the series selector offers, in order.

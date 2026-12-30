@@ -16,7 +16,24 @@
 
 use std::collections::BTreeMap;
 
+use dmm_lib::transform::RAW_LABEL;
 use serde::{Deserialize, Serialize};
+
+/// The user's choice for each of `labels`, the values on offer, from `named`,
+/// what is kept of a mode: `None` where it is automatic.
+///
+/// Beside a value it names, one it does not is off.
+///
+/// Some meters send different sub-values under one mode name (a UT181A's
+/// comparison, then its MIN/MAX, both in `V DC`): a choice made for the one
+/// says nothing of the other, which stays automatic. The `Raw` a Scale adds
+/// to either is of no set: named, it is as chosen, and says nothing of them.
+pub(crate) fn chosen_among(named: &BTreeMap<String, bool>, labels: &[&str]) -> Vec<Option<bool>> {
+    let of_the_set = |label: &&str| **label != *RAW_LABEL && named.contains_key(*label);
+    let unnamed = labels.iter().any(of_the_set).then_some(false);
+    let choice = |label: &&str| named.get(*label).copied().or(unnamed);
+    labels.iter().map(choice).collect()
+}
 
 /// The settings kept per meter, by its registry id.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -67,23 +84,13 @@ impl Meters {
     }
 
     /// Which of `labels`, the sub-values `meter` sends in `mode`, the user
-    /// pinned; `None` while the choice is automatic.
-    ///
-    /// Some meters send different sub-values under one mode name (a UT181A's
-    /// comparison, then its MIN/MAX, both in `V DC`): a choice made for the
-    /// one says nothing of the other, which stays automatic. Beside a value
-    /// it names, one it does not is off.
-    pub(crate) fn pins(&self, meter: &str, mode: &str, labels: &[&str]) -> Option<Vec<bool>> {
-        let pins = &self.0.get(meter)?.modes.get(mode)?.pins;
-        labels
-            .iter()
-            .any(|label| pins.contains_key(*label))
-            .then(|| {
-                labels
-                    .iter()
-                    .map(|label| pins.get(*label).copied().unwrap_or(false))
-                    .collect()
-            })
+    /// pinned ([`chosen_among`]).
+    pub(crate) fn pins(&self, meter: &str, mode: &str, labels: &[&str]) -> Vec<Option<bool>> {
+        let mode = self.0.get(meter).and_then(|meter| meter.modes.get(mode));
+        mode.map_or_else(
+            || vec![None; labels.len()],
+            |mode| chosen_among(&mode.pins, labels),
+        )
     }
 
     /// Keep the user's choice for every value on offer, on or off.
@@ -102,7 +109,8 @@ impl Meters {
     /// The lines the user chose for the graph of `meter` in `mode`, on and
     /// off by name; empty while the choice is automatic. A name it lacks is
     /// off beside one it has: which of them are on offer, and so whether
-    /// there is one, is the graph's to say (`graph/choice.rs`).
+    /// there is one ([`chosen_among`]), is the graph's to say
+    /// (`graph/choice.rs`).
     pub(crate) fn traces(&self, meter: &str, mode: &str) -> &BTreeMap<String, bool> {
         static NONE: BTreeMap<String, bool> = BTreeMap::new();
         self.0
@@ -171,10 +179,10 @@ mod tests {
     #[test]
     fn a_mode_never_chosen_for_is_automatic() {
         let mut meters = Meters::default();
-        assert_eq!(meters.pins("ut181a", "V DC", &MIN_MAX), None);
+        assert_eq!(meters.pins("ut181a", "V DC", &MIN_MAX), [None; 3]);
         meters.set_pins("ut181a", "V DC", [("Max", true), ("Min", false)]);
-        assert_eq!(meters.pins("ut181a", "V AC", &MIN_MAX), None);
-        assert_eq!(meters.pins("ut171a", "V DC", &MIN_MAX), None);
+        assert_eq!(meters.pins("ut181a", "V AC", &MIN_MAX), [None; 3]);
+        assert_eq!(meters.pins("ut171a", "V DC", &MIN_MAX), [None; 3]);
     }
 
     #[test]
@@ -183,7 +191,7 @@ mod tests {
         meters.set_pins("ut181a", "V DC", [("Max", true), ("Min", false)]);
         assert_eq!(
             meters.pins("ut181a", "V DC", &MIN_MAX),
-            Some(vec![true, false, false])
+            [true, false, false].map(Some)
         );
     }
 
@@ -194,20 +202,39 @@ mod tests {
     fn a_comparison_and_min_max_under_one_mode_do_not_mix() {
         let mut meters = Meters::default();
         meters.set_pins("ut181a", "V DC", COMP.map(|l| (l, l != "Low")));
-        assert_eq!(meters.pins("ut181a", "V DC", &MIN_MAX), None);
+        assert_eq!(meters.pins("ut181a", "V DC", &MIN_MAX), [None; 3]);
         meters.set_pins("ut181a", "V DC", MIN_MAX.map(|l| (l, l == "Average")));
         assert_eq!(
             meters.pins("ut181a", "V DC", &COMP),
-            Some(vec![true, true, false])
+            [true, true, false].map(Some)
         );
         meters.clear_pins("ut181a", "V DC", &COMP);
-        assert_eq!(meters.pins("ut181a", "V DC", &COMP), None);
+        assert_eq!(meters.pins("ut181a", "V DC", &COMP), [None; 3]);
         assert_eq!(
             meters.pins("ut181a", "V DC", &MIN_MAX),
-            Some(vec![false, true, false])
+            [false, true, false].map(Some)
         );
         meters.clear_pins("ut181a", "V DC", &MIN_MAX);
         assert!(meters.is_empty(), "left {}", json(&meters));
+    }
+
+    /// A Scale's Raw is on offer with each set: a choice that names it beside
+    /// the values of one holds for Raw itself, and says no more of the other.
+    #[test]
+    fn raw_ties_no_set_to_the_choice_of_another() {
+        let with_raw = |set: [&'static str; 3]| [set.as_slice(), &[RAW_LABEL]].concat();
+        let mut meters = Meters::default();
+        let all_off = with_raw(MIN_MAX).into_iter().map(|l| (l, false));
+        meters.set_pins("ut181a", "V DC", all_off);
+        assert_eq!(
+            meters.pins("ut181a", "V DC", &with_raw(COMP)),
+            [None, None, None, Some(false)]
+        );
+        assert_eq!(
+            meters.pins("ut181a", "V DC", &with_raw(MIN_MAX)),
+            [Some(false); 4]
+        );
+        assert_eq!(meters.pins("ut181a", "V DC", &[RAW_LABEL]), [Some(false)]);
     }
 
     /// Every value unpinned is a choice, not the lack of one.
@@ -215,10 +242,7 @@ mod tests {
     fn nothing_pinned_is_still_a_choice() {
         let mut meters = Meters::default();
         meters.set_pins("ut181a", "V DC", MIN_MAX.map(|l| (l, false)));
-        assert_eq!(
-            meters.pins("ut181a", "V DC", &MIN_MAX),
-            Some(vec![false; 3])
-        );
+        assert_eq!(meters.pins("ut181a", "V DC", &MIN_MAX), [Some(false); 3]);
     }
 
     #[test]
@@ -258,7 +282,7 @@ mod tests {
         let mut meters = Meters::default();
         assert!(meters.traces("ut181a", "V DC").is_empty());
         meters.set_traces("ut181a", "V DC", [("Max".to_owned(), false)]);
-        assert_eq!(meters.pins("ut181a", "V DC", &MIN_MAX), None);
+        assert_eq!(meters.pins("ut181a", "V DC", &MIN_MAX), [None; 3]);
         assert!(meters.traces("ut181a", "V AC").is_empty());
         meters.set_pins("ut181a", "V DC", [("Max", true)]);
         meters.clear_pins("ut181a", "V DC", &MIN_MAX);

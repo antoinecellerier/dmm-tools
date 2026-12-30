@@ -477,6 +477,7 @@ impl App {
     /// Connect after one, starts from nothing.
     pub(super) fn reset_session_for_import(&mut self) {
         self.clear_session();
+        self.graph.start_new_source();
         self.capture.recording.discard();
         self.capture.recording.clear_history();
         // The file's readings name no meter that answered.
@@ -1114,6 +1115,28 @@ timestamp,mode,value,unit,range,flags,aux1_label,aux1_value,aux1_unit
         assert_eq!(app.capture.recording.export_samples().len(), 0);
         assert_eq!(app.capture.recording_layout.device_id, None);
         assert!(app.source.imported.is_none());
+    }
+
+    /// The lines of a file are its own first ones, whatever another with the
+    /// same mode had: also one with some of the same sub-values.
+    #[test]
+    fn a_second_file_starts_with_its_own_lines() {
+        let csv = |labels: [&str; 5]| {
+            let columns = |i| format!(",aux{i}_label,aux{i}_value,aux{i}_unit");
+            let columns: String = (1..=5).map(columns).collect();
+            let aux = labels.map(|label| format!(",{label},1.0,V")).concat();
+            let reading = |s| format!("2026-08-28T10:00:{s:02}Z,DC V,5.0,V,22V,{aux}\n");
+            let readings: String = (0..10).map(reading).collect();
+            format!("timestamp,mode,value,unit,range,flags{columns}\n{readings}")
+        };
+        let (mut app, ..) = import_text("first.csv", &csv(["A", "B", "C", "D", "E"]));
+        assert!(["A", "B", "C", "D"].iter().all(|l| app.graph.line_drawn(l)));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("second.csv");
+        std::fs::write(&path, csv(["F", "G", "H", "I", "A"])).unwrap();
+        import(&mut app, path);
+        assert!(["F", "G", "H", "I"].iter().all(|l| app.graph.line_drawn(l)));
+        assert!(!app.graph.line_drawn("A"));
     }
 
     /// A replay frame its family refuses is one reading fewer, as it was

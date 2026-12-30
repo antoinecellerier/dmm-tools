@@ -207,6 +207,7 @@ impl Graph {
         // series is plotted.
         self.y_axis.pins.remove(&self.current_unit);
         self.heard(now);
+        self.learn_set();
         self.place_overlays(sample.overlays);
         match value {
             Some(value) => {
@@ -361,6 +362,7 @@ impl Graph {
         self.clear();
         self.last_heard = last_heard;
         self.minimap_drag = minimap_drag;
+        self.restart_choice(mode, self.last_mode != mode);
         if self.last_mode != mode {
             // The last mode's sub-values are not this one's to draw, though
             // their chips stay for the frames an option may be missing.

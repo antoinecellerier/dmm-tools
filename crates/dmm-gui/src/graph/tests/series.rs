@@ -4,6 +4,7 @@
 use super::*;
 use crate::app::test_support::{assert_glyphs_drawn, drawn_texts, key_tap_with, to_rect};
 use crate::graph::choice::LineState;
+use dmm_lib::transform::RAW_LABEL;
 use egui::accesskit::{Node, NodeId, Role, Toggled};
 use egui::{Key, Rect};
 use std::collections::{BTreeMap, BTreeSet};
@@ -501,7 +502,7 @@ fn a_value_gone_from_an_open_list_keeps_its_row() {
 fn a_kept_choice_applies_from_the_first_reading() {
     let named = BTreeMap::from([("AC V".to_owned(), true), ("Voltage".to_owned(), false)]);
     let mut g = Graph::new();
-    g.set_trace_choice("em", &named, &BTreeSet::from(["AC V".to_owned()]));
+    g.set_trace_choice("em", "Power", &named, &BTreeSet::from(["AC V".to_owned()]));
     let t0 = Instant::now();
     g.set_series_options(&POWER, t0);
     let overlays = POWER.map(|(l, u)| (l, u, Some(1.0)));
@@ -510,6 +511,217 @@ fn a_kept_choice_applies_from_the_first_reading() {
         ..sample(Some(1.0), t0, "Power", "W")
     });
     assert_eq!(drawn_overlay_labels(&g), ["AC V"]);
+}
+
+/// A choice made of a UT181A's MIN/MAX under a Scale names Raw, which is
+/// there beside its comparison too: the comparison's lines stay automatic.
+#[test]
+fn raw_ties_no_set_to_the_choice_of_another() {
+    let named = ["Max", "Average", "Min", RAW_LABEL].map(|l| (l.to_owned(), l == RAW_LABEL));
+    let mut g = Graph::new();
+    g.set_trace_choice("ut181a", "V DC", &BTreeMap::from(named), &BTreeSet::new());
+    let t0 = Instant::now();
+    let sent = [("High", "V"), ("Low", "V"), (RAW_LABEL, "V")];
+    g.set_series_options(&sent, t0);
+    let overlays = sent.map(|(l, u)| (l, u, Some(1.0)));
+    g.push_sample(PlotSample {
+        overlays: &overlays,
+        ..sample(Some(1.0), t0, "V DC", "V")
+    });
+    assert_eq!(drawn_overlay_labels(&g), ["High", "Low", RAW_LABEL]);
+}
+
+/// A choice for Raw alone, the one value beside the reading of a Scale, holds
+/// beside a set of values that stays automatic, on or off.
+#[test]
+fn a_choice_for_raw_holds_beside_an_automatic_set() {
+    let raw = (RAW_LABEL, "V");
+    let mut w = Window::new(1400.0, "V", &[raw]);
+    w.click("Show Raw trace");
+    let (_, named) = w.g.take_trace_choice().expect("a choice");
+    assert_eq!(named, [(RAW_LABEL.to_owned(), false)].into());
+    for _ in 0..5 {
+        w.read("V", &[("Max", "V"), ("Average", "V"), ("Min", "V"), raw]);
+    }
+    assert_eq!(drawn_overlay_labels(&w.g), ["Max", "Average", "Min"]);
+
+    // Switched on, it is one of the four, whatever comes with it.
+    let mut w = Window::new(1400.0, "V", &[raw]);
+    w.click("Show Raw trace");
+    w.click("Show Raw trace");
+    w.g.clear();
+    let six = [volts(&[]), vec![raw]].concat();
+    for _ in 0..5 {
+        w.read("V", &six);
+    }
+    let mut drawn = drawn_overlay_labels(&w.g);
+    drawn.sort();
+    assert_eq!(drawn, ["A", "B", "C", RAW_LABEL]);
+}
+
+/// The values in one unit, "A" to "F", less those `left_out`.
+fn volts(left_out: &[&str]) -> Vec<(&'static str, &'static str)> {
+    let all = ["A", "B", "C", "D", "E", "F"].map(|l| (l, "V"));
+    all.into_iter()
+        .filter(|(l, _)| !left_out.contains(l))
+        .collect()
+}
+
+/// One of the first four values gone leaves its place empty, for a moment, or
+/// for good where no other needs it: back it is the line it was.
+#[test]
+fn a_value_back_has_its_place_and_its_past() {
+    for (none, gone) in [(&[][..], 2), (&["E", "F"], 30)] {
+        let sent = volts(none);
+        let without_b = volts(&[none, &["B"]].concat());
+        let mut w = Window::new(1400.0, "V", &sent);
+        let first = ["A", "B", "C", "D"];
+        assert_eq!(w.g.overlay_labels(), first);
+        for _ in 0..gone {
+            w.read("V", &without_b);
+            assert_eq!(w.g.overlay_labels(), first);
+            assert_eq!(drawn_overlay_labels(&w.g), first, "after {gone}");
+        }
+        w.read("V", &sent);
+        assert_eq!(drawn_overlay_labels(&w.g), first, "after {gone}");
+        let points = w.g.overlay_values("B").into_iter().flatten().count();
+        assert_eq!(points, 4, "after {gone}");
+
+        if !none.is_empty() {
+            continue;
+        }
+        // Nor while another is plotted, which leaves three places.
+        w.click("Plot F");
+        w.read("V", &volts(&[]));
+        for _ in 0..gone {
+            w.read("V", &volts(&["B"]));
+        }
+        w.read("V", &volts(&[]));
+        assert_eq!(drawn_overlay_labels(&w.g), ["A", "B", "C", MAIN_SERIES]);
+    }
+}
+
+/// A line switched while a value is gone, for a moment or for good, leaves
+/// that value as it was: named, or it would count as switched off.
+#[test]
+fn a_choice_names_a_value_that_is_gone() {
+    for (none, gone) in [(&[][..], 1), (&["E", "F"], 1), (&["E", "F"], 30)] {
+        let mut w = Window::new(1400.0, "V", &volts(none));
+        for _ in 0..gone {
+            w.read("V", &volts(&[none, &["B"]].concat()));
+        }
+        w.settle();
+        w.click("Show C trace");
+        let (_, named) = w.g.take_trace_choice().expect("a choice");
+        let on = ["A", "B", "D"];
+        let all = volts(none).into_iter();
+        let all = all.map(|(l, _)| (l.to_owned(), on.contains(&l)));
+        assert_eq!(named, all.collect(), "after {gone}");
+        w.read("V", &volts(none));
+        assert_eq!(drawn_overlay_labels(&w.g), on, "after {gone}");
+    }
+}
+
+/// A value sent for the first time while another is gone takes no place from
+/// it: they are of one set. A Scale's Raw holds none once the Scale is off.
+#[test]
+fn a_new_value_takes_no_place_and_raw_gives_its_own_up() {
+    let sent = |left_out: &[&str], more: &[&'static str]| {
+        let more = more.iter().map(|l| (*l, "V"));
+        volts(left_out).into_iter().chain(more).collect::<Vec<_>>()
+    };
+    let mut w = Window::new(1400.0, "V", &volts(&[]));
+    for _ in 0..2 {
+        w.read("V", &sent(&["B"], &["G"]));
+    }
+    w.read("V", &sent(&[], &["G"]));
+    assert_eq!(drawn_overlay_labels(&w.g), ["A", "B", "C", "D"]);
+
+    let four = ["E", "F"];
+    let mut w = Window::new(1400.0, "V", &sent(&four, &[RAW_LABEL]));
+    w.click("Show D trace");
+    w.g.clear();
+    for _ in 0..=SERIES_DROP_FRAMES {
+        w.read("V", &sent(&four, &[]));
+    }
+    assert_eq!(w.g.overlay_labels(), ["A", "B", "C", "D"], "all recorded");
+}
+
+/// One gone since a clear takes no line from the user's own once it is back:
+/// with the places full it is switched off, as it stands.
+#[test]
+fn a_value_back_after_a_clear_takes_no_chosen_line() {
+    let mut w = Window::new(1400.0, "V", &volts(&[]));
+    w.click("Show D trace");
+    w.click("Show D trace");
+    w.g.clear();
+    for _ in 0..30 {
+        w.read("V", &volts(&["B"]));
+    }
+    w.settle();
+    assert_eq!(drawn_overlay_labels(&w.g), ["A", "C", "D"]);
+    w.click("Show A trace");
+    w.click("Show E trace");
+    let (_, named) = w.g.take_trace_choice().expect("a choice");
+    assert!(named["B"], "a place is left for it");
+    w.click("Show F trace");
+    w.read("V", &volts(&[]));
+    assert_eq!(drawn_overlay_labels(&w.g), ["F", "C", "D", "E"]);
+}
+
+/// Of two sets of values under one mode name, a choice is of one alone, the
+/// whole of it: the one sent, or where the line switched is still in view
+/// from the other, that one.
+#[test]
+fn a_choice_names_one_set_and_the_whole_of_it() {
+    let comparison = [("COMP High", "V"), ("COMP Low", "V")];
+    let min_max = [("Max", "V"), ("Average", "V"), ("Min", "V")];
+    let lines = |lines: &[(&str, bool)]| -> BTreeMap<String, bool> {
+        lines.iter().map(|&(l, on)| (l.to_owned(), on)).collect()
+    };
+    let both = || {
+        let mut w = Window::new(1400.0, "V", &comparison);
+        for _ in 0..5 {
+            w.read("V", &min_max);
+        }
+        w.settle();
+        let left = ["Min", "COMP Low", "Max", "Average"];
+        assert_eq!(drawn_overlay_labels(&w.g), left);
+        w
+    };
+    let mut w = both();
+    w.click("Show Max trace");
+    let (_, named) = w.g.take_trace_choice().expect("a choice");
+    let max_off = lines(&[("Max", false), ("Average", true), ("Min", true)]);
+    assert_eq!(named, max_off);
+    for _ in 0..5 {
+        w.read("V", &comparison);
+    }
+    let drawn = drawn_overlay_labels(&w.g);
+    assert_eq!(drawn, ["COMP High", "COMP Low", "Average"]);
+
+    let mut w = both();
+    w.click("Show COMP Low trace");
+    let (_, named) = w.g.take_trace_choice().expect("a choice");
+    assert_eq!(named, lines(&[("COMP High", true), ("COMP Low", false)]));
+    let left = ["Min", "Max", "Average"];
+    assert_eq!(drawn_overlay_labels(&w.g), left);
+}
+
+/// One that stopped for good holds no place from a value being sent, nor
+/// takes it back.
+#[test]
+fn a_value_that_stopped_gives_its_place_up() {
+    let mut w = Window::new(1400.0, "V", &volts(&[]));
+    for _ in 0..30 {
+        w.read("V", &volts(&["B"]));
+    }
+    let after = ["A", "E", "C", "D"];
+    assert_eq!(drawn_overlay_labels(&w.g), after);
+    for _ in 0..5 {
+        w.read("V", &volts(&[]));
+    }
+    assert_eq!(drawn_overlay_labels(&w.g), after);
 }
 
 #[test]

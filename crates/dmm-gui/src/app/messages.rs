@@ -677,6 +677,7 @@ impl App {
     fn start_new_source(&mut self) {
         info!("UI: another meter answered; the session starts again");
         self.clear_session();
+        self.graph.start_new_source();
         self.restart_alarm();
         self.capture.source = None;
         if self.capture.recording.is_active()
@@ -1463,6 +1464,51 @@ mod tests {
         assert!(app.connection.has_read);
         app.connection.link_up();
         assert!(!app.connection.has_read);
+    }
+
+    /// A Brymen with the leads lifted in AutoV sends "Auto" under a mode of
+    /// its own, which the graph leaves the plotted trace for: the lines of
+    /// that trace stay as chosen for it, and a click is kept under its mode.
+    #[test]
+    fn a_word_in_another_mode_leaves_the_lines_of_the_one_plotted() {
+        let mut app = linked("bm78xbt", Stability::Verified);
+        app.capture.meter_id = Some("bm78xbt");
+        let line = |label: &str, on| (label.to_owned(), on);
+        let chosen = [line("AC", false), line("DC", true)];
+        let meters = &mut app.settings.meters;
+        meters.set_traces("bm78xbt", "V DC+AC", chosen);
+        meters.set_traces("bm78xbt", "Auto V", [line("AC", true), line("DC", false)]);
+        let frame = |mode: &'static str, value| {
+            let mut m = Measurement::test_fixture(value, "V", StatusFlags::default());
+            m.mode = mode.into();
+            m.aux_values = ["AC", "DC"]
+                .map(|label| dmm_lib::measurement::AuxValue {
+                    label: label.into(),
+                    value: MeasuredValue::Normal(1.0),
+                    unit: "V".into(),
+                    display_raw: None,
+                    elapsed_secs: None,
+                })
+                .into();
+            DmmMessage::Measurement(m)
+        };
+        app.deliver(frame("V DC+AC", MeasuredValue::Normal(1.0)));
+        for _ in 0..5 {
+            app.deliver(frame("Auto V", MeasuredValue::NoReading("Auto")));
+            assert_eq!(app.graph.plotted_mode(), Some("V DC+AC"));
+            assert!(!app.graph.line_drawn("AC"), "hidden in the mode plotted");
+            assert!(app.graph.line_drawn("DC"));
+        }
+        app.graph.click_overlay_chip("DC".into());
+        let choice = [line("AC", false), line("DC", false)].into();
+        assert_eq!(
+            app.graph.take_trace_choice(),
+            Some(("V DC+AC".to_owned(), choice))
+        );
+
+        // Its own choice from its first reading on.
+        app.deliver(frame("Auto V", MeasuredValue::Normal(1.0)));
+        assert!(app.graph.line_drawn("AC") && !app.graph.line_drawn("DC"));
     }
 
     /// An app connected to the entry `id` at `stability`, nothing read yet.
@@ -3411,6 +3457,30 @@ mod tests {
             Some(ut181a.display_name())
         );
         assert_eq!(app.capture.recording.history_samples().len(), 1);
+    }
+
+    /// Which lines the graph draws until the user chooses are the first ones
+    /// of the meter that answers, whatever the last one sent in that mode.
+    #[test]
+    fn another_meter_starts_with_its_own_lines() {
+        let mut app = connected_app();
+        let read = |app: &mut App, labels: [&'static str; 5]| {
+            let mut m = reading("DC V", MeasuredValue::Normal(1.0), Instant::now());
+            let aux = |label: &'static str| dmm_lib::measurement::AuxValue {
+                label: label.into(),
+                value: MeasuredValue::Normal(1.0),
+                unit: "V".into(),
+                display_raw: None,
+                elapsed_secs: None,
+            };
+            m.aux_values = labels.map(aux).into();
+            app.deliver(DmmMessage::Measurement(m));
+        };
+        read(&mut app, ["A", "B", "C", "D", "E"]);
+        app.deliver(connected("ut181a", Stability::Experimental, 5));
+        read(&mut app, ["F", "G", "H", "I", "A"]);
+        assert!(["F", "G", "H", "I"].iter().all(|l| app.graph.line_drawn(l)));
+        assert!(!app.graph.line_drawn("A"));
     }
 
     /// Another meter in the same mode is still another meter: the

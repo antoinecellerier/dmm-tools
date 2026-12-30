@@ -849,7 +849,7 @@ impl App {
             .choices(&self.settings.meters, self.capture.meter_id);
         let named = meters.traces(id, mode);
         self.graph
-            .set_trace_choice(id, named, &self.settings.hidden_series);
+            .set_trace_choice(id, mode, named, &self.settings.hidden_series);
     }
 
     /// Put `text`, a reading's digits, on the clipboard and say so.

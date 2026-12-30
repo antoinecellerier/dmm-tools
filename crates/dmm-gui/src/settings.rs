@@ -1,7 +1,7 @@
 pub(crate) mod layouts;
 mod meters;
 
-pub(crate) use meters::Meters;
+pub(crate) use meters::{Meters, chosen_among};
 
 use crate::graph::histogram;
 use crate::theme::ThemeColors;

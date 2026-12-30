@@ -10,11 +10,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use dmm_lib::transform::prefix_ratio;
+use dmm_lib::transform::{RAW_LABEL, prefix_ratio};
 
-use super::{
-    AxisRefusal, Graph, MAX_AXES, MAX_OVERLAYS, OverlaySeries, SERIES_DROP_FRAMES, SeriesOption,
-};
+use super::{AxisRefusal, Graph, MAX_AXES, MAX_OVERLAYS, OverlaySeries};
+use crate::settings::chosen_among;
 
 /// What decides, for each sub-value, whether its line is drawn.
 #[derive(Debug, Default)]
@@ -22,6 +21,13 @@ pub(super) struct TraceChoice {
     /// The user's choice in the mode plotted, by label, as the settings keep
     /// it ([`Graph::set_trace_choice`]): empty until there is one.
     named: BTreeMap<String, bool>,
+    /// The choice for another mode than the one plotted, with that mode,
+    /// until the graph restarts on it. A frame may never get there: the
+    /// graph plots nothing of a word shown instead of a reading.
+    next: Option<(String, BTreeMap<String, bool>)>,
+    /// The sub-values of the mode plotted, by label, in the sets they come
+    /// in, the one sent last at the end ([`Graph::learn_set`]).
+    sets: Vec<Vec<String>>,
     /// The labels that are off until the user chooses.
     off: BTreeSet<String>,
     /// The labels switched off for the session, whatever the choice says,
@@ -61,64 +67,142 @@ pub(super) struct Line {
 
 impl Graph {
     /// Take the user's choice of lines for the readings of `meter` about to
-    /// come: `named` for their mode, on and off by label, and the labels
-    /// `off` until there is one. Asked for before each reading.
+    /// come: `named` for their `mode`, on and off by label, and the labels
+    /// `off` until there is one. Asked for before each reading; in another
+    /// mode than the one plotted, it counts from the restart on.
     pub(crate) fn set_trace_choice(
         &mut self,
         meter: &'static str,
+        mode: &str,
         named: &BTreeMap<String, bool>,
         off: &BTreeSet<String>,
     ) {
         self.meter = meter;
-        // A choice made since is on its way to where `named` comes from.
-        if self.traces_chosen.is_none() && self.trace_choice.named != *named {
-            self.trace_choice.named.clone_from(named);
+        if self.plotted_mode().is_some_and(|plotted| plotted != mode) {
+            self.trace_choice.next = Some((mode.to_owned(), named.clone()));
+        } else {
+            self.trace_choice.next = None;
+            // A choice made since is on its way to where `named` comes from.
+            if self.traces_chosen.is_none() && self.trace_choice.named != *named {
+                self.trace_choice.named.clone_from(named);
+            }
         }
         if self.trace_choice.off != *off {
             self.trace_choice.off.clone_from(off);
         }
     }
 
-    /// The sub-values the meter is sending, in the order first offered.
-    fn sent(&self) -> impl Iterator<Item = &SeriesOption> {
-        self.series_options
-            .iter()
-            .filter(|o| o.missing_frames < SERIES_DROP_FRAMES)
+    /// The graph restarts on `mode`: take the choice waiting for it, and with
+    /// `new_mode` forget the last one's sub-values.
+    pub(super) fn restart_choice(&mut self, mode: &str, new_mode: bool) {
+        let choice = &mut self.trace_choice;
+        if let Some((_, named)) = choice.next.take_if(|(next, _)| next == mode) {
+            choice.named = named;
+        }
+        if new_mode {
+            choice.sets.clear();
+        }
     }
 
-    /// The sub-values the meter is sending, by label, each with whether its
-    /// line is to be drawn while the main reading is plotted: as the user
-    /// chose, or one of the first the meter sends. A value the user's choice
-    /// doesn't name is off beside one it does.
-    fn choices(&self) -> Vec<(&str, bool)> {
+    /// Readings of another meter or file follow: which sub-values the last
+    /// one sent says nothing of theirs.
+    pub(crate) fn start_new_source(&mut self) {
+        self.series_options.clear();
+        self.trace_choice.sets.clear();
+    }
+
+    /// Take in which sub-values the frame about to be plotted offers.
+    ///
+    /// A meter can send another set of them under the same mode name (a
+    /// UT181A's comparison, then its MIN/MAX), each with a choice of its own.
+    /// Those that come together are of one set, whichever of them a frame
+    /// leaves out. A Scale's Raw comes with any of them and is of none.
+    pub(super) fn learn_set(&mut self) {
+        let options = self.series_options.iter();
+        let coming: Vec<&str> = options
+            .filter(|o| o.missing_frames == 0 && o.label != RAW_LABEL)
+            .map(|o| o.label.as_str())
+            .collect();
+        if coming.is_empty() {
+            return;
+        }
+        let sets = std::mem::take(&mut self.trace_choice.sets);
+        let (known, mut sets): (Vec<_>, Vec<_>) = sets
+            .into_iter()
+            .partition(|set| set.iter().any(|label| coming.contains(&label.as_str())));
+        let mut set: Vec<String> = known.into_iter().flatten().collect();
+        for label in coming {
+            if !set.iter().any(|l| l == label) {
+                set.push(label.to_owned());
+            }
+        }
+        if set.len() > MAX_OVERLAYS {
+            // One that stopped leaves its turn to those that come.
+            set.sort_by_key(|label| !self.is_offered(label));
+        }
+        sets.push(set);
+        self.trace_choice.sets = sets;
+    }
+
+    fn is_offered(&self, label: &str) -> bool {
+        self.series_options.iter().any(|o| o.label == label)
+    }
+
+    fn has_a_place(&self, label: &str) -> bool {
+        self.overlays.iter().any(|o| o.label == label)
+    }
+
+    /// The turn of the sub-value `label` among those of the mode plotted; one
+    /// not of them comes last.
+    pub(super) fn turn_of(&self, label: &str) -> usize {
+        let mut known = self.trace_choice.sets.iter().flatten();
+        known.position(|l| l == label).unwrap_or(usize::MAX)
+    }
+
+    /// The set of sub-values the meter is sending, if any.
+    fn set_sent(&self) -> Vec<&str> {
+        let set = self.trace_choice.sets.last();
+        set.filter(|set| set.iter().any(|label| self.is_offered(label)))
+            .map_or_else(Vec::new, |set| set.iter().map(String::as_str).collect())
+    }
+
+    /// The set the sub-value `label` is of.
+    fn set_of<'a>(&'a self, label: &'a str) -> Vec<&'a str> {
+        let mut sets = self.trace_choice.sets.iter();
+        match sets.find(|set| set.iter().any(|l| l == label)) {
+            Some(set) => set.iter().map(String::as_str).collect(),
+            None if label == RAW_LABEL => self.set_sent(),
+            None => vec![label],
+        }
+    }
+
+    /// The sub-values of `set`, and a Scale's Raw, each with whether its line
+    /// is to be drawn while the main reading is plotted: as the user chose,
+    /// or one of the first.
+    fn choices<'a>(&'a self, set: Vec<&'a str>) -> Vec<(&'a str, bool)> {
         let choice = &self.trace_choice;
-        let labels: Vec<&str> = self.sent().map(|o| o.label.as_str()).collect();
-        let own = labels.iter().any(|label| choice.named.contains_key(*label));
-        let on = |i: usize, label: &str| {
-            let on = if own {
-                choice.named.get(label) == Some(&true)
-            } else {
-                i < MAX_OVERLAYS && !choice.off.contains(label)
-            };
-            on && !choice.off_for_now.contains(label)
-        };
-        let labels = labels.into_iter().enumerate();
-        labels.map(|(i, label)| (label, on(i, label))).collect()
+        let mut labels = set;
+        if self.is_offered(RAW_LABEL) || self.has_a_place(RAW_LABEL) {
+            // Chosen, it has its place before the automatic ones.
+            let chosen = choice.named.get(RAW_LABEL) == Some(&true);
+            labels.insert(if chosen { 0 } else { labels.len() }, RAW_LABEL);
+        }
+        let chosen = chosen_among(&choice.named, &labels);
+        let labels = labels.into_iter().zip(chosen).enumerate();
+        labels
+            .map(|(i, (label, chosen))| {
+                let first = i < MAX_OVERLAYS && !choice.off.contains(label);
+                let on = chosen.unwrap_or(first) && !choice.off_for_now.contains(label);
+                (label, on)
+            })
+            .collect()
     }
 
     /// Whether the line `label` is to be drawn while the main reading is
-    /// plotted: one of [`Graph::choices`], or one the meter no longer sends,
-    /// which stays as it was.
+    /// plotted.
     fn chosen(&self, label: &str) -> bool {
-        let choices = self.choices();
-        match choices.iter().find(|(l, _)| *l == label) {
-            Some(&(_, on)) => on,
-            None => {
-                let choice = &self.trace_choice;
-                let named = choice.named.get(label).copied();
-                named.unwrap_or(!choice.off.contains(label)) && !choice.off_for_now.contains(label)
-            }
-        }
+        let choices = self.choices(self.set_of(label));
+        choices.into_iter().any(|(l, on)| l == label && on)
     }
 
     /// Whether the user switched a kept trace off, or left it off: the main
@@ -136,7 +220,7 @@ impl Graph {
     /// while a sub-value is plotted, which is the main reading's.
     pub(super) fn placed(&self) -> Vec<&str> {
         let plotted = self.current_series.as_deref();
-        let choices = self.choices().into_iter();
+        let choices = self.choices(self.set_sent()).into_iter();
         choices
             .filter(|&(label, on)| on && Some(label) != plotted)
             .map(|(label, _)| label)
@@ -150,10 +234,11 @@ impl Graph {
         MAX_OVERLAYS - usize::from(self.current_series.is_some())
     }
 
-    /// Whether there is a place for every line, drawn or not.
-    fn all_have_a_place(&self) -> bool {
+    /// Whether there is a place for each of `labels`.
+    fn have_places<'a>(&self, labels: impl IntoIterator<Item = &'a str>) -> bool {
         let plotted = self.current_series.as_deref();
-        self.sent().filter(|o| Some(&*o.label) != plotted).count() <= self.places()
+        let labels = labels.into_iter().filter(|label| Some(*label) != plotted);
+        labels.count() <= self.places()
     }
 
     /// Give each sub-value of a frame, `(label, unit, value)`, its place: a
@@ -162,17 +247,15 @@ impl Graph {
     /// the first time, or takes the place of one that no longer does. What
     /// the user picks starts with its past ([`Graph::draw_picked`]).
     pub(super) fn place_overlays(&mut self, overlays: &[(&str, &str, Option<f64>)]) {
-        if overlays
-            .iter()
-            .all(|(label, ..)| self.overlays.iter().any(|o| o.label == *label))
-        {
+        if overlays.iter().all(|(label, ..)| self.has_a_place(label)) {
             return;
         }
-        let all = self.all_have_a_place();
+        let sent = self.choices(self.set_sent());
+        let all = self.have_places(sent.into_iter().map(|(label, _)| label));
         let placed: Vec<String> = self.placed().into_iter().map(str::to_owned).collect();
         for &(label, unit, _) in overlays {
             let must = placed.iter().any(|l| l == label);
-            if (all || must) && !self.overlays.iter().any(|o| o.label == label) {
+            if (all || must) && !self.has_a_place(label) {
                 let trace = OverlaySeries::new(label, self.axis_of(unit));
                 self.place(trace, must, &placed);
             }
@@ -284,8 +367,10 @@ impl Graph {
     }
 
     /// The user switched the line `label` on or off, by its **Show:** chip
-    /// or in the list: flip it, and leave the choice, of every line on offer,
-    /// for the settings to remember ([`Graph::take_trace_choice`]).
+    /// or in the list: flip it, and leave the choice for the settings to
+    /// remember ([`Graph::take_trace_choice`]). It names the whole set the
+    /// line is of, as it stands, those the meter leaves out now too: one it
+    /// didn't name would be off once back. Of another set it says nothing.
     ///
     /// The main reading's own line flips [`Graph::main_hidden`] instead and
     /// leaves nothing to remember: kept, it would hide that reading on the
@@ -295,13 +380,11 @@ impl Graph {
             self.main_hidden = !self.main_hidden;
             return;
         }
-        let mut named: BTreeMap<String, bool> = self
-            .choices()
-            .into_iter()
-            .map(|(label, on)| (label.to_owned(), on))
-            .collect();
+        let choices = self.choices(self.set_of(&label)).into_iter();
+        let mut named: BTreeMap<String, bool> =
+            choices.map(|(label, on)| (label.to_owned(), on)).collect();
         // One without a place isn't drawn, though it may be chosen.
-        let has_a_place = self.overlays.iter().any(|o| o.label == label);
+        let has_a_place = self.has_a_place(&label);
         let on = !has_a_place || !self.chosen(&label);
         named.insert(label.clone(), on);
         if on {
@@ -330,25 +413,30 @@ impl Graph {
     /// `label`, the one the user switched: of a meter that sends more values
     /// than there are places, one waiting for a place or an axis would come
     /// in where the user makes room for another. One waiting for a wider
-    /// window goes only where its place is needed.
+    /// window, or for the meter to send it again, goes only where its place
+    /// is needed.
     fn leave_out_the_undrawn(&self, label: &str, named: &mut BTreeMap<String, bool>) {
-        if self.all_have_a_place() {
+        if self.have_places(named.keys().map(String::as_str)) {
             return;
         }
-        let plotted = self.current_series.as_deref();
-        for line in self.lines().iter().rev() {
-            let needed = match line.state {
-                LineState::Drawn => false,
-                LineState::Refused(AxisRefusal::Narrow) if line.place.is_some() => {
-                    let on = named
-                        .iter()
-                        .filter(|(l, on)| **on && Some(&***l) != plotted);
-                    on.count() > self.places()
-                }
-                _ => true,
+        let lines = self.lines();
+        let coming = |label: &str| {
+            let mut options = self.series_options.iter();
+            options.any(|o| o.label == label && o.missing_frames == 0)
+        };
+        let others = self.choices(self.set_of(label)).into_iter().rev();
+        let others = others.map(|(other, _)| other);
+        for other in others.filter(|l| *l != label && Some(*l) != self.current_series.as_deref()) {
+            let line = lines.iter().find(|line| line.label == other);
+            let waits = match line.map(|line| (line.state, line.place)) {
+                Some((LineState::Drawn, _)) => continue,
+                Some((LineState::Refused(AxisRefusal::Narrow), Some(_))) => true,
+                Some((_, Some(_))) => false,
+                _ => !coming(other),
             };
-            if needed && line.label != label && !self.is_main_trace(&line.label) {
-                named.insert(line.label.clone(), false);
+            let on = named.iter().filter(|(_, on)| **on);
+            if !waits || !self.have_places(on.map(|(l, _)| l.as_str())) {
+                named.insert(other.to_owned(), false);
             }
         }
     }

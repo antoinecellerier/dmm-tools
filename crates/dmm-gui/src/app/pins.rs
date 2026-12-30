@@ -124,12 +124,13 @@ impl App {
     fn pin_choice(&self, m: &Measurement) -> Choice {
         let labels = labels(m);
         let (meters, id) = self.meter_choices();
-        match meters.pins(id, &m.mode, &labels) {
-            Some(pinned) => Choice { pinned, own: true },
-            None => Choice {
-                pinned: automatic(&labels),
-                own: false,
-            },
+        let chosen = meters.pins(id, &m.mode, &labels);
+        let pinned = chosen.iter().zip(automatic(&labels));
+        Choice {
+            pinned: pinned
+                .map(|(chosen, auto)| chosen.unwrap_or(auto))
+                .collect(),
+            own: chosen.iter().any(Option::is_some),
         }
     }
 
@@ -1797,6 +1798,12 @@ mod tests {
         window.pin(&["PF", RAW_LABEL]);
         assert_eq!(window.spoken(), format!("{MAIN}, PF 0.412, Raw 1.35 volts"));
         assert_eq!(window.item_texts(), [""; 0], "folded");
+
+        // Unpinned, it stays so beside another set of values.
+        window.show(raw(few(&five[..2])));
+        window.pin(&["A", "B"]);
+        window.show(raw(few(&["C", "D"])));
+        assert_eq!(window.spoken().split(", ").count(), 2 + 2);
     }
 
     /// A value not said with the reading never has it announced, nor uses up
