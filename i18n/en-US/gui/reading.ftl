@@ -96,7 +96,8 @@ reading-big-meter-hint = Leave the big meter for details
 reading-spoken-separator = {", "}
 # The reading, or a sub-value, with the name drawn before it. $label is the
 # name (DC, Max, T2, Frequency…); $value is the value with its unit, e.g.
-# "1.6112 V", "overload Ω" or "24.10 degrees C".
+# "1.6112 volts" or "24.10 degrees C", or for a sub-value a word alone, such
+# as "overload".
 reading-spoken-labelled = { $label } { $value }
 # A sub-value the meter caught $seconds seconds after MIN/MAX began,
 # drawn as "@12s". $label and $value as in reading-spoken-labelled.
@@ -106,54 +107,90 @@ reading-spoken-labelled-at =
        *[other] { $label } { $value } at { $seconds } seconds
     }
 # The same from a minute up: caught $minutes minutes (1 to 59) and $seconds
-# seconds (0 to 59) after MIN/MAX began, drawn as "@2m 5s". $label and
-# $value as in reading-spoken-labelled.
+# seconds (0 to 59) after MIN/MAX began, drawn as "@2m 5s"; the [0]
+# form leaves out the seconds. $label and $value as in
+# reading-spoken-labelled.
 reading-spoken-labelled-at-minutes =
-    { $label } { $value } at { $minutes ->
-        [one] { $minutes } minute
-       *[other] { $minutes } minutes
-    } { $seconds ->
-        [one] { $seconds } second
-       *[other] { $seconds } seconds
+    { $seconds ->
+        [0]
+            { $label } { $value } at { $minutes ->
+                [one] { $minutes } minute
+               *[other] { $minutes } minutes
+            }
+       *[other]
+            { $label } { $value } at { $minutes ->
+                [one] { $minutes } minute
+               *[other] { $minutes } minutes
+            } { $seconds ->
+                [one] { $seconds } second
+               *[other] { $seconds } seconds
+            }
     }
 # The same from an hour up: $hours hours and $minutes minutes (0 to 59),
-# drawn as "@1h 03m". $label and $value as in reading-spoken-labelled.
+# drawn as "@1h 03m"; the [0] form leaves out the minutes. $label and
+# $value as in reading-spoken-labelled.
 reading-spoken-labelled-at-hours =
-    { $label } { $value } at { $hours ->
-        [one] { $hours } hour
-       *[other] { $hours } hours
-    } { $minutes ->
-        [one] { $minutes } minute
-       *[other] { $minutes } minutes
+    { $minutes ->
+        [0]
+            { $label } { $value } at { $hours ->
+                [one] { $hours } hour
+               *[other] { $hours } hours
+            }
+       *[other]
+            { $label } { $value } at { $hours ->
+                [one] { $hours } hour
+               *[other] { $hours } hours
+            } { $minutes ->
+                [one] { $minutes } minute
+               *[other] { $minutes } minutes
+            }
     }
 # A sub-value counted or averaged over $seconds seconds (0 to 59), such as an
-# energy or an average, e.g. "Energy 23.6 Wh over 12 seconds": how long it
-# was measured, not when. $label and $value as in reading-spoken-labelled.
+# energy or an average, e.g. "Energy 23.6 watt-hours over 12 seconds": how
+# long it was measured, not when. $label and $value as in
+# reading-spoken-labelled.
 reading-spoken-labelled-over =
     { $seconds ->
         [one] { $label } { $value } over { $seconds } second
        *[other] { $label } { $value } over { $seconds } seconds
     }
 # The same from a minute up: over $minutes minutes (1 to 59) and $seconds
-# seconds (0 to 59), drawn as "48m 37s". $label and $value as in
-# reading-spoken-labelled.
+# seconds (0 to 59), drawn as "48m 37s"; the [0] form leaves out the
+# seconds. $label and $value as in reading-spoken-labelled.
 reading-spoken-labelled-over-minutes =
-    { $label } { $value } over { $minutes ->
-        [one] { $minutes } minute
-       *[other] { $minutes } minutes
-    } { $seconds ->
-        [one] { $seconds } second
-       *[other] { $seconds } seconds
+    { $seconds ->
+        [0]
+            { $label } { $value } over { $minutes ->
+                [one] { $minutes } minute
+               *[other] { $minutes } minutes
+            }
+       *[other]
+            { $label } { $value } over { $minutes ->
+                [one] { $minutes } minute
+               *[other] { $minutes } minutes
+            } { $seconds ->
+                [one] { $seconds } second
+               *[other] { $seconds } seconds
+            }
     }
 # The same from an hour up: over $hours hours and $minutes minutes (0 to
-# 59), drawn as "1h 03m". $label and $value as in reading-spoken-labelled.
+# 59), drawn as "1h 03m"; the [0] form leaves out the minutes. $label and
+# $value as in reading-spoken-labelled.
 reading-spoken-labelled-over-hours =
-    { $label } { $value } over { $hours ->
-        [one] { $hours } hour
-       *[other] { $hours } hours
-    } { $minutes ->
-        [one] { $minutes } minute
-       *[other] { $minutes } minutes
+    { $minutes ->
+        [0]
+            { $label } { $value } over { $hours ->
+                [one] { $hours } hour
+               *[other] { $hours } hours
+            }
+       *[other]
+            { $label } { $value } over { $hours ->
+                [one] { $hours } hour
+               *[other] { $hours } hours
+            } { $minutes ->
+                [one] { $minutes } minute
+               *[other] { $minutes } minutes
+            }
     }
 # Said in place of the digits when the input is past the range (OL).
 reading-spoken-overload = overload
@@ -238,6 +275,24 @@ reading-unit-volt-ampere =
     { $prefix }{ $value ->
         [one] volt-ampere
        *[other] volt-amperes
+    }
+# The var, the unit of reactive power: volt-ampere reactive.
+reading-unit-var =
+    { $prefix }{ $value ->
+        [one] var
+       *[other] vars
+    }
+# Wh, a unit of energy.
+reading-unit-watt-hour =
+    { $prefix }{ $value ->
+        [one] watt-hour
+       *[other] watt-hours
+    }
+# VAh, the apparent energy's unit.
+reading-unit-volt-ampere-hour =
+    { $prefix }{ $value ->
+        [one] volt-ampere-hour
+       *[other] volt-ampere-hours
     }
 reading-unit-henry =
     { $prefix }{ $value ->

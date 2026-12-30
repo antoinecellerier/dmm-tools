@@ -87,7 +87,11 @@ pub(super) fn live_region_label(
         MeasuredValue::Verdict { .. } | MeasuredValue::Absent => Cow::Borrowed(""),
     };
     if !value.is_empty() {
-        let value = spoken_amount(l10n, &value, &m.unit);
+        let value = match &m.value {
+            // Dashes are of no unit, and the mode names what is measured.
+            MeasuredValue::NoReading(_) => value.into_owned(),
+            _ => spoken_amount(l10n, &value, &m.unit),
+        };
         // Spoken where it is drawn, ahead of the digits — and, as there,
         // not for a frame without its main reading.
         phrases.push(match m.main_label.filter(|_| m.has_main_reading()) {
@@ -104,7 +108,7 @@ pub(super) fn live_region_label(
     // twice reads as two things.
     let mode_is_the_word = matches!(m.value, MeasuredValue::NoReading(word) if word == m.mode);
     if !m.mode.is_empty() && !mode_is_the_word {
-        phrases.push(spoken_mode(
+        phrases.push(spoken_name(
             l10n,
             &m.mode,
             l10n.label(TextKind::Mode, &m.mode),
@@ -119,10 +123,7 @@ pub(super) fn live_region_label(
         if matches!(aux.value, MeasuredValue::Absent) {
             continue;
         }
-        let shown = spoken_aux_value(l10n, aux);
-        let value = spoken_amount(l10n, &shown, aux.unit_or(&m.unit));
-        let label = l10n.label(TextKind::Aux, &aux.label);
-        phrases.push(spoken_labelled(l10n, label, value, time));
+        phrases.push(spoken_aux(l10n, aux, &m.unit, time));
     }
     // Speak the same status flags that the visible badge row shows. Without
     // this, a screen reader user toggling HOLD/REL/MIN/MAX/AUTO via the
@@ -145,10 +146,36 @@ pub(super) fn live_region_label(
     phrases.join(&*tr!(l10n, "reading-spoken-separator"))
 }
 
+/// A sub-value beside a main reading in `main_unit`: its name, its value with
+/// the unit, and `time`.
+///
+/// A word in place of the number takes no unit: "DC volts overload" says it
+/// in the name, and most names say what is measured without one. Before a
+/// number the name keeps its symbol, as the unit's name follows.
+fn spoken_aux<'a>(
+    l10n: &'a Localizer,
+    aux: &'a AuxValue,
+    main_unit: &'a str,
+    time: Option<Elapsed>,
+) -> Cow<'a, str> {
+    let label = l10n.label(TextKind::Aux, &aux.label);
+    let word = match &aux.value {
+        MeasuredValue::Overload => tr!(l10n, "reading-spoken-overload"),
+        MeasuredValue::NoReading(word) => spoken_no_reading(l10n, word),
+        _ => {
+            let value = spoken_amount(l10n, &aux.value_str(), aux.unit_or(main_unit));
+            return spoken_labelled(l10n, label, value, time);
+        }
+    };
+    let label = spoken_name(l10n, &aux.label, label);
+    spoken_labelled(l10n, label, word.into_owned(), time)
+}
+
 /// A sub-value with its name and its time, whose sign on screen ("@2m 5s",
 /// or a span alone) says nothing aloud: "at 2 minutes 5 seconds", the only
 /// way a listener learns when a MIN/MAX extreme was caught, or "over" them.
-/// In the units drawn: from an hour up, hours and minutes.
+/// In the units drawn, from an hour up hours and minutes, but for a second
+/// one at zero, which the messages leave out.
 fn spoken_labelled<'a>(
     l10n: &'a Localizer,
     label: Cow<'a, str>,
@@ -243,16 +270,6 @@ fn amount_kind(value: &str, unit: &str) -> &'static str {
     }
 }
 
-/// Spoken form of a sub-value: the parsed value decides, so an overloaded
-/// sub-value is announced as "overload" rather than the letters "O L".
-fn spoken_aux_value<'a>(l10n: &'a Localizer, aux: &'a AuxValue) -> Cow<'a, str> {
-    match &aux.value {
-        MeasuredValue::Overload => tr!(l10n, "reading-spoken-overload"),
-        MeasuredValue::NoReading(word) => spoken_no_reading(l10n, word),
-        _ => aux.value_str(),
-    }
-}
-
 /// Spoken form of a word the meter shows instead of a reading: said to be no
 /// reading first, since "----" alone reads as four dashes or as nothing.
 fn spoken_no_reading<'a>(l10n: &'a Localizer, word: &str) -> Cow<'a, str> {
@@ -286,12 +303,13 @@ pub(crate) fn spoken_unit<'a>(l10n: &'a Localizer, unit: &'a str, value: &str) -
         .unwrap_or(Cow::Borrowed(unit))
 }
 
-/// The mode's name as `shown`, with each word that is a unit in its English
-/// name (`english`) spoken as the unit's name: "DC mV" as "DC millivolts".
+/// A mode's or a sub-value's name as `shown`, with each word that is a unit
+/// in its English name (`english`) spoken as the unit's name: "DC mV" as "DC
+/// millivolts".
 /// Only the English decides which words are units, so a translated word
 /// that happens to read like one ("A", "s") is left alone. No number goes
 /// before these, so each takes the form a unit's name has after most numbers.
-fn spoken_mode<'a>(l10n: &'a Localizer, english: &str, shown: Cow<'a, str>) -> Cow<'a, str> {
+fn spoken_name<'a>(l10n: &'a Localizer, english: &str, shown: Cow<'a, str>) -> Cow<'a, str> {
     let units: Vec<&str> = english
         .split(' ')
         .filter(|w| spoken_unit(l10n, w, "") != *w)
@@ -403,6 +421,14 @@ fn unit_name<'a>(
         "S" => tr!(l10n, "reading-unit-siemens", prefix = p(), value = v()),
         "W" => tr!(l10n, "reading-unit-watt", prefix = p(), value = v()),
         "VA" => tr!(l10n, "reading-unit-volt-ampere", prefix = p(), value = v()),
+        "var" => tr!(l10n, "reading-unit-var", prefix = p(), value = v()),
+        "Wh" => tr!(l10n, "reading-unit-watt-hour", prefix = p(), value = v()),
+        "VAh" => tr!(
+            l10n,
+            "reading-unit-volt-ampere-hour",
+            prefix = p(),
+            value = v()
+        ),
         "H" => tr!(l10n, "reading-unit-henry", prefix = p(), value = v()),
         "s" => tr!(l10n, "reading-unit-second", prefix = p(), value = v()),
         "%" if scale == Scale::None => tr!(l10n, "reading-unit-percent"),
@@ -1112,6 +1138,9 @@ mod tests {
             (Elapsed::At(1), "at 1 second"),
             (Elapsed::At(59), "at 59 seconds"),
             (Elapsed::At(125), "at 2 minutes 5 seconds"),
+            (Elapsed::At(60), "at 1 minute"),
+            (Elapsed::At(120), "at 2 minutes"),
+            (Elapsed::At(3659), "at 1 hour"),
             (Elapsed::At(61), "at 1 minute 1 second"),
             (Elapsed::At(3661), "at 1 hour 1 minute"),
             (Elapsed::At(7800), "at 2 hours 10 minutes"),
@@ -1119,6 +1148,9 @@ mod tests {
             (Elapsed::Over(12), "over 12 seconds"),
             (Elapsed::Over(2917), "over 48 minutes 37 seconds"),
             (Elapsed::Over(3780), "over 1 hour 3 minutes"),
+            (Elapsed::Over(60), "over 1 minute"),
+            (Elapsed::Over(120), "over 2 minutes"),
+            (Elapsed::Over(7200), "over 2 hours"),
         ] {
             assert_eq!(said(time), format!("Max 5 volts {want}"));
         }
@@ -1161,7 +1193,7 @@ mod tests {
         let label = live_region_label(&en(), Some(&m), ReadingState::PLAIN, NO_READING_TITLE);
         assert!(!label.contains("Energy"), "a missing value is not spoken");
         assert!(
-            label.contains("Apparent energy 1.0 Wh over 1 minute 10 seconds"),
+            label.contains("Apparent energy 1.0 watt-hours over 1 minute 10 seconds"),
             "{label:?}"
         );
     }
@@ -1181,7 +1213,54 @@ mod tests {
 
         let label = live_region_label(&en(), Some(&m), ReadingState::PLAIN, NO_READING_TITLE);
         assert!(label.contains("Max 5.0123 volts"), "got {label:?}");
-        assert!(label.contains("Min overload volts"), "got {label:?}");
+        assert!(label.ends_with(", Min overload"), "got {label:?}");
+    }
+
+    /// A word in place of a sub-value's number takes no unit, and a unit in
+    /// its name is said by name; a number's name keeps its symbol, as the
+    /// unit follows. In French too, whose names and words are its own.
+    #[test]
+    fn a_unit_is_said_once_with_a_sub_value() {
+        let fr = Localizer::new(
+            dmm_shared::l10n::find("fr").expect("French ships"),
+            &crate::l10n::resources(),
+            &dmm_shared::l10n::Options::default(),
+        );
+        for (value, label, unit, in_english, in_french) in [
+            (
+                MeasuredValue::Normal(1.39),
+                "DC V",
+                "V",
+                "DC V 1.39 volts",
+                "DC V 1.39 volt",
+            ),
+            (
+                MeasuredValue::Overload,
+                "DC V",
+                "V",
+                "DC volts overload",
+                "DC volts surcharge",
+            ),
+            (
+                MeasuredValue::Overload,
+                "Frequency",
+                "Hz",
+                "Frequency overload",
+                "Fréquence surcharge",
+            ),
+            (
+                MeasuredValue::NoReading("----"),
+                "AC mV",
+                "mV",
+                "AC millivolts no reading (----)",
+                "AC millivolts pas de mesure (----)",
+            ),
+        ] {
+            let mut a = aux(label, "1.39", unit);
+            a.value = value;
+            assert_eq!(spoken_aux(&en(), &a, "W", None), in_english);
+            assert_eq!(spoken_aux(&fr, &a, "W", None), in_french);
+        }
     }
 
     /// Degree symbols are spelled out only in the spoken string — screen
@@ -1209,6 +1288,11 @@ mod tests {
             ("nS", "5.0", "nanosiemens"),
             ("mVA", "1.5", "millivolt-amperes"),
             ("mH", "1", "millihenry"),
+            ("var", "1", "var"),
+            ("mvar", "29.85", "millivars"),
+            ("Wh", "23.665", "watt-hours"),
+            ("kWh", "1", "kilowatt-hour"),
+            ("mVAh", "31.994", "millivolt-ampere-hours"),
             ("ms", "16.657", "milliseconds"),
             ("%", "50.0", "percent"),
             ("V", "overload", "volts"),
@@ -1220,14 +1304,14 @@ mod tests {
             assert_eq!(spoken_unit(&en, unit, value), said, "{value} {unit}");
         }
         assert_eq!(
-            spoken_mode(&en, "AC V Hz", "AC V Hz".into()),
+            spoken_name(&en, "AC V Hz", "AC V Hz".into()),
             "AC volts hertz"
         );
-        assert_eq!(spoken_mode(&en, "Diode", "Diode".into()), "Diode");
+        assert_eq!(spoken_name(&en, "Diode", "Diode".into()), "Diode");
         // Only words that are units in the English are named: a translated
         // label's "A" that the English does not have stays a word.
-        assert_eq!(spoken_mode(&en, "DC V", "A DC V".into()), "A DC volts");
-        assert_eq!(spoken_mode(&en, "DC A", "CC A".into()), "CC amperes");
+        assert_eq!(spoken_name(&en, "DC V", "A DC V".into()), "A DC volts");
+        assert_eq!(spoken_name(&en, "DC A", "CC A".into()), "CC amperes");
     }
 
     /// Only a number before % is a percentage a language may say the other
@@ -1267,7 +1351,7 @@ mod tests {
             assert_eq!(spoken_unit(&fr, unit, value), said, "{value} {unit}");
         }
         assert_eq!(
-            spoken_mode(&fr, "AC V Hz", "AC V Hz".into()),
+            spoken_name(&fr, "AC V Hz", "AC V Hz".into()),
             "AC volts hertz"
         );
     }
@@ -1456,7 +1540,7 @@ mod tests {
         assert_eq!(
             say(&extremes, breached),
             "23.5 degrees C, DC volts, Max 24.10 degrees C at 1 second, \
-             Min overload degrees C at 12 seconds, T2 22.00 degrees F, maximum, \
+             Min overload at 12 seconds, T2 22.00 degrees F, maximum, \
              software scaled, above the high limit"
         );
 
@@ -1488,7 +1572,7 @@ mod tests {
         );
         assert_eq!(
             say(&dashes, below),
-            "no reading (----) volts, DC volts, below the low limit"
+            "no reading (----), DC volts, below the low limit"
         );
 
         assert_eq!(
