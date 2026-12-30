@@ -1711,6 +1711,66 @@ mod tests {
         assert_eq!(app.column_heights, kept);
     }
 
+    /// The nodes of `app`'s window at `width` x `height` under Touch.
+    fn window_nodes(
+        app: &mut App,
+        width: f32,
+        height: f32,
+    ) -> Vec<(egui::accesskit::NodeId, egui::accesskit::Node)> {
+        let ctx = crate::app::styled_context_touch();
+        ctx.enable_accesskit();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+        let mut nodes = Vec::new();
+        for _ in 0..6 {
+            let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                let ctx = ui.ctx().clone();
+                app.show_window(ui, &ctx);
+            });
+            nodes = crate::app::test_support::a11y(&out).0;
+        }
+        nodes
+    }
+
+    /// Swiping scrolls the page of a window too short for it, and not the
+    /// recording's log inside it, which would hold the swipe for as many
+    /// rows as were recorded. The log's rows are in a group of their own,
+    /// which the page does not cut, and the count before them says whose
+    /// they are.
+    #[test]
+    fn a_screen_reader_scrolls_the_page_and_not_the_log() {
+        use egui::accesskit::{Action, Role};
+        for (height, scrolls) in [(360.0, true), (1400.0, false)] {
+            let settings = Settings {
+                density: Some(crate::settings::Density::Touch),
+                ..Settings::default()
+            };
+            let mut app = session_app(settings, true, 3);
+            let nodes = window_nodes(&mut app, 400.0, height);
+            let with_role = |role: Role| {
+                let mut found = nodes.iter().filter(|(_, n)| n.role() == role);
+                let (_, node) = found.next().unwrap_or_else(|| panic!("no {role:?}"));
+                assert!(found.next().is_none(), "one {role:?}");
+                node
+            };
+            let page = with_role(Role::ScrollView);
+            assert!(page.clips_children());
+            assert_eq!(page.supports_action(Action::ScrollDown), scrolls);
+            with_role(Role::Main);
+
+            let log = with_role(Role::Group);
+            assert!(!log.clips_children());
+            assert!(!log.supports_action(Action::ScrollDown));
+            assert!(!log.supports_action(Action::ScrollUp));
+            assert!(
+                nodes
+                    .iter()
+                    .filter_map(|(_, n)| n.value())
+                    .any(|said| said.starts_with("Recording, 50 samples | ")),
+                "the count is named"
+            );
+        }
+    }
+
     /// A screen reader's scroll moves the page, to its end and back, with a
     /// recording in it or not: the log, a scroller inside the page, took the
     /// move for itself. Every button shows on the way.

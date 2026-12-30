@@ -32,6 +32,11 @@ recording-count =
         [one] { $count } sample
        *[other] { $count } samples
     }
+# What a screen reader says for the count, right before it reaches the
+# recording's list of samples: $status is the count and what follows it, e.g.
+# "152 samples | 12s".
+recording-status =
+    .a11y = Recording, { $status }
 # After the recording's count and time, the whole line in a warning colour,
 # once the recording holds as many samples as the Buffer size setting
 # allows and takes no more.

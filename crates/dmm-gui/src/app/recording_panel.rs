@@ -204,7 +204,7 @@ fn reading_digits(recording: &Recording, at: Instant, label: Option<&str>) -> Op
 /// itself, egui fills what is left of the line and breaks the text there,
 /// mid-sentence; sized before it is placed, the label moves down instead,
 /// and wraps only where a whole line is too narrow for it.
-fn whole_label(ui: &mut Ui, text: impl Into<egui::WidgetText>) {
+fn whole_label(ui: &mut Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
     let text = text.into();
     let galley = text.clone().into_galley(
         ui,
@@ -220,7 +220,21 @@ fn whole_label(ui: &mut Ui, text: impl Into<egui::WidgetText>) {
         size,
         egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
         |ui| ui.label(text),
-    );
+    )
+    .inner
+}
+
+/// The recording's count, said to be the recording's: it comes right before
+/// the log's rows, which have no heading.
+fn count_label(ui: &mut Ui, l10n: &Localizer, status: &str, color: Option<egui::Color32>) {
+    let mut text = RichText::new(status);
+    if let Some(color) = color {
+        text = text.color(color);
+    }
+    let response = whole_label(ui, text);
+    let said = tr!(l10n, "recording-status.a11y", status = status);
+    ui.ctx()
+        .accesskit_node_builder(response.id, |node| node.set_value(&*said));
 }
 
 impl App {
@@ -499,12 +513,13 @@ impl App {
                         .theme_colors(ui.visuals().dark_mode)
                         .recording_full_warning();
                     let status = format!("{status} {}", tr!(l10n, "recording-buffer-full"));
-                    whole_label(ui, RichText::new(status).color(warn));
+                    count_label(ui, l10n, &status, Some(warn));
                 } else {
-                    whole_label(ui, status);
+                    count_label(ui, l10n, &status, None);
                 }
             } else if recorded && count > 0 {
-                whole_label(ui, tr!(l10n, "recording-count", count = count));
+                let status = tr!(l10n, "recording-count", count = count);
+                count_label(ui, l10n, &status, None);
             }
         });
 

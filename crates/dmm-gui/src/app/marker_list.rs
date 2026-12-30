@@ -773,6 +773,13 @@ impl App {
         let rubber_band = ui.spacing().scroll.kinetic.rubber_band;
         ui.spacing_mut().scroll.kinetic.rubber_band &= !recording.is_active();
         let output = area.show_viewport(ui, |ui, viewport| {
+            // The log's own view, which the narrow layout's column can cut
+            // short.
+            let own = egui::Rect::from_min_size(
+                ui.max_rect().min + viewport.min.to_vec2(),
+                viewport.size(),
+            );
+            crate::a11y::group_rows(ui, own);
             ui.spacing_mut().interact_size.y = line;
             ui.spacing_mut().button_padding.y = 0.0;
             // A tag with room for three digits, so the notes line up.
@@ -907,8 +914,7 @@ impl App {
             }
             // Tab and Shift+Tab reach every row, drawn or scrolled out of
             // sight, and bring the one they land on into view: into the
-            // log's own, which the narrow layout's column can cut short.
-            let own = egui::Rect::from_min_size(origin + viewport.min.to_vec2(), viewport.size());
+            // log's own.
             crate::a11y::scroll_to_focus_nested(ui, own);
         });
         ui.spacing_mut().scroll.kinetic.rubber_band = rubber_band;

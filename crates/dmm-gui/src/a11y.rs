@@ -102,6 +102,25 @@ pub(crate) fn show_scrolling<R>(
     shown
 }
 
+/// Keep what `ui` holds together in the tree Android reads, as a group at
+/// `view`. For a list that scrolls inside [`show_scrolling`]: the page hides
+/// what is outside it, which would take the list's rows out of sight with it.
+/// The group is not said to scroll, so swiping passes the list by its rows
+/// in view and comes out at its end, however long it is.
+pub(crate) fn group_rows(ui: &Ui, view: egui::Rect) {
+    if cfg!(any(test, target_os = "android")) {
+        ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
+            node.set_role(egui::accesskit::Role::Group);
+            node.set_bounds(egui::accesskit::Rect {
+                x0: view.left().into(),
+                y0: view.top().into(),
+                x1: view.right().into(),
+                y1: view.bottom().into(),
+            });
+        });
+    }
+}
+
 /// Whichever of the two selection colours stands out against the panel.
 ///
 /// Neither one alone works in both palettes: egui's own `selection.stroke` is
