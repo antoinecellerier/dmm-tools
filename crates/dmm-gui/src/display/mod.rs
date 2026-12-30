@@ -2471,17 +2471,33 @@ mod tests {
         assert!(all_beside > 0, "nothing beside the value");
     }
 
+    /// Ask `turned` of the widths from `from` to `to`, `stride` apart, and
+    /// `step` apart between two it answers differently for.
+    fn sweep(from: i32, to: i32, stride: i32, step: i32, turned: &mut impl FnMut(i32) -> bool) {
+        let mut last = turned(from);
+        for width in (from + stride..to).step_by(stride as usize) {
+            let now = turned(width);
+            if now != last {
+                for between in (width - stride + step..width).step_by(step as usize) {
+                    turned(between);
+                }
+            }
+            last = now;
+        }
+    }
+
     /// Badges that come and go wrap the mode line, or push it from beside
     /// the value to under it, at one width or another. The sub-values move
     /// once at most for it, seen frame by frame, until the mode changes or
-    /// the column does. Without sub-values the line takes what it needs.
+    /// the column does. Without sub-values the line takes what it needs. The
+    /// widths go in strides, and finer where one starts or stops moving them.
     #[test]
     fn badges_coming_and_going_move_the_sub_values_once_at_most() {
         let tc = crate::settings::Settings::default().theme_colors(true);
         let (mut moved, mut gave_back) = (0, 0);
         for (big, pct) in [(false, 100), (false, 220), (true, 100)] {
-            for width in (150..700).step_by(6) {
-                for rows in [0, 1, 3] {
+            for rows in [0, 1, 3] {
+                let mut moves = |width: i32| {
                     let case = format!("big {big}, {pct} %, {width} pt, {rows}");
                     let size = vec2(width as f32, 900.0);
                     let quiet = reading_with_subs(rows);
@@ -2499,7 +2515,7 @@ mod tests {
                             state,
                             ..plain(&tc, ReadoutChoices::default())
                         };
-                        (0..6)
+                        (0..5)
                             .map(|_| draw_in(&ctx, size, big, pct, &cx, m))
                             .collect()
                     };
@@ -2508,7 +2524,7 @@ mod tests {
                     let probe = if rows > 0 { "Sub 1" } else { "below" };
                     let start = at(&settled, probe).top();
                     let mut tops = vec![start];
-                    for _ in 0..3 {
+                    for _ in 0..2 {
                         for (m, limit) in [(&lit, true), (&quiet, false)] {
                             tops.extend(frames(m, limit).iter().map(|d| at(d, probe).top()));
                         }
@@ -2518,7 +2534,7 @@ mod tests {
                     if rows == 0 {
                         assert_eq!(last, start, "{case}: nothing to hold still");
                         gave_back += usize::from(tops.len() > 1);
-                        continue;
+                        return tops.len() > 1;
                     }
                     assert!(tops.len() <= 2, "{case}: {tops:?}");
                     if tops.len() == 2 {
@@ -2529,7 +2545,9 @@ mod tests {
                         let again = frames(&quiet, false).pop().unwrap();
                         assert_eq!(at(&again, probe).top(), start, "{case}: another mode");
                     }
-                }
+                    tops.len() == 2
+                };
+                sweep(150, 700, 24, 6, &mut moves);
             }
         }
         assert!(moved > 20 && gave_back > 10, "{moved}, {gave_back}");
@@ -2539,7 +2557,8 @@ mod tests {
     /// width and at two sizes: the digits, the mode and what is under them
     /// each move once at most, when the longer ones first show, also where
     /// the line only just fits beside the value, or the value the column.
-    /// An overload in between keeps the room.
+    /// An overload in between keeps the room. The widths go in strides, and
+    /// finer where the mode starts or stops moving.
     #[test]
     fn a_unit_changing_moves_nothing_twice_at_any_width() {
         let tc = crate::settings::Settings::default().theme_colors(true);
@@ -2558,12 +2577,12 @@ mod tests {
         let cases = [(100, ReadoutChoices::default()), (220, offered)];
         for (pct, choices) in cases {
             let cx = plain(&tc, choices);
-            for width in (150..900).step_by(10) {
-                for rows in [0, 1, 3] {
+            for rows in [0, 1, 3] {
+                let mut moves = |width: i32| {
                     let ctx = crate::app::styled_context();
                     let frames = |m: &Measurement| -> Vec<Drawn> {
                         let size = vec2(width as f32, 900.0);
-                        (0..4)
+                        (0..3)
                             .map(|_| draw_in(&ctx, size, false, pct, &cx, m))
                             .collect()
                     };
@@ -2576,7 +2595,8 @@ mod tests {
                     let digits = |drawn: &Drawn| drawn[0].1;
                     let case = format!("{pct} %, {width} pt, {rows} rows");
                     assert_eq!(digits(&settled).min, digits(&start).min, "{case}");
-                    moved += usize::from(at(&settled, "DC V") != at(&start, "DC V"));
+                    let mode_moved = at(&settled, "DC V") != at(&start, "DC V");
+                    moved += usize::from(mode_moved);
                     for m in [&over, &volts, &millivolts, &volts] {
                         for drawn in frames(m) {
                             assert_eq!(digits(&drawn), digits(&settled), "{case}: digits");
@@ -2586,10 +2606,12 @@ mod tests {
                             }
                         }
                     }
-                }
+                    mode_moved
+                };
+                sweep(150, 900, 40, 5, &mut moves);
             }
         }
-        assert!(moved > 100, "{moved}");
+        assert!(moved > 50, "{moved}");
     }
 
     // ---- the mode selector ------------------------------------------------

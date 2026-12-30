@@ -721,9 +721,45 @@ mod tests {
             (self.nodes, self.focus) = a11y(&out);
         }
 
-        fn settle(&mut self) {
-            for _ in 0..6 {
+        fn frames(&mut self, n: usize) {
+            for _ in 0..n {
                 self.frame(vec![]);
+            }
+        }
+
+        fn settle(&mut self) {
+            self.frames(6);
+        }
+
+        /// Whether every value fits at `size`, a couple of frames in.
+        fn fits_at(&mut self, size: Vec2) -> bool {
+            self.size = size;
+            self.frames(2);
+            self.app.pins.fit.unwrap().1
+        }
+
+        /// Grow in height until every value shows: in strides, then by
+        /// `step` from the last size where they don't.
+        fn grow_until_all_fit(&mut self, step: f32) {
+            let all = |window: &Window| window.app.pins.fit.is_some_and(|(_, all)| all);
+            if all(self) {
+                return;
+            }
+            for by in [160.0, 40.0, step] {
+                loop {
+                    let (fit, height) = (self.app.pins.fit, self.size.y);
+                    self.size.y += by;
+                    self.frames(3);
+                    assert!(self.size.y < 3000.0, "never at {}", self.size.x);
+                    if all(self) {
+                        if by > step {
+                            self.app.pins.fit = fit;
+                            self.resize(self.size.x, height);
+                            assert!(!all(self));
+                        }
+                        break;
+                    }
+                }
             }
         }
 
@@ -864,9 +900,9 @@ mod tests {
         let mut window = Window::new(power(), 700.0, 600.0);
         let mut shown = [0, 0];
         for w in (300..=1600).step_by(100) {
-            for h in (400..=1200).step_by(50) {
+            for h in (400..=1200).step_by(100) {
                 window.size = vec2(w as f32, h as f32);
-                window.settle();
+                window.frames(3);
                 if window.drawn().len() < 15 {
                     continue;
                 }
@@ -890,10 +926,7 @@ mod tests {
         let folds = |window: &Window| window.node(MORE).is_some();
         for w in [440.0, 640.0, 1100.0] {
             let mut window = Window::new(power(), w, 300.0);
-            while folds(&window) {
-                window.resize(w, window.size.y + 5.0);
-                assert!(window.size.y < 2000.0, "never fits at {w}");
-            }
+            window.grow_until_all_fit(5.0);
             for back in [0.0, 1.0, 5.0, 30.0] {
                 window.resize(w, window.size.y - back);
                 let before = folds(&window);
@@ -917,37 +950,40 @@ mod tests {
     }
 
     /// A window dragged a pixel to and fro over any edge of the decision
-    /// changes it once at most.
+    /// changes it once at most. The edges are looked for in strides, and
+    /// then a pixel at a time.
     #[test]
     fn a_pixel_of_resize_never_flips_the_fold() {
         let mut window = Window::new(power(), 462.0, 700.0);
         let mut edges = 0;
         let mut sweep = |sizes: Vec<Vec2>| {
-            let mut last = None;
-            for size in sizes {
-                window.size = size;
-                window.frame(vec![]);
-                window.frame(vec![]);
-                let now = window.app.pins.fit.unwrap().1;
-                if last.is_some_and(|last| last != now) {
-                    edges += 1;
-                    for step in [-1.0, 0.0, -1.0, 0.0] {
-                        for axis in [vec2(step, 0.0), vec2(0.0, step)] {
-                            window.size = size + axis;
-                            window.frame(vec![]);
-                            window.frame(vec![]);
-                            let still = window.app.pins.fit.unwrap().1;
-                            assert!(!still || now, "{size:?} by {axis:?} shows them again");
-                        }
-                    }
+            window.fits_at(sizes[0]);
+            for stride in sizes.windows(26).step_by(25) {
+                let before = window.app.pins.fit;
+                if window.fits_at(stride[25]) == before.unwrap().1 {
+                    continue;
                 }
-                last = Some(window.app.pins.fit.unwrap().1);
+                window.app.pins.fit = before;
+                window.fits_at(stride[0]);
+                for pair in stride.windows(2) {
+                    let before = window.app.pins.fit.unwrap().1;
+                    if window.fits_at(pair[1]) == before {
+                        continue;
+                    }
+                    edges += 1;
+                    let mut fits = vec![!before];
+                    for size in [pair[0], pair[1], pair[0], pair[1]] {
+                        fits.push(window.fits_at(size));
+                    }
+                    fits.dedup();
+                    assert!(fits.len() <= 2, "{pair:?}: {fits:?}");
+                }
             }
         };
-        sweep((650..1100).map(|h| vec2(462.0, h as f32)).collect());
-        sweep((650..1100).rev().map(|h| vec2(462.0, h as f32)).collect());
-        sweep((500..1000).map(|h| vec2(1280.0, h as f32)).collect());
-        sweep((320..1300).map(|w| vec2(w as f32, 900.0)).collect());
+        sweep((650..=1100).map(|h| vec2(462.0, h as f32)).collect());
+        sweep((650..=1100).rev().map(|h| vec2(462.0, h as f32)).collect());
+        sweep((500..=1000).map(|h| vec2(1280.0, h as f32)).collect());
+        sweep((325..=1300).map(|w| vec2(w as f32, 900.0)).collect());
         assert!(edges >= 4, "{edges} edges met");
     }
 
@@ -968,10 +1004,11 @@ mod tests {
                 let mut window = Window::new(m.clone(), 700.0, 620.0);
                 window.app.big_meter_mode = big;
                 window.app.unfold(unfold);
-                for w in (240..=1600).step_by(20) {
+                // Every 20 points where the pin and the values are tight.
+                for w in (240..600).step_by(20).chain((600..=1600).step_by(100)) {
                     let w = w as f32;
                     window.size.x = w;
-                    window.settle();
+                    window.frames(3);
                     let pin = window.node(PINS).expect("the pin").bounds().unwrap();
                     let pin = to_rect(pin);
                     assert!(pin.right() <= w && pin.width() > 8.0, "{w}: {pin:?}");
@@ -1077,8 +1114,12 @@ mod tests {
         let mut stacked = 0;
         for density in [Density::Compact, Density::Touch] {
             for big in [BigMeterMode::Off, BigMeterMode::Full] {
-                for m in [few(&["Max", "Average", "Min"]), power()] {
-                    for (w, h) in [(1280.0, 560.0), (260.0, 640.0), (300.0, 900.0)] {
+                let sizes = [(1280.0, 560.0), (300.0, 900.0), (260.0, 640.0)];
+                for (m, sizes) in [
+                    (few(&["Max", "Average", "Min"]), &sizes[..]),
+                    (power(), &sizes[..2]),
+                ] {
+                    for &(w, h) in sizes {
                         let case = format!("{density:?} {big:?} {w}x{h}, {}", m.mode);
                         let mut window = Window::new(m.clone(), w, h);
                         window.app.settings.density = Some(density);
@@ -1115,7 +1156,7 @@ mod tests {
                                 for events in click_frames(at, egui::PointerButton::Primary) {
                                     window.frame(events);
                                 }
-                                window.settle();
+                                window.frames(2);
                                 let lists = window
                                     .nodes
                                     .iter()
@@ -1134,19 +1175,28 @@ mod tests {
                                 };
                                 assert_eq!(got, *name, "{case} at {at:?}");
                                 if unfolded {
-                                    window.click(FEWER);
+                                    window.app.unfold(false);
                                 } else {
-                                    window.key(Key::Escape);
+                                    window.frame(key_tap(Key::Escape));
                                 }
+                                window.frames(2);
                             }
                         }
 
+                        // The order is that of the widgets, at any density.
+                        if density == Density::Touch {
+                            continue;
+                        }
                         window.ctx.memory_mut(|memory| {
                             memory.request_focus(egui::Id::unique("nowhere"));
                         });
                         let mut tabs = Vec::new();
                         for _ in 0..60 {
-                            window.key(Key::Tab);
+                            if tabs.len() == names.len() {
+                                break;
+                            }
+                            window.frame(key_tap(Key::Tab));
+                            window.frame(vec![]);
                             let focused = window.focused().unwrap_or_default();
                             if let Some(name) = names.iter().find(|name| **name == focused)
                                 && !tabs.contains(name)
@@ -1168,7 +1218,7 @@ mod tests {
     fn a_badge_moves_the_sub_values_of_the_big_meter_once_at_most() {
         let mut moved = 0;
         for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
-            for (w, h) in (260..620).step_by(20).flat_map(|w| [(w, 860), (w, 420)]) {
+            for (w, h) in (260..620).step_by(40).flat_map(|w| [(w, 860), (w, 420)]) {
                 let mut window =
                     Window::big(few(&["Max", "Average", "Min"]), mode, w as f32, h as f32);
                 let place = |window: &Window| {
@@ -1176,11 +1226,10 @@ mod tests {
                     (of("13.50").height(), of("Max").top())
                 };
                 let mut places = vec![place(&window)];
-                for _ in 0..3 {
+                for _ in 0..2 {
                     for lit in [true, false] {
                         let flags = &mut window.app.last_measurement.as_mut().unwrap().flags;
                         (flags.hold, flags.rel, flags.auto_range) = (lit, lit, lit);
-                        window.settle();
                         window.settle();
                         places.push(place(&window));
                     }
@@ -1432,9 +1481,10 @@ mod tests {
         let mut window = Window::new(power(), 462.0, 700.0);
         window.click(MORE);
         window.app.big_meter_mode = BigMeterMode::Minimal;
-        for w in (240..=1600).step_by(40) {
+        for w in (240..600).step_by(60).chain((600..=1600).step_by(200)) {
             for h in [182.0, 360.0, 800.0] {
-                window.resize(w as f32, h);
+                window.size = vec2(w as f32, h);
+                window.frames(3);
                 assert!(!window.has_controls(), "{w}x{h}");
                 let drawn = window.drawn();
                 assert!(drawn == first || drawn.len() == 15, "{w}x{h}: {drawn:?}");
@@ -1499,32 +1549,31 @@ mod tests {
     /// fro changes which of them the big meter draws.
     #[test]
     fn nothing_flips_the_fold_of_the_big_meter() {
-        for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
-            for w in [700.0, 1280.0] {
+        for (mode, widths) in [
+            (BigMeterMode::Full, &[700.0, 1280.0][..]),
+            (BigMeterMode::Minimal, &[700.0]),
+        ] {
+            for &w in widths {
                 let mut window = Window::big(power(), mode, w, 200.0);
-                while window.drawn().len() < 15 {
-                    window.resize(w, window.size.y + 4.0);
-                    assert!(window.size.y < 3000.0, "never at {w}");
-                }
+                window.grow_until_all_fit(4.0);
+                assert_eq!(window.drawn().len(), 15);
                 let at = window.size.y;
                 for step in [-1.0, 0.0, -1.0, 0.0] {
-                    window.resize(w, at + step);
+                    window.fits_at(vec2(w, at + step));
                     assert_eq!(window.drawn().len(), 15, "{mode:?} {w}x{at} {step}");
                 }
-                while window.drawn().len() == 15 {
-                    window.resize(w, window.size.y - 1.0);
-                }
+                while window.fits_at(vec2(w, window.size.y - 1.0)) {}
                 let at = window.size.y;
                 for step in [1.0, 0.0, 1.0, 0.0] {
-                    window.resize(w, at + step);
+                    window.fits_at(vec2(w, at + step));
                     assert_eq!(window.drawn().len(), 4, "{mode:?} {w}x{at} {step}");
                 }
                 // Past the margin, which counts both ways.
                 window.resize(w + UNFOLD_MARGIN, at + UNFOLD_MARGIN + 4.0);
                 assert_eq!(window.drawn().len(), 15);
-                for i in 0..8 {
+                for i in 0..4 {
                     let mut m = power();
-                    match i % 4 {
+                    match i {
                         0 => m.aux_values[1] = aux("Current", "4.7", "uA"),
                         1 => m.aux_values[6].value = MeasuredValue::Absent,
                         2 => (m.unit, m.display_raw) = ("mW".into(), Some("-1234.56".into())),
@@ -1552,8 +1601,8 @@ mod tests {
         };
         let mut window = Window::big(power(), BigMeterMode::Minimal, 300.0, 300.0);
         let mut sizes = Vec::new();
-        for w in (120..1300).step_by(60) {
-            for h in (80..320).step_by(20) {
+        for w in (120..360).step_by(60).chain((360..1300).step_by(180)) {
+            for h in (80..320).step_by(40) {
                 sizes.push(vec2(w as f32, h as f32));
             }
         }

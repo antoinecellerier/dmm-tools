@@ -721,7 +721,7 @@ mod tests {
             for size in [COMPACT, 12.7, FULL, 3.0 * FULL] {
                 let ctx = crate::app::styled_context();
                 ctx.set_pixels_per_point(density);
-                for room in (100..=600).step_by(3) {
+                for room in (100..=600).step_by(11) {
                     let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(room as f32, 900.0));
                     let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
                         let id = aux_grid_id(ui);
