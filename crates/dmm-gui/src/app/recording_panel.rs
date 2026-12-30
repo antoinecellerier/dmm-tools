@@ -799,9 +799,10 @@ impl App {
     }
 
     /// What the graph asked of the app this frame: its marker actions, and the
-    /// lines the user chose or a histogram size dragged, which the settings
-    /// remember.
+    /// past of a line picked, and the lines the user chose or a histogram size
+    /// dragged, which the settings remember.
     fn take_graph_actions(&mut self, ctx: &egui::Context) {
+        self.capture.draw_picked(&mut self.graph);
         self.take_clicked_marker();
         match self.graph.take_menu_action() {
             Some(MenuAction::Mark(at, value)) => self.mark_from_graph(at, value),

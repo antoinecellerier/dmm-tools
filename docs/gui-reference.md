@@ -276,15 +276,13 @@ AC+DC V) get two more toolbar groups:
   or **T2**, **Relative** or **Peak Max** on a UT181A) or a sub-value. It
   shows with a software [scale](#scale) too, offering **Raw**. Switching
   keeps the graph: the two series change places with their past, and the
-  left Y axis moves to the new series' unit; one whose past isn't kept
-  (below) starts a new graph. If the meter stops sending the chosen
-  sub-value, the graph returns to **Main**, which kept its past too.
+  left Y axis moves to the new series' unit. If the meter stops sending the
+  chosen sub-value, the graph returns to **Main**.
 - **Show:** has one chip per sub-value, drawing or hiding its trace beside
   the plotted series. Up to four are drawn at once, in up to four units; a
   chip past that is greyed out until another trace or unit is hidden. The
   choice is saved for that meter and mode; before you make one, the first
-  four are drawn. The graph keeps the past of a hidden trace, except where
-  one picked beyond the first four has taken its place.
+  four are drawn. A trace switched on is drawn with its past.
 - A group whose chips need more than one line is a list. **Plot:** is one
   button that opens it. **Show:** has the chips of the traces drawn, then a
   button such as **+12** that lists every sub-value, ticked while drawn. Both

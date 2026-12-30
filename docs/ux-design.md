@@ -473,6 +473,12 @@ others come and go, until one the user picks needs its place
 (`graph/choice.rs`). egui_plot's legend can't be that control: it loses its
 show/hide state while the view is pinned every frame (`graph/key.rs`).
 
+**A line picked has its past.** The graph records only the lines that have a
+place, but a line switched on or plotted later is no different from one
+recorded all along: it is filled in from the full readings kept for export.
+That costs one pass at the click, where recording every sub-value a meter
+sends would cost memory with each reading (`graph/past.rs`).
+
 **A change of mode or quantity clears the graph, an auto-range step does
 not.** The old and new scales are incompatible. An auto-range step (Ω→kΩ)
 keeps the quantity, so the trace, the fixed Y range and the reference lines

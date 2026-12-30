@@ -5,9 +5,10 @@
 //! There are [`MAX_OVERLAYS`] places, [`Graph::overlays`], and a line's
 //! place gives it its colour and dash. A line keeps its place, and is
 //! recorded, while it is switched off: until one the user chooses needs it.
+//! A line without a place that the user picks is filled in ([`super::past`]).
 //! A meter that sends no more values than there are places has them all kept.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use dmm_lib::transform::prefix_ratio;
 
@@ -133,7 +134,7 @@ impl Graph {
     /// The lines beside the plotted series that must have a place, by label:
     /// those chosen, as many as there are places, but for the last place
     /// while a sub-value is plotted, which is the main reading's.
-    fn placed(&self) -> Vec<&str> {
+    pub(super) fn placed(&self) -> Vec<&str> {
         let plotted = self.current_series.as_deref();
         let choices = self.choices().into_iter();
         choices
@@ -157,7 +158,9 @@ impl Graph {
 
     /// Give each sub-value of a frame, `(label, unit, value)`, its place: a
     /// free one, or for a line that must have one, that of a line that need
-    /// not. Its trace starts with its first point here.
+    /// not. Its trace starts with its first point here: a value comes in for
+    /// the first time, or takes the place of one that no longer does. What
+    /// the user picks starts with its past ([`Graph::draw_picked`]).
     pub(super) fn place_overlays(&mut self, overlays: &[(&str, &str, Option<f64>)]) {
         if overlays
             .iter()
@@ -170,20 +173,15 @@ impl Graph {
         for &(label, unit, _) in overlays {
             let must = placed.iter().any(|l| l == label);
             if (all || must) && !self.overlays.iter().any(|o| o.label == label) {
-                self.place(label, unit, must, &placed);
+                let trace = OverlaySeries::new(label, self.axis_of(unit));
+                self.place(trace, must, &placed);
             }
         }
     }
 
-    /// Start a trace for `label` in a free place, or if it `must` have one,
-    /// in the first whose line isn't among `placed`.
-    fn place(&mut self, label: &str, unit: &str, must: bool, placed: &[String]) {
-        let trace = OverlaySeries {
-            label: label.to_string(),
-            unit: self.axis_of(unit).to_string(),
-            points: VecDeque::new(),
-            missing_frames: 0,
-        };
+    /// Give `trace` a free place, or if it `must` have one, the first whose
+    /// line isn't among `placed`. With neither it is dropped.
+    pub(super) fn place(&mut self, trace: OverlaySeries, must: bool, placed: &[String]) {
         if self.overlays.len() < MAX_OVERLAYS {
             self.overlays.push(trace);
         } else if must
@@ -312,14 +310,20 @@ impl Graph {
         self.leave_out_the_undrawn(&label, &mut named);
         self.trace_choice.named.extend(named.clone());
         if !has_a_place {
-            // Its line sample shows at once, and its trace with the next
-            // reading.
-            let unit = self.series_options.iter().find(|o| o.label == label);
-            let unit = unit.map_or(String::new(), |o| o.unit.clone());
-            let placed: Vec<String> = self.placed().into_iter().map(str::to_owned).collect();
-            self.place(&label, &unit, true, &placed);
+            self.place_picked(&label);
+            self.picked = true;
         }
         self.traces_chosen = Some(named);
+    }
+
+    /// Give the line `label`, which the user picked, a place, its trace to be
+    /// filled in by [`Graph::draw_picked`].
+    pub(super) fn place_picked(&mut self, label: &str) {
+        let unit = self.series_options.iter().find(|o| o.label == label);
+        let unit = unit.map_or("", |o| o.unit.as_str());
+        let trace = OverlaySeries::new(label, self.axis_of(unit));
+        let placed: Vec<String> = self.placed().into_iter().map(str::to_owned).collect();
+        self.place(trace, true, &placed);
     }
 
     /// Switch off in `named` the lines that are on but not drawn, but for

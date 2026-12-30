@@ -9,7 +9,7 @@ use dmm_lib::transport::Link;
 
 use super::Connection;
 use super::connection::SourceMeter;
-use super::plot_input::{PlotInput, Plotted, resolve_plot_input};
+use super::plot_input::{PlotInput, Plotted, line_in, resolve_plot_input};
 use crate::graph::{Graph, PlotSample};
 use crate::recording::Recording;
 
@@ -192,6 +192,21 @@ impl Capture {
         self.recording.push(m, extra_aux)
     }
 
+    /// Hand `graph` the past of what the user picked on it, if anything, from
+    /// the readings kept.
+    pub(super) fn draw_picked(&self, graph: &mut Graph) {
+        graph.draw_picked(|of, take| {
+            // The history starts where the graph does, but for the readings
+            // before a restart that has no point to cut it at yet.
+            let kept = self.recording.history_samples().map(|s| &s.measurement);
+            for m in kept.filter(|m| m.timestamp >= of.since) {
+                if let Some(found) = line_in(m, of) {
+                    take(m.timestamp, found);
+                }
+            }
+        });
+    }
+
     /// Keep a reading: in the graph's history, which Export… saves with
     /// nothing recorded, cut to what the graph holds — and in a running
     /// recording. Returns whether it filled the recording.
@@ -313,6 +328,9 @@ fn plot(graph: &mut Graph, m: &Measurement) {
 mod tests {
     use super::*;
     use dmm_lib::flags::StatusFlags;
+    use dmm_lib::measurement::AuxValue;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::time::{Duration, Instant};
 
     /// The transform comes first: the statistics, the graph, the history and
     /// the reading handed back for the display all see the scaled value in
@@ -346,5 +364,395 @@ mod tests {
             transform.extra_aux_count(),
             "the history latched the scale in force"
         );
+    }
+
+    /// A meter with more sub-values than the graph has places, its readings
+    /// going through the pipeline.
+    struct Session {
+        capture: Capture,
+        graph: Graph,
+        transform: Transform,
+        named: BTreeMap<String, bool>,
+        t0: Instant,
+        ms: u64,
+        /// The readings come from a file.
+        imported: bool,
+    }
+
+    impl Session {
+        /// With the lines `on` chosen from the start.
+        fn new(t0: Instant, on: &[&str], transform: &Transform) -> Self {
+            let mut session = Self {
+                capture: Capture::new(100_000),
+                graph: Graph::new(),
+                transform: transform.clone(),
+                named: BTreeMap::new(),
+                t0,
+                ms: 0,
+                imported: false,
+            };
+            for label in ["A", "B", "C", "D", "E", "F"] {
+                session.named.insert(label.into(), on.contains(&label));
+            }
+            session
+        }
+
+        fn at(&self) -> Instant {
+            self.t0 + Duration::from_millis(self.ms)
+        }
+
+        /// A reading a tenth of a second after the last: `e` is what it has
+        /// of the sub-value E, if anything.
+        fn read(
+            &mut self,
+            mode: &'static str,
+            value: MeasuredValue,
+            e: Option<(MeasuredValue, &'static str)>,
+        ) {
+            self.ms += 100;
+            let aux = |label: &'static str, value, unit: &'static str| AuxValue {
+                label: label.into(),
+                value,
+                unit: unit.into(),
+                display_raw: None,
+                elapsed_secs: None,
+            };
+            let x = self.ms as f64;
+            let mut aux_values: Vec<AuxValue> = ["A", "B", "C", "D", "F"]
+                .map(|label| aux(label, MeasuredValue::Normal(x), "V"))
+                .into();
+            aux_values.extend(e.map(|(value, unit)| aux("E", value, unit)));
+            let m = Measurement {
+                timestamp: self.at(),
+                mode: mode.into(),
+                aux_values,
+                ..Measurement::test_fixture(value, "V", StatusFlags::default())
+            };
+            let named = &self.named;
+            self.graph.set_trace_choice("", named, &BTreeSet::new());
+            if self.imported {
+                self.capture.ingest_imported(&m, 0, &mut self.graph);
+                return;
+            }
+            let connection = Connection::default();
+            self.capture
+                .ingest(m, &self.transform, &mut self.graph, &connection);
+        }
+
+        fn show(&mut self, label: &str) {
+            self.graph.click_overlay_chip(label.to_string());
+            if let Some((_, named)) = self.graph.take_trace_choice() {
+                self.named = named;
+            }
+            self.capture.draw_picked(&mut self.graph);
+        }
+
+        fn plot(&mut self, label: Option<&str>) {
+            self.graph.pick_series(label.map(str::to_string));
+            self.capture.draw_picked(&mut self.graph);
+        }
+
+        /// Everything a line has to break on or be converted for, `e_units`
+        /// two prefixes of the unit E is in.
+        fn scenario(&mut self, e_units: [&'static str; 2]) {
+            use MeasuredValue::{Absent, NoReading, Normal, Overload};
+            let [small, large] = e_units;
+            let main = |s: &Self| Normal(s.ms as f64 / 7.0);
+            let e = |s: &Self| Some((Normal(s.ms as f64 / 3.0), small));
+            // Another mode, which the graph restarts after.
+            for _ in 0..5 {
+                self.read("Other", main(self), e(self));
+            }
+            for _ in 0..5 {
+                self.read("Power", main(self), e(self));
+            }
+            self.read("Power", main(self), Some((Overload, small)));
+            self.read("Power", main(self), Some((NoReading("----"), small)));
+            for i in 0..12 {
+                let e = (
+                    Normal(1.0 / 3.0 + f64::from(i)),
+                    [small, large][i as usize / 3 % 2],
+                );
+                self.read("Power", main(self), Some(e));
+            }
+            // Missing for less than a stop, then for one.
+            for missing in [2, 15] {
+                for _ in 0..missing {
+                    self.read("Power", main(self), None);
+                }
+                self.read("Power", main(self), e(self));
+            }
+            // The plotted series over range, a word, and not there.
+            for value in [Overload, NoReading("Auto"), Absent] {
+                self.read("Power", value, e(self));
+            }
+            self.graph.push_data_loss();
+            self.read("Power", main(self), e(self));
+            // Silence.
+            self.ms += 5_000;
+            for _ in 0..3 {
+                self.read("Power", main(self), e(self));
+            }
+            self.read("Power", main(self), Some((Normal(4.0), large)));
+            // Its last value and the last unit it is offered in differ.
+            self.read("Power", main(self), Some((Overload, small)));
+            self.read("Power", main(self), None);
+            // The link is lost.
+            self.graph.push_data_loss();
+        }
+    }
+
+    /// Units and points of the line `label` are the same in both sessions,
+    /// the values but for the last digit: a line recorded all along went
+    /// through each change of prefix with its axis.
+    #[track_caller]
+    fn assert_same_line(picked: &Session, all_along: &Session, label: &str) {
+        let (unit, points, missing) = picked.graph.line_points(label);
+        let (expected_unit, expected, expected_missing) = all_along.graph.line_points(label);
+        assert_eq!((unit, missing), (expected_unit, expected_missing));
+        assert!(expected.len() > 20, "{} points", expected.len());
+        assert_eq!(points.len(), expected.len());
+        for (a, b) in points.iter().zip(&expected) {
+            assert_eq!((a.0, a.2), (b.0, b.2), "{a:?} {b:?}");
+            match (a.1, b.1) {
+                (Some(x), Some(y)) => assert!((x - y).abs() <= 1e-12 * y.abs(), "{x} {y}"),
+                (x, y) => assert_eq!(x, y, "at {:?}", a.0),
+            }
+        }
+    }
+
+    /// A line switched on at the end is the one switched on from the start:
+    /// on an axis of its own, on the plotted one, and scaled, with no reading
+    /// coming once the link is lost.
+    #[test]
+    fn a_line_shown_later_has_its_past() {
+        let relabel = Transform::linear(100.0, 0.0, Some("A".into()));
+        for transform in [Transform::default(), relabel] {
+            for units in [["mA", "A"], ["mV", "V"], ["%", "%"]] {
+                let t0 = Instant::now();
+                let mut all_along = Session::new(t0, &["A", "E"], &transform);
+                all_along.scenario(units);
+                let mut picked = Session::new(t0, &["A", "B"], &transform);
+                picked.scenario(units);
+                picked.show("E");
+                assert_same_line(&picked, &all_along, "E");
+
+                // And goes on from there as the other does.
+                for session in [&mut picked, &mut all_along] {
+                    session.read("Power", MeasuredValue::Normal(1.0), None);
+                    let e = Some((MeasuredValue::Normal(2.0), units[0]));
+                    session.read("Power", MeasuredValue::Normal(1.0), e);
+                }
+                assert_same_line(&picked, &all_along, "E");
+            }
+        }
+    }
+
+    /// So has one switched on after an import, which records the file.
+    #[test]
+    fn a_line_shown_after_an_import_has_its_past() {
+        let t0 = Instant::now();
+        let mut all_along = Session::new(t0, &["E"], &Transform::default());
+        let mut picked = Session::new(t0, &["A"], &Transform::default());
+        for session in [&mut all_along, &mut picked] {
+            session.imported = true;
+            session.capture.recording.toggle(t0);
+            session.scenario(["mA", "A"]);
+            session.capture.recording.toggle(session.at());
+        }
+        picked.show("E");
+        assert_same_line(&picked, &all_along, "E");
+    }
+
+    /// Once another quantity under the same name, the line starts there.
+    #[test]
+    fn a_past_in_another_quantity_is_left_out() {
+        let t0 = Instant::now();
+        let mut all_along = Session::new(t0, &["E"], &Transform::default());
+        let mut picked = Session::new(t0, &["A"], &Transform::default());
+        for session in [&mut all_along, &mut picked] {
+            session.scenario(["Hz", "kHz"]);
+            session.scenario(["mV", "V"]);
+            for i in 0..30 {
+                let e = Some((MeasuredValue::Normal(f64::from(i)), "ms"));
+                session.read("Power", MeasuredValue::Normal(1.0), e);
+            }
+        }
+        picked.show("E");
+        assert_same_line(&picked, &all_along, "E");
+        assert_eq!(picked.graph.line_points("E").1.len(), 30);
+    }
+
+    /// The graph restarts at a change of mode even where it has no point to
+    /// show for it, the main reading missing and every line switched off: a
+    /// line picked then has nothing from the mode before.
+    #[test]
+    fn a_past_ends_at_the_last_restart() {
+        let t0 = Instant::now();
+        let mut all_along = Session::new(t0, &["E"], &Transform::default());
+        let mut picked = Session::new(t0, &[], &Transform::default());
+        for session in [&mut all_along, &mut picked] {
+            for (mode, value) in [
+                ("Other", MeasuredValue::Normal(1.0)),
+                ("Power", MeasuredValue::Absent),
+            ] {
+                for i in 0..30 {
+                    let e = Some((MeasuredValue::Normal(f64::from(i)), "A"));
+                    session.read(mode, value.clone(), e);
+                }
+            }
+        }
+        picked.show("E");
+        assert_same_line(&picked, &all_along, "E");
+    }
+
+    /// Plotting a value the graph had no place for changes the line plotted
+    /// and nothing else: the trace is the one a kept line would have swapped
+    /// in, the view and the cursors stay, and the main reading keeps its
+    /// past beside it. Plotted again, it gives every line chosen its place
+    /// and its past back.
+    #[test]
+    fn a_value_without_a_place_is_plotted_with_its_past() {
+        let t0 = Instant::now();
+        let four = ["A", "B", "C", "D"];
+        let mut all_along = Session::new(t0, &["A", "B", "C", "E"], &Transform::default());
+        let mut picked = Session::new(t0, &four, &Transform::default());
+        for session in [&mut all_along, &mut picked] {
+            session.scenario(["mA", "A"]);
+            session.graph.cursors.place_both(0.5, 1.5);
+            session.graph.live = false;
+        }
+        let view = |s: &Session| {
+            let view = s.graph.view_state(t0);
+            (view.start, view.window, view.cursors)
+        };
+        let before = view(&picked);
+        let main = picked.graph.line_points("Main").1.len();
+        let d = picked.graph.line_points("D");
+
+        for session in [&mut all_along, &mut picked] {
+            session.plot(Some("E"));
+        }
+        assert_eq!(picked.graph.plotted_unit(), "A");
+        assert_same_line(&picked, &all_along, "E");
+        assert_eq!(view(&picked), before);
+        assert_eq!(picked.graph.overlay_labels(), ["A", "B", "C", "Main"]);
+        let points = picked.graph.line_points("Main").1;
+        assert_eq!(points.iter().filter(|p| p.1.is_some()).count(), main);
+
+        // The next reading carries on with it.
+        let len = picked.graph.len();
+        let e = Some((MeasuredValue::Normal(2.0), "A"));
+        picked.read("Power", MeasuredValue::Normal(1.0), e);
+        assert_eq!(picked.graph.len(), len + 1);
+
+        picked.plot(None);
+        assert_eq!(picked.graph.overlay_labels(), four);
+        assert_eq!(picked.graph.line_points("D").1.len(), d.1.len() + 1);
+        assert_eq!(picked.graph.line_points("D").1[..d.1.len()], d.1);
+    }
+
+    /// A value picked while another without a line of its own in **Show:**
+    /// is plotted, every place taken by lines to be drawn.
+    #[test]
+    fn a_value_is_plotted_with_every_place_taken() {
+        let mut session = Session::new(Instant::now(), &["A", "B", "C"], &Transform::default());
+        session.scenario(["mA", "A"]);
+        for label in ["F", "E", "F"] {
+            session.plot(Some(label));
+            assert_eq!(session.graph.overlay_labels(), ["A", "B", "C", "Main"]);
+            let points = session.graph.line_points(label).1;
+            assert!(points.len() > 20, "{label}: {} points", points.len());
+        }
+    }
+
+    /// With the oldest readings dropped, the line starts where they do, and
+    /// holds no more than the graph's bound.
+    #[test]
+    fn a_past_cut_short_starts_where_the_readings_do() {
+        let mut session = Session::new(Instant::now(), &["A"], &Transform::default());
+        session.capture.recording.set_max_samples(20);
+        session.graph.set_max_points(12);
+        for i in 0..100 {
+            let e = Some((MeasuredValue::Normal(f64::from(i)), "V"));
+            session.read("Power", MeasuredValue::Normal(1.0), e);
+        }
+        session.show("E");
+        let points = session.graph.line_points("E").1;
+        assert_eq!(points.len(), 12);
+        assert_eq!(points[0].0, session.graph.line_points("Main").1[0].0);
+        assert_eq!(points[11].1, Some(99.0));
+
+        // Cleared while paused, there is nothing to fill in, nor to plot.
+        session.graph.clear();
+        session.capture.recording.clear_history();
+        session.show("F");
+        session.plot(Some("E"));
+        assert_eq!(session.graph.len(), 0);
+        let e = Some((MeasuredValue::Normal(5.0), "V"));
+        session.read("Power", MeasuredValue::Normal(1.0), e);
+        assert_eq!(session.graph.line_points("E").1.len(), 1, "from here on");
+    }
+
+    /// What filling a line in costs, once, at the click, with a full default
+    /// buffer. Its one pass is over the readings and not over their
+    /// sub-values, so 15 of them must not cost several times what 4 do.
+    #[test]
+    #[ignore = "timing-sensitive; run with --release"]
+    fn the_past_of_a_line_costs_one_pass() {
+        fn measure(subs: usize) -> (Duration, Duration) {
+            const LABELS: [&str; 15] = [
+                "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O",
+            ];
+            let t0 = Instant::now();
+            let mut capture = Capture::new(crate::settings::DEFAULT_MAX_SAMPLES);
+            let mut graph = Graph::new();
+            let named = LABELS.iter().map(|&l| (l.to_string(), l == "A")).collect();
+            for i in 0..crate::settings::DEFAULT_MAX_SAMPLES as u64 {
+                let value = MeasuredValue::Normal((i as f64 * 0.017).sin() * 10.0);
+                // The last one autoranges.
+                let unit = |l| {
+                    if l == subs - 1 && i / 100 % 2 == 0 {
+                        "mA"
+                    } else {
+                        "A"
+                    }
+                };
+                let aux_values = (0..subs).map(|l| AuxValue {
+                    label: LABELS[l].into(),
+                    value: value.clone(),
+                    unit: unit(l).into(),
+                    display_raw: Some("12.345".to_string()),
+                    elapsed_secs: None,
+                });
+                let m = Measurement {
+                    timestamp: t0 + Duration::from_millis(i * 100),
+                    aux_values: aux_values.collect(),
+                    ..Measurement::test_fixture(value.clone(), "V", StatusFlags::default())
+                };
+                graph.set_trace_choice("", &named, &BTreeSet::new());
+                let connection = Connection::default();
+                capture.ingest(m, &Transform::default(), &mut graph, &connection);
+            }
+            let label = LABELS[subs - 1];
+            let mut time = |pick: &dyn Fn(&mut Graph)| {
+                // With four sub-values there is a place for each.
+                graph.forget_line(label);
+                pick(&mut graph);
+                let start = Instant::now();
+                capture.draw_picked(&mut graph);
+                let elapsed = start.elapsed();
+                assert_eq!(graph.line_points(label).1.len(), 500_000);
+                elapsed
+            };
+            // The best of a few: other work on the machine only adds.
+            let show = (0..5).map(|_| time(&|g| g.click_overlay_chip(label.to_string())));
+            let show = show.min().expect("five");
+            (show, time(&|g| g.pick_series(Some(label.to_string()))))
+        }
+
+        let (four, fifteen) = (measure(4), measure(15));
+        println!("500K readings, (show, plot): 4 sub-values {four:?}, 15 {fifteen:?}");
+        assert!(fifteen.0 < 5 * four.0);
     }
 }

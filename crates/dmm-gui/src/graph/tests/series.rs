@@ -311,7 +311,11 @@ fn the_twelfth_value_can_be_drawn() {
         let now = after.iter().find(|(l, _)| l == label);
         assert!(now.is_none_or(|(_, p)| p == place), "{label} moved");
     }
-    assert_eq!(w.g.overlay_values("AC V"), [Some(1.25)], "from here on");
+    assert_eq!(
+        w.g.overlay_values("AC V"),
+        [Some(1.25)],
+        "no app to give its past"
+    );
     assert_eq!(w.g.overlay_values("DC V").len(), 1);
 }
 

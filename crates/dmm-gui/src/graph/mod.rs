@@ -11,8 +11,9 @@
 //! [`labels`] (the text painted over the plot), [`key`] (the line samples on
 //! the toolbar's chips), [`menu`] (the right-click menu), [`limits`] (the
 //! alarm limits drawn), [`minimap`], [`analysis`] (visible-slice statistics),
-//! [`figures`] (the caches the statistics and the histogram read) and
-//! [`traces`] (the drawn lines, kept between frames). These hold types and
+//! [`figures`] (the caches the statistics and the histogram read),
+//! [`traces`] (the drawn lines, kept between frames) and [`past`] (a line
+//! just picked filled in from the readings the app keeps). These hold types and
 //! functions of their own: [`breaks`] (the interruption the trace is in before its next
 //! point), [`pattern`] (its dashed and dotted lines), [`axes`] (the Y axes
 //! of sub-values in other units), [`level`] (the minimap's bucketed trace),
@@ -45,6 +46,7 @@ mod level;
 mod limits;
 mod menu;
 mod minimap;
+mod past;
 mod pattern;
 mod render;
 mod series;
@@ -59,6 +61,7 @@ pub(crate) use empty::Feed;
 pub(crate) use jump::{Among, Direction, NoFurther};
 pub(crate) use limits::{LimitSide, WatchedLimits};
 pub(crate) use menu::{MenuAction, ReadingDigits};
+pub(crate) use past::{InFrame, PastOf};
 pub(crate) use view_state::ViewState;
 
 #[cfg(test)]
@@ -263,6 +266,28 @@ struct OverlaySeries {
 }
 
 impl OverlaySeries {
+    /// A trace with no point yet, on the axis in `unit`.
+    fn new(label: &str, unit: &str) -> Self {
+        Self {
+            label: label.to_string(),
+            unit: unit.to_string(),
+            points: VecDeque::new(),
+            missing_frames: 0,
+        }
+    }
+
+    /// Break the trace after its last point, unless it breaks there already
+    /// or has none.
+    fn push_gap(&mut self, max_points: usize) {
+        if let Some(&OverlayPoint {
+            time,
+            value: Some(_),
+        }) = self.points.back()
+        {
+            self.push(OverlayPoint { time, value: None }, max_points);
+        }
+    }
+
     /// Append a point, dropping the oldest once `max_points` are held — the
     /// bound that keeps a stream carrying only this sub-value, which never
     /// grows the history, from growing without limit.
@@ -298,9 +323,10 @@ pub struct PlotSample<'a> {
     pub display_raw: Option<&'a str>,
     /// Label of the sub-value being plotted, or `None` for the meter's main
     /// reading. A change here swaps the plotted trace with the one of that
-    /// name kept beside it, or restarts the graph when there is none: two
-    /// sub-values can share a mode and a unit (T1 and T2), so nothing else
-    /// would tell them apart.
+    /// name kept beside it, or restarts the graph when there is none (no
+    /// reading of it was kept to draw at the click): two sub-values can
+    /// share a mode and a unit (T1 and T2), so nothing else would tell them
+    /// apart.
     pub series: Option<&'a str>,
     /// The meter's name for its main reading ("DC" beside an "AC" part), or
     /// `None` for [`MAIN_SERIES`].
@@ -491,6 +517,10 @@ pub struct Graph {
     /// the spacing of a slower stretch into gaps after the fact. There are
     /// only as many as the meter had real silences.
     silences: VecDeque<(Instant, Instant)>,
+    /// The last frame before each loss of data ([`Graph::push_data_loss`]),
+    /// oldest first: where a line filled in later breaks, as those recorded
+    /// then did.
+    losses: VecDeque<Instant>,
     /// Timestamp of the newest frame of any kind: a point, a frame of
     /// sub-values only, an overload or a word shown instead of a reading.
     last_heard: Option<Instant>,
@@ -534,6 +564,10 @@ pub struct Graph {
     selected_series: Option<String>,
     /// Which of the sub-values are drawn beside the plotted series.
     trace_choice: choice::TraceChoice,
+    /// The user picked a series under **Plot:** or a line under **Show:**,
+    /// and the app is to hand over the past of those without one
+    /// ([`Graph::draw_picked`]).
+    picked: bool,
     /// The main reading's own trace switched off, while a sub-value is
     /// plotted. Session-only and apart from `trace_choice`, whose
     /// labels can name another arrangement's main reading: a UT181A hiding
@@ -715,6 +749,7 @@ impl Graph {
             breaks: Breaks::default(),
             lead_in: None,
             silences: VecDeque::new(),
+            losses: VecDeque::new(),
             last_heard: None,
             // As fast as the meter answers, until told the sample interval.
             gap_threshold_secs: gap_secs,
@@ -729,6 +764,7 @@ impl Graph {
             series_options: Vec::new(),
             selected_series: None,
             trace_choice: choice::TraceChoice::default(),
+            picked: false,
             main_hidden: false,
             show_list: None,
             focus_more: false,
@@ -829,8 +865,8 @@ impl Graph {
     }
 
     /// Make the **Plot:** choice the plotted series now, where its trace is
-    /// kept beside the plotted one; `false` when it is not, and the next
-    /// sample restarts the graph on it.
+    /// kept beside the plotted one; `false` when it is not:
+    /// [`Graph::draw_picked`] fills it in first.
     pub(crate) fn swap_to_selected(&mut self) -> bool {
         let series = self.selected_series.clone();
         if self.current_series == series {
@@ -1486,7 +1522,7 @@ impl Graph {
     }
 
     #[cfg(test)]
-    fn overlay_labels(&self) -> Vec<&str> {
+    pub(crate) fn overlay_labels(&self) -> Vec<&str> {
         self.overlays.iter().map(|o| o.label.as_str()).collect()
     }
 }

@@ -9,6 +9,7 @@ use dmm_lib::transform::{PrefixRatio, prefix_ratio};
 
 use super::breaks::Breaks;
 use super::minimap::MinimapDrag;
+use super::past::InFrame;
 use super::{Graph, OverlayPoint, PlotSample, SERIES_DROP_FRAMES, pattern};
 
 impl Graph {
@@ -83,6 +84,9 @@ impl Graph {
                 .is_some_and(|&(_, end)| end <= oldest.time)
             {
                 self.silences.pop_front();
+            }
+            while self.losses.front().is_some_and(|&t| t <= oldest.time) {
+                self.losses.pop_front();
             }
             let first_seq = self.pushed_total.saturating_sub(self.history.len() as u64);
             if let Some(level) = &mut self.minimap_level {
@@ -218,31 +222,38 @@ impl Graph {
         }
         for i in 0..self.overlays.len() {
             let label = self.overlays[i].label.as_str();
-            let Some(&(_, unit, v)) = sample.overlays.iter().find(|(l, _, _)| *l == label) else {
-                self.overlays[i].missing_frames += 1;
-                continue;
-            };
-            let v = self.on_its_axis(i, unit, v);
-            let o = &self.overlays[i];
-            let last = o.points.back().copied();
-            if self.stopped_for(o.missing_frames, last.map(|p| p.time), now)
-                && let Some(OverlayPoint {
-                    time,
-                    value: Some(_),
-                }) = last
-            {
-                self.overlays[i].push(OverlayPoint { time, value: None }, self.max_points);
+            let found = sample.overlays.iter().find(|(l, _, _)| *l == label);
+            let found = found.map(|&(_, unit, v)| (unit, v));
+            if let Some((unit, Some(_))) = found {
+                self.step_axis(i, unit);
             }
-            let o = &mut self.overlays[i];
-            o.missing_frames = 0;
-            o.push(
-                OverlayPoint {
-                    time: now,
-                    value: v,
-                },
-                self.max_points,
-            );
+            self.record(i, now, found);
         }
+    }
+
+    /// Take into the kept trace `i` what the frame at `now` has of it:
+    /// nothing, or its unit and value. For a frame as it arrives, and for
+    /// one the app kept ([`Graph::draw_picked`]).
+    pub(super) fn record(&mut self, i: usize, now: Instant, found: InFrame) {
+        let Some((unit, v)) = found else {
+            self.overlays[i].missing_frames += 1;
+            return;
+        };
+        let v = self.on_its_axis(i, unit, v);
+        let o = &self.overlays[i];
+        let stopped = self.stopped_for(o.missing_frames, o.points.back().map(|p| p.time), now);
+        let o = &mut self.overlays[i];
+        if stopped {
+            o.push_gap(self.max_points);
+        }
+        o.missing_frames = 0;
+        o.push(
+            OverlayPoint {
+                time: now,
+                value: v,
+            },
+            self.max_points,
+        );
     }
 
     /// Whether a series that last had a point at `last`, and has been missing
@@ -314,7 +325,7 @@ impl Graph {
     /// follow, and the fixed Y range, so the view keeps framing the same
     /// readings; the reference lines, which keep the units they were typed
     /// in, are read again in `push_sample`, as after any change of the
-    /// plotted unit. A right axis's step is [`Graph::on_its_axis`]'s; what
+    /// plotted unit. A right axis's step is [`Graph::step_axis`]'s; what
     /// either has to reach, `a_decade_step_reaches_every_value_bearing_field`
     /// lists.
     fn rescale(&mut self, ratio: PrefixRatio, unit: &str) {
@@ -368,42 +379,47 @@ impl Graph {
         self.origin = Some(now);
     }
 
-    /// The value `v` that the kept trace `i` has in `unit` in this frame, in
-    /// the unit of its axis.
+    /// The value `v` that the kept trace `i` has in `unit` in a frame, in
+    /// the unit of its axis. A trace whose quantity changed under the same
+    /// name starts again, on its new axis.
+    fn on_its_axis(&mut self, i: usize, unit: &str, v: Option<f64>) -> Option<f64> {
+        if self.overlays[i].unit == unit {
+            return v;
+        }
+        if prefix_ratio(&self.overlays[i].unit, unit).is_none() {
+            let old = self.overlays[i].unit.clone();
+            self.restart_overlay(i, unit);
+            // A range fixed for another quantity means nothing in this one,
+            // nor when the unit comes back: the axis fits its data again.
+            if !self.overlays.iter().any(|o| o.unit == old) {
+                self.y_axis.pins.remove(&old);
+            }
+        }
+        let ratio = prefix_ratio(unit, &self.overlays[i].unit);
+        v.zip(ratio).map(|(v, ratio)| ratio.apply(v))
+    }
+
+    /// Re-express the axis of the kept trace `i` in `unit`, which the trace
+    /// has a value in, if the axis is in that trace's prefix.
     ///
     /// The traces of one base unit share an axis, whatever prefix the meter
     /// sends each in: the plotted series', or a right axis, in the prefix of
     /// the first of them that is switched on. When that one steps to another
     /// prefix (a frequency auto-ranging Hz→kHz), the axis is re-expressed
-    /// with all its traces and its fixed range; a frame without a value for
-    /// it steps nothing. A trace whose quantity changed under the same name
-    /// starts again, on its new axis.
-    fn on_its_axis(&mut self, i: usize, unit: &str, v: Option<f64>) -> Option<f64> {
+    /// with all its traces and its fixed range.
+    pub(super) fn step_axis(&mut self, i: usize, unit: &str) {
+        if self.overlays[i].unit == unit || self.overlays[i].unit == self.current_unit {
+            return;
+        }
         let old = self.overlays[i].unit.clone();
-        if old == unit {
-            return v;
+        let Some(ratio) = prefix_ratio(&old, unit).filter(|_| self.leads_its_axis(i)) else {
+            return;
+        };
+        self.rescale_overlays(&old, ratio, unit);
+        if let Some((lo, hi)) = self.y_axis.pins.remove(&old) {
+            let pin = (ratio.apply(lo), ratio.apply(hi));
+            self.y_axis.pins.insert(unit.to_string(), pin);
         }
-        match prefix_ratio(&old, unit) {
-            None => {
-                self.restart_overlay(i, unit);
-                // A range fixed for another quantity means nothing in this
-                // one, nor when the unit comes back: the axis fits its data
-                // again.
-                if !self.overlays.iter().any(|o| o.unit == old) {
-                    self.y_axis.pins.remove(&old);
-                }
-            }
-            Some(ratio) if old != self.current_unit && v.is_some() && self.leads_its_axis(i) => {
-                self.rescale_overlays(&old, ratio, unit);
-                if let Some((lo, hi)) = self.y_axis.pins.remove(&old) {
-                    let pin = (ratio.apply(lo), ratio.apply(hi));
-                    self.y_axis.pins.insert(unit.to_string(), pin);
-                }
-            }
-            Some(_) => {}
-        }
-        let ratio = prefix_ratio(unit, &self.overlays[i].unit);
-        v.zip(ratio).map(|(v, ratio)| ratio.apply(v))
     }
 
     /// Start the kept trace `i` again, in `unit`: another quantity than its
@@ -535,13 +551,16 @@ impl Graph {
         self.touch();
         self.breaks.mark_data_loss();
         for o in &mut self.overlays {
-            if let Some(&OverlayPoint {
-                time,
-                value: Some(_),
-            }) = o.points.back()
-            {
-                o.push(OverlayPoint { time, value: None }, self.max_points);
+            o.push_gap(self.max_points);
+        }
+        if let Some(last) = self.last_heard
+            && self.losses.back() != Some(&last)
+        {
+            // Bounded as `silences` is.
+            while self.losses.len() >= self.max_points.max(1) {
+                self.losses.pop_front();
             }
+            self.losses.push_back(last);
         }
     }
 
@@ -560,6 +579,7 @@ impl Graph {
         self.breaks = Breaks::default();
         self.lead_in = None;
         self.silences.clear();
+        self.losses.clear();
         self.last_heard = None;
         self.main_missing_frames = 0;
         self.current_mode = None;

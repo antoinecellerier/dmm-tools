@@ -14,7 +14,7 @@
 - **The Specifications panel covers the Alientek DM40 on opendm40** — accuracy from the DM40 manual, with opendm40's ranges, resolutions and overload notes. Thanks to [@lorf](https://github.com/lorf) ([#80](https://github.com/antoinecellerier/dmm-tools/pull/80)).
 - **Choose which sub-values stay in view, per meter and mode** — a pin beside them opens the list, the rest fold into one line, and a screen reader says the pinned ones with the reading.
 - **Several sub-values stand in columns that hold still as they change** — with dashes for one the meter stops sending, and times in minutes and hours (`@2m 5s`, not `@125s`).
-- **Any sub-value can be drawn on the graph, up to four at once** — only the first four could. **Plot:** and **Show:** become lists where their chips need more than one line.
+- **Any sub-value can be drawn on the graph, up to four at once** — its past included; only the first four could. **Plot:** and **Show:** become lists where their chips need more than one line.
 - **Traces hidden on the graph are remembered for each meter and mode** — hiding one hid it on every meter. Those already hidden start hidden, until you change a trace there.
 - **The mode and range sit right under the reading, above its sub-values** — in a narrow column or window they came last.
 - **A Close settings button and `Esc` close the Settings panel** — only the gear and `Ctrl+,` did. A screen reader now says whether the gear's panel is open.

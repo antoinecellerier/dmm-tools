@@ -3,7 +3,7 @@
 
 use dmm_lib::measurement::{MainLabel, MeasuredValue, Measurement};
 
-use crate::graph::MAIN_SERIES;
+use crate::graph::{InFrame, MAIN_SERIES, PastOf};
 
 /// What a frame holds for the plotted series.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,6 +85,44 @@ pub(super) fn resolve_plot_input<'a>(
     selected: Option<(&'a str, &'a str)>,
     plotted_mode: Option<&str>,
 ) -> Option<PlotInput<'a>> {
+    let of_series = plotted_series(m, selected, plotted_mode)?;
+    let overlays: Vec<_> = beside(m, of_series.series).collect();
+    if of_series.plotted == Plotted::Absent && overlays.is_empty() {
+        return None;
+    }
+    Some(PlotInput {
+        overlays,
+        ..of_series
+    })
+}
+
+/// What the line `of` has in `m`, a reading kept since it came: what
+/// [`resolve_plot_input`] would hand the graph of it beside the series
+/// plotted. The outer `None` is a frame the graph takes no sub-values from:
+/// one it skips, one whose plotted series is a word instead of a reading, or
+/// one with nothing but an over-range plotted series.
+pub(super) fn line_in<'a>(m: &'a Measurement, of: &'a PastOf) -> Option<InFrame<'a>> {
+    let selected = of.plotted.as_deref().map(|label| (label, ""));
+    let of_series = plotted_series(m, selected, Some(&of.mode))?;
+    let mut others = beside(m, of_series.series).peekable();
+    let taken = match of_series.plotted {
+        Plotted::Point(_) => true,
+        Plotted::OverRange | Plotted::Absent => others.peek().is_some(),
+        Plotted::NoReading => false,
+    };
+    taken.then(|| {
+        let found = others.find(|(label, ..)| *label == of.label);
+        found.map(|(_, unit, v)| (unit, v))
+    })
+}
+
+/// The plotted series in this measurement, as [`resolve_plot_input`] decides
+/// it, without the series beside it.
+fn plotted_series<'a>(
+    m: &'a Measurement,
+    selected: Option<(&'a str, &'a str)>,
+    plotted_mode: Option<&str>,
+) -> Option<PlotInput<'a>> {
     let main_unit: &str = &m.unit;
     let (plotted, levels, unit, display_raw, series) = match selected {
         Some((sel, sel_unit)) => match m.aux_values.iter().find(|a| a.label.as_ref() == sel) {
@@ -120,40 +158,37 @@ pub(super) fn resolve_plot_input<'a>(
             None,
         ),
     };
-
-    let mut overlays: Vec<(&str, &str, Option<f64>)> = Vec::new();
-    for aux in &m.aux_values {
-        if Some(aux.label.as_ref()) == series {
-            continue;
-        }
-        if let Some(v) = overlay_value(&aux.value) {
-            overlays.push((aux.label.as_ref(), aux.unit_or(main_unit), v));
-        }
-    }
-    // Plotting a sub-value: the meter's own reading is the natural companion
-    // — choosing T2 should still show T1 next to it, and choosing Frequency
-    // keeps the voltage beside it, on a right axis.
-    if series.is_some()
-        && let Some(v) = overlay_value(&m.value)
-    {
-        overlays.push((
-            m.main_label.map_or(MAIN_SERIES, MainLabel::as_str),
-            main_unit,
-            v,
-        ));
-    }
-
-    if plotted == Plotted::Absent && overlays.is_empty() {
-        return None;
-    }
     Some(PlotInput {
         plotted,
         levels,
         unit,
         display_raw,
         series,
-        overlays,
+        overlays: Vec::new(),
     })
+}
+
+/// The series of this measurement other than the plotted one, `series`.
+fn beside<'a>(
+    m: &'a Measurement,
+    series: Option<&'a str>,
+) -> impl Iterator<Item = (&'a str, &'a str, Option<f64>)> {
+    let main_unit: &str = &m.unit;
+    let subs = m
+        .aux_values
+        .iter()
+        .filter(move |aux| Some(aux.label.as_ref()) != series)
+        .filter_map(move |aux| {
+            overlay_value(&aux.value).map(|v| (aux.label.as_ref(), aux.unit_or(main_unit), v))
+        });
+    // Plotting a sub-value: the meter's own reading is the natural companion
+    // — choosing T2 should still show T1 next to it, and choosing Frequency
+    // keeps the voltage beside it, on a right axis.
+    let main = series.and_then(|_| overlay_value(&m.value)).map(|v| {
+        let label = m.main_label.map_or(MAIN_SERIES, MainLabel::as_str);
+        (label, main_unit, v)
+    });
+    subs.chain(main)
 }
 
 #[cfg(test)]

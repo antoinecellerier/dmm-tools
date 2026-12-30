@@ -346,11 +346,9 @@ impl Graph {
         };
         // A series kept beside the plotted one changes places with it now, so
         // the switch shows with no reading coming (paused, a replay that has
-        // ended). One not kept yet takes over at its next sample:
-        // `push_sample` restarts the graph on it.
+        // ended). One not kept does once `draw_picked` has filled it in.
         if let Some(choice) = choice {
-            self.selected_series = choice;
-            self.swap_to_selected();
+            self.pick_series(choice);
             ui.ctx().request_repaint();
         }
     }
@@ -410,7 +408,7 @@ impl Graph {
                 let (name, text) = self.plot_text(l10n, label);
                 // The sample goes with the series drawn, the selected look
                 // with the one chosen: they part while a choice waits for its
-                // first reading, as it does while paused.
+                // first reading, as after Clear while paused.
                 let selected = self.selected_series.as_deref() == label;
                 let drawn = self.current_series.as_deref() == label;
                 let sample = drawn.then(|| self.plotted_sample(tc));
