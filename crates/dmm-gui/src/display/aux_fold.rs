@@ -13,15 +13,18 @@ use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{
-    Align2, Color32, FontId, Id, Painter, Rect, Response, Role, Sense, TextFormat, TextStyle, Ui,
-    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align2, Color32, FontFamily, FontId, Id, Painter, Rect, Response, Role, Sense, TextFormat,
+    TextStyle, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use super::aux_grid::aux_font_size;
 use super::aux_scroll::scrolled_view;
-use super::{ReadingCtx, ReadoutPick};
+use super::{MIN_AUX_FONT_SIZE, MODE_SIZE_RATIO, ReadingCtx, ReadoutPick};
 use crate::a11y::paint_focus_ring;
-use crate::app::Sizing;
+use crate::app::{App, Sizing};
+use crate::layout::{
+    Draw, Len, Measure, Node, Size, Slot, choice, em, form, measure_text, piece, pt, row,
+};
 use crate::theme::ThemeColors;
 
 /// The carets of the fold line: more to show, and shown.
@@ -170,26 +173,203 @@ impl FoldSize {
     }
 }
 
-/// "▾ 11 more", with the folded values that warn, or "▴ Fewer".
-fn fold_job(ui: &Ui, cx: &ReadingCtx<'_>, fold: &AuxFold, font: &FontId) -> LayoutJob {
+/// "▾ 11 more", with the folded values that warn, or "▴ Fewer": each part and
+/// its colour.
+fn fold_parts(ui: &Ui, cx: &ReadingCtx<'_>, fold: &AuxFold) -> Vec<(String, Color32)> {
     let ReadingCtx { l10n, tc, .. } = *cx;
     let weak = ui.visuals().weak_text_color();
-    let format = |color| TextFormat::simple(font.clone(), color);
     let accent = tc.accent();
-    let mut job = LayoutJob::default();
     if fold.unfolded {
         let text = format!("{UNFOLDED} {}", tr!(l10n, "reading-fold-fewer"));
-        job.append(&text, 0.0, format(accent));
-        return job;
+        return vec![(text, accent)];
     }
     let more = tr!(l10n, "reading-fold-more", count = fold.count);
-    job.append(&format!("{FOLDED} {more}"), 0.0, format(accent));
+    let mut parts = vec![(format!("{FOLDED} {more}"), accent)];
     for (label, value) in &fold.warnings {
         let label = l10n.label(TextKind::Aux, label);
-        job.append(&format!(" · {label} "), 0.0, format(weak));
-        job.append(value, 0.0, format(tc.status_error()));
+        parts.push((format!(" · {label} "), weak));
+        parts.push((value.clone(), tc.status_error()));
+    }
+    parts
+}
+
+fn parts_job(parts: &[(String, Color32)], font: &FontId) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    for (text, color) in parts {
+        job.append(text, 0.0, TextFormat::simple(font.clone(), *color));
     }
     job
+}
+
+fn fold_job(ui: &Ui, cx: &ReadingCtx<'_>, fold: &AuxFold, font: &FontId) -> LayoutJob {
+    parts_job(&fold_parts(ui, cx, fold), font)
+}
+
+/// What a screen reader calls the button that unfolds them.
+fn fold_name(l10n: &Localizer, fold: &AuxFold) -> String {
+    if fold.unfolded {
+        return tr!(l10n, "reading-fold-fewer.a11y").into_owned();
+    }
+    let mut name = tr!(l10n, "reading-fold-more.a11y", count = fold.count).into_owned();
+    for (label, value) in &fold.warnings {
+        name += &format!(" · {} {value}", l10n.label(TextKind::Aux, label));
+    }
+    name
+}
+
+/// The size of the sub-values' text, as a part of the reading's.
+pub(super) const AUX_TEXT: Len = em(MODE_SIZE_RATIO, MIN_AUX_FONT_SIZE);
+/// The size of the fold line's text, as a part of the reading's.
+const FOLD_TEXT: Len = em(FOLD_SIZE_RATIO * MODE_SIZE_RATIO, MIN_AUX_FONT_SIZE);
+
+/// The line that folds and unfolds the sub-values: the pin loses its words
+/// where they don't fit, and then the folded values that warn are cut short.
+pub(super) fn fold_line(ui: &Ui, cx: &ReadingCtx<'_>, fold: &AuxFold) -> Node {
+    let button = |least| Unfold {
+        parts: fold_parts(ui, cx, fold),
+        name: fold_name(cx.l10n, fold),
+        unfolded: fold.unfolded,
+        least,
+    };
+    let pin = |words: Option<String>| Pin {
+        words,
+        ..Pin::bare(0.0, cx.aux.choosing)
+    };
+    let line = |unfold, pin| row(vec![piece(unfold).into(), piece(pin).into()]).gap(pt(FOLD_GAP));
+    let words = tr!(cx.l10n, "reading-pins").into_owned();
+    choice(
+        "pin words",
+        vec![
+            form("words", line(button(None), pin(Some(words)))),
+            form("pin", line(button(Some(0.0)), pin(Some(String::new())))),
+        ],
+    )
+    .rank(u8::MAX)
+    .free()
+}
+
+/// The height of a button on the fold line, over its text's.
+fn on_fold_line(ui: &Ui, text: Measure) -> Measure {
+    Measure {
+        pad: Size {
+            w: text.pad.w,
+            h: FOLD_PADDING,
+        },
+        high: Sizing::of(ui.ctx()).glyph().y,
+        ..text
+    }
+}
+
+/// The button that shows the folded sub-values, or folds them again.
+struct Unfold {
+    parts: Vec<(String, Color32)>,
+    name: String,
+    unfolded: bool,
+    least: Option<f32>,
+}
+
+impl Draw for Unfold {
+    fn measure(&self, ui: &Ui) -> Measure {
+        let text: String = self.parts.iter().map(|(text, _)| &**text).collect();
+        let text = measure_text(ui, &text, FOLD_TEXT, &FontFamily::Proportional);
+        Measure {
+            least: self.least,
+            ..on_fold_line(ui, text)
+        }
+    }
+    fn draw(&self, app: &mut App, at: Slot<'_>) {
+        let ui = at.ui;
+        let mut job = parts_job(&self.parts, &FontId::proportional(FOLD_TEXT.at(at.scale)));
+        if self.least.is_some() {
+            // The edge can be put on a pixel to the left.
+            let room = at.rect.width() + 1.0 / ui.pixels_per_point();
+            job.wrap = eframe::egui::text::TextWrapping::truncate_at_width(room);
+        }
+        let whole = job.text.clone();
+        let galley = ui.painter().layout_job(job);
+        let cut = galley.elided;
+        let response = text_button(ui, at.rect, fold_id(), |painter, _| {
+            let place = Align2::LEFT_CENTER.align_size_within_rect(galley.size(), at.rect);
+            painter.galley(place.min, galley, Color32::PLACEHOLDER);
+        });
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &self.name));
+        ui.ctx()
+            .accesskit_node_builder(response.id, |node| node.set_expanded(self.unfolded));
+        show_focus(ui, &response);
+        if response.clicked() {
+            app.apply_pick(ui.ctx(), ReadoutPick::Unfold(!self.unfolded));
+        }
+        if cut {
+            response.on_hover_text(whole);
+        }
+    }
+}
+
+/// The pin that opens the list of the sub-values to keep in view.
+pub(super) struct Pin {
+    /// What stands after its sign on the fold line; `None` for the one at the
+    /// right edge of the values, on their first row.
+    words: Option<String>,
+    /// How far in from the right edge that one stands.
+    inset: f32,
+    open: bool,
+}
+
+impl Pin {
+    pub(super) fn bare(inset: f32, open: bool) -> Self {
+        Self {
+            words: None,
+            inset,
+            open,
+        }
+    }
+    fn text(words: &str) -> String {
+        if words.is_empty() {
+            PIN.to_owned()
+        } else {
+            format!("{PIN} {words}")
+        }
+    }
+}
+
+impl Draw for Pin {
+    fn measure(&self, ui: &Ui) -> Measure {
+        let family = FontFamily::Proportional;
+        match &self.words {
+            Some(words) => {
+                on_fold_line(ui, measure_text(ui, &Self::text(words), FOLD_TEXT, &family))
+            }
+            None => Measure {
+                width: 0.0,
+                pad: Size {
+                    w: PIN_WIDTH + self.inset,
+                    h: 0.0,
+                },
+                ..measure_text(ui, "0", AUX_TEXT, &family)
+            },
+        }
+    }
+    fn draw(&self, app: &mut App, at: Slot<'_>) {
+        let ui = at.ui;
+        let picked = if let Some(words) = &self.words {
+            let font = FontId::proportional(FOLD_TEXT.at(at.scale));
+            let text = Self::text(words);
+            let galley = ui
+                .painter()
+                .layout_no_wrap(text, font, Color32::PLACEHOLDER);
+            let response = text_button(ui, at.rect, pin_id(), |painter, lit| {
+                let place = Align2::LEFT_CENTER.align_size_within_rect(galley.size(), at.rect);
+                let color = pin_color(ui, lit || self.open);
+                painter.galley_with_override_text_color(place.min, galley, color);
+            });
+            pin_response(ui, &app.l10n, response, self.open)
+        } else {
+            show_bare_pin(ui, &app.l10n, at.rect, self.inset, self.open)
+        };
+        if picked {
+            app.apply_pick(ui.ctx(), ReadoutPick::ChoosePins);
+        }
+    }
 }
 
 /// Name the folded values that warn where there is no fold line to do it:
@@ -384,15 +564,7 @@ pub(super) fn show_fold_line(
     let response = text_button(ui, at, fold_id(), |painter, _| {
         painter.galley(centred(at, more.size()), more.clone(), cx.tc.accent());
     });
-    let name = if fold.unfolded {
-        tr!(l10n, "reading-fold-fewer.a11y").into_owned()
-    } else {
-        let mut name = tr!(l10n, "reading-fold-more.a11y", count = fold.count).into_owned();
-        for (label, value) in &fold.warnings {
-            name += &format!(" · {} {value}", l10n.label(TextKind::Aux, label));
-        }
-        name
-    };
+    let name = fold_name(l10n, fold);
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &name));
     ui.ctx()
         .accesskit_node_builder(response.id, |node| node.set_expanded(fold.unfolded));
@@ -420,14 +592,16 @@ pub(super) fn show_fold_line(
 /// they stand in: the section's own control, which their widths don't move.
 pub(super) fn show_bare_pin(
     ui: &mut Ui,
-    cx: &ReadingCtx<'_>,
+    l10n: &Localizer,
     first_row: Rect,
-) -> Option<ReadoutPick> {
+    inset: f32,
+    open: bool,
+) -> bool {
     let font = FontId::proportional(PIN_SIZE);
     let glyph = ui
         .painter()
         .layout_no_wrap(PIN.to_owned(), font, Color32::PLACEHOLDER);
-    let right = first_row.right() - cx.aux.pin.unwrap_or(0.0);
+    let right = first_row.right() - inset;
     let size = vec2(PIN_WIDTH, first_row.height().min(PIN_WIDTH));
     let slot = Rect::from_center_size(pos2(right - size.x / 2.0, first_row.center().y), size);
     // A finger's reach grows down and to the left, over the values, which
@@ -441,9 +615,9 @@ pub(super) fn show_bare_pin(
     let clip = ui.clip_rect();
     ui.set_clip_rect(clip.with_max_x(clip.right() + MARGIN));
     let response = text_button(ui, hit, pin_id(), |painter, lit| {
-        let color = pin_color(ui, lit || cx.aux.choosing);
+        let color = pin_color(ui, lit || open);
         let place = slot.center() - glyph.size() / 2.0;
         painter.galley_with_override_text_color(place, glyph.clone(), color);
     });
-    pin_response(ui, cx.l10n, response, cx.aux.choosing).then_some(ReadoutPick::ChoosePins)
+    pin_response(ui, l10n, response, open)
 }

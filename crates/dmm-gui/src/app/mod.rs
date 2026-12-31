@@ -566,7 +566,7 @@ pub struct App {
     settings_save: DeferredSave,
 
     pub(super) connection: Connection,
-    pub(super) last_measurement: Option<Measurement>,
+    pub(crate) last_measurement: Option<Measurement>,
     /// Parts of the reading on screen that came in frames of their own; see
     /// `held_reading`.
     held: held_reading::HeldReading,
@@ -645,6 +645,8 @@ pub struct App {
     /// The size the reading's value was last drawn at in a column, which
     /// the forms count the reading's height from.
     reading_size_drawn: f32,
+    /// What the reading in a column remembers of its layouts.
+    kept_reading: crate::layout::Kept,
     /// Each column's forms and the height it left its graph or recording,
     /// for the tests of the forms.
     #[cfg(test)]
@@ -878,6 +880,7 @@ impl App {
             #[cfg(test)]
             column_seen: Default::default(),
             reading_size_drawn: crate::display::BASE_READING_FONT_SIZE,
+            kept_reading: crate::layout::Kept::default(),
             stats_widths: stats_panel::StatsWidths::default(),
             big_meter_mode: BigMeterMode::Off,
             screen_corner_px: 0.0,
@@ -950,7 +953,7 @@ impl App {
     /// the session draws no controls, and unless the link is up (Connected)
     /// to take a pick: one made while reconnecting would reach whatever
     /// answers next, with its dial wherever it is by then.
-    pub(super) fn readouts(&self) -> display::ReadoutChoices<'_> {
+    pub(crate) fn readouts(&self) -> display::ReadoutChoices<'_> {
         display::ReadoutChoices {
             plain: !self.draws_meter_controls()
                 || self.connection.state != ConnectionState::Connected,
@@ -966,7 +969,7 @@ impl App {
 
     /// Act on a readout dropdown's pick: a switch, or a key press. Either
     /// one's refusal comes back as a toast; the stream shows the outcome.
-    pub(super) fn apply_pick(&mut self, ctx: &egui::Context, pick: display::ReadoutPick) {
+    pub(crate) fn apply_pick(&mut self, ctx: &egui::Context, pick: display::ReadoutPick) {
         match pick {
             display::ReadoutPick::Unfold(show) => self.unfold(show),
             display::ReadoutPick::ChoosePins => self.toggle_pin_list(ctx),
@@ -3397,8 +3400,14 @@ mod tests {
                 shrunk += usize::from(digits[2] < before[2] - 1.0);
 
                 let resized = window(&mut app, &ctx, (w + 45.0, h + 30.0), V, rows);
-                assert_eq!(resized.1, "V ", "{case}: resized");
-                assert_eq!(window(&mut app, &ctx, (w, h), V, rows).1, "V ", "{case}");
+                let back = window(&mut app, &ctx, (w, h), V, rows);
+                if big {
+                    assert_eq!(resized.1, "V ", "{case}: resized");
+                    assert_eq!(back.1, "V ", "{case}");
+                } else {
+                    // The room is held in the layout, not in the text.
+                    assert!(same(&back, &first), "{case}: {first:?} {back:?}");
+                }
 
                 let other_mode = window(&mut app, &ctx, (w, h), OTHER_MODE, rows);
                 assert_eq!(other_mode.1, "V", "{case}: another mode");

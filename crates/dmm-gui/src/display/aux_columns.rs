@@ -55,7 +55,7 @@ fn time_font(size: f32) -> FontId {
 }
 
 /// A time beside its value's name: a moment behind an `@`, a span alone.
-fn time_text(time: Elapsed) -> String {
+pub(super) fn time_text(time: Elapsed) -> String {
     let duration = duration_str(time.secs());
     match time {
         Elapsed::At(_) => format!("@{duration}"),

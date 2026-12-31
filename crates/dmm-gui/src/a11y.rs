@@ -330,7 +330,7 @@ impl Announcer {
 /// new costs a refcount, and the node is rebuilt every frame: egui rebuilds
 /// the AccessKit tree from scratch each one. A panel shown again is a new node
 /// to the screen reader, which announces it once.
-fn speak_reading(
+pub(crate) fn speak_reading(
     ui: &Ui,
     rect: egui::Rect,
     announce: AnnouncePolicy,

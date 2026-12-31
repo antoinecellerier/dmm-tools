@@ -2,6 +2,7 @@ mod aux_columns;
 mod aux_fold;
 mod aux_grid;
 mod aux_scroll;
+mod column;
 mod fit;
 mod readout;
 mod text;
@@ -21,8 +22,9 @@ use crate::theme::ThemeColors;
 pub(crate) use aux_columns::DASHES;
 pub(crate) use aux_fold::{AuxFold, AuxShown, pin_id, pin_room, show_corner_warnings, warns};
 pub(crate) use aux_grid::{aux_color, aux_rows_drawn};
-use aux_grid::{aux_font_size, aux_grid_id, aux_summary_job, show_sub_values, width_under};
+use aux_grid::{aux_font_size, aux_grid_id, show_sub_values, width_under};
 use aux_scroll::{BAR_ROOM, scrolled_view};
+pub(crate) use column::reading;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 pub(crate) use fit::BUTTONS_STOP_AT;
@@ -301,21 +303,6 @@ fn value_and_unit_width(ui: &Ui, cx: &ReadingCtx<'_>, m: &Measurement, size: f32
     ui.fonts_mut(|f| f.layout_no_wrap(text, FontId::monospace(size), Color32::WHITE))
         .size()
         .x
-}
-
-/// `size`, or the largest size under it at which the value and its unit
-/// fit the width `ui` has left: a column dragged narrow shrinks the
-/// reading rather than cutting its unit off. The value's text keeps its
-/// length from one reading to the next, and the unit its room, so the size
-/// holds still.
-fn value_size_within(ui: &Ui, cx: &ReadingCtx<'_>, m: &Measurement, size: f32) -> f32 {
-    let width = value_and_unit_width(ui, cx, m, size) + ui.spacing().item_spacing.x;
-    let room = ui.available_width();
-    if width <= room || room <= 0.0 {
-        size
-    } else {
-        (size * room / width).max(MIN_AUX_FONT_SIZE)
-    }
 }
 
 /// The largest size at which seven digits, signs and points and a unit of one
@@ -690,9 +677,11 @@ fn no_reading_placeholder(
     }
 }
 
-/// Render the primary reading display at the given font size (two-line layout).
+/// [`show_reading_sized_measured`] with its mode line at the size of the
+/// value's.
 ///
 /// Returns the setting and value the user picked from a selector, if any.
+#[cfg(test)]
 fn show_reading_sized(
     ui: &mut Ui,
     cx: &ReadingCtx<'_>,
@@ -742,9 +731,6 @@ fn kept_line_key(cx: &ReadingCtx<'_>, m: &Measurement, area: impl std::hash::Has
 struct SizedReading {
     /// The setting and value picked from a selector, if any.
     picked: Option<ReadoutPick>,
-    /// The width the mode line took where it stayed on one row: what it
-    /// would add beside the value.
-    mode_w: Option<f32>,
     /// The height it took over the sub-values, per point of the value's
     /// size; zero without any.
     mode_h: f32,
@@ -782,7 +768,6 @@ fn show_reading_sized_measured(
             // the sub-values can be many.
             let line_top = ui.cursor().top();
             let mode_size = (aux_size * line.fit).max(MIN_AUX_FONT_SIZE.min(aux_size));
-            let row = ui.fonts_mut(|f| f.row_height(&FontId::proportional(mode_size)));
             let (picked, drawn) = ui
                 .horizontal_wrapped(|ui| {
                     // A first row is a control tall whatever its text: a gap
@@ -795,7 +780,6 @@ fn show_reading_sized_measured(
                     (picked, ui.min_rect())
                 })
                 .inner;
-            let one_row = drawn.height() < 1.5 * row.max(ui.spacing().interact_size.y);
             let mut mode_h = 0.0;
             if !m.aux_values.is_empty() {
                 let short = line.height * value_size - (ui.cursor().top() - line_top);
@@ -811,7 +795,6 @@ fn show_reading_sized_measured(
             let aux = show_sub_values(ui, cx, id, m, aux_size, rows, width_under(ui));
             SizedReading {
                 picked: picked.or(aux.picked),
-                mode_w: one_row.then_some(drawn.width()),
                 mode_h,
                 lines,
             }
@@ -830,7 +813,6 @@ fn show_reading_sized_measured(
             });
             SizedReading {
                 picked: None,
-                mode_w: None,
                 mode_h: 0.0,
                 lines: vec2(ui.min_rect().width(), ui.cursor().top() - top),
             }
@@ -926,7 +908,7 @@ fn show_reading_inline(
 /// outgrow the value. A nested layout placed at its natural size would start
 /// `interact_size.y` tall and grow downwards from the top of the row.
 ///
-/// Returns the pick, as [`show_reading_scaled`] does, and the size of the line
+/// Returns what was picked in a selector, if anything, and the size of the line
 /// as the below layout would draw it — the row without the grid, its second
 /// separator and their spacing, and with the space under it — so either
 /// one-row layout measures the line for both.
@@ -1019,187 +1001,6 @@ fn show_reading_beside(
 /// [`BASE_READING_FONT_SIZE`].
 pub(crate) const MAX_READING_PCT: u32 = 300;
 
-/// How much narrower than the column the one-line reading has to measure
-/// before the reading goes onto one line: its width is an estimate until
-/// it has been drawn that way.
-const ONE_LINE_MARGIN: f32 = 16.0;
-
-/// What [`show_reading_scaled`] keeps from one frame to the next.
-#[derive(Clone, Copy)]
-struct ScaledReading {
-    /// What the line was measured for: the meter, mode, room of the unit,
-    /// badges and size.
-    key: u64,
-    /// The size the value was last drawn at.
-    size: f32,
-    /// The width the value and its mode line take on one line, per point
-    /// of the value's size; zero until known. An estimate from the two
-    /// drawn apart, until they have been drawn on one line.
-    line_per_size: f32,
-    /// Whether `line_per_size` was measured on one line.
-    measured: bool,
-    /// Whether they were last drawn on one line.
-    one_line: bool,
-    /// How much of its size the mode line under the value has: less than
-    /// all of it where the line would wrap in a narrow column.
-    mode_fit: f32,
-    /// What the mode line keeps its height for ([`kept_line_key`]), and
-    /// that height over the sub-values; zero while it is beside the value.
-    line_key: u64,
-    mode_h: f32,
-}
-
-/// Render the reading as a column draws it: the value at `pct` percent of
-/// its standard size, or the largest the column's width allows, and the
-/// mode line beside it where the column is wide enough for both, under it
-/// otherwise. A line over sub-values stays there for as long as the mode and
-/// the column's width do: a badge going would move them up beside the value,
-/// and down again as it comes back.
-///
-/// `cx.state` is what the app adds to the reading — a software transform,
-/// the alarm's verdict — which its badges and the spoken label say.
-/// `cx.choices` are the modes and ranges the meter can be switched to; where
-/// there is more than one, that readout becomes a selector, and a pick comes
-/// back as its setting and id, with the size the value was drawn at.
-pub fn show_reading_scaled(
-    ui: &mut Ui,
-    cx: &ReadingCtx<'_>,
-    measurement: Option<&Measurement>,
-    pct: u32,
-) -> (Option<ReadoutPick>, f32) {
-    let want = BASE_READING_FONT_SIZE * pct.clamp(100, MAX_READING_PCT) as f32 / 100.0;
-    let id = ui.make_persistent_id("reading_scaled");
-    let kept: Option<ScaledReading> = ui.data(|d| d.get_temp(id));
-    let Some(m) = measurement else {
-        // The placeholder at the size the reading had, so a lost link
-        // leaves the panels under it where they were.
-        let size = kept.map_or(BASE_READING_FONT_SIZE, |k| k.size).min(want);
-        let picked = show_reading_sized(ui, cx, None, size, NoReadingText::Plain);
-        return (picked, size);
-    };
-    let key = {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        // The room of the unit, not the unit; nor the range, whose name
-        // changes with it: a line too wide for the column with the longer
-        // one would go under the value and back up at each change.
-        let unit = unit_with_room(ui, cx, m).chars().count();
-        (cx.meter, &m.mode, unit, pct).hash(&mut h);
-        // Not how many sub-values, nor their rows: neither is on the line.
-        (cx.choices.any_offered(), m.aux_values.len().min(2)).hash(&mut h);
-        // The badges are on the line too.
-        (format!("{:?}", m.flags), cx.state).hash(&mut h);
-        h.finish()
-    };
-    // The mode line's fit outlives a change of range: it would otherwise
-    // start again from its whole size at every auto-range step.
-    let mut mode_fit = kept.map_or(1.0, |k| k.mode_fit);
-    let room = ui.available_width();
-    let line_key = kept_line_key(cx, m, (room.to_bits(), pct));
-    let mut mode_h = kept
-        .filter(|k| k.line_key == line_key)
-        .map_or(0.0, |k| k.mode_h);
-    let kept = kept.filter(|k| k.key == key);
-    let stays_under = mode_h > 0.0;
-    // On one line while it fits; back onto it only with a margin to spare.
-    let fits = |line_per_size: f32, was_one_line: bool| {
-        let margin = if was_one_line { 0.0 } else { ONE_LINE_MARGIN };
-        !stays_under && line_per_size > 0.0 && line_per_size * want + margin <= room
-    };
-    let one_line = kept.is_some_and(|k| fits(k.line_per_size, k.one_line));
-    let (picked, size, line_per_size, measured) = if one_line {
-        let (picked, line) = show_reading_inline(
-            ui,
-            cx,
-            Some(m),
-            want,
-            RangeAtRest::Label,
-            &|_| AuxRows::Fewest,
-            NoReadingText::Plain,
-        );
-        (picked, want, line.x / want, true)
-    } else {
-        let size = value_size_within(ui, cx, m, want);
-        let value_w = room.min(value_and_unit_width(ui, cx, m, size));
-        let line = ModeLine {
-            fit: mode_fit,
-            height: mode_h,
-            slack: 0.0,
-        };
-        let rows = &|_| AuxRows::Fewest;
-        let drawn =
-            show_reading_sized_measured(ui, cx, Some(m), size, line, rows, NoReadingText::Plain);
-        let SizedReading { picked, mode_w, .. } = drawn;
-        // The mode line under a large value in a narrow column: shrunk
-        // until it holds on one row, and back as the column widens. Its
-        // fit as drawn, which the smallest text size holds up.
-        let whole = size * MODE_SIZE_RATIO;
-        let least = MIN_AUX_FONT_SIZE.min(whole) / whole;
-        let drawn_fit = mode_fit.max(least);
-        let wrapped = mode_w.is_none() && drawn_fit > least;
-        mode_fit = match mode_w {
-            Some(mode_w) => (drawn_fit * (room - 2.0) / mode_w).clamp(least, 1.0),
-            // Straight to the smallest over sub-values, and drawn again
-            // rather than shown, as they would move with every step.
-            None if wrapped && drawn.mode_h > 0.0 => {
-                ui.ctx()
-                    .request_discard("the mode line wrapped over the sub-values");
-                least
-            }
-            None => (drawn_fit * 0.8).max(least),
-        };
-        if (mode_fit - drawn_fit).abs() < 0.02 {
-            mode_fit = drawn_fit;
-        } else {
-            ui.ctx().request_repaint();
-        }
-        let gap = divider_gap(whole, cx.choices.any_offered());
-        // The line at its whole size; one that wrapped under the value has
-        // no room beside it, for as long as it wraps.
-        let estimate = mode_w.map_or(f32::INFINITY, |mode_w| {
-            (value_w + mode_w / drawn_fit + SEPARATOR_WIDTH + 4.0 * gap) / size
-        });
-        // One line measured too wide for this column stays so while it is
-        // the same line: the estimate alone would put it back, and the two
-        // would alternate. The widest estimate in this column stays too: a
-        // range with a shorter name would put it back until the longer one.
-        let (line_per_size, measured) = match kept {
-            Some(k) if k.measured => (k.line_per_size, true),
-            Some(k) if k.line_key == line_key && k.line_per_size.is_finite() => {
-                (estimate.max(k.line_per_size), false)
-            }
-            _ => (estimate, false),
-        };
-        if !wrapped && !fits(line_per_size, false) {
-            mode_h = drawn.mode_h;
-        }
-        (picked, size, line_per_size, measured)
-    };
-    // Drawn the other way from what its own measure asks for, on the
-    // frame a mode or a width changes it: that frame is drawn again
-    // rather than shown, so the panels under the reading do not jump.
-    if fits(line_per_size, one_line) != one_line {
-        ui.ctx()
-            .request_discard("the reading changed between one line and two");
-    }
-    ui.data_mut(|d| {
-        d.insert_temp(
-            id,
-            ScaledReading {
-                key,
-                size,
-                line_per_size,
-                measured,
-                one_line,
-                mode_fit,
-                line_key,
-                mode_h,
-            },
-        );
-    });
-    (picked, size)
-}
-
 /// How far the big meter's value may move from its size, as a share of it,
 /// and its mode line still keep its height: past what a badge and the passes
 /// of the fit it opens change.
@@ -1210,7 +1011,8 @@ const KEPT_LINE_SIZES: f32 = 0.1;
 struct LastLarge {
     layout: ReadingLayout,
     size: f32,
-    /// As [`ScaledReading`]'s.
+    /// What the mode line keeps its height for ([`kept_line_key`]), and that
+    /// height over the sub-values; zero while it is beside the value.
     line_key: u64,
     mode_h: f32,
     /// The meter and mode of the reading, and how often they have changed: the
@@ -1237,8 +1039,7 @@ pub struct LargeReading {
     /// value, its mode line and one row, in a window as wide as this one;
     /// `None` with fewer. What is under them is left out.
     pub least: Option<Vec2>,
-    /// The setting and value the user chose in a selector, as for
-    /// [`show_reading_scaled`].
+    /// The setting and value the user chose in a selector.
     pub picked: Option<ReadoutPick>,
 }
 
@@ -1551,78 +1352,6 @@ pub fn show_reading_large(
     }
 }
 
-/// Render the reading as a compact single line (for narrow layout).
-///
-/// Returns the setting and value the user picked from a selector, as for
-/// [`show_reading_scaled`].
-pub fn show_reading_compact(
-    ui: &mut Ui,
-    cx: &ReadingCtx<'_>,
-    measurement: Option<&Measurement>,
-) -> Option<ReadoutPick> {
-    let ReadingCtx {
-        l10n, tc, state, ..
-    } = *cx;
-    match measurement {
-        Some(m) => {
-            // Coloured as `show_value_and_unit` colours the sized layouts.
-            let draw_value = |ui: &mut Ui| {
-                value_and_unit_labels(
-                    ui,
-                    cx,
-                    m,
-                    COMPACT_READING_FONT_SIZE,
-                    MIN_AUX_FONT_SIZE,
-                    value_color(m, tc, state),
-                    tc.reading(),
-                );
-            };
-
-            let picked = if !cx.choices.any_offered() {
-                show_reading_line_plain(ui, cx, m, draw_value, 0.0);
-                None
-            } else {
-                // The selectors and badges at the small text size, which is
-                // what `.small()` resolves to for the plain label.
-                let small = TextStyle::Small.resolve(ui.style()).size;
-                show_reading_line_with_selector(ui, cx, m, draw_value, small, RangeAtRest::Nothing)
-            };
-
-            match m.aux_values.as_slice() {
-                // A line rather than a row: the compact layout is the
-                // narrow-window one, and the line takes less of it. Hidden
-                // from screen readers like the row: the spoken reading says
-                // the sub-value.
-                [aux] if matches!(aux.value, MeasuredValue::Absent) => picked,
-                [aux] => {
-                    let label = ui.label(aux_summary_job(ui, l10n, m, aux, tc));
-                    crate::a11y::hide_from_screen_readers(ui, label.id);
-                    picked
-                }
-                _ => {
-                    let id = aux_grid_id(ui);
-                    let aux = show_sub_values(
-                        ui,
-                        cx,
-                        id,
-                        m,
-                        MIN_AUX_FONT_SIZE,
-                        AuxRows::Fewest,
-                        width_under(ui),
-                    );
-                    picked.or(aux.picked)
-                }
-            }
-        }
-        None => {
-            no_reading_placeholder(ui, l10n, state, &NoReadingText::Plain, |ui| {
-                no_reading_line(ui, l10n, COMPACT_READING_FONT_SIZE);
-            });
-            None
-        }
-    }
-}
-
 /// The width of each text and dropdown of the mode line with its text at
 /// `size`, as [`show_mode_line`] draws it under a value.
 fn mode_line_widths(ui: &Ui, cx: &ReadingCtx<'_>, m: &Measurement, size: f32) -> Vec<f32> {
@@ -1760,7 +1489,7 @@ mod tests {
     }
 
     /// A reading drawn in English, with no transform or alarm on it.
-    fn plain<'a>(tc: &'a ThemeColors, choices: ReadoutChoices<'a>) -> ReadingCtx<'a> {
+    pub(super) fn plain<'a>(tc: &'a ThemeColors, choices: ReadoutChoices<'a>) -> ReadingCtx<'a> {
         ReadingCtx {
             l10n: en(),
             tc,
@@ -1839,109 +1568,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    /// The compact layout's line for a lone sub-value reads as `aux_summary`
-    /// does and is coloured as its row is: the value and unit in the reading
-    /// colour (an overload in the error colour), everything else weak.
-    #[test]
-    fn the_compact_line_colours_its_value_as_the_row_does() {
-        let ctx = crate::app::styled_context();
-        let tc = crate::settings::Settings::default().theme_colors(true);
-        let mut m =
-            Measurement::test_fixture(MeasuredValue::Normal(5.0), "V", StatusFlags::default());
-        let mut over = aux("Max", "0", "");
-        over.value = MeasuredValue::Overload;
-        over.elapsed_secs = Some(Elapsed::At(12));
-        let mut average = aux("Average", "4.99", "");
-        average.elapsed_secs = Some(Elapsed::Over(125));
-        for (lone, value_color, time) in [
-            (over, tc.status_error(), "@12s"),
-            (average, tc.reading(), "(2m 5s)"),
-            (aux("Frequency", "50.01", "Hz"), tc.reading(), ""),
-        ] {
-            m.aux_values = vec![lone];
-            let lone = &m.aux_values[0];
-            let mut job = LayoutJob::default();
-            let mut weak = Color32::TRANSPARENT;
-            headless_frame(&ctx, None, None, vec![], |ui| {
-                job = aux_summary_job(ui, en(), &m, lone, &tc);
-                weak = ui.visuals().weak_text_color();
-            });
-
-            assert_eq!(job.text, m.aux_summary());
-            // `append` merges neighbours of one format into a section.
-            let colours: Vec<(&str, Color32)> = job
-                .sections
-                .iter()
-                .map(|s| {
-                    let text = &job.text[s.byte_range.start.0..s.byte_range.end.0];
-                    (text.trim(), s.format.color)
-                })
-                .filter(|(text, _)| !text.is_empty())
-                .collect();
-            let mut want = vec![
-                (lone.label.as_ref(), weak),
-                (lone.display_raw.as_deref().unwrap_or_default(), value_color),
-                (lone.unit_or("V"), tc.reading()),
-                (time, weak),
-            ];
-            if value_color == tc.status_error() {
-                want[1].0 = "OL";
-            }
-            want.retain(|(text, _)| !text.is_empty());
-            assert_eq!(colours, want);
-        }
-    }
-
-    /// The compact layout colours the reading as the sized layouts do: an
-    /// overload in the error colour, a value past a limit in it too, and the
-    /// unit in the reading colour whatever the alarm says.
-    #[test]
-    fn the_compact_reading_is_coloured_as_the_sized_layouts_colour_it() {
-        let ctx = crate::app::styled_context();
-        let tc = crate::settings::Settings::default().theme_colors(true);
-        let colours = |value: MeasuredValue, alarm: Option<Zone>| {
-            let m = Measurement::test_fixture(value, "V", StatusFlags::default());
-            let cx = ReadingCtx {
-                state: ReadingState {
-                    alarm_set: alarm.is_some(),
-                    alarm,
-                    ..ReadingState::PLAIN
-                },
-                ..plain(&tc, Default::default())
-            };
-            let out = headless_frame(&ctx, None, None, vec![], |ui| {
-                show_reading_compact(ui, &cx, Some(&m));
-            });
-            let texts: Vec<(String, Color32)> = crate::app::test_support::drawn_texts(&out)
-                .into_iter()
-                .filter_map(|t| {
-                    let color = t.galley.job.sections.last()?.format.color;
-                    Some((t.galley.text().trim().to_string(), color))
-                })
-                .collect();
-            let colour_of = |text: &str| {
-                texts
-                    .iter()
-                    .find(|(t, _)| t == text)
-                    .unwrap_or_else(|| panic!("no {text:?} among {texts:?}"))
-                    .1
-            };
-            (colour_of(format_value_display(&m).trim()), colour_of("V"))
-        };
-        assert_eq!(
-            colours(MeasuredValue::Normal(5.0), None),
-            (tc.reading(), tc.reading())
-        );
-        assert_eq!(
-            colours(MeasuredValue::Overload, None),
-            (tc.status_error(), tc.reading())
-        );
-        assert_eq!(
-            colours(MeasuredValue::Normal(5.0), Some(Zone::Above)),
-            (tc.status_error(), tc.reading())
-        );
     }
 
     /// While an alarm is set, the flags row is as wide with the reading
@@ -2357,7 +1983,8 @@ mod tests {
                 };
                 show_reading_large(ui, cx, Some(m), fit, NoReadingText::Plain);
             } else {
-                show_reading_scaled(ui, cx, Some(m), pct);
+                let size = BASE_READING_FONT_SIZE * pct as f32 / 100.0;
+                column::tests::draw(ui, cx, Some(m), Some(size));
             }
             ui.label("below");
         });
@@ -2533,8 +2160,11 @@ mod tests {
                     let last = *tops.last().unwrap();
                     tops.dedup_by(|a, b| (*a - *b).abs() < 0.1);
                     if rows == 0 {
-                        assert_eq!(last, start, "{case}: nothing to hold still");
-                        gave_back += usize::from(tops.len() > 1);
+                        // Where the line only just fits beside the value it
+                        // stays under it.
+                        let stayed = !big && tops.len() == 2;
+                        assert!(last == start || stayed, "{case}: {tops:?}");
+                        gave_back += usize::from(last == start && tops.len() > 1);
                         return tops.len() > 1;
                     }
                     assert!(tops.len() <= 2, "{case}: {tops:?}");
@@ -2723,7 +2353,11 @@ mod tests {
                 )
                 .0
             }
-            _ => show_reading_compact(ui, &plain(&tc, choices), Some(m)),
+            _ => {
+                // What is picked there goes to the app.
+                column::tests::draw(ui, &plain(&tc, choices), Some(m), None);
+                None
+            }
         }
     }
 

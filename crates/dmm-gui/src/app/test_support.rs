@@ -6,6 +6,7 @@
 use super::connection::{ConnectedMeter, DmmMessage};
 use super::{App, ConnectionState, Worker};
 use crate::settings::Settings;
+use dmm_lib::protocol::Setting;
 use egui::accesskit::{Node, NodeId};
 use std::sync::mpsc;
 
@@ -63,6 +64,16 @@ pub(crate) fn connected_to(id: &str) -> App {
 }
 
 impl App {
+    /// Have the connected meter offer `choices`.
+    pub(crate) fn offer(&mut self, choices: crate::display::ReadoutChoices<'_>) {
+        let lists = &mut self.connection.choices;
+        lists.set(Setting::Mode, choices.mode.to_vec());
+        lists.set(Setting::Range, choices.range.to_vec());
+        let meter = self.connection.meter.as_mut().expect("a connected meter");
+        // Leaked: a profile's keys are static.
+        meter.meter_keys.functions = Vec::leak(choices.keys.to_vec());
+    }
+
     /// Hand the app one message from the acquisition thread. The sender is
     /// never dropped, so neither this drain nor a later frame's takes the
     /// channel for one whose thread has died.

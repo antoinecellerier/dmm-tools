@@ -6,11 +6,13 @@ use dmm_lib::protocol::{Choice, MeterKey, Setting};
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
-use eframe::egui::{Color32, ComboBox, FontId, RichText, Stroke, Ui};
+use eframe::egui::{Color32, ComboBox, FontFamily, FontId, RichText, Stroke, Ui};
 use std::borrow::Cow;
 
 use super::{MAX_CHOICE_POPUP_FONT_SIZE, MIN_AUX_FONT_SIZE};
 use crate::a11y::ResponseA11yExt;
+use crate::app::App;
+use crate::layout::{Draw, Len, Measure, Size, Slot, measure_text};
 use crate::listbox::{choice_entry_text, listbox_dropdown, navigate_choice_entries};
 
 /// The lists the two readout dropdowns offer, as the acquisition thread last
@@ -243,6 +245,67 @@ pub(super) fn show_choice_readout(
         .collect();
     let picked = &choices[show_dropdown(ui, l10n, &readout.dropdown, &label, size, &entries)?];
     (!picked.current).then_some(ReadoutPick::Select(readout.setting, picked.id))
+}
+
+/// A readout that is a dropdown, with `label` on it.
+pub(super) struct Readout {
+    kind: ReadoutKind,
+    label: String,
+    size: Len,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum ReadoutKind {
+    Mode,
+    Range,
+}
+
+impl Readout {
+    pub(super) fn new(kind: ReadoutKind, label: Cow<'_, str>, size: Len) -> Self {
+        let label = label.into_owned();
+        Self { kind, label, size }
+    }
+}
+
+impl Draw for Readout {
+    fn id(&self) -> Option<dmm_layout::Id> {
+        Some(dmm_layout::id(match self.kind {
+            ReadoutKind::Mode => "mode readout",
+            ReadoutKind::Range => "range readout",
+        }))
+    }
+    fn measure(&self, ui: &Ui) -> Measure {
+        let label = measure_text(ui, &self.label, self.size, &FontFamily::Proportional);
+        // The arrow and its gap follow the text, which is large enough for
+        // neither to be at its least.
+        let (icon, gap) = arrow(100.0);
+        let sizing = crate::app::Sizing::of(ui.ctx());
+        let control = if sizing.touch { sizing.control } else { 0.0 };
+        Measure {
+            width: label.width + (icon + gap) / 100.0,
+            pad: Size {
+                w: label.pad.w + 2.0 * ui.spacing().button_padding.x,
+                h: 0.0,
+            },
+            high: ui.spacing().interact_size.y.max(control),
+            ..label
+        }
+    }
+    fn draw(&self, app: &mut App, at: Slot<'_>) {
+        let size = self.size.at(at.scale);
+        let pick = app.last_measurement.as_ref().and_then(|m| {
+            let (l10n, choices) = (&app.l10n, app.readouts());
+            match self.kind {
+                ReadoutKind::Mode => show_mode_readout(at.ui, l10n, m, size, choices),
+                ReadoutKind::Range => {
+                    show_range_readout(at.ui, l10n, m, size, choices, RangeAtRest::Label)
+                }
+            }
+        });
+        if let Some(pick) = pick {
+            app.apply_pick(at.ui.ctx(), pick);
+        }
+    }
 }
 
 /// The width of a dropdown's arrow and of the gap before it, for text at

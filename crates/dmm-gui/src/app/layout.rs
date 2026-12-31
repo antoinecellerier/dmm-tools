@@ -12,7 +12,7 @@ use super::stats_panel::StatsPlace;
 use super::{App, BigMeterMode, Sizing, frame_panel, on_frame};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
-use crate::layout::{Button, Kept, button, least, pt, show, text};
+use crate::layout::{Button, Kept, button, least, pt, show, show_across, text};
 pub(super) use crate::settings::Panel;
 use crate::settings::{DEFAULT_WINDOW_SIZE, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH};
 use crate::specs;
@@ -710,28 +710,21 @@ impl App {
             aux: &aux,
         };
         let measurement = self.last_measurement.as_ref();
-        // In a scope, which counts as one widget whatever it holds: the two
-        // forms draw different numbers of them, and the ids egui gives the
-        // buttons below count from the panel's top.
-        let mut drawn = None;
-        let picked = ui
-            .scope(|ui| {
-                if compact {
-                    display::show_reading_compact(ui, &cx, measurement)
-                } else {
-                    let pct = self.settings.reading_zoom_pct();
-                    let (picked, size) = display::show_reading_scaled(ui, &cx, measurement, pct);
-                    drawn = Some(size);
-                    picked
-                }
-            })
-            .inner;
-        if let Some(pick) = picked {
-            self.apply_pick(ui.ctx(), pick);
-        }
+        let most =
+            display::BASE_READING_FONT_SIZE * self.settings.reading_zoom_pct() as f32 / 100.0;
+        let size = (!compact).then(|| match measurement {
+            Some(_) => most,
+            // At the size the reading had, so that a lost link leaves the
+            // panels under it where they were.
+            None => self.reading_size_drawn.min(most),
+        });
+        let node = display::reading(ui, cx, measurement, size);
+        let mut kept = std::mem::take(&mut self.kept_reading);
+        let layout = show_across(self, ui, &node, &mut kept);
+        self.kept_reading = kept;
         // The forms are picked from the size drawn: the frame after it
         // changes picks them again.
-        if let Some(size) = drawn
+        if let Some(size) = layout.scale("value").filter(|_| !compact)
             && (size - self.reading_size_drawn).abs() > 0.5
         {
             self.reading_size_drawn = size;

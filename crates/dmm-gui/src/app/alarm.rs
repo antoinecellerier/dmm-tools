@@ -210,7 +210,7 @@ impl App {
     }
 
     /// What the reading display adds to the meter's reading.
-    pub(super) fn reading_state(&self) -> ReadingState {
+    pub(crate) fn reading_state(&self) -> ReadingState {
         ReadingState {
             scaled: !self.transform.is_identity(),
             alarm_set: self.alarm.is_some(),

@@ -113,36 +113,6 @@ fn aux_cells(
     }
 }
 
-/// The compact layout's line for a lone sub-value, `aux` of `m`: the text of
-/// `Measurement::aux_summary`, coloured as the row's cells are.
-pub(super) fn aux_summary_job(
-    ui: &Ui,
-    l10n: &Localizer,
-    m: &Measurement,
-    aux: &AuxValue,
-    tc: &ThemeColors,
-) -> LayoutJob {
-    let format = |color| TextFormat {
-        font_id: FontId::monospace(MIN_AUX_FONT_SIZE),
-        color,
-        ..Default::default()
-    };
-    let weak = ui.visuals().weak_text_color();
-    let mut job = LayoutJob::default();
-    job.append(&l10n.label(TextKind::Aux, &aux.label), 0.0, format(weak));
-    job.append(" ", 0.0, format(weak));
-    job.append(&aux.value_str(), 0.0, format(aux_color(aux, tc)));
-    let unit = aux.unit_or(&m.unit);
-    if !unit.is_empty() {
-        job.append(" ", 0.0, format(weak));
-        job.append(unit, 0.0, format(tc.reading()));
-    }
-    if let Some(time) = aux.elapsed_secs {
-        job.append(&format!(" {time}"), 0.0, format(weak));
-    }
-    job
-}
-
 /// The sub-values' font size for a mode line at `font_size`: the rows are
 /// secondary information and should not compete with the main value, but they
 /// still have to stay readable.
@@ -338,7 +308,10 @@ pub(super) fn show_sub_values(
                 };
                 drawn.rects = std::mem::take(&mut columns.rows);
                 if pin > 0.0 {
-                    drawn.picked = show_bare_pin(ui, cx, columns.first_row.with_max_x(right));
+                    let row = columns.first_row.with_max_x(right);
+                    let inset = cx.aux.pin.unwrap_or(0.0);
+                    drawn.picked = show_bare_pin(ui, cx.l10n, row, inset, cx.aux.choosing)
+                        .then_some(ReadoutPick::ChoosePins);
                 }
             }
             if let Some(fold) = &cx.aux.fold {
