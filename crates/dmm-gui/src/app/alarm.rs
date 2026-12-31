@@ -13,10 +13,10 @@
 //! like the transform: limits left in a settings file would raise alarms on
 //! the next session's readings unasked.
 
-use super::App;
 use super::controls::remote::{RowField, SplitChip, field_row};
 use super::marker_list::log_line;
 use super::toast::{Toast, ToastSlot};
+use super::{App, Sizing};
 use crate::a11y::AnnouncePolicy;
 use crate::display::ReadingState;
 use crate::graph::{LimitSide, WatchedLimits};
@@ -339,7 +339,7 @@ impl App {
             .and_then(|m| lib_alarm::limit_unit(m))
             .map(str::to_string);
         let editor = &self.alarm_editor;
-        let gap = 3.0;
+        let gap = Sizing::of(ui.ctx()).gap(3.0);
         let field =
             |id, caption: Cow<'_, str>, hint: Cow<'_, str>, typed: &str, draft, judge| RowField {
                 id,

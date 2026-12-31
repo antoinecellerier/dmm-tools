@@ -621,7 +621,9 @@ impl Graph {
 
     /// The cursors' readout, in their colour and written as Statistics'
     /// wrapped lines are. It stays together: only a window too narrow for all
-    /// of it on one line splits it, between two figures.
+    /// of it on one line splits it, between two figures. It keeps the room it
+    /// has needed, all of it together: its figures stay side by side, and
+    /// cursors moved to and fro don't break the toolbar's lines anew.
     fn readout_figures(&self, tc: &ThemeColors, gap: f32) -> Node<Graph> {
         // Monospace a point under egui's: Hack's glyphs stand as tall at
         // 11 pt as the chips' Ubuntu Light at 12.5, where at 12 they read
@@ -637,10 +639,12 @@ impl Graph {
         choice(
             "cursor readout",
             vec![
-                form("whole", row(whole).gap(between)),
+                form("whole", row(whole).gap(between).hold("readout")),
                 form(
                     "split",
-                    wrap(figures().map(Node::from).collect()).gap(between),
+                    wrap(figures().map(Node::from).collect())
+                        .gap(between)
+                        .hold("readout lines"),
                 ),
             ],
         )

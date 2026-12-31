@@ -534,6 +534,28 @@ fn a_screen_reader_finds_each_show_chip_once() {
     }
 }
 
+/// Cursors moved to and fro break the toolbar's lines at most once: the room
+/// a longer readout took stays with it.
+#[test]
+fn a_readout_shorter_again_moves_no_line() {
+    let (ctx, tc) = themed_context(Settings::default());
+    let mut broke = false;
+    for width in (260..=700).step_by(10) {
+        let mut g = Graph::new();
+        g.cursors.active = true;
+        let mut height = |figures: [&str; 2]| {
+            g.cursor_readout = figures.map(str::to_owned).to_vec();
+            toolbar_frame(&mut g, &ctx, &tc, width as f32).0.height()
+        };
+        let short = ["\u{394}T 8.80 s \u{b7}", "\u{394} 1.4604 V"];
+        let before = height(short);
+        let long = height(["\u{394}T 1m 11s \u{b7}", "\u{394} -12.4604 mV"]);
+        broke |= long > before;
+        assert_eq!(height(short), long, "{width}");
+    }
+    assert!(broke, "the longer readout takes a line somewhere");
+}
+
 /// With every chip it can have, the toolbar stays inside the width it is
 /// given down to the narrowest window the app allows, and a little under: a
 /// chip with its sample moves to the next row whole, and narrower costs

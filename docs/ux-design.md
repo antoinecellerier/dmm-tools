@@ -147,6 +147,9 @@ Smaller choices:
 - **Zoom steps like a browser's.** Ctrl+Plus, Ctrl+Minus and Ctrl+0 walk
   non-linear levels (`ZOOM_LEVELS`); 100% is the scale of the monitor the
   window is on, so a window dragged between monitors follows each one's.
+- **Pausing moves nothing.** The top bar breaks its rows by the longer of
+  what it says live and paused, so Pause never pushes the readings down. A
+  range of widths has a second row all the time for it (`app/top_bar.rs`).
 
 ## Messages
 
@@ -514,7 +517,8 @@ Smaller choices:
 - **The graph holds still as units change.** Its chips and the columns of its
   axis labels keep the widest they have needed until the mode or the meter
   changes. An auto-range step then moves no edge, and flips no group between
-  chips and a list (`graph/series.rs`).
+  chips and a list (`graph/series.rs`). The cursors' readout keeps its room
+  as one: its figures move as a cursor is dragged, the toolbar's rows don't.
 - **A short plot takes round steps.** Decades are ten times apart, so a
   short plot's range can fall between two and show no value label. Where two
   decade lines can't carry readable labels the plot takes the right axes'
@@ -571,6 +575,10 @@ The row that records readings, marks moments and writes or reads a file
 - **The format is picked before the dialog.** The dialog returns a path but
   not the file type picked, and GTK keeps the name's extension when the
   filter changes (`ExportFormat` in `app/export.rs`).
+- **Notes line up, and stay readable.** They start after the room a usual
+  reading takes, HOLD and AUTO included, so marking one more moves none. A
+  note short of room comes first: the readings then get only what they need
+  (`app/marker_list.rs`).
 
 ## Key bindings
 

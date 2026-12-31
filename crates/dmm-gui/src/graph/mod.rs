@@ -1332,6 +1332,10 @@ impl Graph {
         // What the band may grow into is reckoned over a minimap at its full
         // height, so the band's size does not follow the plot's share.
         let room = height - under_plot(minimap::TRACE_HEIGHT);
+        // It gets half of that, and no more than leaves the plot and the trace
+        // their least: the graph would be drawn over what is under it.
+        let spare = height - under_plot(0.0) - MIN_PLOT_AND_TRACE - histogram::DIVIDER;
+        let room = room.min(2.0 * spare);
         // After the toolbar, so a click on the Histogram chip lays the pane
         // out in the frame it lands in.
         self.histogram_place = self

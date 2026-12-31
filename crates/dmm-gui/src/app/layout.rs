@@ -729,6 +729,35 @@ mod tests {
         assert_eq!(narrow, wide);
     }
 
+    /// With all there is to open open, each part takes the room it was
+    /// measured to at either density: one drawn over that panics
+    /// ([`crate::layout`]).
+    #[test]
+    fn everything_open_is_drawn_as_measured() {
+        for density in [
+            crate::settings::Density::Compact,
+            crate::settings::Density::Touch,
+        ] {
+            for editor in [App::toggle_transform_editor, App::toggle_alarm_editor] {
+                for lines in [false, true] {
+                    let settings = Settings {
+                        density: Some(density),
+                        ..Settings::default()
+                    };
+                    let mut app = session_app(settings, true, 3);
+                    editor(&mut app);
+                    app.graph.show_histogram = true;
+                    app.graph.cursors.active = true;
+                    app.graph.show_ref_line = lines;
+                    app.graph.show_envelope = lines;
+                    for width in (320..=1300).step_by(140) {
+                        run_layout_of(&mut app, width as f32, 700.0);
+                    }
+                }
+            }
+        }
+    }
+
     /// Lay the window out at `width` x `height` as a frame does — top bar
     /// pinned outside the scrollers, then the wide or narrow layout — and
     /// return the last frame's scrollers. Three frames because a scroll area
@@ -805,6 +834,7 @@ mod tests {
     /// The scrollers of `app`'s window laid out at `width` x `height`.
     fn run_layout_of(app: &mut App, width: f32, height: f32) -> Columns {
         let ctx = crate::app::styled_context();
+        crate::app::appearance::install_styles(&ctx, app.settings.density(), 1.0);
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
         // Three frames because a scroll area sizes itself from the state
         // the previous one left, and as many again for a column that sizes

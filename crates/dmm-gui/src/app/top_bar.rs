@@ -9,6 +9,7 @@ use dmm_shared::l10n::Localizer;
 use dmm_shared::{tr, tr_keys};
 use eframe::egui::{self, TextStyle, Ui, accesskit::Role};
 use std::borrow::Cow;
+use std::rc::Rc;
 
 use super::Sizing;
 use super::appearance::frame_panel;
@@ -197,6 +198,8 @@ impl App {
         let l10n = self.l10n.as_ref();
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
         let gray = tc.status_inactive();
+        // What it says with Pause pressed, or pressed again.
+        let mut other = None;
         // The text, and what it is with the link or the file named.
         let (color, status, named) = match &self.connection.state {
             ConnectionState::Connected => {
@@ -219,6 +222,7 @@ impl App {
                     .connection
                     .link()
                     .map(|link| connected_status(l10n, &name, Some(link), paused));
+                other = Some(connected_status(l10n, &name, None, !paused));
                 (color, connected_status(l10n, &name, None, paused), named)
             }
             ConnectionState::Disconnected => match &self.source.imported {
@@ -244,7 +248,11 @@ impl App {
         let words = |words: String| text(words, sizes.small).hover(hover.clone());
         let mut forms = Vec::new();
         forms.extend(named.map(|named| form("named", words(named))));
-        forms.push(form("plain", words(status)));
+        let mut plain = Node::from(words(status));
+        if let Some(other) = other {
+            plain = plain.room_for(Rc::new(words(other)));
+        }
+        forms.push(form("plain", plain));
         let mut parts: Vec<Item<Piece>> = vec![
             status_dot(
                 color,
@@ -294,22 +302,28 @@ impl App {
                 let hover = tr_keys!(l10n, "top-bar-disconnect.hover", keys = &toggle);
                 let leave = word(tr!(l10n, "top-bar-disconnect"), hover);
                 let keys = self.keymap.keys(Shortcut::TogglePause, ctx, l10n);
-                let pause = if self.connection.paused {
-                    let hover = tr_keys!(l10n, "top-bar-resume.hover", keys = &keys);
-                    word(tr!(l10n, "top-bar-resume"), hover)
-                } else {
-                    let hover = tr_keys!(l10n, "top-bar-pause.hover", keys = &keys);
-                    word(tr!(l10n, "top-bar-pause"), hover)
+                let pause = |paused: bool| {
+                    let face = if paused {
+                        let hover = tr_keys!(l10n, "top-bar-resume.hover", keys = &keys);
+                        word(tr!(l10n, "top-bar-resume"), hover)
+                    } else {
+                        let hover = tr_keys!(l10n, "top-bar-pause.hover", keys = &keys);
+                        word(tr!(l10n, "top-bar-pause"), hover)
+                    };
+                    button("pause", face, |app, _| {
+                        app.set_paused(!app.connection.paused)
+                    })
                 };
+                // As wide either way, or a press would break the bar's rows
+                // elsewhere and move all that is under it.
+                let paused = self.connection.paused;
+                let pause = Node::from(pause(paused)).room_for(Rc::new(pause(!paused)));
                 let keys = self.keymap.keys(Shortcut::ClearSession, ctx, l10n);
                 let hover = tr_keys!(l10n, "top-bar-clear.hover", keys = &keys);
                 let clear = word(tr!(l10n, "top-bar-clear"), hover);
                 vec![
                     button(switch, leave, disconnect).into(),
-                    button("pause", pause, |app, _| {
-                        app.set_paused(!app.connection.paused)
-                    })
-                    .into(),
+                    pause.into(),
                     button("clear", clear, |app, _| app.clear_session()).into(),
                 ]
             }
@@ -753,6 +767,25 @@ mod tests {
             }
         }
         assert!(named > 0 && plain > 0, "{named} named, {plain} plain");
+    }
+
+    /// Pause and Resume move nothing: not the buttons after them, not the
+    /// rows, whatever the window's width.
+    #[test]
+    fn pausing_moves_nothing_in_the_bar() {
+        let mut app = on_a_cable();
+        for width in (300..1000).step_by(10) {
+            let mut places = [false, true].map(|paused| {
+                app.connection.paused = paused;
+                let bar = bar(&mut app, width as f32);
+                let still = ["Disconnect", "Clear", "?"];
+                let places = bar.iter().filter(|(_, text, _)| still.contains(&&**text));
+                (rows(&bar), places.map(|(.., at)| *at).collect::<Vec<_>>())
+            });
+            assert!(!places[0].1.is_empty());
+            let paused = std::mem::take(&mut places[1]);
+            assert_eq!(places[0], paused, "{width} pt");
+        }
     }
 
     /// The button that opens and closes the connection is one widget through

@@ -17,9 +17,9 @@ use dmm_shared::l10n::Localizer;
 use dmm_shared::{input, tr};
 use eframe::egui::{self, Ui};
 
-use super::App;
 use super::controls::remote::{RowField, SplitChip, field_row};
 use super::toast::{Toast, ToastSlot};
+use super::{App, Sizing};
 use crate::layout::{Node, button, pt, text};
 use crate::text_marks::MarkStyle;
 use std::borrow::Cow;
@@ -214,7 +214,7 @@ impl App {
                 apply: App::apply_transform_fields,
                 size,
             };
-        let gap = 3.0;
+        let gap = Sizing::of(ui.ctx()).gap(3.0);
         let factor = RowField {
             focus: editor.focus,
             typed: editor.scale.clone(),

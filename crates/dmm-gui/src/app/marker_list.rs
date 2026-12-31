@@ -15,6 +15,7 @@ use super::{App, BigMeterMode};
 use crate::a11y::ResponseA11yExt;
 use crate::markers::{Marker, NOTE_MAX_CHARS};
 use crate::recording::{BufferRole, Sample};
+use dmm_lib::flags::Flag;
 use dmm_lib::measurement::{MeasuredValue, Measurement, aux_summary_line};
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
@@ -40,6 +41,10 @@ impl NotesHidden {
 /// The note keeps at least this much room on a line it shares: with less,
 /// the controls start a line of their own.
 const MIN_NOTE_WIDTH: f32 = 120.0;
+
+/// The readings are given more room than they take only while that leaves the
+/// note this much, some 35 characters.
+const READABLE_NOTE_WIDTH: f32 = 2.0 * MIN_NOTE_WIDTH;
 
 /// The least a note is drawn at, in a panel narrower than the controls.
 const SQUEEZED_NOTE_WIDTH: f32 = 40.0;
@@ -672,6 +677,7 @@ impl App {
         // The widest reading and the widest tag: every marker's row is
         // arranged by them, so the tags and the controls line up.
         let (reading_width, tag_width) = marker_text_widths(ui, &labels, weak);
+        let usual_width = usual_reading_width(ui, &l10n);
         let spacing = ui.spacing().item_spacing.x;
         // A floating scroll bar is drawn over the rows' right end: the ×
         // stays clear of it.
@@ -775,6 +781,9 @@ impl App {
             // gaps between them and the scroll bar's gutter.
             let controls_width =
                 number_width + delete_width + 2.0 * spacing + gutter + MIN_NOTE_WIDTH;
+            let others = tag_width.map_or(0.0, |tag| tag + spacing) + spacing + controls_width;
+            let spare = width - others - (READABLE_NOTE_WIDTH - MIN_NOTE_WIDTH);
+            let reading_width = roomy(reading_width, usual_width, spare);
             let layout = LogLayout {
                 line,
                 text,
@@ -1190,6 +1199,25 @@ fn marker_text_widths(
     })
 }
 
+/// How wide a marker's reading is with a prefixed unit and the flags most
+/// meters send.
+fn usual_reading_width(ui: &Ui, l10n: &Localizer) -> f32 {
+    let flags = [Flag::Hold, Flag::AutoRange].map(|f| l10n.flag(f).unwrap_or_default());
+    let usual = format!("00:00:00.000  {:>10} mV [{}]", "0", flags.join(" "));
+    ui.fonts_mut(|f| {
+        f.layout_no_wrap(usual, log_font(), egui::Color32::PLACEHOLDER)
+            .size()
+            .x
+    })
+}
+
+/// The room the readings get, the `widest` of which is that wide: the `usual`
+/// width as far as `most` allows, so that a reading marked with HOLD on moves
+/// no note.
+fn roomy(widest: f32, usual: f32, most: f32) -> f32 {
+    widest.max(usual.min(most))
+}
+
 /// What a sample's row was asked for this frame.
 #[derive(Default)]
 struct RowAsks {
@@ -1535,6 +1563,15 @@ mod tests {
                 Row::Marked(k, i) => format!("s{}m{i}", at(k)),
             })
             .collect()
+    }
+
+    #[test]
+    fn a_usual_reading_moves_no_note() {
+        assert_eq!(roomy(150.0, 200.0, 400.0), 200.0);
+        assert_eq!(roomy(200.0, 200.0, 400.0), 200.0);
+        assert_eq!(roomy(150.0, 200.0, 180.0), 180.0, "as the note allows");
+        assert_eq!(roomy(150.0, 200.0, 90.0), 150.0, "the note is short");
+        assert_eq!(roomy(260.0, 200.0, 180.0), 260.0, "a longer one is whole");
     }
 
     /// Each marker lands at its reading: on a shown sample's row, or in time

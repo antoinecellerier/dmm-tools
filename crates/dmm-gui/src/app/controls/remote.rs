@@ -535,7 +535,7 @@ mod tests {
     }
 
     /// The fields and the buttons of the Scale and Alarm rows keep clear of
-    /// each other at either density, whatever lines the width breaks them in.
+    /// each other by the density's gap, whatever lines the width breaks them in.
     #[test]
     fn the_rows_fields_keep_off_each_other() {
         let touch = crate::app::styled_context_touch();
@@ -564,7 +564,9 @@ mod tests {
                     assert!(placed.len() >= 4, "drawn: {placed:?}");
                     for (i, a) in placed.iter().enumerate() {
                         for b in &placed[i + 1..] {
-                            let over = a.intersect(*b);
+                            // A finger's gap between two on a line.
+                            let gap = Sizing::of(&ctx).gap(3.0) - 1.0;
+                            let over = a.expand2(egui::vec2(gap, 0.0)).intersect(*b);
                             let clear = over.width() <= 0.0 || over.height() <= 0.0;
                             assert!(clear, "{a:?} over {b:?} at {width}");
                         }
