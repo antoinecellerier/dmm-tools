@@ -16,7 +16,6 @@ mod seen;
 #[repr(u8)]
 #[derive(Clone, Copy)]
 pub(crate) enum Rank {
-    ModeLine,
     ReadingLine,
     SubValues,
     Reading,

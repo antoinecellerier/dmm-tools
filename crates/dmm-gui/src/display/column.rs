@@ -19,8 +19,9 @@ use super::*;
 use crate::a11y::{speak_item, speak_reading};
 use crate::app::App;
 use crate::layout::{
-    Align as On, AsNode as _, Cx, Draw, Len, Measure, Node, Part, Piece, Rank, Slot, choice,
-    column, flow, form, forms, parts, piece, pt, row, rule, scroll, sized_text, space, text, wrap,
+    Align as On, AsNode as _, Cx, Draw, Len, Measure, Node, Part, Piece, Rank, Slot, by_width,
+    choice, column, flow, form, forms, parts, piece, pt, row, rule, scroll, sized_text, space,
+    text, wrap,
 };
 use eframe::egui::Id;
 
@@ -245,14 +246,13 @@ impl Reading<'_> {
             // A badge going would move the sub-values under it.
             (one, folded) = (one.hold("mode row"), folded.hold("mode rows"));
         }
-        choice(
+        by_width(
             "mode line",
             forms![
                 form("one row", shrinks(WORDS_SHRINK_TO, one)),
                 form("folded", sized_text(pt(WORDS_SHRINK_TO), folded)),
             ],
         )
-        .rank(Rank::ModeLine)
     }
 
     /// The mode, the range and the badges after them: the meter's own, the

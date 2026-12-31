@@ -19,11 +19,11 @@ use eframe::egui::{
 };
 
 use super::ReadoutPick;
-use super::scale::{LEGIBLE, UNDER_READING, WORDS};
+use super::scale::WORDS;
 use crate::a11y::paint_focus_ring;
-use crate::app::{App, Sizing};
+use crate::app::{App, PANEL_TEXT_SIZE, Sizing};
 use crate::layout::{
-    Cx, Draw, Item, Measure, Node, Piece, Size, Slot, measure_text, piece, pt, text_size,
+    Cx, Draw, Item, Len, Measure, Node, Piece, Size, Slot, measure_text, piece, pt, text_size,
 };
 
 /// The carets of the fold line: more to show, and shown.
@@ -32,7 +32,10 @@ const UNFOLDED: &str = "\u{25B4}";
 /// The pin, in the bundled emoji font.
 const PIN: &str = "\u{1F4CC}";
 
-/// What the fold line has over its text's height, for a pointer to hit.
+/// The fold line's text, however large the reading is: it is no part of what is
+/// read from afar.
+const FOLD_SIZE: Len = pt(PANEL_TEXT_SIZE);
+/// What it has over its text's height, for a pointer to hit.
 const FOLD_PADDING: f32 = 4.0;
 /// Between the fold line's two buttons.
 const FOLD_GAP: f32 = 14.0;
@@ -204,10 +207,10 @@ impl FoldLine {
 
 impl Draw for FoldLine {
     fn measure(&self, ui: &Ui) -> Measure {
-        let measure = |text: &str, size| measure_text(ui, text, size, &FontFamily::Proportional);
+        let measure = |text: &str| measure_text(ui, text, FOLD_SIZE, &FontFamily::Proportional);
         let whole: String = self.parts.iter().map(|(text, _)| &**text).collect();
-        let line = measure(&(whole + &self.pin), UNDER_READING);
-        let least = measure(&format!("{}{PIN}", self.parts[0].0), pt(LEGIBLE));
+        let line = measure(&(whole + &self.pin));
+        let least = measure(&format!("{}{PIN}", self.parts[0].0));
         Measure {
             pad: Size {
                 w: line.pad.w + FOLD_GAP,
@@ -220,7 +223,7 @@ impl Draw for FoldLine {
     }
     fn draw(&self, app: &mut App, at: Slot<'_>) {
         let ui = at.ui;
-        let font = FontId::proportional(UNDER_READING.at(at.scale));
+        let font = FontId::proportional(FOLD_SIZE.at(at.scale));
         let text = |text: &str| {
             let (text, font) = (text.to_owned(), font.clone());
             ui.painter()

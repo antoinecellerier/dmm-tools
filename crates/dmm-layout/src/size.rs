@@ -247,20 +247,21 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             floors.push(floor);
         }
         let room = w - gap.units(s) * (count - 1).max(0);
-        let mut widths = share(
-            room,
-            &lens,
-            &floors,
-            &items.iter().map(|i| i.track.grow).collect::<Vec<_>>(),
-        );
-        // One that folded may need less than it was given, which leaves its
-        // neighbour nearer.
+        let grow: Vec<_> = items.iter().map(|i| i.track.grow).collect();
+        let mut widths = share(room, &lens, &floors, &grow);
+        // One that folded may need less than it was given, which goes to those
+        // that grow, or leaves its neighbour nearer.
+        let mut spare = 0;
         for (i, item) in items.iter().enumerate() {
             if widths[i] < lens[i] && item.track.want.is_none() && item.track.grow == 0.0 {
                 let k = self.kid(n, i);
-                widths[i] = self.snug(k, widths[i], s);
+                let snug = self.snug(k, widths[i], s);
+                spare += widths[i] - snug;
+                widths[i] = snug;
             }
         }
+        let more = split(spare, &grow);
+        widths.iter_mut().zip(more).for_each(|(w, more)| *w += more);
         widths
     }
 

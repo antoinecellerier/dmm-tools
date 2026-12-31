@@ -317,7 +317,8 @@ panels keep their forms while the column scrolls, so folding again puts
 everything back. An over range or a failed comparison among the folded values
 is named on their line: folding must not hide a warning. That is why the line
 is not shared with the last values, where one coming up would have no room or
-move what is under it.
+move what is under it. It keeps its size however large the reading is, as
+nobody needs its buttons from afar.
 
 **The pin belongs to the section, not to a value.** With nothing folded it
 stands at the right edge, in line with **⊞** and the Specifications triangle,

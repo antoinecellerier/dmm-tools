@@ -579,6 +579,27 @@ fn a_layout_can_say_why() {
     );
 }
 
+/// What a part has no use for once it folded is for one that grows.
+#[test]
+fn what_folds_leaves_its_room_to_what_grows() {
+    let tree = |grow| {
+        let cells = (0..4).map(|_| vec![boxed(30.0, 10.0)]).collect();
+        let rest = boxed(5.0, 10.0).id("rest").grow(grow);
+        let rows = flow(cells).id("rows").into();
+        column(vec![
+            row(vec![rows, rest, boxed(10.0, 10.0).id("end").into()]).into(),
+        ])
+    };
+    let place = |grow, name| {
+        let tree = tree(grow);
+        let l = solve(&tree, at(100.0, 50.0), 14.0, &mut H, &mut Kept::default());
+        l.place(name).unwrap()
+    };
+    assert_eq!(place(1.0, "rows").w, 60.0);
+    assert_eq!((place(1.0, "rest").w, place(1.0, "end").x), (30.0, 90.0));
+    assert_eq!((place(0.0, "rest").w, place(0.0, "end").x), (5.0, 65.0));
+}
+
 /// Where what grows can't have its comfort, the rest stays small: a lower
 /// window never makes a part of it larger.
 #[test]

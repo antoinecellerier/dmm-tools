@@ -1303,6 +1303,43 @@ mod tests {
         assert_eq!(seen, [(true, true), (false, true), (false, false)]);
     }
 
+    /// `window` with the reading three times its size, and how high `text` is
+    /// in it before and after.
+    fn heights_zoomed(window: &mut Window, text: &str) -> [f32; 2] {
+        [100, 300].map(|pct| {
+            for layout in window.app.settings.layouts.all_mut() {
+                layout.reading_zoom_pct = pct;
+            }
+            window.settle();
+            let mut texts = window.texts.iter();
+            let found = texts.find(|(t, _)| t.contains(text));
+            found.unwrap_or_else(|| panic!("no {text}")).1.height()
+        })
+    }
+
+    /// The fold line and its pin are no part of what is read from afar.
+    #[test]
+    fn the_fold_line_does_not_grow_with_the_reading() {
+        let mut window = Window::new(power(), 462.0, 700.0);
+        for text in ["11 more", "Choose pinned"] {
+            let [small, large] = heights_zoomed(&mut window, text);
+            assert_eq!(small, large, "{text}");
+        }
+        window.app.big_meter_mode = BigMeterMode::Full;
+        window.size = vec2(462.0, 330.0);
+        let [_, big] = heights_zoomed(&mut window, "11 more");
+        window.app.big_meter_mode = BigMeterMode::Off;
+        assert_eq!([big; 2], heights_zoomed(&mut window, "11 more"));
+    }
+
+    /// Too little height is no reason to make the mode line the smallest.
+    #[test]
+    fn a_low_window_leaves_the_mode_line_its_size() {
+        let mut window = Window::new(power(), 420.0, 800.0);
+        let [small, large] = heights_zoomed(&mut window, "AC+DC Power");
+        assert!(large > 1.5 * small, "{small} to {large}");
+    }
+
     /// The keyboard goes into the list, walks it, ticks without closing it,
     /// and comes back to the pin wherever ticking has left it.
     #[test]
@@ -1755,6 +1792,31 @@ mod tests {
         window.app.choose_pins(Some(vec![false, true]));
         window.settle();
         assert_eq!(corner(&window).unwrap().0, "COMP FAIL");
+    }
+
+    /// The button of the big meter stands in the corner, whatever the rows
+    /// beside it leave.
+    #[test]
+    fn the_big_meter_s_button_stands_in_the_corner() {
+        let six = &POWER.map(|(label, ..)| label)[..6];
+        for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
+            for pinned in [&[][..], &["Voltage"], &["Voltage", "PF"], six] {
+                let mut window = Window::big(power(), mode, 600.0, 400.0);
+                window.pin(pinned);
+                for (w, h) in [(300, 300), (800, 420), (1280, 668), (1300, 300), (420, 900)] {
+                    window.resize(w as f32, h as f32);
+                    let button = node_rect(&window.nodes, |n| {
+                        let does = n.label().unwrap_or_default();
+                        does.starts_with("Show the reading alone") || does.starts_with("Return to")
+                    });
+                    let off = window.size.to_pos2() - button.unwrap().right_bottom();
+                    assert!(
+                        off.max_elem() < 12.0,
+                        "{mode:?} {pinned:?} {w}x{h}: {off:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// What a screen reader is told.
