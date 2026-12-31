@@ -492,20 +492,6 @@ pub(crate) trait UiA11yExt {
         role: egui::accesskit::Role,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<R>;
-
-    /// Draw `add_contents` in a `ui.horizontal` row and lay the spoken
-    /// reading over it (see [`speak_reading`]), paced by `announce`.
-    /// `fingerprint` should hash everything the spoken label says, `context`
-    /// the mode (`None` for the placeholder); `make_label` is only invoked
-    /// when the label is shown.
-    fn spoken_reading<R>(
-        &mut self,
-        announce: AnnouncePolicy,
-        fingerprint: u64,
-        context: Option<u64>,
-        make_label: impl FnOnce() -> String,
-        add_contents: impl FnOnce(&mut Ui) -> R,
-    ) -> InnerResponse<R>;
 }
 
 impl UiA11yExt for Ui {
@@ -518,27 +504,6 @@ impl UiA11yExt for Ui {
         let scope = self.scope_builder(egui::UiBuilder::new().id_salt(id_salt), add_contents);
         set_role(self, scope.response.id, role);
         scope
-    }
-
-    fn spoken_reading<R>(
-        &mut self,
-        announce: AnnouncePolicy,
-        fingerprint: u64,
-        context: Option<u64>,
-        make_label: impl FnOnce() -> String,
-        add_contents: impl FnOnce(&mut Ui) -> R,
-    ) -> InnerResponse<R> {
-        let row = self.horizontal(add_contents);
-        hide_from_screen_readers(self, row.response.id);
-        speak_reading(
-            self,
-            row.response.rect,
-            announce,
-            fingerprint,
-            context,
-            make_label,
-        );
-        row
     }
 }
 

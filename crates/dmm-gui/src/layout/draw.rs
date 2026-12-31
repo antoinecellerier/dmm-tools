@@ -91,6 +91,7 @@ pub(crate) fn show_across<'t, C: 'static>(
 
 /// [`show_across`] a node nothing is held or chosen in, so that nothing is
 /// kept of its layout.
+#[cfg(test)]
 pub(crate) fn show_plain<C: 'static>(app: &mut C, ui: &mut Ui, node: &Node<C>) {
     show_across(app, ui, node, &mut Kept::default());
 }

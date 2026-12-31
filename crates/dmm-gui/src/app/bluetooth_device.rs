@@ -544,21 +544,6 @@ impl App {
             && self.connection.state == ConnectionState::Disconnected
     }
 
-    /// What [`Self::bluetooth_offers`] draws, for the meter-only view
-    /// to key its fit on: nothing, the Auto button, the folded line, or the
-    /// line with its rows.
-    pub(super) fn bluetooth_offer_shape(&self) -> usize {
-        if self.offers_bluetooth_auto() {
-            1
-        } else if !self.offers_other_devices() {
-            0
-        } else if self.bluetooth.unfolded {
-            3 + self.bluetooth.offered.len()
-        } else {
-            2
-        }
-    }
-
     /// Open `device` and keep it as the **Bluetooth device**.
     pub(super) fn pick_offered(&mut self, device: Heard) {
         self.choose_bluetooth_device(Some(device));
@@ -838,22 +823,52 @@ mod tests {
     #[test]
     fn a_connect_that_found_no_meter_offers_what_it_heard() {
         let mut app = found_no_meter(2);
-        assert_eq!(app.bluetooth_offer_shape(), 2, "folded");
-        app.bluetooth.unfolded = true;
-        assert_eq!(
-            app.bluetooth_offer_shape(),
-            5,
-            "the line, the hint, two rows"
-        );
+        assert!(app.offers_other_devices());
+        assert!(!app.bluetooth.unfolded, "folded");
         app.begin_bluetooth_offer();
-        assert_eq!(app.bluetooth_offer_shape(), 0, "a new Connect");
+        assert!(!app.offers_other_devices(), "a new Connect");
 
-        assert_eq!(found_no_meter(0).bluetooth_offer_shape(), 0, "none heard");
+        assert!(!found_no_meter(0).offers_other_devices(), "none heard");
         let mut app = test_app();
         let heard = app.begin_bluetooth_offer();
         *heard.lock().unwrap() = scenario_devices(2);
         app.deliver(failed(Error::Timeout));
-        assert_eq!(app.bluetooth_offer_shape(), 0, "another failure");
+        assert!(!app.offers_other_devices(), "another failure");
+    }
+
+    /// The offer under a notice stays in a narrow column, in any language:
+    /// a button takes a second line rather than run past the edge.
+    #[test]
+    fn the_offers_stay_in_a_narrow_column() {
+        use crate::app::test_support::{drawn_texts, headless_frame};
+        for language in dmm_shared::l10n::languages() {
+            let mut auto = chosen("auto");
+            auto.deliver(failed(Error::AdapterNotFound(ADDRESS.to_string())));
+            let mut others = found_no_meter(2);
+            others.bluetooth.unfolded = true;
+            others.bluetooth.offered[0].name = "A meter of a very long name indeed".into();
+            for mut app in [auto, others] {
+                app.l10n = crate::l10n::startup(language.id).into();
+                let ctx = crate::app::styled_context_touch();
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(160.0, 900.0));
+                let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                    let notes = app.notes(ui, None).into_iter().map(Into::into);
+                    let notes = crate::layout::column(notes.collect());
+                    crate::layout::show_plain(&mut app, ui, &notes);
+                });
+                let texts = drawn_texts(&out);
+                assert!(!texts.is_empty());
+                for text in texts {
+                    let right = text.pos.x + text.galley.size().x;
+                    let words = text.galley.text();
+                    assert!(
+                        right <= screen.right() + 1.0,
+                        "{}: {words:?}, {right}",
+                        language.id
+                    );
+                }
+            }
+        }
     }
 
     /// Clicking the line unfolds it, and clicking a device chooses it and
@@ -866,7 +881,9 @@ mod tests {
         ctx.enable_accesskit();
         let frame = |app: &mut App, events| {
             let out = headless_frame(&ctx, None, None, events, |ui| {
-                app.show_notes(ui, None);
+                let notes = app.notes(ui, None).into_iter().map(Into::into);
+                let notes = crate::layout::column(notes.collect());
+                crate::layout::show_plain(app, ui, &notes);
             });
             a11y(&out).0
         };

@@ -1,14 +1,15 @@
 //! The view the big meter's sub-values scroll in, where a small window has no
 //! room for all of them at the smallest text.
 
-use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::style::{ScrollFadeStyle, ScrollStyle};
-use eframe::egui::{
-    Context, EventFilter, Id, Key, Modifiers, Rect, ScrollArea, Sense, Ui, UiBuilder, Vec2, vec2,
-};
+use eframe::egui::{EventFilter, FontId, Id, Key, Modifiers, ScrollArea, Sense, Ui, vec2};
 
+use super::MIN_AUX_FONT_SIZE;
+use super::column::AUX_ROW_GAP;
 use crate::a11y::{paint_focus_ring, set_accessible_label};
+use crate::app::App;
+use crate::layout::{Content, Draw, Measure, Slot};
 
 /// The width kept off the rows for the scroll bar: that of the bar under the
 /// pointer, which is wider than at rest, and a gap.
@@ -19,35 +20,41 @@ fn view_id() -> Id {
     Id::unique("aux_view")
 }
 
-/// Where the view is, while the sub-values scroll.
-pub(super) fn scrolled_view(ctx: &Context) -> Option<Rect> {
-    ctx.read_response(view_id()).map(|view| view.rect)
-}
-
-/// Draw `add_rows` in a view of `size` at the cursor, scrolled by the wheel, a
-/// drag or, with the keyboard focus on it, the keys; `row` is what an arrow
-/// scrolls by. `id` is the scroll position's.
+/// The view, scrolled by the wheel, a drag or, with the keyboard focus on it,
+/// the keys.
 ///
 /// The bar shows without a pointer over the view, unlike the panels': the rows
 /// can end at a whole one, with nothing else to say that more follow.
-pub(super) fn show_scrolled<R>(
-    ui: &mut Ui,
-    l10n: &Localizer,
-    id: Id,
-    size: Vec2,
-    row: f32,
-    add_rows: impl FnOnce(&mut Ui) -> R,
-) -> (Rect, R) {
-    let rect = Rect::from_min_size(ui.cursor().min, size);
-    let view = ui.interact(rect, view_id(), Sense::focusable_noninteractive());
-    set_accessible_label(ui, view.id, &tr!(l10n, "reading-sub-values.a11y"));
-    let by = if view.has_focus() {
-        scroll_keys(ui, view.id, row, size.y)
-    } else {
-        0.0
-    };
-    let drawn = ui
-        .scope_builder(UiBuilder::new().scope_id(id).max_rect(rect), |ui| {
+pub(super) struct SubValuesView;
+
+impl Draw for SubValuesView {
+    fn measure(&self, _ui: &Ui) -> Measure {
+        Measure::fixed(0.0, 0.0)
+    }
+    fn draw(&self, _app: &mut App, _at: Slot<'_>) {}
+    fn scroll(&self, app: &mut App, at: Slot<'_>, height: f32, content: &mut Content<'_>) {
+        let (ui, rect) = (at.ui, at.rect);
+        // Of another mode or meter: from its first row.
+        let (own, shown) = (ui.scope_id(), Id::unique("aux_view_of"));
+        let last = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or(shown, own), own));
+        let start = (last != own).then_some(0.0);
+        if height <= rect.height() {
+            // Nothing to scroll, and no stop for the Tab key.
+            content(app, ui);
+            return;
+        }
+        let view = ui.interact(rect, view_id(), Sense::focusable_noninteractive());
+        set_accessible_label(ui, view.id, &tr!(app.l10n, "reading-sub-values.a11y"));
+        let by = if view.has_focus() {
+            // They scroll at the smallest text only.
+            let text = FontId::monospace(MIN_AUX_FONT_SIZE);
+            let row = ui.fonts_mut(|f| f.row_height(&text)) + AUX_ROW_GAP;
+            scroll_keys(ui, view.id, row, rect.height())
+        } else {
+            0.0
+        };
+        // Not for the ring, which is drawn over them.
+        ui.scope(|ui| {
             // egui's own handle is a button's grey, too faint to be seen at
             // rest.
             let handle = ui.visuals().weak_text_color();
@@ -62,12 +69,15 @@ pub(super) fn show_scrolled<R>(
                 },
                 ..ScrollStyle::thin()
             };
-            ScrollArea::vertical()
-                .auto_shrink([false; 2])
-                .max_height(size.y)
+            let mut area = ScrollArea::vertical();
+            if let Some(start) = start {
+                area = area.vertical_scroll_offset(start);
+            }
+            area.auto_shrink(false)
+                .max_height(rect.height())
                 .min_scrolled_height(0.0)
                 .show(ui, |ui| {
-                    let drawn = add_rows(ui);
+                    content(app, ui);
                     if by != 0.0 {
                         // To either end and no further: egui does not hold a
                         // scroll to them while a flick springs back from one.
@@ -76,13 +86,10 @@ pub(super) fn show_scrolled<R>(
                         let up = (rect.top() - rows.top()).max(0.0);
                         ui.scroll_with_delta(vec2(0.0, by.clamp(down, up)));
                     }
-                    drawn
-                })
-                .inner
-        })
-        .inner;
-    paint_focus_ring(ui, &view);
-    (rect, drawn)
+                });
+        });
+        paint_focus_ring(ui, &view);
+    }
 }
 
 /// How far the keys pressed this frame scroll the focused view `id`, down

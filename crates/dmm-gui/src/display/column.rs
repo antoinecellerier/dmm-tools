@@ -4,44 +4,82 @@
 use std::borrow::Cow;
 use std::rc::Rc;
 
-use dmm_lib::measurement::{AuxValue, Elapsed, MeasuredValue, Measurement};
+use dmm_lib::measurement::{AuxValue, Elapsed, MeasuredValue, Measurement, duration_str};
 use dmm_lib::text::TextKind;
 use dmm_shared::tr;
 
-use super::aux_columns::{DASHES, time_text};
 use super::aux_fold::{AUX_TEXT as MODE, Pin, fold_line};
-use super::aux_grid::{AUX_ROW_GAP, AUX_VALUE_WIDTH, UNIT_GAP, aux_color};
+use super::aux_scroll::{BAR_ROOM, SubValuesView};
 use super::readout::{RangeAtRest, Readout, ReadoutKind, mode_switch_offered};
 use super::text::{aux_with_times, row_fingerprint, row_label};
 use super::*;
 use crate::a11y::{speak_item, speak_reading};
-use crate::app::{App, Sizing};
+use crate::app::App;
 use crate::layout::{
     Align as On, Draw, Item, Len, Measure, Node, Piece, Rank, Size, Slot, Text, choice, column, em,
-    fit_width, flow, form, nothing, piece, pt, row, rule, sized_text, space, text, text_size, wrap,
+    fit_width, flow, form, nothing, piece, pt, row, rule, scroll, sized_text, space, text,
+    text_size, wrap,
 };
+use eframe::egui::Id;
 
 /// The value's own size, and what stands by it as a part of that.
-const VALUE: Len = em(1.0, MIN_AUX_FONT_SIZE);
+pub(super) const VALUE: Len = em(1.0, MIN_AUX_FONT_SIZE);
 /// A row's time, smaller than its name.
 const TIME: Len = em(0.8 * MODE_SIZE_RATIO, MIN_AUX_FONT_SIZE);
 /// The value's size under which the text by it shrinks no more.
-const SMALLEST: Len = pt(MIN_AUX_FONT_SIZE / MODE_SIZE_RATIO);
-/// The least column width, at the Compact density, for the reading on one line
-/// with its mode, range and badges.
+pub(super) const FULL_SIZE_FROM: f32 = MIN_AUX_FONT_SIZE / MODE_SIZE_RATIO;
+const SMALLEST: Len = pt(FULL_SIZE_FROM);
+/// The least column width for the reading on one line with its mode, range and
+/// badges, which are texts: no wider for a finger.
 const ONE_LINE_READING: f32 = 340.0;
 /// Between the blocks of a reading on one line.
-const BLOCKS: Len = em(0.3 * MODE_SIZE_RATIO, 2.0);
+pub(super) const BLOCKS: Len = em(0.3 * MODE_SIZE_RATIO, 2.0);
+
+/// The digits, signs and points every sub-value has room for, as the
+/// reading's own value has.
+const AUX_VALUE_WIDTH: usize = 7;
+
+/// Gap between a value and its unit, as between the reading and its own.
+const UNIT_GAP: f32 = 2.0;
+
+/// Gap between two sub-value rows.
+pub(super) const AUX_ROW_GAP: f32 = 2.0;
+
+/// The colour of a sub-value's digits: the error colour for an overload, as
+/// the main value has it, and for a failed comparison — and the text still
+/// reads "OL" or "FAIL", so the state is never signalled by color alone.
+pub(crate) fn aux_color(aux: &AuxValue, tc: &ThemeColors) -> Color32 {
+    match aux.value {
+        MeasuredValue::Overload | MeasuredValue::Verdict { pass: false } => tc.status_error(),
+        _ => tc.reading(),
+    }
+}
+
+/// What a row shows when the meter stopped sending its value: several dashes,
+/// as one is easily missed at the smallest text size.
+pub(crate) const DASHES: &str = "---";
+
+/// A time beside its value's name: a moment behind an `@`, a span alone.
+fn time_text(time: Elapsed) -> String {
+    let duration = duration_str(time.secs());
+    match time {
+        Elapsed::At(_) => format!("@{duration}"),
+        Elapsed::Over(_) => duration,
+    }
+}
 
 /// A measurement and what it is drawn with.
-struct Reading<'a> {
-    ui: &'a Ui,
-    cx: ReadingCtx<'a>,
-    m: &'a Measurement,
+pub(super) struct Reading<'a> {
+    pub(super) ui: &'a Ui,
+    pub(super) cx: ReadingCtx<'a>,
+    pub(super) m: &'a Measurement,
     /// The sub-values that stay where they don't all have room.
-    folded: Option<&'a Folded>,
+    pub(super) folded: Option<&'a Folded>,
     /// The spoken reading is the whole line, not the value alone.
-    said_whole: bool,
+    pub(super) said_whole: bool,
+    /// The sub-values keep in proportion to the value, whose size goes by the
+    /// room for all of it.
+    pub(super) in_proportion: bool,
 }
 
 /// The reading as a column draws it: full, at `size` points or the largest its
@@ -55,12 +93,16 @@ pub(crate) fn reading(
     size: f32,
     short: bool,
 ) -> Node {
-    let mut forms = vec![form("full", shown_as(ui, cx, m, folded, Some(size)))];
+    let full = shown_as(ui, cx, m, folded, Shape::Full(size));
+    let mut forms = vec![form("full", full)];
     forms.extend(short.then(|| {
-        let line = shown_as(ui, cx, m, folded, None);
-        // Not by the mode's own words: the dial would change the form.
-        let wide = ONE_LINE_READING * Sizing::of(ui.ctx()).scale();
-        form("short", column(vec![space(wide, 0.0).into(), line.into()]))
+        let line = shown_as(ui, cx, m, folded, Shape::Line);
+        // At least as wide whatever the mode's words are, or a turn of the
+        // dial would change the form.
+        form(
+            "short",
+            column(vec![space(ONE_LINE_READING, 0.0).into(), line.into()]),
+        )
     }));
     let node = choice("reading", forms).rank(Rank::Reading);
     match m {
@@ -69,35 +111,54 @@ pub(crate) fn reading(
     }
 }
 
-/// What the room held in a reading belongs to. A Scale's unit is not one of
-/// the meter's, whose longest is kept for.
-fn epoch<'a>(cx: &ReadingCtx<'a>, m: &'a Measurement) -> impl std::hash::Hash + 'a {
+/// What the room held in a reading belongs to: it starts over with another
+/// meter or mode, and as there come to be no, one or several sub-values.
+pub(super) fn epoch<'a>(cx: &ReadingCtx<'a>, m: &'a Measurement) -> impl std::hash::Hash + 'a {
     let aux = m.aux_values.len().min(2);
-    (cx.meter, &m.mode, cx.state.scaled, aux)
+    (cx.meter, &m.mode, aux)
 }
 
-/// The reading full, at `size` points, or without one on a line.
+/// The two shapes of a reading in a column.
+#[derive(Clone, Copy)]
+enum Shape {
+    /// The value this large, with the rest beside or under it.
+    Full(f32),
+    /// All but the sub-values on one line.
+    Line,
+}
+
+impl Shape {
+    fn size(self) -> Len {
+        pt(match self {
+            Self::Full(size) => size,
+            Self::Line => COMPACT_READING_FONT_SIZE,
+        })
+    }
+}
+
 fn shown_as(
     ui: &Ui,
     cx: ReadingCtx<'_>,
     m: Option<&Measurement>,
     folded: Option<&Folded>,
-    size: Option<f32>,
+    shape: Shape,
 ) -> Node {
     let Some(m) = m else {
-        return no_reading(ui, &cx, size);
+        return no_reading(ui, &cx, shape);
     };
     let reading = Reading {
         ui,
         cx,
         m,
         folded,
-        said_whole: size.is_none() && !cx.choices.any_offered(),
+        said_whole: matches!(shape, Shape::Line) && !cx.choices.any_offered(),
+        in_proportion: false,
     };
-    match size {
-        Some(size) => sized_text(pt(size), reading.full()),
-        None => sized_text(pt(COMPACT_READING_FONT_SIZE), reading.short()),
-    }
+    let shown = match shape {
+        Shape::Full(_) => reading.full(),
+        Shape::Line => reading.short(),
+    };
+    sized_text(shape.size(), shown)
 }
 
 impl Reading<'_> {
@@ -181,7 +242,7 @@ impl Reading<'_> {
     }
 
     /// The digits, said by a screen reader with all that goes with them.
-    fn value(&self) -> Node {
+    pub(super) fn value(&self) -> Node {
         self.spoken(self.digits())
     }
 
@@ -189,13 +250,14 @@ impl Reading<'_> {
         let around = Spoken {
             said: Some(self.cx.aux.said(self.m).clone()),
             no_reading: String::new(),
+            help: String::new(),
         };
         what.within(Rc::new(around), Size::default()).id("value")
     }
 
     /// The value and the mode line beside each other. With nothing to pick on
     /// the line, all of it is the spoken reading.
-    fn line(&self, size: Len, range: RangeAtRest) -> Node {
+    pub(super) fn line(&self, size: Len, range: RangeAtRest) -> Node {
         let value = if self.said_whole {
             self.digits()
         } else {
@@ -215,15 +277,16 @@ impl Reading<'_> {
         }
     }
 
-    /// The mode line beside the value. It keeps the room its badges took once
-    /// they are gone, where the sub-values under it would move each time.
-    fn mode_beside(&self, size: Len, range: RangeAtRest) -> Node {
+    /// The mode line beside something. It keeps the room its badges took once
+    /// they are gone, where the value's size or the place of the sub-values
+    /// would change each time.
+    pub(super) fn mode_beside(&self, size: Len, range: RangeAtRest) -> Node {
         let parts = self.mode_parts(size, range).into_iter().map(Into::into);
         let line = row(parts.collect()).gap(BLOCKS).align(On::Center);
-        if self.m.aux_values.is_empty() {
-            line
-        } else {
+        if self.in_proportion || !self.m.aux_values.is_empty() {
             line.hold("mode beside")
+        } else {
+            line
         }
     }
 
@@ -236,12 +299,12 @@ impl Reading<'_> {
     /// The mode line under the value: smaller where it would not hold on one
     /// row, and on more rows once its text is the smallest.
     fn mode_under(&self) -> Node {
-        let parts = || self.mode_parts(MODE, RangeAtRest::Label);
+        let parts = self.mode_parts(MODE, RangeAtRest::Label);
         let gap = em(0.5 * MODE_SIZE_RATIO, 2.0);
-        let one = row(parts().into_iter().map(Into::into).collect())
+        let one = row(parts.iter().cloned().map(Into::into).collect())
             .gap(gap)
             .align(On::Center);
-        let folded = wrap(parts()).gap(gap);
+        let folded = wrap(parts).gap(gap);
         let (one, folded) = if self.m.aux_values.is_empty() {
             (one, folded)
         } else {
@@ -259,7 +322,7 @@ impl Reading<'_> {
     }
 
     /// The mode, the range and the badges after them.
-    fn mode_parts(&self, size: Len, range: RangeAtRest) -> Vec<Node> {
+    pub(super) fn mode_parts(&self, size: Len, range: RangeAtRest) -> Vec<Node> {
         let ReadingCtx {
             l10n,
             tc,
@@ -334,7 +397,17 @@ impl Reading<'_> {
     }
 
     /// The sub-values `aux` draws, with what shows the others and picks them.
-    fn sub_values_of(&self, aux: &AuxShown) -> Node {
+    pub(super) fn sub_values_of(&self, aux: &AuxShown) -> Node {
+        self.sub_values_in(aux, None)
+    }
+
+    /// [`sub_values_of`](Self::sub_values_of), in a view of that name they
+    /// scroll in if they are to.
+    pub(super) fn sub_values_in(
+        &self,
+        aux: &AuxShown,
+        scrolled: Option<crate::layout::Id>,
+    ) -> Node {
         let cx = ReadingCtx { aux, ..self.cx };
         let shown = aux.of(self.m);
         let many = self.m.aux_values.len() > 1;
@@ -342,16 +415,23 @@ impl Reading<'_> {
         if !shown.aux_values.is_empty() {
             let rows = |cut| self.rows(shown, &aux.unspoken, cut);
             // Text shrinks before a name is cut.
-            let rows = fit_width(SMALLEST, em(1.0, 0.0), rows(true)).fitting(rows(false));
-            parts.push(match aux.pin {
-                Some(inset) if many && aux.fold.is_none() => row(vec![
+            let rows: Node = if let Some(name) = scrolled {
+                scroll(name, BAR_ROOM, 1, rows(false)).scrolled_by(Rc::new(SubValuesView))
+            } else if self.in_proportion {
+                rows(false)
+            } else {
+                fit_width(SMALLEST, em(1.0, 0.0), rows(true)).fitting(rows(false))
+            };
+            parts.push(if aux.pin && many && aux.fold.is_none() {
+                row(vec![
                     rows.grow(1.0),
-                    piece(Pin::bare(inset, aux.choosing)).into(),
+                    // On the first row.
+                    column(vec![piece(Pin { open: aux.choosing }).into()]).into(),
                 ])
-                // On the first row.
-                .align(On::Start)
-                .into(),
-                _ => rows.into(),
+                .align(On::Fill)
+                .into()
+            } else {
+                rows.into()
             });
         }
         if let Some(fold) = &aux.fold {
@@ -399,13 +479,17 @@ impl Reading<'_> {
         }
         let mut named: Vec<Item<_>> = vec![name.into()];
         if let Some(time) = time {
-            // Minutes from the start, so that the first one moves nothing.
-            let minutes = match time {
-                Elapsed::At(_) => Elapsed::At(599),
-                Elapsed::Over(_) => Elapsed::Over(599),
+            // Room for the longest under ten minutes from the start, then for
+            // the longest under an hour, and from there on for any.
+            let longest = [599, 3599, 359_999];
+            let longest = longest.into_iter().find(|most| time.secs() <= *most);
+            let longest = longest.unwrap_or(time.secs());
+            let longest = match time {
+                Elapsed::At(_) => Elapsed::At(longest),
+                Elapsed::Over(_) => Elapsed::Over(longest),
             };
             let shown_at = |time| text(time_text(time), TIME).color(weak).silent();
-            let slot = Node::from(shown_at(time)).room_for(Rc::new(shown_at(minutes)));
+            let slot = Node::from(shown_at(time)).room_for(Rc::new(shown_at(longest)));
             named.push(slot.into());
         }
         let absent = matches!(aux.value, MeasuredValue::Absent);
@@ -460,12 +544,12 @@ impl Reading<'_> {
 }
 
 /// What stands in for a reading: dashes at its size, and the words.
-fn no_reading(ui: &Ui, cx: &ReadingCtx<'_>, size: Option<f32>) -> Node {
+fn no_reading(ui: &Ui, cx: &ReadingCtx<'_>, shape: Shape) -> Node {
     let words = tr!(cx.l10n, "reading-none");
     let weak = ui.visuals().weak_text_color();
     let dashes = |shown: String| text(shown, VALUE).mono().color(weak).silent();
-    let line = match size {
-        Some(_) => row(vec![
+    let line = match shape {
+        Shape::Full(_) => row(vec![
             dashes(crate::NO_DATA.to_owned()).into(),
             text(&*words, text_size(ui, &TextStyle::Body))
                 .color(weak)
@@ -474,20 +558,24 @@ fn no_reading(ui: &Ui, cx: &ReadingCtx<'_>, size: Option<f32>) -> Node {
         ])
         .gap(pt(ui.spacing().item_spacing.x))
         .align(On::Center),
-        None => dashes(format!("{} {words}", crate::NO_DATA)).into(),
+        Shape::Line => dashes(format!("{} {words}", crate::NO_DATA)).into(),
     };
     let around = Spoken {
         said: None,
         no_reading: words.into_owned(),
+        help: String::new(),
     };
     let line = line.within(Rc::new(around), Size::default()).id("value");
-    sized_text(pt(size.unwrap_or(COMPACT_READING_FONT_SIZE)), line)
+    sized_text(shape.size(), line)
 }
 
 /// What a screen reader hears of the reading, over what is drawn of it.
-struct Spoken {
-    said: Option<Measurement>,
-    no_reading: String,
+pub(super) struct Spoken {
+    pub(super) said: Option<Measurement>,
+    pub(super) no_reading: String,
+    /// What to do about there being none, for a screen reader to describe it
+    /// with.
+    pub(super) help: String,
 }
 
 impl Draw for Spoken {
@@ -504,6 +592,12 @@ impl Draw for Spoken {
             live_region_context(said),
             || live_region_label(l10n, said, state, &self.no_reading),
         );
+        if !self.help.is_empty() {
+            let reading = crate::a11y::reading_region_id();
+            at.ui
+                .ctx()
+                .accesskit_node_builder(reading, |node| node.set_description(&*self.help));
+        }
     }
 }
 
@@ -541,39 +635,83 @@ impl Draw for SpokenRow {
 pub(super) mod tests {
     use super::super::tests::{aux, plain};
     use super::*;
-    use crate::app::test_support::{connected_to, drawn_texts, headless_frame};
-    use crate::layout::{Kept, show_across};
+    use crate::app::test_support::{connected_to, drawn_texts, headless_frame, picks};
+    use crate::display::{Around, Notice, ReadoutPick, UNDER_READING, big_reading};
+    use crate::layout::{Kept, show, show_across};
     use dmm_lib::flags::StatusFlags;
+    use eframe::egui::Pos2;
 
-    /// Draw the reading in a column as wide as `ui`, which remembers its
-    /// layouts, with `cx`'s lists offered by the app.
+    /// Have `lay_out` draw in an app connected to a meter that shows `m` and
+    /// offers `cx`'s lists, with what `ui` remembers of its layouts, and say
+    /// what was picked.
+    fn with_app(
+        ui: &mut Ui,
+        cx: &ReadingCtx<'_>,
+        m: Option<&Measurement>,
+        lay_out: impl FnOnce(&mut Ui, &mut App, &mut Kept),
+    ) -> Option<ReadoutPick> {
+        thread_local! {
+            static APP: std::cell::RefCell<App> = connected_to("ut61eplus").into();
+        }
+        APP.with_borrow_mut(|app| {
+            let mut picks = picks(app);
+            app.last_measurement = m.cloned();
+            app.offer(cx.choices);
+            let announce = cx.state.announce;
+            app.settings.announce_interval_secs =
+                announce.every.map(|every| every.as_secs() as u32);
+            app.settings.announce_only_focused = announce.focus_only;
+            let id = ui.scope_id().with("layouts");
+            let mut kept: Kept = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+            lay_out(ui, app, &mut kept);
+            ui.data_mut(|d| d.insert_temp(id, kept));
+            picks().pop()
+        })
+    }
+
+    /// Draw the reading in a column as wide as `ui`.
     pub(in super::super) fn draw(
         ui: &mut Ui,
         cx: &ReadingCtx<'_>,
         m: Option<&Measurement>,
         size: Option<f32>,
-    ) {
-        thread_local! {
-            static APP: std::cell::RefCell<App> = connected_to("ut61eplus").into();
-        }
-        APP.with_borrow_mut(|app| {
-            app.last_measurement = m.cloned();
-            app.offer(cx.choices);
-            let id = ui.scope_id().with("column");
-            let mut kept: Kept = ui.data(|d| d.get_temp(id)).unwrap_or_default();
-            let mut node = shown_as(ui, *cx, m, None, size);
+    ) -> Option<ReadoutPick> {
+        with_app(ui, cx, m, |ui, app, kept| {
+            let shape = size.map_or(Shape::Line, Shape::Full);
+            let mut node = shown_as(ui, *cx, m, None, shape);
             if let Some(m) = m {
                 node = node.epoch(epoch(cx, m));
             }
-            show_across(app, ui, &node, &mut kept);
-            ui.data_mut(|d| d.insert_temp(id, kept));
-        });
+            show_across(app, ui, &node, kept);
+        })
+    }
+
+    /// Draw the big meter, a text under its reading, in all of `ui`.
+    pub(in super::super) fn draw_big(
+        ui: &mut Ui,
+        cx: &ReadingCtx<'_>,
+        m: Option<&Measurement>,
+        notice: Option<Notice<'_>>,
+    ) -> Option<ReadoutPick> {
+        with_app(ui, cx, m, |ui, app, kept| {
+            let around = Around {
+                notice,
+                gone: None,
+                below: vec![text("below", UNDER_READING).into()],
+                corner: None,
+                warnings: None,
+            };
+            let node = big_reading(ui, *cx, m, None, &around);
+            show(app, ui, ui.max_rect(), &node, kept);
+        })
     }
 
     /// The texts of `m` on one line, each with its colour.
     fn short(cx: &ReadingCtx<'_>, m: &Measurement) -> Vec<(String, Color32)> {
         let ctx = crate::app::styled_context();
-        let out = headless_frame(&ctx, None, None, vec![], |ui| draw(ui, cx, Some(m), None));
+        let out = headless_frame(&ctx, None, None, vec![], |ui| {
+            draw(ui, cx, Some(m), None);
+        });
         let colored = drawn_texts(&out).into_iter().map(|t| {
             let color = t.galley.job.sections[0].format.color;
             (t.galley.text().trim().to_owned(), color)
@@ -663,13 +801,154 @@ pub(super) mod tests {
         let cx = plain(&tc, Default::default());
         let ctx = crate::app::styled_context();
         let texts = |ctx: &eframe::egui::Context, size| -> Vec<(String, Pos2)> {
-            let out = headless_frame(ctx, None, None, vec![], |ui| draw(ui, &cx, Some(&m), size));
+            let out = headless_frame(ctx, None, None, vec![], |ui| {
+                draw(ui, &cx, Some(&m), size);
+            });
             let texts = drawn_texts(&out).into_iter();
             texts.map(|t| (t.galley.text().to_owned(), t.pos)).collect()
         };
         for size in [Some(36.0), None, Some(36.0), Some(72.0), None] {
             let alone = texts(&crate::app::styled_context(), size);
             assert_eq!(texts(&ctx, size), alone, "{size:?}");
+        }
+    }
+
+    fn timed(label: &'static str, digits: &str, unit: &'static str, at: Elapsed) -> AuxValue {
+        AuxValue {
+            elapsed_secs: Some(at),
+            ..aux(label, digits, unit)
+        }
+    }
+
+    fn reading_with(aux_values: Vec<AuxValue>) -> Measurement {
+        let value = MeasuredValue::Normal(5.0);
+        let mut m = Measurement::test_fixture(value, "V", StatusFlags::default());
+        m.aux_values = aux_values;
+        m
+    }
+
+    /// A MIN/MAX session `secs` long.
+    fn min_max(secs: u32) -> Measurement {
+        reading_with(vec![
+            timed("Max", "3.6107", "", Elapsed::At(secs)),
+            timed("Average", "3.1900", "", Elapsed::Over(secs)),
+            timed("Min", "2.7893", "", Elapsed::At(secs)),
+        ])
+    }
+
+    fn power() -> Measurement {
+        reading_with(vec![
+            aux("Voltage", "229.53", "V"),
+            aux("Current", "142.71", "mA"),
+            timed("Energy", "23.665", "Wh", Elapsed::Over(2412)),
+            aux("PF", "0.412", ""),
+            aux("Frequency", "50.1", "Hz"),
+        ])
+    }
+
+    /// Where each text is that a reading of `m` draws `width` wide on `ctx`.
+    fn places(ctx: &eframe::egui::Context, m: &Measurement, width: f32) -> Vec<(String, Pos2)> {
+        let tc = crate::settings::Settings::default().theme_colors(true);
+        let screen = eframe::egui::vec2(width, 600.0);
+        let screen = eframe::egui::Rect::from_min_size(Pos2::ZERO, screen);
+        let out = headless_frame(ctx, Some(screen), None, vec![], |ui| {
+            draw(ui, &plain(&tc, Default::default()), Some(m), Some(36.0));
+        });
+        let texts = drawn_texts(&out).into_iter();
+        texts.map(|t| (t.galley.text().to_owned(), t.pos)).collect()
+    }
+
+    /// The texts of `before` that are elsewhere in `after`, one that says
+    /// something else now aside.
+    fn moved(before: &[(String, Pos2)], after: &[(String, Pos2)]) -> Vec<String> {
+        assert_eq!(before.len(), after.len());
+        let both = before.iter().zip(after);
+        let moved = both.filter(|(b, a)| b.0 == a.0 && b.1 != a.1);
+        moved.map(|(b, _)| b.0.clone()).collect()
+    }
+
+    /// Digits, a sign and an overload have their room from the start.
+    #[test]
+    fn a_change_of_digits_moves_nothing() {
+        for width in [240.0, 446.0, 900.0] {
+            let ctx = crate::app::styled_context();
+            let before = places(&ctx, &power(), width);
+            let mut m = power();
+            m.aux_values[0].display_raw = Some("-1.5".into());
+            m.aux_values[1].value = MeasuredValue::Overload;
+            m.aux_values[3].display_raw = Some("-0.041".into());
+            let after = places(&ctx, &m, width);
+            assert_eq!(moved(&before, &after), [""; 0], "{width} wide");
+        }
+    }
+
+    /// A time past its first minute moves nothing. At ten minutes and at the
+    /// first hour it takes more room, once each, and a session started again
+    /// keeps that.
+    #[test]
+    fn a_time_growing_moves_its_row_twice_at_most() {
+        for width in [240.0, 446.0, 900.0] {
+            let ctx = crate::app::styled_context();
+            let mut last = places(&ctx, &min_max(0), width);
+            for secs in [59, 60, 599, 600, 610, 3599, 3600, 35_999, 359_999, 5] {
+                let now = places(&ctx, &min_max(secs), width);
+                if ![600, 3600].contains(&secs) {
+                    let moved = moved(&last, &now);
+                    assert_eq!(moved, [""; 0], "{secs} s, {width} wide");
+                }
+                last = now;
+            }
+        }
+    }
+
+    #[test]
+    fn other_sub_values_keep_none_of_the_last_ones_room() {
+        let ctx = crate::app::styled_context();
+        for width in [240.0, 446.0, 900.0] {
+            let alone = places(&crate::app::styled_context(), &min_max(17), width);
+            places(&ctx, &power(), width);
+            assert_eq!(places(&ctx, &min_max(17), width), alone, "{width} wide");
+        }
+    }
+
+    /// The sub-values of a big meter are where they leave the value the
+    /// largest: beside it in a wide, short window, all of it centred, and
+    /// under it in a narrow or a tall one.
+    #[test]
+    fn the_shape_of_the_window_places_the_sub_values() {
+        let m = min_max(17);
+        let tc = crate::settings::Settings::default().theme_colors(true);
+        for (w, h, beside) in [
+            (1998.0, 275.0, true),
+            (1200.0, 200.0, true),
+            (420.0, 300.0, false),
+            (900.0, 640.0, false),
+            (1998.0, 1400.0, false),
+        ] {
+            let ctx = crate::app::styled_context();
+            let screen = eframe::egui::Rect::from_min_size(Pos2::ZERO, eframe::egui::vec2(w, h));
+            let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                let cx = plain(&tc, Default::default());
+                draw_big(ui, &cx, Some(&m), None);
+            });
+            let texts = drawn_texts(&out);
+            let at = |shown: &str| {
+                let text = texts.iter().find(|t| t.galley.text().trim() == shown);
+                text.unwrap().visual_bounding_rect()
+            };
+            let value = format_value_display(&m).trim().to_owned();
+            let (value, max, min, mode) = (at(&value), at("Max"), at("Min"), at(&m.mode));
+            let case = format!("{w} by {h}: {value:?}, {max:?} to {min:?}, {mode:?}");
+            assert_eq!(value.right() < max.left(), beside, "{case}");
+            assert_eq!(value.bottom() < max.top(), !beside, "{case}");
+            if beside {
+                assert!(max.right() < mode.left(), "{case}");
+                let rows = max.union(min).center().y;
+                for other in [value.center().y, mode.center().y] {
+                    // The ink of digits and of words is not as high in a line.
+                    assert!((rows - other).abs() < 0.12 * value.height(), "{case}");
+                }
+            }
         }
     }
 }

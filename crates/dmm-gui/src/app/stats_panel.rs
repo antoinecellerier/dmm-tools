@@ -2,11 +2,10 @@
 //! session since its last reset and of the readings the graph shows, as one
 //! table that takes the shape its width allows.
 //!
-//! In the reading column (and the big meter) the table is transposed when it
-//! fits, one row per group; else one column per group; else stacked, one
-//! group under the other. In the strip over the graph in a narrow window,
-//! where height is what counts, it is transposed when it fits and otherwise a
-//! wrapped line per group, `Min 0.00 mA · Max 108.51 mA · …`.
+//! The table is transposed when it fits, one row per group; else it has one
+//! column per group; else the groups are stacked. Where the panels need the
+//! height, a wrapped line per group is another form,
+//! `Min 0.00 mA · Max 108.51 mA · …`.
 //!
 //! The columns are as wide as the widest figure the panel has drawn since its
 //! figures started over ([`StatsWidths`]), never as wide as the current one,
@@ -15,6 +14,8 @@
 
 use crate::settings::Panel;
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -25,35 +26,22 @@ use eframe::egui::{self, Color32, FontId, Ui, text::LayoutJob, text::TextFormat}
 
 use super::App;
 use crate::a11y::ResponseA11yExt;
+use crate::display::UNDER_READING;
 use crate::layout::{
-    Draw, Id, Measure, Node, Rank, Slot, Text, choice, column, form, id, piece, pt, show_across,
-    text,
+    Draw, Id, Len, Measure, Node, Rank, Slot, Text, choice, column, em, form, id, line_across,
+    piece, pt, text,
 };
 
-/// Where the panel is drawn, which decides the shapes it may take.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) enum StatsPlace {
-    /// A column of panels: transposed, else one column per group, else
-    /// stacked, and a wrapped line per group where the height is short.
-    Column,
-    /// Under the big meter's reading, which gives it the height it takes.
-    BigMeter,
-}
-
-impl StatsPlace {
-    /// The shapes the table may take here, the best first.
-    fn shapes(self) -> &'static [Shape] {
-        match self {
-            Self::Column => &[
-                Shape::Transposed,
-                Shape::Columns,
-                Shape::Stacked,
-                Shape::Lines,
-            ],
-            Self::BigMeter => &[Shape::Transposed, Shape::Columns, Shape::Stacked],
-        }
-    }
-}
+/// The shapes the table may take in a column of panels, the best first: a
+/// wrapped line per group is for where the height is short.
+const IN_COLUMN: &[Shape] = &[
+    Shape::Transposed,
+    Shape::Columns,
+    Shape::Stacked,
+    Shape::Lines,
+];
+/// Under the big meter's reading, which gives it the height it takes.
+const UNDER_BIG_METER: &[Shape] = &[Shape::Transposed, Shape::Columns, Shape::Stacked];
 
 /// The shape the table is drawn in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -413,6 +401,10 @@ fn span_text(secs: Option<f64>) -> String {
 const MIN_GAP: f32 = 8.0;
 const MAX_GAP: f32 = 24.0;
 
+/// The size of the table's text in a column. What stands around it is in
+/// proportion where that is another size.
+const TEXT: f32 = 12.0;
+
 /// Between two figures on a wrapped line.
 const SEPARATOR: &str = " \u{b7} ";
 
@@ -456,14 +448,8 @@ pub(super) struct StatsWidths {
 
 impl StatsWidths {
     /// Widen for `groups`, after starting over if the session did, which
-    /// began `since`, or the groups drawn changed. Returns whether a width
-    /// changed.
-    fn update(
-        &mut self,
-        since: Option<std::time::Instant>,
-        groups: &[FormattedStatsGroup],
-    ) -> bool {
-        let before = self.fit_key();
+    /// began `since`, or the groups drawn changed.
+    fn update(&mut self, since: Option<std::time::Instant>, groups: &[FormattedStatsGroup]) {
         if since != self.since
             || !groups
                 .iter()
@@ -477,7 +463,7 @@ impl StatsWidths {
             };
         }
         let chars = |s: &str| s.chars().count();
-        for g in groups {
+        for g in groups.iter() {
             for f in [&g.min, &g.max, &g.avg, &g.sd] {
                 self.number = self.number.max(chars(&f.number));
                 self.unit = self.unit.max(chars(&f.unit));
@@ -492,7 +478,6 @@ impl StatsWidths {
             }
             self.count = self.count.max(g.count.to_string().len());
         }
-        self.fit_key() != before
     }
 
     fn number(&self) -> usize {
@@ -514,17 +499,6 @@ impl StatsWidths {
     /// The count as wide as its column is kept for, `#0000`.
     fn count_template<'a>(&self, l10n: &'a Localizer) -> Cow<'a, str> {
         tr!(l10n, "stats-count", count = "0".repeat(self.count()))
-    }
-
-    /// What the big meter re-fits on: a column that widened can change the
-    /// table's shape, and with it the height left for the reading.
-    pub(super) fn fit_key(&self) -> [usize; 4] {
-        [
-            self.number(),
-            self.unit(),
-            self.integral_unit(),
-            self.count(),
-        ]
     }
 }
 
@@ -957,13 +931,104 @@ fn reset_button(ui: &mut Ui, app: &App, m: &Metrics, height: f32) -> egui::Respo
         .a11y_label(&name)
 }
 
+/// What the table shows, to be laid out at any size of its text.
+struct Figures {
+    l10n: Arc<Localizer>,
+    groups: Rc<[FormattedStatsGroup]>,
+    stats: Rc<[Stat]>,
+    widths: StatsWidths,
+    heading: Color32,
+    cursor: Color32,
+    /// The sizes asked for so far, by their bits.
+    sheets: RefCell<HashMap<u32, Rc<Sheet>>>,
+}
+
+impl Figures {
+    /// The figures with their text at `text` points.
+    fn sheet(&self, ui: &Ui, text: f32) -> Rc<Sheet> {
+        let mut sheets = self.sheets.borrow_mut();
+        let sheet = || Rc::new(Sheet::new(ui, self, text / TEXT));
+        sheets.entry(text.to_bits()).or_insert_with(sheet).clone()
+    }
+
+    fn metrics(&self, ui: &Ui, scale: f32) -> Metrics {
+        let main = FontId::proportional(TEXT * scale);
+        let sub = FontId::proportional(11.0 * scale);
+        let mono = FontId::monospace(TEXT * scale);
+        let digit = text_width(ui, "0", &mono);
+        let Self {
+            l10n,
+            groups,
+            stats,
+            widths,
+            ..
+        } = self;
+        let count_template = widths.count_template(l10n);
+        let span_w = groups
+            .iter()
+            .map(|g| text_width(ui, &g.span_text(), &sub))
+            .fold(text_width(ui, SPAN_TEMPLATE, &sub), f32::max);
+        let icon = FontId::proportional(RESET_ICON_SIZE * scale);
+        let reset_w = text_width(ui, RESET_ICON, &icon) + 2.0 * ui.spacing().button_padding.x;
+        let name_w = groups
+            .iter()
+            .map(|g| text_width(ui, &g.group.name(l10n), &main))
+            .fold(0.0, f32::max);
+        let session_w = text_width(ui, &Group::Session.name(l10n), &main);
+        let small = 6.0 * scale;
+        let visuals = ui.visuals();
+        Metrics {
+            caption_w: stats
+                .iter()
+                .map(|s| text_width(ui, &s.caption(l10n), &main))
+                .fold(0.0, f32::max),
+            name_w,
+            group_names: groups
+                .iter()
+                .map(|g| text_width(ui, &g.group.name(l10n), &sub))
+                .collect(),
+            stat_captions: stats
+                .iter()
+                .map(|s| text_width(ui, &s.caption(l10n), &sub))
+                .collect(),
+            session_w,
+            name_slot: name_w.max(session_w + small + reset_w),
+            span_w,
+            count_w: text_width(ui, &count_template, &sub),
+            heading_w: text_width(ui, &tr!(l10n, "stats-heading"), &sub),
+            reset_w,
+            number_w: digit * widths.number() as f32,
+            unit_w: digit * widths.unit() as f32,
+            integral_unit_w: digit * widths.integral_unit() as f32,
+            digit,
+            gap: MIN_GAP * scale,
+            scale,
+            small,
+            indent: 12.0 * scale,
+            space: [
+                text_width(ui, " ", &main),
+                text_width(ui, " ", &sub),
+                text_width(ui, " ", &mono),
+            ],
+            text: visuals.text_color(),
+            weak: visuals.weak_text_color(),
+            heading: self.heading,
+            cursor: self.cursor,
+            main,
+            sub,
+            mono,
+            icon,
+        }
+    }
+}
+
 /// The groups' figures as they are written, with what they are laid out
 /// from: all that any shape of the table takes.
 struct Sheet {
     l10n: Arc<Localizer>,
     m: Metrics,
-    groups: Vec<FormattedStatsGroup>,
-    stats: Vec<Stat>,
+    groups: Rc<[FormattedStatsGroup]>,
+    stats: Rc<[Stat]>,
     /// The room a wrapped line gives the span and count, and each statistic
     /// with its caption: by the columns' widths, not the figures of the frame.
     meta_w: f32,
@@ -971,29 +1036,23 @@ struct Sheet {
 }
 
 impl Sheet {
-    fn new(
-        ui: &Ui,
-        l10n: Arc<Localizer>,
-        m: Metrics,
-        groups: Vec<FormattedStatsGroup>,
-        stats: Vec<Stat>,
-        widths: &StatsWidths,
-    ) -> Self {
-        let count = widths.count_template(&l10n);
+    fn new(ui: &Ui, of: &Figures, scale: f32) -> Self {
+        let m = of.metrics(ui, scale);
+        let count = of.widths.count_template(&of.l10n);
         let meta = format!("{SPAN_TEMPLATE}{SEPARATOR}{count}");
         let figure = |s: &Stat| {
-            text_width(ui, &format!("{} ", s.caption(&l10n)), &m.mono)
+            text_width(ui, &format!("{} ", s.caption(&of.l10n)), &m.mono)
                 + m.number_w
                 + m.digit
                 + m.unit_slot(*s)
         };
         Self {
             meta_w: text_width(ui, &meta, &m.mono),
-            figure_ws: stats.iter().map(figure).collect(),
-            l10n,
+            figure_ws: of.stats.iter().map(figure).collect(),
+            l10n: of.l10n.clone(),
             m,
-            groups,
-            stats,
+            groups: of.groups.clone(),
+            stats: of.stats.clone(),
         }
     }
 
@@ -1151,7 +1210,7 @@ impl Sheet {
 
         let span_edge = m.name_slot + m.small + m.span_w;
         let count_edge = span_edge + m.small + m.count_w;
-        for g in groups {
+        for g in groups.iter() {
             let color = self.figure_color(m, g);
             let name = g.group.name(l10n);
             let summary = Self::group_summary(l10n, g);
@@ -1237,7 +1296,7 @@ impl Sheet {
         let named = format!("{heading}: {}", said.join("; "));
         lines.push(Line::new(names, named));
         lines.push(Line::new(meta, said.join("; ")));
-        for s in stats {
+        for s in stats.iter() {
             let caption = s.caption(l10n);
             let mut row = RowJob::new();
             row.put_left(
@@ -1324,7 +1383,7 @@ impl Sheet {
             if i > 0 {
                 lines[first].above = m.small * 0.5;
             }
-            for s in stats {
+            for s in stats.iter() {
                 let Some(f) = g.figure(*s) else { continue };
                 let caption = s.caption(l10n);
                 let mut row = RowJob::new();
@@ -1368,7 +1427,7 @@ impl Sheet {
         let sep_w = text_width(ui, sep, &m.mono);
         let (meta_w, figure_ws) = (self.meta_w, &self.figure_ws);
         let lead = m.name_slot + m.small;
-        for g in groups {
+        for g in groups.iter() {
             let color = self.figure_color(m, g);
             let name = g.group.name(l10n);
             let summary = Self::group_summary(l10n, g);
@@ -1440,21 +1499,29 @@ impl Sheet {
     }
 }
 
-/// The table in one of its shapes.
+/// The table, in the first of `shapes` its width has room for.
 struct Table {
-    of: Rc<Sheet>,
-    shape: Shape,
+    of: Rc<Figures>,
+    shapes: &'static [Shape],
+    size: Len,
 }
 
 impl Table {
-    fn height(&self, ui: &Ui, width: f32) -> f32 {
-        let lines = self.of.drawn(ui, self.shape, width);
-        let gaps = ui.spacing().item_spacing.y * lines.len().saturating_sub(1) as f32;
-        lines
+    fn shape(&self, sheet: &Sheet, width: f32) -> Shape {
+        let whole = |shape: &&Shape| sheet.least(**shape) <= width;
+        let last = self.shapes[self.shapes.len() - 1];
+        self.shapes
             .iter()
-            .map(|line| line.height(ui, &self.of.m))
-            .sum::<f32>()
-            + gaps
+            .copied()
+            .find(|s| whole(&s))
+            .unwrap_or(last)
+    }
+    fn height(&self, ui: &Ui, text: f32, width: f32) -> f32 {
+        let sheet = self.of.sheet(ui, text);
+        let lines = sheet.drawn(ui, self.shape(&sheet, width), width);
+        let gaps = ui.spacing().item_spacing.y * lines.len().saturating_sub(1) as f32;
+        let heights = lines.iter().map(|line| line.height(ui, &sheet.m));
+        heights.sum::<f32>() + gaps
     }
 }
 
@@ -1463,72 +1530,130 @@ impl Draw for Table {
         Some(id("statistics"))
     }
     fn measure(&self, ui: &Ui) -> Measure {
-        let least = self.of.least(self.shape);
-        match self.shape {
-            Shape::Transposed | Shape::Columns => Measure::fixed(least, self.height(ui, least)),
-            // How many lines these take depends on their width.
-            Shape::Stacked | Shape::Lines => Measure {
+        if self.size.em > 0.0 {
+            // As wide as its narrowest shape: with the size of its text open,
+            // which shape it has goes by the place it gets.
+            let at = TEXT * 2.0;
+            let sheet = self.of.sheet(ui, at);
+            let least = self.shapes.iter().map(|s| sheet.least(*s));
+            return Measure {
+                text: self.size,
+                width: least.fold(f32::INFINITY, f32::min) / at,
+                folds: true,
+                ..Measure::fixed(1.0, 0.0)
+            };
+        }
+        let text = self.size.least;
+        let sheet = self.of.sheet(ui, text);
+        let least = sheet.least(self.shapes[0]);
+        match self.shapes {
+            [Shape::Transposed | Shape::Columns] => {
+                Measure::fixed(least, self.height(ui, text, least))
+            }
+            // How many lines the others take depends on their width.
+            _ => Measure {
                 least: Some(least),
                 folds: true,
-                ..Measure::fixed(least.max(self.of.stacked_inline_width()), 0.0)
+                ..Measure::fixed(least.max(sheet.stacked_inline_width()), 0.0)
             },
         }
     }
-    fn folded(&self, ui: &Ui, _text: f32, width: f32) -> f32 {
-        self.height(ui, width)
+    fn folded(&self, ui: &Ui, text: f32, width: f32) -> f32 {
+        let text = if self.size.em > 0.0 {
+            text
+        } else {
+            self.size.least
+        };
+        self.height(ui, text, width)
     }
     fn draw(&self, app: &mut App, at: Slot<'_>) {
-        let width = match self.shape {
+        let sheet = self.of.sheet(at.ui, self.size.at(at.scale));
+        let shape = self.shape(&sheet, at.rect.width());
+        let width = match shape {
             Shape::Transposed | Shape::Columns => at.rect.width(),
             // With the ui's pixel to spare, so that no line breaks sooner than
             // it was measured to.
             Shape::Stacked | Shape::Lines => at.ui.available_width(),
         };
-        for line in self.of.drawn(at.ui, self.shape, width) {
-            line.draw(app, at.ui, &self.of.m);
+        for line in sheet.drawn(at.ui, shape, width) {
+            line.draw(app, at.ui, &sheet.m);
         }
     }
 }
 
+/// The panel's table and what is said under it.
+pub(super) struct StatsSection {
+    figures: Rc<Figures>,
+    gaps: Option<Text>,
+    counts: Option<Text>,
+    size: Len,
+    spacing: f32,
+}
+
+impl StatsSection {
+    fn table(&self, shapes: &'static [Shape]) -> Node {
+        let (of, size) = (self.figures.clone(), self.size);
+        piece(Table { of, shapes, size })
+    }
+    /// `table` with the lines under it.
+    fn under(&self, table: Node) -> Node {
+        let mut parts = vec![table.into()];
+        parts.extend(self.gaps.clone().map(Into::into));
+        parts.extend(self.counts.clone().map(Into::into));
+        column(parts).gap(pt(self.spacing))
+    }
+    /// Under the big meter, a line over it.
+    pub(super) fn under_reading(&self) -> Node {
+        let table = self.under(self.table(UNDER_BIG_METER));
+        column(vec![line_across().into(), table.into()]).gap(pt(self.spacing))
+    }
+}
+
 impl App {
-    /// The Statistics section, in `place`, its text `scale` times its usual
-    /// size (the big meter's).
-    pub(super) fn show_stats_section(&mut self, ui: &mut Ui, place: StatsPlace, scale: f32) {
-        let node = self.stats_panel(ui, place, scale);
-        let mut kept = std::mem::take(&mut self.kept_stats);
-        show_across(self, ui, &node, &mut kept);
-        self.kept_stats = kept;
+    /// The Statistics section of a column, its shape one of the panels' forms.
+    pub(super) fn stats_panel(&mut self, ui: &Ui) -> Node {
+        let section = self.stats_section(ui, pt(TEXT));
+        let shape = |shape: &'static Shape| {
+            let shapes = std::slice::from_ref(shape);
+            form(shape.name(), section.table(shapes))
+        };
+        let shapes = IN_COLUMN.iter().map(shape).collect();
+        section.under(choice("statistics", shapes).rank(Rank::Statistics))
     }
 
-    pub(super) fn stats_panel(&mut self, ui: &Ui, place: StatsPlace, scale: f32) -> Node {
-        let groups = self.stats_groups();
-        // A column that widened may change the shape, and with it the height
-        // the big meter fitted its reading to with the old widths: another
-        // frame fits again.
-        let since = self.capture.session.started_at();
-        if self.stats_widths.update(since, &groups) {
-            ui.ctx().request_repaint();
+    /// The section under the big meter, its shape going by the width.
+    pub(super) fn stats_under_reading(&mut self, ui: &Ui) -> StatsSection {
+        self.stats_section(ui, UNDER_READING)
+    }
+
+    fn stats_section(&mut self, ui: &Ui, size: Len) -> StatsSection {
+        let figures = self.stats_figures(ui);
+        let integral = figures.groups[0].integral.is_some();
+        StatsSection {
+            gaps: self.integral_gaps(ui, size).filter(|_| integral),
+            counts: self.alarm_counts(size),
+            figures: Rc::new(figures),
+            size,
+            spacing: ui.spacing().item_spacing.y,
         }
-        let stats: Vec<Stat> = Stat::ALL
-            .into_iter()
-            .filter(|s| groups.iter().any(|g| g.figure(*s).is_some()))
-            .collect();
-        let integral = groups[0].integral.is_some();
-        let gaps = self.integral_gaps(ui, scale).filter(|_| integral);
-        let l10n = self.l10n.clone();
-        let m = self.stats_metrics(ui, &l10n, &stats, &groups, scale);
-        let of = Rc::new(Sheet::new(ui, l10n, m, groups, stats, &self.stats_widths));
-        let form = |shape: Shape| {
-            let of = of.clone();
-            form(shape.name(), piece(Table { of, shape }))
-        };
-        let shapes = place.shapes().iter().copied().map(form).collect();
-        let mut parts = vec![choice("statistics", shapes).rank(Rank::Statistics).into()];
-        parts.extend(gaps.map(Into::into));
-        parts.extend(self.alarm_counts(scale).map(Into::into));
-        column(parts)
-            .gap(pt(ui.spacing().item_spacing.y))
-            .epoch((place, scale.to_bits()))
+    }
+
+    fn stats_figures(&mut self, ui: &Ui) -> Figures {
+        let groups = self.stats_groups();
+        let since = self.capture.session.started_at();
+        self.stats_widths.update(since, &groups);
+        let shown = |s: &Stat| groups.iter().any(|g| g.figure(*s).is_some());
+        let stats: Vec<Stat> = Stat::ALL.into_iter().filter(shown).collect();
+        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        Figures {
+            l10n: self.l10n.clone(),
+            groups: groups.into(),
+            stats: stats.into(),
+            widths: self.stats_widths.clone(),
+            heading: tc.heading(),
+            cursor: tc.graph_cursor_delta(),
+            sheets: RefCell::default(),
+        }
     }
 
     /// The groups the table draws: the session's, the visible window's
@@ -1594,83 +1719,9 @@ impl App {
             .unwrap_or_default();
     }
 
-    fn stats_metrics(
-        &self,
-        ui: &Ui,
-        l10n: &Localizer,
-        stats: &[Stat],
-        groups: &[FormattedStatsGroup],
-        scale: f32,
-    ) -> Metrics {
-        let main = FontId::proportional(12.0 * scale);
-        let sub = FontId::proportional(11.0 * scale);
-        let mono = FontId::monospace(12.0 * scale);
-        let digit = text_width(ui, "0", &mono);
-        let widths = &self.stats_widths;
-        let count_template = widths.count_template(l10n);
-        let span_w = groups
-            .iter()
-            .map(|g| text_width(ui, &g.span_text(), &sub))
-            .fold(text_width(ui, SPAN_TEMPLATE, &sub), f32::max);
-        let icon = FontId::proportional(RESET_ICON_SIZE * scale);
-        let reset_w = text_width(ui, RESET_ICON, &icon) + 2.0 * ui.spacing().button_padding.x;
-        let name_w = groups
-            .iter()
-            .map(|g| text_width(ui, &g.group.name(l10n), &main))
-            .fold(0.0, f32::max);
-        let session_w = text_width(ui, &Group::Session.name(l10n), &main);
-        let small = 6.0 * scale;
-        let visuals = ui.visuals();
-        Metrics {
-            caption_w: stats
-                .iter()
-                .map(|s| text_width(ui, &s.caption(l10n), &main))
-                .fold(0.0, f32::max),
-            name_w,
-            group_names: groups
-                .iter()
-                .map(|g| text_width(ui, &g.group.name(l10n), &sub))
-                .collect(),
-            stat_captions: stats
-                .iter()
-                .map(|s| text_width(ui, &s.caption(l10n), &sub))
-                .collect(),
-            session_w,
-            name_slot: name_w.max(session_w + small + reset_w),
-            span_w,
-            count_w: text_width(ui, &count_template, &sub),
-            heading_w: text_width(ui, &tr!(l10n, "stats-heading"), &sub),
-            reset_w,
-            number_w: digit * widths.number() as f32,
-            unit_w: digit * widths.unit() as f32,
-            integral_unit_w: digit * widths.integral_unit() as f32,
-            digit,
-            gap: MIN_GAP * scale,
-            scale,
-            small,
-            indent: 12.0 * scale,
-            space: [
-                text_width(ui, " ", &main),
-                text_width(ui, " ", &sub),
-                text_width(ui, " ", &mono),
-            ],
-            text: visuals.text_color(),
-            weak: visuals.weak_text_color(),
-            heading: self.settings.theme_colors(visuals.dark_mode).heading(),
-            cursor: self
-                .settings
-                .theme_colors(visuals.dark_mode)
-                .graph_cursor_delta(),
-            main,
-            sub,
-            mono,
-            icon,
-        }
-    }
-
     /// `Alarms: 2 high, 0 low` while the **Alarm** row has limits set, a
     /// count for each limit there is. Reset and Clear zero it.
-    fn alarm_counts(&self, scale: f32) -> Option<Text> {
+    fn alarm_counts(&self, size: Len) -> Option<Text> {
         let alarm = self.alarm.as_ref()?;
         let limits = alarm.limits();
         let which = match (limits.high, limits.low) {
@@ -1688,12 +1739,12 @@ impl App {
             low = alarm.low_count
         );
         let hover = tr!(self.l10n, "stats-alarm-counts.hover");
-        let counts = text(counts, pt(12.0 * scale)).hover(hover);
+        let counts = text(counts, size).hover(hover);
         Some(counts.folds())
     }
 
     /// A warning that intervals too long to integrate were skipped.
-    fn integral_gaps(&self, ui: &Ui, scale: f32) -> Option<Text> {
+    fn integral_gaps(&self, ui: &Ui, size: Len) -> Option<Text> {
         let integrator = &self.capture.session.integrator;
         let count = integrator.skipped_intervals;
         if count == 0 {
@@ -1703,7 +1754,7 @@ impl App {
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
         let warning = tr!(self.l10n, "stats-gaps", count = count, limit = &limit);
         let hover = tr!(self.l10n, "stats-gaps.hover", limit = &limit);
-        let warning = text(warning, pt(11.0 * scale)).hover(hover);
+        let warning = text(warning, em(size.em * 11.0 / TEXT, 11.0)).hover(hover);
         Some(warning.color(tc.status_warning()).folds())
     }
 
@@ -1816,24 +1867,23 @@ mod tests {
 
     /// Draw the section in the width `ui` has, and say in which shape.
     fn show_in(app: &mut App, ui: &mut Ui, room: Room) -> Option<Shape> {
-        let node = app.stats_panel(ui, StatsPlace::Column, 1.0);
+        let node = app.stats_panel(ui);
         let mut area = ui.available_rect_before_wrap();
         area.max.y = match room {
             Room::Plenty => f32::INFINITY,
             Room::Short => area.min.y + 1.0,
         };
-        let mut kept = std::mem::take(&mut app.kept_stats);
+        let id = ui.scope_id().with("layouts");
+        let mut kept = ui.data(|d| d.get_temp(id)).unwrap_or_default();
         let name = crate::layout::show(app, ui, area, &node, &mut kept).form("statistics");
-        app.kept_stats = kept;
-        let mut shapes = StatsPlace::Column.shapes().iter().copied();
+        ui.data_mut(|d| d.insert_temp::<crate::layout::Kept>(id, kept));
+        let mut shapes = IN_COLUMN.iter().copied();
         shapes.find(|s| name == Some(s.name()))
     }
 
     /// Draw the section in a `width` wide column, `frames` times; the shape
     /// and the lines of the last frame.
     fn draw(app: &mut App, room: Room, width: f32, frames: usize) -> (Shape, Vec<Drawn>) {
-        // As if nothing had been on the screen.
-        app.kept_stats = Default::default();
         let ctx = crate::app::styled_context();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1200.0));
         let mut shape = None;
@@ -2067,7 +2117,6 @@ mod tests {
         let app = test_app();
         let ctx = crate::app::styled_context();
         headless_frame(&ctx, None, None, vec![], |ui| {
-            let l10n = app.l10n.clone();
             let f = |n: &str, u: &str| Figure {
                 number: n.into(),
                 unit: u.into(),
@@ -2084,7 +2133,16 @@ mod tests {
                 span: Some(32.0),
             };
             let groups = [group(Group::Session), group(Group::Visible)];
-            let m = app.stats_metrics(ui, &l10n, &Stat::ALL, &groups, 1.0);
+            let figures = Figures {
+                l10n: app.l10n.clone(),
+                groups: groups.to_vec().into(),
+                stats: Stat::ALL.into(),
+                widths: StatsWidths::default(),
+                heading: Color32::WHITE,
+                cursor: Color32::WHITE,
+                sheets: RefCell::default(),
+            };
+            let m = figures.metrics(ui, 1.0);
             let mut last = 0.0;
             for width in 200..=400 {
                 let gap = spread(&m, &groups, &Stat::ALL, Shape::Columns, width as f32).gap;
@@ -2159,9 +2217,9 @@ mod tests {
             span: None,
         };
         let (first, second) = (Instant::now(), Instant::now() + Duration::from_secs(5));
-        assert!(widths.update(Some(first), &[group(5, "1234.56789")]));
+        widths.update(Some(first), &[group(5, "1234.56789")]);
         assert_eq!(widths.number(), 10);
-        assert!(!widths.update(Some(first), &[group(6, "1.0")]));
+        widths.update(Some(first), &[group(6, "1.0")]);
         assert_eq!(widths.number(), 10, "a narrower figure moves nothing");
         // Started again, whether the panel saw the count drop or not.
         widths.update(Some(second), &[group(900, "1.0")]);

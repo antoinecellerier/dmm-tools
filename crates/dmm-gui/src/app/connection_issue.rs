@@ -1,8 +1,8 @@
 //! Why the GUI has no readings to show: the failure the acquisition thread
 //! reported, classified once as it arrives ([`Diagnosis`]) and kept whole,
 //! and the notice worded from it for the reading column on every frame, so
-//! a language switch reaches it — text only; `App::show_notes` and the
-//! big meter draw it.
+//! a language switch reaches it — text only; `app/notes.rs` and the big meter
+//! draw it.
 
 use dmm_lib::protocol::registry;
 use dmm_lib::text::TextKind;
@@ -54,8 +54,6 @@ pub(crate) enum ConnectionIssue {
 
 /// Which connection notice is on screen.
 ///
-/// The big meter keys its fit cache on this: the titles differ in length, so
-/// the fitted font has to be re-measured when one notice replaces another.
 /// Not derived from the text, which the waiting notice changes every timeout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum NoticeKind {

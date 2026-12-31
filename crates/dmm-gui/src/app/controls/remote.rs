@@ -10,8 +10,8 @@ use eframe::egui::{self, RichText, Ui};
 use super::meter_buttons;
 use crate::app::{App, Sizing};
 use crate::layout::{
-    Button, Draw, Item, Kept, Measure, Node, Piece, Slot, button, least, nothing, pt, row, rule,
-    text, wrap, wrap_led,
+    Button, Draw, Kept, Len, Measure, Node, Slot, button, em, least, nothing, pt, row, rule, text,
+    wrap, wrap_led,
 };
 use crate::text_marks::{MarkStyle, show_judged};
 
@@ -201,14 +201,14 @@ pub(in crate::app) struct SplitChip<'a> {
 impl SplitChip<'_> {
     /// Spoken as two controls: the body by its name, `active` as selected,
     /// and the caret by its `fields_name`, expanded or collapsed.
-    fn node(self, ui: &Ui, scale: f32) -> Node {
+    fn node(self, ui: &Ui, size: Len) -> Node {
         let usable = self.ready || self.open.is_some();
         let hover = if usable {
             self.hover
         } else {
             self.unready_hover.into()
         };
-        let face = text(self.name.as_ref(), pt(FONT_SIZE * scale)).hover(hover);
+        let face = text(self.name.as_ref(), size).hover(hover);
         let switch = self.switch;
         let body = button((self.name.as_ref(), "chip"), face, move |app, _| {
             switch(app)
@@ -219,7 +219,7 @@ impl SplitChip<'_> {
             return body.into();
         };
         let caret = if open { OPEN } else { FOLDED };
-        let face = text(caret, pt(FONT_SIZE * scale)).hover(self.fields_hover);
+        let face = text(caret, size).hover(self.fields_hover);
         let unfold = self.unfold;
         let caret = button((self.name.as_ref(), "caret"), face, move |app, _| {
             unfold(app)
@@ -240,7 +240,7 @@ fn joined(ui: &Ui, body: Button, tail: Button) -> Node {
 }
 
 /// Text size of the buttons and of the rows of fields, in points before zoom.
-const FONT_SIZE: f32 = 12.0;
+pub(in crate::app) const FONT_SIZE: f32 = 12.0;
 
 /// The hairline between a split chip's body and its caret, and between a
 /// MAX/MIN or PEAK button and its "x".
@@ -381,31 +381,36 @@ impl App {
     /// The meter's buttons, with the **Scale** and **Alarm** chips on the end
     /// of their last line when they fit and on a line of their own otherwise,
     /// and with `toggle` the big meter's at the end of that line.
-    pub(in crate::app) fn remote_controls(&self, ui: &Ui, scale: f32, toggle: bool) -> Node {
-        let gap = pt(Sizing::of(ui.ctx()).gap(3.0) * scale);
-        let buttons = self.meter_controls(ui, scale);
-        let mut chips: Vec<Item<Piece>> = vec![
-            self.scale_chip(ui.ctx()).node(ui, scale).into(),
-            self.alarm_chip(ui.ctx()).node(ui, scale).into(),
+    pub(in crate::app) fn remote_controls(&self, ui: &Ui, size: Len, toggle: bool) -> Node {
+        let gap = Sizing::of(ui.ctx()).gap(3.0);
+        let gap = em(size.em * gap / FONT_SIZE, gap);
+        let buttons = self.meter_controls(ui, size);
+        let line_gap = pt(ui.spacing().item_spacing.y);
+        let mut chips = vec![
+            self.scale_chip(ui.ctx()).node(ui, size),
+            self.alarm_chip(ui.ctx()).node(ui, size),
         ];
         if toggle {
-            chips.push(nothing().grow(1.0));
-            chips.push(self.big_meter_toggle(ui).into());
+            let at_the_end = vec![nothing().grow(1.0), self.big_meter_toggle(ui).into()];
+            chips.push(row(at_the_end));
         }
-        let chips = row(chips).gap(gap);
+        let chips = if toggle {
+            // Together on a line, unless the column is too narrow even for
+            // one of their own.
+            wrap(chips).gap(gap).line_gap(line_gap).last_fills()
+        } else {
+            row(chips.into_iter().map(Into::into).collect()).gap(gap)
+        };
         // Scale and Alarm, set apart by a rule: they change nothing on
         // the meter, and sitting them among the buttons with no
         // boundary would suggest the meter knows about the factor or
         // the limits. On a line of their own the line break is the boundary.
-        let high = least(ui, &chips, 0.0, &Kept::default()).h;
-        let apart = (!buttons.is_empty()).then(|| rule(high).into());
+        let high = ui.spacing().interact_size.y;
+        let apart = (!buttons.is_empty()).then(|| rule(high).beside(size).into());
         let mut items: Vec<(Option<Node>, Node)> =
             buttons.into_iter().map(|button| (None, button)).collect();
         items.push((apart, chips));
-        wrap_led(items)
-            .gap(gap)
-            .line_gap(pt(ui.spacing().item_spacing.y))
-            .last_fills()
+        wrap_led(items).gap(gap).line_gap(line_gap).last_fills()
     }
 
     /// The meter's buttons, while there are some to offer
@@ -415,7 +420,7 @@ impl App {
     /// Which buttons there are, which "x" and which keys the reading brings,
     /// and what a click sends are the row's answers (`MeterRow::press`), the
     /// ones a key bound to a button gets.
-    fn meter_controls(&self, ui: &Ui, scale: f32) -> Vec<Node> {
+    fn meter_controls(&self, ui: &Ui, size: Len) -> Vec<Node> {
         let Ok(row) = self.meter_row() else {
             return Vec::new();
         };
@@ -424,7 +429,7 @@ impl App {
         let press =
             |command: &'static str, sends: &'static str, word: &str, hover: Cow<'_, str>| {
                 let bound = self.meter_button_keys(ui.ctx(), command);
-                let face = text(word, pt(FONT_SIZE * scale)).hover(l10n.with_keys(hover, &bound));
+                let face = text(word, size).hover(l10n.with_keys(hover, &bound));
                 button(("meter", command), face, move |app, _| {
                     app.send_command(sends)
                 })
@@ -911,6 +916,46 @@ mod tests {
             }
             for label in absent {
                 assert!(!buttons.iter().any(|b| b == label), "{id}: {buttons:?}");
+            }
+        }
+    }
+
+    /// Scale, Alarm and the big meter's button stay inside the narrowest
+    /// column, in the languages with the longest names for them too.
+    #[test]
+    fn the_chips_stay_in_a_narrow_column() {
+        for language in dmm_shared::l10n::languages() {
+            for touch in [false, true] {
+                for width in (180..=420).step_by(20) {
+                    let mut app = connected_to("ut61eplus");
+                    app.l10n = crate::l10n::startup(language.id).into();
+                    let (ctx, size) = if touch {
+                        (crate::app::styled_context_touch(), "Touch")
+                    } else {
+                        (crate::app::styled_context(), "Compact")
+                    };
+                    ctx.enable_accesskit();
+                    let screen = egui::vec2(width as f32, 900.0);
+                    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, screen);
+                    let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                        egui::CentralPanel::default().show(ui, |ui| {
+                            app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
+                        });
+                    });
+                    for (_, node) in a11y(&out).0 {
+                        let Some(rect) = node.bounds().map(crate::app::test_support::to_rect)
+                        else {
+                            continue;
+                        };
+                        assert!(
+                            node.role() != egui::accesskit::Role::Button
+                                || rect.right() <= screen.right(),
+                            "{} {size} {width}: {:?} at {rect:?}",
+                            language.id,
+                            node.label()
+                        );
+                    }
+                }
             }
         }
     }

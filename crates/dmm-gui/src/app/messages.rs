@@ -1,6 +1,5 @@
-//! The UI side of the acquisition channel: opening and closing it, draining
-//! the messages the device thread sends, and drawing the connection help the
-//! reading column shows when there is nothing to read.
+//! The UI side of the acquisition channel: opening and closing it, and
+//! draining the messages the device thread sends.
 
 use dmm_lib::protocol::{Stability, registry};
 use dmm_shared::help::{Diagnosis, MeterChoice};
@@ -1117,21 +1116,14 @@ impl App {
     /// Whether [`Self::capture_ask`] draws its note: not over a link
     /// that has a problem to tell, which comes first. A missed read is not
     /// one yet, and the note going and coming back with it would resize the
-    /// reading the meter-only view fits, which keys its fit on this too.
+    /// reading of the meter-only view.
     pub(super) fn capture_ask_shown(&self) -> bool {
         self.connection.capture_ask.is_some()
             && self.connection.last_error.is_none()
             && self.connection.late_readings.is_none()
     }
 
-    /// Whether [`Self::late_readings`] draws its notice. The meter-only
-    /// view keys its fit on this, the notice taking room from the reading.
-    pub(super) fn late_readings_note_shown(&self) -> bool {
-        self.connection.late_readings.is_some()
-    }
-
-    /// Whether [`Self::screen_only_note`] draws its line, for the
-    /// meter-only view's fit as well.
+    /// Whether [`Self::screen_only_note`] draws its line.
     pub(super) fn screen_only_note_shown(&self) -> bool {
         self.last_measurement
             .as_ref()

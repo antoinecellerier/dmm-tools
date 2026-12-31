@@ -170,7 +170,7 @@ once.
 experimental meter in use a few days: by then its user knows what works, and
 a first session is no time to ask. Closing it ends it for that meter. The
 date of the first reading stays in the settings file and goes nowhere
-(`App::show_capture_ask` in `app/messages.rs`).
+(`app/notes.rs`).
 
 Smaller choices:
 
@@ -275,14 +275,15 @@ pull the eye from the measurement.
 the number is, and up to fifteen rows between the two would part them. A
 badge can wrap the mode line onto a second row, and the line then keeps that
 row until the mode or the width changes: the sub-values move once, not each
-time the badge comes and goes (`display/mod.rs`).
+time the badge comes and goes. The big meter's value changes size once in the
+same way (`display/column.rs`).
 
 **Several sub-values stand in columns, at every size.** Two or more fill as
 many columns as fit, a name at the left and digits right-aligned, where a
 run-on line would shift each value whenever one before it changed length.
 The columns are sized by the room a value may need, not by its text of the
 moment: digits and signs move nothing, and a longer unit or time widens its
-row once, for good (`display/aux_columns.rs`). A time stands by the name, in
+row once, for good (`display/column.rs`). A time stands by the name, in
 the weak colour, as it qualifies the value rather than being one.
 
 **A value that stops coming keeps its row.** It shows dashes, so the rows
@@ -352,7 +353,7 @@ kept, as a small readout window would cramp the next launch's full layout
 **In big meter, the reading's layout is whichever gives the biggest value.**
 Value over mode line over sub-values, value │ mode with the sub-values under
 both, or value │ sub-values │ mode: there is no width breakpoint
-(`display/fit.rs`). With all three side by side the sub-values come before
+(`display/big.rs`). With all three side by side the sub-values come before
 the mode: they are readings, the mode is a control, and it is still on the
 value's own line.
 
@@ -360,7 +361,7 @@ value's own line.
 limit is the reading's size with every row drawn, still larger than it is
 beside the graph. A limit on what the rows cost it, as a share of its size
 with a few, would fold, show and fold them again as a window grows
-(`App::weigh_big_meter` in `app/pins.rs`).
+(`display/big.rs`).
 
 **In big meter, the reading shrinks with the window, then its sub-values
 scroll.** Shrinking alone would take them under the smallest readable text,
@@ -369,13 +370,13 @@ small only they scroll: the reading, the mode line and the buttons are what a
 glance is for, and stay. The scroll bar shows without a pointer, as the rows
 can end at a whole one. Whether they scroll follows from the window and the
 room their widest values take, never from the current ones, which would turn
-it to and fro (`display/fit.rs`). A lone sub-value has nothing to scroll and
+it to and fro (`display/big.rs`). A lone sub-value has nothing to scroll and
 shrinks on with the rest.
 
 **Minimal mode has no controls for the sub-values.** It shows as little as it
 can: the pinned ones, chosen in the other layouts. A folded value over range
-is named by the button that leaves the mode, in small text laid over blank
-space: one that flickers must not resize the reading.
+is named by the button that leaves the mode, in small text whose room is
+always kept: one that flickers must not resize the reading.
 
 ![The big meter's three forms: the value over the mode line over the sub-values, the sub-values under the value and the mode, and all three side by side](sketches/big-meter-forms.svg)
 
@@ -513,7 +514,7 @@ Smaller choices:
 - **The graph holds still as units change.** Its chips and the columns of its
   axis labels keep the widest they have needed until the mode or the meter
   changes. An auto-range step then moves no edge, and flips no group between
-  chips and a list (`Graph::widest` in `graph/series.rs`).
+  chips and a list (`graph/series.rs`).
 - **A short plot takes round steps.** Decades are ten times apart, so a
   short plot's range can fall between two and show no value label. Where two
   decade lines can't carry readable labels the plot takes the right axes'

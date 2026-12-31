@@ -7,13 +7,12 @@ use crate::app::shortcuts::Shortcut;
 use dmm_shared::{tr, tr_keys};
 use eframe::egui::{self, Ui};
 
-use super::stats_panel::StatsPlace;
 use super::{App, BigMeterMode, Sizing, frame_panel, on_frame};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
 use crate::layout::{
     Button, Item, Kept, LINE_ACROSS, Node, Piece, Rank, Size, button, choice, column, follow, form,
-    least, line_across, nothing, page, part, pt, show, show_plain, space, text,
+    least, line_across, nothing, page, part, pt, show, space, text,
 };
 #[cfg(test)]
 use crate::layout::{Scrolled, scrolled};
@@ -307,6 +306,21 @@ impl App {
         }
     }
 
+    /// Forget the room held for words of another language, controls of another
+    /// density or the unit of another scale, none of which come back.
+    pub(super) fn drop_old_room(&mut self) {
+        let language = self.l10n.language().id;
+        let now = (language, self.applied.density, self.transform.clone());
+        if self.applied.laid_out_in.as_ref() == Some(&now) {
+            return;
+        }
+        self.applied.laid_out_in = Some(now);
+        self.kept_columns = Default::default();
+        self.big_meter.kept = Default::default();
+        self.bar.kept = Default::default();
+        self.graph.toolbar_kept = Default::default();
+    }
+
     /// The panels of `panels` that draw, top to bottom, as the layout's
     /// column `column`: a page, which scrolls in a window too short for it.
     pub(super) fn show_column(&mut self, ui: &mut Ui, column: usize, panels: &[Panel]) {
@@ -393,7 +407,7 @@ impl App {
             items.push(match panel {
                 Panel::Reading => named("reading", self.reading_panel(ui, shares)).into(),
                 Panel::Statistics => {
-                    let table = self.stats_panel(ui, StatsPlace::Column, 1.0);
+                    let table = self.stats_panel(ui);
                     named("statistics", table).into()
                 }
                 Panel::Specifications => {
@@ -454,7 +468,7 @@ impl App {
         let short = shares && zoom <= 100;
         let mut items = vec![
             display::reading(ui, cx, measurement, folded.as_ref(), size, short).into(),
-            self.remote_controls(ui, 1.0, true).into(),
+            self.remote_controls(ui, pt(12.0), true).into(),
         ];
         // What comes for a moment costs no panel its form.
         let editors = [self.transform_editor(ui), self.alarm_editor(ui)];
@@ -491,16 +505,6 @@ impl App {
         toggle_button(ui, self.big_meter_mode)
             .hover(&*hover)
             .a11y_label(&*hover)
-    }
-
-    /// Draw the big-meter toggle at the bottom right of `rect`, over what is
-    /// there.
-    pub(super) fn show_big_meter_toggle_at(&mut self, ui: &mut Ui, rect: egui::Rect) {
-        let toggle = self.big_meter_toggle(ui).into();
-        let size = big_meter_toggle_size(ui, self.big_meter_mode);
-        let at = egui::Rect::from_min_max(rect.max - size, rect.max);
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at));
-        show(self, &mut child, at, &toggle, &mut Kept::default());
     }
 
     /// Keep the window's size and maximized state and the reading panel's
@@ -612,12 +616,13 @@ impl App {
             .epoch(of)
     }
 
-    /// The specifications under the big meter, `scale` times their size.
-    pub(super) fn show_specs_under_big_meter(&mut self, ui: &mut Ui, scale: f32) {
-        if self.specs_shown() {
-            let node = self.specs().line(ui, Captions::Long, pt(12.0 * scale));
-            show_plain(self, ui, &node);
-        }
+    /// The specifications under the big meter, on a line of their own.
+    pub(super) fn specs_under_reading(&self, ui: &Ui) -> Option<Node> {
+        let line = || {
+            self.specs()
+                .line(ui, Captions::Long, display::UNDER_READING)
+        };
+        self.specs_shown().then(line)
     }
 }
 

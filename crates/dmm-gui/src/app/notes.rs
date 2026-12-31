@@ -11,8 +11,8 @@ use super::connection_issue::{ConnectionNotice, NoticeKind, Unsupported};
 use super::toast::{ERROR_GLYPH, Toast, note_dismiss_button, note_dismissed};
 use super::{App, Sizing};
 use crate::layout::{
-    Align, Draw, FOLDS_AT, Id, Item, Kept, Measure, Node, Piece, Slot, Text, button, column, id,
-    link, measure_text, piece, pt, row, show_across, space, text, text_size, wrap,
+    Align, Draw, FOLDS_AT, Id, Item, Measure, Node, Piece, Slot, Text, button, column, id, link,
+    measure_text, piece, pt, row, space, text, text_size, wrap,
 };
 
 /// Where the capture ask sends a reader for how to run one.
@@ -44,14 +44,6 @@ fn stack(ui: &Ui, items: Items) -> Node {
 }
 
 impl App {
-    /// Draw every note there is, `notice` being what is wrong with the link.
-    pub(super) fn show_notes(&mut self, ui: &mut Ui, notice: Option<&ConnectionNotice>) {
-        let notes: Vec<_> = self.notes(ui, notice).into_iter().map(Into::into).collect();
-        if !notes.is_empty() {
-            show_across(self, ui, &stack(ui, notes), &mut Kept::default());
-        }
-    }
-
     /// Every note there is, `notice` being what is wrong with the link.
     pub(super) fn notes(&self, ui: &Ui, notice: Option<&ConnectionNotice>) -> Vec<Node> {
         let notes = [

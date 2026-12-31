@@ -77,6 +77,21 @@ struct Dropdown {
     kind: DropdownKind,
 }
 
+const MODES: Dropdown = Dropdown {
+    id_salt: "mode_select",
+    kind: DropdownKind::Mode,
+};
+const RANGES: Dropdown = Dropdown {
+    id_salt: "range_select",
+    kind: DropdownKind::Range,
+};
+/// A screen reader still calls it "Mode"; the caption says the entries are key
+/// presses, not modes the meter is sure to land on.
+const KEYS: Dropdown = Dropdown {
+    id_salt: "mode_keys",
+    kind: DropdownKind::Keys,
+};
+
 /// The readout a dropdown is, for its wording.
 #[derive(Clone, Copy)]
 enum DropdownKind {
@@ -113,72 +128,6 @@ impl Dropdown {
     }
 }
 
-/// A dropdown over one setting's choices, the setting a pick switches, and
-/// the kind its labels are looked up as.
-pub(super) struct ChoiceReadout {
-    setting: Setting,
-    kind: TextKind,
-    dropdown: Dropdown,
-}
-
-/// The mode readout: which mode of the current dial position the meter is in.
-pub(super) const MODE_READOUT: ChoiceReadout = ChoiceReadout {
-    setting: Setting::Mode,
-    kind: TextKind::Mode,
-    dropdown: Dropdown {
-        id_salt: "mode_select",
-        kind: DropdownKind::Mode,
-    },
-};
-
-/// The range readout beside it: which rung of the current mode's ladder the
-/// meter is on, or `Auto` while it picks the rung itself.
-pub(super) const RANGE_READOUT: ChoiceReadout = ChoiceReadout {
-    setting: Setting::Range,
-    kind: TextKind::Range,
-    dropdown: Dropdown {
-        id_salt: "range_select",
-        kind: DropdownKind::Range,
-    },
-};
-
-/// The mode readout on a meter that lists function keys instead of modes.
-/// A screen reader still calls it "Mode"; the caption says the entries are
-/// key presses, not modes the meter is sure to land on.
-const KEYS_READOUT: Dropdown = Dropdown {
-    id_salt: "mode_keys",
-    kind: DropdownKind::Keys,
-};
-
-/// The mode readout: a dropdown of the modes the meter can be switched to,
-/// else of its function keys, else the plain label.
-///
-/// In the key list the marked entry is the key whose function the reading
-/// shows, and every pick is a press — the marked one too, as a key can
-/// cycle within its function (diode and continuity, °C and °F).
-pub(super) fn show_mode_readout(
-    ui: &mut Ui,
-    l10n: &Localizer,
-    m: &Measurement,
-    size: f32,
-    choices: ReadoutChoices<'_>,
-) -> Option<ReadoutPick> {
-    if choices.plain {
-        return show_choice_readout(ui, l10n, &MODE_READOUT, &m.mode, size, &[]);
-    }
-    if mode_switch_offered(choices.mode) || choices.keys.is_empty() {
-        return show_choice_readout(ui, l10n, &MODE_READOUT, &m.mode, size, choices.mode);
-    }
-    let entries: Vec<(Cow<'_, str>, bool)> = choices
-        .keys
-        .iter()
-        .map(|k| (l10n.label(TextKind::Key, k.label), (k.applies)(m)))
-        .collect();
-    let mode = l10n.label(TextKind::Mode, &m.mode);
-    show_dropdown(ui, l10n, &KEYS_READOUT, &mode, size, &entries)
-        .map(|i| ReadoutPick::Press(choices.keys[i].command))
-}
-
 /// What the range readout leaves behind on a meter with no rung to pick.
 ///
 /// The two-line layout has always drawn the range as a plain label beside the
@@ -188,63 +137,6 @@ pub(super) fn show_mode_readout(
 pub(super) enum RangeAtRest {
     Label,
     Nothing,
-}
-
-/// The range readout beside the mode one.
-///
-/// The closed text is always the live label the meter reports, so it reads
-/// the same whether the meter picked the rung or the user did; the marked
-/// entry is `Auto` while the meter is auto-ranging and the live rung
-/// otherwise. `at_rest` decides what a meter with nothing to pick gets.
-pub(super) fn show_range_readout(
-    ui: &mut Ui,
-    l10n: &Localizer,
-    m: &Measurement,
-    size: f32,
-    choices: ReadoutChoices<'_>,
-    at_rest: RangeAtRest,
-) -> Option<ReadoutPick> {
-    // A meter that reports no range at all has nothing to label, in any
-    // layout — the UT61E+ temperature and NCV positions, for two.
-    if m.range_label.is_empty() {
-        return None;
-    }
-    if at_rest == RangeAtRest::Nothing && !mode_switch_offered(choices.range) {
-        return None;
-    }
-    let list = if choices.plain { &[] } else { choices.range };
-    show_choice_readout(ui, l10n, &RANGE_READOUT, &m.range_label, size, list)
-}
-
-/// A readout under the reading: a plain label, or — when the meter lists more
-/// than one value the setting can take from where it sits — a dropdown
-/// listing them, with the live one marked.
-///
-/// Returns the setting and the id of a value the user picked that differs
-/// from the live one.
-pub(super) fn show_choice_readout(
-    ui: &mut Ui,
-    l10n: &Localizer,
-    readout: &ChoiceReadout,
-    label: &str,
-    size: f32,
-    choices: &[Choice],
-) -> Option<ReadoutPick> {
-    let label = l10n.label(readout.kind, label);
-    if !mode_switch_offered(choices) {
-        ui.label(
-            RichText::new(label)
-                .font(FontId::proportional(size))
-                .color(ui.visuals().weak_text_color()),
-        );
-        return None;
-    }
-    let entries: Vec<(Cow<'_, str>, bool)> = choices
-        .iter()
-        .map(|c| (l10n.label(readout.kind, &c.label), c.current))
-        .collect();
-    let picked = &choices[show_dropdown(ui, l10n, &readout.dropdown, &label, size, &entries)?];
-    (!picked.current).then_some(ReadoutPick::Select(readout.setting, picked.id))
 }
 
 /// A readout that is a dropdown, with `label` on it.
@@ -264,6 +156,38 @@ impl Readout {
     pub(super) fn new(kind: ReadoutKind, label: Cow<'_, str>, size: Len) -> Self {
         let label = label.into_owned();
         Self { kind, label, size }
+    }
+
+    /// Draw it over the values its setting can take, or on a meter that lists
+    /// function keys instead of modes over those. There the marked entry is
+    /// the key whose function the reading shows, and every pick is a press,
+    /// the marked one too, as a key can cycle within its function (diode and
+    /// continuity, °C and °F).
+    ///
+    /// The range's label is the live one, whether the meter picked the rung or
+    /// the user did; the marked entry is `Auto` while the meter picks.
+    fn show(
+        &self,
+        ui: &mut Ui,
+        l10n: &Localizer,
+        m: &Measurement,
+        size: f32,
+        choices: ReadoutChoices<'_>,
+    ) -> Option<ReadoutPick> {
+        let (setting, listed, text, dropdown) = match self.kind {
+            ReadoutKind::Mode if !mode_switch_offered(choices.mode) => {
+                let entry = |k: &MeterKey| (l10n.label(TextKind::Key, k.label), (k.applies)(m));
+                let entries: Vec<_> = choices.keys.iter().map(entry).collect();
+                let picked = show_dropdown(ui, l10n, &KEYS, &self.label, size, &entries)?;
+                return Some(ReadoutPick::Press(choices.keys[picked].command));
+            }
+            ReadoutKind::Mode => (Setting::Mode, choices.mode, TextKind::Mode, MODES),
+            ReadoutKind::Range => (Setting::Range, choices.range, TextKind::Range, RANGES),
+        };
+        let entry = |c: &Choice| (l10n.label(text, &c.label).into_owned().into(), c.current);
+        let entries: Vec<_> = listed.iter().map(entry).collect();
+        let picked = &listed[show_dropdown(ui, l10n, &dropdown, &self.label, size, &entries)?];
+        (!picked.current).then_some(ReadoutPick::Select(setting, picked.id))
     }
 }
 
@@ -293,16 +217,9 @@ impl Draw for Readout {
     }
     fn draw(&self, app: &mut App, at: Slot<'_>) {
         let size = self.size.at(at.scale);
-        let pick = app.last_measurement.as_ref().and_then(|m| {
-            let (l10n, choices) = (&app.l10n, app.readouts());
-            match self.kind {
-                ReadoutKind::Mode => show_mode_readout(at.ui, l10n, m, size, choices),
-                ReadoutKind::Range => {
-                    show_range_readout(at.ui, l10n, m, size, choices, RangeAtRest::Label)
-                }
-            }
-        });
-        if let Some(pick) = pick {
+        let m = app.last_measurement.as_ref();
+        let picked = m.and_then(|m| self.show(at.ui, &app.l10n, m, size, app.readouts()));
+        if let Some(pick) = picked {
             app.apply_pick(at.ui.ctx(), pick);
         }
     }
@@ -312,17 +229,6 @@ impl Draw for Readout {
 /// `size`.
 fn arrow(size: f32) -> (f32, f32) {
     ((size * 0.8).max(8.0), (size * 0.25).max(2.0))
-}
-
-/// What a readout's dropdown adds to the width of its label at `size`; zero
-/// for one that is not `offered`.
-pub(super) fn dropdown_extra_width(ui: &Ui, size: f32, offered: bool) -> f32 {
-    let (icon, gap) = arrow(size);
-    if offered {
-        2.0 * ui.spacing().button_padding.x + icon + gap
-    } else {
-        0.0
-    }
 }
 
 /// A readout drawn as a dropdown over `entries`, each a label and whether it
@@ -362,8 +268,7 @@ fn show_dropdown(
             (spacing.icon_width, spacing.icon_spacing) = arrow(size);
             // `ComboBox::show_ui` lays the box out in a nested `ui.horizontal`,
             // whose row starts `interact_size.y` (~18 px) tall and pushes
-            // taller content down rather than over the row above (the quirk
-            // noted on the sub-value grid). Start that row at the box's own
+            // taller content down rather than over the row above. Start that row at the box's own
             // height — egui's text-or-icon height plus the button padding —
             // so a big-meter readout stays centred beside its label. No
             // vertical padding: the box is the label's height, so it also

@@ -6,8 +6,8 @@
 //! [`connection_issue`] (why there is nothing to read, as text),
 //! [`capture`] (the reading pipeline and the stores it fills),
 //! [`held_reading`], [`plot_input`], [`top_bar`], [`toast`], [`controls`],
-//! [`layout`] (the panels and their columns), [`meter_fit`] (the big meter's sizing
-//! arithmetic), [`stats_panel`], [`recording_panel`], [`marker_list`],
+//! [`layout`] (the panels and their columns), [`big_meter`], [`window_size`] (the
+//! smallest one), [`notes`], [`stats_panel`], [`recording_panel`], [`marker_list`],
 //! [`export`], [`import`], [`transform_ui`], [`shortcuts`] (the help and
 //! its editor among them), [`update_check`] and [`whats_new`] — all of
 //! which add methods to the one [`App`] declared here, so no panel owns
@@ -15,6 +15,7 @@
 
 mod alarm;
 mod appearance;
+mod big_meter;
 mod bluetooth_device;
 mod capture;
 mod connection;
@@ -27,7 +28,6 @@ mod language;
 mod layout;
 mod marker_list;
 mod messages;
-mod meter_fit;
 mod notes;
 mod pins;
 mod plot_input;
@@ -43,6 +43,7 @@ mod top_bar;
 mod transform_ui;
 pub(crate) mod update_check;
 mod whats_new;
+mod window_size;
 
 use crate::settings::Panel;
 use dmm_lib::measurement::Measurement;
@@ -56,7 +57,6 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::a11y::ResponseA11yExt;
 use crate::display;
 use crate::graph::Graph;
 use crate::settings::{DeferredSave, SaveDue, Settings, ThemeChoice, ThemeMode};
@@ -67,20 +67,16 @@ use connection::RemoteCommand;
 use connection_issue::ConnectionIssue;
 use export::PendingExport;
 pub(crate) use layout::big_meter_toggle_width;
-use meter_fit::{FitInputs, MeterFit, WindowContent};
 use recording_panel::RecordingPanel;
 use toast::{Toast, Toasts};
 use transform_ui::TransformEditor;
+use window_size::WindowContent;
 
 /// How often a recording redraws for its elapsed-time label when nothing else
 /// does (paused, or a silent meter). Real time, not the session clock: the
 /// label rounds to whole seconds, and a quarter-second tick keeps it at most
 /// that late whatever the clock's scale.
 const RECORDING_LABEL_TICK: std::time::Duration = std::time::Duration::from_millis(250);
-
-/// How far in from the panel's right and bottom edges the big meter's own
-/// button stands.
-const BIG_METER_BUTTON_INSET: f32 = 4.0;
 
 use connection::{ConnectedMeter, DmmMessage, ThreadControl};
 
@@ -207,7 +203,16 @@ struct AppliedChrome {
     grow_request: Option<(egui::Vec2, egui::Vec2)>,
     /// Density and the zoom (in percent) its controls were sized at.
     density: Option<(crate::settings::Density, u32)>,
+    /// The language, the density and the scale of the reading that the room
+    /// held in the layouts was for.
+    laid_out_in: Option<LaidOutIn>,
 }
+
+type LaidOutIn = (
+    &'static str,
+    Option<(crate::settings::Density, u32)>,
+    Transform,
+);
 
 /// The choice lists the readout dropdowns draw, one per setting the
 /// acquisition thread lists. Adding a setting is a field and two match arms.
@@ -233,12 +238,6 @@ impl SettingChoices {
     pub(super) fn clear(&mut self) {
         self.mode.clear();
         self.range.clear();
-    }
-
-    /// Whether the range readout is drawn as a dropdown, which is taller than
-    /// the label it replaces and so changes the big meter's fitted font.
-    pub(super) fn range_offered(&self) -> bool {
-        display::mode_switch_offered(&self.range)
     }
 }
 
@@ -635,17 +634,15 @@ pub struct App {
     theme_save: controls::theme_save::ThemeSave,
     /// The export waiting on its save dialog or its write, if any.
     export: Option<PendingExport>,
-    meter_fit: MeterFit,
+    big_meter: big_meter::BigMeter,
     /// What the window's height keeps from the columns with the settings
     /// closed, which the forms of their panels are picked from.
     columns_under_window: Option<f32>,
     /// The size the reading's value was last drawn at in a column, which it
     /// keeps when the link is lost.
     reading_size_drawn: f32,
-    /// What each column, and the statistics under the big meter, remember of
-    /// their layouts.
+    /// What each column remembers of its layout.
     kept_columns: [crate::layout::Kept; crate::settings::layouts::MAX_COLUMNS],
-    kept_stats: crate::layout::Kept,
     /// What each column was last drawn as, for the tests.
     #[cfg(test)]
     column_seen: [Option<layout::ColumnSeen>; crate::settings::layouts::MAX_COLUMNS],
@@ -871,13 +868,12 @@ impl App {
             told_unrecognised: false,
             theme_save: Default::default(),
             export: None,
-            meter_fit: MeterFit::new(),
+            big_meter: big_meter::BigMeter::default(),
             columns_under_window: None,
             #[cfg(test)]
             column_seen: Default::default(),
             reading_size_drawn: crate::display::BASE_READING_FONT_SIZE,
             kept_columns: Default::default(),
-            kept_stats: crate::layout::Kept::default(),
             stats_widths: stats_panel::StatsWidths::default(),
             big_meter_mode: BigMeterMode::Off,
             screen_corner_px: 0.0,
@@ -1130,238 +1126,6 @@ impl App {
             && self.connection.waiting_timeouts < 2
     }
 
-    /// The big meter: one reading scaled to fill the window, with the command
-    /// buttons under it — and, when the mode is `Off` and it is only the
-    /// hidden panels that left the reading alone, the connection help, specs
-    /// and statistics too.
-    fn show_meter_only(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, minimal: bool) {
-        // Big meter mode: compute scale from window size, only recalculate
-        // when the window is resized to avoid frame-to-frame oscillation.
-        // Shrink panel margins at small window sizes so the reading fills
-        // the space tighter.
-        let margin_scale = meter_fit::margin_scale(ctx.content_rect().size());
-        let default_margin = ctx.global_style().spacing.window_margin;
-        let frame = egui::Frame::central_panel(ctx.global_style().as_ref())
-            .inner_margin(default_margin * margin_scale);
-
-        // One notice for the fit's key and for whichever place draws it,
-        // so the fit cannot miss what reaches the screen. Built here, outside
-        // the closure that borrows `self` mutably.
-        let notice = self
-            .connection_notice()
-            .filter(|n| !self.is_one_missed_read(n));
-        // Full and Minimal fill the window with the reading, leaving nowhere
-        // to draw the connection help: the issue's title takes the reading's
-        // place, or a line under a reading still on screen, and the steps
-        // become its hover text. With the mode `Off` the whole help is drawn
-        // under the buttons.
-        let in_readout = notice
-            .as_ref()
-            .filter(|_| self.big_meter_mode != BigMeterMode::Off);
-        // The sections and the prose under them as one string: the tooltip is
-        // the only place a big-meter session can read them.
-        let tooltip = in_readout.map(|n| n.help_text(&self.l10n));
-        // The keys rendered by the context rather than spelled out: the
-        // binding uses `Modifiers::COMMAND`, which is Cmd on macOS.
-        let hint = in_readout.map(|_| {
-            let keys = self
-                .keymap
-                .keys(shortcuts::Shortcut::CycleBigMeter, ctx, &self.l10n);
-            dmm_shared::tr_keys!(self.l10n, "reading-big-meter-hint", keys = keys).into_owned()
-        });
-
-        // A notice's line under a reading still on screen.
-        let line_drawn = in_readout.is_some() && self.last_measurement.is_some();
-
-        // From the corner to where the sub-values stop for the button in it: a
-        // little off the button, as text does not scale to the pixel.
-        let button_reach = egui::Vec2::splat(BIG_METER_BUTTON_INSET + 2.0);
-
-        let main = egui::CentralPanel::default().frame(frame).show(ui, |ui| {
-            let size = ctx.content_rect();
-            let mut fit_inputs = FitInputs {
-                width: size.width() as u32,
-                height: size.height() as u32,
-                meter: self.capture.meter_id,
-                mode_raw: self.last_measurement.as_ref().map_or(0, |m| m.mode_raw),
-                mode: self
-                    .last_measurement
-                    .as_ref()
-                    .map(|m| m.mode.clone())
-                    .unwrap_or_default(),
-                range_label: self
-                    .last_measurement
-                    .as_ref()
-                    .map(|m| m.range_label.clone())
-                    .unwrap_or_default(),
-                aux_values: self
-                    .last_measurement
-                    .as_ref()
-                    .map_or(0, |m| m.aux_values.len().min(2)),
-                badges: self
-                    .last_measurement
-                    .as_ref()
-                    .map(display::shown_badges)
-                    .unwrap_or_default(),
-                mode_offered: self.connection.readouts().mode_offered(),
-                range_offered: self.connection.choices.range_offered(),
-                show_stats: self.settings.shows(Panel::Statistics),
-                show_specs: self.settings.shows(Panel::Specifications),
-                spec_fields: self.settings.spec_fields,
-                big_meter_mode: self.big_meter_mode,
-                transform_is_identity: self.transform.is_identity(),
-                alarm_set: self.alarm.is_some(),
-                notice_kind: notice.as_ref().filter(|_| !line_drawn).map(|n| n.kind),
-                notice_line: line_drawn,
-                late_readings_note: self.late_readings_note_shown(),
-                capture_ask_note: self.capture_ask_shown(),
-                bluetooth_offer: self.bluetooth_offer_shape(),
-                unsupported: notice
-                    .as_ref()
-                    .and_then(|n| n.unsupported.as_ref())
-                    .map_or(0, |found| found.instruments.len()),
-                screen_only_note: self.screen_only_note_shown(),
-                language: self.l10n.language().id,
-                stats_widths: self.stats_widths.fit_key(),
-                control_height: (Sizing::of(ctx).control * 100.0) as u32,
-            };
-            self.meter_fit.keep_line_room(&mut fit_inputs, line_drawn);
-            let needs_recalc = self.meter_fit.needs_recalc(&fit_inputs);
-
-            let panel_rect = ui.max_rect();
-            let toggle = layout::big_meter_toggle_size(ui, self.big_meter_mode);
-            let toggle_shown = panel_rect.width() > 100.0 && panel_rect.height() > 80.0;
-            let mut add_content = |ui: &mut egui::Ui| {
-                ui.vertical(|ui| {
-                    // In minimal mode there's nothing below the reading but
-                    // a notice's line, so without room held for one pass 0
-                    // to let the reading fill all available space.
-                    let content_h = if minimal && !fit_inputs.notice_line {
-                        0.0
-                    } else {
-                        self.meter_fit.content_height
-                    };
-                    let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-                    let no_reading = match (in_readout, hint.as_deref(), tooltip.as_deref()) {
-                        (Some(n), Some(hint), Some(tooltip)) => display::NoReadingText::Notice {
-                            title: &n.title,
-                            hint,
-                            tooltip,
-                            color: tc.status_warning(),
-                        },
-                        _ => display::NoReadingText::Plain,
-                    };
-                    self.weigh_big_meter(ui, ui.available_size());
-                    let aux = self.aux_shown();
-                    let cx = display::ReadingCtx {
-                        l10n: &self.l10n,
-                        tc: &tc,
-                        state: self.reading_state(),
-                        choices: self.readouts(),
-                        meter: self.capture.meter_id,
-                        aux: &aux,
-                    };
-                    let drawn = display::show_reading_large(
-                        ui,
-                        &cx,
-                        self.last_measurement.as_ref(),
-                        display::ReadingFit {
-                            base_content_height: content_h,
-                            ratios: &self.meter_fit.reading_ratios,
-                            guessed: self.meter_fit.guessed(),
-                            button: toggle + button_reach,
-                            button_shown: toggle_shown,
-                        },
-                        no_reading,
-                    );
-                    let (scale, below) = (drawn.scale, drawn.below);
-                    let measured_ratios = drawn.ratios;
-                    if let Some(pick) = drawn.picked {
-                        self.apply_pick(ui.ctx(), pick);
-                    }
-                    self.meter_fit.least = drawn.least;
-                    let after_reading = ui.cursor().top();
-                    // Under the reading and measured with what is below it,
-                    // so the fit makes room for the line as for the buttons.
-                    if line_drawn {
-                        no_reading.show_under_reading(ui, below);
-                    }
-
-                    if !minimal {
-                        // The big-meter toggle sits in the panel corner
-                        // here, not on the row: nothing to keep clear of.
-                        // No Scale or Alarm row: a row of fields drawn at the
-                        // big meter's size takes room the fit gave the
-                        // reading. Their chips switch them on and off.
-                        let controls = self.remote_controls(ui, below, false);
-                        crate::layout::show_plain(self, ui, &controls);
-                    }
-
-                    if self.big_meter_mode == BigMeterMode::Off {
-                        // Only here: in Full and Minimal the notice is
-                        // already in or under the readout, and the help
-                        // drawn under a window-filling reading would land
-                        // off-screen.
-                        self.show_notes(ui, notice.as_ref());
-                        self.show_specs_under_big_meter(ui, below);
-
-                        if self.settings.shows(Panel::Statistics) {
-                            ui.add_space(12.0 * below);
-                            ui.separator();
-                            self.show_stats_section(ui, stats_panel::StatsPlace::BigMeter, below);
-                        }
-                    }
-
-                    // Re-measure until the fit settles, a pass a frame, each
-                    // drawn with what the one before measured. Each asks for
-                    // the next frame: a paused meter sends no readings to
-                    // draw one, and a fit left halfway can clip the buttons.
-                    // A settled fit is only ever raised, to a frame that
-                    // drew more than it was sized for (`MeterFit::grow`), and
-                    // only by a frame at the size of the one before it.
-                    if scale > 0.0 {
-                        let below_reading = (ui.cursor().top() - after_reading) / below;
-                        let as_before = self.meter_fit.drawn_as_before(scale);
-                        let redraw = if needs_recalc {
-                            self.meter_fit
-                                .record_pass(&fit_inputs, below_reading, measured_ratios)
-                        } else if as_before {
-                            self.meter_fit.grow(below_reading, &measured_ratios)
-                        } else {
-                            // Not a frame to measure: the next one is.
-                            true
-                        };
-                        if redraw {
-                            ui.ctx().request_repaint();
-                        }
-                    }
-                });
-            };
-            if minimal {
-                add_content(ui);
-            } else {
-                ui.centered_and_justified(add_content);
-            }
-            // Overlay toggle button in the bottom-right, outside the
-            // measured content so it doesn't affect scaling convergence.
-            let button = toggle_shown.then(|| {
-                egui::Rect::from_min_size(
-                    panel_rect.max - egui::Vec2::splat(BIG_METER_BUTTON_INSET + 28.0),
-                    egui::vec2(28.0, 28.0),
-                )
-            });
-            if minimal {
-                let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-                let warnings = self.folded_warnings();
-                display::show_corner_warnings(ui, &self.l10n, &tc, &warnings, button);
-            }
-            if let Some(button) = button {
-                self.show_big_meter_toggle_at(ui, button);
-            }
-        });
-        main.response.a11y_role(egui::accesskit::Role::Main);
-    }
-
     /// The first frame's one-off work: the window's always-on-top and
     /// maximized state, the import `--import` named or the auto-connect,
     /// What's New after an upgrade, and the toast for a settings file that
@@ -1436,11 +1200,12 @@ impl App {
     /// Draw the window under the overlays: the top bar, unless the big meter
     /// is `Minimal`, then the one layout this frame shows — the meter alone,
     /// the reading panel beside the graph column in a wide window, or a
-    /// single column in a narrow one. The window's minimum size follows the
-    /// choice before the layout is drawn.
+    /// single column in a narrow one. The window's minimum size follows what
+    /// was drawn.
     ///
     /// Returns where the toast hangs from.
     fn show_window(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> f32 {
+        self.drop_old_room();
         let minimal = self.big_meter_mode == BigMeterMode::Minimal;
         // Where the toast hangs from: under the bar (and under the settings
         // rows it opens), at the window's top edge when there is no bar.
@@ -1471,14 +1236,13 @@ impl App {
         } else {
             WindowContent::Panels
         };
-        self.update_min_window_size(ctx, content, bar_h);
-
         match content {
             WindowContent::ReadingOnly | WindowContent::Meter => {
                 self.show_meter_only(ui, ctx, minimal);
             }
             WindowContent::Panels => self.show_layout(ui, frame_fill),
         }
+        self.update_min_window_size(ctx, content, bar_h);
         // After the reading, whose pin opens it.
         self.show_pin_list(ctx);
         toast_top
@@ -1529,19 +1293,18 @@ impl App {
         window_content: WindowContent,
         bar_h: f32,
     ) {
-        // Reading dimensions come from cached ratios × minimum big meter
-        // font size; the top bar says its own minimum.
         let bar_min_w = self.bar.min_width();
 
         let bar = egui::vec2(bar_min_w, bar_h);
         let margin = ctx.global_style().spacing.window_margin.sum();
-        let min_size = self.meter_fit.min_window_size(window_content, bar, margin);
-        // Only when it changes. Its inputs — cached top-bar widths, meter
-        // ratios, big-meter mode — are stable across the vast majority of
+        let min_size =
+            window_size::min_window_size(window_content, self.big_meter.least, bar, margin);
+        // Only when it changes. Its inputs — the top bar's widths, the least
+        // place of the big meter, its mode — are stable across the vast majority of
         // frames, and a viewport command sent every repaint is the same class
         // of mistake .claude/rules/gui.md calls out for set_visuals() and
         // set_zoom_factor().
-        if let Some(min) = meter_fit::min_size_request(
+        if let Some(min) = window_size::min_size_request(
             min_size,
             ctx.pixels_per_point(),
             &mut self.applied.min_size,
@@ -1552,7 +1315,7 @@ impl App {
         // minimal mode), grow it to fit. Once per change: a tiling window
         // manager may refuse, and every viewport command asks for another
         // frame, so an unguarded request redraws at the refresh rate.
-        if let Some(grown) = meter_fit::grow_request(
+        if let Some(grown) = window_size::grow_request(
             ctx.content_rect().size(),
             min_size,
             &mut self.applied.grow_request,
@@ -2980,9 +2743,9 @@ mod tests {
             let mut app = stalled_app(BigMeterMode::Full);
             let nodes = meter_nodes(&mut app, w, h);
             let bars = text_bounds(&nodes, crate::NO_DATA).expect("the dashes are drawn");
-            // With its line's end: the sentence for screen readers, which spans
-            // the dashes too, has none.
-            let title = text_bounds(&nodes, "No response from meter\n");
+            // All of it: the sentence for screen readers, which spans the
+            // dashes too, goes on.
+            let title = label_exact(&nodes, "No response from meter");
             (bars, title.expect("the title is drawn"))
         };
 
@@ -3009,7 +2772,7 @@ mod tests {
     /// A T2-T1 difference with T1 and T2, or a UT181A's MIN/MAX and Raw, in a
     /// wide, short minimal-mode window. Through the real fit loop the
     /// sub-values settle where they cost the value least height: beside it,
-    /// before the mode line, or all on one line under it. Either way the
+    /// before the mode line, or two and more to a line under it. Either way the
     /// row's far end — the AUTO badge — stays inside the window.
     #[test]
     fn a_wide_minimal_window_spends_little_height_on_the_sub_values() {
@@ -3065,12 +2828,11 @@ mod tests {
                 let mode = find("Temp \u{00B0}C T2-T1");
                 let auto = find("AUTO");
                 let beside = value.right() < first.left() && first.right() < mode.left();
-                let one_line = rows.iter().all(|row| {
-                    let row = find(row.label.as_ref());
-                    row.top() == first.top() && row.top() >= value.bottom()
-                });
+                let tops = rows.iter().map(|row| find(row.label.as_ref()).top() as i32);
+                let lines = tops.collect::<std::collections::BTreeSet<_>>().len();
+                let under = first.top() >= value.bottom() && lines * 2 <= rows.len();
                 assert!(
-                    beside || one_line,
+                    beside || under,
                     "{case}: value {value:?}, sub-values from {first:?}, mode {mode:?}"
                 );
                 assert!(
@@ -3114,9 +2876,9 @@ mod tests {
     /// The fit closes on what the reading showed then. A HOLD badge arriving
     /// afterwards wraps the mode line of a narrow window and lengthens the
     /// row of a wide one, which used to push the buttons under the bottom
-    /// edge or the badges past the right one. The badges are part of the
-    /// fit's key: the reading is fitted again with them, and again without
-    /// them when HOLD is released, which brings back the size it had.
+    /// edge or the badges past the right one. The reading is fitted again with
+    /// it and keeps that size once HOLD is released: a badge that comes and
+    /// goes resizes it once.
     #[test]
     fn a_badge_arriving_after_the_fit_keeps_the_buttons_in_the_window() {
         for (w, h) in [(454.0, 300.0), (700.0, 300.0)] {
@@ -3142,12 +2904,10 @@ mod tests {
 
             app.last_measurement.as_mut().unwrap().flags.hold = false;
             let released = meter_nodes_on(&ctx, &mut app, w, h);
-            // To the pixel or two a fit settles within, that is: it is
-            // fitted afresh, not restored.
-            let (back, before) = (value_height(&released), value_height(&settled));
-            assert!(
-                (back - before).abs() <= 2.0,
-                "{w}x{h}: the reading came back {back} pt tall, from {before}"
+            assert_eq!(
+                value_height(&released),
+                value_height(&held),
+                "{w}x{h}: HOLD released"
             );
         }
     }
@@ -3331,11 +3091,9 @@ mod tests {
             (BigMeterMode::Minimal, 1288.0, 182.0),
         ] {
             let big = view != BigMeterMode::Off;
-            // The big meter's fit settles within a few pixels.
-            let near = if big { w / 100.0 } else { 0.1 };
             let same = |(a, _): &Places, (b, _): &Places| {
                 let mut pairs = a.iter().flatten().zip(b.iter().flatten());
-                a.len() == b.len() && pairs.all(|(a, b)| (a - b).abs() <= near)
+                a.len() == b.len() && pairs.all(|(a, b)| (a - b).abs() <= 0.1)
             };
             for (rows, density, listed) in [
                 (0, Density::Compact, false),
@@ -3369,20 +3127,15 @@ mod tests {
 
                 let resized = window(&mut app, &ctx, (w + 45.0, h + 30.0), V, rows);
                 let back = window(&mut app, &ctx, (w, h), V, rows);
-                if big {
-                    assert_eq!(resized.1, "V ", "{case}: resized");
-                    assert_eq!(back.1, "V ", "{case}");
-                } else {
-                    // The room is held in the layout, not in the text.
-                    assert!(same(&back, &first), "{case}: {first:?} {back:?}");
-                }
+                assert_eq!(resized.1, "V", "{case}: resized");
+                // The room is held in the layout, not in the text.
+                assert!(same(&back, &first), "{case}: {first:?} {back:?}");
 
                 let other_mode = window(&mut app, &ctx, (w, h), OTHER_MODE, rows);
                 assert_eq!(other_mode.1, "V", "{case}: another mode");
                 let again = window(&mut app, &ctx, (w, h), V, rows);
                 assert_eq!(again.1, "V", "{case}: the mode again");
-                // The big meter can settle on another of two good fits.
-                assert!(big || same(&again, &start), "{case}: {start:?} {again:?}");
+                assert!(same(&again, &start), "{case}: {start:?} {again:?}");
 
                 assert_eq!(window(&mut app, &ctx, (w, h), MV, rows).1, "mV", "{case}");
                 app.capture.meter_id = Some("ut181a");
@@ -3393,28 +3146,36 @@ mod tests {
         assert!(moved > 5 && shrunk > 5, "{moved} moved, {shrunk} shrunk");
     }
 
-    /// The reading ratios a fit holds, for a test that it kept them.
-    fn fitted_ratios(app: &App) -> [f32; 4] {
-        let r = &app.meter_fit.reading_ratios;
-        [r.w, r.h, r.row_w, r.row_h]
+    /// The size of the value's digits in the big meter as last drawn, and the
+    /// place of all that is.
+    fn drawn_big(ctx: &egui::Context, app: &mut App, w: f32, h: f32) -> (f32, Vec<egui::Rect>) {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
+        let out = headless_frame(ctx, Some(screen), None, vec![], |ui| {
+            let ctx = ui.ctx().clone();
+            app.show_window(ui, &ctx);
+        });
+        let texts = crate::app::test_support::drawn_texts(&out);
+        let sizes = texts
+            .iter()
+            .map(|t| t.galley.job.sections[0].format.font_id.size);
+        let places = texts
+            .iter()
+            .map(|t| t.galley.rect.translate(t.pos.to_vec2()));
+        // The top bar settles by itself.
+        let below = places.filter(|rect| rect.top() > 42.0);
+        (sizes.fold(0.0, f32::max), below.collect())
     }
 
     /// AC V with its frequency and period beside the reading, the frequency
-    /// falling under 1 kHz: the sub-values' column loses a character. The
-    /// grid is drawn one more frame at the width it had, and the line used
-    /// to be measured as the row less the narrower grid, so the fit grew by
-    /// a character that was the grid's and the reading stayed smaller than
-    /// fits until the next resize.
+    /// falling under 1 kHz: a sub-value that loses a character keeps its room,
+    /// and the reading its size.
     #[test]
-    fn a_sub_value_losing_a_character_leaves_the_fit_alone() {
+    fn a_sub_value_losing_a_character_leaves_the_reading_alone() {
         for (w, h) in [(1200.0, 190.0), (1998.0, 275.0)] {
             let mut app = ac_volts_with(["1.0234", "kHz"], ["0.9771", "ms"]);
             let ctx = crate::app::styled_context();
             ctx.enable_accesskit();
-            let mut nodes = Vec::new();
-            for _ in 0..2 {
-                nodes = meter_nodes_on(&ctx, &mut app, w, h);
-            }
+            let nodes = meter_nodes_on(&ctx, &mut app, w, h);
             let (value, grid) = (
                 label_exact(&nodes, " 118.16").expect("the value is drawn"),
                 label_exact(&nodes, "Frequency").expect("the sub-values are drawn"),
@@ -3423,32 +3184,43 @@ mod tests {
                 grid.left() > value.right(),
                 "{w}x{h}: not the beside layout"
             );
-            let settled = fitted_ratios(&app);
+            let (settled, _) = drawn_big(&ctx, &mut app, w, h);
 
             show_sub_values(&mut app, ["999.51", "Hz"], ["1.0005", "ms"]);
-            meter_nodes_on(&ctx, &mut app, w, h);
-            assert_eq!(
-                fitted_ratios(&app),
-                settled,
-                "{w}x{h}: a narrower sub-value column grew the fit"
-            );
+            let (now, _) = drawn_big(&ctx, &mut app, w, h);
+            assert_eq!(now, settled, "{w}x{h}: a narrower sub-value resized it");
         }
     }
 
-    /// A fit that stops at the pass cap takes the larger of its measures, so
-    /// the frame after it can draw the reading much smaller than the last
-    /// pass did, around sub-values still laid out at that pass's size. That
-    /// frame is no measure of the fit, which used to grow by the oversized
-    /// grid; a still window keeps the fit it closed on.
+    /// The button of a small window stands beside the mode line, not on a line
+    /// of its own that the digits would be smaller for.
     #[test]
-    fn the_frame_after_a_capped_fit_does_not_raise_it() {
+    fn the_digits_fill_a_small_minimal_window() {
+        let mut app = big_meter_app(["108.51", "mA", "DC mA", "220mA"]);
+        app.big_meter_mode = BigMeterMode::Minimal;
+        let ctx = crate::app::styled_context();
+        let mut size = 0.0;
+        for _ in 0..3 {
+            size = drawn_big(&ctx, &mut app, 210.0, 85.0).0;
+        }
+        let digit = |ui: &egui::Ui| {
+            let font = egui::FontId::monospace(size);
+            ui.fonts_mut(|fonts| fonts.glyph_width(&font, '0'))
+        };
+        let mut wide = 0.0;
+        headless_frame(&ctx, None, None, vec![], |ui| wide = digit(ui));
+        // Seven digits with the sign and two of the unit, but for the margins.
+        assert!(9.0 * wide > 0.94 * 210.0, "{size}: {wide}");
+    }
+
+    /// The first frame at a new size is laid out as every one after it.
+    #[test]
+    fn the_big_meter_is_settled_from_the_first_frame() {
         let mut app = ac_volts_with(["59.951", "Hz"], ["16.680", "ms"]);
         app.big_meter_mode = BigMeterMode::Off;
         app.settings.set_shown(Panel::Graph, false);
         app.settings.set_shown(Panel::Recording, false);
         let ctx = crate::app::styled_context();
-        ctx.enable_accesskit();
-        let mut raised = Vec::new();
         for (w, h) in [
             (459.0, 224.0),
             (512.0, 224.0),
@@ -3456,28 +3228,11 @@ mod tests {
             (830.0, 224.0),
             (936.0, 261.0),
         ] {
-            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
-            let frames = |app: &mut App, n: u8| {
-                for _ in 0..n {
-                    headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-                        let ctx = ui.ctx().clone();
-                        app.show_window(ui, &ctx);
-                    });
-                }
-            };
-            // Closed by now, settled or at the cap.
-            frames(&mut app, meter_fit::MAX_RECALC_PASSES + 1);
-            let closed = fitted_ratios(&app);
-            frames(&mut app, 6);
-            if fitted_ratios(&app) != closed {
-                raised.push(format!("{w}x{h}: {closed:?} -> {:?}", fitted_ratios(&app)));
+            let first = drawn_big(&ctx, &mut app, w, h);
+            for n in 1..5 {
+                assert_eq!(drawn_big(&ctx, &mut app, w, h), first, "{w}x{h}: frame {n}");
             }
         }
-        assert!(
-            raised.is_empty(),
-            "raised after closing:\n{}",
-            raised.join("\n")
-        );
     }
 
     /// With both panels hidden the reading is drawn alone and fitted to the
@@ -3862,12 +3617,10 @@ mod tests {
         }
     }
 
-    /// The waiting notice's dots move at every timeout under one notice
-    /// kind, so the fit stays closed through them; and they change nothing
-    /// the fit measures, so the grow guard has no frame to raise it to and
-    /// asks for no repaint: the reading keeps one size and the app idles.
+    /// The waiting notice's dots move at every timeout, and the reading keeps
+    /// its size through them and the app idles.
     #[test]
-    fn the_waiting_dots_leave_a_closed_fit_alone() {
+    fn the_waiting_dots_leave_the_reading_alone() {
         let (w, h) = (1000.0, 540.0);
         let mut app = crate::app::test_support::connected_to("ut61eplus");
         app.settings.set_shown(Panel::Graph, false);
@@ -3878,8 +3631,7 @@ mod tests {
         app.connection.waiting_timeouts = 1;
         let nodes = meter_nodes_on(&ctx, &mut app, w, h);
         assert!(shows_text(&nodes, "Waiting for meter"), "the notice");
-        let fitted = |app: &App| (app.meter_fit.content_height, app.meter_fit.reading_ratios.w);
-        let settled = fitted(&app);
+        let (settled, _) = drawn_big(&ctx, &mut app, w, h);
 
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
         for timeouts in 2..=9 {
@@ -3888,7 +3640,8 @@ mod tests {
                 let ctx = ui.ctx().clone();
                 app.show_window(ui, &ctx);
             });
-            assert_eq!(fitted(&app), settled, "timeout {timeouts} moved the fit");
+            let (size, _) = drawn_big(&ctx, &mut app, w, h);
+            assert_eq!(size, settled, "timeout {timeouts} resized the reading");
             let repaint = out.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
             assert!(
                 repaint > std::time::Duration::from_millis(100),

@@ -116,11 +116,6 @@ pub(crate) struct Sizing {
 }
 
 impl Sizing {
-    /// How much larger the controls are than at the Compact density.
-    pub(crate) fn scale(self) -> f32 {
-        self.control / ROW_HEIGHT
-    }
-
     const COMPACT: Self = Self {
         control: ROW_HEIGHT,
         gap: 0.0,

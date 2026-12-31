@@ -6,13 +6,11 @@
 //! model whose readings are on screen. How the values left are drawn, with
 //! the line that shows the others, is `display/aux_fold.rs`.
 
-use std::borrow::Cow;
-
 use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement};
 use dmm_lib::text::TextKind;
 use dmm_lib::transform::RAW_LABEL;
 use dmm_shared::tr;
-use eframe::egui::{self, Key, Modifiers, Popup, Response, Role, Ui, Vec2, vec2};
+use eframe::egui::{self, Key, Modifiers, Popup, Response, Role, Ui, vec2};
 
 use super::{App, BigMeterMode, Sizing};
 use crate::a11y::ResponseA11yExt;
@@ -26,18 +24,6 @@ const FEW: usize = 5;
 /// Of more, how many stay when they don't all fit.
 const FIRST: usize = 4;
 
-/// How much larger than it needs to be the room has to grow before folded
-/// values that would fit are all shown again: more than the pixel a resize
-/// may come and go by.
-const UNFOLD_MARGIN: f32 = 16.0;
-
-/// The big meter shows every value while that leaves its reading this many
-/// times the size it has beside the graph; the values under it are then as
-/// much larger than theirs. One limit rather than a share of the size the
-/// pinned ones alone would leave it, which falls and rises again as a window
-/// grows.
-const BIG_ENOUGH: f32 = 1.25;
-
 /// What the folding keeps from one frame to the next, and for the session.
 #[derive(Default)]
 pub(super) struct Pins {
@@ -47,8 +33,8 @@ pub(super) struct Pins {
     session: Meters,
     /// The meters and modes whose folded values are shown for now.
     unfolded: Vec<(Option<&'static str>, String)>,
-    /// Whether all the values fitted when last asked, and of which reading.
-    fit: Option<(u64, bool)>,
+    /// Whether all the values were shown when last drawn.
+    all_shown: bool,
     list: Option<OpenList>,
 }
 
@@ -211,14 +197,9 @@ impl App {
         }
     }
 
-    /// What a reading layout draws of the sub-values on screen. The minimal
-    /// mode shows as little as it can: what is pinned, whatever was unfolded
-    /// elsewhere, and none of the controls.
-    pub(super) fn aux_shown(&self) -> AuxShown {
-        self.aux_shown_where(self.pins.fit.is_some_and(|(_, all)| all))
-    }
-
-    /// [`Self::aux_shown`] where the values `all_fit`, or don't.
+    /// What a reading layout draws of the sub-values on screen, where they
+    /// `all_fit` or don't. The minimal mode shows as little as it can: what is
+    /// pinned, whatever was unfolded elsewhere, and none of the controls.
     pub(super) fn aux_shown_where(&self, all_fit: bool) -> AuxShown {
         let m = self.last_measurement.as_ref();
         let folded = m.and_then(|m| self.folded(m, all_fit));
@@ -227,11 +208,7 @@ impl App {
             shown.rows = folded.map(|folded| folded.rest);
         } else {
             shown.choosing = self.pins.list.is_some();
-            shown.pin = Some(if self.meter_only() {
-                super::BIG_METER_BUTTON_INSET
-            } else {
-                0.0
-            });
+            shown.pin = true;
             if let Some(Folded { rest, fold }) = folded {
                 shown.rows = (!fold.unfolded).then_some(rest);
                 shown.fold = Some(fold);
@@ -268,79 +245,20 @@ impl App {
         Some(display::Folded { shown, weighed_as })
     }
 
-    /// Whether a column was found to show `all` the sub-values.
+    /// Whether the layout was found to show `all` the sub-values.
     pub(super) fn set_all_shown(&mut self, all: bool) {
-        self.pins.fit = Some((0, all));
+        self.pins.all_shown = all;
     }
 
-    /// The folded values the user has to know of, name and value.
-    pub(super) fn folded_warnings(&self) -> Vec<(Cow<'static, str>, String)> {
-        let all_fit = self.pins.fit.is_some_and(|(_, all)| all);
-        let m = self.last_measurement.as_ref();
-        m.and_then(|m| self.folded(m, all_fit))
-            .map_or_else(Vec::new, |folded| folded.fold.warnings)
-    }
-
-    /// Weigh whether all of `m`'s values fit in `room`, unless the user has
-    /// chosen or there are few. A room that refused them has to grow past
-    /// what they need by a margin; `place` tells the big meter's modes from
-    /// the panels, whose answers say nothing of each other's.
-    fn weigh_fit(
-        &self,
-        m: &Measurement,
-        place: Option<BigMeterMode>,
-        room: Vec2,
-        fits: impl Fn(Vec2) -> bool,
-    ) -> Option<(u64, bool)> {
-        use std::hash::{Hash, Hasher};
-        let Choice { pinned, own } = self.pin_choice(m);
-        if own || !pinned.contains(&false) {
-            return self.pins.fit;
-        }
-        let mut h = std::hash::DefaultHasher::new();
-        (self.capture.meter_id, place, &m.mode, labels(m)).hash(&mut h);
-        let key = h.finish();
-        let refused = self.pins.fit == Some((key, false));
-        let margin = if refused { UNFOLD_MARGIN } else { 0.0 };
-        Some((key, fits(room - Vec2::splat(margin))))
-    }
-
-    /// Work out whether the big meter shows all the sub-values in `room`:
-    /// while the reading stays [`BIG_ENOUGH`] with them. Nothing it is worked
-    /// out from follows the values: not the reading's own width, nor how the
-    /// buttons under it wrap.
-    pub(super) fn weigh_big_meter(&mut self, ui: &Ui, room: Vec2) {
-        let Some(m) = self.last_measurement.as_ref() else {
-            return;
-        };
-        let minimal = self.big_meter_mode == BigMeterMode::Minimal;
-        let line = Sizing::of(ui.ctx()).control + ui.spacing().item_spacing.y;
-        let content = match self.big_meter_mode {
-            BigMeterMode::Minimal => 0.0,
-            // One line of buttons, as in the wide, low window where the height
-            // decides.
-            BigMeterMode::Full => line,
-            // The specifications and statistics are under the buttons.
-            BigMeterMode::Off => super::meter_fit::DEFAULT_METER_CONTENT_HEIGHT,
-        };
-        let all = AuxShown {
-            pin: (!minimal).then_some(super::BIG_METER_BUTTON_INSET),
-            ..AuxShown::default()
-        };
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let cx = display::ReadingCtx {
-            l10n: &self.l10n,
-            tc: &tc,
-            state: self.reading_state(),
-            choices: self.readouts(),
-            meter: self.capture.meter_id,
-            aux: &all,
-        };
-        let fit = self.weigh_fit(m, Some(self.big_meter_mode), room, |room| {
-            let size = display::ordinary_big_meter_size(ui, &cx, m, room, content);
-            size >= BIG_ENOUGH * display::BASE_READING_FONT_SIZE
-        });
-        self.pins.fit = fit;
+    /// The folded values the user has to know of, for the minimal mode's
+    /// corner; `None` where none is ever folded.
+    pub(super) fn corner_warnings(&self) -> Option<display::CornerWarnings> {
+        let m = self.last_measurement.as_ref()?;
+        let Folded { fold, .. } = self.folded(m, false)?;
+        Some(display::CornerWarnings {
+            folded: fold.count,
+            warnings: fold.warnings,
+        })
     }
 
     /// Open the list of values to pin under the pin, or close it.
@@ -364,7 +282,7 @@ impl App {
         );
         // From the pin's left end on the line with its words, back from its
         // right end at the values' edge.
-        let folded = self.folded(m, self.pins.fit.is_some_and(|(_, all)| all));
+        let folded = self.folded(m, self.pins.all_shown);
         self.pins.list = Some(OpenList {
             list: TickList::open(ctx, list_id(), pin.rect, folded.is_none(), size),
             mode: m.mode.to_string(),
@@ -546,7 +464,7 @@ mod tests {
     use dmm_lib::flags::StatusFlags;
     use dmm_lib::measurement::{Elapsed, NO_UNIT};
     use eframe::egui::accesskit::{Node, NodeId, Toggled};
-    use eframe::egui::{FontId, Rect, pos2};
+    use eframe::egui::{FontId, Rect, Vec2, pos2};
 
     const POWER: [(&str, &str, &str); 15] = [
         ("Voltage", "229.53", "V"),
@@ -700,13 +618,13 @@ mod tests {
         fn fits_at(&mut self, size: Vec2) -> bool {
             self.size = size;
             self.frames(2);
-            self.app.pins.fit.unwrap().1
+            self.app.pins.all_shown
         }
 
         /// Grow in height until every value shows: in strides, then by
         /// `step` from the last size where they don't.
         fn grow_until_all_fit(&mut self, step: f32) {
-            let all = |window: &Window| window.app.pins.fit.is_some_and(|(_, all)| all);
+            let all = |window: &Window| window.app.pins.all_shown;
             if all(self) {
                 return;
             }
@@ -759,10 +677,15 @@ mod tests {
             self.settle();
         }
 
+        /// What the reading draws of the sub-values.
+        fn shown(&self) -> AuxShown {
+            self.app.aux_shown_where(self.app.pins.all_shown)
+        }
+
         /// The sub-values the reading draws, by name, in their order.
         fn drawn(&self) -> Vec<&str> {
             let m = self.app.last_measurement.as_ref().unwrap();
-            let shown = self.app.aux_shown();
+            let shown = self.shown();
             let rows = shown.rows.as_ref().unwrap_or(m);
             m.aux_values
                 .iter()
@@ -925,14 +848,14 @@ mod tests {
         let mut sweep = |sizes: Vec<Vec2>| {
             window.fits_at(sizes[0]);
             for stride in sizes.windows(26).step_by(25) {
-                let (before, kept) = (window.app.pins.fit, window.app.kept_columns.clone());
-                if window.fits_at(stride[25]) == before.unwrap().1 {
+                let (before, kept) = (window.app.pins.all_shown, window.app.kept_columns.clone());
+                if window.fits_at(stride[25]) == before {
                     continue;
                 }
                 window.app.kept_columns = kept;
                 window.fits_at(stride[0]);
                 for pair in stride.windows(2) {
-                    let before = window.app.pins.fit.unwrap().1;
+                    let before = window.app.pins.all_shown;
                     if window.fits_at(pair[1]) == before {
                         continue;
                     }
@@ -1340,6 +1263,34 @@ mod tests {
         assert_eq!(line(&window).unwrap(), "\u{25BE} 1 more · COMP FAIL");
     }
 
+    /// In a narrow place the pin loses its words before a warning is cut, and
+    /// both buttons stay whole in it.
+    #[test]
+    fn the_fold_line_gives_way_in_order() {
+        let mut m = power();
+        for aux in &mut m.aux_values[9..12] {
+            aux.value = MeasuredValue::Overload;
+        }
+        let (mut seen, mut whole) = (Vec::new(), 0.0);
+        for width in (180..=520).rev().step_by(4) {
+            let window = Window::new(m.clone(), width as f32, 700.0);
+            let text = |has: &str| {
+                let mut texts = window.texts.iter();
+                texts.find(|(t, _)| t.contains(has)).cloned().unwrap()
+            };
+            let ((fold, fold_at), (pin, pin_at)) = (text("more"), text("\u{1F4CC}"));
+            assert!(fold.starts_with("\u{25BE} 11 more"), "{width}: {fold}");
+            assert!(fold_at.right() < pin_at.left(), "{width}");
+            assert!(pin_at.right() <= width as f32, "{width}");
+            whole = f32::max(whole, fold_at.width());
+            let now = (pin.contains("pinned"), fold_at.width() == whole);
+            if seen.last() != Some(&now) {
+                seen.push(now);
+            }
+        }
+        assert_eq!(seen, [(true, true), (false, true), (false, false)]);
+    }
+
     /// The keyboard goes into the list, walks it, ticks without closing it,
     /// and comes back to the pin wherever ticking has left it.
     #[test]
@@ -1562,8 +1513,8 @@ mod tests {
                     window.fits_at(vec2(w, at + step));
                     assert_eq!(window.drawn().len(), 4, "{mode:?} {w}x{at} {step}");
                 }
-                // Past the margin, which counts both ways.
-                window.resize(w + UNFOLD_MARGIN, at + UNFOLD_MARGIN + 4.0);
+                // Past the room a larger form needs to spare.
+                window.resize(w, at + 16.0);
                 assert_eq!(window.drawn().len(), 15);
                 for i in 0..4 {
                     let mut m = power();
@@ -1576,6 +1527,145 @@ mod tests {
                     window.show(m);
                     assert_eq!(window.drawn().len(), 15, "{mode:?} {w}: change {i}");
                 }
+            }
+        }
+    }
+
+    /// What comes and goes as readings arrive changes the size of the big
+    /// meter's value once at most, and which sub-values it draws: the room
+    /// it took is kept.
+    #[test]
+    fn passing_changes_resize_the_big_meter_once() {
+        use crate::app::ConnectionIssue;
+        use crate::settings::Panel;
+        use dmm_lib::specs::{AccuracyBand, SpecInfo};
+        const fn accurate(accuracy: &'static str) -> AccuracyBand {
+            AccuracyBand {
+                freq_range: None,
+                accuracy,
+            }
+        }
+        const COARSE: &SpecInfo = &SpecInfo {
+            resolution: "1 V",
+            accuracy: &[accurate("1%+5")],
+        };
+        const FINE: &SpecInfo = &SpecInfo {
+            resolution: "0.001 mV",
+            accuracy: &[
+                accurate("0.025%+20"),
+                accurate("1.2%+50"),
+                accurate("3%+50"),
+            ],
+        };
+        let badge = |window: &mut Window, on: bool| {
+            let m = window.app.last_measurement.as_mut().unwrap();
+            (m.flags.hold, m.flags.rel) = (on, on);
+        };
+        let range = |window: &mut Window, on: bool| {
+            let m = window.app.last_measurement.as_mut().unwrap();
+            m.range_label = if on { "220mV" } else { "22V" }.into();
+            m.spec = Some(if on { FINE } else { COARSE });
+        };
+        let notice = |window: &mut Window, on: bool| {
+            let error = || ConnectionIssue::of(dmm_lib::error::Error::Timeout);
+            window.app.connection.last_error = on.then(error);
+        };
+        let overload = |window: &mut Window, on: bool| {
+            let m = window.app.last_measurement.as_mut().unwrap();
+            if let Some(aux) = m.aux_values.get_mut(6) {
+                aux.value = if on {
+                    MeasuredValue::Overload
+                } else {
+                    MeasuredValue::Normal(50.1)
+                };
+            }
+        };
+        type Change<'a> = (&'a str, &'a dyn Fn(&mut Window, bool));
+        let changes: [Change<'_>; 4] = [
+            ("badge", &badge),
+            ("range", &range),
+            ("notice", &notice),
+            ("overload", &overload),
+        ];
+        let mut cases = Vec::new();
+        for mode in [BigMeterMode::Off, BigMeterMode::Full] {
+            for m in [few(&[]), power()] {
+                for change in changes {
+                    let sizes = [(300.0, 350.0), (600.0, 550.0), (900.0, 250.0)];
+                    cases.extend(sizes.map(|size| (mode, m.clone(), change, size)));
+                }
+            }
+        }
+        let mut faults = Vec::new();
+        for (mode, m, (what, change), (w, h)) in cases {
+            let rows = m.aux_values.len();
+            let under_it = what == "notice" && mode == BigMeterMode::Off;
+            if under_it || (what == "overload" && rows == 0) {
+                continue;
+            }
+            let mut window = Window::big(m, mode, 1500.0, 900.0);
+            for layout in window.app.settings.layouts.all_mut() {
+                layout.set_shown(Panel::Graph, false);
+                layout.set_shown(Panel::Recording, false);
+            }
+            range(&mut window, false);
+            window.at_least(w, h);
+            let mut seen = Vec::new();
+            for on in [true, false, true, false] {
+                change(&mut window, on);
+                window.frames(3);
+                let value = window.inks.iter().find(|ink| ink.text == "13.50");
+                seen.push((value.map(|ink| ink.size), window.app.pins.all_shown));
+            }
+            if seen.iter().any(|s| *s != seen[0]) {
+                faults.push(format!("{mode:?} {rows} {what} {w}x{h}: {seen:?}"));
+            }
+        }
+        assert!(faults.is_empty(), "{faults:#?}");
+    }
+
+    /// Room is held for what may come back, not for the unit of a Scale taken
+    /// off, a language or a density left again.
+    #[test]
+    fn what_is_undone_leaves_no_room_behind() {
+        use dmm_lib::transform::Transform;
+        let scale = |window: &mut Window, on: bool| {
+            let unit = on.then(|| "Ohm per square metre".to_owned());
+            window.app.transform = Transform::linear(if on { 2.0 } else { 1.0 }, 0.0, unit.clone());
+            let m = window.app.last_measurement.as_mut().unwrap();
+            m.unit = unit.map_or("W".into(), Into::into);
+        };
+        let density = |window: &mut Window, on: bool| {
+            let picked = if on { Density::Touch } else { Density::Compact };
+            window.app.settings.density = Some(picked);
+            window.app.apply_density(&window.ctx);
+        };
+        let language = |window: &mut Window, on: bool| {
+            let language = if on { "fr" } else { "en-US" };
+            window.app.l10n = crate::l10n::startup(language).into();
+        };
+        type Change<'a> = (&'a str, &'a dyn Fn(&mut Window, bool));
+        let changes: [Change<'_>; 3] = [
+            ("scale", &scale),
+            ("density", &density),
+            ("language", &language),
+        ];
+        for mode in [BigMeterMode::Off, BigMeterMode::Full, BigMeterMode::Minimal] {
+            for (what, change) in changes {
+                if what == "language" && mode == BigMeterMode::Minimal {
+                    // Nothing in it is translated.
+                    continue;
+                }
+                let mut window = Window::big(few(&[]), mode, 900.0, 700.0);
+                change(&mut window, false);
+                window.settle();
+                let before = window.texts.clone();
+                change(&mut window, true);
+                window.settle();
+                assert_ne!(window.texts, before, "{mode:?}: {what}");
+                change(&mut window, false);
+                window.settle();
+                assert_eq!(window.texts, before, "{mode:?}: {what} undone");
             }
         }
     }
@@ -1602,11 +1692,12 @@ mod tests {
         }
         let mut missing = Vec::new();
         for size in sizes {
-            window.app.pins.fit = None;
+            window.app.pins.all_shown = false;
             window.size = size;
             window.show(power());
-            // Some of its rows can be scrolled out of view.
-            if window.app.aux_shown().rows.is_none() {
+            // Some of its rows can be scrolled out of view. No window gets
+            // smaller than the least.
+            if window.shown().rows.is_none() || window.least().max(size) != size {
                 continue;
             }
             assert_eq!(corner(&window), None);
@@ -1636,8 +1727,6 @@ mod tests {
             }
             assert_eq!(now, before, "{size:?}: it moved the reading");
         }
-        // The smallest are full: their own text is cut short or tiny.
-        missing.retain(|size| size.x > 160.0 || size.y > 100.0);
         assert_eq!(missing, []);
         let mut two = power();
         two.aux_values[11].value = MeasuredValue::Overload;
@@ -1773,7 +1862,7 @@ mod tests {
             everywhere(&mut window, |window, case| {
                 assert_eq!(window.spoken(), want, "{pinned:?}, {case}");
                 // Scrolled out of view included.
-                let shown = window.app.aux_shown().rows;
+                let shown = window.shown().rows;
                 let shown = shown.or(window.app.last_measurement.clone()).unwrap();
                 let drawn = labels(&shown);
                 let items = window.item_texts();
@@ -2335,7 +2424,7 @@ mod tests {
         for (mode, w, heights) in [
             (BigMeterMode::Minimal, 300.0, 61..230),
             (BigMeterMode::Minimal, 640.0, 48..140),
-            (BigMeterMode::Full, 480.0, 150..330),
+            (BigMeterMode::Full, 360.0, 150..530),
         ] {
             let mut window = Window::every_row(15, mode, Density::Compact);
             let mut look = |h: usize| {
@@ -2374,6 +2463,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The smallest window goes by what it shows in that very frame: not by
+    /// the mode before, nor by a reading that is gone.
+    #[test]
+    fn the_smallest_window_is_that_of_what_is_shown() {
+        let mut window = Window::every_row(15, BigMeterMode::Full, Density::Compact);
+        window.at_least(0.0, 0.0);
+        let full = window.least();
+        window.app.big_meter_mode = BigMeterMode::Minimal;
+        window.frame(vec![]);
+        let minimal = window.least();
+        window.settle();
+        assert_eq!(window.least(), minimal, "from {full}");
+        window.app.last_measurement = None;
+        window.settle();
+        let none = window.least();
+        assert!(
+            none.x < minimal.x && none.y <= minimal.y,
+            "{none} {minimal}"
+        );
     }
 
     /// The smallest window is one size for a mode however large the window was
@@ -2428,8 +2538,8 @@ mod tests {
             (BigMeterMode::Minimal, Density::Compact, 15, 1040.0, 60.0),
         ] {
             let mut window = Window::every_row(rows, mode, density);
-            // As in a window just opened, once something has been measured.
-            window.app.meter_fit = super::super::meter_fit::MeterFit::new();
+            // As in a window just opened.
+            window.app.big_meter = Default::default();
             window.size = vec2(w, h);
             window.frame(vec![]);
             let case = format!("{mode:?} {density:?} {rows} rows, {w}x{h}");
@@ -2459,7 +2569,7 @@ mod tests {
                 window.at_least(0.0, 0.0);
                 let case = format!("{density:?} {rows} rows, {}", window.size);
                 assert_eq!(window.faults(), [""; 0], "{case}");
-                for text in ["AC+DC V", "22V", "AUTO", "Voltage", "229.53V"] {
+                for text in ["AC+DC V", "22V", "AUTO", "Voltage", "229.53"] {
                     let ink = window
                         .ink(text)
                         .unwrap_or_else(|| panic!("{case}: no {text}"));
@@ -2552,18 +2662,18 @@ mod tests {
         window.settle();
         let view = window.view().expect("unfolded in a low window");
         window.wheel(view.center(), 1e4);
-        assert_eq!(window.in_view().last(), Some(&"DC A"));
+        assert_eq!(window.in_view().last(), Some(&"AC A"));
         let said = |window: &Window| {
             let mut nodes = window.nodes.iter();
             nodes
-                .find(|(_, n)| n.value().is_some_and(|v| v.starts_with("DC A 4.28")))
+                .find(|(_, n)| n.value().is_some_and(|v| v.starts_with("AC A 142.64")))
                 .map(|(id, _)| *id)
         };
         window.wheel(view.center(), -1e4);
         let row = said(&window).expect("a row out of view keeps its item");
-        assert!(!window.in_view().contains(&"DC A"));
+        assert!(!window.in_view().contains(&"AC A"));
         window.action(egui::accesskit::Action::ScrollIntoView, row);
-        assert!(window.in_view().contains(&"DC A"), "{:?}", window.in_view());
+        assert!(window.in_view().contains(&"AC A"), "{:?}", window.in_view());
         window.click(PINS);
         assert!(window.list_open());
         window.key(Key::Escape);

@@ -5,6 +5,7 @@
 
 use super::connection::{ConnectedMeter, DmmMessage};
 use super::{App, ConnectionState, Worker};
+use crate::display::ReadoutPick;
 use crate::settings::Settings;
 use dmm_lib::protocol::Setting;
 use egui::accesskit::{Node, NodeId};
@@ -86,19 +87,29 @@ impl App {
     }
 }
 
-/// The commands `app` sends the meter from here on, by name, as they are
-/// read off: a worker with no acquisition thread takes them.
-pub(crate) fn sent_commands(app: &mut App) -> impl FnMut() -> Vec<&'static str> + use<> {
+/// What `app` asks of the meter from here on, as it is read off: a worker with
+/// no acquisition thread takes it.
+pub(crate) fn picks(app: &mut App) -> impl FnMut() -> Vec<ReadoutPick> + use<> {
     let (worker, commands) = Worker::taking_commands();
     app.connection.worker = Some(worker);
     move || {
-        commands
-            .try_iter()
-            .map(|command| match command {
-                super::connection::RemoteCommand::Named(name) => name,
-                super::connection::RemoteCommand::Select(..) => "a switch",
-            })
-            .collect()
+        let picked = commands.try_iter().map(|command| match command {
+            super::connection::RemoteCommand::Named(name) => ReadoutPick::Press(name),
+            super::connection::RemoteCommand::Select(what, id) => ReadoutPick::Select(what, id),
+        });
+        picked.collect()
+    }
+}
+
+/// The commands `app` sends the meter from here on, by name.
+pub(crate) fn sent_commands(app: &mut App) -> impl FnMut() -> Vec<&'static str> + use<> {
+    let mut picks = picks(app);
+    move || {
+        let sent = picks().into_iter().map(|pick| match pick {
+            ReadoutPick::Press(name) => name,
+            _ => "a switch",
+        });
+        sent.collect()
     }
 }
 
