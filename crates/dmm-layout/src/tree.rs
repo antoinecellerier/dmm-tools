@@ -433,9 +433,10 @@ impl<L> Node<L> {
         }
         self
     }
-    /// Choices are made in this order, the most important first. No two in
-    /// one place have the same, but for ones that [add no line](Self::adds_no_line): those are
-    /// made last, and need none.
+    /// Choices count in this order, the most important first, and after the one
+    /// whose other forms hide them. No two in one place have the same, but for
+    /// ones that [add no line](Self::adds_no_line): those count last, and need
+    /// none.
     pub fn rank(mut self, to: impl Into<u8>) -> Self {
         if let Kind::Choice { rank, .. } = &mut self.kind {
             *rank = to.into();

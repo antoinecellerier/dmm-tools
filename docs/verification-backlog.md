@@ -380,6 +380,11 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
 
 ### GUI and mock
 
+- **A window by an edge can still change to and fro.** In about 1 of 250 random
+  windows a part changes form again and again as the window is resized by a point.
+  `SEED=243 WINDOWS=1 cargo test -p dmm-gui any_window` shows one, SEED 181 the other
+  cause: `leave` (`dmm-layout/src/choose.rs`) drops at once a form that runs off its
+  place, and `arrange` (`text.rs`) keeps width to spare but no height.
 - **The top bar's Clear button is clipped on a narrow phone.** With the long
   `Alientek DM40 (opendm40)` device label in portrait, the left group runs past
   the right edge and Clear is off-screen. The left group does not wrap like the

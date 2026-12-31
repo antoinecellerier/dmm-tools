@@ -34,6 +34,8 @@ pub(crate) enum Of {
     Drawn,
     /// The least it is drawn in: what gives way has done so.
     Tight,
+    /// The same as the choices weigh it, where there is no room for comfort.
+    Short,
     /// Not a size: its widths.
     Least,
     Whole,
@@ -351,7 +353,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 for (i, item) in items.iter().enumerate() {
                     let one = self.size(self.kid(n, i), w, s, of);
                     let mut h = item.track.least.max(one.h);
-                    if of != Of::Tight {
+                    if !matches!(of, Of::Tight | Of::Short) {
                         h = h.max(item.track.want.unwrap_or(0));
                     }
                     if of == Of::Need {
@@ -478,7 +480,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             Kind::Weigh { .. } => {
                 let child = self.size(self.kid(n, 0), w, s, of);
                 // The rest of it can scroll, but not to the side.
-                let h = if of == Of::Need {
+                let h = if matches!(of, Of::Need | Of::Short) {
                     self.size(self.kid(n, 1), w, s, of).h
                 } else {
                     child.h

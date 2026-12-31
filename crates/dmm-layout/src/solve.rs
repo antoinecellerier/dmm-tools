@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::hash::BuildHasherDefault;
 use std::ops::Range;
 
+use crate::choose::Turn;
 use crate::kept::Kept;
 use crate::measure::{ENDLESS, Host, Measure, Size, Wide, has, points};
 use crate::place::{Layout, Place, Rect};
@@ -90,7 +91,7 @@ pub fn least<L>(
     let mut s = Solver::new(tree, host, &mut kept, scale);
     let w = s.least_w(0, scale);
     let at = w.max(has(width));
-    s.cheapest(0, &|s| s.size(0, at, scale, Of::Tight).cost());
+    s.lowest(0, 0, at, scale);
     Size {
         w: points(w),
         h: points(s.size(0, at, scale, Of::Tight).h),
@@ -117,19 +118,17 @@ pub(crate) struct Info<'t, L> {
 pub(crate) struct Slot {
     pub name: Id,
     pub epoch: u64,
-    pub rank: u8,
-    /// Its better forms may cost no height.
-    pub no_line: bool,
+    pub turn: Turn,
     /// Its forms, the best first.
     pub keys: Vec<&'static str>,
     /// The one it has.
     pub form: usize,
+    /// The one that is the narrowest.
+    pub narrowest: usize,
     /// The one on screen.
     pub last: Option<usize>,
     /// The tightest place it is in: what gives its content a height.
     pub scope: usize,
-    /// The choice it is a part of a form of.
-    pub parent: Option<usize>,
 }
 
 pub(crate) struct Solver<'a, 't, L, H> {
@@ -167,20 +166,15 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             out: Layout::default(),
             why: None,
         };
-        s.read(tree, 0, 0, None);
-        s.narrowest(None, 0, scale);
+        s.read(tree, 0, 0);
+        s.set_turns();
+        s.narrowest(0, scale);
         s
     }
 
     // --- reading the tree ---
 
-    fn read(
-        &mut self,
-        node: &'t Node<L>,
-        epoch: u64,
-        scope: usize,
-        parent: Option<usize>,
-    ) -> usize {
+    fn read(&mut self, node: &'t Node<L>, epoch: u64, scope: usize) -> usize {
         let epoch = node.epoch.map_or(epoch, |e| crate::tree::id((epoch, e)).0);
         let at = self.nodes.len();
         self.nodes.push(Info {
@@ -202,9 +196,8 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             self.nodes[at].measure = Some(self.host.measure(leaf));
         }
         if let Kind::Choice { .. } = &node.kind {
-            self.read_choice(node, at, epoch, scope, parent);
+            self.read_choice(node, at, epoch, scope);
         }
-        let parent = self.nodes[at].slot.or(parent);
         let mut under = Vec::new();
         node.kids(|kid| under.push(kid));
         let sized = |i: usize| matches!(&node.kind, Kind::Stack { items, .. } if items[i].track.want.is_some());
@@ -213,7 +206,7 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             .enumerate()
             .map(|(i, kid)| {
                 let inner = if sized(i) { self.nodes.len() } else { scope };
-                self.read(kid, epoch, inner, parent)
+                self.read(kid, epoch, inner)
             })
             .collect();
         for kid in &under {
@@ -254,14 +247,7 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
         at
     }
 
-    fn read_choice(
-        &mut self,
-        node: &'t Node<L>,
-        at: usize,
-        epoch: u64,
-        scope: usize,
-        parent: Option<usize>,
-    ) {
+    fn read_choice(&mut self, node: &'t Node<L>, at: usize, epoch: u64, scope: usize) {
         let Kind::Choice {
             name,
             rank,
@@ -280,9 +266,10 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             let keys: Vec<_> = forms.iter().map(|f| f.key).collect();
             debug_assert!(!keys.is_empty(), "a choice has forms");
             debug_assert!(
-                self.slots
-                    .iter()
-                    .all(|s| s.scope != scope || s.no_line || *no_line || s.rank != *rank),
+                self.slots.iter().all(|s| s.scope != scope
+                    || s.turn.no_line
+                    || *no_line
+                    || s.turn.rank != *rank),
                 "two choices of rank {rank} in one place"
             );
             let place = &self.nodes[scope].node.kind;
@@ -301,13 +288,17 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             self.slots.push(Slot {
                 name: *name,
                 epoch,
-                rank: *rank,
-                no_line: *no_line,
+                turn: Turn {
+                    no_line: *no_line,
+                    rank: *rank,
+                    within: 0,
+                    own: *rank,
+                },
                 keys,
                 form: 0,
+                narrowest: 0,
                 last,
                 scope,
-                parent,
             });
             self.slots.len() - 1
         });

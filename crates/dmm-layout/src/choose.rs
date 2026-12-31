@@ -1,13 +1,26 @@
 //! Which form each choice has.
 
 use crate::measure::{ENDLESS, Host, Unit, points};
-use crate::size::Of;
-use crate::solve::Solver;
+use crate::size::{Of, Takes};
+use crate::solve::{Solver, TOLD_APART};
 use crate::tree::Kind;
 
 /// What a better layout than the one on screen has to leave free of the height,
 /// and how much a place has to have widened before it counts as wider.
-const SPARE: Unit = 12 * 64;
+pub(crate) const SPARE: Unit = 12 * 64;
+/// How many ways the choices of one place are gone through.
+const MOST: usize = 512;
+
+/// When a choice counts, the most important first: by rank, and those that add
+/// no line last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Turn {
+    pub no_line: bool,
+    pub rank: u8,
+    /// How many choices with this rank it is in, and its own rank among them.
+    pub within: u8,
+    pub own: u8,
+}
 
 impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     pub fn form_of(&self, n: usize) -> usize {
@@ -29,62 +42,10 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         }
     }
 
-    /// The choices made in the place `scope` is that are a part of `parent`'s
-    /// forms, or of none there.
-    fn slots_under(&self, scope: usize, parent: Option<usize>) -> Vec<usize> {
-        let inside = |p: Option<usize>| p.filter(|p| self.slots[*p].scope == scope);
-        (0..self.slots.len())
-            .filter(|s| self.slots[*s].scope == scope && inside(self.slots[*s].parent) == parent)
-            .collect()
-    }
-
-    /// Give the choices of the place `scope` the forms that cost the least:
-    /// over again while it helps, as one can wait for another to make room.
-    pub fn cheapest(&mut self, scope: usize, cost: &impl Fn(&mut Self) -> (Unit, Unit)) {
-        let mut least = (Unit::MAX, Unit::MAX);
-        loop {
-            self.cheapest_under(scope, None, cost);
-            let now = cost(self);
-            if now >= least {
-                return;
-            }
-            least = now;
-        }
-    }
-
-    /// Give the choices under `parent` the forms that together cost the least,
-    /// the ones they have where others do no better.
-    fn cheapest_under(
-        &mut self,
-        scope: usize,
-        parent: Option<usize>,
-        cost: &impl Fn(&mut Self) -> (Unit, Unit),
-    ) {
-        for slot in self.slots_under(scope, parent) {
-            let had = self.slots[slot].form;
-            self.cheapest_under(scope, Some(slot), cost);
-            let mut best = (cost(self), had);
-            for form in 0..self.slots[slot].keys.len() {
-                if form == had {
-                    continue;
-                }
-                self.choose(slot, form);
-                self.cheapest_under(scope, Some(slot), cost);
-                let cost = cost(self);
-                if cost < best.0 {
-                    best = (cost, form);
-                }
-            }
-            self.choose(slot, best.1);
-            self.cheapest_under(scope, Some(slot), cost);
-        }
-    }
-
-    /// Give the choices under `n`, or those of them in one place, the forms
-    /// that can be the narrowest, the last of them where several can. A thing
-    /// is narrowest when its parts are, so these are the forms of the least
-    /// width there is.
-    pub fn narrowest(&mut self, scope: Option<usize>, n: usize, s: f32) {
+    /// Give the choices under `n` the forms that can be the narrowest, the last
+    /// of them where several can. A thing is narrowest when its parts are, so
+    /// these are the forms of the least width there is.
+    pub fn narrowest(&mut self, n: usize, s: f32) {
         if self.nodes[n].under == 0 && !self.nodes[n].crowded {
             return;
         }
@@ -94,27 +55,25 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             _ => s,
         };
         for i in 0..self.len(n) {
-            self.narrowest(scope, self.kid(n, i), s);
+            self.narrowest(self.kid(n, i), s);
         }
-        let Some(slot) = self.nodes[n]
-            .slot
-            .filter(|s| scope.is_none_or(|scope| self.slots[*s].scope == scope))
-        else {
+        let Some(slot) = self.nodes[n].slot else {
             return;
         };
         let mut best = (Unit::MAX, 0);
         for form in 0..self.slots[slot].keys.len() {
             self.choose(slot, form);
             let kid = self.kid(n, self.form_of(n));
-            self.narrowest(scope, kid, s);
+            self.narrowest(kid, s);
             let w = self.least_w(kid, s);
             if w <= best.0 {
                 best = (w, form);
             }
         }
         self.choose(slot, best.1);
+        self.slots[slot].narrowest = best.1;
         // Its other forms may have the same choices in them.
-        self.narrowest(scope, self.kid(n, self.form_of(n)), s);
+        self.narrowest(self.kid(n, self.form_of(n)), s);
     }
 
     fn shown(&self, scope: usize, n: usize, into: &mut Vec<usize>) {
@@ -138,13 +97,8 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     }
 
     /// Make the choices of the place `scope` for its content `n`, which has
-    /// `w` by `h`.
-    ///
-    /// What is on screen stays as long as it fits, unless something better
-    /// would with [`SPARE`] left of the height, in the width the place had just
-    /// before it widened: between the two, a window resized by an edge or a
-    /// line that comes and goes changes nothing. A width that stays asks for
-    /// nothing to spare, or what fits would go by how the window got there.
+    /// `w` by `h`: every [way](Ways) they can be is weighed, and they have the
+    /// best of them.
     pub fn decide(&mut self, scope: usize, n: usize, w: Unit, h: Unit, s: f32) {
         if scope == n && matches!(self.nodes[n].node.kind, Kind::Scroll { .. }) {
             // Its content's height is what counts, and is known once it has
@@ -155,36 +109,152 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             return;
         };
         let narrow = self.kept.narrow(first.name, w, SPARE);
-        // Choices interact, so a change is looked at again as what is on
-        // screen, which the next frame would do. This ends: what fits is only
-        // left for what is better, in an order in which no two are each
-        // better than the other.
-        loop {
-            self.settle(scope, n, (w, h), narrow, s);
-            let shown = self.on_show(scope, n);
-            let mut news = false;
-            for slot in shown {
-                let slot = &mut self.slots[slot];
-                news |= slot.last != Some(slot.form);
-                slot.last = Some(slot.form);
-                self.kept
-                    .show(slot.name, slot.epoch, slot.keys[slot.form], 0.0);
-            }
-            if !news {
-                #[cfg(debug_assertions)]
-                self.look_for_costly(scope, n, (w, h), s);
-                if self.why.is_some() {
-                    self.say_why(scope, n, (w, h), s);
-                }
-                return;
-            }
+        let ways = self.ways(scope, n, s);
+        let need = self.each(&ways, w, Of::Need);
+        let best = self.pick(&ways, &need, w, h);
+        let way = match ways.on_screen {
+            Some(now) => self.leave(&ways, now, best, &need, (w, h), narrow),
+            None => best,
+        };
+        self.take(&ways, way);
+        for slot in self.on_show(scope, n) {
+            let slot = &self.slots[slot];
+            self.kept
+                .show(slot.name, slot.epoch, slot.keys[slot.form], 0.0);
         }
+        if self.why.is_some() {
+            self.say_why(scope, n, (w, h), s);
+        }
+    }
+
+    /// What is on screen, `now`, or the way it is left for: the `best`, or one
+    /// that is better with [`SPARE`] left of the height, in the width the place
+    /// had just before it widened. Between the two, a window resized by an edge
+    /// or a line that comes and goes changes nothing. A width that stays asks
+    /// for nothing to spare, or what fits would go by how the window got there.
+    fn leave(
+        &mut self,
+        ways: &Ways,
+        now: usize,
+        best: usize,
+        need: &[Takes],
+        (w, h): (Unit, Unit),
+        narrow: Unit,
+    ) -> usize {
+        let would_scroll = !self.takes(ways, now, w, Of::Tight).fits(h)
+            && self.takes(ways, best, w, Of::Tight).fits(h);
+        if need[now].over > 0 || ways.costs_a_line(need, now) || would_scroll {
+            return best;
+        }
+        let fits = need[now].fits(h);
+        let h_left = if fits { h - SPARE } else { h };
+        let there = self.each(ways, narrow, Of::Need);
+        let new = self.pick(ways, &there, narrow, h_left);
+        let mut lowest = |way| self.takes(ways, way, w, Of::Short).cost();
+        let better = if fits {
+            there[new].fits(h_left) && need[new].fits(h) && ways.all[new] < ways.all[now]
+        } else {
+            need[new].fits(h) || lowest(new) < lowest(now)
+        };
+        // A line can be broken in the narrow width and not in the real one.
+        if better && !ways.costs_a_line(need, new) {
+            new
+        } else {
+            now
+        }
+    }
+
+    /// The best of the `ways` that fits, or the lowest where none leaves what
+    /// grows its comfort: a better one would take from what is short already.
+    fn pick(&mut self, ways: &Ways, need: &[Takes], w: Unit, h: Unit) -> usize {
+        ways.best(need, h).unwrap_or_else(|| {
+            let short = self.each(ways, w, Of::Short);
+            ways.lowest(&short)
+        })
+    }
+
+    /// Give the choices of the place `scope` the forms that take the least.
+    pub fn lowest(&mut self, scope: usize, n: usize, w: Unit, s: f32) {
+        let ways = self.ways(scope, n, s);
+        let tight = self.each(&ways, w, Of::Tight);
+        self.take(&ways, ways.lowest(&tight));
+    }
+
+    /// Every way the choices of the place `scope` can be.
+    fn ways(&mut self, scope: usize, n: usize, s: f32) -> Ways {
+        let here = |slot: &usize| self.slots[*slot].scope == scope;
+        let mut slots: Vec<usize> = (0..self.slots.len()).filter(here).collect();
+        slots.sort_by_key(|slot| self.slots[*slot].turn);
+        let ranked = slots.iter().filter(|s| !self.slots[**s].turn.no_line);
+        let ranked = ranked.count();
+        for slot in &slots {
+            self.choose(*slot, 0);
+        }
+        let mut ways = Ways {
+            scope,
+            n,
+            s,
+            ranked,
+            slots,
+            all: Vec::new(),
+            on_screen: None,
+        };
+        self.go_through(&mut ways, &mut Vec::new(), MOST);
+        ways
+    }
+
+    /// Add to `ways` each one of those left once some choices are `made`,
+    /// `most` of them. The most important choices are the ones gone through:
+    /// one with more forms than there are ways left has its narrowest.
+    fn go_through(&mut self, ways: &mut Ways, made: &mut Vec<usize>, most: usize) {
+        let shown = self.on_show(ways.scope, ways.n);
+        let left = shown.iter().filter(|slot| !made.contains(slot));
+        let Some(&slot) = left.min_by_key(|slot| self.slots[**slot].turn) else {
+            let mut shown = shown.iter().map(|slot| &self.slots[*slot]);
+            if shown.all(|slot| slot.last == Some(slot.form)) {
+                ways.on_screen = Some(ways.all.len());
+            }
+            let forms = ways.slots.iter().map(|slot| self.slots[*slot].form);
+            ways.all.push(forms.collect());
+            return;
+        };
+        let (count, narrowest) = (self.slots[slot].keys.len(), self.slots[slot].narrowest);
+        let forms = if count <= most {
+            0..count
+        } else {
+            narrowest..narrowest + 1
+        };
+        let most = most / forms.len();
+        made.push(slot);
+        for form in forms {
+            self.choose(slot, form);
+            self.go_through(ways, made, most);
+        }
+        self.choose(slot, 0);
+        made.pop();
+    }
+
+    fn take(&mut self, ways: &Ways, way: usize) {
+        for (slot, form) in ways.slots.iter().zip(&ways.all[way]) {
+            self.choose(*slot, *form);
+        }
+    }
+
+    /// What the place takes one `way`, `w` wide.
+    fn takes(&mut self, ways: &Ways, way: usize, w: Unit, of: Of) -> Takes {
+        self.take(ways, way);
+        self.size(ways.n, w, ways.s, of)
+    }
+    /// What it takes each way.
+    fn each(&mut self, ways: &Ways, w: Unit, of: Of) -> Vec<Takes> {
+        let all = 0..ways.all.len();
+        all.map(|way| self.takes(ways, way, w, of)).collect()
     }
 
     /// A line of [`why`](crate::why) for each choice on show in the place `scope`.
     fn say_why(&mut self, scope: usize, n: usize, (w, h): (Unit, Unit), s: f32) {
         let mut slots = self.on_show(scope, n);
-        slots.sort_by_key(|slot| self.turn(*slot));
+        slots.sort_by_key(|slot| self.slots[*slot].turn);
         for slot in slots {
             let has = self.slots[slot].form;
             let mut line = format!("in {}:", across(w, h));
@@ -201,158 +271,27 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         }
     }
 
-    /// One round of [`Self::decide`]. Where the content does not fit in its
-    /// cheapest forms with the comfort it is to be left, those are the ones it
-    /// has: a better one would take from what is short already.
-    fn settle(&mut self, scope: usize, n: usize, room: (Unit, Unit), narrow: Unit, s: f32) {
-        let slots: Vec<usize> = (0..self.slots.len())
-            .filter(|s| self.slots[*s].scope == scope)
-            .collect();
-        let drawn = |me: &mut Self| me.size(n, room.0, s, Of::Tight);
-        if self.settle_in(scope, n, &slots, room, narrow, s) || drawn(self).fits(room.1) {
-            return;
-        }
-        // What is cheapest with the comfort may not be as it is drawn.
-        let now = self.forms(&slots);
-        self.cheapest(scope, &|me| drawn(me).cost());
-        if drawn(self).fits(room.1) {
-            return;
-        }
-        // Looked for one choice at a time, the cheapest can be missed. From
-        // the narrowest it is the one `least` finds.
-        self.narrowest(Some(scope), n, s);
-        self.cheapest(scope, &|me| drawn(me).cost());
-        if !drawn(self).fits(room.1) {
-            self.put_back(&slots, now);
-        }
-    }
-
-    /// Whether it then fits.
-    fn settle_in(
-        &mut self,
-        scope: usize,
-        n: usize,
-        slots: &[usize],
-        (w, h): (Unit, Unit),
-        narrow: Unit,
-        s: f32,
-    ) -> bool {
-        for slot in slots {
-            let slot_now = &self.slots[*slot];
-            self.choose(*slot, slot_now.last.unwrap_or(slot_now.keys.len() - 1));
-        }
-        let shown = self.on_show(scope, n);
-        let was = self.forms(slots);
-        let took = self.size(n, w, s, Of::Need);
-        let can_stay = took.over == 0
-            && shown.iter().all(|s| self.slots[*s].last.is_some())
-            && self.costly(&shown, n, w, s).is_none();
-        if !(can_stay && took.fits(h)) {
-            self.choose_by_rank(scope, n, (w, h), s);
-            if !self.size(n, w, s, Of::Need).fits(h) {
-                // Short of height whichever they are, the ones on screen go
-                // only for some that are lower in the narrow width too, or a
-                // place by the edge would have them change to and fro.
-                if can_stay {
-                    self.choose_by_rank(scope, n, (narrow, h), s);
-                    let fits = self.size(n, narrow, s, Of::Need).over == 0;
-                    if !fits || self.size(n, w, s, Of::Need).h >= took.h {
-                        self.put_back(slots, was);
-                    }
+    /// Have a choice that only some forms of another show count after that one:
+    /// how good it is says nothing while it is hidden.
+    pub fn set_turns(&mut self) {
+        for n in 0..self.nodes.len() {
+            let Some(outer) = self.nodes[n].slot else {
+                continue;
+            };
+            let outer = self.slots[outer].turn;
+            let forms = (0..self.len(n)).map(|i| self.nodes[self.kid(n, i)].under);
+            let (any, all) = forms.fold((0, !0), |(any, all), it| (any | it, all & it));
+            for (i, inner) in self.slots.iter_mut().enumerate().take(TOLD_APART) {
+                if (any & !all) >> (i * 4) & 0xf != 0 {
+                    let after = Turn {
+                        within: outer.within + 1,
+                        own: inner.turn.own,
+                        ..outer
+                    };
+                    inner.turn = inner.turn.max(after);
                 }
-                return false;
             }
         }
-        let now = self.forms(slots);
-        let than = self.standing(scope, n);
-        let tight = (narrow, h - SPARE);
-        self.choose_by_rank(scope, n, tight, s);
-        // A line can be broken in the tight place and not in the real one.
-        self.spare_height(scope, n, w, s);
-        let better = self.size(n, tight.0, s, Of::Need).fits(tight.1)
-            && self.size(n, w, s, Of::Need).fits(h)
-            && self.standing(scope, n) < than;
-        if !better {
-            self.put_back(slots, now);
-        }
-        true
-    }
-
-    /// The forms `slots` have.
-    fn forms(&self, slots: &[usize]) -> Vec<usize> {
-        slots.iter().map(|s| self.slots[*s].form).collect()
-    }
-    fn put_back(&mut self, slots: &[usize], forms: Vec<usize>) {
-        for (slot, form) in slots.iter().zip(forms) {
-            self.choose(*slot, form);
-        }
-    }
-
-    /// Have the choices whose better forms may cost no height cost none.
-    fn spare_height(&mut self, scope: usize, n: usize, w: Unit, s: f32) {
-        // This ends: it gets lower each time.
-        while let Some((slot, form)) = self.costly(&self.on_show(scope, n), n, w, s) {
-            self.choose(slot, form);
-        }
-    }
-
-    /// The form that spares height, for one of `shown` whose better forms may
-    /// cost none.
-    fn costly(&mut self, shown: &[usize], n: usize, w: Unit, s: f32) -> Option<(usize, usize)> {
-        shown.iter().find_map(|&slot| {
-            if !self.slots[slot].no_line {
-                return None;
-            }
-            let had = self.slots[slot].form;
-            let now = self.size(n, w, s, Of::Need);
-            let lower = (had + 1..self.slots[slot].keys.len()).find(|&form| {
-                self.choose(slot, form);
-                let takes = self.size(n, w, s, Of::Need);
-                takes.h < now.h && takes.over <= now.over
-            });
-            self.choose(slot, had);
-            Some((slot, lower?))
-        })
-    }
-
-    #[cfg(debug_assertions)]
-    fn look_for_costly(&mut self, scope: usize, n: usize, (w, h): (Unit, Unit), s: f32) {
-        let shown = self.on_show(scope, n);
-        if self.size(n, w, s, Of::Need).fits(h)
-            && let Some((slot, form)) = self.costly(&shown, n, w, s)
-        {
-            let slot = &self.slots[slot];
-            let (has, spares) = (slot.keys[slot.form], slot.keys[form]);
-            self.out
-                .fault
-                .get_or_insert_with(|| format!("adds no line, and {has} costs more than {spares}"));
-        }
-    }
-
-    /// When a choice is made: by rank, and those that may cost no height last,
-    /// as what the others have decides what costs any.
-    fn turn(&self, slot: usize) -> (bool, u8) {
-        (self.slots[slot].no_line, self.slots[slot].rank)
-    }
-
-    /// How good the forms are: the less the better. The first in rank counts
-    /// first, and one that is not on show is as good as its best.
-    fn standing(&self, scope: usize, n: usize) -> Vec<usize> {
-        let shown = self.on_show(scope, n);
-        let mut slots: Vec<usize> = (0..self.slots.len())
-            .filter(|s| self.slots[*s].scope == scope)
-            .collect();
-        slots.sort_by_key(|s| self.turn(*s));
-        slots
-            .into_iter()
-            .map(|s| {
-                if shown.contains(&s) {
-                    self.slots[s].form
-                } else {
-                    0
-                }
-            })
-            .collect()
     }
 
     /// The choices of the place `scope` that are on show under `n` as the
@@ -362,47 +301,68 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         self.shown(scope, n, &mut shown);
         shown
     }
+}
 
-    /// Give the choices of the place `scope` the best forms its content `n`
-    /// fits `w` by `h` in, or its cheapest where none do.
+/// Every way the choices of a place can be, together.
+struct Ways {
+    /// The place and its content, with the text size it has.
+    scope: usize,
+    n: usize,
+    s: f32,
+    /// The choices, the most important first, and last those that add no line.
+    slots: Vec<usize>,
+    /// How many there are before those.
+    ranked: usize,
+    /// The form of each choice; its best for one that is not on show.
+    all: Vec<Vec<usize>>,
+    /// The one on screen, where all of it was.
+    on_screen: Option<usize>,
+}
+
+impl Ways {
+    /// In which order they are, the best first, by what they take. The forms
+    /// count before the height, so that a form is not given up to save any,
+    /// but for those that add no line.
+    fn order(&self, takes: &[Takes], way: usize) -> (&[usize], Unit, &[usize]) {
+        let (ranked, free) = self.all[way].split_at(self.ranked);
+        (ranked, takes[way].h, free)
+    }
+
+    /// The best that fits `h`.
     ///
-    /// Every choice has a form all along, the lowest at first, so what is
-    /// weighed is always a whole layout. By rank, each then takes the best
-    /// form that fits with what the others have. Past the first that had to
-    /// do without a better one for want of height, the rest take none that
-    /// costs height: that would be room a more important one was refused. Nor
-    /// do any where nothing fits.
-    fn choose_by_rank(&mut self, scope: usize, n: usize, (w, h): (Unit, Unit), s: f32) {
-        self.narrowest(Some(scope), n, s);
-        let whole = |me: &mut Self| me.size(n, w, s, Of::Need);
-        // The narrowest is not always the lowest, and one that takes more than
-        // it has to would have the others refused.
-        self.cheapest(scope, &|me| whole(me).cost());
-        let fits = whole(self).fits(h);
-        let (mut made, mut refused) = (Vec::new(), !fits);
-        loop {
-            let mut shown = self.on_show(scope, n);
-            shown.retain(|s| !made.contains(s));
-            let Some(slot) = shown.into_iter().min_by_key(|s| self.turn(*s)) else {
-                return self.spare_height(scope, n, w, s);
-            };
-            made.push(slot);
-            let had = self.slots[slot].form;
-            let now = whole(self);
-            let mut short = false;
-            let no_line = self.slots[slot].no_line;
-            for form in 0..had {
-                self.choose(slot, form);
-                let takes = whole(self);
-                let room = takes.fits(h) || !fits && takes.over <= now.over;
-                if room && (!(refused || no_line) || takes.h <= now.h) {
-                    break;
-                }
-                short |= takes.over == 0 && !no_line;
-                self.choose(slot, had);
-            }
-            refused |= short;
-        }
+    /// From the first choice that had to do without a better form for want of
+    /// height, the rest are as low as they can be: any more would be room that
+    /// a more important one was refused.
+    fn best(&self, takes: &[Takes], h: Unit) -> Option<usize> {
+        let first = |fits: &dyn Fn(&usize) -> bool| {
+            let ways = (0..self.all.len()).filter(fits);
+            ways.min_by_key(|way| self.order(takes, *way))
+        };
+        let best = first(&|way| takes[*way].fits(h))?;
+        let wished = first(&|way| takes[*way].over == 0)?;
+        let (best_forms, wished) = (&self.all[best], &self.all[wished]);
+        let Some(refused) = (0..self.ranked).find(|i| best_forms[*i] != wished[*i]) else {
+            return Some(best);
+        };
+        let same = |way: &usize| self.all[*way][..=refused] == best_forms[..=refused];
+        let ways = (0..self.all.len()).filter(|way| takes[*way].fits(h) && same(way));
+        ways.min_by_key(|way| (takes[*way].h, &self.all[*way]))
+    }
+
+    /// The one that takes the least, and the best of several.
+    fn lowest(&self, takes: &[Takes]) -> usize {
+        let ways = 0..self.all.len();
+        let lowest = ways.min_by_key(|way| (takes[*way].cost(), &self.all[*way]));
+        lowest.unwrap_or(0)
+    }
+
+    /// Whether `way` is higher only for a choice that is to add no line.
+    fn costs_a_line(&self, takes: &[Takes], way: usize) -> bool {
+        let (ranked, h, _) = self.order(takes, way);
+        (0..self.all.len()).any(|other| {
+            let (same, lower, _) = self.order(takes, other);
+            same == ranked && lower < h && takes[other].over == 0
+        })
     }
 }
 

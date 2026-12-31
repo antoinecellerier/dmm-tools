@@ -1,5 +1,6 @@
 //! How large a text can be.
 
+use crate::choose::SPARE;
 use crate::measure::{Host, Unit};
 use crate::size::Of;
 use crate::solve::Solver;
@@ -38,12 +39,22 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         else {
             return (0, 0.0);
         };
-        let holds =
-            |me: &mut Self, i: usize, size: f32| me.size(me.kid(n, i), w, size, Of::Drawn).fits(h);
+        let narrow = self.kept.narrow(*name, w, SPARE);
+        let fits = |me: &mut Self, i: usize, size: f32, w: Unit| {
+            me.size(me.kid(n, i), w, size, Of::Drawn).fits(h)
+        };
         let last = self
             .kept
             .on_screen(*name, epoch)
             .and_then(|form| Some((forms.iter().position(|f| f.key == form.key)?, form.scale)));
+        // As for a choice, another counts in the width the place had just
+        // before it widened too, while the one on screen can stay: where a
+        // line breaks in it, a text is much larger from one point to the next.
+        let stays = last.map(|l| l.0).filter(|i| fits(self, *i, *least, w));
+        let holds = |me: &mut Self, i: usize, size: f32| {
+            let other = stays.is_some_and(|now| now != i);
+            fits(me, i, size, w) && (!other || fits(me, i, size, narrow))
+        };
         // Most frames the one on screen is still it: it fits where it is, no
         // larger, and no other is worth a change.
         if let Some((i, size)) = last
@@ -79,16 +90,19 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         {
             return kept;
         }
-        best.unwrap_or_else(|| {
-            let mut cheapest = (0, (Unit::MAX, Unit::MAX));
-            for i in 0..forms.len() {
-                let cost = self.size(self.kid(n, i), w, *least, Of::Tight).cost();
-                if cost < cheapest.1 {
-                    cheapest = (i, cost);
-                }
+        if let Some((i, _)) = best {
+            // In all of the width, now that it has it.
+            let size = largest(*least, *most, |size| fits(self, i, size, w));
+            return (i, size.unwrap_or(*least));
+        }
+        let mut cheapest = (0, (Unit::MAX, Unit::MAX));
+        for i in 0..forms.len() {
+            let cost = self.size(self.kid(n, i), w, *least, Of::Tight).cost();
+            if cost < cheapest.1 {
+                cheapest = (i, cost);
             }
-            (cheapest.0, *least)
-        })
+        }
+        (cheapest.0, *least)
     }
 }
 

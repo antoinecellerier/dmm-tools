@@ -100,21 +100,29 @@ folding a panel does not reset what is in it.
 
 ## Choices
 
-**Every choice always has a form.** They start at the lowest and, by rank,
-each takes the best that fits with what the others have. So a whole layout is
-weighed each time, a refused form costs nothing, and the order of things in
-the window does not matter, only their ranks.
+**A place is decided as a whole.** Every way its choices can be, together, is
+weighed as a layout of its own, and the best that fits is taken: the one with
+the best form for the most important choice, then for the next. Once a choice
+is refused a form for want of height, those after it are as low as they can be.
+So the order of things in the window does not matter, only their ranks. A
+choice that only some forms of another show counts after that one, as how good
+it is says nothing while it is hidden.
+
+**A place has few choices.** The ways multiply with each one, so a part with
+many forms of its own is better a place of its own: a column, or a panel with a
+size. Past a limit far above what the app has, the least important choices keep
+their narrowest form, and the smallest window is still one that fits.
 
 **What grows is left its comfort.** The graph asks for more than its least, and
-the others take better forms only while it has that. Where no forms leave it
-that much, all stay in their cheapest: a better one would take from what is
-short already, and a window made lower would show some part larger.
+the others take better forms only while it has that. Where no way leaves it
+that much, the lowest is taken: a better one would take from what is short
+already, and a window made lower would show some part larger.
 
 **Some choices add no line.** Some things are worth showing only where
 there is room anyway, such as the cable's name in the top bar. Such a choice,
 marked `adds_no_line`, takes a better form only where nothing gets higher by it. It
-comes after all the others whatever its rank, as what they look like decides
-what costs a line.
+comes after all the others whatever its rank, and after the height: of the ways
+that are the same but for such choices, the lowest is the best.
 
 **What can give way does so before a page scrolls.** A part can be asked for at
 a size, such as a panel's dragged height, with a least it goes down to. The
@@ -231,9 +239,10 @@ gives each of its parts the room that takes; then it is enough that the whole
 fits. Debug builds check it as they place (`Layout::fault`), so a mistake
 names the node rather than showing up as two texts drawn over each other.
 
-**Choices settle.** On-screen forms are left only for better ones, in an order
-where no two are each better than the other. So a frame settles, and the next
-one with the same content is the same.
+**Choices settle.** What is on screen is one of the ways, and is left only for
+one that comes before it in the order, or that is lower where neither fits. No
+two are each better than the other, so the next frame with the same content is
+the same.
 
 **Tested on every small tree.** What is true of all trees two kinds deep is
 true of the kinds two by two, and `tests/small.rs` can go through all of them.

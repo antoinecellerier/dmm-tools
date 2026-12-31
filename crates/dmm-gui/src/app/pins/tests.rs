@@ -2432,9 +2432,8 @@ fn over_the_edges<T: PartialEq>(
 /// forms once at most. The sizes where one changes are looked for in strides,
 /// and then between two.
 ///
-/// None of these is where the reading's one line is a point too wide, or the
-/// top bar folds and takes more height than is kept to spare: a form still
-/// turns each time there.
+/// None of these is where the top bar folds and takes more height than is kept
+/// to spare: a form still turns each time there.
 #[test]
 fn a_window_by_an_edge_does_not_flicker() {
     let (off, full, minimal) = (BigMeterMode::Off, BigMeterMode::Full, BigMeterMode::Minimal);
@@ -2446,6 +2445,8 @@ fn a_window_by_an_edge_does_not_flicker() {
         (off, power(), vec2(310.0, 700.0), wider, 1),
         (off, few(&[]), vec2(360.0, 760.0), larger, 1),
         (off, few(&[]), vec2(460.0, 700.0), wider, 1),
+        (off, few(&[]), vec2(340.0, 700.0), wider, 1),
+        (off, power(), vec2(432.0, 380.0), higher, 4),
         (full, power(), vec2(300.0, 150.0), higher, 2),
         (full, power(), vec2(300.0, 360.0), higher, 1),
         (full, power(), vec2(300.0, 520.0), higher, 1),

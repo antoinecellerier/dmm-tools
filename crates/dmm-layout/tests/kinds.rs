@@ -355,6 +355,21 @@ fn what_one_was_refused_goes_to_no_other() {
     );
 }
 
+/// With more choices than can be gone through together, the ones that count
+/// least stay in their narrowest form, and the least size still holds them.
+#[test]
+fn of_many_choices_the_last_stay_narrow() {
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"];
+    let choices = names.iter().enumerate();
+    let tree = column(choices.map(|(i, name)| two(name, i as u8).into()).collect());
+    let least = least(&tree, 0.0, 14.0, &mut H, &Kept::default());
+    let short = once(&tree, least.w, least.h);
+    assert!(names.iter().all(|name| short.form(name) == Some("small")));
+    let roomy = once(&tree, 1000.0, 1000.0);
+    assert_eq!(roomy.form("a"), Some("large"));
+    assert_eq!(roomy.form("l"), Some("small"));
+}
+
 /// Between two forms there is a band in which either stays.
 #[test]
 fn a_better_form_comes_back_with_room_to_spare() {
@@ -368,6 +383,25 @@ fn a_better_form_comes_back_with_room_to_spare() {
         forms,
         ["large", "small", "small", "small", "large", "large"]
     );
+}
+
+/// How good a choice is says nothing while it is hidden: the form that shows it
+/// in a lesser one is still the better, however important it is.
+#[test]
+fn a_hidden_choice_counts_after_what_hides_it() {
+    let full = form("full", two("line", 0));
+    let tree = choice("panel", vec![full, form("short", boxed(20.0, 5.0))]).rank(1);
+    let mut kept = Kept::default();
+    let forms: Vec<_> = [9.0, 21.0, 22.0, 39.0, 40.0, 52.0, 10.0]
+        .iter()
+        .map(|h| {
+            let l = run(&tree, 100.0, *h, &mut kept);
+            (l.form("panel").unwrap(), l.form("line"))
+        })
+        .collect();
+    let (large, small) = (("full", Some("large")), ("full", Some("small")));
+    let short = ("short", None);
+    assert_eq!(forms, [short, short, small, small, small, large, small]);
 }
 
 #[test]
