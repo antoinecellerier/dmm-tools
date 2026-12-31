@@ -138,7 +138,7 @@ pub(crate) fn show<C: 'static>(
         });
     }
     let mut events = layout.events.iter();
-    draw(app, ui, &mut events, egui::Vec2::ZERO);
+    draw(app, ui, &mut events, egui::Vec2::ZERO, false);
     // All of the place, and past it what there was no room for.
     let height = if area.height().is_finite() {
         area.height().max(layout.size.h)
@@ -162,12 +162,14 @@ pub(crate) fn show_across<C: 'static>(
     show(app, ui, area.with_max_y(f32::INFINITY), name, node)
 }
 
-/// Draw `events` up to the end of what they are in, moved by `shift`.
+/// Draw `events` up to the end of what they are in, moved by `shift`, and
+/// `silent` where that says it all.
 fn draw<'e, 't: 'e, C: 'static>(
     app: &mut C,
     ui: &mut Ui,
     events: &mut impl Iterator<Item = &'e Event<'t, Piece<C>>>,
     shift: egui::Vec2,
+    silent: bool,
 ) {
     let pixels = ui.pixels_per_point();
     let at = |r: &Rect| {
@@ -185,6 +187,7 @@ fn draw<'e, 't: 'e, C: 'static>(
                     ui: &mut ui,
                     rect,
                     scale: *scale,
+                    silent,
                 };
                 leaf.draw(app, slot);
                 #[cfg(test)]
@@ -198,9 +201,10 @@ fn draw<'e, 't: 'e, C: 'static>(
                     ui: &mut ui,
                     rect,
                     scale,
+                    silent,
                 };
                 around.draw(app, slot);
-                draw(app, &mut ui, events, shift);
+                draw(app, &mut ui, events, shift, silent || around.says_it_all());
             }
             Event::Scroll {
                 id,
@@ -220,7 +224,7 @@ fn draw<'e, 't: 'e, C: 'static>(
                 let mut content = |app: &mut C, ui: &mut Ui| {
                     let all = egui::vec2(ui.available_width(), height);
                     let (_, all) = ui.allocate_space(all);
-                    draw(app, ui, events, shift + (all.min - rect.min));
+                    draw(app, ui, events, shift + (all.min - rect.min), silent);
                     // Once all of it is placed.
                     crate::a11y::scroll_to_focus(ui);
                 };
@@ -231,6 +235,7 @@ fn draw<'e, 't: 'e, C: 'static>(
                             ui: &mut ui,
                             rect,
                             scale,
+                            silent,
                         };
                         by.scroll(app, slot, height, &mut content);
                     }

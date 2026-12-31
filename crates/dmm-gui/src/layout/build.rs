@@ -326,8 +326,7 @@ pub(crate) fn line<C>(said: impl Into<String>, cells: Vec<Cell<Piece<C>>>) -> Li
     }
 }
 
-/// `lines` whose cells stand on the same columns. Each is heard as one, so
-/// its texts are [`silent`](Text::silent).
+/// `lines` whose cells stand on the same columns. Each is heard as one.
 pub(crate) fn table<C: 'static>(name: impl Hash, lines: Vec<Line<C>>) -> Node<C> {
     let mut said: Vec<Piece<C>> = Vec::with_capacity(lines.len());
     let mut rows = Vec::with_capacity(lines.len());

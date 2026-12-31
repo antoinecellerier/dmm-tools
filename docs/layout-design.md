@@ -207,7 +207,8 @@ with the form of anything above it, which would lose the focus.
 **Groups are pieces too.** What stands `within` one is drawn in the same ui
 right after it: a landmark for screen readers, or a frame. A panel stands
 within one of its own, so that what comes and goes in it leaves the egui ids of
-the texts in the others alone.
+the texts in the others alone. A group a screen reader hears as one, such as the
+reading or a line of a table, silences the texts in it by itself.
 
 **A piece can lay out its own inside.** A solved place is a rectangle, and
 what is in it is the piece's own affair. The columns stand in a row, each a

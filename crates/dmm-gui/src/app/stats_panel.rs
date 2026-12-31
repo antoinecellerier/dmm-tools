@@ -473,7 +473,7 @@ impl Table<'_> {
     /// A wrapped line per group, each figure its caption and value.
     fn lines(&self) -> Node {
         let line = |g: &GroupFigures| {
-            let run = |words: String| text(words, self.size).mono().silent();
+            let run = |words: String| text(words, self.size).mono();
             let meta = format!("{} {SEPARATOR} {}", g.span_text(), self.count_text(g.count));
             let meta = run(meta).color(self.tint(g, self.cx.weak()));
             let figures = self.each_stat(|s| {
@@ -545,7 +545,7 @@ impl Table<'_> {
 
     /// The name of `g`, Session's with Reset after it.
     fn name(&self, g: &GroupFigures, size: Len) -> Node {
-        let name = text(g.group.name(self.cx.l10n), size).silent();
+        let name = text(g.group.name(self.cx.l10n), size);
         let name = name.color(self.tint(g, self.cx.tc.heading()));
         let reset = (g.group == Group::Session).then(|| self.reset());
         row![name, reset].gap(part(self.size, SMALL_GAP))
@@ -589,7 +589,7 @@ impl Table<'_> {
     }
 
     fn caption(&self, s: Stat) -> Text {
-        let caption = text(s.caption(self.cx.l10n), self.size).silent();
+        let caption = text(s.caption(self.cx.l10n), self.size);
         caption.color(self.caption_color(s, self.text_color()))
     }
 
@@ -605,7 +605,7 @@ impl Table<'_> {
         };
         let shown = |words: &str| {
             let color = self.figure_color(g);
-            text(words, self.size).mono().color(color).silent()
+            text(words, self.size).mono().color(color)
         };
         let unit_room = match s {
             Stat::Integral => INTEGRAL_UNIT_ROOM,
@@ -626,7 +626,7 @@ impl Table<'_> {
         em(self.size.em * PART, SMALL_TEXT_SIZE)
     }
     fn quiet_text(&self, words: impl Into<String>) -> Text {
-        text(words, self.small()).silent()
+        text(words, self.small())
     }
 
     // --- their colours ---

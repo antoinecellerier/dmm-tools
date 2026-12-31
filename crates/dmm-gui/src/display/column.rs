@@ -19,7 +19,7 @@ use super::*;
 use crate::a11y::{speak_item, speak_reading};
 use crate::app::App;
 use crate::layout::{
-    Align as On, AsNode as _, Cx, Draw, Len, Measure, Node, Part, Piece, Rank, Slot, Text, choice,
+    Align as On, AsNode as _, Cx, Draw, Len, Measure, Node, Part, Piece, Rank, Slot, choice,
     column, flow, form, forms, parts, piece, pt, row, rule, scroll, sized_text, space, text, wrap,
 };
 use eframe::egui::Id;
@@ -62,8 +62,6 @@ pub(super) struct Reading<'a> {
     pub(super) m: &'a Measurement,
     /// The sub-values that stay where they don't all have room.
     pub(super) folded: Option<&'a Folded>,
-    /// The spoken reading is the whole line, not the value alone.
-    pub(super) said_whole: bool,
     /// The sub-values keep in proportion to the value, whose size goes by the
     /// room for all of it.
     pub(super) in_proportion: bool,
@@ -139,7 +137,6 @@ fn shown_as(
         by,
         m,
         folded,
-        said_whole: matches!(shape, Shape::Line) && !by.choices.any_offered(),
         in_proportion: false,
     };
     let shown = match shape {
@@ -171,14 +168,20 @@ impl Reading<'_> {
     fn short(&self) -> Node {
         // A lone one the meter stopped sending leaves its line.
         let gone = matches!(self.m.aux_values.as_slice(), [aux] if matches!(aux.value, MeasuredValue::Absent));
-        column![self.line(), (!gone).then(|| self.sub_values())].gap(self.cx.line_gap())
+        let line = if self.by.choices.any_offered() {
+            self.line()
+        } else {
+            // With nothing to pick on it, all of it is the spoken reading.
+            self.spoken(self.line_of(self.digits()))
+        };
+        column![line, (!gone).then(|| self.sub_values())].gap(self.cx.line_gap())
     }
 
     /// The digits and the unit, led by the reading's own name where it has
     /// one ("DC" beside an "AC" row), which reads as a sub-value's.
     fn digits(&self) -> Node {
         let Cx { l10n, tc, .. } = self.cx;
-        let part = |shown: &str, color| text(shown, VALUE).mono().silent().color(color);
+        let part = |shown: &str, color| text(shown, VALUE).mono().color(color);
         let digits = part(
             &format_value_display(self.m),
             value_color(self.m, &tc, self.by.state),
@@ -188,7 +191,7 @@ impl Reading<'_> {
         let name = self.m.main_label.filter(|_| self.m.has_main_reading());
         let name = name.map(|name| text(l10n.main_label(name), WORDS).color(self.cx.weak()));
         row![
-            name.map(Text::silent),
+            name,
             row![digits.hold("digits"), unit.hold("unit")].gap(pt(CLOSE)),
         ]
         .gap(WIDE_GAP)
@@ -209,19 +212,15 @@ impl Reading<'_> {
         what.inside(around).id("value")
     }
 
-    /// The value and the mode line beside each other. With nothing to pick on
-    /// the line, all of it is the spoken reading.
+    /// The value and the mode line beside each other.
     pub(super) fn line(&self) -> Node {
-        let line = |value| {
-            row![value, rule(0.0).beside(VALUE), self.mode_beside()]
-                .gap(GAP)
-                .align(On::Center)
-        };
-        if self.said_whole {
-            self.spoken(line(self.digits()))
-        } else {
-            line(self.value())
-        }
+        self.line_of(self.value())
+    }
+
+    fn line_of(&self, value: Node) -> Node {
+        row![value, rule(0.0).beside(VALUE), self.mode_beside()]
+            .gap(GAP)
+            .align(On::Center)
     }
 
     /// The mode line beside something. It keeps the room its badges took once
@@ -261,8 +260,7 @@ impl Reading<'_> {
     pub(super) fn mode_parts(&self) -> Vec<Part> {
         let (Cx { l10n, tc, .. }, m) = (self.cx, self.m);
         let ReadingCtx { state, choices, .. } = self.by;
-        let badge =
-            |label: Cow<'_, str>, color| self.on_line(text(label, WORDS).strong().color(color));
+        let badge = |label: Cow<'_, str>, color| text(label, WORDS).strong().color(color);
         let flags = shown_flags(m)
             .filter_map(|flag| Some(badge(l10n.flag(flag)?, badge_tone(flag, &tc))))
             .collect::<Vec<_>>();
@@ -298,15 +296,8 @@ impl Reading<'_> {
         if offered && !self.by.choices.plain {
             piece(Readout::new(kind, label)).hold(kind)
         } else {
-            let name = text(label, WORDS).color(self.cx.weak());
-            self.on_line(name).hold(kind)
+            text(label, WORDS).color(self.cx.weak()).hold(kind)
         }
-    }
-
-    /// A text of the mode line: with nothing to pick on it, the spoken reading
-    /// can be all of the line and says it.
-    fn on_line(&self, text: Text) -> Text {
-        if self.said_whole { text.silent() } else { text }
     }
 
     /// The sub-values, or only the ones that stay where there is no room for
@@ -399,7 +390,7 @@ impl Reading<'_> {
             name.cut(0.0)
         };
         let time = time.map(|time| {
-            let shown = |time| text(time_text(time), UNDER_READING).color(weak).silent();
+            let shown = |time| text(time_text(time), UNDER_READING).color(weak);
             shown(time).with_room_for(shown(longest_like(time)))
         });
         let (value, unit, color) = match aux.value {
@@ -410,9 +401,9 @@ impl Reading<'_> {
                 aux_color(aux, &tc),
             ),
         };
-        let cell = |shown: String, color| text(shown, WORDS).mono().color(color).silent();
+        let cell = |shown: String, color| text(shown, WORDS).mono().color(color);
         vec![
-            row![name.color(weak).silent(), time]
+            row![name.color(weak), time]
                 .gap(GAP)
                 .align(On::Baseline)
                 // With the time it had: a value that is missing has none.
@@ -442,8 +433,8 @@ fn longest_like(time: Elapsed) -> Elapsed {
 fn no_reading(cx: &Cx, shape: Shape) -> Node {
     let words = tr!(cx.l10n, "reading-none");
     let line = row![
-        text(crate::NO_DATA, VALUE).mono().color(cx.weak()).silent(),
-        cx.text(&*words).color(cx.weak()).silent(),
+        text(crate::NO_DATA, VALUE).mono().color(cx.weak()),
+        cx.text(&*words).color(cx.weak()),
     ];
     let line = line.gap(cx.gap()).align(On::Center);
     let around = Spoken {
@@ -464,6 +455,9 @@ pub(super) struct Spoken {
 }
 
 impl Draw for Spoken {
+    fn says_it_all(&self) -> bool {
+        true
+    }
     fn measure(&self, _ui: &Ui) -> Measure {
         Measure::fixed(0.0, 0.0)
     }
@@ -494,6 +488,10 @@ struct SpokenRow {
 }
 
 impl Draw for SpokenRow {
+    /// Or the spoken reading does.
+    fn says_it_all(&self) -> bool {
+        true
+    }
     fn measure(&self, _ui: &Ui) -> Measure {
         Measure::fixed(0.0, 0.0)
     }

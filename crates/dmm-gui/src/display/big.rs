@@ -80,7 +80,6 @@ pub(crate) fn big_reading(
         by,
         m,
         folded,
-        said_whole: false,
         in_proportion: true,
     };
     let value = |least, most, ways| fill("big value", least, most, ways);
@@ -256,7 +255,7 @@ impl Big<'_> {
         }
         let words = |folds: bool| {
             let shown = |text: Text| {
-                let text = text.hover(help).silent();
+                let text = text.hover(help);
                 if folds { text.folds() } else { text }
             };
             column![
@@ -264,7 +263,7 @@ impl Big<'_> {
                 (!hint.is_empty()).then(|| shown(text(hint, HINT).color(weak))),
             ]
         };
-        let dashes = || text(crate::NO_DATA, VALUE).mono().color(weak).silent();
+        let dashes = || text(crate::NO_DATA, VALUE).mono().color(weak);
         let placed = |big: &Self, what: Node| {
             let around = Spoken {
                 said: None,

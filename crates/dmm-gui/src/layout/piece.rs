@@ -20,6 +20,8 @@ pub(crate) struct Slot<'u> {
     pub(crate) rect: egui::Rect,
     /// The text size in force, which an [`em`](super::em) is a part of.
     pub(crate) scale: f32,
+    /// It is in something that [says it all](Draw::says_it_all).
+    pub(crate) silent: bool,
 }
 
 /// Something that knows its size and can draw itself.
@@ -39,6 +41,11 @@ pub(crate) trait Draw<C = App> {
         0.0
     }
     fn draw(&self, app: &mut C, at: Slot<'_>);
+    /// A screen reader hears what stands in it as one, from it: the texts in
+    /// it say nothing themselves, and the controls still do.
+    fn says_it_all(&self) -> bool {
+        false
+    }
     /// Scroll `content`, `height` high in all, in the slot: for one given to
     /// [`scrolled_by`](dmm_layout::Node::scrolled_by), with a bar, keys or
     /// offsets of its own.
@@ -232,7 +239,7 @@ impl<C> Draw<C> for Text {
         } else {
             at.ui.add(label)
         };
-        if self.silent {
+        if self.silent || at.silent {
             hide_from_screen_readers(at.ui, response.id);
         }
         if !self.hover.is_empty() {
@@ -708,7 +715,7 @@ impl<C> Draw<C> for Landmark {
 }
 
 /// What a screen reader says of the texts that stand
-/// [`inside`](super::AsNode::inside) it, which are silent themselves.
+/// [`inside`](super::AsNode::inside) it.
 pub(crate) struct SaidLine {
     id: Id,
     said: String,
@@ -729,6 +736,9 @@ impl<C> Draw<C> for SaidLine {
     }
     fn measure(&self, _ui: &Ui) -> Measure {
         Measure::fixed(0.0, 0.0)
+    }
+    fn says_it_all(&self) -> bool {
+        true
     }
     fn draw(&self, _app: &mut C, at: Slot<'_>) {
         if !self.said.is_empty() {
