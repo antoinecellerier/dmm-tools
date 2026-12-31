@@ -877,7 +877,7 @@ When started from a terminal, dmm-gui logs there as [dmm-cli](cli-reference.md#e
 
 ### Screen reader
 
-Screen reader support is built on [AccessKit](https://accesskit.dev/) and exposed through each platform's native accessibility API: AT-SPI on Linux (used by [Orca](https://orca.gnome.org/)), UI Automation on Windows, and NSAccessibility on macOS. Reports of what does and doesn't come through as expected are welcome.
+Screen reader support is built on [AccessKit](https://accesskit.dev/) and exposed through each platform's native accessibility API: AT-SPI on Linux (used by [Orca](https://orca.gnome.org/)), UI Automation on Windows, NSAccessibility on macOS, and accessibility services such as TalkBack on Android 8 and later. Reports of what does and doesn't come through as expected are welcome.
 
 - Every button, toggle, text field, and custom widget has a spoken name; icon-only buttons, color swatches, the graph minimap and the resize bars announce what they do instead of their glyph or color.
 - Toggle buttons like HOLD, REL, RANGE, AUTO, MAX/MIN, PEAK, the graph's LIVE button, **Scale** and **Alarm** announce whether they are on or off. The **▸** beside **Scale** and **Alarm** announces as "Scale settings" or "Alarm settings", expanded or collapsed.
@@ -887,6 +887,7 @@ Screen reader support is built on [AccessKit](https://accesskit.dev/) and expose
 - The graph announces a one-line summary of what it's showing: which series is plotted, time window, Y-axis range, number of samples, the sub-value traces drawn beside it, whether it's following live, and the most recent reading (using the same digit string the sighted user sees) — or that the meter is currently over range. The summary updates whenever any of those change.
 - A key that goes to a place on the graph speaks what is there: a marker's number and note, a gap, an overload, a trigger and its direction, a cursor.
 - The window tells the screen reader which language its text is in; the **What's New** window, whose notes are in English, says English. Narrator speaks in the voice chosen in its own settings whatever the window says: pick a voice for the app's language to hear its text in it. Narrator's own words, such as "button" or "checked", follow the Windows display language.
+- On Android, swiping past the last control in view scrolls Settings or the page. The recording's list doesn't scroll that way, so a long one doesn't hold you in it: scroll it with two fingers.
 - The top bar, main content area, and connection status region are exposed as Toolbar, Main, and Status landmarks for flat-review navigation (e.g. Orca+Ctrl+Shift+L on Linux).
 
 ### Known limitations

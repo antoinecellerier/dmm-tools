@@ -11,6 +11,7 @@
 
 - **LIGHT changes the display brightness on an OWON CMS101 or CMS061, or a UNI-T UT217A** — offered on the UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) and [@valiant8086](https://github.com/valiant8086) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
 - **The Specifications panel covers the Alientek DM40 on opendm40** — accuracy from the DM40 manual, with opendm40's ranges, resolutions and overload notes. Thanks to [@lorf](https://github.com/lorf) ([#80](https://github.com/antoinecellerier/dmm-tools/pull/80)).
+- **The Android app works with TalkBack** — on Android 8 and later; a screen reader found one empty view.
 - **A Close settings button and `Esc` close the Settings panel** — only the gear and `Ctrl+,` did. A screen reader now says whether the gear's panel is open.
 
 ### CLI

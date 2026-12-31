@@ -2,9 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
-// btleplug's Java half, taken from the crate version Cargo.lock holds so the
-// classes always match the Rust that calls them. Nothing of it is copied or
-// built into the repository.
+// The Java halves of btleplug and of AccessKit's adapter, taken from the crate
+// versions Cargo.lock holds so the classes always match the Rust that calls
+// them. Nothing of them is copied or built into the repository.
 def run = { String... command ->
     providers.exec {
         workingDir rootDir.parentFile
@@ -13,13 +13,15 @@ def run = { String... command ->
 }
 def cargoPackages = new groovy.json.JsonSlurper()
     .parseText(run('cargo', 'metadata', '--format-version', '1', '--locked')).packages
-def btleplugJava = {
-    def crate = cargoPackages.find { it.name == 'btleplug' }
+def crateJava = { String name, String path ->
+    def crate = cargoPackages.find { it.name == name }
     if (crate == null) {
-        throw new GradleException('btleplug is not in the cargo workspace')
+        throw new GradleException("$name is not in the cargo workspace")
     }
-    new File(new File(crate.manifest_path).parentFile, 'src/droidplug/java/src/main/java')
-}()
+    new File(new File(crate.manifest_path).parentFile, path)
+}
+def btleplugJava = crateJava('btleplug', 'src/droidplug/java/src/main/java')
+def accesskitJava = crateJava('accesskit_android', 'java')
 
 // The version the desktop binaries print: the workspace's, with the commit
 // on a development version.
@@ -81,7 +83,7 @@ android {
 
     sourceSets {
         main {
-            java.srcDirs += btleplugJava
+            java.srcDirs += [btleplugJava, accesskitJava]
             res.srcDirs += iconRes
         }
     }

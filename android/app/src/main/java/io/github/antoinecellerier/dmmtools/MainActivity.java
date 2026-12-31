@@ -65,6 +65,8 @@ public class MainActivity extends NativeActivity {
      */
     private final Set<String> usbNotAsked = ConcurrentHashMap.newKeySet();
     private BroadcastReceiver usbReceiver;
+    /** Set and used on the UI thread; null where nothing is to be added. */
+    private AdapterGaps gaps;
     /**
      * The devices plugged in while the application runs whose offer by the
      * system is not known to be answered.
@@ -325,6 +327,49 @@ public class MainActivity extends NativeActivity {
                     : 0);
         }
     }
+
+    /**
+     * Have the native side describe the window's controls to screen readers.
+     * On the window's own view, as they are placed from the window's corner:
+     * the content view starts below the status bar. That one is empty, and
+     * hidden from screen readers so a finger on the screen finds the control
+     * there and not it.
+     *
+     * The native side calls this for {@link #makeAdapter} to be called from
+     * a class of the application, which it finds its Java half by.
+     */
+    public void attachScreenReader() {
+        runOnUiThread(() -> findViewById(android.R.id.content)
+                .setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS));
+        View window = getWindow().getDecorView();
+        makeAdapter(window);
+        // Behind the adapter, which puts itself on the view this way.
+        window.post(() -> gaps = AdapterGaps.on(window));
+    }
+
+    /**
+     * Have the screen reader say the new state of the control its user
+     * switched, for the native side to call once the tree holds it.
+     */
+    public void tellState() {
+        runOnUiThread(() -> {
+            if (gaps != null) {
+                gaps.tellState();
+            }
+        });
+    }
+
+    /** Tell the screen reader that a page scrolled to here, as tellState. */
+    public void tellScrolled(int offset, int max) {
+        runOnUiThread(() -> {
+            if (gaps != null) {
+                gaps.tellScrolled(offset, max);
+            }
+        });
+    }
+
+    /** make_adapter in crates/dmm-android, which gives it to this class. */
+    private native void makeAdapter(View window);
 
     /**
      * The radius of the screen's rounded corners in pixels, 0 for square

@@ -15,8 +15,12 @@
 //! `debug.dmm.replay_draws_keys=1` does what `--replay-draws-keys` does.
 #![cfg(target_os = "android")]
 
+mod adapter;
+mod hover;
+mod scrolls;
+
 use android_system_properties::AndroidSystemProperties;
-use dmm_gui::{AndroidApp, AndroidStart};
+use dmm_gui::{AndroidApp, AndroidStart, News, ScreenReaderLink, TreeSink};
 use dmm_lib::{UsbCable, UsbHost, UsbRefusal};
 use jni::objects::{JObject, JString};
 use jni::{JValue, jni_sig, jni_str};
@@ -89,6 +93,7 @@ fn android_main(app: AndroidApp) {
     let offers = app.clone();
     let bars = app.clone();
     let task = app.clone();
+    let window = app.clone();
     let start = AndroidStart {
         mock: set("debug.dmm.mock").as_deref() == Some("1"),
         replay,
@@ -119,6 +124,12 @@ fn android_main(app: AndroidApp) {
             if let Err(e) = leave(&task) {
                 log::warn!("the application stays in front: {e}");
             }
+        })),
+        // Not tried on Android 7.
+        screen_reader: (AndroidApp::sdk_version() >= 26).then_some(Box::new(move |link| {
+            screen_reader(&window, link)
+                .inspect_err(|e| log::error!("screen readers cannot read the window: {e}"))
+                .ok()
         })),
         pick_file: Some(Box::new(move || match pick_file(&activity) {
             Ok(picked) => picked,
@@ -299,6 +310,55 @@ fn set_full_screen(app: &AndroidApp, on: bool) -> Result<(), jni::errors::Error>
             jni_str!("setFullScreen"),
             jni_sig!("(Z)V"),
             &[JValue::Bool(on)],
+        )?
+        .v()
+    })
+}
+
+/// The window as TalkBack and the other accessibility services see it, on
+/// the view `MainActivity.attachScreenReader` gives.
+fn screen_reader(app: &AndroidApp, link: ScreenReaderLink) -> Result<TreeSink, jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        let mut adapter = adapter::make(env, activity, link)?;
+        let app = app.clone();
+        let mut scrolls = scrolls::Scrolls::for_sdk(AndroidApp::sdk_version());
+        Ok(Box::new(move |mut tree, news: News| {
+            let scrolled = scrolls.as_mut().and_then(|s| s.take(&mut tree));
+            adapter.update_if_active(|| tree);
+            if let Some(at) = scrolled
+                && let Err(e) = tell_scrolled(&app, &at)
+            {
+                log::warn!("the screen reader was not told of a scroll: {e}");
+            }
+            if news.toggled
+                && let Err(e) = tell_state(&app)
+            {
+                log::warn!("the screen reader was not told of a switch: {e}");
+            }
+        }) as TreeSink)
+    })
+}
+
+/// Have the screen reader say the new state of the control its user switched,
+/// by `MainActivity.tellState`.
+fn tell_state(app: &AndroidApp) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        env.call_method(activity, jni_str!("tellState"), jni_sig!("()V"), &[])?
+            .v()
+    })
+}
+
+/// Tell the screen reader that a page scrolled, by `MainActivity.tellScrolled`.
+fn tell_scrolled(app: &AndroidApp, at: &scrolls::Scrolled) -> Result<(), jni::errors::Error> {
+    with_activity(app, |env, activity| {
+        env.call_method(
+            activity,
+            jni_str!("tellScrolled"),
+            jni_sig!("(II)V"),
+            &[
+                JValue::Int(at.offset.round() as i32),
+                JValue::Int(at.max.round() as i32),
+            ],
         )?
         .v()
     })

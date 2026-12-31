@@ -239,16 +239,16 @@ impl App {
             .allocate_ui(egui::vec2(ui.available_width(), cap), |ui| {
                 // Full width, so the bar sits at the panel's edge rather than
                 // at the widest row's.
-                egui::ScrollArea::vertical()
+                let area = egui::ScrollArea::vertical()
                     .id_salt("settings_scroll")
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        self.show_settings_rows(ui);
-                        if !close_pinned {
-                            close = self.close_settings_button(ui).clicked();
-                        }
-                        crate::a11y::scroll_to_focus(ui);
-                    })
+                    .auto_shrink([false, true]);
+                crate::a11y::show_scrolling(ui, area, |ui| {
+                    self.show_settings_rows(ui);
+                    if !close_pinned {
+                        close = self.close_settings_button(ui).clicked();
+                    }
+                    crate::a11y::scroll_to_focus(ui);
+                })
             })
             .inner;
         if close_pinned {
@@ -953,6 +953,70 @@ mod tests {
         run.frame(vec![]);
         run.frame(vec![]);
         run.frame(vec![])
+    }
+
+    /// A screen reader pages through the settings to the last row and back,
+    /// told each time where the rows are.
+    #[test]
+    fn a_screen_reader_pages_through_the_settings() {
+        use egui::accesskit::{Action, ActionRequest, Role, TreeId};
+        let mut run = SettingsRun::new(400.0, 500.0);
+        run.ctx.enable_accesskit();
+        run.frame(vec![]);
+        run.frame(vec![]);
+        let mut page = |action: Option<Action>| {
+            let scroller = |frame: &SettingsFrame| {
+                let mut found = frame
+                    .nodes
+                    .iter()
+                    .filter(|(_, n)| n.role() == Role::ScrollView && n.scroll_y().is_some());
+                let node = found.next().expect("the settings scroll").clone();
+                assert!(found.next().is_none());
+                node
+            };
+            let (target_node, _) = scroller(&run.frame(vec![]));
+            if let Some(action) = action {
+                run.frame(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+                    action,
+                    target_tree: TreeId::ROOT,
+                    target_node,
+                    data: None,
+                })]);
+                // egui moves its offset in this frame, the rows in the next.
+                run.frame(vec![]);
+            }
+            let frame = run.frame(vec![]);
+            let (id, node) = scroller(&frame);
+            assert_eq!(id, target_node);
+            assert!(node.clips_children());
+            let offset = node.scroll_y().unwrap();
+            assert!((offset - f64::from(frame.scrolled.state.clamped_offset().y)).abs() < 1.0);
+            node
+        };
+
+        let start = page(None);
+        assert_eq!(start.scroll_y(), Some(0.0));
+        assert!(!start.supports_action(Action::ScrollUp));
+        assert!(start.supports_action(Action::ScrollDown));
+
+        let height = start.bounds().unwrap().height();
+        let second = page(Some(Action::ScrollDown)).scroll_y().unwrap();
+        assert!(
+            second > height * 0.5 && second < height,
+            "{second} of {height}"
+        );
+
+        let mut end = page(None);
+        for _ in 0..40 {
+            if !end.supports_action(Action::ScrollDown) {
+                break;
+            }
+            end = page(Some(Action::ScrollDown));
+        }
+        assert!(!end.supports_action(Action::ScrollDown));
+        assert!((end.scroll_y().unwrap() - end.scroll_y_max().unwrap()).abs() <= 1.0);
+        let back = page(Some(Action::ScrollUp)).scroll_y().unwrap();
+        assert!(back < end.scroll_y().unwrap());
     }
 
     /// Whether the focused node is one named `label`, as its label or as its

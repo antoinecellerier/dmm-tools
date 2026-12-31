@@ -463,13 +463,18 @@ impl App {
         column: usize,
         panels: &[Panel],
     ) -> egui::scroll_area::ScrollAreaOutput<()> {
-        egui::ScrollArea::vertical()
+        let area = egui::ScrollArea::vertical()
             .id_salt(("column", column))
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
+            .auto_shrink([false, true]);
+        // A scope of its own: the frame around the column is already the
+        // main landmark, and one node cannot be both.
+        ui.scope(|ui| {
+            crate::a11y::show_scrolling(ui, area, |ui| {
                 self.show_column(ui, column, panels);
                 crate::a11y::scroll_to_focus(ui);
             })
+        })
+        .inner
     }
 
     /// Whether `panel` draws anything: shown, and for the specifications,
@@ -1704,6 +1709,155 @@ mod tests {
         assert!(kept[1].middle > 0.0, "{kept:?}");
         run_layout_of(&mut app, 800.0, 360.0);
         assert_eq!(app.column_heights, kept);
+    }
+
+    /// The nodes of `app`'s window at `width` x `height` under Touch.
+    fn window_nodes(
+        app: &mut App,
+        width: f32,
+        height: f32,
+    ) -> Vec<(egui::accesskit::NodeId, egui::accesskit::Node)> {
+        let ctx = crate::app::styled_context_touch();
+        ctx.enable_accesskit();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, height));
+        let mut nodes = Vec::new();
+        for _ in 0..6 {
+            let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                let ctx = ui.ctx().clone();
+                app.show_window(ui, &ctx);
+            });
+            nodes = crate::app::test_support::a11y(&out).0;
+        }
+        nodes
+    }
+
+    /// Swiping scrolls the page of a window too short for it, and not the
+    /// recording's log inside it, which would hold the swipe for as many
+    /// rows as were recorded. The log's rows are in a group of their own,
+    /// which the page does not cut, and the count before them says whose
+    /// they are.
+    #[test]
+    fn a_screen_reader_scrolls_the_page_and_not_the_log() {
+        use egui::accesskit::{Action, Role};
+        for (height, scrolls) in [(360.0, true), (1400.0, false)] {
+            let settings = Settings {
+                density: Some(crate::settings::Density::Touch),
+                ..Settings::default()
+            };
+            let mut app = session_app(settings, true, 3);
+            let nodes = window_nodes(&mut app, 400.0, height);
+            let with_role = |role: Role| {
+                let mut found = nodes.iter().filter(|(_, n)| n.role() == role);
+                let (_, node) = found.next().unwrap_or_else(|| panic!("no {role:?}"));
+                assert!(found.next().is_none(), "one {role:?}");
+                node
+            };
+            let page = with_role(Role::ScrollView);
+            assert!(page.clips_children());
+            assert_eq!(page.supports_action(Action::ScrollDown), scrolls);
+            with_role(Role::Main);
+
+            let log = with_role(Role::Group);
+            assert!(!log.clips_children());
+            assert!(!log.supports_action(Action::ScrollDown));
+            assert!(!log.supports_action(Action::ScrollUp));
+            assert!(
+                nodes
+                    .iter()
+                    .filter_map(|(_, n)| n.value())
+                    .any(|said| said.starts_with("Recording, 50 samples | ")),
+                "the count is named"
+            );
+        }
+    }
+
+    /// A screen reader's scroll moves the page, to its end and back, with a
+    /// recording in it or not: the log, a scroller inside the page, took the
+    /// move for itself. Every button shows on the way.
+    #[test]
+    fn a_screen_reader_pages_through_the_page() {
+        use egui::accesskit::{Action, ActionRequest, Node, NodeId, Role, TreeId};
+        for record in [false, true] {
+            let settings = Settings {
+                density: Some(crate::settings::Density::Touch),
+                ..Settings::default()
+            };
+            let mut app = session_app(settings, record, 0);
+            let ctx = crate::app::styled_context_touch();
+            ctx.enable_accesskit();
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360.0, 360.0));
+            let mut seconds = 0.0;
+            let mut frame = |events: Vec<egui::Event>| -> Vec<(NodeId, Node)> {
+                seconds += 1.0;
+                let out = headless_frame(&ctx, Some(screen), Some(seconds), events, |ui| {
+                    let ctx = ui.ctx().clone();
+                    app.show_window(ui, &ctx);
+                });
+                crate::app::test_support::a11y(&out).0
+            };
+            for _ in 0..6 {
+                frame(vec![]);
+            }
+            let mut seen = std::collections::BTreeSet::new();
+            let mut buttons = std::collections::BTreeSet::new();
+            // The page after `action`, and where it is.
+            let mut turn = |action: Option<Action>| {
+                let page = |nodes: &[(NodeId, Node)]| {
+                    let found = nodes.iter().find(|(_, n)| n.role() == Role::ScrollView);
+                    found.expect("the page scrolls").clone()
+                };
+                let (target_node, _) = page(&frame(vec![]));
+                if let Some(action) = action {
+                    let request = ActionRequest {
+                        action,
+                        target_tree: TreeId::ROOT,
+                        target_node,
+                        data: None,
+                    };
+                    frame(vec![egui::Event::AccessKitActionRequest(request)]);
+                    frame(vec![]);
+                }
+                let nodes = frame(vec![]);
+                let (_, page) = page(&nodes);
+                let view = page.bounds().unwrap();
+                for (id, node) in &nodes {
+                    let Some(bounds) = node.bounds().filter(|_| node.role() == Role::Button) else {
+                        continue;
+                    };
+                    buttons.insert(*id);
+                    if !bounds.intersect(view).is_empty() {
+                        seen.insert(*id);
+                    }
+                }
+                page
+            };
+
+            let mut page = turn(None);
+            assert_eq!(page.scroll_y(), Some(0.0));
+            for (action, turns) in [(Action::ScrollDown, 2..10), (Action::ScrollUp, 2..10)] {
+                let mut taken = 0;
+                while page.supports_action(action) {
+                    let from = page.scroll_y().unwrap();
+                    page = turn(Some(action));
+                    let to = page.scroll_y().unwrap();
+                    let moved = if action == Action::ScrollDown {
+                        to - from
+                    } else {
+                        from - to
+                    };
+                    assert!(moved > 1.0, "record {record}: {action:?} at {from}");
+                    taken += 1;
+                    assert!(taken < turns.end, "record {record}: {action:?} never ends");
+                }
+                assert!(taken >= turns.start, "record {record}: {taken} turns");
+            }
+            // The window's own buttons above the page are never in it.
+            let missed = buttons.difference(&seen).count();
+            assert!(
+                missed <= 4,
+                "record {record}: {missed} buttons never in view"
+            );
+        }
     }
 
     /// A column whose content is no taller than its viewport: egui raises a
