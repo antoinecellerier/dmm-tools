@@ -509,6 +509,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/test_support.rs` | Test helpers shared across modules |
 | `graph/` | The graph's points and its drawing: the main plot (`egui_plot`), the minimap and the histogram |
 | `display/` | The reading in its three sizes |
+| `layout/` | The pieces a `dmm-layout` tree is made of here, and drawing a solved one with egui |
 | `listbox.rs` | The keyboard-driven lists: the choice list the readout selectors, the language and Device lists and the menus share, and the lists of values to tick, for the pins and the graph's lines |
 | `text_marks.rs` | The marks under a text field's entry that won't be used as typed |
 | `recording.rs` | The sample store and its CSV, JSON and replay rendering |

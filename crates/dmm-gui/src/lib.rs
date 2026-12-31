@@ -9,6 +9,12 @@ mod display;
 mod file_dialog;
 mod graph;
 mod l10n;
+#[allow(
+    dead_code,
+    unused_imports,
+    reason = "the panels are ported to it one by one"
+)]
+mod layout;
 mod listbox;
 mod markers;
 mod recording;

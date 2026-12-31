@@ -13,6 +13,7 @@ doctest = false
 
 [dependencies]
 dmm-lib = { path = "../dmm-lib" }
+dmm-layout = { path = "../dmm-layout" }
 dmm-shared = { path = "../dmm-shared" }
 # egui 0.37 stopped bundling the emoji fonts that draw our symbols (⚠ ✔ ↗ ▶ ⊞);
 # without them each OS draws its own, colour emoji included.
