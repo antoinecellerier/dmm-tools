@@ -15,6 +15,8 @@
 
 use crate::settings::Panel;
 use std::borrow::Cow;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use dmm_lib::stats::{self, RunningStats, ShownDigits};
 use dmm_shared::l10n::Localizer;
@@ -23,9 +25,13 @@ use eframe::egui::{self, Color32, FontId, Ui, text::LayoutJob, text::TextFormat}
 
 use super::App;
 use crate::a11y::ResponseA11yExt;
+use crate::layout::{
+    Draw, Id, Measure, Node, Rank, Slot, Text, choice, column, form, id, piece, pt, show_across,
+    text,
+};
 
 /// Where the panel is drawn, which decides the shapes it may take.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum StatsPlace {
     /// The reading column beside the graph, or under the big meter's
     /// reading: transposed, else one column per group, else stacked.
@@ -35,9 +41,19 @@ pub(super) enum StatsPlace {
     Strip,
 }
 
+impl StatsPlace {
+    /// The shapes the table may take here, the best first.
+    fn shapes(self) -> &'static [Shape] {
+        match self {
+            Self::Column => &[Shape::Transposed, Shape::Columns, Shape::Stacked],
+            Self::Strip => &[Shape::Transposed, Shape::Lines],
+        }
+    }
+}
+
 /// The shape the table is drawn in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Shape {
+enum Shape {
     /// A row per group, a column per statistic.
     Transposed,
     /// A column per group, a row per statistic.
@@ -46,6 +62,17 @@ pub(super) enum Shape {
     Stacked,
     /// A wrapped line of figures per group.
     Lines,
+}
+
+impl Shape {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Transposed => "transposed",
+            Self::Columns => "columns",
+            Self::Stacked => "stacked",
+            Self::Lines => "lines",
+        }
+    }
 }
 
 /// One figure as it is drawn: the number apart from its unit, so numbers can
@@ -671,26 +698,6 @@ impl RowJob {
     }
 }
 
-/// The widths of each shape for these groups, and the one that fits
-/// `available` in `place`.
-fn pick_shape(
-    m: &Metrics,
-    groups: &[FormattedStatsGroup],
-    stats: &[Stat],
-    place: StatsPlace,
-    available: f32,
-) -> Shape {
-    let transposed = transposed_width(m, stats);
-    if transposed <= available {
-        return Shape::Transposed;
-    }
-    match place {
-        StatsPlace::Strip => Shape::Lines,
-        StatsPlace::Column if columns_width(m, groups, stats) <= available => Shape::Columns,
-        StatsPlace::Column => Shape::Stacked,
-    }
-}
-
 /// `m` with the room `shape` leaves in `available` spread between its
 /// columns: the widest gap up to [`MAX_GAP`] that still fits. The shape was
 /// picked at the least gap, so this never changes it.
@@ -846,47 +853,678 @@ fn columns_width(m: &Metrics, groups: &[FormattedStatsGroup], stats: &[Stat]) ->
     columns_layout(m, groups, stats).2
 }
 
+/// One line of the table: its text, what a screen reader says of it, and the
+/// gap over it beside the usual one.
+struct Line {
+    row: RowJob,
+    said: String,
+    above: f32,
+}
+
+impl Line {
+    fn new(row: RowJob, said: impl Into<String>) -> Self {
+        Self {
+            row,
+            said: said.into(),
+            above: 0.0,
+        }
+    }
+
+    /// How high it is drawn.
+    fn height(&self, ui: &Ui, m: &Metrics) -> f32 {
+        let high = |job: &LayoutJob| ui.fonts_mut(|f| f.layout_job(job.clone())).size().y;
+        let line = match &self.row.before_reset {
+            // Reset is a control, in a row as high as one.
+            Some((before, _)) => high(before)
+                .max(ui.fonts_mut(|f| f.row_height(&m.icon)))
+                .max(ui.spacing().interact_size.y),
+            None => high(&self.row.job),
+        };
+        self.above + line
+    }
+
+    /// A line of the table, Reset in the slot its row left for it: right
+    /// after Session's name, the figures it starts over. The text either side
+    /// is a galley of its own, so the button takes its own hover and click,
+    /// and a selection still copies the line as it reads.
+    fn draw(self, app: &mut App, ui: &mut Ui, m: &Metrics) {
+        let Self { row, said, above } = self;
+        ui.add_space(above);
+        let label = |ui: &mut Ui, job: LayoutJob, said: &str| {
+            ui.add(egui::Label::new(job).extend()).a11y_label(said)
+        };
+        let Some((before, reset_x)) = row.before_reset else {
+            label(ui, row.job, &said);
+            return;
+        };
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let first = label(ui, before, &said);
+            ui.add_space((reset_x - first.rect.width()).max(0.0));
+            let reset = reset_button(ui, app, m, first.rect.height());
+            if !row.job.text.is_empty() {
+                // What a screen reader needs of the line is in the first
+                // galley's name.
+                let rest = label(ui, row.job, "");
+                crate::a11y::hide_from_screen_readers(ui, rest.id);
+            }
+            // Under Touch a finger takes Reset from a control's width, but
+            // only up to the gaps between the lines: a reach into the lines
+            // around it would start the statistics over on a tap meant for
+            // them.
+            let reach = egui::vec2(
+                crate::app::Sizing::of(ui.ctx()).control,
+                reset.rect.height() + ui.spacing().item_spacing.y,
+            );
+            if reset.clicked() || crate::app::Sizing::tapped_around(ui, &reset, reach) {
+                app.reset_session();
+            }
+        });
+    }
+}
+
+/// The session-stats reset control, drawn like the big-meter toggle: a
+/// small icon button in the weak text colour, so it reads as a control
+/// beside the figures rather than one of them, and fits the line of the
+/// groups' names at any width the column layout takes. Named for a
+/// screen reader.
+fn reset_button(ui: &mut Ui, app: &App, m: &Metrics, height: f32) -> egui::Response {
+    let weak = ui.visuals().weak_text_color();
+    let name = tr!(app.l10n, "stats-reset").into_owned();
+    // The line's height: a button any taller would push the line apart.
+    let size = egui::vec2(m.reset_w, height);
+    let button = |ui: &mut Ui| {
+        ui.add_sized(
+            size,
+            egui::Button::new(
+                egui::RichText::new(RESET_ICON)
+                    .font(m.icon.clone())
+                    .color(weak),
+            )
+            .small()
+            .frame_when_inactive(false),
+        )
+    };
+    // Named, as the lines before it are not the same in every shape.
+    let named = egui::UiBuilder::new().scope_id(egui::Id::unique("stats-reset"));
+    ui.scope_builder(named, button)
+        .inner
+        .on_hover_text(tr!(app.l10n, "stats-reset.hover").as_ref())
+        .a11y_label(&name)
+}
+
+/// The groups' figures as they are written, with what they are laid out
+/// from: all that any shape of the table takes.
+struct Sheet {
+    l10n: Arc<Localizer>,
+    m: Metrics,
+    groups: Vec<FormattedStatsGroup>,
+    stats: Vec<Stat>,
+    /// The room a wrapped line gives the span and count, and each statistic
+    /// with its caption: by the columns' widths, not the figures of the frame.
+    meta_w: f32,
+    figure_ws: Vec<f32>,
+}
+
+impl Sheet {
+    fn new(
+        ui: &Ui,
+        l10n: Arc<Localizer>,
+        m: Metrics,
+        groups: Vec<FormattedStatsGroup>,
+        stats: Vec<Stat>,
+        widths: &StatsWidths,
+    ) -> Self {
+        let count = widths.count_template(&l10n);
+        let meta = format!("{SPAN_TEMPLATE}{SEPARATOR}{count}");
+        let figure = |s: &Stat| {
+            text_width(ui, &format!("{} ", s.caption(&l10n)), &m.mono)
+                + m.number_w
+                + m.digit
+                + m.unit_slot(*s)
+        };
+        Self {
+            meta_w: text_width(ui, &meta, &m.mono),
+            figure_ws: stats.iter().map(figure).collect(),
+            l10n,
+            m,
+            groups,
+            stats,
+        }
+    }
+
+    /// The lines of `shape`, `width` wide.
+    fn drawn(&self, ui: &Ui, shape: Shape, width: f32) -> Vec<Line> {
+        let spread = || spread(&self.m, &self.groups, &self.stats, shape, width);
+        match shape {
+            Shape::Transposed => self.transposed(ui, &spread()),
+            Shape::Columns => self.columns(ui, &spread()),
+            Shape::Stacked => self.stacked(ui, width),
+            Shape::Lines => self.lines(ui, width),
+        }
+    }
+
+    /// The narrowest `shape` is whole at.
+    fn least(&self, shape: Shape) -> f32 {
+        let m = &self.m;
+        match shape {
+            Shape::Transposed => transposed_width(m, &self.stats),
+            Shape::Columns => columns_width(m, &self.groups, &self.stats),
+            Shape::Stacked => {
+                let caption = m.caption_w.max(m.name_w);
+                let number = m.number_w.max(m.span_w);
+                caption + m.gap + number + m.digit + m.unit_column(&self.stats)
+            }
+            Shape::Lines => {
+                let widest = self.figure_ws.iter().copied().fold(self.meta_w, f32::max);
+                (m.indent + widest).max(m.name_slot)
+            }
+        }
+    }
+
+    /// The caption column of the stacked shape with each group's span and
+    /// count on the line of its name: Session's line holds its name, Reset,
+    /// then its span.
+    fn stacked_inline_caption(&self) -> f32 {
+        let m = &self.m;
+        let reset_end = m.session_w + 2.0 * m.small + m.reset_w;
+        let number = m.number_w.max(m.span_w);
+        let clear = reset_end + m.span_w - m.gap - number;
+        m.caption_w.max(m.name_w).max(clear)
+    }
+
+    /// How wide the stacked shape is with that.
+    fn stacked_inline_width(&self) -> f32 {
+        let m = &self.m;
+        let number = m.number_w.max(m.span_w);
+        let unit = m.unit_column(&self.stats).max(m.count_w);
+        self.stacked_inline_caption() + m.gap + number + m.digit + unit
+    }
+
+    /// The colour of `group`'s figures: dimmed while the visible window
+    /// repeats the session's, the cursors' own for theirs, as their lines
+    /// and readout are drawn.
+    fn figure_color(&self, m: &Metrics, g: &FormattedStatsGroup) -> Color32 {
+        match g.group {
+            Group::Visible if g.repeats(&self.groups[0]) => m.weak,
+            Group::Cursors => m.cursor,
+            _ => m.text,
+        }
+    }
+
+    /// The colour of `group`'s name: the heading's, the cursors' for theirs.
+    fn name_color(m: &Metrics, g: &FormattedStatsGroup) -> Color32 {
+        Self::name_color_or(m, g, m.heading)
+    }
+
+    /// The cursors' colour for anything of their group alone (its name,
+    /// span, count, and captions where they head its figures only), so the
+    /// group reads as one block in their colour; `other` for the rest.
+    fn name_color_or(m: &Metrics, g: &FormattedStatsGroup, other: Color32) -> Color32 {
+        match g.group {
+            Group::Cursors => m.cursor,
+            _ => other,
+        }
+    }
+
+    /// The colour of a group's span and count: weak, the cursors' for theirs.
+    fn meta_color(m: &Metrics, g: &FormattedStatsGroup) -> Color32 {
+        Self::name_color_or(m, g, m.weak)
+    }
+
+    /// The colour of a caption over or beside several groups: `other`, but
+    /// the cursors' for Δ, which only their group has.
+    fn caption_color(m: &Metrics, stat: Stat, other: Color32) -> Color32 {
+        match stat {
+            Stat::Delta => m.cursor,
+            _ => other,
+        }
+    }
+
+    /// `1103 readings over 1m 49s`, what a screen reader says of a group's
+    /// span and count.
+    fn group_summary(l10n: &Localizer, g: &FormattedStatsGroup) -> String {
+        tr!(
+            l10n,
+            "stats-count.a11y",
+            count = g.count,
+            span = g.span_text()
+        )
+        .into_owned()
+    }
+
+    /// What a screen reader says of a figure: its number, then its unit's
+    /// name.
+    fn spoken_figure(l10n: &Localizer, f: &Figure) -> String {
+        if f.unit.is_empty() {
+            f.number.clone()
+        } else {
+            let unit = crate::display::spoken_unit(l10n, &f.unit, &f.number);
+            format!("{} {unit}", f.number)
+        }
+    }
+
+    /// A row per group, a column per statistic, the heading and the
+    /// statistics' captions over them.
+    fn transposed(&self, ui: &Ui, m: &Metrics) -> Vec<Line> {
+        let Self {
+            l10n,
+            groups,
+            stats,
+            ..
+        } = self;
+        let mut lines = Vec::new();
+        let first = transposed_first(m);
+        // Each statistic's number edge, and the middle of its cell, which
+        // its caption is centred on.
+        let mut edges = Vec::with_capacity(stats.len());
+        let mut centres = Vec::with_capacity(stats.len());
+        let mut x = first;
+        for (i, s) in stats.iter().enumerate() {
+            let start = x + m.gap;
+            x = start + transposed_number(m, stats, i);
+            edges.push(x);
+            x += m.digit + m.unit_slot(*s);
+            centres.push((start + x) / 2.0);
+        }
+        let heading = tr!(l10n, "stats-heading");
+        let mut row = RowJob::new();
+        row.put_left(m, ui, 0.0, &heading, &m.sub, m.heading);
+        let mut said = vec![heading.to_string()];
+        for ((s, centre), w) in stats.iter().zip(&centres).zip(&m.stat_captions) {
+            let caption = s.caption(l10n);
+            row.put(
+                m,
+                centre - w / 2.0,
+                &caption,
+                *w,
+                &m.sub,
+                Self::caption_color(m, *s, m.heading),
+            );
+            said.push(caption.into_owned());
+        }
+        lines.push(Line::new(row, said.join(", ")));
+
+        let span_edge = m.name_slot + m.small + m.span_w;
+        let count_edge = span_edge + m.small + m.count_w;
+        for g in groups {
+            let color = self.figure_color(m, g);
+            let name = g.group.name(l10n);
+            let summary = Self::group_summary(l10n, g);
+            let mut row = RowJob::new();
+            row.put_left(m, ui, 0.0, &name, &m.main, Self::name_color(m, g));
+            if g.group == Group::Session {
+                row.reset_slot(m, m.session_w + m.small);
+            }
+            row.put_right(
+                m,
+                ui,
+                span_edge,
+                &g.span_text(),
+                &m.sub,
+                Self::meta_color(m, g),
+            );
+            let count = tr!(l10n, "stats-count", count = g.count);
+            row.put_right(m, ui, count_edge, &count, &m.sub, Self::meta_color(m, g));
+            let mut said = vec![format!("{}, {summary}", g.group.spoken(l10n))];
+            for (s, edge) in stats.iter().zip(&edges) {
+                let Some(f) = g.figure(*s) else { continue };
+                row.put_right(m, ui, *edge, &f.number, &m.mono, color);
+                if !f.unit.is_empty() {
+                    row.put_left(m, ui, edge + m.digit, &f.unit, &m.mono, color);
+                }
+                said.push(format!(
+                    "{} {}",
+                    s.caption(l10n),
+                    Self::spoken_figure(l10n, f)
+                ));
+            }
+            lines.push(Line::new(row, said.join(", ")));
+        }
+        lines
+    }
+
+    /// A column per group under its name, span and count, a row per
+    /// statistic.
+    fn columns(&self, ui: &Ui, m: &Metrics) -> Vec<Line> {
+        let Self {
+            l10n,
+            groups,
+            stats,
+            ..
+        } = self;
+        let mut lines = Vec::new();
+        let (_, columns, _) = columns_layout(m, groups, stats);
+        let edges: Vec<f32> = columns.iter().map(|c| c.number_edge).collect();
+        // The heading in the corner, the names on the numbers' edges, Reset
+        // after Session's; then the spans and counts: the span ends where
+        // the numbers do, the count starts where the units do.
+        let heading = tr!(l10n, "stats-heading");
+        let mut names = RowJob::new();
+        names.put_left(m, ui, 0.0, &heading, &m.sub, m.heading);
+        let mut meta = RowJob::new();
+        let mut said = Vec::new();
+        for (g, column) in groups.iter().zip(&columns) {
+            let edge = &column.number_edge;
+            let name = g.group.name(l10n);
+            let name_w = text_width(ui, &name, &m.sub);
+            let whole = match g.group {
+                Group::Session => name_w + m.small + m.reset_w,
+                _ => name_w,
+            };
+            let name_at = column.centre - whole / 2.0;
+            names.put(m, name_at, &name, name_w, &m.sub, Self::name_color(m, g));
+            if g.group == Group::Session {
+                names.reset_slot(m, name_at + name_w + m.small);
+            }
+            meta.put_right(m, ui, *edge, &g.span_text(), &m.sub, Self::meta_color(m, g));
+            let count = tr!(l10n, "stats-count", count = g.count);
+            meta.put_left(
+                m,
+                ui,
+                edge + m.digit,
+                &count,
+                &m.sub,
+                Self::meta_color(m, g),
+            );
+            let summary = Self::group_summary(l10n, g);
+            said.push(format!("{}, {summary}", g.group.spoken(l10n)));
+        }
+        let named = format!("{heading}: {}", said.join("; "));
+        lines.push(Line::new(names, named));
+        lines.push(Line::new(meta, said.join("; ")));
+        for s in stats {
+            let caption = s.caption(l10n);
+            let mut row = RowJob::new();
+            row.put_left(
+                m,
+                ui,
+                0.0,
+                &caption,
+                &m.main,
+                Self::caption_color(m, *s, m.text),
+            );
+            let mut said = Vec::new();
+            for (g, edge) in groups.iter().zip(&edges) {
+                let Some(f) = g.figure(*s) else { continue };
+                let color = self.figure_color(m, g);
+                row.put_right(m, ui, *edge, &f.number, &m.mono, color);
+                if !f.unit.is_empty() {
+                    row.put_left(m, ui, edge + m.digit, &f.unit, &m.mono, color);
+                }
+                said.push(format!(
+                    "{} {}",
+                    g.group.spoken(l10n),
+                    Self::spoken_figure(l10n, f)
+                ));
+            }
+            let said = format!("{caption}: {}", said.join(", "));
+            lines.push(Line::new(row, said));
+        }
+        lines
+    }
+
+    /// The groups one under another, each under its name, span and count.
+    fn stacked(&self, ui: &Ui, width: f32) -> Vec<Line> {
+        let Self {
+            l10n,
+            groups,
+            stats,
+            m,
+            ..
+        } = self;
+        let mut lines = Vec::new();
+        let heading = tr!(l10n, "stats-heading");
+        let mut row = RowJob::new();
+        row.put_left(m, ui, 0.0, &heading, &m.sub, m.heading);
+        lines.push(Line::new(row, heading));
+        // The caption column widens if Session's name, Reset and the span
+        // ending on the numbers' edge would meet; a count wider than the units
+        // would then run past a narrow panel, and the span and count go on a
+        // line of their own instead, ending where the units do.
+        let own_line = self.stacked_inline_width() > width;
+        let caption_col = if own_line {
+            m.caption_w.max(m.name_w)
+        } else {
+            self.stacked_inline_caption()
+        };
+        let number = m.number_w.max(m.span_w);
+        let unit_col = m.unit_column(stats);
+        let edge = caption_col + m.gap + number;
+        for (i, g) in groups.iter().enumerate() {
+            let first = lines.len();
+            let color = self.figure_color(m, g);
+            let name = g.group.name(l10n);
+            let summary = Self::group_summary(l10n, g);
+            let mut row = RowJob::new();
+            row.put_left(m, ui, 0.0, &name, &m.main, Self::name_color(m, g));
+            if g.group == Group::Session {
+                row.reset_slot(m, m.session_w + m.small);
+            }
+            let count = tr!(l10n, "stats-count", count = g.count);
+            let meta = Self::meta_color(m, g);
+            let said = format!("{}, {summary}", g.group.spoken(l10n));
+            if own_line {
+                lines.push(Line::new(row, g.group.spoken(l10n)));
+                let end = edge + m.digit + unit_col;
+                let count_w = text_width(ui, &count, &m.sub);
+                let mut row = RowJob::new();
+                row.put_right(m, ui, end - count_w - m.small, &g.span_text(), &m.sub, meta);
+                row.put_right(m, ui, end, &count, &m.sub, meta);
+                lines.push(Line::new(row, summary));
+            } else {
+                row.put_right(m, ui, edge, &g.span_text(), &m.sub, meta);
+                row.put_left(m, ui, edge + m.digit, &count, &m.sub, meta);
+                lines.push(Line::new(row, said));
+            }
+            if i > 0 {
+                lines[first].above = m.small * 0.5;
+            }
+            for s in stats {
+                let Some(f) = g.figure(*s) else { continue };
+                let caption = s.caption(l10n);
+                let mut row = RowJob::new();
+                row.put_left(
+                    m,
+                    ui,
+                    0.0,
+                    &caption,
+                    &m.main,
+                    Self::name_color_or(m, g, m.text),
+                );
+                row.put_right(m, ui, edge, &f.number, &m.mono, color);
+                if !f.unit.is_empty() {
+                    row.put_left(m, ui, edge + m.digit, &f.unit, &m.mono, color);
+                }
+                let said = format!(
+                    "{} {caption}: {}",
+                    g.group.spoken(l10n),
+                    Self::spoken_figure(l10n, f)
+                );
+                lines.push(Line::new(row, said));
+            }
+        }
+        lines
+    }
+
+    /// A wrapped line per group, each figure its caption and value:
+    /// the name, then the span and count, dimmed, then the figures as one
+    /// run. The lines break where the columns' widths say, not where the
+    /// figures of the frame end, so a figure that grows never re-wraps one.
+    fn lines(&self, ui: &Ui, width: f32) -> Vec<Line> {
+        let Self {
+            l10n,
+            groups,
+            stats,
+            m,
+            ..
+        } = self;
+        let mut lines = Vec::new();
+        let sep = SEPARATOR;
+        let sep_w = text_width(ui, sep, &m.mono);
+        let (meta_w, figure_ws) = (self.meta_w, &self.figure_ws);
+        let lead = m.name_slot + m.small;
+        for g in groups {
+            let color = self.figure_color(m, g);
+            let name = g.group.name(l10n);
+            let summary = Self::group_summary(l10n, g);
+            let count = tr!(l10n, "stats-count", count = g.count);
+            let meta = format!("{}{sep}{count}", g.span_text());
+            // Line breaks from template widths: the span and count first,
+            // then each figure.
+            let first_room = width - lead;
+            let items: Vec<(Option<Stat>, f32)> = std::iter::once((None, meta_w))
+                .chain(
+                    stats
+                        .iter()
+                        .zip(figure_ws)
+                        .filter(|(s, _)| g.figure(**s).is_some())
+                        .map(|(s, w)| (Some(*s), *w)),
+                )
+                .collect();
+            let room = width - m.indent;
+            // A column too narrow for the span and count after the name
+            // gives the name a line of its own: the two would run out of
+            // the column's edge.
+            let broken = if meta_w > first_room {
+                let mut lines = break_lines(&items, room, room, sep_w);
+                lines.insert(0, Vec::new());
+                lines
+            } else {
+                break_lines(&items, first_room, room, sep_w)
+            };
+            for (i, line) in broken.iter().enumerate() {
+                let mut row = RowJob::new();
+                let mut said = Vec::new();
+                let mut x = m.indent;
+                if i == 0 {
+                    row.put_left(m, ui, 0.0, &name, &m.main, Self::name_color(m, g));
+                    if g.group == Group::Session {
+                        row.reset_slot(m, m.session_w + m.small);
+                    }
+                    said.push(format!("{}, {summary}", g.group.spoken(l10n)));
+                    x = lead;
+                }
+                let figures: Vec<String> = line
+                    .iter()
+                    .filter_map(|s| {
+                        let s = (*s)?;
+                        let f = g.figure(s)?;
+                        let caption = s.caption(l10n);
+                        said.push(format!("{caption} {}", Self::spoken_figure(l10n, f)));
+                        Some(format!("{caption} {}", f.text()))
+                    })
+                    .collect();
+                // The span and count, dimmed, then the figures as one run:
+                // the colour changes once, where the run starts.
+                if line.first() == Some(&None) {
+                    let text = if figures.is_empty() {
+                        meta.clone()
+                    } else {
+                        format!("{meta}{}", sep.trim_end())
+                    };
+                    row.put_left(m, ui, x, &text, &m.mono, Self::meta_color(m, g));
+                    x = row.x + m.space_in(&m.mono);
+                }
+                if !figures.is_empty() {
+                    row.put_left(m, ui, x, &figures.join(sep), &m.mono, color);
+                }
+                lines.push(Line::new(row, said.join(", ")));
+            }
+        }
+        lines
+    }
+}
+
+/// The table in one of its shapes.
+struct Table {
+    of: Rc<Sheet>,
+    shape: Shape,
+}
+
+impl Table {
+    fn height(&self, ui: &Ui, width: f32) -> f32 {
+        let lines = self.of.drawn(ui, self.shape, width);
+        let gaps = ui.spacing().item_spacing.y * lines.len().saturating_sub(1) as f32;
+        lines
+            .iter()
+            .map(|line| line.height(ui, &self.of.m))
+            .sum::<f32>()
+            + gaps
+    }
+}
+
+impl Draw for Table {
+    fn id(&self) -> Option<Id> {
+        Some(id("statistics"))
+    }
+    fn measure(&self, ui: &Ui) -> Measure {
+        let least = self.of.least(self.shape);
+        match self.shape {
+            Shape::Transposed | Shape::Columns => Measure::fixed(least, self.height(ui, least)),
+            // How many lines these take depends on their width.
+            Shape::Stacked | Shape::Lines => Measure {
+                least: Some(least),
+                folds: true,
+                ..Measure::fixed(least.max(self.of.stacked_inline_width()), 0.0)
+            },
+        }
+    }
+    fn folded(&self, ui: &Ui, _text: f32, width: f32) -> f32 {
+        self.height(ui, width)
+    }
+    fn draw(&self, app: &mut App, at: Slot<'_>) {
+        let width = match self.shape {
+            Shape::Transposed | Shape::Columns => at.rect.width(),
+            // With the ui's pixel to spare, so that no line breaks sooner than
+            // it was measured to.
+            Shape::Stacked | Shape::Lines => at.ui.available_width(),
+        };
+        for line in self.of.drawn(at.ui, self.shape, width) {
+            line.draw(app, at.ui, &self.of.m);
+        }
+    }
+}
+
 impl App {
     /// The Statistics section, in `place`, its text `scale` times its usual
-    /// size (the big meter's); returns the shape it took.
-    pub(super) fn show_stats_section(
-        &mut self,
-        ui: &mut Ui,
-        place: StatsPlace,
-        scale: f32,
-    ) -> Shape {
+    /// size (the big meter's).
+    pub(super) fn show_stats_section(&mut self, ui: &mut Ui, place: StatsPlace, scale: f32) {
+        let node = self.stats_panel(ui, place, scale);
+        let mut kept = std::mem::take(&mut self.kept_stats);
+        show_across(self, ui, &node, &mut kept);
+        self.kept_stats = kept;
+    }
+
+    fn stats_panel(&mut self, ui: &Ui, place: StatsPlace, scale: f32) -> Node {
         let groups = self.stats_groups();
         // A column that widened may change the shape, and with it the height
         // the big meter fitted its reading to with the old widths: another
         // frame fits again.
-        if self
-            .stats_widths
-            .update(self.capture.session.started_at(), &groups)
-        {
+        let since = self.capture.session.started_at();
+        if self.stats_widths.update(since, &groups) {
             ui.ctx().request_repaint();
         }
-
-        // A handle, as the Reset button below borrows the app.
-        let l10n = self.l10n.clone();
         let stats: Vec<Stat> = Stat::ALL
             .into_iter()
             .filter(|s| groups.iter().any(|g| g.figure(*s).is_some()))
             .collect();
+        let integral = groups[0].integral.is_some();
+        let gaps = self.integral_gaps(ui, scale).filter(|_| integral);
+        let l10n = self.l10n.clone();
         let m = self.stats_metrics(ui, &l10n, &stats, &groups, scale);
-        let available = ui.available_width();
-        let shape = pick_shape(&m, &groups, &stats, place, available);
-        let m = spread(&m, &groups, &stats, shape, available);
-        match shape {
-            Shape::Transposed => self.stats_transposed(ui, &l10n, &m, &groups, &stats),
-            Shape::Columns => self.stats_columns(ui, &l10n, &m, &groups, &stats),
-            Shape::Stacked => self.stats_stacked(ui, &l10n, &m, &groups, &stats),
-            Shape::Lines => self.stats_lines(ui, &l10n, &m, &groups, &stats),
-        }
-        if groups[0].integral.is_some() {
-            self.show_integral_gap_warning(ui, m.sub.size);
-        }
-        self.show_alarm_counts(ui, m.main.size);
-        shape
+        let of = Rc::new(Sheet::new(ui, l10n, m, groups, stats, &self.stats_widths));
+        let form = |shape: Shape| {
+            let of = of.clone();
+            form(shape.name(), piece(Table { of, shape }))
+        };
+        let shapes = place.shapes().iter().copied().map(form).collect();
+        let mut parts = vec![choice("statistics", shapes).rank(Rank::Statistics).into()];
+        parts.extend(gaps.map(Into::into));
+        parts.extend(self.alarm_counts(scale).map(Into::into));
+        column(parts)
+            .gap(pt(ui.spacing().item_spacing.y))
+            .epoch((place, scale.to_bits()))
     }
 
     /// The groups the table draws: the session's, the visible window's
@@ -1026,508 +1664,43 @@ impl App {
         }
     }
 
-    /// The colour of `group`'s figures: dimmed while the visible window
-    /// repeats the session's, the cursors' own for theirs, as their lines
-    /// and readout are drawn.
-    fn figure_color(
-        m: &Metrics,
-        groups: &[FormattedStatsGroup],
-        g: &FormattedStatsGroup,
-    ) -> Color32 {
-        match g.group {
-            Group::Visible if g.repeats(&groups[0]) => m.weak,
-            Group::Cursors => m.cursor,
-            _ => m.text,
-        }
-    }
-
-    /// The colour of `group`'s name: the heading's, the cursors' for theirs.
-    fn name_color(m: &Metrics, g: &FormattedStatsGroup) -> Color32 {
-        Self::name_color_or(m, g, m.heading)
-    }
-
-    /// The cursors' colour for anything of their group alone (its name,
-    /// span, count, and captions where they head its figures only), so the
-    /// group reads as one block in their colour; `other` for the rest.
-    fn name_color_or(m: &Metrics, g: &FormattedStatsGroup, other: Color32) -> Color32 {
-        match g.group {
-            Group::Cursors => m.cursor,
-            _ => other,
-        }
-    }
-
-    /// The colour of a group's span and count: weak, the cursors' for theirs.
-    fn meta_color(m: &Metrics, g: &FormattedStatsGroup) -> Color32 {
-        Self::name_color_or(m, g, m.weak)
-    }
-
-    /// The colour of a caption over or beside several groups: `other`, but
-    /// the cursors' for Δ, which only their group has.
-    fn caption_color(m: &Metrics, stat: Stat, other: Color32) -> Color32 {
-        match stat {
-            Stat::Delta => m.cursor,
-            _ => other,
-        }
-    }
-
-    /// `1103 readings over 1m 49s`, what a screen reader says of a group's
-    /// span and count.
-    fn group_summary(l10n: &Localizer, g: &FormattedStatsGroup) -> String {
-        tr!(
-            l10n,
-            "stats-count.a11y",
-            count = g.count,
-            span = g.span_text()
-        )
-        .into_owned()
-    }
-
-    /// What a screen reader says of a figure: its number, then its unit's
-    /// name.
-    fn spoken_figure(l10n: &Localizer, f: &Figure) -> String {
-        if f.unit.is_empty() {
-            f.number.clone()
-        } else {
-            let unit = crate::display::spoken_unit(l10n, &f.unit, &f.number);
-            format!("{} {unit}", f.number)
-        }
-    }
-
-    /// A line of the table, Reset in the slot its row left for it: right
-    /// after Session's name, the figures it starts over. The text either side
-    /// is a galley of its own, so the button takes its own hover and click,
-    /// and a selection still copies the line as it reads.
-    fn stats_line(&mut self, ui: &mut Ui, m: &Metrics, row: RowJob, a11y: &str) {
-        let label = |ui: &mut Ui, job: LayoutJob, said: &str| {
-            ui.add(egui::Label::new(job).extend()).a11y_label(said)
-        };
-        let Some((before, reset_x)) = row.before_reset else {
-            label(ui, row.job, a11y);
-            return;
-        };
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            let first = label(ui, before, a11y);
-            ui.add_space((reset_x - first.rect.width()).max(0.0));
-            let reset = self.reset_button(ui, m, first.rect.height());
-            if !row.job.text.is_empty() {
-                // What a screen reader needs of the line is in the first
-                // galley's name.
-                let rest = label(ui, row.job, "");
-                crate::a11y::hide_from_screen_readers(ui, rest.id);
-            }
-            // Under Touch a finger takes Reset from a control's width, but
-            // only up to the gaps between the lines: a reach into the lines
-            // around it would start the statistics over on a tap meant for
-            // them.
-            let reach = egui::vec2(
-                crate::app::Sizing::of(ui.ctx()).control,
-                reset.rect.height() + ui.spacing().item_spacing.y,
-            );
-            if reset.clicked() || crate::app::Sizing::tapped_around(ui, &reset, reach) {
-                self.reset_session();
-            }
-        });
-    }
-
-    /// The heading's line.
-    fn stats_heading(&mut self, ui: &mut Ui, l10n: &Localizer, m: &Metrics) {
-        let mut row = RowJob::new();
-        let heading = tr!(l10n, "stats-heading");
-        row.put_left(m, ui, 0.0, &heading, &m.sub, m.heading);
-        self.stats_line(ui, m, row, &heading);
-    }
-
-    /// A row per group, a column per statistic, the heading and the
-    /// statistics' captions over them.
-    fn stats_transposed(
-        &mut self,
-        ui: &mut Ui,
-        l10n: &Localizer,
-        m: &Metrics,
-        groups: &[FormattedStatsGroup],
-        stats: &[Stat],
-    ) {
-        let first = transposed_first(m);
-        // Each statistic's number edge, and the middle of its cell, which
-        // its caption is centred on.
-        let mut edges = Vec::with_capacity(stats.len());
-        let mut centres = Vec::with_capacity(stats.len());
-        let mut x = first;
-        for (i, s) in stats.iter().enumerate() {
-            let start = x + m.gap;
-            x = start + transposed_number(m, stats, i);
-            edges.push(x);
-            x += m.digit + m.unit_slot(*s);
-            centres.push((start + x) / 2.0);
-        }
-        let heading = tr!(l10n, "stats-heading");
-        let mut row = RowJob::new();
-        row.put_left(m, ui, 0.0, &heading, &m.sub, m.heading);
-        let mut said = vec![heading.to_string()];
-        for ((s, centre), w) in stats.iter().zip(&centres).zip(&m.stat_captions) {
-            let caption = s.caption(l10n);
-            row.put(
-                m,
-                centre - w / 2.0,
-                &caption,
-                *w,
-                &m.sub,
-                Self::caption_color(m, *s, m.heading),
-            );
-            said.push(caption.into_owned());
-        }
-        self.stats_line(ui, m, row, &said.join(", "));
-
-        let span_edge = m.name_slot + m.small + m.span_w;
-        let count_edge = span_edge + m.small + m.count_w;
-        for g in groups {
-            let color = Self::figure_color(m, groups, g);
-            let name = g.group.name(l10n);
-            let summary = Self::group_summary(l10n, g);
-            let mut row = RowJob::new();
-            row.put_left(m, ui, 0.0, &name, &m.main, Self::name_color(m, g));
-            if g.group == Group::Session {
-                row.reset_slot(m, m.session_w + m.small);
-            }
-            row.put_right(
-                m,
-                ui,
-                span_edge,
-                &g.span_text(),
-                &m.sub,
-                Self::meta_color(m, g),
-            );
-            let count = tr!(l10n, "stats-count", count = g.count);
-            row.put_right(m, ui, count_edge, &count, &m.sub, Self::meta_color(m, g));
-            let mut said = vec![format!("{}, {summary}", g.group.spoken(l10n))];
-            for (s, edge) in stats.iter().zip(&edges) {
-                let Some(f) = g.figure(*s) else { continue };
-                row.put_right(m, ui, *edge, &f.number, &m.mono, color);
-                if !f.unit.is_empty() {
-                    row.put_left(m, ui, edge + m.digit, &f.unit, &m.mono, color);
-                }
-                said.push(format!(
-                    "{} {}",
-                    s.caption(l10n),
-                    Self::spoken_figure(l10n, f)
-                ));
-            }
-            self.stats_line(ui, m, row, &said.join(", "));
-        }
-    }
-
-    /// A column per group under its name, span and count, a row per
-    /// statistic.
-    fn stats_columns(
-        &mut self,
-        ui: &mut Ui,
-        l10n: &Localizer,
-        m: &Metrics,
-        groups: &[FormattedStatsGroup],
-        stats: &[Stat],
-    ) {
-        let (_, columns, _) = columns_layout(m, groups, stats);
-        let edges: Vec<f32> = columns.iter().map(|c| c.number_edge).collect();
-        // The heading in the corner, the names on the numbers' edges, Reset
-        // after Session's; then the spans and counts: the span ends where
-        // the numbers do, the count starts where the units do.
-        let heading = tr!(l10n, "stats-heading");
-        let mut names = RowJob::new();
-        names.put_left(m, ui, 0.0, &heading, &m.sub, m.heading);
-        let mut meta = RowJob::new();
-        let mut said = Vec::new();
-        for (g, column) in groups.iter().zip(&columns) {
-            let edge = &column.number_edge;
-            let name = g.group.name(l10n);
-            let name_w = text_width(ui, &name, &m.sub);
-            let whole = match g.group {
-                Group::Session => name_w + m.small + m.reset_w,
-                _ => name_w,
-            };
-            let name_at = column.centre - whole / 2.0;
-            names.put(m, name_at, &name, name_w, &m.sub, Self::name_color(m, g));
-            if g.group == Group::Session {
-                names.reset_slot(m, name_at + name_w + m.small);
-            }
-            meta.put_right(m, ui, *edge, &g.span_text(), &m.sub, Self::meta_color(m, g));
-            let count = tr!(l10n, "stats-count", count = g.count);
-            meta.put_left(
-                m,
-                ui,
-                edge + m.digit,
-                &count,
-                &m.sub,
-                Self::meta_color(m, g),
-            );
-            let summary = Self::group_summary(l10n, g);
-            said.push(format!("{}, {summary}", g.group.spoken(l10n)));
-        }
-        let named = format!("{heading}: {}", said.join("; "));
-        self.stats_line(ui, m, names, &named);
-        self.stats_line(ui, m, meta, &said.join("; "));
-        for s in stats {
-            let caption = s.caption(l10n);
-            let mut row = RowJob::new();
-            row.put_left(
-                m,
-                ui,
-                0.0,
-                &caption,
-                &m.main,
-                Self::caption_color(m, *s, m.text),
-            );
-            let mut said = Vec::new();
-            for (g, edge) in groups.iter().zip(&edges) {
-                let Some(f) = g.figure(*s) else { continue };
-                let color = Self::figure_color(m, groups, g);
-                row.put_right(m, ui, *edge, &f.number, &m.mono, color);
-                if !f.unit.is_empty() {
-                    row.put_left(m, ui, edge + m.digit, &f.unit, &m.mono, color);
-                }
-                said.push(format!(
-                    "{} {}",
-                    g.group.spoken(l10n),
-                    Self::spoken_figure(l10n, f)
-                ));
-            }
-            let said = format!("{caption}: {}", said.join(", "));
-            self.stats_line(ui, m, row, &said);
-        }
-    }
-
-    /// The groups one under another, each under its name, span and count.
-    fn stats_stacked(
-        &mut self,
-        ui: &mut Ui,
-        l10n: &Localizer,
-        m: &Metrics,
-        groups: &[FormattedStatsGroup],
-        stats: &[Stat],
-    ) {
-        self.stats_heading(ui, l10n, m);
-        // Session's line holds its name, Reset, then its span ending on the
-        // numbers' edge: the caption column widens if they would meet. A
-        // count wider than the units would then run past a narrow panel:
-        // the span and count go on a line of their own instead, ending where
-        // the units do.
-        let number = m.number_w.max(m.span_w);
-        let unit_col = m.unit_column(stats);
-        let reset_end = m.session_w + 2.0 * m.small + m.reset_w;
-        let inline_col = m
-            .caption_w
-            .max(m.name_w)
-            .max(reset_end + m.span_w - m.gap - number);
-        let own_line =
-            inline_col + m.gap + number + m.digit + unit_col.max(m.count_w) > ui.available_width();
-        let caption_col = if own_line {
-            m.caption_w.max(m.name_w)
-        } else {
-            inline_col
-        };
-        let edge = caption_col + m.gap + number;
-        for (i, g) in groups.iter().enumerate() {
-            if i > 0 {
-                ui.add_space(m.small * 0.5);
-            }
-            let color = Self::figure_color(m, groups, g);
-            let name = g.group.name(l10n);
-            let summary = Self::group_summary(l10n, g);
-            let mut row = RowJob::new();
-            row.put_left(m, ui, 0.0, &name, &m.main, Self::name_color(m, g));
-            if g.group == Group::Session {
-                row.reset_slot(m, m.session_w + m.small);
-            }
-            let count = tr!(l10n, "stats-count", count = g.count);
-            let meta = Self::meta_color(m, g);
-            let said = format!("{}, {summary}", g.group.spoken(l10n));
-            if own_line {
-                self.stats_line(ui, m, row, &g.group.spoken(l10n));
-                let end = edge + m.digit + unit_col;
-                let count_w = text_width(ui, &count, &m.sub);
-                let mut row = RowJob::new();
-                row.put_right(m, ui, end - count_w - m.small, &g.span_text(), &m.sub, meta);
-                row.put_right(m, ui, end, &count, &m.sub, meta);
-                self.stats_line(ui, m, row, &summary);
-            } else {
-                row.put_right(m, ui, edge, &g.span_text(), &m.sub, meta);
-                row.put_left(m, ui, edge + m.digit, &count, &m.sub, meta);
-                self.stats_line(ui, m, row, &said);
-            }
-            for s in stats {
-                let Some(f) = g.figure(*s) else { continue };
-                let caption = s.caption(l10n);
-                let mut row = RowJob::new();
-                row.put_left(
-                    m,
-                    ui,
-                    0.0,
-                    &caption,
-                    &m.main,
-                    Self::name_color_or(m, g, m.text),
-                );
-                row.put_right(m, ui, edge, &f.number, &m.mono, color);
-                if !f.unit.is_empty() {
-                    row.put_left(m, ui, edge + m.digit, &f.unit, &m.mono, color);
-                }
-                let said = format!(
-                    "{} {caption}: {}",
-                    g.group.spoken(l10n),
-                    Self::spoken_figure(l10n, f)
-                );
-                self.stats_line(ui, m, row, &said);
-            }
-        }
-    }
-
-    /// A wrapped line per group, each figure its caption and value:
-    /// the name, then the span and count, dimmed, then the figures as one
-    /// run. The lines break where the columns' widths say, not where the
-    /// figures of the frame end, so a figure that grows never re-wraps one.
-    fn stats_lines(
-        &mut self,
-        ui: &mut Ui,
-        l10n: &Localizer,
-        m: &Metrics,
-        groups: &[FormattedStatsGroup],
-        stats: &[Stat],
-    ) {
-        let available = ui.available_width();
-        let sep = SEPARATOR;
-        let sep_w = text_width(ui, sep, &m.mono);
-        let count_template = self.stats_widths.count_template(l10n);
-        let meta_w = text_width(
-            ui,
-            &format!("{SPAN_TEMPLATE}{sep}{count_template}"),
-            &m.mono,
-        );
-        let figure_ws: Vec<f32> = stats
-            .iter()
-            .map(|s| {
-                text_width(ui, &format!("{} ", s.caption(l10n)), &m.mono)
-                    + m.number_w
-                    + m.digit
-                    + m.unit_slot(*s)
-            })
-            .collect();
-        let lead = m.name_slot + m.small;
-        for g in groups {
-            let color = Self::figure_color(m, groups, g);
-            let name = g.group.name(l10n);
-            let summary = Self::group_summary(l10n, g);
-            let count = tr!(l10n, "stats-count", count = g.count);
-            let meta = format!("{}{sep}{count}", g.span_text());
-            // Line breaks from template widths: the span and count first,
-            // then each figure.
-            let first_room = available - lead;
-            let items: Vec<(Option<Stat>, f32)> = std::iter::once((None, meta_w))
-                .chain(
-                    stats
-                        .iter()
-                        .zip(&figure_ws)
-                        .filter(|(s, _)| g.figure(**s).is_some())
-                        .map(|(s, w)| (Some(*s), *w)),
-                )
-                .collect();
-            let room = available - m.indent;
-            // A column too narrow for the span and count after the name
-            // gives the name a line of its own: the two would run out of
-            // the column's edge.
-            let lines = if meta_w > first_room {
-                let mut lines = break_lines(&items, room, room, sep_w);
-                lines.insert(0, Vec::new());
-                lines
-            } else {
-                break_lines(&items, first_room, room, sep_w)
-            };
-            for (i, line) in lines.iter().enumerate() {
-                let mut row = RowJob::new();
-                let mut said = Vec::new();
-                let mut x = m.indent;
-                if i == 0 {
-                    row.put_left(m, ui, 0.0, &name, &m.main, Self::name_color(m, g));
-                    if g.group == Group::Session {
-                        row.reset_slot(m, m.session_w + m.small);
-                    }
-                    said.push(format!("{}, {summary}", g.group.spoken(l10n)));
-                    x = lead;
-                }
-                let figures: Vec<String> = line
-                    .iter()
-                    .filter_map(|s| {
-                        let s = (*s)?;
-                        let f = g.figure(s)?;
-                        let caption = s.caption(l10n);
-                        said.push(format!("{caption} {}", Self::spoken_figure(l10n, f)));
-                        Some(format!("{caption} {}", f.text()))
-                    })
-                    .collect();
-                // The span and count, dimmed, then the figures as one run:
-                // the colour changes once, where the run starts.
-                if line.first() == Some(&None) {
-                    let text = if figures.is_empty() {
-                        meta.clone()
-                    } else {
-                        format!("{meta}{}", sep.trim_end())
-                    };
-                    row.put_left(m, ui, x, &text, &m.mono, Self::meta_color(m, g));
-                    x = row.x + m.space_in(&m.mono);
-                }
-                if !figures.is_empty() {
-                    row.put_left(m, ui, x, &figures.join(sep), &m.mono, color);
-                }
-                self.stats_line(ui, m, row, &said.join(", "));
-            }
-        }
-    }
-
     /// `Alarms: 2 high, 0 low` while the **Alarm** row has limits set, a
     /// count for each limit there is. Reset and Clear zero it.
-    fn show_alarm_counts(&self, ui: &mut Ui, font_size: f32) {
-        let Some(alarm) = &self.alarm else {
-            return;
-        };
+    fn alarm_counts(&self, scale: f32) -> Option<Text> {
+        let alarm = self.alarm.as_ref()?;
         let limits = alarm.limits();
         let which = match (limits.high, limits.low) {
             (Some(_), Some(_)) => "both",
             (Some(_), None) => "high",
             (None, Some(_)) => "low",
             // An alarm always has a limit.
-            (None, None) => return,
+            (None, None) => return None,
         };
-        let text = tr!(
+        let counts = tr!(
             self.l10n,
             "stats-alarm-counts",
             limits = which,
             high = alarm.high_count,
             low = alarm.low_count
         );
-        ui.label(egui::RichText::new(text).font(FontId::proportional(font_size)))
-            .on_hover_text(tr!(self.l10n, "stats-alarm-counts.hover").as_ref());
+        let hover = tr!(self.l10n, "stats-alarm-counts.hover");
+        let counts = text(counts, pt(12.0 * scale)).hover(hover);
+        Some(counts.folds())
     }
 
-    /// The session-stats reset control, drawn like the big-meter toggle: a
-    /// small icon button in the weak text colour, so it reads as a control
-    /// beside the figures rather than one of them, and fits the line of the
-    /// groups' names at any width the column layout takes. Named for a
-    /// screen reader.
-    fn reset_button(&mut self, ui: &mut Ui, m: &Metrics, height: f32) -> egui::Response {
-        let weak = ui.visuals().weak_text_color();
-        let name = tr!(self.l10n, "stats-reset").into_owned();
-        // The line's height: a button any taller would push the line apart.
-        let size = egui::vec2(m.reset_w, height);
-        ui.add_sized(
-            size,
-            egui::Button::new(
-                egui::RichText::new(RESET_ICON)
-                    .font(m.icon.clone())
-                    .color(weak),
-            )
-            .small()
-            .frame_when_inactive(false),
-        )
-        .on_hover_text(tr!(self.l10n, "stats-reset.hover").as_ref())
-        .a11y_label(&name)
+    /// A warning that intervals too long to integrate were skipped.
+    fn integral_gaps(&self, ui: &Ui, scale: f32) -> Option<Text> {
+        let integrator = &self.capture.session.integrator;
+        let count = integrator.skipped_intervals;
+        if count == 0 {
+            return None;
+        }
+        let limit = integrator.max_dt_secs().to_string();
+        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        let warning = tr!(self.l10n, "stats-gaps", count = count, limit = &limit);
+        let hover = tr!(self.l10n, "stats-gaps.hover", limit = &limit);
+        let warning = text(warning, pt(11.0 * scale)).hover(hover);
+        Some(warning.color(tc.status_warning()).folds())
     }
 
     /// Start the session's statistics over, and the alarm's counts with them.
@@ -1536,22 +1709,6 @@ impl App {
         if let Some(alarm) = &mut self.alarm {
             alarm.clear_counts();
         }
-    }
-
-    /// Warn that intervals too long to integrate were skipped.
-    fn show_integral_gap_warning(&self, ui: &mut Ui, font_size: f32) {
-        if self.capture.session.integrator.skipped_intervals == 0 {
-            return;
-        }
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let limit = self.capture.session.integrator.max_dt_secs().to_string();
-        let count = self.capture.session.integrator.skipped_intervals;
-        ui.label(
-            egui::RichText::new(tr!(self.l10n, "stats-gaps", count = count, limit = &limit))
-                .font(FontId::proportional(font_size))
-                .color(tc.status_warning()),
-        )
-        .on_hover_text(tr!(self.l10n, "stats-gaps.hover", limit = &limit).as_ref());
     }
 }
 
@@ -1648,6 +1805,8 @@ mod tests {
     /// Draw the section in a `width` wide column, `frames` times; the shape
     /// and the lines of the last frame.
     fn draw(app: &mut App, place: StatsPlace, width: f32, frames: usize) -> (Shape, Vec<Drawn>) {
+        // As if nothing had been on the screen.
+        app.kept_stats = Default::default();
         let ctx = crate::app::styled_context();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1200.0));
         let mut shape = None;
@@ -1657,7 +1816,16 @@ mod tests {
                 let rect =
                     egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(width, 1200.0));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                    shape = Some(app.show_stats_section(ui, place, 1.0));
+                    let node = app.stats_panel(ui, place, 1.0);
+                    let mut kept = std::mem::take(&mut app.kept_stats);
+                    let layout = show_across(app, ui, &node, &mut kept);
+                    let name = layout.form("statistics");
+                    shape = place
+                        .shapes()
+                        .iter()
+                        .copied()
+                        .find(|s| name == Some(s.name()));
+                    app.kept_stats = kept;
                 });
             }));
         }

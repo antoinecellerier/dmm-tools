@@ -645,8 +645,10 @@ pub struct App {
     /// The size the reading's value was last drawn at in a column, which
     /// the forms count the reading's height from.
     reading_size_drawn: f32,
-    /// What the reading in a column remembers of its layouts.
+    /// What the reading in a column and the statistics remember of their
+    /// layouts.
     kept_reading: crate::layout::Kept,
+    kept_stats: crate::layout::Kept,
     /// Each column's forms and the height it left its graph or recording,
     /// for the tests of the forms.
     #[cfg(test)]
@@ -881,6 +883,7 @@ impl App {
             column_seen: Default::default(),
             reading_size_drawn: crate::display::BASE_READING_FONT_SIZE,
             kept_reading: crate::layout::Kept::default(),
+            kept_stats: crate::layout::Kept::default(),
             stats_widths: stats_panel::StatsWidths::default(),
             big_meter_mode: BigMeterMode::Off,
             screen_corner_px: 0.0,
