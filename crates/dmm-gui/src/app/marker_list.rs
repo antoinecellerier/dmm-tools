@@ -85,6 +85,26 @@ fn tag_hit_rect(body: egui::Rect, tip: egui::Pos2, slot: egui::Rect) -> egui::Re
     )
 }
 
+fn log_text_height(ui: &Ui) -> f32 {
+    ui.fonts_mut(|f| f.row_height(&log_font()))
+}
+
+/// The height of a row, and from one row to the next.
+///
+/// Every row is one line of the log font tall, a marked one too, so the
+/// controls on a marker's row are sized down to it. Under Touch a row is a
+/// control's height instead: each row offers its tag.
+fn log_row(ui: &Ui) -> (f32, f32) {
+    let sizing = crate::app::Sizing::of(ui.ctx());
+    let text = log_text_height(ui);
+    let line = if sizing.touch {
+        text.max(sizing.control)
+    } else {
+        text
+    };
+    (line, line + ui.spacing().item_spacing.y)
+}
+
 /// The list's own state, between frames.
 #[derive(Debug, Default)]
 pub(super) struct MarkerList {
@@ -576,6 +596,31 @@ impl App {
         }
     }
 
+    /// Whether there is anything to list.
+    pub(super) fn has_log(&self) -> bool {
+        !self.capture.recording.recording_slice().1.is_empty() || !self.markers.is_empty()
+    }
+
+    /// The first of the recording's samples the log lists, its rows `pitch`
+    /// apart.
+    fn first_logged(&self, pitch: f32) -> usize {
+        let (_, recorded) = self.capture.recording.recording_slice();
+        let most = (LOG_MAX_HEIGHT / pitch) as usize;
+        recorded.end.saturating_sub(most).max(recorded.start)
+    }
+
+    /// Since when the log lists its recording, where that is too long to list
+    /// whole.
+    pub(super) fn log_cut(&self, ui: &Ui) -> Option<String> {
+        let (samples, recorded) = self.capture.recording.recording_slice();
+        let first = self.first_logged(log_row(ui).1);
+        (first > recorded.start).then(|| {
+            let from = dmm_shared::wall_time::local(samples[first].wall_time);
+            let time = from.strftime("%H:%M:%S").to_string();
+            tr!(self.l10n, "markers-log-cut", time = time).into_owned()
+        })
+    }
+
     /// The log under the Record row: while recording, the whole recording
     /// with each marker on its reading's row; otherwise just the markers.
     /// One scroller, to the end of the panel, following the newest row while
@@ -587,6 +632,9 @@ impl App {
     /// A marker's number, note and `×` sit in a column of their own at the
     /// right, so they line up whatever the reading's line says.
     pub(super) fn show_log(&mut self, ui: &mut Ui) {
+        let text = log_text_height(ui);
+        let (line, pitch) = log_row(ui);
+        let first = self.first_logged(pitch);
         let markers = &self.markers;
         if let Some(edit) = self
             .marker_list
@@ -616,36 +664,8 @@ impl App {
             self.marker_list.deselect();
         }
 
-        // Every row is one line of the log font tall, a marked one too, so
-        // the controls on a marker's row are sized down to it. Under Touch a
-        // row is a control's height instead: each row offers its tag.
-        let sizing = crate::app::Sizing::of(ui.ctx());
-        let text = ui.fonts_mut(|f| f.row_height(&log_font()));
-        let line = if sizing.touch {
-            text.max(sizing.control)
-        } else {
-            text
-        };
-        let pitch = line + ui.spacing().item_spacing.y;
         let delete_width = ui.spacing().interact_size.y.max(line);
         let weak = ui.visuals().weak_text_color();
-        let first = recorded
-            .end
-            .saturating_sub((LOG_MAX_HEIGHT / pitch) as usize)
-            .max(recorded.start);
-        if first > recorded.start {
-            ui.label(
-                RichText::new(tr!(
-                    l10n,
-                    "markers-log-cut",
-                    time = dmm_shared::wall_time::local(samples[first].wall_time)
-                        .strftime("%H:%M:%S")
-                        .to_string()
-                ))
-                .small()
-                .color(weak),
-            );
-        }
         // The rest of the panel, floored: past it, the column scrolls.
         let max_height = ui.available_height().max(0.0).floor();
         self.marker_list.short = Some(LOG_LEAST_ROWS * pitch - max_height);

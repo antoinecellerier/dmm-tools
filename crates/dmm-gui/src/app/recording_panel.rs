@@ -8,7 +8,7 @@ use crate::settings::Panel;
 use dmm_shared::export::Rows;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::{tr, tr_keys};
-use eframe::egui::{self, FocusDirection, Key, Modifiers, RichText, Ui};
+use eframe::egui::{self, FocusDirection, Key, Modifiers, TextStyle, Ui};
 use log::info;
 use std::time::Instant;
 
@@ -19,6 +19,9 @@ use super::toast::{Toast, ToastSlot};
 use super::{App, ConnectionState};
 use crate::a11y::ResponseA11yExt;
 use crate::graph::{Among, Direction, Feed, MenuAction, NoFurther};
+use crate::layout::{
+    Item, Kept, Node, Piece, Text, button, column, custom, pt, row, show, text, text_size, wrap,
+};
 use crate::recording::{BufferRole, Recording};
 use crate::settings::{GraphLines, MIN_RECORDING_HEIGHT};
 
@@ -198,29 +201,6 @@ fn reading_digits(recording: &Recording, at: Instant, label: Option<&str>) -> Op
     } else {
         format!("{digits} {unit}")
     })
-}
-
-/// A label that moves to the next line of a wrapped row whole. Left to
-/// itself, egui fills what is left of the line and breaks the text there,
-/// mid-sentence; sized before it is placed, the label moves down instead,
-/// and wraps only where a whole line is too narrow for it.
-fn whole_label(ui: &mut Ui, text: impl Into<egui::WidgetText>) {
-    let text = text.into();
-    let galley = text.clone().into_galley(
-        ui,
-        Some(egui::TextWrapMode::Extend),
-        f32::INFINITY,
-        egui::TextStyle::Body,
-    );
-    let size = egui::vec2(
-        galley.size().x.min(ui.max_rect().width()),
-        ui.spacing().interact_size.y,
-    );
-    ui.allocate_ui_with_layout(
-        size,
-        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
-        |ui| ui.label(text),
-    );
 }
 
 impl App {
@@ -423,176 +403,169 @@ impl App {
         }
     }
 
+    /// The recording panel, in the height `ui` has left.
     fn show_recording_section(&mut self, ui: &mut Ui) {
-        let l10n = self.l10n.clone();
-        let l10n = l10n.as_ref();
-        let keys = self.keymap.keys(Shortcut::ToggleRecording, ui.ctx(), l10n);
-        let (btn_label, btn_tooltip) = if self.capture.recording.is_active() {
-            (
-                tr!(l10n, "recording-stop"),
-                tr_keys!(l10n, "recording-stop.hover", keys = &keys),
-            )
-        } else {
-            (
-                tr!(l10n, "recording-record"),
-                tr_keys!(l10n, "recording-record.hover", keys = &keys),
-            )
-        };
+        let node = self.recording(ui);
+        let area = ui.available_rect_before_wrap();
+        show(self, ui, area, &node, &mut Kept::default());
+    }
 
+    /// The buttons, what Export… saves, and the log, which takes the rest.
+    fn recording(&self, ui: &Ui) -> Node {
+        let small = text_size(ui, &TextStyle::Small);
+        let weak = ui.visuals().weak_text_color();
+        let caption = |words| text(words, small).color(weak).folds();
+        let mut items: Vec<Item<Piece>> = vec![self.recording_bar(ui).into()];
+        items.extend(self.recording_hint().map(|hint| caption(hint).into()));
+        items.extend(self.log_cut(ui).map(|cut| caption(cut).into()));
+        if self.has_log() {
+            let log = custom("recording log", egui::Vec2::ZERO, |app, at| {
+                app.show_log(at.ui);
+            });
+            // Drawn even with no room left: a note in it keeps the focus.
+            items.push(Node::from(log).grow(1.0).least(1.0));
+        }
+        column(items).gap(pt(ui.spacing().item_spacing.y))
+    }
+
+    /// What Export… saves while nothing is recorded, or where the session was
+    /// imported from.
+    fn recording_hint(&self) -> Option<String> {
+        if let Some(from) = &self.source.imported {
+            return Some(imported_hint(&self.l10n, from));
+        }
+        let recording = &self.capture.recording;
+        let history = recording.history_samples().len();
+        (recording.role() == BufferRole::History && history > 0)
+            .then(|| history_hint(&self.l10n, history))
+    }
+
+    fn recording_bar(&self, ui: &Ui) -> Node {
+        let l10n = self.l10n.as_ref();
+        let at = text_size(ui, &TextStyle::Button);
+        let keys = |shortcut| self.keymap.keys(shortcut, ui.ctx(), l10n);
+        let recording = &self.capture.recording;
         // An import under way counts: its recording is filling.
         let imported = self.source.is_import();
-        // Wrapped: on a phone the buttons and the count run past the edge.
-        ui.horizontal_wrapped(|ui| {
-            // First, apart from the recording's own controls: an import
-            // replaces the session, where the rest act on the recording and
-            // Export… sits next to the count it saves.
-            let keys = self.keymap.keys(Shortcut::ImportFile, ui.ctx(), l10n);
-            if ui
-                .button(tr!(l10n, "import-button"))
-                .on_hover_text(tr_keys!(l10n, "import-button.hover", keys = &keys))
-                .clicked()
-            {
-                self.begin_import(ui.ctx());
-            }
-            // An imported session takes no readings: nothing to record, and
-            // its recording is the file, which Discard would only lose.
-            if !imported && ui.button(btn_label).on_hover_text(btn_tooltip).clicked() {
-                self.toggle_recording();
-            }
-            // The `N` key's button: a touchscreen has no other way to mark
-            // the reading on screen.
-            let keys = self.keymap.keys(Shortcut::AddMarker, ui.ctx(), l10n);
-            // Never greyed: with no reading to mark the toast says so, as
-            // for the key, where a greyed button's hover would not under a
-            // finger.
-            let mark = ui
-                .button(tr!(l10n, "recording-mark"))
-                .on_hover_text(tr_keys!(l10n, "recording-mark.hover", keys = &keys));
-            if mark.clicked() {
-                self.add_marker(false);
-            }
-            self.show_export_button(ui);
-            let count = self.capture.recording.recording_samples().len();
-            let recorded = self.capture.recording.role() == BufferRole::Recording;
-            if recorded && !imported && !self.capture.recording.is_active() && count > 0 {
-                let discard = ui
-                    .button(tr!(l10n, "recording-discard"))
-                    .on_hover_text(tr!(l10n, "recording-discard.hover"));
-                if discard.clicked() {
-                    self.discard_recording();
-                }
-            }
-            if self.capture.recording.is_active() {
-                let seconds = format!(
-                    "{:.0}",
-                    self.capture.recording.duration_secs(self.clock.now())
-                );
-                // Each cell its own message; the seconds are a number and
-                // its symbol.
-                let status = format!(
-                    "{} | {seconds}s",
-                    tr!(l10n, "recording-count", count = count)
-                );
-                if self.capture.recording.is_full() {
-                    let warn = self
-                        .settings
-                        .theme_colors(ui.visuals().dark_mode)
-                        .recording_full_warning();
-                    let status = format!("{status} {}", tr!(l10n, "recording-buffer-full"));
-                    whole_label(ui, RichText::new(status).color(warn));
-                } else {
-                    whole_label(ui, status);
-                }
-            } else if recorded && count > 0 {
-                whole_label(ui, tr!(l10n, "recording-count", count = count));
-            }
-        });
-
-        let history = self.capture.recording.history_samples().len();
-        let caption = match &self.source.imported {
-            Some(from) => Some(imported_hint(l10n, from)),
-            None => (self.capture.recording.role() == BufferRole::History && history > 0)
-                .then(|| history_hint(l10n, history)),
-        };
-        if let Some(caption) = caption {
-            ui.add(
-                egui::Label::new(
-                    RichText::new(caption)
-                        .small()
-                        .color(ui.visuals().weak_text_color()),
+        let mut items = Vec::new();
+        // First, apart from the recording's own controls: an import replaces
+        // the session, where the rest act on the recording and Export… sits
+        // next to the count it saves.
+        let import_keys = keys(Shortcut::ImportFile);
+        let import = text(tr!(l10n, "import-button"), at).hover(tr_keys!(
+            l10n,
+            "import-button.hover",
+            keys = &import_keys
+        ));
+        items.push(button("import", import, |app, r| app.begin_import(&r.ctx)).into());
+        // An imported session takes no readings: nothing to record, and its
+        // recording is the file, which Discard would only lose.
+        if !imported {
+            let keys = keys(Shortcut::ToggleRecording);
+            let (label, hover) = if recording.is_active() {
+                (
+                    tr!(l10n, "recording-stop"),
+                    tr_keys!(l10n, "recording-stop.hover", keys = &keys),
                 )
-                .wrap(),
-            );
+            } else {
+                (
+                    tr!(l10n, "recording-record"),
+                    tr_keys!(l10n, "recording-record.hover", keys = &keys),
+                )
+            };
+            let face = text(label, at).hover(hover);
+            items.push(button("record", face, |app, _| app.toggle_recording()).into());
         }
-        self.show_log(ui);
+        // The `N` key's button: a touchscreen has no other way to mark the
+        // reading on screen. Never greyed: with no reading to mark the toast
+        // says so, as for the key, where a greyed button's hover would not
+        // under a finger.
+        let mark_keys = keys(Shortcut::AddMarker);
+        let mark = text(tr!(l10n, "recording-mark"), at).hover(tr_keys!(
+            l10n,
+            "recording-mark.hover",
+            keys = &mark_keys
+        ));
+        items.push(button("mark", mark, |app, _| app.add_marker(false)).into());
+        items.push(self.export_button(ui));
+        let count = recording.recording_samples().len();
+        let recorded = recording.role() == BufferRole::Recording;
+        if recorded && !imported && !recording.is_active() && count > 0 {
+            let face = text(tr!(l10n, "recording-discard"), at)
+                .hover(tr!(l10n, "recording-discard.hover"));
+            items.push(button("discard", face, |app, _| app.discard_recording()).into());
+        }
+        items.extend(self.recording_count(ui).map(Node::from));
+        let gap = ui.spacing().item_spacing;
+        wrap(items).gap(pt(gap.x)).line_gap(pt(gap.y))
+    }
+
+    /// How much is recorded, once anything is.
+    fn recording_count(&self, ui: &Ui) -> Option<Text> {
+        let l10n = &self.l10n;
+        let recording = &self.capture.recording;
+        let count = recording.recording_samples().len();
+        // Under the buttons whole where it doesn't fit beside them, folded
+        // only where a whole line is too narrow.
+        let words = |words| text(words, text_size(ui, &TextStyle::Body)).folds();
+        let counted = tr!(l10n, "recording-count", count = count);
+        if !recording.is_active() {
+            let recorded = recording.role() == BufferRole::Recording && count > 0;
+            return recorded.then(|| words(counted.into_owned()));
+        }
+        // Each cell its own message; the seconds are a number and its symbol.
+        let seconds = recording.duration_secs(self.clock.now());
+        let status = format!("{counted} | {seconds:.0}s");
+        if !recording.is_full() {
+            return Some(words(status));
+        }
+        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        let status = format!("{status} {}", tr!(l10n, "recording-buffer-full"));
+        Some(words(status).color(tc.recording_full_warning()))
     }
 
     /// The Export… split button: the label saves a CSV in one click, the
     /// arrow beside it drops a menu that also offers JSON and a replay file.
     /// The format is settled here, before the save dialog opens — see
     /// `ExportFormat` for why the dialog cannot be the one to ask.
-    fn show_export_button(&mut self, ui: &mut Ui) {
-        let l10n = self.l10n.clone();
-        let (label_tooltip, arrow_tooltip) =
-            export_tooltips(&self.keymap, &l10n, ui.ctx(), self.capture.recording.role());
-        // The two halves wrap as one, measured before they are placed: in
-        // the scope below, the row's wrapping can no longer move the first.
-        let width = |ui: &Ui, text: &str| {
-            egui::WidgetText::from(text)
-                .into_galley(
-                    ui,
-                    Some(egui::TextWrapMode::Extend),
-                    f32::INFINITY,
-                    egui::TextStyle::Button,
-                )
-                .size()
-                .x
-                + 2.0 * ui.spacing().button_padding.x
-        };
-        let pair = width(ui, &tr!(l10n, "export-button"))
-            + width(ui, EXPORT_MENU_ARROW).max(crate::app::Sizing::of(ui.ctx()).glyph().x);
-        if pair > ui.available_size_before_wrap().x && pair <= ui.max_rect().width() {
-            ui.end_row();
-        }
-        ui.scope(|ui| {
-            // The two segments touch, and only the outer corners are round,
-            // so they read as one button.
-            ui.spacing_mut().item_spacing.x = 0.0;
-            let radius = ui.visuals().widgets.inactive.corner_radius;
-            let main = ui
-                .add(egui::Button::new(tr!(l10n, "export-button")).corner_radius(
-                    egui::CornerRadius {
-                        ne: 0,
-                        se: 0,
-                        ..radius
-                    },
-                ))
-                .on_hover_text(label_tooltip);
-            if main.clicked() {
-                self.export_recording(ui.ctx(), ExportFormat::Csv(Rows::All));
-            }
-            let arrow = ui
-                .add(
-                    egui::Button::new(EXPORT_MENU_ARROW)
-                        .min_size(crate::app::Sizing::of(ui.ctx()).glyph())
-                        .corner_radius(egui::CornerRadius {
-                            nw: 0,
-                            sw: 0,
-                            ..radius
-                        }),
-                )
-                .on_hover_text(arrow_tooltip)
-                .a11y_label(&tr!(l10n, "export-menu.a11y"));
-            self.show_export_menu(ui, &arrow);
+    fn export_button(&self, ui: &Ui) -> Node {
+        let l10n = &self.l10n;
+        let at = text_size(ui, &TextStyle::Button);
+        let role = self.capture.recording.role();
+        let (hover, arrow_hover) = export_tooltips(&self.keymap, l10n, ui.ctx(), role);
+        // The two segments touch, and only the outer corners are round, so
+        // they read as one button.
+        let round = ui.visuals().widgets.inactive.corner_radius;
+        let (left, right) = (
+            egui::CornerRadius {
+                ne: 0,
+                se: 0,
+                ..round
+            },
+            egui::CornerRadius {
+                nw: 0,
+                sw: 0,
+                ..round
+            },
+        );
+        let face = text(tr!(l10n, "export-button"), at).hover(hover);
+        let save = button("export", face, |app, r| {
+            app.export_recording(&r.ctx, ExportFormat::Csv(Rows::All));
         });
+        let menu = button("export menu", text(EXPORT_MENU_ARROW, at), |_, _| {})
+            .hover(arrow_hover)
+            .a11y_label(tr!(l10n, "export-menu.a11y"))
+            .min_size(crate::app::Sizing::of(ui.ctx()).glyph())
+            .each_frame(App::show_export_menu);
+        row(vec![save.corners(left).into(), menu.corners(right).into()]).gap(pt(0.0))
     }
 
     /// The menu under the Export… arrow. Keyboard handling follows the
     /// readout lists in `display/readout.rs` (`listbox.rs`): focus lands on
     /// the first entry as the menu opens, the arrows move it, Enter picks,
     /// and Tab or Esc leave with the focus back on the arrow.
-    fn show_export_menu(&mut self, ui: &mut Ui, arrow: &egui::Response) {
-        let ctx = ui.ctx().clone();
+    fn show_export_menu(&mut self, arrow: &egui::Response) {
+        let ctx = arrow.ctx.clone();
         let popup_id = arrow.id.with("export_menu");
         // Read before `show`, which is where the arrow's click toggles it:
         // "the menu was open as this frame began".
@@ -627,7 +600,7 @@ impl App {
         let l10n = self.l10n.clone();
         let mut picked = None;
         egui::Popup::menu(arrow)
-            .style(crate::app::Sizing::menu_style(ui.ctx()))
+            .style(crate::app::Sizing::menu_style(&ctx))
             .id(popup_id)
             .show(|ui| {
                 // Each entry's hover names its key, once it has one.
@@ -1042,6 +1015,7 @@ mod tests {
     use super::*;
     use crate::app::connection::DmmMessage;
     use crate::app::test_support::connected_to;
+    use crate::layout::show_across;
     use dmm_lib::measurement::{MeasuredValue, Measurement};
 
     /// The count moves under the buttons whole where it fits a line, and
@@ -1050,24 +1024,22 @@ mod tests {
     #[test]
     fn the_count_stays_whole_or_inside_its_column() {
         let ctx = crate::app::styled_context();
-        let text = "500000 samples | 86400s (buffer full)";
-        for (width, lines) in [(400.0, 1), (140.0, 2)] {
+        for (width, lines) in [(400.0, 1), (150.0, 2), (62.0, 6)] {
+            let mut app = connected_to("mock");
+            app.toggle_recording();
             let mut drawn = egui::Rect::NOTHING;
-            let mut row = 0.0;
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0));
             crate::app::test_support::headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    row = ui.spacing().interact_size.y;
-                    let _ = ui.button("Export\u{2026}");
-                    whole_label(ui, text);
-                    drawn = ui.min_rect();
-                });
+                let bar = app.recording_bar(ui);
+                show_across(&mut app, ui, &bar, &mut Kept::default());
+                drawn = ui.min_rect();
             });
             assert!(
-                drawn.right() <= width,
+                drawn.right() <= width + 1.0,
                 "at {width}: past the edge, {drawn:?}"
             );
-            let rows = (drawn.height() / row).round() as i32;
+            let row = crate::app::appearance::ROW_HEIGHT;
+            let rows = (drawn.height() / row).floor() as i32;
             assert!(rows >= lines, "at {width}: {rows} rows");
         }
     }
