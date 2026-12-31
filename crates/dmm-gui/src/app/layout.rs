@@ -4,7 +4,6 @@
 //! window and panel sizes kept for the next launch.
 
 use crate::app::shortcuts::Shortcut;
-use dmm_lib::specs::{ModeSpecInfo, SpecInfo};
 use dmm_shared::{tr, tr_keys};
 use eframe::egui::{self, Ui};
 
@@ -15,7 +14,7 @@ use crate::display;
 use crate::layout::{Button, Kept, button, least, pt, show, show_across, text};
 pub(super) use crate::settings::Panel;
 use crate::settings::{DEFAULT_WINDOW_SIZE, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH};
-use crate::specs;
+use crate::specs::{Captions, Specs};
 
 /// The least width left to the column that takes what the others leave:
 /// the others give way to it, down to their own least.
@@ -672,11 +671,7 @@ impl App {
                 }
             }
             Panel::Specifications => in_panel_scope(ui, "specifications", |ui| {
-                if !full {
-                    self.show_specs_section_compact(ui);
-                } else {
-                    self.show_specs_section(ui, 1.0);
-                }
+                self.show_specs_panel(ui, full);
             }),
             Panel::Statistics => {
                 let place = if !full {
@@ -839,31 +834,15 @@ impl App {
         };
     }
 
-    /// Render a specs section, calling `render_fn` when spec data is available
-    /// — a range row, or the mode's data alone — or showing a manual-only link
-    /// as fallback.
-    fn show_specs_with(
-        &self,
-        ui: &mut Ui,
-        scale: f32,
-        render_fn: impl FnOnce(
-            &mut Ui,
-            Option<&'static SpecInfo>,
-            Option<&'static ModeSpecInfo>,
-            Option<&'static str>,
-            f32,
-        ),
-    ) {
-        if !self.specs_shown() {
-            return;
-        }
-        let manual_url = self.manual_url();
-        let spec = self.last_measurement.as_ref().and_then(|m| m.spec);
-        let mode_spec = self.last_measurement.as_ref().and_then(|m| m.mode_spec);
-        if spec.is_some() || mode_spec.is_some() {
-            render_fn(ui, spec, mode_spec, manual_url, scale);
-        } else if let Some(url) = manual_url {
-            specs::show_manual_only(ui, &self.l10n, url, scale);
+    /// What the specifications have to say of the reading.
+    fn specs(&self) -> Specs<'_> {
+        let m = self.last_measurement.as_ref();
+        Specs {
+            l10n: &self.l10n,
+            spec: m.and_then(|m| m.spec),
+            mode_spec: m.and_then(|m| m.mode_spec),
+            manual_url: self.manual_url(),
+            fields: self.settings.spec_fields,
         }
     }
 
@@ -878,38 +857,25 @@ impl App {
                 || self.manual_url().is_some())
     }
 
-    /// Render specs for the wide (side panel) layout, folded or not as the
-    /// user last left its heading, with the fields picked in Settings.
-    fn show_specs_section(&mut self, ui: &mut Ui, scale: f32) {
-        let expanded = self.settings.specs_expanded();
-        let fields = self.settings.spec_fields;
-        let heading = self.settings.theme_colors(ui.visuals().dark_mode).heading();
-        let mut toggled = false;
-        let l10n = &self.l10n;
-        self.show_specs_with(ui, scale, |ui, spec, mode_spec, manual_url, scale| {
-            toggled = specs::show_specs(
-                ui, l10n, spec, mode_spec, manual_url, scale, expanded, fields, heading,
-            );
-        });
-        if toggled {
-            self.settings.set_specs_expanded(!expanded);
+    /// The specifications in a column: `full`, folded or not as their heading
+    /// was last left, or on one line.
+    fn show_specs_panel(&mut self, ui: &mut Ui, full: bool) {
+        let node = if full {
+            let heading = self.settings.theme_colors(ui.visuals().dark_mode).heading();
+            let expanded = self.settings.specs_expanded();
+            self.specs().panel(ui, expanded, heading)
+        } else {
+            self.specs().line(ui, Captions::Short, pt(11.0))
+        };
+        show_across(self, ui, &node, &mut Kept::default());
+    }
+
+    /// The specifications under the big meter, `scale` times their size.
+    pub(super) fn show_specs_under_big_meter(&mut self, ui: &mut Ui, scale: f32) {
+        if self.specs_shown() {
+            let node = self.specs().line(ui, Captions::Long, pt(12.0 * scale));
+            show_across(self, ui, &node, &mut Kept::default());
         }
-    }
-
-    /// Render specs for big meter mode (pipe-separated inline).
-    pub(super) fn show_specs_section_inline(&self, ui: &mut Ui, scale: f32) {
-        let fields = self.settings.spec_fields;
-        self.show_specs_with(ui, scale, |ui, spec, _, manual_url, scale| {
-            specs::show_specs_inline(ui, &self.l10n, spec, manual_url, scale, fields);
-        });
-    }
-
-    /// Render specs for the narrow (compact single-line) layout.
-    fn show_specs_section_compact(&self, ui: &mut Ui) {
-        let fields = self.settings.spec_fields;
-        self.show_specs_with(ui, 1.0, |ui, spec, _, manual_url, _| {
-            specs::show_specs_compact(ui, &self.l10n, spec, manual_url, fields);
-        });
     }
 }
 

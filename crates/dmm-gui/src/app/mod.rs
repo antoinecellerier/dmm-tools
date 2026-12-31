@@ -1311,7 +1311,7 @@ impl App {
                         self.show_screen_only_note(ui);
                         self.show_late_readings(ui);
                         self.show_capture_ask(ui);
-                        self.show_specs_section_inline(ui, below);
+                        self.show_specs_under_big_meter(ui, below);
 
                         if self.settings.shows(Panel::Statistics) {
                             ui.add_space(12.0 * below);

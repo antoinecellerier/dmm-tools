@@ -2,21 +2,14 @@ use dmm_lib::specs::{ModeSpecInfo, SpecInfo};
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
-use eframe::egui::{self, Color32, RichText, Ui};
+use eframe::egui::{self, Color32, FontFamily, FontId, Ui};
 use std::borrow::Cow;
 
+use crate::app::{App, Sizing};
+use crate::layout::{
+    Draw, Len, Link, Measure, Node, Slot, column, link, measure_text, piece, pt, text, wrap_led,
+};
 use crate::settings::SpecFields;
-
-/// Render a "Manual ↗" hyperlink with a consistent hover tooltip.
-fn manual_link(ui: &mut Ui, l10n: &Localizer, url: &str, font_size: f32, color: Color32) {
-    ui.hyperlink_to(
-        RichText::new(tr!(l10n, "specs-manual"))
-            .font(egui::FontId::proportional(font_size))
-            .color(color),
-        url,
-    )
-    .on_hover_text(tr!(l10n, "specs-manual.hover"));
-}
 
 /// Spec text `english` of `kind` in `l10n`'s language, or as the library
 /// wrote it when `l10n` is `None`. A translation shows only where it keeps
@@ -33,13 +26,6 @@ fn spec_text<'a>(l10n: Option<&'a Localizer>, kind: TextKind, english: &'a str) 
 /// where the text is drawn as the library wrote it.
 fn english_hover(shown: &str, english: &str) -> Option<String> {
     (shown != english).then(|| english.to_string())
-}
-
-/// Put `english` on `response`'s hover, where there is one.
-fn hover_english(response: egui::Response, english: Option<String>) {
-    if let Some(english) = english {
-        response.on_hover_text(english);
-    }
 }
 
 /// An accuracy as the manual prints it: a figure as `±(0.1%+5)`, a word
@@ -72,34 +58,26 @@ fn compact_accuracy_str(l10n: Option<&Localizer>, spec: &SpecInfo) -> Option<Str
     }
 }
 
-/// The English of the one-line summary's accuracy, for its hover, where the
-/// summary shows it translated; `None` with the accuracy turned off.
-fn summary_hover(l10n: &Localizer, spec: Option<&SpecInfo>, fields: SpecFields) -> Option<String> {
-    let spec = spec.filter(|_| fields.accuracy)?;
-    let english = compact_accuracy_str(None, spec)?;
-    english_hover(&compact_accuracy_str(Some(l10n), spec)?, &english)
-}
-
 /// How a one-line summary captions its figures.
 #[derive(Debug, Clone, Copy)]
-enum Captions {
+pub(crate) enum Captions {
     /// The folded panel and the narrow layout: "Res: 0.01mV".
     Short,
     /// The big meter: "Resolution 0.01mV".
     Long,
 }
 
-/// Build the summary parts vector used by compact and inline layouts: the
+/// What the one-line summary says of `spec`, each with its hover: the
 /// resolution and accuracy only, as an unlabelled impedance reads as noise
 /// on one line; the side panel carries the rest. A field turned off in
 /// Settings is left out here too. A reading with no range row (`spec` is
 /// `None`) has no parts.
-fn build_spec_parts(
+fn summary_parts(
     l10n: &Localizer,
     spec: Option<&SpecInfo>,
     fields: SpecFields,
     captions: Captions,
-) -> Vec<String> {
+) -> Vec<(String, Option<String>)> {
     let Some(spec) = spec else {
         return Vec::new();
     };
@@ -107,137 +85,227 @@ fn build_spec_parts(
     // An empty resolution is one the manual doesn't print.
     if fields.resolution && !spec.resolution.is_empty() {
         let resolution = spec.resolution;
-        parts.push(
-            match captions {
-                Captions::Short => tr!(l10n, "specs-resolution-short", resolution = resolution),
-                Captions::Long => tr!(l10n, "specs-inline-resolution", resolution = resolution),
-            }
-            .into_owned(),
-        );
+        let shown = match captions {
+            Captions::Short => tr!(l10n, "specs-resolution-short", resolution = resolution),
+            Captions::Long => tr!(l10n, "specs-inline-resolution", resolution = resolution),
+        };
+        parts.push((shown.into_owned(), None));
     }
     if fields.accuracy
         && let Some(accuracy) = compact_accuracy_str(Some(l10n), spec)
     {
-        parts.push(
-            match captions {
-                Captions::Short => tr!(l10n, "specs-accuracy-short", accuracy = &accuracy),
-                Captions::Long => tr!(l10n, "specs-inline-accuracy", accuracy = &accuracy),
-            }
-            .into_owned(),
-        );
+        let shown = match captions {
+            Captions::Short => tr!(l10n, "specs-accuracy-short", accuracy = &accuracy),
+            Captions::Long => tr!(l10n, "specs-inline-accuracy", accuracy = &accuracy),
+        };
+        let english = compact_accuracy_str(None, spec);
+        let hover = english.and_then(|english| english_hover(&accuracy, &english));
+        parts.push((shown.into_owned(), hover));
     }
     parts
 }
 
-/// Separates the summary from the "Manual ↗" link in both one-line layouts.
-const LINK_SEPARATOR: &str = "  |  ";
+/// Between the parts of a summary with long captions, and before the link in
+/// any.
+const SEPARATOR: &str = "  |  ";
 
-/// The one-line summary: `parts` joined by `joiner`, then a separator when
-/// the Manual link follows. `None` when there are no parts, so the link
-/// stands alone.
-fn summary_line(parts: &[String], joiner: &str, link_follows: bool) -> Option<String> {
-    if parts.is_empty() {
-        return None;
-    }
-    let mut line = parts.join(joiner);
-    if link_follows {
-        line.push_str(LINK_SEPARATOR);
-    }
-    Some(line)
+/// What the specifications say of a reading.
+pub(crate) struct Specs<'a> {
+    pub(crate) l10n: &'a Localizer,
+    /// The range's row; a reading without one has its mode's impedance and
+    /// notes only.
+    pub(crate) spec: Option<&'static SpecInfo>,
+    pub(crate) mode_spec: Option<&'static ModeSpecInfo>,
+    pub(crate) manual_url: Option<&'static str>,
+    /// The fields picked in Settings.
+    pub(crate) fields: SpecFields,
 }
 
-/// Specs panel for the wide (side panel) layout, under a heading that folds
-/// it to the narrow layout's one-line summary. Unfolded, it shows the
-/// `fields` the user picked in Settings; a reading with no range row (`spec`
-/// is `None`) has its mode's impedance and notes only.
-///
-/// The caller owns `expanded`, a saved setting: this returns `true` when the
-/// heading was clicked this frame, and the caller flips it. `heading` is the
-/// palette's heading colour, which the title is drawn in.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the panel draws from separate app state"
-)]
-pub fn show_specs(
-    ui: &mut Ui,
-    l10n: &Localizer,
-    spec: Option<&SpecInfo>,
-    mode_spec: Option<&ModeSpecInfo>,
-    manual_url: Option<&str>,
-    scale: f32,
+impl Specs<'_> {
+    fn link(&self, ui: &Ui, size: Len) -> Option<Link> {
+        let face = text(tr!(self.l10n, "specs-manual"), size)
+            .color(ui.visuals().weak_text_color())
+            .hover(tr!(self.l10n, "specs-manual.hover"));
+        Some(link("manual", face, self.manual_url?))
+    }
+
+    /// The resolution, the accuracy and the link on one line, or on a line
+    /// more each where they don't fit.
+    pub(crate) fn line(&self, ui: &Ui, captions: Captions, size: Len) -> Node {
+        let weak = ui.visuals().weak_text_color();
+        let separator = |shown: &str| text(shown, size).color(weak).silent().into();
+        let between = match captions {
+            Captions::Short => "  ",
+            Captions::Long => SEPARATOR,
+        };
+        let parts = summary_parts(self.l10n, self.spec, self.fields, captions);
+        let mut items: Vec<_> = parts
+            .into_iter()
+            .map(|(shown, hover)| {
+                let part = text(shown, size).color(weak).folds();
+                let part = part.hover(hover.unwrap_or_default());
+                (Some(separator(between)), part.into())
+            })
+            .collect();
+        if let Some(link) = self.link(ui, size) {
+            items.push((Some(separator(SEPARATOR)), link.into()));
+        }
+        wrap_led(items)
+    }
+
+    /// The panel in a column of its own, under a heading that folds it to its
+    /// one line. `heading` is the palette's heading colour.
+    pub(crate) fn panel(&self, ui: &Ui, expanded: bool, heading: Color32) -> Node {
+        let small = pt(SMALL);
+        if self.spec.is_none() && self.mode_spec.is_none() {
+            return self.line(ui, Captions::Short, small);
+        }
+        let mut parts = vec![
+            piece(Heading {
+                title: tr!(self.l10n, "specs-heading").into_owned(),
+                hover: if expanded {
+                    tr!(self.l10n, "specs-heading.hover-fold")
+                } else {
+                    tr!(self.l10n, "specs-heading.hover-unfold")
+                }
+                .into_owned(),
+                color: heading,
+                expanded,
+            })
+            .into(),
+        ];
+        if expanded {
+            parts.extend(self.body(ui).into_iter().map(Into::into));
+            parts.extend(self.link(ui, small).map(Into::into));
+        } else {
+            parts.push(self.line(ui, Captions::Short, small).into());
+        }
+        column(parts).gap(pt(ui.spacing().item_spacing.y))
+    }
+
+    /// The picked fields, a line each.
+    fn body(&self, ui: &Ui) -> Vec<Node> {
+        let Self { l10n, fields, .. } = *self;
+        let weak = ui.visuals().weak_text_color();
+        let main = |shown: Cow<'_, str>| text(shown, pt(12.0)).folds();
+        let sub = |shown: Cow<'_, str>| text(shown, pt(SMALL)).color(weak).folds();
+        let hover = |shown: &str, english: &str| english_hover(shown, english).unwrap_or_default();
+        let mut lines: Vec<Node> = Vec::new();
+        if let Some(spec) = self.spec {
+            if fields.resolution && !spec.resolution.is_empty() {
+                let resolution = spec.resolution;
+                lines.push(main(tr!(l10n, "specs-resolution", resolution = resolution)).into());
+            }
+            // Modes that have no accuracy figure (continuity, diode) ship no
+            // bands.
+            match spec.accuracy {
+                _ if !fields.accuracy => {}
+                [] => {}
+                [single] => {
+                    let shown = accuracy_text(Some(l10n), single.accuracy);
+                    let english = hover(&shown, &accuracy_text(None, single.accuracy));
+                    let figure = tr!(l10n, "specs-accuracy", accuracy = &shown);
+                    let mut parts = vec![(None, main(figure).hover(english).into())];
+                    // A lone band keeps its qualifier (LPF V's "40Hz~100Hz
+                    // (LPF)"), dimmed as in the band list.
+                    if let Some(freq) = single.freq_range {
+                        let shown = l10n.spec_text(TextKind::Band, freq);
+                        let english = hover(&shown, freq);
+                        let gap = main("  ".into()).silent().into();
+                        parts.push((Some(gap), main(shown).color(weak).hover(english).into()));
+                    }
+                    lines.push(wrap_led(parts));
+                }
+                bands => {
+                    lines.push(main(tr!(l10n, "specs-accuracy-bands")).into());
+                    for band in bands {
+                        let line = |l10n| {
+                            let freq = band.freq_range.map_or(Cow::Borrowed(crate::NO_DATA), |f| {
+                                spec_text(l10n, TextKind::Band, f)
+                            });
+                            format!("{freq}  {}", accuracy_text(l10n, band.accuracy))
+                        };
+                        let shown = line(Some(l10n));
+                        let english = hover(&shown, &line(None));
+                        lines.push(sub(format!("  {shown}").into()).hover(english).into());
+                    }
+                }
+            }
+        }
+        if let Some(mode) = self.mode_spec {
+            if fields.input_impedance
+                && let Some(z) = mode.input_impedance
+            {
+                let shown = l10n.spec_text(TextKind::Input, z);
+                let english = hover(&shown, z);
+                let line = tr!(l10n, "specs-input-impedance", impedance = shown);
+                lines.push(main(line).hover(english).into());
+            }
+            for note in mode.notes.iter().filter(|_| fields.notes) {
+                let shown = l10n.spec_text(TextKind::Note, note);
+                let english = hover(&shown, note);
+                lines.push(sub(shown).hover(english).into());
+            }
+        }
+        lines
+    }
+}
+
+/// The size of the panel's heading, its small print and its one line.
+const SMALL: f32 = 11.0;
+
+/// The panel's heading: the title at the left, egui's fold triangle at the
+/// column's right edge, centred under the big-meter toggle, and the whole row
+/// one target.
+struct Heading {
+    title: String,
+    hover: String,
+    color: Color32,
     expanded: bool,
-    fields: SpecFields,
-    heading: Color32,
-) -> bool {
-    // The title where it always sat, egui's fold triangle at the column's
-    // right edge, centred under the big-meter toggle, and the whole row one
-    // target.
-    let weak = ui.visuals().weak_text_color();
-    let name = tr!(l10n, "specs-heading");
-    let title = egui::WidgetText::from(
-        RichText::new(name.as_ref())
-            .font(egui::FontId::proportional(11.0 * scale))
-            .color(heading),
-    )
-    .into_galley(
-        ui,
-        Some(egui::TextWrapMode::Extend),
-        f32::INFINITY,
-        egui::FontSelection::Default,
-    );
-    // The title's own height, as the plain label it replaces: the row is
-    // already the column's width, and a button-height row left a gap above
-    // the first line.
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), title.size().y),
-        egui::Sense::click(),
-    );
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(
-            egui::Role::DisclosureTriangle,
-            ui.is_enabled(),
-            name.as_ref(),
-        )
-    });
-    if ui.is_rect_visible(rect) {
-        let title_pos = egui::pos2(rect.left(), rect.center().y - title.size().y / 2.0);
-        ui.painter().galley(title_pos, title, heading);
+}
+
+impl Draw for Heading {
+    // The title's own height: a button-height row left a gap above the first
+    // line.
+    fn measure(&self, ui: &Ui) -> Measure {
+        measure_text(ui, &self.title, pt(SMALL), &FontFamily::Proportional)
+    }
+    fn draw(&self, app: &mut App, at: Slot<'_>) {
+        let (ui, rect) = (at.ui, at.rect);
+        let response = ui.allocate_rect(rect, egui::Sense::click());
+        response.widget_info(|| {
+            let role = egui::Role::DisclosureTriangle;
+            egui::WidgetInfo::labeled(role, ui.is_enabled(), &self.title)
+        });
+        let font = FontId::proportional(SMALL);
+        let place = egui::Align2::LEFT_CENTER;
+        let left = rect.left_center();
+        ui.painter()
+            .text(left, place, &self.title, font, self.color);
         // Customize colors' triangle, in the big-meter toggle's muted colour
         // until the row is hovered or focused.
         let size = ui.spacing().icon_width_inner;
-        let centre = egui::pos2(
-            rect.right() - crate::app::big_meter_toggle_width(ui) / 2.0,
-            rect.center().y,
-        );
+        let in_from_edge = crate::app::big_meter_toggle_width(ui) / 2.0;
+        let centre = egui::pos2(rect.right() - in_from_edge, rect.center().y);
         let color = if response.hovered() || response.has_focus() {
             ui.style().interact(&response).fg_stroke.color
         } else {
-            weak
+            ui.visuals().weak_text_color()
         };
-
-        ui.painter().add(egui::Shape::convex_polygon(
-            fold_triangle(centre, size, expanded).to_vec(),
-            color,
-            egui::Stroke::NONE,
-        ));
+        let triangle = fold_triangle(centre, size, self.expanded).to_vec();
+        let none = egui::Stroke::NONE;
+        ui.painter()
+            .add(egui::Shape::convex_polygon(triangle, color, none));
+        // The same explicit focus ring as the Customize colors header.
+        crate::a11y::paint_focus_ring(ui, &response);
+        let response = response.on_hover_text(&self.hover);
+        // Under Touch a finger takes the row from the gaps either side of it
+        // too, but no further: the line below may end in the Manual link.
+        let reach = egui::vec2(rect.width(), rect.height() + ui.spacing().item_spacing.y);
+        if response.clicked() || Sizing::tapped_around(ui, &response, reach) {
+            app.settings.set_specs_expanded(!self.expanded);
+        }
     }
-    // The same explicit focus ring as the Customize colors header.
-    crate::a11y::paint_focus_ring(ui, &response);
-    let tooltip = if expanded {
-        tr!(l10n, "specs-heading.hover-fold")
-    } else {
-        tr!(l10n, "specs-heading.hover-unfold")
-    };
-    let response = response.on_hover_text(tooltip);
-    if expanded {
-        show_specs_body(ui, l10n, spec, mode_spec, manual_url, scale, fields);
-    } else {
-        show_specs_compact(ui, l10n, spec, manual_url, fields);
-    }
-    // Under Touch a finger takes the row from the gaps either side of it
-    // too, but no further: the line below may end in the Manual link.
-    let reach = egui::vec2(rect.width(), rect.height() + ui.spacing().item_spacing.y);
-    response.clicked() || crate::app::Sizing::tapped_around(ui, &response, reach)
 }
 
 /// The triangle egui's `paint_default_icon` draws for a collapsing header
@@ -254,201 +322,11 @@ fn fold_triangle(centre: egui::Pos2, size: f32, open: bool) -> [egui::Pos2; 3] {
     }
 }
 
-/// The picked `fields` the unfolded panel shows under its heading, then the
-/// Manual link.
-fn show_specs_body(
-    ui: &mut Ui,
-    l10n: &Localizer,
-    spec: Option<&SpecInfo>,
-    mode_spec: Option<&ModeSpecInfo>,
-    manual_url: Option<&str>,
-    scale: f32,
-    fields: SpecFields,
-) {
-    let main_font = 12.0 * scale;
-    let sub_font = 11.0 * scale;
-    let weak = ui.visuals().weak_text_color();
-
-    if let Some(spec) = spec {
-        if fields.resolution && !spec.resolution.is_empty() {
-            ui.label(
-                RichText::new(tr!(l10n, "specs-resolution", resolution = spec.resolution))
-                    .font(egui::FontId::proportional(main_font)),
-            );
-        }
-
-        // Accuracy — omitted when turned off in Settings, and for modes that
-        // have no accuracy figure (continuity, diode), which ship an empty
-        // band slice.
-        match spec.accuracy {
-            _ if !fields.accuracy => {}
-            [] => {}
-            [single] => {
-                let accuracy = accuracy_text(Some(l10n), single.accuracy);
-                let figure = RichText::new(tr!(l10n, "specs-accuracy", accuracy = &accuracy))
-                    .font(egui::FontId::proportional(main_font));
-                // The figure and its qualifier, for the hover.
-                let line = |l10n| match single.freq_range {
-                    Some(freq) => format!(
-                        "{}  {}",
-                        accuracy_text(l10n, single.accuracy),
-                        spec_text(l10n, TextKind::Band, freq)
-                    ),
-                    None => accuracy_text(l10n, single.accuracy),
-                };
-                let english = english_hover(&line(Some(l10n)), &line(None));
-                let response = match single.freq_range {
-                    // A lone band keeps its qualifier (LPF V's "40Hz~100Hz
-                    // (LPF)"), dimmed as in the band list. One label at one
-                    // size, so the row keeps a plain label's height and the
-                    // two parts share a baseline.
-                    Some(freq) => {
-                        let freq = l10n.spec_text(TextKind::Band, freq);
-                        let mut job = egui::text::LayoutJob::default();
-                        let style = ui.style();
-                        let font = egui::FontSelection::Default;
-                        figure.append_to(&mut job, style, font.clone(), egui::Align::BOTTOM);
-                        RichText::new(format!("  {freq}"))
-                            .font(egui::FontId::proportional(main_font))
-                            .color(weak)
-                            .append_to(&mut job, style, font, egui::Align::BOTTOM);
-                        ui.label(job)
-                    }
-                    None => ui.label(figure),
-                };
-                hover_english(response, english);
-            }
-            bands => {
-                ui.label(
-                    RichText::new(tr!(l10n, "specs-accuracy-bands"))
-                        .font(egui::FontId::proportional(main_font)),
-                );
-                for band in bands {
-                    let line = |l10n| {
-                        let freq = band.freq_range.map_or(Cow::Borrowed(crate::NO_DATA), |f| {
-                            spec_text(l10n, TextKind::Band, f)
-                        });
-                        format!("{freq}  {}", accuracy_text(l10n, band.accuracy))
-                    };
-                    let shown = line(Some(l10n));
-                    let english = english_hover(&shown, &line(None));
-                    let response = ui.label(
-                        RichText::new(format!("  {shown}"))
-                            .font(egui::FontId::proportional(sub_font))
-                            .color(weak),
-                    );
-                    hover_english(response, english);
-                }
-            }
-        }
-    }
-
-    // Input impedance and notes
-    if let Some(ms) = mode_spec {
-        if fields.input_impedance
-            && let Some(z) = ms.input_impedance
-        {
-            let shown = l10n.spec_text(TextKind::Input, z);
-            let english = english_hover(&shown, z);
-            let response = ui.label(
-                RichText::new(tr!(l10n, "specs-input-impedance", impedance = shown))
-                    .font(egui::FontId::proportional(main_font)),
-            );
-            hover_english(response, english);
-        }
-        if fields.notes {
-            for note in ms.notes {
-                let shown = l10n.spec_text(TextKind::Note, note);
-                let english = english_hover(&shown, note);
-                let response = ui.label(
-                    RichText::new(shown)
-                        .font(egui::FontId::proportional(sub_font))
-                        .color(weak),
-                );
-                hover_english(response, english);
-            }
-        }
-    }
-
-    // Manual link
-    if let Some(url) = manual_url {
-        manual_link(ui, l10n, url, sub_font, weak);
-    }
-}
-
-/// Compact single-line specs for the narrow layout and the folded panel.
-pub fn show_specs_compact(
-    ui: &mut Ui,
-    l10n: &Localizer,
-    spec: Option<&SpecInfo>,
-    manual_url: Option<&str>,
-    fields: SpecFields,
-) {
-    let weak = ui.visuals().weak_text_color();
-    let sub_font = 11.0;
-
-    // Build a compact string: "Res: 0.01mV  Acc: ±(0.1%+5)"
-    let parts = build_spec_parts(l10n, spec, fields, Captions::Short);
-
-    ui.horizontal_wrapped(|ui| {
-        // The separator's own spaces set the gap before the link.
-        ui.spacing_mut().item_spacing.x = 0.0;
-        if let Some(line) = summary_line(&parts, "  ", manual_url.is_some()) {
-            let response = ui.label(
-                RichText::new(line)
-                    .font(egui::FontId::proportional(sub_font))
-                    .color(weak),
-            );
-            hover_english(response, summary_hover(l10n, spec, fields));
-        }
-        if let Some(url) = manual_url {
-            manual_link(ui, l10n, url, sub_font, weak);
-        }
-    });
-}
-
-/// Inline pipe-separated specs for big meter mode.
-pub fn show_specs_inline(
-    ui: &mut Ui,
-    l10n: &Localizer,
-    spec: Option<&SpecInfo>,
-    manual_url: Option<&str>,
-    scale: f32,
-    fields: SpecFields,
-) {
-    let font_size = 12.0 * scale;
-    let weak = ui.visuals().weak_text_color();
-
-    let parts = build_spec_parts(l10n, spec, fields, Captions::Long);
-
-    ui.horizontal_wrapped(|ui| {
-        // The separator's own spaces set the gap before the link.
-        ui.spacing_mut().item_spacing.x = 0.0;
-        if let Some(line) = summary_line(&parts, LINK_SEPARATOR, manual_url.is_some()) {
-            let response = ui.label(
-                RichText::new(line)
-                    .font(egui::FontId::proportional(font_size))
-                    .color(weak),
-            );
-            hover_english(response, summary_hover(l10n, spec, fields));
-        }
-        if let Some(url) = manual_url {
-            manual_link(ui, l10n, url, font_size, weak);
-        }
-    });
-}
-
-/// Render only the manual link (when no spec data is available but a URL exists).
-pub fn show_manual_only(ui: &mut Ui, l10n: &Localizer, url: &str, scale: f32) {
-    let font_size = 11.0 * scale;
-    let weak = ui.visuals().weak_text_color();
-    manual_link(ui, l10n, url, font_size, weak);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::app::test_support::{click_at, headless_frame};
+    use crate::layout::{Kept, show_across};
     use dmm_lib::specs::AccuracyBand;
     use egui::{Pos2, vec2};
 
@@ -473,18 +351,19 @@ mod tests {
         notes: &["Shorted leads: residual \u{2264}10 digits"],
     };
 
-    fn spec(accuracy: &'static [AccuracyBand]) -> SpecInfo {
-        SpecInfo {
+    fn spec(accuracy: &'static [AccuracyBand]) -> &'static SpecInfo {
+        Box::leak(Box::new(SpecInfo {
             resolution: "0.01mV",
             accuracy,
-        }
+        }))
     }
 
     const MANUAL: &str = "Manual \u{2197}";
 
     /// The folded panel's summary parts, in English.
     fn short_parts(spec: Option<&SpecInfo>, fields: SpecFields) -> Vec<String> {
-        build_spec_parts(&crate::l10n::english(), spec, fields, Captions::Short)
+        let parts = summary_parts(&crate::l10n::english(), spec, fields, Captions::Short);
+        parts.into_iter().map(|(shown, _)| shown).collect()
     }
 
     /// The side column's width at the default window size.
@@ -495,7 +374,7 @@ mod tests {
     /// the heading was clicked.
     fn panel_frame(
         ctx: &egui::Context,
-        spec: &SpecInfo,
+        spec: &'static SpecInfo,
         expanded: bool,
         fields: SpecFields,
         events: Vec<egui::Event>,
@@ -508,27 +387,27 @@ mod tests {
     fn panel_frame_in(
         ctx: &egui::Context,
         l10n: &Localizer,
-        spec: &SpecInfo,
+        spec: &'static SpecInfo,
         expanded: bool,
         fields: SpecFields,
         events: Vec<egui::Event>,
         time: f64,
     ) -> (Vec<(String, Pos2)>, bool) {
         let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(COLUMN_WIDTH, 600.0));
-        let mut toggled = false;
+        let specs = Specs {
+            l10n,
+            spec: Some(spec),
+            mode_spec: Some(&AC_MODE),
+            manual_url: Some("https://example.com/manual"),
+            fields,
+        };
+        let mut app = crate::app::test_support::test_app();
+        app.settings.set_specs_expanded(expanded);
         let out = headless_frame(ctx, Some(screen), Some(time), events, |ui| {
-            toggled = show_specs(
-                ui,
-                l10n,
-                Some(spec),
-                Some(&AC_MODE),
-                Some("https://example.com/manual"),
-                1.0,
-                expanded,
-                fields,
-                Color32::GRAY,
-            );
+            let node = specs.panel(ui, expanded, Color32::GRAY);
+            show_across(&mut app, ui, &node, &mut Kept::default());
         });
+        let toggled = app.settings.specs_expanded() != expanded;
         let texts = crate::app::test_support::drawn_texts(&out)
             .into_iter()
             .map(|t| (t.galley.text().to_string(), t.pos))
@@ -577,7 +456,7 @@ mod tests {
         let (texts, _) = panel_frame_in(
             &ctx,
             &l10n,
-            &spec(LPF_BAND),
+            spec(LPF_BAND),
             true,
             SpecFields::default(),
             Vec::new(),
@@ -587,7 +466,8 @@ mod tests {
         for shown in [
             "Cordons en court-circuit : résidu ≤10 points",
             "Input Z  About 10M\u{03A9}",
-            "Accuracy  \u{00B1}(3.0%+50)  40 Hz~100 Hz (filtre)",
+            "Accuracy  \u{00B1}(3.0%+50)",
+            "40 Hz~100 Hz (filtre)",
         ] {
             assert!(
                 texts.iter().any(|t| t == shown),
@@ -606,7 +486,7 @@ mod tests {
             let (texts, _) = panel_frame_in(
                 &ctx,
                 &l10n,
-                &spec(LPF_BAND),
+                spec(LPF_BAND),
                 true,
                 SpecFields::default(),
                 events,
@@ -656,8 +536,12 @@ mod tests {
     fn the_summary_hover_carries_the_english_band() {
         let fields = SpecFields::default();
         let l10n = french();
+        let hover = |l10n: &Localizer, spec, fields| {
+            let parts = summary_parts(l10n, Some(spec), fields, Captions::Short);
+            parts.into_iter().find_map(|(_, hover)| hover)
+        };
         // A lone band's summary is its figure alone, nothing translated.
-        assert_eq!(summary_hover(&l10n, Some(&spec(LPF_BAND)), fields), None);
+        assert_eq!(hover(&l10n, spec(LPF_BAND), fields), None);
         const WORD_FIRST: &[AccuracyBand] = &[
             AccuracyBand {
                 freq_range: Some("10k~100kHz"),
@@ -668,32 +552,21 @@ mod tests {
                 accuracy: "0.6%+30",
             },
         ];
+        let words = spec(WORD_FIRST);
         assert_eq!(
-            compact_accuracy_str(Some(&l10n), &spec(WORD_FIRST)).as_deref(),
+            compact_accuracy_str(Some(&l10n), words).as_deref(),
             Some("Pour référence 10k~100kHz")
         );
         assert_eq!(
-            summary_hover(&l10n, Some(&spec(WORD_FIRST)), fields).as_deref(),
+            hover(&l10n, words, fields).as_deref(),
             Some("Only for reference 10k~100kHz")
         );
-        let no_accuracy = SpecFields {
-            accuracy: false,
-            ..fields
-        };
-        assert_eq!(
-            summary_hover(&l10n, Some(&spec(WORD_FIRST)), no_accuracy),
-            None
-        );
-        let english = crate::l10n::english();
-        assert_eq!(
-            summary_hover(&english, Some(&spec(WORD_FIRST)), fields),
-            None
-        );
+        assert_eq!(hover(&crate::l10n::english(), words, fields), None);
     }
 
     /// The text the full panel draws for `spec`, unfolded or folded, with
     /// `fields` picked.
-    fn panel_texts(spec: &SpecInfo, expanded: bool, fields: SpecFields) -> Vec<String> {
+    fn panel_texts(spec: &'static SpecInfo, expanded: bool, fields: SpecFields) -> Vec<String> {
         let (texts, _) = panel_frame(
             &crate::app::styled_context(),
             spec,
@@ -707,7 +580,7 @@ mod tests {
     /// Unfolded, the panel shows every field under its heading.
     #[test]
     fn an_unfolded_panel_shows_every_field() {
-        let texts = panel_texts(&spec(AC_BANDS), true, SpecFields::default());
+        let texts = panel_texts(spec(AC_BANDS), true, SpecFields::default());
         for shown in [
             "Specifications",
             "Resolution  0.01mV",
@@ -729,10 +602,11 @@ mod tests {
     /// replaces the fields.
     #[test]
     fn a_folded_panel_shows_the_one_line_summary() {
-        let texts = panel_texts(&spec(AC_BANDS), false, SpecFields::default());
+        let texts = panel_texts(spec(AC_BANDS), false, SpecFields::default());
         for shown in [
             "Specifications",
-            "Res: 0.01mV  Acc: \u{00B1}(0.5%+30) 45Hz~1kHz  |  ",
+            "Res: 0.01mV",
+            "Acc: \u{00B1}(0.5%+30) 45Hz~1kHz",
             MANUAL,
         ] {
             assert!(
@@ -770,13 +644,13 @@ mod tests {
             ..all
         };
         let row = spec(AC_BANDS);
-        assert_eq!(short_parts(Some(&row), no_accuracy), ["Res: 0.01mV"]);
+        assert_eq!(short_parts(Some(row), no_accuracy), ["Res: 0.01mV"]);
         assert_eq!(
-            short_parts(Some(&row), no_resolution),
+            short_parts(Some(row), no_resolution),
             ["Acc: \u{00B1}(0.5%+30) 45Hz~1kHz"]
         );
-        assert!(short_parts(Some(&row), neither).is_empty());
-        let texts = panel_texts(&row, false, neither);
+        assert!(short_parts(Some(row), neither).is_empty());
+        let texts = panel_texts(row, false, neither);
         assert!(texts.iter().any(|t| t == MANUAL), "{texts:?}");
         assert!(!texts.iter().any(|t| t.starts_with("Res:")), "{texts:?}");
     }
@@ -825,7 +699,7 @@ mod tests {
             ),
         ];
         for (fields, hidden) in cases {
-            let texts = panel_texts(&spec(AC_BANDS), true, fields);
+            let texts = panel_texts(spec(AC_BANDS), true, fields);
             for line in lines {
                 assert_eq!(
                     texts.iter().any(|t| t == line),
@@ -841,11 +715,11 @@ mod tests {
     /// unfolded and on one line.
     #[test]
     fn a_row_with_no_resolution_shows_only_its_accuracy() {
-        let row = SpecInfo {
+        const ROW: SpecInfo = SpecInfo {
             resolution: "",
             accuracy: DC_BAND,
         };
-        let texts = panel_texts(&row, true, SpecFields::default());
+        let texts = panel_texts(&ROW, true, SpecFields::default());
         assert!(
             texts.iter().any(|t| t == "Accuracy  \u{00B1}(0.1%+5)"),
             "{texts:?}"
@@ -855,7 +729,7 @@ mod tests {
             "{texts:?}"
         );
         assert_eq!(
-            short_parts(Some(&row), SpecFields::default()),
+            short_parts(Some(&ROW), SpecFields::default()),
             ["Acc: \u{00B1}(0.1%+5)"]
         );
     }
@@ -867,7 +741,7 @@ mod tests {
     fn a_click_on_the_heading_is_reported() {
         let ctx = crate::app::styled_context();
         let fields = SpecFields::default();
-        let (texts, toggled) = panel_frame(&ctx, &spec(DC_BAND), true, fields, Vec::new());
+        let (texts, toggled) = panel_frame(&ctx, spec(DC_BAND), true, fields, Vec::new());
         assert!(!toggled);
         let (_, heading) = texts
             .iter()
@@ -877,7 +751,7 @@ mod tests {
             *heading + vec2(4.0, 4.0),
             Pos2::new(COLUMN_WIDTH - 12.0, heading.y + 4.0),
         ] {
-            let (_, toggled) = panel_frame(&ctx, &spec(DC_BAND), true, fields, click_at(at));
+            let (_, toggled) = panel_frame(&ctx, spec(DC_BAND), true, fields, click_at(at));
             assert!(toggled, "a click at {at:?} was missed");
         }
     }
@@ -888,7 +762,7 @@ mod tests {
     fn the_title_is_level_with_the_fields() {
         let (texts, _) = panel_frame(
             &crate::app::styled_context(),
-            &spec(DC_BAND),
+            spec(DC_BAND),
             true,
             SpecFields::default(),
             Vec::new(),
@@ -906,18 +780,17 @@ mod tests {
     /// LPF V's one band holds only from 40Hz to 100Hz; the panel says so.
     #[test]
     fn a_lone_band_keeps_its_qualifier() {
-        let texts = panel_texts(&spec(LPF_BAND), true, SpecFields::default());
-        assert!(
-            texts
-                .iter()
-                .any(|t| t == "Accuracy  \u{00B1}(3.0%+50)  40Hz~100Hz (LPF)"),
-            "{texts:?}"
-        );
+        let texts = panel_texts(spec(LPF_BAND), true, SpecFields::default());
+        let figure = texts
+            .iter()
+            .position(|t| t == "Accuracy  \u{00B1}(3.0%+50)");
+        let after = &texts[figure.unwrap() + 1..];
+        assert_eq!(after[..2], ["  ", "40Hz~100Hz (LPF)"], "{texts:?}");
     }
 
     #[test]
     fn a_dc_band_shows_the_figure_alone() {
-        let texts = panel_texts(&spec(DC_BAND), true, SpecFields::default());
+        let texts = panel_texts(spec(DC_BAND), true, SpecFields::default());
         assert!(
             texts.iter().any(|t| t == "Accuracy  \u{00B1}(0.1%+5)"),
             "{texts:?}"
@@ -928,12 +801,12 @@ mod tests {
     /// index into it.
     #[test]
     fn empty_accuracy_yields_no_string() {
-        assert_eq!(compact_accuracy_str(None, &spec(&[])), None);
+        assert_eq!(compact_accuracy_str(None, spec(&[])), None);
     }
 
     #[test]
     fn empty_accuracy_omits_the_accuracy_part() {
-        let parts = short_parts(Some(&spec(&[])), SpecFields::default());
+        let parts = short_parts(Some(spec(&[])), SpecFields::default());
         assert_eq!(parts, vec!["Res: 0.01mV".to_string()]);
     }
 
@@ -944,26 +817,67 @@ mod tests {
         assert!(short_parts(None, SpecFields::default()).is_empty());
     }
 
-    /// The Manual link is set off from the summary, and stands alone when
-    /// there is none.
+    /// The one line of `accuracy` as it is drawn `width` wide: the texts of
+    /// each of its lines, joined.
+    fn drawn_line(
+        accuracy: &'static [AccuracyBand],
+        captions: Captions,
+        width: f32,
+    ) -> Vec<String> {
+        let l10n = crate::l10n::english();
+        let specs = Specs {
+            l10n: &l10n,
+            spec: Some(spec(accuracy)),
+            mode_spec: None,
+            manual_url: Some("https://example.com/manual"),
+            fields: SpecFields::default(),
+        };
+        let mut app = crate::app::test_support::test_app();
+        let ctx = crate::app::styled_context();
+        let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(width, 600.0));
+        let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+            let node = specs.line(ui, captions, pt(11.0));
+            show_across(&mut app, ui, &node, &mut Kept::default());
+        });
+        let mut lines: Vec<(f32, String)> = Vec::new();
+        for drawn in crate::app::test_support::drawn_texts(&out) {
+            match lines.last_mut() {
+                Some((y, line)) if *y == drawn.pos.y => line.push_str(drawn.galley.text()),
+                _ => lines.push((drawn.pos.y, drawn.galley.text().to_owned())),
+            }
+        }
+        lines.into_iter().map(|(_, line)| line).collect()
+    }
+
+    /// The parts of the one line are set off from each other, and go on a line
+    /// of their own whole, without what set them off.
     #[test]
-    fn the_summary_is_separated_from_the_manual_link() {
-        let parts = short_parts(Some(&spec(DC_BAND)), SpecFields::default());
+    fn the_one_line_breaks_between_its_parts() {
         assert_eq!(
-            summary_line(&parts, "  ", true).as_deref(),
-            Some("Res: 0.01mV  Acc: \u{00B1}(0.1%+5)  |  ")
+            drawn_line(DC_BAND, Captions::Short, 400.0),
+            ["Res: 0.01mV  Acc: \u{00B1}(0.1%+5)  |  Manual \u{2197}"]
         );
         assert_eq!(
-            summary_line(&parts, "  ", false).as_deref(),
-            Some("Res: 0.01mV  Acc: \u{00B1}(0.1%+5)")
+            drawn_line(AC_BANDS, Captions::Short, 230.0),
+            [
+                "Res: 0.01mV  Acc: \u{00B1}(0.5%+30) 45Hz~1kHz",
+                "Manual \u{2197}"
+            ]
         );
-        assert_eq!(summary_line(&[], "  ", true), None);
+        assert_eq!(
+            drawn_line(AC_BANDS, Captions::Short, 180.0),
+            [
+                "Res: 0.01mV",
+                "Acc: \u{00B1}(0.5%+30) 45Hz~1kHz",
+                "Manual \u{2197}"
+            ]
+        );
     }
 
     /// The one-line layouts carry the row's resolution and accuracy only.
     #[test]
     fn a_row_gives_resolution_and_accuracy_only() {
-        let parts = short_parts(Some(&spec(DC_BAND)), SpecFields::default());
+        let parts = short_parts(Some(spec(DC_BAND)), SpecFields::default());
         assert_eq!(
             parts,
             vec![
@@ -976,22 +890,19 @@ mod tests {
     /// The big meter's line spells its captions out.
     #[test]
     fn the_big_meter_line_has_long_captions() {
-        let parts = build_spec_parts(
-            &crate::l10n::english(),
-            Some(&spec(AC_BANDS)),
-            SpecFields::default(),
-            Captions::Long,
-        );
         assert_eq!(
-            summary_line(&parts, LINK_SEPARATOR, true).as_deref(),
-            Some("Resolution 0.01mV  |  Accuracy \u{00B1}(0.5%+30) 45Hz~1kHz  |  ")
+            drawn_line(AC_BANDS, Captions::Long, 600.0),
+            [
+                "Resolution 0.01mV  |  Accuracy \u{00B1}(0.5%+30) 45Hz~1kHz  |  \
+                 Manual \u{2197}"
+            ]
         );
     }
 
     #[test]
     fn single_band_has_no_frequency_suffix() {
         assert_eq!(
-            compact_accuracy_str(None, &spec(DC_BAND)).as_deref(),
+            compact_accuracy_str(None, spec(DC_BAND)).as_deref(),
             Some("\u{00B1}(0.1%+5)")
         );
     }
@@ -999,7 +910,7 @@ mod tests {
     #[test]
     fn multi_band_appends_first_frequency_range() {
         assert_eq!(
-            compact_accuracy_str(None, &spec(AC_BANDS)).as_deref(),
+            compact_accuracy_str(None, spec(AC_BANDS)).as_deref(),
             Some("\u{00B1}(0.5%+30) 45Hz~1kHz")
         );
     }
@@ -1035,7 +946,7 @@ mod tests {
             },
         ];
         assert_eq!(
-            compact_accuracy_str(None, &spec(WORD_FIRST)).as_deref(),
+            compact_accuracy_str(None, spec(WORD_FIRST)).as_deref(),
             Some("Only for reference 10k~100kHz")
         );
     }
