@@ -132,6 +132,10 @@ pub(crate) fn show<C: 'static>(
     {
         assert_eq!(layout.fault, None);
         super::seen::note(ui.ctx(), &name, &layout.found);
+        super::seen::say_why(ui.ctx(), &name, || {
+            let kept = &self::room(ui.ctx(), &name).kept;
+            dmm_layout::why(node, place, body(ui), &mut Fonts(ui), kept)
+        });
     }
     let mut events = layout.events.iter();
     draw(app, ui, &mut events, egui::Vec2::ZERO);

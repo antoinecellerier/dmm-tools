@@ -40,6 +40,19 @@ pub(super) fn note_scroll(
     ctx.data_mut(|d| d.insert_temp(scrolled_id(name), seen));
 }
 
+/// With `WHY=1` set, and `--nocapture`, a test prints why the choices of what
+/// it lays out have the forms they do, each time that changes.
+pub(super) fn say_why(ctx: &Context, name: impl Hash, why: impl FnOnce() -> Vec<String>) {
+    if std::env::var_os("WHY").is_none() {
+        return;
+    }
+    let (now, id) = (why(), egui::Id::unique(("why", id(name).0)));
+    if ctx.data(|d| d.get_temp::<Vec<String>>(id)).as_ref() != Some(&now) {
+        now.iter().for_each(|line| println!("{line}"));
+        ctx.data_mut(|d| d.insert_temp(id, now));
+    }
+}
+
 /// What was last laid out under `name`.
 pub(crate) fn found(ctx: &Context, name: impl Hash) -> Option<Found> {
     ctx.data(|d| d.get_temp(found_id(name)))

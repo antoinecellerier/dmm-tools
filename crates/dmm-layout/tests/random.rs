@@ -68,7 +68,11 @@ impl Make {
     }
     fn choice(&mut self, n: u64, forms: Vec<Form<Part>>) -> N {
         let c = choice(n, forms).rank(n as u8);
-        if self.r.below(4) == 0 { c.free() } else { c }
+        if self.r.below(4) == 0 {
+            c.adds_no_line()
+        } else {
+            c
+        }
     }
     fn kids(&mut self, depth: u32, most: u64) -> Vec<N> {
         (0..1 + self.r.below(most))

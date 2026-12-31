@@ -91,7 +91,7 @@ impl App {
             dot.show(cx.control()),
             // The link is nothing the user has to act on, and the hover says
             // it either way: named only where that costs no row.
-            choice("status", forms).free(),
+            choice("status", forms).adds_no_line(),
             self.badge(cx),
         ]
         .gap(cx.gap())

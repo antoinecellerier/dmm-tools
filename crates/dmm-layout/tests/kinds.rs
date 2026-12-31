@@ -533,6 +533,52 @@ fn two_of_one_rank_are_a_mistake() {
     );
 }
 
+#[test]
+#[should_panic(expected = "\"none\" is empty, so \"short\" after it is never taken")]
+fn a_form_after_an_empty_one_is_a_mistake() {
+    let none = wrap(vec![nothing()]);
+    let short = boxed(5.0, 10.0);
+    choice::<T>(
+        "words",
+        vec![
+            form("whole", boxed(50.0, 10.0)),
+            form("none", none),
+            form("short", short),
+        ],
+    );
+}
+
+/// Each form with what the place would need, the one taken in brackets.
+#[test]
+fn a_layout_can_say_why() {
+    let shapes = |name| {
+        vec![
+            form("wide", boxed(90.0, 10.0).id(name)),
+            form("high", boxed(40.0, 30.0).id(name)),
+        ]
+    };
+    let tree = column(vec![
+        boxed(20.0, 10.0).into(),
+        choice("shape", shapes("a")).into(),
+        by_width("other", shapes("b")).into(),
+    ]);
+    let why = |w| why(&tree, at(w, 70.0), 14.0, &mut H, &Kept::default());
+    assert_eq!(
+        why(100.0),
+        [
+            "in 100 x 70: [wide] 100 x 30 high 100 x 50",
+            "in 100: [wide] 90 high 40"
+        ]
+    );
+    assert_eq!(
+        why(80.0),
+        [
+            "in 80 x 70: wide 90 x 50 [high] 80 x 70",
+            "in 80: wide 90 [high] 40"
+        ]
+    );
+}
+
 /// Where what grows can't have its comfort, the rest stays small: a lower
 /// window never makes a part of it larger.
 #[test]
@@ -589,7 +635,7 @@ fn free_choices_are_made_in_their_order() {
                 form("short", boxed(30.0, 10.0)),
             ],
         )
-        .free()
+        .adds_no_line()
     };
     let tree = wrap(vec![more("a"), more("b")]);
     let l = once(&tree, 95.0, 500.0);
@@ -607,7 +653,7 @@ fn a_free_choice_costs_no_line() {
             form("short", boxed(30.0, 10.0)),
         ],
     );
-    let tree = wrap(vec![boxed(50.0, 10.0), more.free()]);
+    let tree = wrap(vec![boxed(50.0, 10.0), more.adds_no_line()]);
     assert_eq!(once(&tree, 122.0, 500.0).form("more"), Some("long"));
     let l = once(&tree, 100.0, 500.0);
     assert_eq!(l.form("more"), Some("short"));
@@ -659,7 +705,7 @@ fn a_free_choice_costs_no_line_just_past_a_break() {
             form("short", boxed(30.0, 10.0)),
         ],
     );
-    let tree = wrap(vec![boxed(50.0, 10.0), more.free()]);
+    let tree = wrap(vec![boxed(50.0, 10.0), more.adds_no_line()]);
     for w in 80..110 {
         assert_eq!(
             once(&tree, w as f32, 500.0).form("more"),
@@ -682,7 +728,7 @@ fn a_free_choice_comes_after_the_others() {
             ],
         )
     };
-    let link = two("link", 60.0, 30.0).free();
+    let link = two("link", 60.0, 30.0).adds_no_line();
     let notice = two("notice", 60.0, 30.0).rank(1);
     let tree = wrap(vec![link, notice]);
     for w in 60..160 {
@@ -852,7 +898,7 @@ fn text_shrinks_before_anything_else_gives_way() {
     let line = || {
         row(vec![
             text(10.0, Gives::Nothing).into(),
-            more().free().into(),
+            more().adds_no_line().into(),
         ])
     };
     assert_eq!(size(line(), 150.0), (15.0, 15.0));

@@ -244,7 +244,7 @@ pub(crate) enum Kind<L> {
         name: Id,
         rank: u8,
         /// It takes a better form only where that costs no height.
-        free: bool,
+        no_line: bool,
         forms: Vec<Form<L>>,
     },
     /// Its text as large as the width lets it be.
@@ -434,7 +434,7 @@ impl<L> Node<L> {
         self
     }
     /// Choices are made in this order, the most important first. No two in
-    /// one place have the same, but for [`free`](Self::free) ones: those are
+    /// one place have the same, but for ones that [add no line](Self::adds_no_line): those are
     /// made last, and need none.
     pub fn rank(mut self, to: impl Into<u8>) -> Self {
         if let Kind::Choice { rank, .. } = &mut self.kind {
@@ -447,11 +447,11 @@ impl<L> Node<L> {
     /// A choice that takes a better form only where that costs no height: a
     /// word more on a line, never a line more. In a [`fit_width`] it does not
     /// cost the text its size either.
-    pub fn free(mut self) -> Self {
-        if let Kind::Choice { free, .. } = &mut self.kind {
-            *free = true;
+    pub fn adds_no_line(mut self) -> Self {
+        if let Kind::Choice { no_line, .. } = &mut self.kind {
+            *no_line = true;
         } else {
-            self.misuse("free");
+            self.misuse("adds_no_line");
         }
         self
     }
@@ -530,6 +530,21 @@ impl<L> Node<L> {
                 least: needs(least),
                 ..Track::default()
             },
+        }
+    }
+
+    /// Nothing in it takes room.
+    fn shows_nothing(&self) -> bool {
+        let roomy = |track: &Track| track.least > 0 || track.want.is_some();
+        match &self.kind {
+            Kind::Leaf { .. } => false,
+            Kind::Stack { items, .. } if items.iter().any(|i| roomy(&i.track)) => false,
+            Kind::Within { pad, .. } if *pad != Size::default() => false,
+            _ => {
+                let mut nothing = self.hold.is_none();
+                self.kids(|kid| nothing = nothing && kid.shows_nothing());
+                nothing
+            }
         }
     }
 
@@ -687,10 +702,23 @@ pub fn table<L>(rows: Vec<Vec<Cell<L>>>) -> Node<L> {
         within: vec![],
     })
 }
+/// An empty form always fits, and none after it is ever taken.
+#[track_caller]
+fn all_can_be_had<L>(forms: &[Form<L>]) {
+    debug_assert!(!forms.is_empty(), "there is a form to have");
+    if cfg!(debug_assertions)
+        && let Some(at) = forms.iter().position(|form| form.node.shows_nothing())
+        && let Some(hidden) = forms[at..].iter().find(|form| !form.node.shows_nothing())
+    {
+        let (empty, hidden) = (forms[at].key, hidden.key);
+        panic!("the form {empty:?} is empty, so {hidden:?} after it is never taken");
+    }
+}
 /// The first of `forms` the width has room for: a [`choice`] that no height
 /// has a say in, and that can stand in a [`fill`].
+#[track_caller]
 pub fn by_width<L>(name: impl Hash, forms: Vec<Form<L>>) -> Node<L> {
-    debug_assert!(!forms.is_empty(), "there is a form to have");
+    all_can_be_had(&forms);
     Node::new(Kind::ByWidth {
         name: id(name),
         forms,
@@ -698,11 +726,13 @@ pub fn by_width<L>(name: impl Hash, forms: Vec<Form<L>>) -> Node<L> {
 }
 /// The ways to show one thing, the best first and the one that takes the
 /// least last. The same name in two forms of something is the same choice.
+#[track_caller]
 pub fn choice<L>(name: impl Hash, forms: Vec<Form<L>>) -> Node<L> {
+    all_can_be_had(&forms);
     Node::new(Kind::Choice {
         name: id(name),
         rank: 0,
-        free: false,
+        no_line: false,
         forms,
     })
 }

@@ -70,7 +70,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     }
 
     /// The narrowest `n` can be with every text whole and on one line, and
-    /// what [adds no line](crate::Node::free) at its least.
+    /// what [adds no line](crate::Node::adds_no_line) at its least.
     pub fn whole_w(&mut self, n: usize, s: f32) -> Unit {
         self.narrow_w(n, s, Of::Whole)
     }
@@ -149,8 +149,8 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 let f = self.way(n, 0, s);
                 self.narrow_w(self.kid(n, f), s, of)
             }
-            Kind::Choice { free, forms, .. } => {
-                let f = if *free && of == Of::Whole {
+            Kind::Choice { no_line, forms, .. } => {
+                let f = if *no_line && of == Of::Whole {
                     forms.len() - 1
                 } else {
                     self.form_of(n)

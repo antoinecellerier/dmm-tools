@@ -170,6 +170,15 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             Kind::ByWidth { name, forms } => {
                 let f = self.way(n, r.w, s);
                 self.out.found.forms.push((*name, forms[f].key));
+                if self.why.is_some() {
+                    let mut line = format!("in {:.0}:", points(r.w));
+                    for (i, form) in forms.iter().enumerate() {
+                        let needs = points(self.least_w(self.kid(n, i), s)).ceil();
+                        let mark = if i == f { ["[", "]"] } else { ["", ""] };
+                        line += &format!(" {}{}{} {needs:.0}", mark[0], form.key, mark[1]);
+                    }
+                    self.why.get_or_insert_default().push(line);
+                }
                 self.place(self.kid(n, f), r, s);
             }
             Kind::Choice { name, forms, .. } => {

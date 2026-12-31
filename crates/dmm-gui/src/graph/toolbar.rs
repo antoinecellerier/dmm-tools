@@ -408,7 +408,7 @@ impl Graph {
                 ),
             ],
         )
-        .free()
+        .adds_no_line()
     }
 
     fn window_list(&self, cx: &Cx<'_>, keys: String, current: Option<usize>) -> Custom<Self> {

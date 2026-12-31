@@ -110,9 +110,9 @@ the others take better forms only while it has that. Where no forms leave it
 that much, all stay in their cheapest: a better one would take from what is
 short already, and a window made lower would show some part larger.
 
-**A free choice never costs a line.** Some things are worth showing only where
+**Some choices add no line.** Some things are worth showing only where
 there is room anyway, such as the cable's name in the top bar. Such a choice,
-marked `free`, takes a better form only where nothing gets higher by it. It
+marked `adds_no_line`, takes a better form only where nothing gets higher by it. It
 comes after all the others whatever its rank, as what they look like decides
 what costs a line.
 
@@ -244,10 +244,11 @@ They found faults no window had shown yet.
 
 **Another form.** Give the choice one more `form`, in its place from best to
 last. One that has nothing to show this time is left out of the list: an empty
-one always fits, and would stand in front of the forms after it. The last is
+one always fits, so the forms after it would never be taken, and a debug build
+stops at it. The last is
 the one a window too small for anything gets, so it takes the least; the others
 need not get smaller one by one. What only some windows have room for is a
-`free` choice, which needs no thought about its rank.
+choice that `adds_no_line`, which needs no thought about its rank.
 
 **Something that comes and goes.** A badge or a warning goes into the `wrap` or
 the row it is read with. A row of texts or a `wrap` that is held keeps its
@@ -255,12 +256,25 @@ room. Where that room should be there from the start, as for a longer number,
 it is `room_for` the longest.
 
 **Something only where there is room anyway.** At the end of a line, such as a
-unit or a cable's name: a `free` choice between it and `nothing()`. It shows
-where no line is added by it, and no text shrinks for it.
+unit or a cable's name: a choice between it and `nothing()` that
+`adds_no_line`. No text shrinks for it either.
+
+**What to hold.** What changes while readings tick, and would move or resize
+something else each time: a figure, its unit, a badge that comes and goes. Not
+what only the user changes.
 
 **What belongs in an epoch.** What makes it another reading: the meter, the mode
 and whether there are sub-values. Not a range, a badge or a setting that can be
 switched on and off, or the room would be let go each time it changes.
+
+**Why a form is there.** `WHY=1 cargo test -p dmm-gui -- <test> --nocapture`
+prints each choice a test lays out, in the order they are made, with the width
+and height the whole place would need in each form, and the one it has in
+brackets:
+
+```text
+in 520 x 300: transposed 559 x 47 [columns] 520 x 115 stacked 520 x 220
+```
 
 **Another panel.** It returns a `Node` and gets a place in the column's tree in
 `app/layout.rs`. If it has forms it needs a `Rank` in `layout/mod.rs`: how soon

@@ -23,8 +23,34 @@ pub fn solve<'t, L>(
     host: &mut impl Host<L>,
     kept: &mut Kept,
 ) -> Layout<'t, L> {
+    solve_with(tree, area, scale, host, kept, None).0
+}
+
+/// Why the choices in `tree` have the forms [`solve`] gives them: a line for
+/// each on show, in the order they are made. `[ ]` marks the form it has; what
+/// is after a form is the width and height all of its place would need with it.
+/// Of a [`by_width`](crate::by_width) it is the width it needs itself.
+pub fn why<L>(
+    tree: &Node<L>,
+    area: Rect,
+    scale: f32,
+    host: &mut impl Host<L>,
+    kept: &Kept,
+) -> Vec<String> {
+    solve_with(tree, area, scale, host, &mut kept.clone(), Some(vec![])).1
+}
+
+fn solve_with<'t, L>(
+    tree: &'t Node<L>,
+    area: Rect,
+    scale: f32,
+    host: &mut impl Host<L>,
+    kept: &mut Kept,
+    why: Option<Vec<String>>,
+) -> (Layout<'t, L>, Vec<String>) {
     kept.begin(area.w, area.h);
     let mut s = Solver::new(tree, host, kept, scale);
+    s.why = why;
     let mut place = Place {
         x: 0,
         y: 0,
@@ -45,9 +71,9 @@ pub fn solve<'t, L>(
         h: points(takes.h),
     };
     s.place(0, place, scale);
-    let out = s.out;
+    let made = (s.out, s.why.unwrap_or_default());
     kept.end();
-    out
+    made
 }
 
 /// The least place `tree` is whole in, with all that gives way at its least,
@@ -93,7 +119,7 @@ pub(crate) struct Slot {
     pub epoch: u64,
     pub rank: u8,
     /// Its better forms may cost no height.
-    pub free: bool,
+    pub no_line: bool,
     /// Its forms, the best first.
     pub keys: Vec<&'static str>,
     /// The one it has.
@@ -120,6 +146,8 @@ pub(crate) struct Solver<'a, 't, L, H> {
     /// Nothing got less than it takes so far.
     pub sound: bool,
     pub out: Layout<'t, L>,
+    /// What [`why`] says so far, where it is asked.
+    pub why: Option<Vec<String>>,
 }
 
 impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
@@ -137,6 +165,7 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             origin: (0.0, 0.0),
             sound: false,
             out: Layout::default(),
+            why: None,
         };
         s.read(tree, 0, 0, None);
         s.narrowest(None, 0, scale);
@@ -236,7 +265,7 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
         let Kind::Choice {
             name,
             rank,
-            free,
+            no_line,
             forms,
         } = &node.kind
         else {
@@ -253,7 +282,7 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             debug_assert!(
                 self.slots
                     .iter()
-                    .all(|s| s.scope != scope || s.free || *free || s.rank != *rank),
+                    .all(|s| s.scope != scope || s.no_line || *no_line || s.rank != *rank),
                 "two choices of rank {rank} in one place"
             );
             let place = &self.nodes[scope].node.kind;
@@ -273,7 +302,7 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
                 name: *name,
                 epoch,
                 rank: *rank,
-                free: *free,
+                no_line: *no_line,
                 keys,
                 form: 0,
                 last,

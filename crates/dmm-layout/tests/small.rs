@@ -148,7 +148,7 @@ impl Make<'_> {
             11 => choice(n, vec![form("a", self.kid(d)), form("b", self.kid(d))]).rank(n as u8),
             12 => choice(n, vec![form("a", self.kid(d)), form("b", self.kid(d))])
                 .rank(n as u8)
-                .free(),
+                .adds_no_line(),
             _ => {
                 self.in_fill = true;
                 let f = fill(

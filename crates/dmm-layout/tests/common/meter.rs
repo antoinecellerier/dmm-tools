@@ -588,7 +588,7 @@ impl Window {
                 ],
             )
             .rank(Rank::Link as u8)
-            .free(),
+            .adds_no_line(),
             row(vec![
                 nothing().grow(1.0),
                 button("v0.12", pt(13.0)).into(),

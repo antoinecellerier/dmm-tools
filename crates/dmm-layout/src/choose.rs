@@ -1,6 +1,6 @@
 //! Which form each choice has.
 
-use crate::measure::{Host, Unit};
+use crate::measure::{ENDLESS, Host, Unit, points};
 use crate::size::Of;
 use crate::solve::Solver;
 use crate::tree::Kind;
@@ -173,8 +173,31 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             if !news {
                 #[cfg(debug_assertions)]
                 self.look_for_costly(scope, n, (w, h), s);
+                if self.why.is_some() {
+                    self.say_why(scope, n, (w, h), s);
+                }
                 return;
             }
+        }
+    }
+
+    /// A line of [`why`](crate::why) for each choice on show in the place `scope`.
+    fn say_why(&mut self, scope: usize, n: usize, (w, h): (Unit, Unit), s: f32) {
+        let mut slots = self.on_show(scope, n);
+        slots.sort_by_key(|slot| self.turn(*slot));
+        for slot in slots {
+            let has = self.slots[slot].form;
+            let mut line = format!("in {}:", across(w, h));
+            for form in 0..self.slots[slot].keys.len() {
+                self.choose(slot, form);
+                let takes = self.size(n, w, s, Of::Need);
+                let key = self.slots[slot].keys[form];
+                let mark = if form == has { ["[", "]"] } else { ["", ""] };
+                let needs = across(w + takes.over, takes.h);
+                line += &format!(" {}{key}{} {needs}", mark[0], mark[1]);
+            }
+            self.choose(slot, has);
+            self.why.get_or_insert_default().push(line);
         }
     }
 
@@ -277,7 +300,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     /// cost none.
     fn costly(&mut self, shown: &[usize], n: usize, w: Unit, s: f32) -> Option<(usize, usize)> {
         shown.iter().find_map(|&slot| {
-            if !self.slots[slot].free {
+            if !self.slots[slot].no_line {
                 return None;
             }
             let had = self.slots[slot].form;
@@ -302,14 +325,14 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             let (has, spares) = (slot.keys[slot.form], slot.keys[form]);
             self.out
                 .fault
-                .get_or_insert_with(|| format!("free, and {has} costs more than {spares}"));
+                .get_or_insert_with(|| format!("adds no line, and {has} costs more than {spares}"));
         }
     }
 
     /// When a choice is made: by rank, and those that may cost no height last,
     /// as what the others have decides what costs any.
     fn turn(&self, slot: usize) -> (bool, u8) {
-        (self.slots[slot].free, self.slots[slot].rank)
+        (self.slots[slot].no_line, self.slots[slot].rank)
     }
 
     /// How good the forms are: the less the better. The first in rank counts
@@ -367,18 +390,26 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             let had = self.slots[slot].form;
             let now = whole(self);
             let mut short = false;
-            let free = self.slots[slot].free;
+            let no_line = self.slots[slot].no_line;
             for form in 0..had {
                 self.choose(slot, form);
                 let takes = whole(self);
                 let room = takes.fits(h) || !fits && takes.over <= now.over;
-                if room && (!(refused || free) || takes.h <= now.h) {
+                if room && (!(refused || no_line) || takes.h <= now.h) {
                     break;
                 }
-                short |= takes.over == 0 && !free;
+                short |= takes.over == 0 && !no_line;
                 self.choose(slot, had);
             }
             refused |= short;
         }
     }
+}
+
+fn across(w: Unit, h: Unit) -> String {
+    let part = |units| match units {
+        ENDLESS.. => "any".to_string(),
+        _ => format!("{:.0}", points(units).ceil()),
+    };
+    format!("{} x {}", part(w), part(h))
 }

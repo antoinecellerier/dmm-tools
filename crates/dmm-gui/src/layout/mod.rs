@@ -11,8 +11,8 @@ mod piece;
 #[cfg(test)]
 mod seen;
 
-/// What gives way last comes first: one scale for the window. A `free` choice
-/// comes after them all, whatever its rank.
+/// What gives way last comes first: one scale for the window. A choice that
+/// adds no line comes after them all, whatever its rank.
 #[repr(u8)]
 #[derive(Clone, Copy)]
 pub(crate) enum Rank {

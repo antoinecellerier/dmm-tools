@@ -19,5 +19,5 @@ mod tree;
 pub use kept::Kept;
 pub use measure::{Host, Measure, Size};
 pub use place::{Event, Found, Layout, Rect};
-pub use solve::{least, solve};
+pub use solve::{least, solve, why};
 pub use tree::*;
