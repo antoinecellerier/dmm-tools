@@ -31,20 +31,20 @@ impl From<Rank> for u8 {
 }
 
 pub(crate) use build::{
-    AsNode, Cx, Forms, Part, Parts, Said, column, column_of, filler, forms, parts, row, row_of,
-    said, wrap, wrap_of,
+    AsNode, Cells, Cx, Forms, Line, Part, Parts, Said, cells, column, column_of, filler, forms,
+    line, parts, row, row_of, said, table, wrap, wrap_of,
 };
 pub(crate) use dmm_layout::{
-    Align, Id, Item, Len, Measure, Size, choice, column, em, fill, fit_width, flow, form, id, leaf,
-    nothing, page, pt, row, scroll, sized_text, wrap,
+    Align, Cell, Id, Item, Len, Measure, Size, by_width, choice, column, em, fill, fit_width, flow,
+    form, id, leaf, nothing, page, pt, row, scroll, sized_text, wrap,
 };
-#[cfg(test)]
 #[cfg(test)]
 pub(crate) use draw::{Room, room, set_room};
 pub(crate) use draw::{height_across, least, room_is_for, show, show_across, size_of};
 pub(crate) use piece::{
-    Button, Content, Custom, Draw, FOLDS_AT, LINE_ACROSS, Link, Piece, Slot, Style, Text, button,
-    custom, landmark, line_across, link, measure_text, panel, piece, rule, space, text, text_size,
+    Button, Content, Custom, Draw, FOLDS_AT, LINE_ACROSS, Link, Piece, SaidLine, Slot, Style, Text,
+    button, custom, landmark, line_across, link, measure_text, panel, piece, rule, space, text,
+    text_size,
 };
 #[cfg(test)]
 pub(crate) use seen::{Scrolled, found, scrolled, show_plain};

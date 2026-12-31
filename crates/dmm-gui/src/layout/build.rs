@@ -14,11 +14,13 @@ use std::hash::Hash;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-use dmm_layout::{Form, Item, Len, Size, pt};
+use dmm_layout::{Cell, Form, Item, Len, Size, pt};
 use dmm_shared::l10n::{Arg, Localizer};
 use eframe::egui::{Color32, TextStyle, Ui};
 
-use super::piece::{Button, Draw, Link, Piece, Rule, Style, Text, link, rule, text, text_size};
+use super::piece::{
+    Button, Draw, Link, Piece, Rule, SaidLine, Style, Text, link, rule, text, text_size,
+};
 use super::{Node, nothing};
 use crate::app::{App, Sizing};
 use crate::theme::ThemeColors;
@@ -135,6 +137,16 @@ impl<'a, C: 'static> Cx<'a, C> {
     /// The gap between lines.
     pub(crate) fn line_gap(&self) -> Len {
         pt(self.ui.spacing().item_spacing.y)
+    }
+
+    /// The words of a [`line`], which only a screen reader says: none are
+    /// made up while nothing listens.
+    pub(crate) fn heard(&self, words: impl FnOnce() -> String) -> String {
+        if crate::a11y::screen_reader_on(self.ui.ctx()) {
+            words()
+        } else {
+            String::new()
+        }
     }
 
     /// A gap of `points`, or what a finger needs.
@@ -301,6 +313,60 @@ impl<L> Forms<L> for Vec<Form<L>> {
     }
 }
 
+/// A row of a [`table`]: what a screen reader says of it, and its cells.
+pub(crate) struct Line<C = App> {
+    said: String,
+    cells: Vec<Cell<Piece<C>>>,
+}
+
+pub(crate) fn line<C>(said: impl Into<String>, cells: Vec<Cell<Piece<C>>>) -> Line<C> {
+    Line {
+        said: said.into(),
+        cells,
+    }
+}
+
+/// `lines` whose cells stand on the same columns. Each is heard as one, so
+/// its texts are [`silent`](Text::silent).
+pub(crate) fn table<C: 'static>(name: impl Hash, lines: Vec<Line<C>>) -> Node<C> {
+    let mut said: Vec<Piece<C>> = Vec::with_capacity(lines.len());
+    let mut rows = Vec::with_capacity(lines.len());
+    for (i, line) in lines.into_iter().enumerate() {
+        said.push(std::rc::Rc::new(SaidLine::new((&name, i), line.said)));
+        rows.push(line.cells);
+    }
+    dmm_layout::table(rows).rows_within(said)
+}
+
+/// What can stand in a row of a table: a cell, what is one by itself, one
+/// that is not always there, or several.
+#[diagnostic::on_unimplemented(message = "`{Self}` can't stand in a row of cells")]
+pub(crate) trait Cells<C> {
+    fn add(self, to: &mut Vec<Cell<Piece<C>>>);
+}
+impl<C> Cells<C> for Cell<Piece<C>> {
+    fn add(self, to: &mut Vec<Self>) {
+        to.push(self);
+    }
+}
+impl<C> Cells<C> for Node<C> {
+    fn add(self, to: &mut Vec<Cell<Piece<C>>>) {
+        to.push(dmm_layout::cell(self));
+    }
+}
+impl<C: 'static> Cells<C> for Text {
+    fn add(self, to: &mut Vec<Cell<Piece<C>>>) {
+        to.push(dmm_layout::cell(self));
+    }
+}
+impl<C, T: Cells<C>> Cells<C> for Vec<T> {
+    fn add(self, to: &mut Vec<Cell<Piece<C>>>) {
+        for cell in self {
+            cell.add(to);
+        }
+    }
+}
+
 pub(crate) fn row_of<C>(parts: Vec<Part<C>>) -> Node<C> {
     let mut items = Vec::new();
     for part in parts {
@@ -339,6 +405,14 @@ macro_rules! forms {
         all
     }};
 }
+/// The cells of a [`line`], each in the next column.
+macro_rules! cells {
+    ($($cell:expr),* $(,)?) => {{
+        let mut all = Vec::new();
+        $($crate::layout::Cells::add($cell, &mut all);)*
+        all
+    }};
+}
 /// Beside each other: [`parts!`] in a `row`.
 macro_rules! row {
     ($($part:expr),* $(,)?) => { $crate::layout::row_of($crate::layout::parts![$($part),*]) };
@@ -351,7 +425,7 @@ macro_rules! column {
 macro_rules! wrap {
     ($($part:expr),* $(,)?) => { $crate::layout::wrap_of($crate::layout::parts![$($part),*]) };
 }
-pub(crate) use {column, forms, parts, row, said, wrap};
+pub(crate) use {cells, column, forms, parts, row, said, wrap};
 
 /// What is said of a node, said of anything that becomes one.
 pub(crate) trait AsNode<C: 'static = App>: Into<Node<C>> + Sized {
@@ -363,6 +437,11 @@ pub(crate) trait AsNode<C: 'static = App>: Into<Node<C>> + Sized {
     /// Never smaller than `other` would be.
     fn with_room_for<P: Draw<C> + 'static>(self, other: P) -> Node<C> {
         self.into().room_for(std::rc::Rc::new(other))
+    }
+
+    /// The cell of a table it is, to say where that stands.
+    fn cell(self) -> Cell<Piece<C>> {
+        dmm_layout::cell(self)
     }
 
     /// Drawn inside `around`: a landmark, a panel, what a screen reader says

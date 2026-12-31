@@ -96,7 +96,7 @@ impl Make<'_> {
     fn at(&mut self, depth: usize, top: bool) -> N {
         let n = self.name();
         let d = depth - 1;
-        match self.p.below(if self.in_fill { 9 } else { 12 }) {
+        match self.p.below(if self.in_fill { 11 } else { 14 }) {
             0 => column(vec![self.item(d, top, true), self.item(d, top, true)]).gap(pt(3.0)),
             1 => column(vec![self.item(d, top, true), self.item(d, top, true)])
                 .gap(pt(3.0))
@@ -113,6 +113,7 @@ impl Make<'_> {
                 wrap_led(vec![(None, self.kid(d)), (Some(lead), self.kid(d))])
                     .gap(pt(4.0))
                     .line_gap(pt(1.0))
+                    .hanging(pt(3.0))
                     .hold(n)
             }
             6 => {
@@ -136,8 +137,16 @@ impl Make<'_> {
             8 => flow(vec![vec![self.kid(d)], vec![self.kid(d)]])
                 .gaps(&[], pt(5.0))
                 .line_gap(pt(2.0)),
-            9 => choice(n, vec![form("a", self.kid(d)), form("b", self.kid(d))]).rank(n as u8),
-            10 => choice(n, vec![form("a", self.kid(d)), form("b", self.kid(d))])
+            9 => {
+                let first = vec![cell(self.leaf()), cell(self.kid(d)).ends()];
+                let second = vec![cell(self.kid(d)).over(2).centred()];
+                table(vec![first, second])
+                    .column_gaps(vec![pt(3.0)], pt(2.0))
+                    .line_gap(pt(2.0))
+            }
+            10 => by_width(n, vec![form("a", self.kid(d)), form("b", self.kid(d))]),
+            11 => choice(n, vec![form("a", self.kid(d)), form("b", self.kid(d))]).rank(n as u8),
+            12 => choice(n, vec![form("a", self.kid(d)), form("b", self.kid(d))])
                 .rank(n as u8)
                 .free(),
             _ => {

@@ -1151,7 +1151,7 @@ mod tests {
         // height at one of the widths.
         for panels in [&with_log[..], &with_graph] {
             steps(panels, 200.0, &[lines, ["full", "stacked", "none"]]);
-            steps(panels, 300.0, &[table]);
+            steps(panels, 300.0, &[lines, table]);
         }
         // A reading with sub-values asks for more.
         let full_from = |subs| {

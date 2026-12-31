@@ -94,8 +94,17 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             }
             Kind::Stack {
                 axis: Axis::Down, ..
+            } => self.most(n, |me, k| me.least_w(k, s)),
+            Kind::Wrap { hanging, .. } => {
+                // Any but the first can start a line.
+                let first = (0..self.len(n)).map(|i| self.kid(n, i)).next();
+                let hanging = hanging.units(s);
+                self.most(n, |me, k| {
+                    let least = me.least_w(k, s);
+                    let hangs = least > 0 && Some(k) != first;
+                    least + if hangs { hanging } else { 0 }
+                })
             }
-            | Kind::Wrap { .. } => self.most(n, |me, k| me.least_w(k, s)),
             Kind::Stack { gap, items, .. } => {
                 let (mut sum, mut wish, mut count) = (0, 0, 0);
                 for (i, item) in items.iter().enumerate() {
@@ -120,6 +129,11 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                     first = first.max(self.least_w(self.kid(n, i), s));
                 }
                 w - tracks[0] + first
+            }
+            Kind::Table { .. } => self.table_w(n, s),
+            Kind::ByWidth { .. } => {
+                let f = self.way(n, 0, s);
+                self.least_w(self.kid(n, f), s)
             }
             Kind::Choice { .. } => {
                 let f = self.form_of(n);
@@ -164,6 +178,8 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             }
             Kind::Wrap { .. } => self.lines(n, ENDLESS, s).w,
             Kind::Flow { .. } => self.tracks(n, 1, s).1.max(self.least_w(n, s)),
+            Kind::Table { .. } => self.table_w(n, s),
+            Kind::ByWidth { .. } => self.wish_w(self.kid(n, 0), s),
             Kind::Choice { .. } => {
                 let f = self.form_of(n);
                 self.wish_w(self.kid(n, f), s)
@@ -392,6 +408,11 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                     over: past(least, w),
                 }
             }
+            Kind::Table { .. } => self.table_size(n, w, s),
+            Kind::ByWidth { .. } => {
+                let f = self.way(n, w, s);
+                self.size(self.kid(n, f), w, s, of)
+            }
             Kind::Choice { .. } => {
                 let f = self.form_of(n);
                 self.size(self.kid(n, f), w, s, of)
@@ -467,6 +488,10 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 } else {
                     base
                 }
+            }
+            Kind::ByWidth { .. } => {
+                let f = self.way(n, w, s);
+                self.base(self.kid(n, f), w, s, h)
             }
             Kind::Choice { .. } => {
                 let f = self.form_of(n);

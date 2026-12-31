@@ -12,6 +12,7 @@ mod measure;
 mod place;
 mod size;
 mod solve;
+mod table;
 mod text;
 mod tree;
 

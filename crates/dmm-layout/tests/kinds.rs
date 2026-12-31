@@ -903,3 +903,101 @@ fn a_held_column_keeps_its_form() {
     assert_eq!(form_of(0, 3).0, "line", "as high as it was");
     assert_eq!(form_of(1, 3).0, "full", "of something else");
 }
+
+/// Its columns are as wide as what is in them; what is loose or over several
+/// only keeps clear of what is beside it, and moves columns where it must.
+#[test]
+fn a_table_s_rows_stand_on_the_same_columns() {
+    let table = |name: f32, note: f32| {
+        table(vec![
+            vec![
+                cell(nothing()),
+                cell(boxed(name, 10.0).id("name")).over(2).centred(),
+            ],
+            vec![
+                cell(boxed(20.0, 10.0)),
+                cell(boxed(30.0, 10.0).id("number")).ends(),
+                cell(boxed(10.0, 10.0).id("unit")),
+                cell(boxed(40.0, 10.0).id("second")).ends(),
+            ],
+            vec![
+                cell(nothing()),
+                cell(boxed(12.0, 10.0).id("short")).ends(),
+                cell(boxed(note, 10.0)).loose(),
+                cell(boxed(20.0, 10.0).id("after")).ends(),
+            ],
+        ])
+        .column_gaps(vec![pt(8.0), pt(2.0), pt(8.0)], pt(2.0))
+        .line_gap(pt(3.0))
+    };
+    let tree = table(20.0, 5.0);
+    let l = once(&tree, 200.0, 100.0);
+    assert_eq!(l.size, Size { w: 118.0, h: 36.0 });
+    assert_eq!(x(&l, "number"), (28.0, 13.0));
+    assert_eq!(x(&l, "unit"), (60.0, 13.0));
+    assert_eq!(x(&l, "second"), (78.0, 13.0));
+    assert_eq!(x(&l, "short"), (46.0, 26.0), "ends where the number does");
+    assert_eq!(x(&l, "name"), (39.0, 0.0), "over the middle of both");
+    // One that reaches out of its column has the room its row leaves.
+    let tree = table(20.0, 30.0);
+    let l = once(&tree, 200.0, 100.0);
+    assert_eq!(x(&l, "second"), (78.0, 13.0));
+    assert_eq!(x(&l, "after"), (98.0, 26.0));
+    // And with none left, what follows moves on by what it lacks.
+    let tree = table(20.0, 40.0);
+    let l = once(&tree, 200.0, 100.0);
+    assert_eq!(x(&l, "after"), (102.0, 26.0));
+    assert_eq!(x(&l, "second"), (82.0, 13.0));
+    // A name wider than its columns stays inside the table.
+    let tree = table(120.0, 5.0);
+    let l = once(&tree, 200.0, 100.0);
+    assert_eq!(x(&l, "name").0, 0.0);
+    assert_eq!(l.size.w, 129.0);
+}
+
+#[test]
+fn a_table_s_texts_share_a_baseline() {
+    let tree = table(vec![vec![
+        cell(t(1.0, 20.0)),
+        cell(t(1.0, 10.0).id("small")),
+    ]]);
+    assert_eq!(x(&once(&tree, 100.0, 50.0), "small"), (20.0, 8.0));
+}
+
+#[test]
+fn the_first_form_the_width_has_room_for() {
+    let forms = vec![
+        form("far", boxed(90.0, 10.0)),
+        form("near", boxed(60.0, 10.0)),
+        form("under", boxed(30.0, 20.0)),
+    ];
+    let tree = by_width("shape", forms);
+    for (w, shape) in [
+        (90.0, "far"),
+        (89.0, "near"),
+        (60.0, "near"),
+        (59.0, "under"),
+        (10.0, "under"),
+    ] {
+        let l = solve(&tree, at(w, 50.0), 14.0, &mut H, &mut Kept::default());
+        assert_eq!(l.form("shape"), Some(shape), "{w}");
+    }
+    let least = least(&tree, 0.0, 14.0, &mut H, &Kept::default());
+    assert_eq!(least, Size { w: 30.0, h: 20.0 });
+}
+
+#[test]
+fn the_lines_after_the_first_hang() {
+    let items = |last: &str| {
+        (0..4)
+            .map(|_| boxed(30.0, 10.0))
+            .chain([boxed(30.0, 10.0).id(last)])
+    };
+    let tree = wrap(items("last").collect()).hanging(pt(12.0));
+    // Three on the first, and the two after it start further in.
+    let l = once(&tree, 95.0, 50.0);
+    assert_eq!(x(&l, "last"), (42.0, 10.0));
+    // With no room for that, one goes a line further down.
+    let l = once(&tree, 71.0, 50.0);
+    assert_eq!(x(&l, "last"), (12.0, 30.0));
+}

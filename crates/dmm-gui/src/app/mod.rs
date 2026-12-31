@@ -635,9 +635,6 @@ pub struct App {
     /// The size the reading's value was last drawn at in a column, which it
     /// keeps when the link is lost.
     reading_size_drawn: f32,
-    /// How wide the Statistics columns have been drawn since its figures
-    /// started over.
-    stats_widths: stats_panel::StatsWidths,
     /// Transient big meter mode (not persisted to settings).
     big_meter_mode: BigMeterMode,
     /// The radius of the screen's rounded corners in pixels, when the window
@@ -860,7 +857,6 @@ impl App {
             big_meter: big_meter::BigMeter::default(),
             columns_under_window: None,
             reading_size_drawn: crate::display::BASE_READING_FONT_SIZE,
-            stats_widths: stats_panel::StatsWidths::default(),
             big_meter_mode: BigMeterMode::Off,
             screen_corner_px: 0.0,
             safe_area: None,
@@ -1782,12 +1778,12 @@ mod tests {
     /// The most strings the main scenes may draw without going through the
     /// localizer. Comes down as each panel's text moves into `i18n/`, and
     /// ends at what is meant to stay as it is: brand and model names, key
-    /// names, theme names, the version, numbers formatted in Rust (`500K`),
-    /// the commands and links a notice quotes, a spec text's English on the
-    /// hover of its translation, and egui's own colour picker (Hue, R, G, B,
-    /// U8). Two above the Linux count: macOS draws a Minimise row in the
+    /// names, theme names, the version, numbers formatted in Rust (`500K`) and
+    /// their units, the commands and links a notice quotes, a spec text's
+    /// English on the hover of its translation, and egui's own colour picker
+    /// (Hue, R, G, B, U8). Two above the Linux count: macOS draws a Minimise row in the
     /// shortcut help.
-    const UNTRANSLATED_CEILING: usize = 49;
+    const UNTRANSLATED_CEILING: usize = 50;
 
     /// Every distinct text the whole app draws or names to a screen reader
     /// in `scene`, under the pseudo-locale, that has a word outside the
@@ -2236,15 +2232,11 @@ mod tests {
             m.mode = "Ohm".into();
             app.deliver(connection::DmmMessage::Measurement(m));
         }
-        let texts = drawn_texts(&last_frame(&mut app));
-        assert!(
-            texts.iter().any(|t| t.ends_with("1.0500 k\u{3a9}")),
-            "no kΩ figure in {texts:#?}"
-        );
-        assert!(
-            !texts.iter().any(|t| t.ends_with("1.0500 M\u{3a9}")),
-            "a kΩ figure captioned MΩ in {texts:#?}"
-        );
+        let (nodes, _) = a11y(&last_frame(&mut app));
+        let mut lines = nodes.iter().filter_map(|(_, n)| n.value());
+        let min = lines.find(|said| said.starts_with("Min"));
+        let min = min.expect("a line of Min");
+        assert!(min.contains("1.0500 kilohms"), "{min}");
     }
 
     /// The library's labels are drawn in the app's language — a mode, one
@@ -2268,6 +2260,8 @@ mod tests {
             ..Settings::default()
         };
         settings.hidden_series.insert("Max".to_string());
+        // Its Max is a word of its own, the same in both.
+        settings.set_shown(Panel::Statistics, false);
         let mut app = App::from_settings(settings, dmm_lib::Clock::real());
         app.l10n = french();
         app.connection.state = ConnectionState::Connected;

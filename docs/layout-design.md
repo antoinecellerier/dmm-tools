@@ -69,7 +69,9 @@ A `Node` is one of these; `tree.rs` has the exact rules.
 | `row`, `column` | things beside or under each other, and which grow or give way |
 | `wrap`, `wrap_led` | things on as many lines as they take, each with what separates it from the one before; the last can have the rest of its line, and so stand at the end of it |
 | `flow` | rows of aligned cells, in as few rows as the width allows columns |
+| `table` | rows of cells on the same columns, each as wide as what is in it |
 | `choice` | the ways to show one thing, best first |
+| `by_width` | the same where only the width matters: the first that fits it |
 | `fit_width` | text that shrinks before anything else is changed |
 | `fill` | text as large as the place allows, over several arrangements |
 | `scroll`, `page` | a part, or the whole, that scrolls once it can't be whole |
@@ -162,6 +164,14 @@ and the sizes in force. `cx.text`, `cx.small` and `cx.note` are the window's
 three kinds of words, and `cx.gap()` its spacing: a surface names what a text
 is, not its size and colour.
 
+**A table is a list of its lines.** A `line` is what a screen reader says of it
+and its `cells!`, each in the next column, which starts where it does; one can
+be told to end with it, or to stand over the middle of several. A column is as
+wide as its widest cell. A heading or a note that is not to widen it is
+`loose`: it reaches into what room its own row has, and moves the columns after
+it only where that is not enough. The shapes of the statistics in
+`app/stats_panel.rs` are all written this way.
+
 **A control is its message.** `said!` looks up a message with its hover and its
 spoken name, and `cx.button`, `cx.chip`, `cx.glyph` or `cx.link` makes the
 control of it. Its id is the message's, unless several share one, which are
@@ -203,9 +213,7 @@ the texts in the others alone.
 what is in it is the piece's own affair. The columns stand in a row, each a
 piece that solves a page of its own: they share the window's width and nothing
 else. The graph is one piece as well: its plot, minimap and histogram line up
-by their axes, whose labels are known once they are drawn. So is the table of
-the statistics, whose columns are shared by rows of different kinds. Its shapes
-are forms like any others.
+by their axes, whose labels are known once they are drawn.
 
 **Scrolling is drawn in one place.** Every part that scrolls brings the control
 that gets the focus into view, and a piece given to `scrolled_by` can draw it
@@ -277,6 +285,9 @@ apart.
   new size of every glyph each frame.
 - **Another arrangement needs noticeably larger text.** Otherwise two that are
   about as good would take turns while a window is resized.
+- **`by_width` keeps no form.** It goes by the width alone, which only the user
+  changes, so nothing can flip and it can stand where a `choice` can't, in a
+  `fill`.
 - **A held line count is for the width it was seen in.** In a wider place the
   same words take fewer lines, and holding must never change what the same
   content would get. In larger text at that width they can take one more, so
@@ -285,5 +296,5 @@ apart.
   takes what is left, so a column keeps the width it was dragged to.
 - **A text that folds is laid out at each size tried.** How it folds can't be
   told from one measure.
-- **No choices inside a `fill`.** Its arrangements are its choices. Two
+- **No `choice` inside a `fill`.** Its arrangements are its choices. Two
   searches for one place would each need the other's answer.

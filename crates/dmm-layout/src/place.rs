@@ -37,7 +37,7 @@ pub(crate) struct Place {
 
 impl Place {
     /// One with all the width it was given.
-    fn new((x, y): (Unit, Unit), w: Unit, h: Unit) -> Self {
+    pub fn new((x, y): (Unit, Unit), w: Unit, h: Unit) -> Self {
         let given = w;
         Self { x, y, w, h, given }
     }
@@ -134,7 +134,7 @@ fn find<T: Copy>(of: &[(Id, T)], name: impl std::hash::Hash) -> Option<T> {
 }
 
 impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
-    fn rect(&self, r: Place) -> Rect {
+    pub fn rect(&self, r: Place) -> Rect {
         Rect {
             x: self.origin.0 + points(r.x),
             y: self.origin.1 + points(r.y),
@@ -166,6 +166,12 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             Kind::Stack { .. } => self.place_row(n, r, s),
             Kind::Wrap { .. } => self.place_wrap(n, r, s),
             Kind::Flow { .. } => self.place_flow(n, r, s),
+            Kind::Table { .. } => self.place_table(n, r, s),
+            Kind::ByWidth { name, forms } => {
+                let f = self.way(n, r.w, s);
+                self.out.found.forms.push((*name, forms[f].key));
+                self.place(self.kid(n, f), r, s);
+            }
             Kind::Choice { name, forms, .. } => {
                 let f = self.form_of(n);
                 debug_assert!(
@@ -389,6 +395,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         let Kind::Wrap {
             gap,
             line_gap,
+            hanging,
             last_fills,
             items,
         } = &node.kind
@@ -413,14 +420,15 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             k += 1 + usize::from(lead.is_some());
         }
         let mut y = r.y;
-        for (range, h) in lines.lines {
-            let mut x = r.x;
+        for (i, (range, h)) in lines.lines.into_iter().enumerate() {
+            let start = r.x + if i == 0 { 0 } else { hanging.units(s) };
+            let mut x = start;
             for i in range {
                 let (one, lead) = lines.items[i];
                 if one.w == 0 {
                     continue;
                 }
-                if x > r.x {
+                if x > start {
                     x += gap.units(s);
                     if let Some(lead) = lead {
                         let lead_at = Place::new((x, y), lead.w, h);

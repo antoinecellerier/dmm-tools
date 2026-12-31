@@ -411,7 +411,7 @@ costs the arrangement, never the number.
 
 **Statistics columns only widen until Reset.** They are as wide as the
 widest figure since then, so a figure ticking from 9.99 to 10.00 never
-moves a column or flips the table's shape (`StatsWidths`).
+moves a column or flips the table's shape.
 
 Smaller choices:
 

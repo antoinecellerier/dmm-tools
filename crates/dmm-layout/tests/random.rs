@@ -84,7 +84,7 @@ impl Make {
     }
     fn tree(&mut self, depth: u32) -> N {
         let n = self.name();
-        match if depth == 0 { 0 } else { self.r.below(18) } {
+        match if depth == 0 { 0 } else { self.r.below(20) } {
             0 | 1 => self.word(),
             2 | 3 => {
                 let items = self
@@ -130,7 +130,10 @@ impl Make {
                         (lead, self.words())
                     })
                     .collect();
-                let w = wrap_led(items).gap(pt(4.0)).line_gap(pt(1.0));
+                let w = wrap_led(items)
+                    .gap(pt(4.0))
+                    .line_gap(pt(1.0))
+                    .hanging(pt(self.r.below(2) as f32 * 12.0));
                 let w = if self.r.below(3) == 0 {
                     w.last_fills()
                 } else {
@@ -181,6 +184,36 @@ impl Make {
             16 => {
                 let (k, by) = (self.tree(depth - 1), self.word());
                 page(n, k.weighed_as(by))
+            }
+            17 => {
+                let across = 2 + self.r.below(3) as usize;
+                let rows = (0..1 + self.r.below(5))
+                    .map(|_| {
+                        let mut row = vec![];
+                        let mut at = 0;
+                        while at < across {
+                            let over = 1 + self.r.below((across - at) as u64) as usize;
+                            at += over;
+                            let one = cell(self.word()).over(over);
+                            let one = [one.clone(), one.clone().ends(), one.centred()]
+                                [self.r.below(3) as usize]
+                                .clone();
+                            row.push(if self.r.below(3) == 0 {
+                                one.loose()
+                            } else {
+                                one
+                            });
+                        }
+                        row
+                    })
+                    .collect();
+                table(rows)
+                    .column_gaps(vec![pt(5.0); across - 1], pt(3.0))
+                    .line_gap(pt(2.0))
+            }
+            18 => {
+                let forms = self.forms(depth);
+                by_width(n, forms)
             }
             _ => {
                 let rows = (0..1 + self.r.below(7))

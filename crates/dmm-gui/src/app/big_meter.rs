@@ -8,7 +8,6 @@ use eframe::egui::{self, Ui};
 use super::connection_issue::ConnectionNotice;
 use super::layout::Panel;
 use super::shortcuts::Shortcut;
-use super::stats_panel::StatsSection;
 use super::{App, BigMeterMode, window_size};
 use crate::a11y::ResponseA11yExt;
 use crate::display::{self, Around, Notice, UNDER_READING};
@@ -106,7 +105,7 @@ impl App {
                 parts![
                     self.notices(ui, notice.as_ref()),
                     self.specs_under_reading(ui),
-                    stats.as_ref().map(StatsSection::under_reading),
+                    stats,
                 ]
             }),
         ];

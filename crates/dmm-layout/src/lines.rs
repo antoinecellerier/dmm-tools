@@ -69,13 +69,14 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         let Kind::Wrap {
             gap,
             line_gap,
+            hanging,
             last_fills,
             items,
         } = &node.kind
         else {
             return Lines::default();
         };
-        let gap = gap.units(s);
+        let (gap, hanging) = (gap.units(s), hanging.units(s));
         let mut out = Lines::default();
         let (mut first, mut x, mut h) = (0, 0, 0);
         let mut k = 0;
@@ -86,34 +87,40 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 // what the line has left.
                 within = w.min(self.wish_w(self.kid(n, k), s));
             }
-            let one = self.size(self.kid(n, k), within, s, Of::Drawn);
-            let mut sizes = (one, None);
+            let item = self.kid(n, k);
+            let mut one = self.size(item, within, s, Of::Drawn);
+            let mut lead_size = None;
             k += 1;
             if lead.is_some() {
-                sizes.1 = Some(self.size(self.kid(n, k), w, s, Of::Drawn));
+                lead_size = Some(self.size(self.kid(n, k), w, s, Of::Drawn));
                 k += 1;
             }
-            out.items.push(sizes);
+            let before = gap + lead_size.map_or(0, |l| l.w + gap);
+            let start = |out: &Lines| if out.lines.is_empty() { 0 } else { hanging };
+            if one.w > 0 && x > 0 && start(&out) + x + before + one.w > w {
+                out.w = out.w.max(start(&out) + x);
+                out.lines.push((first..i, h));
+                (first, x, h) = (i, 0, 0);
+                if hanging > 0 {
+                    one = self.size(item, within.min((w - hanging).max(0)), s, Of::Drawn);
+                }
+            }
+            out.items.push((one, lead_size));
             out.over += one.over;
             if one.w == 0 {
                 continue;
             }
-            let before = gap + sizes.1.map_or(0, |l| l.w + gap);
-            if x > 0 && x + before + one.w > w {
-                out.lines.push((first..i, h));
-                out.w = out.w.max(x);
-                (first, x, h) = (i, 0, 0);
-            }
             if x > 0 {
                 x += before;
-                h = h.max(sizes.1.map_or(0, |l| l.h));
+                h = h.max(lead_size.map_or(0, |l| l.h));
             }
             x += one.w;
             h = h.max(one.h);
         }
         if x > 0 {
+            let start = if out.lines.is_empty() { 0 } else { hanging };
+            out.w = out.w.max(start + x);
             out.lines.push((first..items.len(), h));
-            out.w = out.w.max(x);
         }
         out.h = out.lines.iter().map(|l| l.1).sum::<Unit>();
         out.h += line_gap.units(s) * (out.lines.len() as Unit - 1).max(0);

@@ -6,8 +6,8 @@ use dmm_layout::{Id, Len, Measure, Size, id, leaf, pt};
 use eframe::egui::{self, Color32, FontFamily, FontId, RichText, Ui};
 
 use super::Node;
-use crate::a11y::{ResponseA11yExt, hide_from_screen_readers, set_role};
-use crate::app::App;
+use crate::a11y::{ResponseA11yExt, hide_from_screen_readers, set_role, speak_line};
+use crate::app::{App, Sizing};
 
 /// A leaf. It owns all it shows: a tree is built from the app, and drawn with
 /// the app free to change. `C` is what it acts on, where that is a part of
@@ -115,6 +115,7 @@ pub(crate) struct Text {
     folds: bool,
     silent: bool,
     unseen: bool,
+    at_end: bool,
 }
 
 /// How large a text is and in what colour, its own where there is none.
@@ -137,6 +138,7 @@ pub(crate) fn text(text: impl Into<String>, size: Len) -> Text {
         folds: false,
         silent: false,
         unseen: false,
+        at_end: false,
     }
 }
 
@@ -149,6 +151,11 @@ impl Text {
     /// It takes its room and is not drawn.
     pub(crate) fn unseen(mut self) -> Self {
         self.unseen = true;
+        self
+    }
+    /// It stands at the end of the room it has.
+    pub(crate) fn at_end(mut self) -> Self {
+        self.at_end = true;
         self
     }
     /// In digits of one width.
@@ -217,7 +224,14 @@ impl<C> Draw<C> for Text {
             (_, Some(_)) => label.truncate(),
             _ => label.extend(),
         };
-        let response = at.ui.add(label);
+        let response = if self.at_end {
+            let place = egui::UiBuilder::new()
+                .max_rect(at.rect)
+                .layout(egui::Layout::top_down(egui::Align::Max));
+            at.ui.scope_builder(place, |ui| ui.add(label)).inner
+        } else {
+            at.ui.add(label)
+        };
         if self.silent {
             hide_from_screen_readers(at.ui, response.id);
         }
@@ -387,6 +401,7 @@ pub(crate) struct Button<C = App> {
     small: bool,
     filled: bool,
     open: Option<bool>,
+    reach: Option<egui::Vec2>,
 }
 
 /// A button that does `act`. `name` is its own, not one shown.
@@ -424,6 +439,7 @@ impl<C> Button<C> {
             small: false,
             filled: false,
             open: None,
+            reach: None,
         }
     }
     /// What a click does.
@@ -502,6 +518,12 @@ impl<C> Button<C> {
     /// It looks like a text until it is pointed at.
     pub(crate) fn quiet(mut self) -> Self {
         self.quiet = true;
+        self
+    }
+    /// Under Touch a tap beside it is one on it: `across` wide in all, and so
+    /// far `over` and under it.
+    pub(crate) fn reach(mut self, across: f32, over: f32) -> Self {
+        self.reach = Some(egui::vec2(across, over));
         self
     }
     /// It is no higher than its text.
@@ -595,7 +617,11 @@ impl<C> Draw<C> for Button<C> {
                 }
             });
         }
-        if response.clicked()
+        let near = |reach: egui::Vec2| {
+            let reach = egui::vec2(reach.x, response.rect.height() + reach.y);
+            Sizing::tapped_around(at.ui, &response, reach)
+        };
+        if (response.clicked() || self.reach.is_some_and(near))
             && let Some(act) = &self.act
         {
             act(app, &response);
@@ -678,6 +704,37 @@ impl<C> Draw<C> for Landmark {
     }
     fn draw(&self, _app: &mut C, at: Slot<'_>) {
         set_role(at.ui, at.ui.unique_id(), self.role);
+    }
+}
+
+/// What a screen reader says of the texts that stand
+/// [`inside`](super::AsNode::inside) it, which are silent themselves.
+pub(crate) struct SaidLine {
+    id: Id,
+    said: String,
+}
+
+impl SaidLine {
+    pub(crate) fn new(name: impl std::hash::Hash, said: impl Into<String>) -> Self {
+        Self {
+            id: id(name),
+            said: said.into(),
+        }
+    }
+}
+
+impl<C> Draw<C> for SaidLine {
+    fn id(&self) -> Option<Id> {
+        Some(self.id)
+    }
+    fn measure(&self, _ui: &Ui) -> Measure {
+        Measure::fixed(0.0, 0.0)
+    }
+    fn draw(&self, _app: &mut C, at: Slot<'_>) {
+        if !self.said.is_empty() {
+            let id = at.ui.unique_id().with("said");
+            speak_line(at.ui, id, at.rect, &self.said);
+        }
     }
 }
 

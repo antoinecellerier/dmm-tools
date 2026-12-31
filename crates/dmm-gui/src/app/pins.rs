@@ -775,7 +775,7 @@ mod tests {
             (462.0, 700.0),
             (400.0, 700.0),
             (860.0, 412.0),
-            (900.0, 560.0),
+            (900.0, 520.0),
         ] {
             window.resize(w, h);
             assert_eq!(window.drawn(), first, "{w}x{h}");
@@ -1285,7 +1285,7 @@ mod tests {
         }
         let (mut seen, mut whole) = (Vec::new(), 0.0);
         for width in (180..=520).rev().step_by(4) {
-            let window = Window::new(m.clone(), width as f32, 700.0);
+            let window = Window::new(m.clone(), width as f32, 640.0);
             let text = |has: &str| {
                 let mut texts = window.texts.iter();
                 texts.find(|(t, _)| t.contains(has)).cloned().unwrap()

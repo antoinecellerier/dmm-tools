@@ -126,6 +126,58 @@ pub fn form<L>(key: &'static str, node: impl Into<Node<L>>) -> Form<L> {
     }
 }
 
+/// Where a cell stands in what it is over.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Side {
+    Start,
+    Middle,
+    End,
+}
+
+/// A cell of a [`table`]: in the next column of its row, from where that
+/// starts.
+#[derive(Clone)]
+pub struct Cell<L> {
+    pub(crate) node: Node<L>,
+    pub(crate) over: usize,
+    pub(crate) side: Side,
+    pub(crate) loose: bool,
+}
+
+pub fn cell<L>(node: impl Into<Node<L>>) -> Cell<L> {
+    Cell {
+        node: node.into(),
+        over: 1,
+        side: Side::Start,
+        loose: false,
+    }
+}
+
+impl<L> Cell<L> {
+    /// Over so many columns, which it doesn't widen.
+    pub fn over(mut self, columns: usize) -> Self {
+        debug_assert!(columns > 0, "a cell is over a column");
+        self.over = columns.max(1);
+        self
+    }
+    /// It ends where its column does.
+    pub fn ends(mut self) -> Self {
+        self.side = Side::End;
+        self
+    }
+    pub fn centred(mut self) -> Self {
+        self.side = Side::Middle;
+        self
+    }
+    /// It doesn't widen its column: it can reach out of it as far as its row
+    /// has room there, and moves the columns after it where that is not
+    /// enough.
+    pub fn loose(mut self) -> Self {
+        self.loose = true;
+        self
+    }
+}
+
 #[derive(Clone)]
 pub struct Node<L> {
     /// What the caller asks its place by.
@@ -152,6 +204,8 @@ pub(crate) enum Kind<L> {
     Wrap {
         gap: Len,
         line_gap: Len,
+        /// How far in its lines start after the first.
+        hanging: Len,
         /// Its last item has the rest of its line.
         last_fills: bool,
         /// What stands before an item unless it starts a line, and the item.
@@ -169,6 +223,22 @@ pub(crate) enum Kind<L> {
         row_gap: Len,
         /// What each row is a part of; none, or one a row.
         within: Vec<L>,
+    },
+    /// Rows of cells on the same columns.
+    Table {
+        rows: Vec<Vec<Cell<L>>>,
+        /// Before each column but the first.
+        gaps: Vec<Len>,
+        /// Between a loose cell and the ones beside it.
+        clear: Len,
+        row_gap: Len,
+        /// What each row is a part of; none, or one a row.
+        within: Vec<L>,
+    },
+    /// The first of its forms the width has room for.
+    ByWidth {
+        name: Id,
+        forms: Vec<Form<L>>,
     },
     Choice {
         name: Id,
@@ -271,12 +341,24 @@ impl<L> Node<L> {
         }
         self
     }
-    /// Between the lines of a wrap, or the rows of a flow.
+    /// Between the lines of a wrap, or the rows of a flow or a table.
     pub fn line_gap(mut self, by: Len) -> Self {
-        if let Kind::Wrap { line_gap: gap, .. } | Kind::Flow { row_gap: gap, .. } = &mut self.kind {
+        if let Kind::Wrap { line_gap: gap, .. }
+        | Kind::Flow { row_gap: gap, .. }
+        | Kind::Table { row_gap: gap, .. } = &mut self.kind
+        {
             *gap = by;
         } else {
             self.misuse("line_gap");
+        }
+        self
+    }
+    /// The lines of a wrap after its first start this far in.
+    pub fn hanging(mut self, by: Len) -> Self {
+        if let Kind::Wrap { hanging, .. } = &mut self.kind {
+            *hanging = by;
+        } else {
+            self.misuse("hanging");
         }
         self
     }
@@ -297,6 +379,16 @@ impl<L> Node<L> {
             *align = to;
         } else {
             self.misuse("align");
+        }
+        self
+    }
+    /// A table's gaps: before each column but the first, and between a loose
+    /// cell and those beside it.
+    pub fn column_gaps(mut self, before: Vec<Len>, loose: Len) -> Self {
+        if let Kind::Table { gaps, clear, .. } = &mut self.kind {
+            (*gaps, *clear) = (before, loose);
+        } else {
+            self.misuse("column_gaps");
         }
         self
     }
@@ -326,7 +418,7 @@ impl<L> Node<L> {
         }
         self
     }
-    /// The rows of a flow are each a part of one of these, or it is drawn
+    /// The rows of a flow or a table are each a part of one of these, or it is drawn
     /// round them, as with [`Node::within`].
     pub fn rows_within(mut self, around: Vec<L>) -> Self {
         match &mut self.kind {
@@ -336,6 +428,7 @@ impl<L> Node<L> {
                 across,
                 ..
             } if around.len() * *across == cells.len() => *within = around,
+            Kind::Table { within, rows, .. } if around.len() == rows.len() => *within = around,
             _ => self.misuse("rows_within"),
         }
         self
@@ -450,7 +543,8 @@ impl<L> Node<L> {
                 }
             }),
             Kind::Flow { cells, .. } => cells.iter().for_each(f),
-            Kind::Choice { forms, .. } | Kind::Fill { forms, .. } => {
+            Kind::Table { rows, .. } => rows.iter().flatten().for_each(|cell| f(&cell.node)),
+            Kind::Choice { forms, .. } | Kind::Fill { forms, .. } | Kind::ByWidth { forms, .. } => {
                 forms.iter().for_each(|x| f(&x.node))
             }
             Kind::Scroll { child, .. } | Kind::Within { child, .. } => f(child),
@@ -477,6 +571,8 @@ impl<L> Node<L> {
             Kind::Stack { .. } => "row",
             Kind::Wrap { .. } => "wrap",
             Kind::Flow { .. } => "flow",
+            Kind::Table { .. } => "table",
+            Kind::ByWidth { .. } => "by width",
             Kind::Choice { .. } => "choice",
             Kind::Fit { .. } => "fit",
             Kind::Fill { .. } => "fill",
@@ -554,6 +650,7 @@ pub fn wrap_led<L>(items: Vec<(Option<Node<L>>, Node<L>)>) -> Node<L> {
     Node::new(Kind::Wrap {
         gap: pt(0.0),
         line_gap: pt(0.0),
+        hanging: pt(0.0),
         last_fills: false,
         items,
     })
@@ -576,6 +673,26 @@ pub fn flow<L>(rows: Vec<Vec<Node<L>>>) -> Node<L> {
         ends: vec![false; across],
         column_gap: pt(0.0),
         row_gap: pt(0.0),
+    })
+}
+/// Rows of cells on the same columns, each as wide as the widest cell in it.
+/// A table is never narrower than all of it.
+pub fn table<L>(rows: Vec<Vec<Cell<L>>>) -> Node<L> {
+    Node::new(Kind::Table {
+        rows,
+        gaps: vec![],
+        clear: pt(0.0),
+        row_gap: pt(0.0),
+        within: vec![],
+    })
+}
+/// The first of `forms` the width has room for: a [`choice`] that no height
+/// has a say in, and that can stand in a [`fill`].
+pub fn by_width<L>(name: impl Hash, forms: Vec<Form<L>>) -> Node<L> {
+    debug_assert!(!forms.is_empty(), "there is a form to have");
+    Node::new(Kind::ByWidth {
+        name: id(name),
+        forms,
     })
 }
 /// The ways to show one thing, the best first and the one that takes the

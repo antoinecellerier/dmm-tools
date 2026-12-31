@@ -328,6 +328,13 @@ pub(crate) fn speak_item(
     label_node(ui.ctx(), id, rect, label, false);
 }
 
+/// Give a screen reader an item over `rect` that says `label`: a line whose
+/// texts are hidden, so that it is heard as one.
+pub(crate) fn speak_line(ui: &Ui, id: egui::Id, rect: egui::Rect, label: &str) {
+    ui.interact(rect, id, egui::Sense::hover());
+    label_node(ui.ctx(), id, rect, Some(label.into()), false);
+}
+
 fn announcer_key(id: egui::Id) -> egui::Id {
     id.with("announcer")
 }
