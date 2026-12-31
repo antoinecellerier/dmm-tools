@@ -23,7 +23,7 @@ pub(crate) mod devices;
 mod specs;
 
 use crate::error::{Error, Result, Sent, Unsupported};
-use crate::flags::StatusFlags;
+use crate::flags::{Flag, StatusFlags};
 use crate::measurement::{AuxValue, Elapsed, MeasuredValue, Measurement, NO_UNIT};
 use crate::protocol::unrecognised::report_unknown;
 use crate::protocol::{
@@ -81,8 +81,7 @@ const COMMANDS: &[&str] = &[
     command::AUTO,
     AHOLD,
     CLEAR_STATISTICS,
-    ATLOAD_ON,
-    ATLOAD_OFF,
+    ATLOAD,
 ];
 
 /// AutoHold (spec §10): RUN held for a second on the meter. It captures a
@@ -99,26 +98,17 @@ static AHOLD_KEY: MeterKey = MeterKey {
 };
 
 /// The meter's context keys, as the remote row lists them.
-static CONTEXT_KEYS: [MeterKey; 4] = [AHOLD_KEY, CLEAR_KEY, ATLOAD_ON_KEY, ATLOAD_OFF_KEY];
+static CONTEXT_KEYS: [MeterKey; 3] = [AHOLD_KEY, CLEAR_KEY, ATLOAD_KEY];
 
-/// The power meter's At load (`POW:BURD:STAT`, spec §5): the compensation
-/// subtracts the burden drop, so V and P are the load's (V − I·R, P − I²·R)
-/// while the reply's DC parts stay the raw readings — the AC+DC parts lines
-/// are therefore sent only with it off.
-const ATLOAD_ON: &str = "atload_on";
-const ATLOAD_OFF: &str = "atload_off";
-static ATLOAD_ON_KEY: MeterKey = MeterKey {
-    command: ATLOAD_ON,
-    label: "At load on",
+/// The power meter's At load (`POW:BURD:STAT`, spec §5): the meter takes its
+/// own voltage drop off V and P, so they are the load's. The reading says so
+/// with [`Flag::AtLoad`], as the page's `@load` does.
+const ATLOAD: &str = "atload";
+static ATLOAD_KEY: MeterKey = MeterKey {
+    command: ATLOAD,
+    label: "At load",
     in_words: true,
-    hover: Some("Subtracts the burden drop: V and P become the load's (V − I·R, P − I²·R)"),
-    applies: |m| m.mode_raw == Function::Power.id(),
-};
-static ATLOAD_OFF_KEY: MeterKey = MeterKey {
-    command: ATLOAD_OFF,
-    label: "At load off",
-    in_words: true,
-    hover: Some("Stops the burden compensation; the AC+DC parts lines need it off"),
+    hover: Some("Take the meter's own voltage drop off V and P, or stop"),
     applies: |m| m.mode_raw == Function::Power.id(),
 };
 
@@ -409,6 +399,7 @@ impl OpenDm40Protocol {
                 verification_issue: None,
                 meter_keys: MeterKeys {
                     context: &CONTEXT_KEYS,
+                    lit: &[(ATLOAD, Flag::AtLoad)],
                     ..MeterKeys::NONE
                 },
             },
@@ -434,31 +425,30 @@ impl OpenDm40Protocol {
         Ok(function)
     }
 
-    /// Toggle `CALCulate:AVERage:STATe` (spec §8).
-    fn toggle_minmax(&mut self, transport: &dyn Transport) -> Result<()> {
+    /// Switch the state `header` sets over (`CALC:AVER:STAT`), for the
+    /// command `name`. The state is read first and back after, so a command
+    /// sent again after a lost reply can't leave it unnoticed the other way.
+    fn toggle(&self, transport: &dyn Transport, header: &str, name: &'static str) -> Result<()> {
         let scpi = self.scpi(transport);
-        let line = scpi.query("CALC:AVER:STAT?")?;
+        let query = format!("{header}?");
+        let line = scpi.query(&query)?;
         let on = match line.trim() {
             "1" => true,
             "0" => false,
             other => {
                 return Err(Error::invalid_response(
-                    format!("{ID}: CALC:AVER:STAT? answered {other:?}"),
+                    format!("{ID}: {query} answered {other:?}"),
                     other.as_bytes(),
                 ));
             }
         };
-        let command = if on {
-            "CALC:AVER:STAT OFF"
-        } else {
-            "CALC:AVER:STAT ON"
-        };
-        scpi.set_command(command, Sent::Command(command::MINMAX.into()))?;
-        let after = scpi.query("CALC:AVER:STAT?")?;
+        let command = format!("{header} {}", if on { "OFF" } else { "ON" });
+        scpi.set_command(&command, Sent::Command(name.into()))?;
+        let after = scpi.query(&query)?;
         let expected = if on { "0" } else { "1" };
         if after.trim() != expected {
             return Err(Error::invalid_response(
-                format!("{ID}: CALC:AVER:STAT? answered {after:?} after {command}"),
+                format!("{ID}: {query} answered {after:?} after {command}"),
                 after.as_bytes(),
             ));
         }
@@ -476,34 +466,6 @@ impl OpenDm40Protocol {
         if after.trim() != "0" {
             return Err(Error::invalid_response(
                 format!("{ID}: CALC:AVER:STAT? answered {after:?} after CALC:AVER:STAT OFF"),
-                after.as_bytes(),
-            ));
-        }
-        Ok(())
-    }
-
-    /// Switch AutoHold over, reading the state first and back after, as
-    /// [`Self::toggle_minmax`] does, so a retaken step cannot flip it.
-    fn toggle_ahold(&mut self, transport: &dyn Transport) -> Result<()> {
-        let scpi = self.scpi(transport);
-        let line = scpi.query("CALC:AHOL?")?;
-        let on = match line.trim() {
-            "1" => true,
-            "0" => false,
-            other => {
-                return Err(Error::invalid_response(
-                    format!("{ID}: CALC:AHOL? answered {other:?}"),
-                    other.as_bytes(),
-                ));
-            }
-        };
-        let command = if on { "CALC:AHOL OFF" } else { "CALC:AHOL ON" };
-        scpi.set_command(command, Sent::Command(AHOLD.into()))?;
-        let after = scpi.query("CALC:AHOL?")?;
-        let expected = if on { "0" } else { "1" };
-        if after.trim() != expected {
-            return Err(Error::invalid_response(
-                format!("{ID}: CALC:AHOL? answered {after:?} after {command}"),
                 after.as_bytes(),
             ));
         }
@@ -623,20 +585,15 @@ impl Protocol for OpenDm40Protocol {
             return Err(Unsupported::Command(command.to_string()).into());
         }
         match command {
-            command::MINMAX => self.toggle_minmax(transport),
+            command::MINMAX => self.toggle(transport, "CALC:AVER:STAT", command::MINMAX),
             command::EXIT_MINMAX => self.stop_minmax(transport),
             command::RANGE => self.step_range(transport),
             command::AUTO => self.select(transport, Setting::Range, AUTO_RANGE_ID),
-            AHOLD => self.toggle_ahold(transport),
+            AHOLD => self.toggle(transport, "CALC:AHOL", AHOLD),
+            ATLOAD => self.toggle(transport, "POW:BURD:STAT", ATLOAD),
             CLEAR_STATISTICS => self
                 .scpi(transport)
                 .set_command("CALC:AVER:CLEar", Sent::Command(CLEAR_STATISTICS.into())),
-            ATLOAD_ON => self
-                .scpi(transport)
-                .set_command("POW:BURD:STAT ON", Sent::Command(ATLOAD_ON.into())),
-            ATLOAD_OFF => self
-                .scpi(transport)
-                .set_command("POW:BURD:STAT OFF", Sent::Command(ATLOAD_OFF.into())),
             other => Err(Unsupported::Command(other.to_string()).into()),
         }
     }
@@ -1154,6 +1111,8 @@ fn parse_poll_reply(payload: &[u8], query: &str) -> Result<Measurement> {
     let flags = StatusFlags {
         auto_range,
         record: recording,
+        // Answered in every function, but only the power meter's.
+        at_load: function == Function::Power && burden_state == Some(true),
         ..StatusFlags::default()
     };
     let (shown_unit, value, display_raw) = if function == Function::Power {
@@ -1487,9 +1446,9 @@ fn sig_text(value: f64, sig: usize) -> String {
 /// the Energy's elapsed time. Every value carries the page's own unit and
 /// digits, read from the firmware's formatters, and the parsed reply is
 /// rounded to them, as the main reading is. The parts lines join only with
-/// At load off (`POW:BURD:STAT?` 0): on, the compensation reports the load's
-/// V and P — V − I·R, P − I²·R — while the reply's DC parts stay the raw
-/// readings, so the parts would not be the page's.
+/// At load off (`POW:BURD:STAT?` 0): on, V and P are the load's while the
+/// reply's DC parts stay the raw readings, so the parts would not be the
+/// page's.
 fn power_sub_values(
     power: Option<[f64; 13]>,
     coupling: Option<PowerCoupling>,
@@ -2110,10 +2069,9 @@ mod tests {
 
     #[test]
     fn with_at_load_on_a_power_reading_sends_no_parts() {
-        // At load (POW:BURD:STAT? 1) reports the load's V and P — V − I·R,
-        // P − I²·R — while the DC parts stay the raw readings, so the six
-        // parts would not be the page's and the reading sends none. Off,
-        // they are there.
+        // At load (POW:BURD:STAT? 1) reports the load's V and P while the
+        // DC parts stay the raw readings, so the six parts would not be the
+        // page's and the reading sends none. Off, they are there.
         let payload = |burden: &str| {
             format!(
                 "\"POW +6.000000E+00,+1.000000E+01\";C;1;1;1;1;1;0;+2.500000E+01;MAN,+6.000000E+00;MAN,+1.000000E+01;+9.9E37;+2.500000E+01,+2.500000E+01,+0.0,+1.0,+5.000000E+00,+5.000000E+00,+4.999000E+01,+1.0E-14,+0.0,+3.000000E+00,+3.000000E+00,+2.500000E+01,+9.9E37;ACDC;{burden}\n"
@@ -2974,19 +2932,21 @@ mod tests {
     }
 
     #[test]
-    fn ahold_switches_over_from_the_state_it_reads() {
-        for (before, set, after) in [("0", "ON", "1"), ("1", "OFF", "0")] {
-            let mock = MockTransport::new(vec![
-                format!("{before}\n").into_bytes(),
-                b"0,\"No error\"\n".to_vec(),
-                b"0,\"No error\"\n".to_vec(),
-                format!("{after}\n").into_bytes(),
-            ]);
-            proto().send_command(&mock, AHOLD).unwrap();
-            let written = mock.written.borrow();
-            assert_eq!(written[0], b"CALC:AHOL?\n".to_vec());
-            assert_eq!(written[2], format!("CALC:AHOL {set}\n").into_bytes());
-            assert_eq!(written[4], b"CALC:AHOL?\n".to_vec());
+    fn ahold_and_at_load_switch_over_from_the_state_they_read() {
+        for (command, header) in [(AHOLD, "CALC:AHOL"), (ATLOAD, "POW:BURD:STAT")] {
+            for (before, set, after) in [("0", "ON", "1"), ("1", "OFF", "0")] {
+                let mock = MockTransport::new(vec![
+                    format!("{before}\n").into_bytes(),
+                    b"0,\"No error\"\n".to_vec(),
+                    b"0,\"No error\"\n".to_vec(),
+                    format!("{after}\n").into_bytes(),
+                ]);
+                proto().send_command(&mock, command).unwrap();
+                let written = mock.written.borrow();
+                assert_eq!(written[0], format!("{header}?\n").into_bytes());
+                assert_eq!(written[2], format!("{header} {set}\n").into_bytes());
+                assert_eq!(written[4], format!("{header}?\n").into_bytes());
+            }
         }
     }
 
@@ -3002,48 +2962,43 @@ mod tests {
     }
 
     #[test]
-    fn atload_commands_set_the_state() {
-        for (command, scpi) in [
-            (ATLOAD_ON, "POW:BURD:STAT ON"),
-            (ATLOAD_OFF, "POW:BURD:STAT OFF"),
-        ] {
-            let mock = MockTransport::new(vec![
-                b"0,\"No error\"\n".to_vec(),
-                b"0,\"No error\"\n".to_vec(),
-            ]);
-            proto().send_command(&mock, command).unwrap();
-            assert_eq!(mock.written.borrow()[1], format!("{scpi}\n").into_bytes());
+    fn the_atload_key_applies_to_power_readings_only() {
+        let reading = |conf: &str| {
+            proto()
+                .parse_payload(&reply(conf, "+1.000000E+00"))
+                .unwrap()
+        };
+        for key in proto().profile.meter_keys.context {
+            let everywhere = key.command != ATLOAD;
+            let volts = reading("VOLT +6.000000E+00,+1.000000E-05");
+            assert_eq!((key.applies)(&volts), everywhere, "{} in DC V", key.label);
+            // An unknown function leaves `mode_raw` 0.
+            let unknown = reading("XYZ +6.000000E+00");
+            assert_eq!((key.applies)(&unknown), everywhere, "{}", key.label);
+            assert!((key.applies)(&reading("POW AUTO,AUTO")), "{}", key.label);
         }
     }
 
+    /// The meter answers the state in every function; only a power reading
+    /// is corrected by it, and says so.
     #[test]
-    fn the_atload_keys_apply_only_to_power_readings() {
-        let v = proto()
-            .parse_payload(b"\"VOLT +6.000000E+00,+1.000000E-05\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n")
-            .unwrap();
-        let p = proto()
-            .parse_payload(b"\"POW AUTO,AUTO\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n")
-            .unwrap();
-        // An unknown function leaves mode_raw 0: the keys hide there too.
-        let none = proto()
-            .parse_payload(b"\"XYZ +6.000000E+00\";C;1;1;1;1;1;0;+1.000000E+00;AUTO,+6.000000E+00;AUTO,+6.000000E-04;+9.9E37;DC;0\n")
-            .unwrap();
-        for key in proto().profile.meter_keys.context {
-            assert_eq!(
-                (key.applies)(&v),
-                key.command != ATLOAD_ON && key.command != ATLOAD_OFF,
-                "{} on a DC V reading",
-                key.label
-            );
-            assert!((key.applies)(&p), "{} on a power reading", key.label);
-            if key.command == ATLOAD_ON || key.command == ATLOAD_OFF {
-                assert!(
-                    !(key.applies)(&none),
-                    "{} on an unknown function",
-                    key.label
-                );
-            }
+    fn at_load_lights_its_flag_on_power_readings_only() {
+        for (conf, state, lit) in [
+            ("POW AUTO,AUTO", "1", true),
+            ("POW AUTO,AUTO", "0", false),
+            ("VOLT +6.000000E+00,+1.000000E-05", "1", false),
+        ] {
+            let line = String::from_utf8(reply(conf, "+1.000000E+00")).unwrap();
+            let line = line.trim_end().strip_suffix(";0").unwrap();
+            let m = proto()
+                .parse_payload(format!("{line};{state}\n").as_bytes())
+                .unwrap();
+            assert_eq!(m.flags.at_load, lit, "{conf}, {state}");
         }
+        assert_eq!(
+            proto().profile.meter_keys.lit_by(ATLOAD),
+            Some(Flag::AtLoad)
+        );
     }
 
     #[test]

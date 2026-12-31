@@ -503,9 +503,7 @@ toggle-on = on
 ## not listed here: it stays as printed.
 
 # Used by: DM40 (opendm40)
-key-at-load-off = At load off
-# Used by: DM40 (opendm40)
-key-at-load-on = At load on
+key-at-load = At load
 # Used by: Mock ZT-5B, ZT-5566SE, ZT-5B, ZT-5BQ
 key-auto-function = Auto function
 # Used by: DM40 (opendm40)
@@ -572,16 +570,14 @@ key-hover-show-3-phase-rotation-direction = Show 3-phase rotation direction
 key-hover-show-vac-or-vdc-on-the = Show VAC or VDC on the second display
 # Used by: 121GW
 key-hover-step-through-hold-and-autohold = Step through HOLD and AutoHOLD
-# Used by: DM40 (opendm40)
-key-hover-stops-the-burden-compensation-the-ac = Stops the burden compensation; the AC+DC parts lines need it off
-# Used by: DM40 (opendm40)
-key-hover-subtracts-the-burden-drop-v-and = Subtracts the burden drop: V and P become the load's (V − I·R, P − I²·R)
 # Used by: VC915
 key-hover-swap-hz-pct-and-voltage = Swap Hz/% and voltage
 # Used by: VC925 PV
 key-hover-swap-the-main-and-second-displays = Swap the main and second displays
 # Used by: OW69B
 key-hover-switch-the-low-pass-filter-on = Switch the low-pass filter on or off
+# Used by: DM40 (opendm40)
+key-hover-take-the-meter-s-own-voltage = Take the meter's own voltage drop off V and P, or stop
 # Used by: UT171A/B/C
 key-hover-take-the-reading-as-the-reference = Take the reading as the reference — × to exit
 # Used by: OW18B/OW16B, OW18E

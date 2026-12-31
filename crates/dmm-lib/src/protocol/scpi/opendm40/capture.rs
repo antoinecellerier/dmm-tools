@@ -76,6 +76,22 @@ pub(super) fn steps() -> Vec<CaptureStep> {
         CaptureStep::basic("power", "Tap W for the power meter (DC coupling)")
             .expect(Expect::mode("DC Power"))
             .verified(),
+        CaptureStep::with_command(
+            "atload",
+            "The tool will turn At load on; the meter marks its voltage @load.",
+            super::ATLOAD,
+            3,
+        )
+        .starts_from(Expect::mode("DC Power").flags(&[(Flag::AtLoad, false)]))
+        .expect(Expect::new().flags(&[(Flag::AtLoad, true)])),
+        CaptureStep::with_command(
+            "atload_off",
+            "The tool will turn At load off; the @load marks go.",
+            super::ATLOAD,
+            3,
+        )
+        .starts_from(Expect::mode("DC Power").flags(&[(Flag::AtLoad, true)]))
+        .expect(Expect::new().flags(&[(Flag::AtLoad, false)])),
         CaptureStep::basic(
             "power_ac",
             "Power a load from a low-voltage AC source — a transformer's secondary, or the meter's own signal generator. The V lead across the load, the A lead in series. Tap W for the power meter, then W again for AC.",

@@ -543,8 +543,12 @@ impl App {
                 let text = RichText::new(l10n.label(TextKind::Key, key.label))
                     .font(egui::FontId::proportional(font_size));
                 let bound = self.meter_button_keys(ui.ctx(), key.command);
+                let mut widget = egui::Button::new(text);
+                if let Some(flag) = keys.lit_by(key.command) {
+                    widget = widget.selected(row.reading.flags.get(flag));
+                }
                 if ui
-                    .add(egui::Button::new(text))
+                    .add(widget)
                     .on_hover_text(l10n.with_keys(context_key_hover(l10n, key).into(), &bound))
                     .clicked()
                 {
@@ -830,6 +834,47 @@ mod tests {
             .filter(|(_, n)| n.role() == egui::accesskit::Role::Button)
             .filter_map(|(_, n)| n.label().map(str::to_string))
             .collect()
+    }
+
+    /// A context key whose state the reading shows is lit with it, and says
+    /// so to a screen reader; one that shows none is a plain button.
+    #[test]
+    fn a_context_key_lights_with_its_flag() {
+        use egui::accesskit::Toggled;
+
+        let mut app = connected_to("opendm40");
+        for (on, toggled) in [(false, Toggled::False), (true, Toggled::True)] {
+            let mut reading = Measurement::test_fixture(
+                MeasuredValue::Normal(1.234),
+                "W",
+                StatusFlags {
+                    at_load: on,
+                    ..Default::default()
+                },
+            );
+            // The power meter's: the key shows on its readings only.
+            reading.mode_raw = 15;
+            app.last_measurement = Some(reading);
+            let ctx = crate::app::styled_context();
+            ctx.enable_accesskit();
+            let out = headless_frame(&ctx, None, None, vec![], |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
+                });
+            });
+            let nodes = a11y(&out).0;
+            let button = |label: &str| {
+                let found = nodes.iter().find(|(_, n)| {
+                    n.role() == egui::accesskit::Role::Button && n.label() == Some(label)
+                });
+                found
+                    .unwrap_or_else(|| panic!("no {label} button"))
+                    .1
+                    .toggled()
+            };
+            assert_eq!(button("At load"), Some(toggled));
+            assert_eq!(button("AutoHold"), None);
+        }
     }
 
     /// What can be clicked in `app`'s single-line reading column, buttons and

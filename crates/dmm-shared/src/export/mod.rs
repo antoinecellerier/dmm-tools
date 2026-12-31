@@ -406,7 +406,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false}}",
             ),
             Shape::new(
@@ -419,7 +419,7 @@ mod tests {
                 \"auto_range\":false,\"min\":false,\"max\":false,\"avg\":false,\
                 \"low_battery\":false,\"hv_warning\":false,\"peak_max\":false,\
                 \"peak_min\":false,\"lead_error\":false,\"comp\":false,\"record\":false,\
-                \"loz\":false,\"void\":false,\"dc\":false}}",
+                \"loz\":false,\"at_load\":false,\"void\":false,\"dc\":false}}",
             ),
             Shape::new(
                 "no reading",
@@ -430,7 +430,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false}}",
             ),
             Shape::new(
@@ -442,7 +442,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false}}",
             ),
         ];
@@ -459,7 +459,7 @@ mod tests {
             \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
             \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
             \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-            \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+            \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
             \"void\":false,\"dc\":false}}",
         ));
 
@@ -479,6 +479,7 @@ mod tests {
             comp: true,
             record: true,
             loz: true,
+            at_load: true,
             void: true,
         };
         rows.push(Shape::new(
@@ -490,7 +491,7 @@ mod tests {
             \"flags\":{\"hold\":true,\"rel\":true,\"auto_range\":true,\"min\":true,\
             \"max\":true,\"avg\":true,\"low_battery\":true,\"hv_warning\":true,\
             \"peak_max\":true,\"peak_min\":true,\"lead_error\":true,\"comp\":true,\
-            \"record\":true,\"loz\":true,\"void\":true,\"dc\":true}}",
+            \"record\":true,\"loz\":true,\"at_load\":true,\"void\":true,\"dc\":true}}",
         ));
 
         rows.push(Shape {
@@ -504,7 +505,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false}}",
             )
         });
@@ -537,7 +538,7 @@ mod tests {
             \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
             \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
             \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-            \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+            \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
             \"void\":false,\"dc\":false},\"aux\":[{\"label\":\"Max\",\
             \"value\":\"5.700\",\"unit\":\"V\",\
             \"elapsed_secs\":null},{\"label\":\"Max\",\"value\":\"0.250\",\
@@ -564,7 +565,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false},\"integral\":1.5e-7,\
                 \"integral_unit\":\"C\"}",
             )
@@ -581,7 +582,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false},\"integral\":null,\
                 \"integral_unit\":\"V·s\"}",
             )
@@ -597,7 +598,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false},\"marker\":7,\
                 \"note\":\"say \\\"hi\\\" \\\\ then\\nnext\\u0001\u{2028}Ω\"}",
             )
@@ -617,7 +618,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false},\"aux\":[{\"label\":\"Max\",\
                 \"value\":\"5.700\",\"unit\":\"V\",\"elapsed_secs\":null}],\
                 \"integral\":2.5,\"integral_unit\":\"V·s\",\"marker\":1,\"note\":\"a\"}",
@@ -634,7 +635,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false}}",
             ),
             (
@@ -647,7 +648,7 @@ mod tests {
                 \"auto_range\":false,\"min\":false,\"max\":false,\"avg\":false,\
                 \"low_battery\":false,\"hv_warning\":false,\"peak_max\":false,\
                 \"peak_min\":false,\"lead_error\":false,\"comp\":false,\"record\":false,\
-                \"loz\":false,\"void\":false,\"dc\":false}}",
+                \"loz\":false,\"at_load\":false,\"void\":false,\"dc\":false}}",
             ),
             (
                 "1e21",
@@ -658,7 +659,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false}}",
             ),
             (
@@ -670,7 +671,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false}}",
             ),
             (
@@ -682,7 +683,7 @@ mod tests {
                 \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
                 \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
                 \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+                \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
                 \"void\":false,\"dc\":false}}",
             ),
         ] {
@@ -706,7 +707,7 @@ mod tests {
             \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
             \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
             \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-            \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+            \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
             \"void\":false,\"dc\":false},\"aux\":[{\"label\":\"Max\",\
             \"value\":\"3.3\",\"unit\":\"µA\",\"elapsed_secs\":null}]}",
         ));
@@ -724,7 +725,7 @@ mod tests {
             \"flags\":{\"hold\":false,\"rel\":false,\"auto_range\":false,\
             \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\
             \"hv_warning\":false,\"peak_max\":false,\"peak_min\":false,\
-            \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\
+            \"lead_error\":false,\"comp\":false,\"record\":false,\"loz\":false,\"at_load\":false,\
             \"void\":false,\"dc\":false}}",
         ));
 
@@ -760,7 +761,7 @@ mod tests {
              \"experimental\":false,\"flags\":{\"hold\":true,\"rel\":false,\"auto_range\":false,\
              \"min\":false,\"max\":false,\"avg\":false,\"low_battery\":false,\"hv_warning\":false,\
              \"peak_max\":false,\"peak_min\":false,\"lead_error\":false,\"comp\":false,\
-             \"record\":false,\"loz\":false,\"void\":false,\"dc\":false}}"
+             \"record\":false,\"loz\":false,\"at_load\":false,\"void\":false,\"dc\":false}}"
         );
         assert_eq!(
             metadata_line("UNI-T UT61E+", None),

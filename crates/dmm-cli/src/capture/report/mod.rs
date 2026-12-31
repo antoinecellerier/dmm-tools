@@ -405,6 +405,8 @@ pub(crate) struct SampleFlags {
     #[serde(default)]
     pub loz: bool,
     #[serde(default)]
+    pub at_load: bool,
+    #[serde(default)]
     pub void: bool,
 }
 
@@ -431,6 +433,7 @@ impl From<&StatusFlags> for SampleFlags {
             comp: f.comp,
             record: f.record,
             loz: f.loz,
+            at_load: f.at_load,
             void: f.void,
         }
     }
@@ -459,6 +462,7 @@ impl From<&SampleFlags> for StatusFlags {
             comp: f.comp,
             record: f.record,
             loz: f.loz,
+            at_load: f.at_load,
             void: f.void,
         }
     }

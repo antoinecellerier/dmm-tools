@@ -15,6 +15,7 @@ pub enum Flag {
     Comp,
     Record,
     LoZ,
+    AtLoad,
     Void,
     Dc,
 }
@@ -37,6 +38,7 @@ impl Flag {
         Flag::Comp,
         Flag::Record,
         Flag::LoZ,
+        Flag::AtLoad,
         Flag::Void,
         Flag::Dc,
     ];
@@ -59,6 +61,7 @@ impl Flag {
             Flag::Comp => "comp",
             Flag::Record => "record",
             Flag::LoZ => "loz",
+            Flag::AtLoad => "at_load",
             Flag::Void => "void",
             Flag::Dc => "dc",
         }
@@ -84,6 +87,7 @@ impl Flag {
             Flag::Comp => "COMP",
             Flag::Record => "REC",
             Flag::LoZ => "LoZ",
+            Flag::AtLoad => "@load",
             Flag::Void => "VOID",
             Flag::Dc => return None,
         })
@@ -111,6 +115,9 @@ pub struct StatusFlags {
     pub record: bool,
     /// Low-impedance voltage measurement active (e.g. VC-890 byte 59 bit 2).
     pub loz: bool,
+    /// The meter corrects V and P for its own voltage drop, so they are the
+    /// load's (the DM40's power meter).
+    pub at_load: bool,
     /// Reading marked invalid by the meter (e.g. VC-890 byte 59 bit 3, via
     /// misplug / reference-disconnect detection).
     pub void: bool,
@@ -118,7 +125,7 @@ pub struct StatusFlags {
 
 impl StatusFlags {
     /// Number of flags in [`StatusFlags::as_pairs`] — i.e. every field.
-    pub const COUNT: usize = 16;
+    pub const COUNT: usize = 17;
 
     /// Value of a single flag. Exhaustive, so a new field fails to compile
     /// until it is wired into [`Flag`].
@@ -138,6 +145,7 @@ impl StatusFlags {
             Flag::Comp => self.comp,
             Flag::Record => self.record,
             Flag::LoZ => self.loz,
+            Flag::AtLoad => self.at_load,
             Flag::Void => self.void,
             Flag::Dc => self.dc,
         }
@@ -161,6 +169,7 @@ impl StatusFlags {
             Flag::Comp => &mut self.comp,
             Flag::Record => &mut self.record,
             Flag::LoZ => &mut self.loz,
+            Flag::AtLoad => &mut self.at_load,
             Flag::Void => &mut self.void,
             Flag::Dc => &mut self.dc,
         };
@@ -245,6 +254,7 @@ mod tests {
             comp: true,
             record: true,
             loz: true,
+            at_load: true,
             void: true,
         }
     }
@@ -301,7 +311,7 @@ mod tests {
     fn all_flags_set_prints_every_label_in_order() {
         assert_eq!(
             all_set().to_string(),
-            "HOLD REL AUTO MIN MAX AVG LOW BAT HV! P-MAX P-MIN LEAD ERR COMP REC LoZ VOID"
+            "HOLD REL AUTO MIN MAX AVG LOW BAT HV! P-MAX P-MIN LEAD ERR COMP REC LoZ @load VOID"
         );
     }
 
@@ -333,7 +343,7 @@ mod tests {
     fn all_lists_every_flag() {
         let every = every_flag!(
             Hold, Rel, AutoRange, Min, Max, Avg, LowBattery, HvWarning, PeakMax, PeakMin,
-            LeadError, Comp, Record, LoZ, Void, Dc,
+            LeadError, Comp, Record, LoZ, AtLoad, Void, Dc,
         );
         let all: HashSet<Flag> = Flag::ALL.into_iter().collect();
         assert_eq!(all.len(), Flag::ALL.len(), "ALL repeats a flag");

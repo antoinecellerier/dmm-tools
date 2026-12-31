@@ -352,6 +352,9 @@ reading-spoken-comp = compare
 reading-spoken-record = recording
 # LoZ: the low-impedance voltage mode.
 reading-spoken-loz = low impedance
+# @load: V and P corrected for the meter's own voltage drop, so they are the
+# load's.
+reading-spoken-at-load = at load
 # VOID: the reading is not valid.
 reading-spoken-void = void
 

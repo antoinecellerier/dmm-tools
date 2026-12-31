@@ -474,13 +474,13 @@ pub(super) fn badge_order() -> impl Iterator<Item = Flag> {
 /// drawn. The app's own badges are not here: the scale's and the alarm's
 /// slot follow [`super::ReadingState`], which the fit keys on its own.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub(crate) struct ShownBadges(u16);
+pub(crate) struct ShownBadges(u32);
 
 impl ShownBadges {
-    fn bit(flag: Flag) -> u16 {
-        // A seventeenth flag would shift straight out of the u16.
-        const _: () = assert!(StatusFlags::COUNT <= u16::BITS as usize);
-        1 << flag as u16
+    fn bit(flag: Flag) -> u32 {
+        // A thirty-third flag would shift straight out of the u32.
+        const _: () = assert!(StatusFlags::COUNT <= u32::BITS as usize);
+        1 << flag as u32
     }
 
     /// The badges in the order they are drawn: [`badge_order`]'s.
@@ -519,6 +519,7 @@ fn spoken(l10n: &Localizer, flag: Flag) -> Option<Cow<'_, str>> {
         Flag::Comp => tr!(l10n, "reading-spoken-comp"),
         Flag::Record => tr!(l10n, "reading-spoken-record"),
         Flag::LoZ => tr!(l10n, "reading-spoken-loz"),
+        Flag::AtLoad => tr!(l10n, "reading-spoken-at-load"),
         Flag::Void => tr!(l10n, "reading-spoken-void"),
         Flag::Dc => return None,
     })
@@ -536,15 +537,15 @@ fn flag_phrases<'a>(
         .filter_map(move |f| spoken(l10n, f))
 }
 
-/// Pack a `StatusFlags` into a u16 bitfield for fingerprint hashing. Bit `i`
+/// Pack a `StatusFlags` into a u32 bitfield for fingerprint hashing. Bit `i`
 /// is `Flag::ALL[i]`, so the packing stays stable and stays complete as flags
 /// are added rather than relying on struct field order.
-fn flags_bits(flags: &StatusFlags) -> u16 {
-    // A seventeenth flag would shift straight out of the u16 and silently
+fn flags_bits(flags: &StatusFlags) -> u32 {
+    // A thirty-third flag would shift straight out of the u32 and silently
     // leave the fingerprint, so widen the packing before adding one.
-    const _: () = assert!(StatusFlags::COUNT <= u16::BITS as usize);
-    Flag::ALL.iter().enumerate().fold(0u16, |bits, (i, &flag)| {
-        bits | ((flags.get(flag) as u16) << i)
+    const _: () = assert!(StatusFlags::COUNT <= u32::BITS as usize);
+    Flag::ALL.iter().enumerate().fold(0u32, |bits, (i, &flag)| {
+        bits | ((flags.get(flag) as u32) << i)
     })
 }
 
@@ -886,7 +887,7 @@ mod tests {
     #[test]
     fn flags_bits_distinct_per_flag() {
         // Each flag must occupy a distinct bit so toggling any one of them
-        // changes the packed u16. Catches accidental bit collisions.
+        // changes the packed u32. Catches accidental bit collisions.
         let names = [
             (
                 "hold",
@@ -990,6 +991,13 @@ mod tests {
                 "loz",
                 StatusFlags {
                     loz: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "at_load",
+                StatusFlags {
+                    at_load: true,
                     ..Default::default()
                 },
             ),

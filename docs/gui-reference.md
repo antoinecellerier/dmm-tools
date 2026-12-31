@@ -130,6 +130,8 @@ corner and expire on their own, pausing while the pointer is over them.
   - **LEAD ERR** — lead error (orange)
   - **COMP**, **REC**, **LoZ** — compare mode, the meter's own recording,
     low-impedance voltage input
+  - **@load** — V and P are the load's: the meter takes its own voltage drop
+    off them (Alientek DM40 on opendm40)
   - **VOID** — reading marked invalid by the meter (orange)
   - **SCALE** — a software [scale](#scale) is applied to the reading
   - **HI LIMIT**, **LO LIMIT** — the reading is past an [alarm limit](#alarm) (red)
@@ -188,8 +190,7 @@ A row of buttons shown when connected and receiving data (visible in the
 | **Inrush** | Measure inrush current (OWON CMS101 and CMS061, UNI-T UT217A and UT217B, shown in AC A only) | `inrush` |
 | **AutoHold** | Switch the meter's AutoHold over (Alientek DM40 on opendm40): it holds a reading that stays stable on its screen, while the reading it sends stays live | `ahold` |
 | **Clear statistics** | Restart the MIN/MAX/AVG statistics (Alientek DM40 on opendm40) | `stats_clear` |
-| **At load on** | Turn the power meter's At load on: V and P become the load's, the burden drop subtracted (Alientek DM40 on opendm40, shown in power readings only) | `atload_on` |
-| **At load off** | Turn At load off; the AC+DC parts show only with it off (Alientek DM40 on opendm40, shown in power readings only) | `atload_off` |
+| **At load** | Switch the meter's At load over (Alientek DM40 on opendm40, shown in power readings only): V and P become the load's, without the meter's own voltage drop. While on, an AC+DC reading leaves out its AC and DC parts. | `atload` |
 | **4-20mA** | Read a 4-20 mA loop as a percentage (OWON OW67B and OW69B, shown in DC mA, AC mA and the loop reading; Voltcraft VC871, VC891, VC915 and VC925 PV, shown in DC mA and the loop reading) | `current_loop` |
 | **Display** | Change what the displays show (OWON OW67B and Voltcraft VC871, shown in power readings only; Voltcraft VC915, shown in AC V, Hz and duty only; Voltcraft VC925 PV) | `display` |
 | **Lo** | Low-pass filter (OWON OW69B, shown in AC V, AC mV and AC+DC V only; Voltcraft VC891, shown in AC V only). Reads **LPF** on the Voltcraft VC915, shown in AC V only. | `lpf` |

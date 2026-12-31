@@ -4,6 +4,12 @@ The DM40C running opendm40 0.4.1 is verified over USBTMC and Bluetooth LE on
 Linux, and over Bluetooth LE on Android 14; what was run is recorded in the
 [spec](reverse-engineered-protocol.md). No verification issue was opened.
 
+## Power meter
+
+- At load from the tool: capture steps `atload` and `atload_off`, in DC Power,
+  to confirm the `atload` command switches it and the `@load` badge follows; a
+  pass marks both steps verified.
+
 ## Models not yet run
 
 - DM40A and DM40B, which share the DM40C's registry entry: connect one over

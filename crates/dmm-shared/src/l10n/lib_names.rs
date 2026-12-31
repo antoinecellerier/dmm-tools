@@ -34,6 +34,7 @@ impl Localizer {
             Flag::Comp => tr!(self, "flag-comp"),
             Flag::Record => tr!(self, "flag-record"),
             Flag::LoZ => tr!(self, "flag-loz"),
+            Flag::AtLoad => tr!(self, "flag-at-load"),
             Flag::Void => tr!(self, "flag-void"),
             Flag::Dc => return None,
         })

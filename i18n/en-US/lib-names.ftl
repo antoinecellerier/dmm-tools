@@ -27,6 +27,9 @@ flag-comp = COMP
 flag-record = REC
 # Low-impedance voltage mode.
 flag-loz = LoZ
+# V and P corrected for the meter's own voltage drop, so they are the load's.
+# As the DM40's screen shows it.
+flag-at-load = @load
 # The reading is not valid.
 flag-void = VOID
 

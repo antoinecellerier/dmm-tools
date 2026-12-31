@@ -171,6 +171,7 @@ fn badge_tone(flag: Flag, tc: &ThemeColors) -> Color32 {
         | Flag::Comp
         | Flag::Record
         | Flag::LoZ
+        | Flag::AtLoad
         | Flag::Dc => tc.accent(),
     }
 }

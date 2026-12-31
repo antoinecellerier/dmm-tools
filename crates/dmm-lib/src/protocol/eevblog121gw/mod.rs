@@ -158,9 +158,9 @@ impl Eevblog121gwProtocol {
                 max_aux_values: 3,
                 verification_issue: Some(32),
                 meter_keys: MeterKeys {
-                    functions: &[],
                     context: std::slice::from_ref(&LPF_KEY),
                     button_labels: &BUTTON_LABELS,
+                    ..MeterKeys::NONE
                 },
             },
         }

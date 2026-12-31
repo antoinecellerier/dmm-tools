@@ -16,6 +16,7 @@ range_label: "Auto"
 progress: 0
 flags:
   auto_range: true
+  at_load: true
 aux:
   - label: "Voltage"
     value: "1.6240"

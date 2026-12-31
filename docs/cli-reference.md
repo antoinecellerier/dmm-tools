@@ -669,8 +669,7 @@ coupling is three modes — `dmm-cli set mode "dc power"`, `"ac power"` or
 | `auto` | Returns the present function to autorange |
 | `ahold` | Switches AutoHold over: the meter holds a reading that stays stable |
 | `stats_clear` | Restarts the MIN/MAX/AVG statistics |
-| `atload_on` | Turns the power meter's At load on: V and P become the load's, the burden drop subtracted (accepted in any function; only a power reading changes) |
-| `atload_off` | Turns At load off; the AC+DC parts show only with it off (accepted in any function; only a power reading changes) |
+| `atload` | Switches the power meter's At load over: V and P become the load's, without the meter's own voltage drop. While on, an AC+DC reading leaves out its AC and DC parts. |
 
 #### UT8802 / UT8803 / UT803 / UT804 / UT71 / VC920 / VC940 / VC960 / Brymen
 

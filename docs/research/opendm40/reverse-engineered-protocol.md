@@ -248,8 +248,8 @@ the latest reading of a current function (§10). `FETCh:POWer:ALL?` answers
 thirteen comma-separated numbers (§10) and `POWer:COUPling?` the power
 meter's coupling, `DC`, `AC` or `ACDC`. `POWer:BURDen:STATe?`
 answers `1` while At load is on and `0` while off. On, the meter reports
-the load's V and P — V − I·R, P − I²·R, the firmware doc's own formulas —
-and the reply's DC parts of V and I stay the raw readings (§10).
+the load's V and P, and the reply's DC parts of V and I stay the raw
+readings (§10).
 `[HARDWARE]` 2026-12-31 over Bluetooth LE: it answered in DC V too, and
 with it on the thirteen values kept coming, V and P shifted and the DC
 parts did not.
@@ -354,8 +354,8 @@ the displayed unit rises (3.6 mW shows 4 decimals, 360 W shows 2).
   followed by the mode list marking the same coupling; and a repeat from
   DC V landed in DC.
 - The power meter's At load is `POWer:BURDen:STATe ON|OFF` — the page's
-  `@load`, subtracting the burden drop so V and P are the load's (V − I·R,
-  P − I²·R). It applies at once and answers nothing, and defaults to OFF;
+  `@load`, taking the meter's own voltage drop off V and P so they are the
+  load's (§10). It applies at once and answers nothing, and defaults to OFF;
   the poll asks its state (§4); its effect on a reading is the
   `[HARDWARE]` 2026-12-31 record in §10.
 
@@ -458,7 +458,9 @@ the firmware's DMM slice:
   Not reported: the mean power (AVG), and the AC parts of V, I and P. The
   reply composes as V = hypot(V_ac, V_dc), I = hypot(I_ac, I_dc) and
   P = P_ac + V_dc·I_dc (the firmware's `totals`). With At load on the
-  reported V and P are the load's — V − I·R, P − I²·R by the firmware doc —
+  reported V and P are the load's: P_L = P − I²·R and
+  V_L² = V² − 2·R·P + R²·I² for the current path's resistance R
+  (power-meter-and-misconnect §3.6), which is V − I·R for DC,
   while the DC parts stay the raw readings, so the parts no longer compose. Every value on
   the page carries the firmware's formatters' unit and digits:
   V and I and their parts in their rung's decimals (6 V four
@@ -502,9 +504,9 @@ the firmware's DMM slice:
   DC 0.9892 and AC 1.2911, I 10.755 mA of DC 9.306 and AC 5.391), AC+DC
   coupling: the six parts composed to their totals; with At load on the
   reply kept all thirteen values with V and P shifted — the reported V fell
-  3.8 mV (1.6265 → 1.6227 V), less than the 5.37 mV burden the same reading
-  reported — and Energy read in mWh below 1 Wh (0.29 mWh, 83 s of a
-  12.3 mW load).
+  3.8 mV (1.6265 → 1.6227 V), what the formula above gives for the 0.5 Ω
+  shunt, less than the 5.37 mV burden as I is not in phase with V — and Energy
+  read in mWh below 1 Wh (0.29 mWh, 83 s of a 12.3 mW load).
 - The Inrush page is outside the DMM slice but does have SCPI:
   `INRush[:STATe]`, `INRush:ARM`, `INRush:THReshold`,
   `INRush:CONDition?`, `INRush:FETCh?`, `INRush:FILE?`, `INRush:PREamble?`

@@ -236,6 +236,7 @@ pub(super) fn meter_keys(layout: &Layout) -> MeterKeys {
             4 => TYPE4_BUTTON_LABELS,
             _ => &[],
         },
+        ..MeterKeys::NONE
     }
 }
 

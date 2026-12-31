@@ -30,6 +30,7 @@ pub use unrecognised::{Unrecognised, capture_reports, first_unrecognised};
 pub use ut61eplus::make_test_measurement;
 
 use crate::error::{Error, Result, Unsupported};
+use crate::flags::Flag;
 use crate::measurement::{MeasuredValue, Measurement};
 use crate::specs::{ModeSpecInfo, SpecInfo, SpecSheetTable};
 use crate::transport::Transport;
@@ -927,6 +928,9 @@ pub struct MeterKeys {
     pub functions: &'static [MeterKey],
     /// Keys offered only while their `applies` holds for the reading.
     pub context: &'static [MeterKey],
+    /// The context keys that switch a state a reading's flags show, by
+    /// command: the button is lit while the flag is.
+    pub lit: &'static [(&'static str, Flag)],
     /// The shared buttons this model names itself.
     pub button_labels: &'static [ButtonLabel],
 }
@@ -936,8 +940,17 @@ impl MeterKeys {
     pub const NONE: MeterKeys = MeterKeys {
         functions: &[],
         context: &[],
+        lit: &[],
         button_labels: &[],
     };
+
+    /// The flag that lights the context key `command`, if one does.
+    pub fn lit_by(&self, command: &str) -> Option<Flag> {
+        self.lit
+            .iter()
+            .find(|(key, _)| *key == command)
+            .map(|&(_, flag)| flag)
+    }
 
     /// What this model shows on the shared button `command`, when it names
     /// that button itself.
