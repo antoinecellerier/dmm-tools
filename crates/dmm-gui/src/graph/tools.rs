@@ -18,19 +18,6 @@ pub(crate) enum Tool {
     Cursors,
 }
 
-impl Tool {
-    fn key(self) -> GraphAction {
-        match self {
-            Self::Mean => GraphAction::ToggleMean,
-            Self::Envelope => GraphAction::ToggleEnvelope,
-            Self::Histogram => GraphAction::ToggleHistogram,
-            Self::RefLines => GraphAction::ToggleRefLines,
-            Self::Triggers => GraphAction::ToggleTriggers,
-            Self::Cursors => GraphAction::ToggleCursors,
-        }
-    }
-}
-
 impl Graph {
     /// The chip that switches `tool`.
     pub(super) fn tool(&self, cx: &Cx<'_>, tool: Tool) -> Button<Self> {
@@ -51,7 +38,7 @@ impl Graph {
             Tool::Triggers => said!(cx, "graph-triggers"),
             Tool::Cursors => said!(cx, "graph-cursors"),
         };
-        said.keys(self.key_text.of(tool.key()))
+        said.keys(self.key_text.of(GraphAction::Toggle(tool)))
     }
 
     fn has_on(&self, tool: Tool) -> bool {

@@ -1,5 +1,5 @@
 //! The keyboard and mouse help modal: the grids it renders from
-//! [`crate::app::shortcuts::help_rows`] and the graph's own tables, the scrolling
+//! [`crate::app::shortcuts::help_rows`] and the mouse's own, the scrolling
 //! that keeps it usable in a short window, and the focus bookkeeping that
 //! returns the caret to the button that opened it.
 
@@ -12,7 +12,7 @@ use crate::a11y::ResponseA11yExt;
 use crate::app::shortcuts::editor::Editor;
 use crate::app::shortcuts::editor::Target;
 use crate::app::shortcuts::global_keys;
-use crate::app::shortcuts::{self, GraphKeys};
+use crate::app::shortcuts::{self, Section};
 use crate::app::toast::Toast;
 use crate::app::{App, HelpScroll};
 
@@ -407,27 +407,6 @@ pub(in crate::app) fn scroll_by(ui: &egui::Ui, scroll: HelpScroll) {
     if let Some(dy) = delta {
         ui.scroll_with_delta(egui::vec2(0.0, dy));
     }
-}
-
-fn graph_keys(ui: &mut egui::Ui, keymap: &shortcuts::Keymap, l10n: &Localizer, keys: GraphKeys) {
-    let (id, title) = match keys {
-        GraphKeys::Navigation => (
-            "shortcuts_graph_navigation",
-            tr!(l10n, "shortcuts-graph-navigation"),
-        ),
-        GraphKeys::Overlays => (
-            "shortcuts_graph_overlays",
-            tr!(l10n, "shortcuts-graph-overlays"),
-        ),
-    };
-    // From the binding table, as the General rows are.
-    help_section(
-        ui,
-        l10n,
-        id,
-        &title,
-        shortcuts::graph_help_rows_of(keymap, ui.ctx(), l10n, keys),
-    );
 }
 
 /// The mouse table and the closing notes, which stay last in every layout.
@@ -846,31 +825,42 @@ impl App {
                         scroll_by(ui, std::mem::take(&mut self.shortcut_help.scroll));
 
                         let section = |ui: &mut egui::Ui, index: usize| {
-                            ui.vertical(|ui| match index {
+                            ui.vertical(|ui| {
+                                let (id, title, section) = match index {
+                                    0 => (
+                                        "shortcuts_app",
+                                        tr!(l10n, "shortcuts-general"),
+                                        Section::General,
+                                    ),
+                                    1 => (
+                                        "shortcuts_graph_navigation",
+                                        tr!(l10n, "shortcuts-graph-navigation"),
+                                        Section::GraphNavigation,
+                                    ),
+                                    2 => (
+                                        "shortcuts_graph_overlays",
+                                        tr!(l10n, "shortcuts-graph-overlays"),
+                                        Section::GraphOverlays,
+                                    ),
+                                    _ => {
+                                        note_clicked
+                                            .set(graph_mouse(ui, l10n, any_global, keyless));
+                                        return;
+                                    }
+                                };
                                 // Rendered from the same table
                                 // `handle_keyboard_shortcuts` dispatches, so
-                                // the two cannot drift. The meter's buttons
-                                // that have a key follow under the editor's
-                                // heading for them: at the foot of General
-                                // they were not found.
-                                0 => help_sections(
-                                    ui,
-                                    l10n,
-                                    "shortcuts_app",
-                                    &tr!(l10n, "shortcuts-general"),
-                                    shortcuts::help_rows(
-                                        keymap,
-                                        ctx,
-                                        l10n,
-                                        on_wayland,
-                                        cfg!(target_os = "android"),
-                                    ),
-                                    Some((meter_heading.as_str(), meter_rows.as_slice()))
-                                        .filter(|(_, rows)| !rows.is_empty()),
-                                ),
-                                1 => graph_keys(ui, keymap, l10n, GraphKeys::Navigation),
-                                2 => graph_keys(ui, keymap, l10n, GraphKeys::Overlays),
-                                _ => note_clicked.set(graph_mouse(ui, l10n, any_global, keyless)),
+                                // the two cannot drift.
+                                let android = cfg!(target_os = "android");
+                                let rows = shortcuts::help_rows(
+                                    keymap, ctx, l10n, section, on_wayland, android,
+                                );
+                                // The meter's buttons that have a key follow
+                                // under the editor's heading for them: at the
+                                // foot of General they were not found.
+                                let meter = (section == Section::General && !meter_rows.is_empty())
+                                    .then_some((meter_heading.as_str(), meter_rows.as_slice()));
+                                help_sections(ui, l10n, id, &title, rows, meter);
                             })
                             .response
                             .rect
@@ -961,8 +951,7 @@ impl App {
 
     /// How many of the actions the editor lists have no key.
     pub(super) fn keyless_actions(&self) -> usize {
-        shortcuts::Shortcut::editable_general(cfg!(target_os = "android"))
-            .chain(shortcuts::Shortcut::editable_graph())
+        shortcuts::Shortcut::editable(cfg!(target_os = "android"))
             .chain(
                 self.editor_meter_actions()
                     .into_iter()

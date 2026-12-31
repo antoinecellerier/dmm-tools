@@ -1,8 +1,8 @@
 //! What the graph's keys do, apart from which keys those are.
 //!
-//! The keys themselves are rows of the app's binding table
-//! (`app/shortcuts.rs`), walked with every other shortcut. The app hands a
-//! press over with [`Graph::press`] and the keys' text with
+//! The keys themselves are rows of the app's table of actions
+//! (`app/shortcuts/table.rs`), walked with every other shortcut. The app
+//! hands a press over with [`Graph::press`] and the keys' text with
 //! [`Graph::key_text`]; the graph never names a key of its own.
 
 use super::jump::{Among, Direction};
@@ -19,65 +19,33 @@ pub(crate) enum GraphAction {
     ScrollForward,
     JumpToStart,
     JumpToLive,
-    ToggleMean,
-    ToggleEnvelope,
-    ToggleHistogram,
-    ToggleRefLines,
-    ToggleTriggers,
-    ToggleCursors,
-    PreviousMarker,
-    NextMarker,
     PreviousEvent,
     NextEvent,
+    PreviousMarker,
+    NextMarker,
     PreviousTrigger,
     NextTrigger,
     PreviousBreak,
     NextBreak,
     GoToCursorA,
     GoToCursorB,
-}
-
-impl GraphAction {
-    /// Every action, in declaration order: [`KeyText`] is indexed by it.
-    pub(crate) const ALL: [Self; 22] = [
-        Self::WindowShorter,
-        Self::WindowLonger,
-        Self::ScrollBack,
-        Self::ScrollForward,
-        Self::JumpToStart,
-        Self::JumpToLive,
-        Self::ToggleMean,
-        Self::ToggleEnvelope,
-        Self::ToggleHistogram,
-        Self::ToggleRefLines,
-        Self::ToggleTriggers,
-        Self::ToggleCursors,
-        Self::PreviousMarker,
-        Self::NextMarker,
-        Self::PreviousEvent,
-        Self::NextEvent,
-        Self::PreviousTrigger,
-        Self::NextTrigger,
-        Self::PreviousBreak,
-        Self::NextBreak,
-        Self::GoToCursorA,
-        Self::GoToCursorB,
-    ];
+    Toggle(Tool),
 }
 
 /// Each action's key as the hovers write it: empty for an action the user
 /// left without one, and for all until the app sets it — the binding table
 /// is the app's.
 #[derive(Default)]
-pub(crate) struct KeyText([String; GraphAction::ALL.len()]);
+pub(crate) struct KeyText(Vec<(GraphAction, String)>);
 
 impl KeyText {
-    pub(crate) fn new(text: impl FnMut(GraphAction) -> String) -> Self {
-        Self(GraphAction::ALL.map(text))
+    pub(crate) fn new(keys: impl IntoIterator<Item = (GraphAction, String)>) -> Self {
+        Self(keys.into_iter().collect())
     }
 
     pub(crate) fn of(&self, action: GraphAction) -> &str {
-        &self.0[action as usize]
+        let found = self.0.iter().find(|(of, _)| *of == action);
+        found.map_or("", |(_, key)| key)
     }
 
     /// The keys of a pair of actions named together: `[ / ]`, or the one
@@ -160,12 +128,7 @@ impl Graph {
             GraphAction::ScrollForward => self.scroll_view(0.25),
             GraphAction::JumpToStart => self.jump_to_start(),
             GraphAction::JumpToLive => self.set_live(true),
-            GraphAction::ToggleMean => self.switch(Tool::Mean),
-            GraphAction::ToggleEnvelope => self.switch(Tool::Envelope),
-            GraphAction::ToggleHistogram => self.switch(Tool::Histogram),
-            GraphAction::ToggleRefLines => self.switch(Tool::RefLines),
-            GraphAction::ToggleTriggers => self.switch(Tool::Triggers),
-            GraphAction::ToggleCursors => self.switch(Tool::Cursors),
+            GraphAction::Toggle(tool) => self.switch(tool),
             GraphAction::PreviousMarker => {
                 self.jump(markers, Among::Markers, Direction::Previous);
             }
@@ -180,45 +143,6 @@ impl Graph {
             GraphAction::NextBreak => self.jump(markers, Among::Breaks, Direction::Next),
             GraphAction::GoToCursorA => self.jump_to_cursor(Cursor::A),
             GraphAction::GoToCursorB => self.jump_to_cursor(Cursor::B),
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// [`KeyText`] finds an action's text by its place in `ALL`.
-    #[test]
-    fn all_lists_every_action_in_declaration_order() {
-        for (i, action) in GraphAction::ALL.into_iter().enumerate() {
-            assert_eq!(action as usize, i, "{action:?} is out of place");
-            // Exhaustive, so a new action fails to compile here until `ALL`
-            // has it too: its index would otherwise run off the end.
-            match action {
-                GraphAction::WindowShorter
-                | GraphAction::WindowLonger
-                | GraphAction::ScrollBack
-                | GraphAction::ScrollForward
-                | GraphAction::JumpToStart
-                | GraphAction::JumpToLive
-                | GraphAction::ToggleMean
-                | GraphAction::ToggleEnvelope
-                | GraphAction::ToggleHistogram
-                | GraphAction::ToggleRefLines
-                | GraphAction::ToggleTriggers
-                | GraphAction::ToggleCursors
-                | GraphAction::PreviousMarker
-                | GraphAction::NextMarker
-                | GraphAction::PreviousEvent
-                | GraphAction::NextEvent
-                | GraphAction::PreviousTrigger
-                | GraphAction::NextTrigger
-                | GraphAction::PreviousBreak
-                | GraphAction::NextBreak
-                | GraphAction::GoToCursorA
-                | GraphAction::GoToCursorB => {}
-            }
         }
     }
 }

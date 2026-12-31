@@ -494,7 +494,8 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/import.rs` | Import… |
 | `app/transform_ui.rs` | The **Scale** row |
 | `app/alarm.rs` | The **Alarm** chip and row, the alarm behind them and the markers it places |
-| `app/shortcuts.rs` | The default key bindings, the handler that dispatches a press, and the help modal's rows |
+| `app/shortcuts.rs` | The handler that dispatches a press, what each shortcut does, and the help modal's rows |
+| `app/shortcuts/table.rs` | A row for each shortcut: its id, default keys and words |
 | `app/shortcuts/keymap.rs` | The bindings in force: the defaults, with the keys the user saved in place of them |
 | `app/shortcuts/chord.rs` | A key combination: how the settings file writes one, and which may not be bound |
 | `app/shortcuts/edit.rs` | The changes the shortcut editor writes to the saved key bindings |

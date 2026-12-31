@@ -328,7 +328,7 @@ fn key_event(key: Key, pressed: bool, repeat: bool) -> Vec<egui::Event> {
 fn a_key_held_past_its_capture_does_not_act() {
     let (ctx, mut app) = editor_app(test_app());
     settle(&ctx, &mut app);
-    let mean = Shortcut::Graph(crate::graph::GraphAction::ToggleMean);
+    let mean = Shortcut::Graph(crate::graph::GraphAction::Toggle(crate::graph::Tool::Mean));
     waiting_for(&mut app, mean, Place::Add);
     settle(&ctx, &mut app);
 
@@ -1216,7 +1216,7 @@ fn the_columns_stay_while_a_key_is_waited_for_or_asked_about() {
     };
 
     // In the taller column, the graph's.
-    let graph = Shortcut::editable_graph().next().expect("a graph action");
+    let graph = Shortcut::Graph(crate::graph::GraphAction::WindowShorter);
     waiting_for(&mut app, graph, Place::Add);
     let waiting = settle_on(&ctx, &mut app, screen);
     assert!(matches!(state(&app), Editing::Capturing { .. }));
@@ -2009,7 +2009,7 @@ fn a_global_key_is_written_as_the_keyboard_prints_it() {
     const AS_NAMED: &str = "Toggle recording: Ctrl+Alt+., works while another app has the focus. Press Enter to change, Delete or Backspace to remove";
     let colon = Chord::new(Modifiers::COMMAND | Modifiers::ALT, Key::Period).normalised(false);
     let help_row = |ctx: &egui::Context, app: &App| {
-        shortcuts::help_rows(&app.keymap, ctx, &app.l10n, false, false)
+        shortcuts::help_rows(&app.keymap, ctx, &app.l10n, Section::General, false, false)
             .map(|(key, ..)| key)
             .find(|key| key.contains("Ctrl+Alt"))
     };

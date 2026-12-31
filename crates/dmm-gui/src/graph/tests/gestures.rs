@@ -376,7 +376,7 @@ fn ctrl_wheel_off_the_plot_changes_nothing() {
 //
 // What the keys do, pressed the way the app hands a press over
 // (`Graph::press`): which key does what, and what a focused widget keeps of
-// it, is the binding table's (`app/shortcuts.rs`). `Graph::show` acts on a
+// it, is the binding table's (`app/shortcuts/table.rs`). `Graph::show` acts on a
 // press before the toolbar is drawn, so a chip that appears in the same frame
 // already shows the new state — which is what lets the `R` test read the
 // caret off the field it opens.
@@ -391,12 +391,12 @@ fn press_frame(g: &mut Graph, ctx: &egui::Context, action: GraphAction) {
 fn m_and_x_toggle_the_mean_and_the_envelope() {
     let ctx = crate::app::styled_context();
     let mut g = graph_with_a_minute_of_data();
-    press_frame(&mut g, &ctx, GraphAction::ToggleMean);
+    press_frame(&mut g, &ctx, GraphAction::Toggle(Tool::Mean));
     assert!(g.show_mean, "M did not draw the mean line");
-    press_frame(&mut g, &ctx, GraphAction::ToggleEnvelope);
+    press_frame(&mut g, &ctx, GraphAction::Toggle(Tool::Envelope));
     assert!(g.show_envelope, "X did not draw the min/max band");
-    press_frame(&mut g, &ctx, GraphAction::ToggleMean);
-    press_frame(&mut g, &ctx, GraphAction::ToggleEnvelope);
+    press_frame(&mut g, &ctx, GraphAction::Toggle(Tool::Mean));
+    press_frame(&mut g, &ctx, GraphAction::Toggle(Tool::Envelope));
     assert!(
         !g.show_mean && !g.show_envelope,
         "a second press left them on"
@@ -410,13 +410,13 @@ fn t_waits_for_the_reference_lines() {
     let ctx = crate::app::styled_context();
     let mut g = graph_with_a_minute_of_data();
     let crossings = g.show_crossings;
-    press_frame(&mut g, &ctx, GraphAction::ToggleTriggers);
+    press_frame(&mut g, &ctx, GraphAction::Toggle(Tool::Triggers));
     assert_eq!(
         g.show_crossings, crossings,
         "T moved the triggers with Ref off"
     );
     g.show_ref_line = true;
-    press_frame(&mut g, &ctx, GraphAction::ToggleTriggers);
+    press_frame(&mut g, &ctx, GraphAction::Toggle(Tool::Triggers));
     assert_eq!(
         g.show_crossings, !crossings,
         "T left the triggers alone with Ref on"
@@ -429,7 +429,7 @@ fn t_waits_for_the_reference_lines() {
 fn r_opens_the_reference_field_and_takes_the_caret_to_it() {
     let ctx = crate::app::styled_context();
     let mut g = graph_with_a_minute_of_data();
-    press_frame(&mut g, &ctx, GraphAction::ToggleRefLines);
+    press_frame(&mut g, &ctx, GraphAction::Toggle(Tool::RefLines));
     assert!(g.show_ref_line, "R did not switch the reference lines on");
     assert!(
         !g.focus_ref_field,
@@ -446,12 +446,12 @@ fn r_opens_the_reference_field_and_takes_the_caret_to_it() {
 fn c_clears_the_cursors_on_the_way_off() {
     let ctx = crate::app::styled_context();
     let mut g = graph_with_a_minute_of_data();
-    press_frame(&mut g, &ctx, GraphAction::ToggleCursors);
+    press_frame(&mut g, &ctx, GraphAction::Toggle(Tool::Cursors));
     assert!(g.cursors.active, "C did not switch the cursors on");
     g.cursors.a = Some(1.0);
     g.cursors.b = Some(2.0);
     g.cursors.next_is_b = true;
-    press_frame(&mut g, &ctx, GraphAction::ToggleCursors);
+    press_frame(&mut g, &ctx, GraphAction::Toggle(Tool::Cursors));
     assert!(!g.cursors.active, "C did not switch the cursors off");
     assert_eq!(
         (g.cursors.a, g.cursors.b),

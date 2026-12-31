@@ -7,9 +7,15 @@ reference](gui-reference.md#changing-shortcuts); why the editor looks the
 way it does is in the [UX design](ux-design.md#key-bindings). Code paths
 below are under `crates/dmm-gui/src/`.
 
-Every key lives in one table, the `Keymap` (`app/shortcuts/keymap.rs`): the
-defaults with the keys the user saved in place of them. The handler, the
-help, the editor and every hover that names a key read it. A key is a chord
+Every shortcut is a row of one table (`app/shortcuts/table.rs`): its id in the
+settings, its default keys and its words, in the order the help and the editor
+show them. To add one, give `Shortcut` or `GraphAction` a variant, add its row
+with its words in `i18n/en-US/gui/shortcuts.ftl`, and say what it does in
+`App::run_shortcut` or `Graph::perform`; the build or a test fails until all are there.
+
+The keys in force are the `Keymap` (`app/shortcuts/keymap.rs`): the defaults
+with the keys the user saved in place of them. The handler, the help, the
+editor and every hover that names a key read it. A key is a chord
 (`app/shortcuts/chord.rs`), which may carry the place it was pressed at and
 may be global. `GlobalKeys` (`app/shortcuts/global_keys.rs`) keeps what the
 system holds in step with the keymap, through one backend per system in

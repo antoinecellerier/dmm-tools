@@ -21,7 +21,7 @@ use crate::app::shortcuts::help::{
     COLUMN_GAP, Heights, MOST_COLUMNS, SCREEN_MARGIN, SECTIONS, TitleAction, column_sections,
     columns_for, reset_action, scroll_by, title_row,
 };
-use crate::app::shortcuts::{self, BoundKey, Chord, GraphKeys, Shortcut, SideButton, Unbindable};
+use crate::app::shortcuts::{self, BoundKey, Chord, Section, Shortcut, SideButton, Unbindable};
 use crate::app::toast::ERROR_GLYPH;
 
 /// Width of one column of groups; a narrow window gets less. At the default
@@ -1224,8 +1224,7 @@ impl App {
     /// has other keys than its defaults: whether there is anything for the
     /// reset to do. A saved id no action answers to is not one.
     pub(in crate::app) fn shortcuts_changed(&self) -> bool {
-        Shortcut::editable_general(cfg!(target_os = "android"))
-            .chain(Shortcut::editable_graph())
+        Shortcut::editable(cfg!(target_os = "android"))
             .chain(
                 MeterAction::all()
                     .iter()
@@ -1367,8 +1366,9 @@ impl App {
 
     fn editor_groups(&self, ctx: &egui::Context) -> Vec<Group> {
         let l10n = &self.l10n;
-        let rows = |shortcuts: &mut dyn Iterator<Item = Shortcut>| {
-            shortcuts
+        let rows = |section| {
+            Shortcut::editable(cfg!(target_os = "android"))
+                .filter(|shortcut| shortcut.section() == section)
                 .map(|s| self.editor_row(ctx, s, self.shortcut_label(s)))
                 .collect()
         };
@@ -1384,17 +1384,17 @@ impl App {
             Group {
                 heading: tr!(l10n, "shortcuts-general").into_owned(),
                 caption: None,
-                rows: rows(&mut Shortcut::editable_general(cfg!(target_os = "android"))),
+                rows: rows(Section::General),
             },
             Group {
                 heading: tr!(l10n, "shortcuts-edit-graph-navigation").into_owned(),
                 caption: None,
-                rows: rows(&mut Shortcut::editable_graph_of(GraphKeys::Navigation)),
+                rows: rows(Section::GraphNavigation),
             },
             Group {
                 heading: tr!(l10n, "shortcuts-edit-graph-overlays").into_owned(),
                 caption: None,
-                rows: rows(&mut Shortcut::editable_graph_of(GraphKeys::Overlays)),
+                rows: rows(Section::GraphOverlays),
             },
             Group {
                 heading,

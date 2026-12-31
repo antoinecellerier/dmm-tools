@@ -1,5 +1,5 @@
-//! The bindings in force: the default table for this machine, with the keys
-//! the user saved for an action in place of that action's defaults.
+//! The bindings in force: the default keys of this machine (`table.rs`), with
+//! the keys the user saved for an action in place of that action's defaults.
 //!
 //! The settings name an action by its id and a key by its chord string
 //! ([`Chord::parse`]); both are a file format.
@@ -7,149 +7,11 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use dmm_shared::export::Rows;
 use eframe::egui::Key;
-
-use crate::app::export::ExportFormat;
-use crate::graph::GraphAction;
 
 use super::global_keys::Picked;
 use super::places::is_place;
-use super::{BINDINGS, Binding, BoundKey, Chord, Labels, MeterAction, Shortcut, Unbindable};
-
-impl Shortcut {
-    /// Every shortcut that is not one of the graph's.
-    const APP: [Self; 24] = [
-        Self::ConnectToggle,
-        Self::TogglePause,
-        Self::ClearSession,
-        Self::ToggleRecording,
-        Self::Export(ExportFormat::Csv(Rows::All)),
-        Self::Export(ExportFormat::Json(Rows::All)),
-        Self::Export(ExportFormat::Replay),
-        Self::Export(ExportFormat::Csv(Rows::Marked)),
-        Self::Export(ExportFormat::Json(Rows::Marked)),
-        Self::ImportFile,
-        Self::AddMarker,
-        Self::AddMarkerAndNote,
-        Self::CycleBigMeter,
-        Self::ToggleSettings,
-        Self::ToggleAlwaysOnTop,
-        Self::ToggleDecorations,
-        Self::ToggleFullscreen,
-        Self::ToggleHelp,
-        Self::Minimize,
-        Self::ZoomIn,
-        Self::ZoomOut,
-        Self::ZoomReset,
-        Self::Close,
-        Self::Quit,
-    ];
-
-    /// Every shortcut there is: the app's, the graph's, then the meter's
-    /// buttons.
-    pub(in crate::app) fn all() -> impl Iterator<Item = Self> {
-        Self::APP
-            .into_iter()
-            .chain(GraphAction::ALL.map(Self::Graph))
-            .chain(MeterAction::all().iter().copied().map(Self::Meter))
-    }
-
-    /// The actions with no default key, in the order they follow the
-    /// table's rows in: the app's and the graph's that have no row there,
-    /// then the meter's buttons.
-    pub(super) fn keyless() -> impl Iterator<Item = Self> {
-        Self::all().filter(|shortcut| !shortcut.has_default())
-    }
-
-    /// Whether the default table has a row for this action, on any system.
-    pub(super) fn has_default(self) -> bool {
-        BINDINGS.iter().any(|row| row.shortcut == self)
-    }
-
-    /// The name the settings file knows this action by. Never renamed: a
-    /// saved binding would silently fall back to the default key.
-    ///
-    /// No id of the table's has a `:` in it: `meter:<command>` is a button
-    /// of the meter's.
-    pub(in crate::app) const fn id(self) -> &'static str {
-        match self {
-            Self::ConnectToggle => "connect",
-            Self::TogglePause => "pause",
-            Self::ClearSession => "clear",
-            Self::ToggleRecording => "toggle_recording",
-            Self::Export(format) => match format {
-                ExportFormat::Csv(Rows::All) => "export",
-                ExportFormat::Json(Rows::All) => "export_json",
-                ExportFormat::Replay => "export_replay",
-                ExportFormat::Csv(Rows::Marked) => "export_marked_csv",
-                ExportFormat::Json(Rows::Marked) => "export_marked_json",
-            },
-            Self::ImportFile => "import",
-            Self::AddMarker => "add_marker",
-            Self::AddMarkerAndNote => "add_marker_note",
-            Self::CycleBigMeter => "big_meter",
-            Self::ToggleSettings => "settings",
-            Self::ToggleAlwaysOnTop => "always_on_top",
-            Self::ToggleDecorations => "decorations",
-            Self::ToggleFullscreen => "fullscreen",
-            Self::ToggleHelp => "help",
-            Self::Minimize => "minimize",
-            Self::ZoomIn => "zoom_in",
-            Self::ZoomOut => "zoom_out",
-            Self::ZoomReset => "zoom_reset",
-            Self::Close => "close",
-            Self::Quit => "quit",
-            Self::Graph(action) => match action {
-                GraphAction::WindowShorter => "graph_window_shorter",
-                GraphAction::WindowLonger => "graph_window_longer",
-                GraphAction::ScrollBack => "graph_scroll_back",
-                GraphAction::ScrollForward => "graph_scroll_forward",
-                GraphAction::JumpToStart => "graph_start",
-                GraphAction::JumpToLive => "graph_live",
-                GraphAction::ToggleMean => "graph_mean",
-                GraphAction::ToggleEnvelope => "graph_min_max",
-                GraphAction::ToggleHistogram => "graph_histogram",
-                GraphAction::ToggleRefLines => "graph_ref",
-                GraphAction::ToggleTriggers => "graph_triggers",
-                GraphAction::ToggleCursors => "graph_cursors",
-                GraphAction::PreviousMarker => "graph_marker_previous",
-                GraphAction::NextMarker => "graph_marker_next",
-                GraphAction::PreviousEvent => "graph_event_previous",
-                GraphAction::NextEvent => "graph_event_next",
-                GraphAction::PreviousTrigger => "graph_trigger_previous",
-                GraphAction::NextTrigger => "graph_trigger_next",
-                GraphAction::PreviousBreak => "graph_break_previous",
-                GraphAction::NextBreak => "graph_break_next",
-                GraphAction::GoToCursorA => "graph_cursor_a",
-                GraphAction::GoToCursorB => "graph_cursor_b",
-            },
-            Self::Meter(action) => action.id(),
-        }
-    }
-
-    /// The action the settings file calls `id`, if it is one of these.
-    pub(in crate::app) fn from_id(id: &str) -> Option<Self> {
-        Self::all().find(|shortcut| shortcut.id() == id)
-    }
-
-    /// Whether this action's keys are fixed: the settings can't change
-    /// them, and no other action may have them. Zoom has to stay where
-    /// egui's own zoom keys are, and the ways out of the help and of the
-    /// app have to be where every user expects them, whatever a settings
-    /// file did.
-    pub(in crate::app) const fn is_fixed(self) -> bool {
-        matches!(
-            self,
-            Self::ZoomIn
-                | Self::ZoomOut
-                | Self::ZoomReset
-                | Self::Close
-                | Self::Quit
-                | Self::Minimize
-        )
-    }
-}
+use super::{Binding, BoundKey, Chord, Labels, Shortcut, Unbindable};
 
 /// Why `chord` was refused, as a log line ends.
 fn refusal(why: Unbindable) -> Cow<'static, str> {
@@ -213,56 +75,36 @@ impl Keymap {
             at_place: Vec::new(),
             by_desktop: Vec::new(),
         };
-        let mut overrides = Vec::new();
-        for (id, chords) in saved {
-            match Shortcut::from_id(id) {
-                None => {}
-                Some(shortcut) if shortcut.is_fixed() => {
-                    log::warn!("keybindings: the keys of `{id}` are fixed; its entry is ignored");
-                }
-                Some(shortcut) => overrides.push((shortcut, chords)),
-            }
-        }
         // The saved keys first, so that one of them beats another action's
         // default on the same chord wherever the two sit in the table: the
         // user moved that key. Among themselves they are settled in the
-        // table's order, the actions with no row there after it.
-        let overridden = |shortcut| overrides.iter().any(|(s, _)| *s == shortcut);
-        let mut placed = Vec::new();
-        for shortcut in BINDINGS
-            .iter()
-            .map(|row| row.shortcut)
-            .chain(Shortcut::keyless())
-        {
-            if let Some(&(shortcut, chords)) = overrides.iter().find(|(s, _)| *s == shortcut)
-                && !placed.contains(&shortcut)
-            {
-                placed.push(shortcut);
-                for text in chords {
-                    keymap.bind_saved(shortcut, text);
-                }
+        // table's order.
+        let entry = |shortcut: Shortcut| saved.get(shortcut.id());
+        for shortcut in Shortcut::all() {
+            let Some(chords) = entry(shortcut) else {
+                continue;
+            };
+            if shortcut.is_fixed() {
+                let id = shortcut.id();
+                log::warn!("keybindings: the keys of `{id}` are fixed; its entry is ignored");
+                continue;
+            }
+            for text in chords {
+                keymap.bind_saved(shortcut, text);
             }
         }
-        // Then the table as it reads: an action's saved keys in the place
-        // of its first default row, and the defaults nobody saved over.
+        // Then the table as it reads: an action's saved keys in its place,
+        // and the defaults nobody saved over.
         let saved_keys = std::mem::take(&mut keymap.bindings);
-        placed.clear();
-        for row in BINDINGS {
-            if !overridden(row.shortcut) {
-                if row.os.applies(is_mac) {
-                    keymap.claim(row.chord(), row.shortcut, &saved_keys);
-                }
-            } else if !placed.contains(&row.shortcut) {
-                placed.push(row.shortcut);
-                let own = saved_keys.iter().filter(|b| b.shortcut == row.shortcut);
+        for shortcut in Shortcut::all() {
+            if entry(shortcut).is_some() && !shortcut.is_fixed() {
+                let own = saved_keys.iter().filter(|b| b.shortcut == shortcut);
                 keymap.bindings.extend(own);
+            } else {
+                for chord in shortcut.default_chords(is_mac) {
+                    keymap.claim(chord, shortcut, &saved_keys);
+                }
             }
-        }
-        // And the keys of the actions the table has no row for, which have
-        // only saved ones.
-        for shortcut in Shortcut::keyless() {
-            let own = saved_keys.iter().filter(|b| b.shortcut == shortcut);
-            keymap.bindings.extend(own);
         }
         // `consume_key` matches modifiers *logically*: an extra Shift or
         // Alt on the pressed key is ignored, so Shift+Space would satisfy a
@@ -325,7 +167,7 @@ impl Keymap {
                 holder.id()
             ),
             None => {
-                self.bindings.push(Binding::any(chord, shortcut));
+                self.bindings.push(Binding::new(chord, shortcut));
                 if key.global {
                     self.global.push(chord);
                 }
@@ -336,7 +178,7 @@ impl Keymap {
         }
     }
 
-    /// Bind a default row unless one of `saved_keys` is the same press: a
+    /// Bind a default key unless one of `saved_keys` is the same press: a
     /// default that gives way to a saved key is the user moving that key,
     /// not a mistake in the file.
     fn claim(&mut self, chord: Chord, shortcut: Shortcut, saved_keys: &[Binding]) {
@@ -347,7 +189,7 @@ impl Keymap {
                 by.shortcut.id(),
                 shortcut.id()
             ),
-            None => self.bindings.push(Binding::any(chord, shortcut)),
+            None => self.bindings.push(Binding::new(chord, shortcut)),
         }
     }
 
@@ -374,11 +216,11 @@ impl Keymap {
     /// reserved keys, and those of the fixed actions on this machine.
     pub(in crate::app) fn unbindable(&self, key: BoundKey) -> Option<Unbindable> {
         key.reserved(self.is_mac).or_else(|| {
-            let fixed = BINDINGS
-                .iter()
-                .filter(|b| b.shortcut.is_fixed() && b.os.applies(self.is_mac));
-            let holder = self.same_press(fixed, key.chord)?;
-            Some(Unbindable::Fixed(holder.shortcut))
+            let chord = key.chord.normalised(self.is_mac);
+            Shortcut::all()
+                .filter(|shortcut| shortcut.is_fixed())
+                .find(|fixed| self.default_keys(*fixed).iter().any(|k| k.chord == chord))
+                .map(Unbindable::Fixed)
         })
     }
 
@@ -408,10 +250,9 @@ impl Keymap {
     /// The keys `shortcut` has on this machine while nothing is saved, in
     /// the form [`Keymap::bound_keys`] gives them. None is global.
     pub(in crate::app) fn default_keys(&self, shortcut: Shortcut) -> Vec<BoundKey> {
-        BINDINGS
-            .iter()
-            .filter(|b| b.shortcut == shortcut && b.os.applies(self.is_mac))
-            .map(|b| b.chord().normalised(self.is_mac).into())
+        shortcut
+            .default_chords(self.is_mac)
+            .map(|chord| chord.normalised(self.is_mac).into())
             .collect()
     }
 
@@ -514,8 +355,12 @@ impl Keymap {
 mod tests {
     use super::*;
     use crate::app::App;
+    use crate::app::export::ExportFormat;
+    use crate::app::shortcuts::graph_key_text;
+    use crate::app::shortcuts::tests::{general_rows, graph_help_rows};
     use crate::app::test_support::{headless_frame, key_tap_with};
     use crate::app::test_support::{keymap_of, saved_keys};
+    use crate::graph::{GraphAction, Tool};
     use crate::settings::Settings;
     use dmm_shared::tr_keys;
     use eframe::egui::{self, Key, Modifiers};
@@ -571,22 +416,22 @@ mod tests {
                 "graph_scroll_forward",
                 "graph_start",
                 "graph_live",
-                "graph_mean",
-                "graph_min_max",
-                "graph_histogram",
-                "graph_ref",
-                "graph_triggers",
-                "graph_cursors",
-                "graph_marker_previous",
-                "graph_marker_next",
                 "graph_event_previous",
                 "graph_event_next",
+                "graph_marker_previous",
+                "graph_marker_next",
                 "graph_trigger_previous",
                 "graph_trigger_next",
                 "graph_break_previous",
                 "graph_break_next",
                 "graph_cursor_a",
                 "graph_cursor_b",
+                "graph_mean",
+                "graph_min_max",
+                "graph_histogram",
+                "graph_ref",
+                "graph_triggers",
+                "graph_cursors",
             ]
         );
         for (i, id) in ids.iter().enumerate() {
@@ -605,36 +450,6 @@ mod tests {
             Shortcut::from_id("meter:hold").map(Shortcut::id),
             Some("meter:hold")
         );
-    }
-
-    /// Every row of the table is of a listed shortcut, so each has an id
-    /// the settings can name.
-    #[test]
-    fn every_bound_shortcut_is_listed() {
-        for row in BINDINGS {
-            assert!(
-                Shortcut::all().any(|s| s == row.shortcut),
-                "{:?} is missing from `Shortcut::all`",
-                row.shortcut
-            );
-        }
-    }
-
-    /// With nothing saved the table in force is the default one, row for
-    /// row, on either kind of machine.
-    #[test]
-    fn nothing_saved_leaves_the_defaults() {
-        for is_mac in [false, true] {
-            let keymap = Keymap::defaults(is_mac);
-            let defaults: Vec<_> = BINDINGS.iter().filter(|b| b.os.applies(is_mac)).collect();
-            assert_eq!(keymap.bindings.len(), defaults.len());
-            for (bound, default) in keymap.bindings.iter().zip(defaults) {
-                assert_eq!(
-                    (bound.modifiers, bound.key, bound.shortcut),
-                    (default.modifiers, default.key, default.shortcut)
-                );
-            }
-        }
     }
 
     /// `consume_key` lets a press with more held satisfy a pattern asking
@@ -781,7 +596,7 @@ mod tests {
             tr_keys!(l10n, "top-bar-connect.hover", keys = &keys),
             "Connect to the meter"
         );
-        let general: Vec<_> = super::super::help_rows(&keymap, &ctx, &l10n, false, false)
+        let general: Vec<_> = general_rows(&keymap, &ctx, &l10n, false, false)
             .map(|(key, action, _)| (key, action.into_owned()))
             .collect();
         assert_eq!(
@@ -790,7 +605,7 @@ mod tests {
         );
         assert_eq!(general[1].0, "Space");
 
-        let graph: Vec<_> = super::super::graph_help_rows(&keymap, &ctx, &l10n)
+        let graph: Vec<_> = graph_help_rows(&keymap, &ctx, &l10n)
             .map(|(key, _, _)| key)
             .collect();
         assert_eq!(
@@ -807,12 +622,12 @@ mod tests {
                 "(no key)"
             ]
         );
-        let text = super::super::graph_key_text(&keymap, &ctx, &l10n);
+        let text = graph_key_text(&keymap, &ctx, &l10n);
         assert_eq!(
             tr_keys!(
                 l10n,
                 "graph-mean.hover",
-                keys = text.of(GraphAction::ToggleMean)
+                keys = text.of(GraphAction::Toggle(Tool::Mean))
             ),
             "Draw a horizontal line at the mean of visible samples"
         );
@@ -829,17 +644,17 @@ mod tests {
             ("graph_window_longer", &[]),
         ]);
         assert_eq!(keymap.keys(Shortcut::TogglePause, &ctx, &l10n), "Space");
-        let general: Vec<_> = super::super::help_rows(&keymap, &ctx, &l10n, false, false)
+        let general: Vec<_> = general_rows(&keymap, &ctx, &l10n, false, false)
             .map(|(key, _, _)| key)
             .collect();
         // A key with a modifier is printed as the keyboard prints it too.
         assert_eq!(general[1], "Space / F14 / Ctrl+[");
-        let graph: Vec<_> = super::super::graph_help_rows(&keymap, &ctx, &l10n)
+        let graph: Vec<_> = graph_help_rows(&keymap, &ctx, &l10n)
             .map(|(key, _, _)| key)
             .collect();
         assert_eq!(graph[0], "[ / , / (no key)");
         // The pair's hover names the keys there are.
-        let text = super::super::graph_key_text(&keymap, &ctx, &l10n);
+        let text = graph_key_text(&keymap, &ctx, &l10n);
         assert_eq!(
             text.pair(GraphAction::WindowShorter, GraphAction::WindowLonger),
             "["
@@ -957,7 +772,10 @@ mod tests {
         // either takes N from the marker.
         for (id, shortcut) in [
             ("pause", Shortcut::TogglePause),
-            ("graph_mean", Shortcut::Graph(GraphAction::ToggleMean)),
+            (
+                "graph_mean",
+                Shortcut::Graph(GraphAction::Toggle(Tool::Mean)),
+            ),
         ] {
             let moved = keymap_of(&[(id, &["N", "F7"])]);
             assert_eq!(keys_of(&moved, shortcut), ["N", "F7"], "{id}");
@@ -1173,7 +991,7 @@ mod tests {
         }
         assert_eq!(app.graph.presses(), []);
         press(&mut app, Focused::Button, Modifiers::NONE, Key::M);
-        assert_eq!(app.graph.presses(), [GraphAction::ToggleMean]);
+        assert_eq!(app.graph.presses(), [GraphAction::Toggle(Tool::Mean)]);
     }
 
     /// A graph action with no default key takes the key the settings give

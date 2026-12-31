@@ -1,13 +1,11 @@
-//! Application keyboard shortcuts: the binding table, its handler, and the
-//! rows the help modal shows.
+//! Application keyboard shortcuts: what each does, the handler that
+//! dispatches a press, and the rows the help modal shows.
 //!
-//! `BINDINGS` holds the default keys, and the [`Keymap`] built from it and
-//! from the keys the user saved is the single source of truth.
-//! `handle_keyboard_shortcuts` walks it to dispatch key presses, `help_rows`
-//! and `graph_help_rows` render the same shortcuts into the help modal's
-//! "General" and graph-key grids, and every hover that names a key
-//! reads it here, so a binding cannot be added, moved or retired in one
-//! place and forgotten in another.
+//! `table.rs` has a row for each action, and says how to add one. The
+//! [`Keymap`] built from it and from the keys the user saved is the single
+//! source of truth: `handle_keyboard_shortcuts` walks it to dispatch key
+//! presses, `help_rows` renders the same shortcuts into the help modal's
+//! grids, and every hover that names a key reads it here.
 //!
 //! The graph's keys are rows like any other: a press becomes a
 //! [`GraphAction`] the graph acts on when it is drawn, and the graph is
@@ -21,6 +19,7 @@ pub(super) mod help;
 pub(super) mod key_layout;
 mod keymap;
 mod places;
+mod table;
 
 use std::borrow::Cow;
 
@@ -30,10 +29,10 @@ use global_keys::Picked;
 pub(super) use keymap::Keymap;
 
 use places::Labels;
+use table::Section;
 
 use crate::graph::{GraphAction, KeyText};
 use crate::l10n::key_name;
-use dmm_shared::export::Rows;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, Key, Modifiers};
@@ -90,49 +89,21 @@ enum Yield {
     TextField,
 }
 
-/// The machines a binding applies to.
-///
-/// Window keys are the one place the platforms disagree outright: `F11` is
-/// Show Desktop on macOS and fullscreen everywhere else, and the macOS
-/// fullscreen chord collapses to a plain `Ctrl+F` on Linux and Windows
-/// (`Modifiers::COMMAND` *is* Ctrl there). Neither can simply be bound
-/// everywhere, so a binding says where it is live.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Os {
-    Any,
-    Mac,
-    NotMac,
-}
-
-impl Os {
-    fn applies(self, is_mac: bool) -> bool {
-        match self {
-            Self::Any => true,
-            Self::Mac => is_mac,
-            Self::NotMac => !is_mac,
-        }
-    }
-}
-
-/// One key combination and the shortcut it triggers: a row of the default
-/// table, or of the [`Keymap`] in force. `key` is what is pressed, which
-/// in the keymap may be a side button of the mouse.
+/// One key combination and the shortcut it triggers in the [`Keymap`] in
+/// force. `key` is what is pressed, which may be a side button of the mouse.
 #[derive(Clone, Copy)]
 struct Binding {
     modifiers: Modifiers,
     key: Trigger,
     shortcut: Shortcut,
-    os: Os,
 }
 
 impl Binding {
-    /// `chord` for `shortcut`, on every system: a key the settings give.
-    const fn any(chord: Chord, shortcut: Shortcut) -> Self {
+    const fn new(chord: Chord, shortcut: Shortcut) -> Self {
         Self {
             modifiers: chord.modifiers,
             key: chord.trigger,
             shortcut,
-            os: Os::Any,
         }
     }
 
@@ -144,401 +115,7 @@ impl Binding {
     }
 }
 
-/// A bare graph key, its row no different from its neighbours'.
-const fn graph_key(key: Key, action: GraphAction) -> Binding {
-    graph_chord(Modifiers::NONE, key, action)
-}
-
-/// A graph key pressed with `modifiers` held.
-const fn graph_chord(modifiers: Modifiers, key: Key, action: GraphAction) -> Binding {
-    Binding {
-        modifiers,
-        key: Trigger::Key(key),
-        shortcut: Shortcut::Graph(action),
-        os: Os::Any,
-    }
-}
-
-/// macOS fullscreen: `Ctrl+Cmd+F`.
-///
-/// `MAC_CMD` rather than `COMMAND` on purpose. `consume_key` matches with
-/// `Modifiers::matches_logically`, whose `mac_cmd` branch demands the real ⌘
-/// key and an exact `ctrl` match — so this fires on `Ctrl+Cmd+F` and on
-/// nothing else. `mac_cmd` is a flag egui-winit only ever sets on macOS;
-/// elsewhere it is ours for the Super key ([`mark_presses_with_super`]), so
-/// the `Os` filter is what keeps the chord a Mac's.
-/// `CTRL | COMMAND` would take a bare `Ctrl+F` on Linux and Windows.
-const MAC_FULLSCREEN: Modifiers = Modifiers::CTRL.plus(Modifiers::MAC_CMD);
-
-/// Which key does what until the user says otherwise: the defaults the
-/// [`Keymap`] starts from. A shortcut's first row here is the one its label
-/// names, and the order of the rows is the order a key saved for two actions is
-/// settled in; the handler walks them most specific first
-/// ([`Keymap::tried`]), and the help modal reads in an order of its own —
-/// see `Shortcut::HELP_ORDER`.
-const BINDINGS: &[Binding] = &[
-    // --- macOS window chords ---
-    // Both patterns are the more specific of their kind, and a ⌘ press sets
-    // `command` as well as `mac_cmd`, so a Command binding on the same key
-    // would swallow these if it were tried first.
-    Binding {
-        modifiers: MAC_FULLSCREEN,
-        key: Trigger::Key(Key::F),
-        shortcut: Shortcut::ToggleFullscreen,
-        os: Os::Mac,
-    },
-    Binding {
-        modifiers: Modifiers::MAC_CMD,
-        key: Trigger::Key(Key::M),
-        shortcut: Shortcut::Minimize,
-        os: Os::Mac,
-    },
-    // --- Ctrl shortcuts ---
-    // Not a Ctrl+C chord: egui-winit turns Ctrl+C (Shift held or not),
-    // Ctrl+X and Ctrl+V into clipboard events before egui sees a key, so no
-    // binding on them can ever fire. Ctrl+O also stays clear of TextEdit's
-    // Ctrl+H/K/U/W and Ctrl+Z/Y — Ctrl+W is bound below, but only takes the
-    // key when no text field has focus.
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::O),
-        shortcut: Shortcut::ConnectToggle,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::Q),
-        shortcut: Shortcut::Quit,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::L),
-        shortcut: Shortcut::ClearSession,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::R),
-        shortcut: Shortcut::ToggleRecording,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::B),
-        shortcut: Shortcut::CycleBigMeter,
-        os: Os::Any,
-    },
-    // Cmd+, is the Mac's settings key, and Ctrl+, many apps' elsewhere.
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::Comma),
-        shortcut: Shortcut::ToggleSettings,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::T),
-        shortcut: Shortcut::ToggleAlwaysOnTop,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::D),
-        shortcut: Shortcut::ToggleDecorations,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::E),
-        shortcut: Shortcut::Export(ExportFormat::Csv(Rows::All)),
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::I),
-        shortcut: Shortcut::ImportFile,
-        os: Os::Any,
-    },
-    // Fires inside a note too: from one note, it moves on to the next marker.
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::N),
-        shortcut: Shortcut::AddMarkerAndNote,
-        os: Os::Any,
-    },
-    // Ctrl++ and Ctrl+= both zoom in: keyboards that need Shift for `+`
-    // still report the logical `=`.
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::Plus),
-        shortcut: Shortcut::ZoomIn,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::Equals),
-        shortcut: Shortcut::ZoomIn,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::Minus),
-        shortcut: Shortcut::ZoomOut,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::Num0),
-        shortcut: Shortcut::ZoomReset,
-        os: Os::Any,
-    },
-    // The close key of every platform: it shuts the help modal if that is
-    // what is open, and otherwise the window — which for a single-window
-    // app is the way out. Escape closes the modal too, handled natively by
-    // `egui::Modal::should_close()` inside `show_shortcut_help`, so only
-    // Ctrl+W is bound here. The What's New window is a separate OS viewport
-    // and handles its own close.
-    Binding {
-        modifiers: Modifiers::COMMAND,
-        key: Trigger::Key(Key::W),
-        shortcut: Shortcut::Close,
-        os: Os::Any,
-    },
-    // --- Bare-key shortcuts ---
-    // Space, `?` and N are a focused widget's first (`Shortcut::yields_to`);
-    // the function keys are ours whatever has focus.
-    Binding {
-        modifiers: Modifiers::NONE,
-        key: Trigger::Key(Key::Space),
-        shortcut: Shortcut::TogglePause,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::NONE,
-        key: Trigger::Key(Key::Questionmark),
-        shortcut: Shortcut::ToggleHelp,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::NONE,
-        key: Trigger::Key(Key::N),
-        shortcut: Shortcut::AddMarker,
-        os: Os::Any,
-    },
-    Binding {
-        modifiers: Modifiers::NONE,
-        key: Trigger::Key(Key::F1),
-        shortcut: Shortcut::ToggleHelp,
-        os: Os::Any,
-    },
-    // F11 is Show Desktop on macOS, where `Ctrl+Cmd+F` above does this.
-    Binding {
-        modifiers: Modifiers::NONE,
-        key: Trigger::Key(Key::F11),
-        shortcut: Shortcut::ToggleFullscreen,
-        os: Os::NotMac,
-    },
-    // --- Graph keys ---
-    // After the app's own bare keys: a press handled above — `?` opening the
-    // help — is in force by the time these are tried.
-    graph_key(Key::OpenBracket, GraphAction::WindowShorter),
-    graph_key(Key::CloseBracket, GraphAction::WindowLonger),
-    graph_key(Key::ArrowLeft, GraphAction::ScrollBack),
-    graph_key(Key::ArrowRight, GraphAction::ScrollForward),
-    graph_key(Key::Home, GraphAction::JumpToStart),
-    graph_key(Key::End, GraphAction::JumpToLive),
-    graph_key(Key::M, GraphAction::ToggleMean),
-    graph_key(Key::X, GraphAction::ToggleEnvelope),
-    graph_key(Key::H, GraphAction::ToggleHistogram),
-    graph_key(Key::R, GraphAction::ToggleRefLines),
-    graph_key(Key::T, GraphAction::ToggleTriggers),
-    graph_key(Key::C, GraphAction::ToggleCursors),
-    // The arrows that scroll, with Shift: a step to a place, not a distance.
-    graph_chord(
-        Modifiers::SHIFT,
-        Key::ArrowLeft,
-        GraphAction::PreviousMarker,
-    ),
-    graph_chord(Modifiers::SHIFT, Key::ArrowRight, GraphAction::NextMarker),
-    // And with Ctrl, Cmd on macOS: a step to whatever is drawn next, of any
-    // kind. The steps to one kind alone have no key until the user gives
-    // them one (`Shortcut::keyless`).
-    graph_chord(
-        Modifiers::COMMAND,
-        Key::ArrowLeft,
-        GraphAction::PreviousEvent,
-    ),
-    graph_chord(Modifiers::COMMAND, Key::ArrowRight, GraphAction::NextEvent),
-];
-
-/// The graph's keys in the two groups the help and the editor list them
-/// in, so that neither list grows past a glance: the keys that move the
-/// view, and the keys that switch what is drawn over the trace.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum GraphKeys {
-    Navigation,
-    Overlays,
-}
-
-impl GraphKeys {
-    pub(super) const ALL: [Self; 2] = [Self::Navigation, Self::Overlays];
-
-    /// The group's grid of the help, in display order: an action a row, or
-    /// a pair that reads as one.
-    const fn help_order(self) -> &'static [&'static [GraphAction]] {
-        match self {
-            Self::Navigation => &[
-                &[GraphAction::WindowShorter, GraphAction::WindowLonger],
-                &[GraphAction::ScrollBack, GraphAction::ScrollForward],
-                &[GraphAction::JumpToStart],
-                &[GraphAction::JumpToLive],
-                // A row each: the key column never wraps, and the two
-                // chords side by side would be the widest cell of the help
-                // by far.
-                &[GraphAction::PreviousEvent],
-                &[GraphAction::NextEvent],
-                &[GraphAction::PreviousMarker],
-                &[GraphAction::NextMarker],
-                &[GraphAction::PreviousTrigger],
-                &[GraphAction::NextTrigger],
-                &[GraphAction::PreviousBreak],
-                &[GraphAction::NextBreak],
-                &[GraphAction::GoToCursorA],
-                &[GraphAction::GoToCursorB],
-            ],
-            Self::Overlays => &[
-                &[GraphAction::ToggleMean],
-                &[GraphAction::ToggleEnvelope],
-                &[GraphAction::ToggleHistogram],
-                &[GraphAction::ToggleRefLines],
-                &[GraphAction::ToggleTriggers],
-                &[GraphAction::ToggleCursors],
-            ],
-        }
-    }
-}
-
 impl Shortcut {
-    /// Display order of the help modal's "General" grid.
-    ///
-    /// Reading order, not handler order: Pause sits next to Connect because
-    /// that is the pair a user reaches for first, and Quit is last because
-    /// it is the way out.
-    const HELP_ORDER: &'static [Self] = &[
-        Self::ConnectToggle,
-        Self::TogglePause,
-        Self::ClearSession,
-        Self::ToggleRecording,
-        Self::Export(ExportFormat::Csv(Rows::All)),
-        Self::Export(ExportFormat::Json(Rows::All)),
-        Self::Export(ExportFormat::Replay),
-        Self::Export(ExportFormat::Csv(Rows::Marked)),
-        Self::Export(ExportFormat::Json(Rows::Marked)),
-        Self::ImportFile,
-        Self::AddMarker,
-        Self::AddMarkerAndNote,
-        Self::CycleBigMeter,
-        Self::ToggleSettings,
-        Self::ToggleAlwaysOnTop,
-        Self::ToggleDecorations,
-        Self::ToggleFullscreen,
-        Self::Minimize,
-        Self::ZoomIn,
-        Self::ZoomOut,
-        Self::ZoomReset,
-        Self::Close,
-        Self::Quit,
-    ];
-
-    /// The "General" rows of the editor, in the help's order: every action
-    /// of the app's whose keys can change, the key that opens the help
-    /// last, which the help itself has no row for. `android` as in
-    /// [`Shortcut::help_row`].
-    pub(super) fn editable_general(android: bool) -> impl Iterator<Item = Self> {
-        Self::HELP_ORDER
-            .iter()
-            .copied()
-            .chain([Self::ToggleHelp])
-            .filter(|shortcut| !shortcut.is_fixed())
-            .filter(move |shortcut| {
-                !(android && matches!(shortcut, Self::ToggleAlwaysOnTop | Self::ToggleDecorations))
-            })
-    }
-
-    /// One of the editor's two groups of graph rows, in the help's order.
-    pub(super) fn editable_graph_of(keys: GraphKeys) -> impl Iterator<Item = Self> {
-        keys.help_order()
-            .iter()
-            .flat_map(|row| row.iter())
-            .map(|action| Self::Graph(*action))
-    }
-
-    /// Every graph row of the editor, group after group.
-    pub(super) fn editable_graph() -> impl Iterator<Item = Self> {
-        GraphKeys::ALL.into_iter().flat_map(Self::editable_graph_of)
-    }
-
-    /// What the editor calls this action: its row of the help, or one half
-    /// of a row the help folds. `None` for a meter button, which is named
-    /// by its meter ([`App::shortcut_label`]), and for a fixed action,
-    /// which the editor does not list.
-    fn label(self, l10n: &Localizer) -> Option<Cow<'_, str>> {
-        Some(match self {
-            Self::ConnectToggle => tr!(l10n, "shortcuts-connect"),
-            Self::TogglePause => tr!(l10n, "shortcuts-pause"),
-            Self::ClearSession => tr!(l10n, "shortcuts-clear"),
-            Self::ToggleRecording => tr!(l10n, "shortcuts-record"),
-            Self::CycleBigMeter => tr!(l10n, "shortcuts-big-meter"),
-            Self::ToggleSettings => tr!(l10n, "shortcuts-settings"),
-            Self::ToggleAlwaysOnTop => tr!(l10n, "shortcuts-always-on-top"),
-            Self::ToggleDecorations => tr!(l10n, "shortcuts-decorations"),
-            Self::Export(format) => match format {
-                ExportFormat::Csv(Rows::All) => tr!(l10n, "shortcuts-export"),
-                ExportFormat::Json(Rows::All) => tr!(l10n, "shortcuts-export-json"),
-                ExportFormat::Replay => tr!(l10n, "shortcuts-export-replay"),
-                ExportFormat::Csv(Rows::Marked) => tr!(l10n, "shortcuts-export-marked-csv"),
-                ExportFormat::Json(Rows::Marked) => tr!(l10n, "shortcuts-export-marked-json"),
-            },
-            Self::ImportFile => tr!(l10n, "shortcuts-import"),
-            Self::AddMarker => tr!(l10n, "shortcuts-add-marker"),
-            Self::AddMarkerAndNote => tr!(l10n, "shortcuts-add-marker-note"),
-            Self::ToggleFullscreen => tr!(l10n, "shortcuts-fullscreen"),
-            Self::ToggleHelp => tr!(l10n, "shortcuts-edit-help"),
-            Self::Graph(action) => match action {
-                GraphAction::WindowShorter => tr!(l10n, "shortcuts-edit-graph-shorter"),
-                GraphAction::WindowLonger => tr!(l10n, "shortcuts-edit-graph-longer"),
-                GraphAction::ScrollBack => tr!(l10n, "shortcuts-edit-graph-back"),
-                GraphAction::ScrollForward => tr!(l10n, "shortcuts-edit-graph-forward"),
-                GraphAction::JumpToStart => tr!(l10n, "shortcuts-graph-start"),
-                GraphAction::JumpToLive => tr!(l10n, "shortcuts-graph-live"),
-                GraphAction::ToggleMean => tr!(l10n, "shortcuts-graph-mean"),
-                GraphAction::ToggleEnvelope => tr!(l10n, "shortcuts-graph-band"),
-                GraphAction::ToggleHistogram => tr!(l10n, "shortcuts-graph-histogram"),
-                GraphAction::ToggleRefLines => tr!(l10n, "shortcuts-graph-reference"),
-                GraphAction::ToggleTriggers => tr!(l10n, "shortcuts-graph-triggers"),
-                GraphAction::ToggleCursors => tr!(l10n, "shortcuts-graph-cursors"),
-                GraphAction::PreviousMarker => tr!(l10n, "shortcuts-graph-marker-previous"),
-                GraphAction::NextMarker => tr!(l10n, "shortcuts-graph-marker-next"),
-                GraphAction::PreviousEvent => tr!(l10n, "shortcuts-graph-event-previous"),
-                GraphAction::NextEvent => tr!(l10n, "shortcuts-graph-event-next"),
-                GraphAction::PreviousTrigger => tr!(l10n, "shortcuts-graph-trigger-previous"),
-                GraphAction::NextTrigger => tr!(l10n, "shortcuts-graph-trigger-next"),
-                GraphAction::PreviousBreak => tr!(l10n, "shortcuts-graph-break-previous"),
-                GraphAction::NextBreak => tr!(l10n, "shortcuts-graph-break-next"),
-                GraphAction::GoToCursorA => tr!(l10n, "shortcuts-graph-cursor-a"),
-                GraphAction::GoToCursorB => tr!(l10n, "shortcuts-graph-cursor-b"),
-            },
-            Self::Meter(_)
-            | Self::Minimize
-            | Self::ZoomIn
-            | Self::ZoomOut
-            | Self::ZoomReset
-            | Self::Close
-            | Self::Quit => return None,
-        })
-    }
-
     /// Who a typing chord of `key` bound to this is left to while a widget
     /// has focus. A key widgets use (Space presses a button, the arrows and
     /// the page keys drive a slider, a list or a scroller) is any widget's,
@@ -565,81 +142,15 @@ impl Shortcut {
             _ => Yield::TextField,
         }
     }
-
-    /// Row in the help grid: `(keys, action, inert)`; `None` for a binding
-    /// folded into another row and an action the help does not list yet
-    /// ([`Keymap::lists`]). `inert` marks a key that does nothing in
-    /// this session, so the modal can grey the row as well as say so.
-    ///
-    /// `on_wayland` marks the one key the compositor makes inert. `android`
-    /// leaves out the keys with nothing to act on there: the app is the
-    /// screen, with no window to keep on top, undress, close or quit.
-    fn help_row<'a>(
-        self,
-        keymap: &Keymap,
-        ctx: &egui::Context,
-        l10n: &'a Localizer,
-        on_wayland: bool,
-        android: bool,
-    ) -> Option<(String, Cow<'a, str>, bool)> {
-        if !keymap.lists(self) {
-            return None;
-        }
-        let action = match self {
-            Self::ToggleAlwaysOnTop | Self::ToggleDecorations | Self::Close | Self::Quit
-                if android =>
-            {
-                return None;
-            }
-            Self::ConnectToggle => tr!(l10n, "shortcuts-connect"),
-            Self::TogglePause => tr!(l10n, "shortcuts-pause"),
-            Self::ClearSession => tr!(l10n, "shortcuts-clear"),
-            Self::ToggleRecording => tr!(l10n, "shortcuts-record"),
-            Self::CycleBigMeter => tr!(l10n, "shortcuts-big-meter"),
-            Self::ToggleSettings => tr!(l10n, "shortcuts-settings"),
-            // Same explanation as the settings caption and the toast, so
-            // the three surfaces read alike — a test pins the English tail
-            // to the toast's.
-            Self::ToggleAlwaysOnTop if on_wayland => tr!(l10n, "shortcuts-always-on-top-wayland"),
-            Self::ToggleAlwaysOnTop => tr!(l10n, "shortcuts-always-on-top"),
-            Self::ToggleDecorations => tr!(l10n, "shortcuts-decorations"),
-            Self::Export(_) => self.label(l10n)?,
-            Self::ImportFile => tr!(l10n, "shortcuts-import"),
-            Self::AddMarker => tr!(l10n, "shortcuts-add-marker"),
-            Self::AddMarkerAndNote => tr!(l10n, "shortcuts-add-marker-note"),
-            Self::ToggleFullscreen => tr!(l10n, "shortcuts-fullscreen"),
-            // macOS only: elsewhere the title bar's own button is the way to
-            // minimise, and a row for a key that does nothing would mislead.
-            Self::Minimize if !ctx.os().is_mac() => return None,
-            Self::Minimize => tr!(l10n, "shortcuts-minimize"),
-            Self::ZoomIn => tr!(l10n, "shortcuts-zoom"),
-            // Folded into the row above.
-            Self::ZoomOut => return None,
-            Self::ZoomReset => tr!(l10n, "shortcuts-zoom-reset"),
-            // Ctrl+W with the help closed quits, which the Quit row says.
-            Self::Close => tr!(l10n, "shortcuts-close-help"),
-            Self::Quit => tr!(l10n, "shortcuts-quit"),
-            // Not listed: the grid it opens *is* the documentation, and the
-            // toolbar's `?` button spells the key out in its tooltip.
-            Self::ToggleHelp => return None,
-            // The graph grids': `graph_help_rows_of`.
-            Self::Graph(_) => return None,
-            // Listed after these rows while it has a key: `meter_help_rows`.
-            Self::Meter(_) => return None,
-        };
-        let key = keymap.help_keys_of(self, ctx, l10n);
-        let inert = on_wayland && self == Self::ToggleAlwaysOnTop;
-        Some((key, action, inert))
-    }
 }
 
 impl Keymap {
     /// Whether the help has a row for `shortcut`: an action with no default
-    /// key has one once the user gives it a key. Unbound it is the editor's
-    /// to offer, not the help's to list. An action whose default key the
-    /// user took away keeps its row, which says so.
+    /// key on this machine has one once the user gives it a key. Unbound it
+    /// is the editor's to offer, not the help's to list. An action whose
+    /// default key the user took away keeps its row, which says so.
     fn lists(&self, shortcut: Shortcut) -> bool {
-        shortcut.has_default() || self.of(shortcut).next().is_some()
+        !self.default_keys(shortcut).is_empty() || self.of(shortcut).next().is_some()
     }
 
     /// The key that triggers `shortcut`, as this machine renders it — for
@@ -651,20 +162,12 @@ impl Keymap {
     /// `Modifiers::COMMAND`, which is Cmd on macOS, so a literal "Ctrl+O"
     /// would name a key macOS users don't have.
     pub(super) fn keys(&self, shortcut: Shortcut, ctx: &egui::Context, l10n: &Localizer) -> String {
-        // The first row this machine answers to (F11 or the macOS chord for
-        // fullscreen, `?` before F1), else, for a fixed key, the first row
-        // anywhere: Minimize still names its key off macOS.
+        // The first this machine has: F11 or the macOS chord for fullscreen,
+        // `?` before F1.
         let first = |shortcut: Shortcut| {
-            self.of(shortcut)
-                .next()
-                .or_else(|| {
-                    BINDINGS
-                        .iter()
-                        .find(|b| b.shortcut == shortcut && shortcut.is_fixed())
-                })
-                .map_or_else(String::new, |b| {
-                    self.written(ctx, l10n, self.bound(b.chord()))
-                })
+            self.of(shortcut).next().map_or_else(String::new, |b| {
+                self.written(ctx, l10n, self.bound(b.chord()))
+            })
         };
         match shortcut {
             // One pair, named together.
@@ -822,69 +325,10 @@ fn printed_key(l10n: &Localizer, key: Key) -> Cow<'_, str> {
 
 /// The key of every graph action, for the graph's hovers.
 pub(super) fn graph_key_text(keymap: &Keymap, ctx: &egui::Context, l10n: &Localizer) -> KeyText {
-    KeyText::new(|action| keymap.keys(Shortcut::Graph(action), ctx, l10n))
-}
-
-/// Every graph row of the help, grid after grid.
-#[cfg(test)]
-pub(super) fn graph_help_rows<'a>(
-    keymap: &'a Keymap,
-    ctx: &'a egui::Context,
-    l10n: &'a Localizer,
-) -> impl Iterator<Item = (String, Cow<'a, str>, bool)> + 'a {
-    GraphKeys::ALL
-        .into_iter()
-        .flat_map(move |keys| graph_help_rows_of(keymap, ctx, l10n, keys))
-}
-
-/// One of the two graph grids of the shortcut help modal, in display order.
-pub(super) fn graph_help_rows_of<'a>(
-    keymap: &Keymap,
-    ctx: &egui::Context,
-    l10n: &'a Localizer,
-    group: GraphKeys,
-) -> impl Iterator<Item = (String, Cow<'a, str>, bool)> + 'a {
-    let keys =
-        GraphAction::ALL.map(|action| keymap.help_keys_of(Shortcut::Graph(action), ctx, l10n));
-    let shown: Vec<_> = group
-        .help_order()
-        .iter()
-        .filter(|row| row.iter().any(|a| keymap.lists(Shortcut::Graph(*a))))
-        .collect();
-    shown.into_iter().map(move |row| {
-        let key = row
-            .iter()
-            .map(|action| keys[*action as usize].as_str())
-            .collect::<Vec<_>>()
-            .join(" / ");
-        let action = match row[0] {
-            GraphAction::WindowShorter | GraphAction::WindowLonger => {
-                tr!(l10n, "shortcuts-graph-window")
-            }
-            GraphAction::ScrollBack | GraphAction::ScrollForward => {
-                tr!(l10n, "shortcuts-graph-scroll")
-            }
-            GraphAction::JumpToStart => tr!(l10n, "shortcuts-graph-start"),
-            GraphAction::JumpToLive => tr!(l10n, "shortcuts-graph-live"),
-            GraphAction::ToggleMean => tr!(l10n, "shortcuts-graph-mean"),
-            GraphAction::ToggleEnvelope => tr!(l10n, "shortcuts-graph-band"),
-            GraphAction::ToggleHistogram => tr!(l10n, "shortcuts-graph-histogram"),
-            GraphAction::ToggleRefLines => tr!(l10n, "shortcuts-graph-reference"),
-            GraphAction::ToggleTriggers => tr!(l10n, "shortcuts-graph-triggers"),
-            GraphAction::ToggleCursors => tr!(l10n, "shortcuts-graph-cursors"),
-            GraphAction::PreviousMarker => tr!(l10n, "shortcuts-graph-marker-previous"),
-            GraphAction::NextMarker => tr!(l10n, "shortcuts-graph-marker-next"),
-            GraphAction::PreviousEvent => tr!(l10n, "shortcuts-graph-event-previous"),
-            GraphAction::NextEvent => tr!(l10n, "shortcuts-graph-event-next"),
-            GraphAction::PreviousTrigger => tr!(l10n, "shortcuts-graph-trigger-previous"),
-            GraphAction::NextTrigger => tr!(l10n, "shortcuts-graph-trigger-next"),
-            GraphAction::PreviousBreak => tr!(l10n, "shortcuts-graph-break-previous"),
-            GraphAction::NextBreak => tr!(l10n, "shortcuts-graph-break-next"),
-            GraphAction::GoToCursorA => tr!(l10n, "shortcuts-graph-cursor-a"),
-            GraphAction::GoToCursorB => tr!(l10n, "shortcuts-graph-cursor-b"),
-        };
-        (key, action, false)
-    })
+    KeyText::new(Shortcut::all().filter_map(|shortcut| match shortcut {
+        Shortcut::Graph(action) => Some((action, keymap.keys(shortcut, ctx, l10n))),
+        _ => None,
+    }))
 }
 
 /// `modifiers`+`key` as this machine writes a shortcut, in the window's
@@ -1204,17 +648,42 @@ fn consume_side_button(ctx: &egui::Context, modifiers: Modifiers, button: SideBu
     })
 }
 
-/// The "General" grid of the shortcut help modal, in display order.
-pub(super) fn help_rows<'a>(
+/// The grid of `section` in the shortcut help modal, in display order:
+/// `(keys, action, inert)`, without the actions that have no key yet
+/// ([`Keymap::lists`]). `inert` marks a key that does nothing in this
+/// session, so the modal can grey the row as well as say so.
+///
+/// `on_wayland` marks the one key the compositor makes inert. `android`
+/// leaves out the keys with nothing to act on there.
+fn help_rows<'a>(
     keymap: &'a Keymap,
     ctx: &'a egui::Context,
     l10n: &'a Localizer,
+    section: Section,
     on_wayland: bool,
     android: bool,
 ) -> impl Iterator<Item = (String, Cow<'a, str>, bool)> + 'a {
-    Shortcut::HELP_ORDER
-        .iter()
-        .filter_map(move |s| s.help_row(keymap, ctx, l10n, on_wayland, android))
+    Shortcut::in_help(section, android).filter_map(move |(shortcut, row)| {
+        let other = row.with.map(|(other, _)| other);
+        let actions: Vec<_> = [Some(shortcut), other].into_iter().flatten().collect();
+        if !actions.iter().any(|action| keymap.lists(*action)) {
+            return None;
+        }
+        let keys: Vec<_> = actions
+            .into_iter()
+            .map(|action| keymap.help_keys_of(action, ctx, l10n))
+            .collect();
+        let inert = on_wayland && shortcut == Shortcut::ToggleAlwaysOnTop;
+        let words = if inert {
+            // Same explanation as the settings caption and the toast, so
+            // the three surfaces read alike — a test pins the English tail
+            // to the toast's.
+            tr!(l10n, "shortcuts-always-on-top-wayland")
+        } else {
+            row.with.map_or(row.words, |(_, words)| words)(l10n)
+        };
+        Some((keys.join(" / "), words, inert))
+    })
 }
 
 impl App {
@@ -1264,11 +733,9 @@ impl App {
                     .name(l10n, action.command());
                 tr!(l10n, "shortcuts-meter-press", button = &*button).into_owned()
             }
-            // A fixed action is never asked for: its keys are refused
-            // before anything names their holder.
             _ => shortcut
-                .label(l10n)
-                .map_or_else(|| shortcut.id().to_owned(), Cow::into_owned),
+                .row()
+                .map_or_else(String::new, |row| (row.words)(l10n).into_owned()),
         }
     }
 
@@ -1605,8 +1072,10 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::places::Printed;
+    use super::table::MAC_FULLSCREEN;
     use super::*;
     use crate::app::test_support::headless_frame;
+    use crate::graph::Tool;
 
     /// Rows are rendered per OS, so the tests that pin their text say which
     /// OS they are pinning. `Nix` is the `Ctrl` rendering — the one the docs
@@ -1619,132 +1088,26 @@ mod tests {
         &KEYS
     }
 
-    /// The modal is where these keys are documented, so a new binding has to
-    /// bring a row with it — or be one of the two deliberate omissions. The
-    /// reverse direction matters just as much: `HELP_ORDER` is a second list,
-    /// and a row that documents a key nothing binds is worse than no row.
-    #[test]
-    fn every_shortcut_has_a_help_row_or_is_folded() {
-        let ctx = crate::app::styled_context();
-        // Rows are per OS too: the grid this asserts on is the one a Linux
-        // or Windows machine draws, so the macOS-only bindings are not in it.
-        for binding in BINDINGS.iter().filter(|b| b.os.applies(false)) {
-            let folded = matches!(
-                binding.shortcut,
-                // Shares "Ctrl+Plus/Minus" with ZoomIn.
-                Shortcut::ZoomOut
-                // Documented by the toolbar `?` button's tooltip instead.
-                    | Shortcut::ToggleHelp
-                // In the "Graph (keys)" grid: `every_graph_action_has_one_help_row`.
-                    | Shortcut::Graph(_)
-            );
-            assert_eq!(
-                binding
-                    .shortcut
-                    .help_row(nix_keys(), &ctx, &crate::l10n::english(), false, false)
-                    .is_some(),
-                !folded,
-                "{:?} help row disagrees with the folded list",
-                binding.shortcut
-            );
-            if !folded {
-                assert!(
-                    Shortcut::HELP_ORDER.contains(&binding.shortcut),
-                    "{:?} has a help row but never reaches the grid",
-                    binding.shortcut
-                );
-            }
-        }
-
-        for shortcut in Shortcut::HELP_ORDER {
-            assert!(
-                shortcut.has_default() || Shortcut::keyless().any(|s| s == *shortcut),
-                "{shortcut:?} is documented but can have no key"
-            );
-            assert_eq!(
-                Shortcut::HELP_ORDER
-                    .iter()
-                    .filter(|s| *s == shortcut)
-                    .count(),
-                1,
-                "{shortcut:?} is listed twice in the help grid"
-            );
-        }
+    /// The "General" grid of the help.
+    pub(super) fn general_rows<'a>(
+        keymap: &'a Keymap,
+        ctx: &'a egui::Context,
+        l10n: &'a Localizer,
+        on_wayland: bool,
+        android: bool,
+    ) -> impl Iterator<Item = (String, Cow<'a, str>, bool)> + 'a {
+        help_rows(keymap, ctx, l10n, Section::General, on_wayland, android)
     }
 
-    /// Every variant, as an exhaustive match and as an array, so a new
-    /// shortcut fails to compile here until it is listed.
-    macro_rules! every_shortcut {
-        ($($shortcut:ident),* $(,)?) => {{
-            let _exhaustive = |s: Shortcut| match s {
-                // Every one of these is in `GraphAction::ALL`, by a test of
-                // its own.
-                // And these in `MeterAction::all`, which is all there are.
-                $(Shortcut::$shortcut)|*
-                | Shortcut::Export(_)
-                | Shortcut::Graph(_)
-                | Shortcut::Meter(_) => {}
-            };
-            [$(Shortcut::$shortcut),*]
-                .into_iter()
-                .chain(ExportFormat::ALL.map(Shortcut::Export))
-                .chain(GraphAction::ALL.map(Shortcut::Graph))
-        }};
-    }
-
-    /// `Keymap::keys` names a shortcut by its first binding, so one bound
-    /// to nothing would be labelled with nothing — or, for Close and Quit, a
-    /// dangling ` / `. Every shortcut has one, `ToggleHelp` and any outside
-    /// `HELP_ORDER` included, and every graph key, whose hover would end in
-    /// an empty pair of brackets. The actions that are keyless by design
-    /// have neither a row of the help while unbound nor a hover.
-    #[test]
-    fn every_shortcut_has_a_binding() {
-        let every = every_shortcut!(
-            ConnectToggle,
-            Quit,
-            ClearSession,
-            ToggleRecording,
-            CycleBigMeter,
-            ToggleSettings,
-            ToggleAlwaysOnTop,
-            ToggleDecorations,
-            ImportFile,
-            ToggleFullscreen,
-            Minimize,
-            ZoomIn,
-            ZoomOut,
-            ZoomReset,
-            Close,
-            TogglePause,
-            ToggleHelp,
-            AddMarker,
-            AddMarkerAndNote,
-        );
-        const KEYLESS: [Shortcut; 10] = [
-            Shortcut::Export(ExportFormat::Json(Rows::All)),
-            Shortcut::Export(ExportFormat::Replay),
-            Shortcut::Export(ExportFormat::Csv(Rows::Marked)),
-            Shortcut::Export(ExportFormat::Json(Rows::Marked)),
-            Shortcut::Graph(GraphAction::PreviousTrigger),
-            Shortcut::Graph(GraphAction::NextTrigger),
-            Shortcut::Graph(GraphAction::PreviousBreak),
-            Shortcut::Graph(GraphAction::NextBreak),
-            Shortcut::Graph(GraphAction::GoToCursorA),
-            Shortcut::Graph(GraphAction::GoToCursorB),
-        ];
-        for shortcut in every {
-            let keyless = KEYLESS.contains(&shortcut);
-            assert_eq!(
-                BINDINGS.iter().any(|b| b.shortcut == shortcut),
-                !keyless,
-                "{shortcut:?} is bound to no key, so its label is empty, or has one unlisted"
-            );
-            assert!(
-                Shortcut::all().any(|s| s == shortcut),
-                "{shortcut:?} has no id for the settings to name it by"
-            );
-        }
+    /// Every graph row of the help, grid after grid.
+    pub(super) fn graph_help_rows<'a>(
+        keymap: &'a Keymap,
+        ctx: &'a egui::Context,
+        l10n: &'a Localizer,
+    ) -> impl Iterator<Item = (String, Cow<'a, str>, bool)> + 'a {
+        [Section::GraphNavigation, Section::GraphOverlays]
+            .into_iter()
+            .flat_map(move |section| help_rows(keymap, ctx, l10n, section, false, false))
     }
 
     /// The table is walked in order and the first match wins, so a key bound
@@ -1754,16 +1117,13 @@ mod tests {
     #[test]
     fn no_key_is_bound_twice_on_one_os() {
         for is_mac in [false, true] {
-            let mut seen: Vec<(Modifiers, Trigger)> = Vec::new();
-            for binding in BINDINGS.iter().filter(|b| b.os.applies(is_mac)) {
-                let combo = (binding.modifiers, binding.key);
+            let mut seen = Vec::new();
+            for chord in Shortcut::all().flat_map(|s| s.default_chords(is_mac)) {
                 assert!(
-                    !seen.contains(&combo),
-                    "{:?} + {:?} is bound twice with is_mac = {is_mac}",
-                    binding.modifiers,
-                    binding.key
+                    !seen.contains(&chord),
+                    "{chord:?} is bound twice with is_mac = {is_mac}"
                 );
-                seen.push(combo);
+                seen.push(chord);
             }
         }
     }
@@ -1774,7 +1134,7 @@ mod tests {
     fn help_rows_are_the_documented_general_rows() {
         let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
-        let rows: Vec<_> = help_rows(nix_keys(), &ctx, &l10n, false, false).collect();
+        let rows: Vec<_> = general_rows(nix_keys(), &ctx, &l10n, false, false).collect();
         assert_eq!(
             rows.iter()
                 .map(|(key, action, _)| (key.as_str(), action.as_ref()))
@@ -1814,7 +1174,7 @@ mod tests {
         .map(|(id, keys): (&str, Vec<String>)| (id.to_owned(), keys))
         .into();
         let keymap = Keymap::new(&saved, false);
-        let rows: Vec<_> = help_rows(&keymap, &ctx, &l10n, false, false)
+        let rows: Vec<_> = general_rows(&keymap, &ctx, &l10n, false, false)
             .filter(|(_, action, _)| action.starts_with("Export"))
             .map(|(key, action, _)| (key, action.into_owned()))
             .collect();
@@ -1859,22 +1219,6 @@ mod tests {
         );
     }
 
-    /// The grids are where the graph's keys are documented, so a new
-    /// action has to bring a row with it, in one of the two, and no row may
-    /// name one twice.
-    #[test]
-    fn every_graph_action_has_one_help_row() {
-        for action in GraphAction::ALL {
-            let rows = GraphKeys::ALL
-                .into_iter()
-                .flat_map(GraphKeys::help_order)
-                .flat_map(|row| row.iter())
-                .filter(|a| **a == action)
-                .count();
-            assert_eq!(rows, 1, "{action:?} is in {rows} rows of the graph grids");
-        }
-    }
-
     /// The keys a graph hover names keep their symbols — `[`, not
     /// "OpenBracket" — and are the table's.
     #[test]
@@ -1898,7 +1242,7 @@ mod tests {
         let mean = dmm_shared::tr_keys!(
             l10n,
             "graph-mean.hover",
-            keys = keys.of(GraphAction::ToggleMean)
+            keys = keys.of(GraphAction::Toggle(Tool::Mean))
         );
         assert_eq!(
             mean,
@@ -2805,9 +2149,9 @@ mod tests {
             .map(|(id, keys)| (id.to_owned(), keys.into_iter().map(str::to_owned).collect()))
             .collect();
         let keymap = Keymap::new(&saved, false);
-        let rows: Vec<_> = help_rows(&keymap, &ctx, &l10n, false, false).collect();
+        let rows: Vec<_> = general_rows(&keymap, &ctx, &l10n, false, false).collect();
         assert_eq!(rows[1].0, "Space / Mouse forward");
-        let mean = Shortcut::Graph(GraphAction::ToggleMean);
+        let mean = Shortcut::Graph(GraphAction::Toggle(Tool::Mean));
         assert_eq!(keymap.keys(mean, &ctx, &l10n), "Ctrl+Shift+Mouse back");
         assert!(
             graph_help_rows(&keymap, &ctx, &l10n).any(|(key, _, _)| key == "Ctrl+Shift+Mouse back")
@@ -3001,8 +2345,8 @@ mod tests {
     fn android_leaves_out_the_window_rows() {
         let ctx = crate::app::styled_context();
         let l10n = crate::l10n::english();
-        let desktop: Vec<_> = help_rows(nix_keys(), &ctx, &l10n, false, false).collect();
-        let android: Vec<_> = help_rows(nix_keys(), &ctx, &l10n, false, true).collect();
+        let desktop: Vec<_> = general_rows(nix_keys(), &ctx, &l10n, false, false).collect();
+        let android: Vec<_> = general_rows(nix_keys(), &ctx, &l10n, false, true).collect();
         let gone: Vec<_> = desktop
             .iter()
             .filter(|row| !android.contains(row))
@@ -3040,7 +2384,7 @@ mod tests {
             tr!(l10n, "settings-always-on-top-wayland"),
             format!("({toast})")
         );
-        let expected: Vec<_> = help_rows(nix_keys(), &ctx, &l10n, false, false)
+        let expected: Vec<_> = general_rows(nix_keys(), &ctx, &l10n, false, false)
             .map(|(key, action, inert)| {
                 assert!(!inert, "{key} is inert off Wayland");
                 if key == "Ctrl+T" {
@@ -3051,7 +2395,7 @@ mod tests {
             })
             .collect();
         assert_eq!(
-            help_rows(nix_keys(), &ctx, &l10n, true, false).collect::<Vec<_>>(),
+            general_rows(nix_keys(), &ctx, &l10n, true, false).collect::<Vec<_>>(),
             expected
         );
     }
@@ -3134,7 +2478,7 @@ mod tests {
         let l10n = crate::l10n::english();
         let mut rows = Vec::new();
         headless_frame(&ctx, None, None, vec![], |ui| {
-            rows = help_rows(&Keymap::defaults(true), ui.ctx(), &l10n, false, false)
+            rows = general_rows(&Keymap::defaults(true), ui.ctx(), &l10n, false, false)
                 .map(|(key, action, inert)| (key, action.into_owned(), inert))
                 .collect::<Vec<_>>();
         });

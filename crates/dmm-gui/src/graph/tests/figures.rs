@@ -21,7 +21,10 @@ fn histogram_hover(g: &Graph) -> String {
 fn the_histogram_shows_while_on_and_its_trace_is_drawn() {
     let ctx = crate::app::styled_context();
     let mut g = graph_with_a_minute_of_data();
-    g.key_text = crate::graph::action::KeyText::new(|_| "H".to_owned());
+    g.key_text = crate::graph::action::KeyText::new([(
+        GraphAction::Toggle(Tool::Histogram),
+        "H".to_owned(),
+    )]);
     graph_frame(&mut g, &ctx, vec![]);
     assert_eq!(g.histogram_place, None, "off until asked for");
     g.show_histogram = true;
