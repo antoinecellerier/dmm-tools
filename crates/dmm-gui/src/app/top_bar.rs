@@ -2,6 +2,8 @@
 //! and the version, help and settings at the end, on as many rows as they
 //! take.
 
+use std::mem::discriminant;
+
 use dmm_shared::tr;
 use eframe::egui::{self, Ui, accesskit::Role};
 
@@ -33,6 +35,9 @@ impl App {
             .gap(cx.gap())
             .line_gap(cx.line_gap())
             .last_fills()
+            // The panels have what height it leaves: it folds once by an edge.
+            .hold("top bar")
+            .epoch((self.bar_meter_name(), discriminant(&self.connection.state)))
             .inside(landmark("top bar", Role::Toolbar));
 
         let narrowest = least(ui, "top bar", &narrowest, 0.0).w;
@@ -216,9 +221,16 @@ fn update_link(cx: &Cx, tag: &Tag, words: String) -> Link {
 pub(super) struct Bar {
     /// The narrowest the window may be made for the bar.
     min_width: f32,
+    /// How high its panel was drawn, with the settings when they are open.
+    height: f32,
 }
 
 impl Bar {
+    /// Keep the `height` its panel is drawn at, and say whether it grew.
+    pub(super) fn grew_to(&mut self, height: f32) -> bool {
+        height > std::mem::replace(&mut self.height, height)
+    }
+
     /// The narrowest the window may be made for the bar: its first row
     /// without the link, or its end without the update notice where that is
     /// wider, inside the panel's side margins. A size is sent to the window

@@ -317,7 +317,7 @@ impl<L> Node<L> {
         self
     }
     /// Its room only grows until the epoch changes: the width of a leaf or of a
-    /// row of them, and until the window's size does too, the lines of a wrap.
+    /// row of them, and the height of a wrap in the width and text size it has.
     /// Its texts are of the same sizes each time. A column is drawn as high as
     /// it is, and counts as the highest it has been when forms are chosen.
     pub fn hold(mut self, name: impl Hash) -> Self {

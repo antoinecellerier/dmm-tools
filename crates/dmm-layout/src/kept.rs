@@ -13,10 +13,6 @@ const REMEMBERED: u64 = 600;
 #[derive(Debug, Default, Clone)]
 pub struct Kept {
     now: u64,
-    size: (f32, f32),
-    /// Changes with the window's size, which lets go of the lines held. What a
-    /// width is held for needs it in any window.
-    resized: u64,
     held: HashMap<Id, Held>,
     forms: HashMap<Id, OnScreen>,
     /// The width of each place with choices, by the first of them, which goes
@@ -27,35 +23,13 @@ pub struct Kept {
 #[derive(Debug, Clone, Default)]
 struct Held {
     epoch: u64,
-    /// Which size of the window `lines` is for.
-    resized: u64,
+    /// The frame that began in.
+    since: u64,
     seen: u64,
     wide: Wide,
-    /// Of a column.
     high: Unit,
-    lines: Lines,
-}
-
-/// The lines something was drawn on. They count for the same forms in the
-/// same width or less, at that text size or larger: there, what was drawn
-/// takes as many again, so holding them changes nothing for it.
-#[derive(Debug, Clone, Copy, Default)]
-struct Lines {
-    of: HeldLines,
-    forms: u128,
-    width: Unit,
-}
-
-/// How many lines, and how high.
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct HeldLines {
-    pub count: usize,
-    /// The highest of them.
-    pub high: Unit,
-    /// All of them, without what is between them.
-    pub all: Unit,
-    /// The size of their text.
-    pub scale: f32,
+    /// How many a wrap was last drawn on.
+    lines: usize,
 }
 
 /// The form something was last drawn in.
@@ -77,12 +51,8 @@ impl Kept {
         }
     }
 
-    pub(crate) fn begin(&mut self, w: f32, h: f32) {
+    pub(crate) fn begin(&mut self) {
         self.now += 1;
-        if (self.size.0 - w).abs() > 0.5 || (self.size.1 - h).abs() > 0.5 {
-            self.size = (w, h);
-            self.resized += 1;
-        }
     }
     pub(crate) fn end(&mut self) {
         let now = self.now;
@@ -96,12 +66,9 @@ impl Kept {
         if held.epoch != epoch {
             *held = Held {
                 epoch,
+                since: self.now,
                 ..Held::default()
             };
-        }
-        if held.resized != self.resized {
-            held.resized = self.resized;
-            held.lines = Lines::default();
         }
         held.seen = self.now;
         held
@@ -115,53 +82,19 @@ impl Kept {
         held.wide.widen(wide);
         held.wide.clone()
     }
-    /// The most `h` has been of the column `name`, `width` wide in text of the
-    /// size `s`.
-    pub(crate) fn highest(&mut self, name: Id, epoch: u64, width: Unit, s: f32, h: Unit) -> Unit {
-        let held = self.held(id((name, width, s.to_bits())), epoch);
+    /// `h`, or the most `name` has been high in the same width, text size and
+    /// forms. What it was in others says nothing of it, nor what it was before
+    /// another epoch, which may not have asked about them.
+    pub(crate) fn highest(&mut self, name: Id, epoch: u64, at: (Unit, f32, u128), h: Unit) -> Unit {
+        let (width, s, forms) = at;
+        let since = self.held(name, epoch).since;
+        let held = self.held(id((name, since, width, s.to_bits(), forms)), epoch);
         held.high = held.high.max(h);
         held.high
     }
-    pub(crate) fn lines(
-        &mut self,
-        name: Id,
-        epoch: u64,
-        forms: u128,
-        width: Unit,
-        scale: f32,
-    ) -> HeldLines {
-        let held = self.held(name, epoch).lines;
-        if held.forms == forms && width <= held.width && held.of.scale <= scale {
-            let mut of = held.of;
-            if width < held.width {
-                // Where a line breaks, what stood before the rest of it goes,
-                // which can have been the highest of it.
-                of.all = 0;
-            }
-            of
-        } else {
-            HeldLines::default()
-        }
-    }
-    pub(crate) fn keep_lines(
-        &mut self,
-        name: Id,
-        epoch: u64,
-        forms: u128,
-        width: Unit,
-        lines: HeldLines,
-    ) {
-        let held = self.lines(name, epoch, forms, width, lines.scale);
-        self.held(name, epoch).lines = Lines {
-            of: HeldLines {
-                count: held.count.max(lines.count),
-                high: held.high.max(lines.high),
-                all: held.all.max(lines.all),
-                scale: lines.scale,
-            },
-            forms,
-            width,
-        };
+    /// How many lines the wrap `name` was last drawn on.
+    pub(crate) fn lines(&mut self, name: Id, epoch: u64) -> &mut usize {
+        &mut self.held(name, epoch).lines
     }
 
     /// The width a place that is `w` wide counts as having for another form: up

@@ -142,7 +142,7 @@ impl Graph {
 
     /// Name the plotted series goes by: a sub-value's label, or
     /// [`Graph::main_name`].
-    pub(super) fn plotted_series_name(&self) -> String {
+    pub(crate) fn plotted_series_name(&self) -> String {
         self.current_series
             .clone()
             .unwrap_or_else(|| self.main_name().to_string())

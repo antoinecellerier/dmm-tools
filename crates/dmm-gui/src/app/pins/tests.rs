@@ -1283,6 +1283,94 @@ fn what_is_undone_leaves_no_room_behind() {
     }
 }
 
+/// Nor is it for what is switched off in the settings or beside the reading,
+/// however wide the window is.
+#[test]
+fn what_is_switched_off_leaves_no_room_behind() {
+    use crate::app::update_check::{Tag, UpdateCheck};
+    use crate::settings::Panel;
+    use dmm_lib::alarm::{Alarm, Limits};
+    use dmm_lib::specs::{AccuracyBand, SpecInfo};
+    const SPEC: &SpecInfo = &SpecInfo {
+        resolution: "0.001 mV",
+        accuracy: &[AccuracyBand {
+            freq_range: Some("45Hz~1kHz (LPF)"),
+            accuracy: "0.025%+20",
+        }],
+    };
+    type Change = fn(&mut Window, bool);
+    let changes: [(&str, &[&str], Change); 3] = [
+        ("accuracy", &[], |window, on| {
+            window.app.settings.spec_fields.accuracy = on;
+        }),
+        ("update check", &[], |window, on| {
+            window.app.settings.check_for_updates = on;
+        }),
+        ("alarm", &["Frequency"], |window, on| {
+            let limits = Limits::check(None, Some(1000.0)).unwrap();
+            window.app.alarm = on.then(|| Alarm::new(limits, Default::default()));
+        }),
+    ];
+    let mut faults = Vec::new();
+    for (what, labels, change) in changes {
+        let mut shown = 0;
+        for mode in [BigMeterMode::Off, BigMeterMode::Full] {
+            for w in (300..1000).step_by(40) {
+                let mut window = Window::big(few(labels), mode, w as f32, 700.0);
+                for layout in window.app.settings.layouts.all_mut() {
+                    layout.set_shown(Panel::Graph, false);
+                    layout.set_shown(Panel::Recording, false);
+                }
+                window.app.update_check = UpdateCheck::new(Tag::parse("v99.0.0"));
+                window.app.deliver(DmmMessage::Measurement(Measurement {
+                    spec: Some(SPEC),
+                    ..few(labels)
+                }));
+                change(&mut window, false);
+                window.settle();
+                let before = window.texts.clone();
+                change(&mut window, true);
+                window.settle();
+                shown += usize::from(window.texts != before);
+                change(&mut window, false);
+                window.settle();
+                if window.texts != before {
+                    faults.push(format!("{what}: {mode:?} {w}"));
+                }
+            }
+        }
+        assert!(shown > 0, "{what} is on show");
+    }
+    assert_eq!(faults, [""; 0]);
+}
+
+/// Nor in the statistics for the figures of a series that was plotted.
+#[test]
+fn another_series_leaves_no_room_in_the_statistics() {
+    let figures = |window: &mut Window, series: Option<&str>| {
+        let app = &mut window.app;
+        app.graph.pick_series(series.map(str::to_owned));
+        app.capture.draw_picked(&mut app.graph);
+        window.settle();
+        let captions = ["Min ", "Max ", "Mean ", "\u{3c3} "];
+        let mut figures = window.texts.clone();
+        figures.retain(|(text, _)| captions.iter().any(|caption| text.starts_with(caption)));
+        figures
+    };
+    for w in [380.0, 460.0, 620.0] {
+        let mut window = Window::big(power(), BigMeterMode::Off, w, 700.0);
+        for value in [1.0, 2.0, 3.0] {
+            window.app.deliver(DmmMessage::Measurement(Measurement {
+                value: MeasuredValue::Normal(value),
+                ..power()
+            }));
+        }
+        let before = figures(&mut window, None);
+        assert_ne!(figures(&mut window, Some("Energy")), before, "{w}");
+        assert_eq!(figures(&mut window, None), before, "{w}");
+    }
+}
+
 /// In minimal mode a folded value that warns is named in the corner, over
 /// nothing that is drawn, and moves nothing as it comes and goes.
 #[test]
@@ -2430,10 +2518,8 @@ fn over_the_edges<T: PartialEq>(
 
 /// A window made a point larger and smaller again, over and over, changes its
 /// forms once at most. The sizes where one changes are looked for in strides,
-/// and then between two.
-///
-/// None of these is where the top bar folds and takes more height than is kept
-/// to spare: a form still turns each time there.
+/// and then between two. In the last one the top bar folds, and takes more
+/// height than is kept to spare.
 #[test]
 fn a_window_by_an_edge_does_not_flicker() {
     let (off, full, minimal) = (BigMeterMode::Off, BigMeterMode::Full, BigMeterMode::Minimal);
@@ -2451,6 +2537,7 @@ fn a_window_by_an_edge_does_not_flicker() {
         (full, power(), vec2(300.0, 360.0), higher, 1),
         (full, power(), vec2(300.0, 520.0), higher, 1),
         (minimal, power(), vec2(690.0, 200.0), wider, 1),
+        (full, power(), vec2(670.0, 200.0), wider, 1),
     ] {
         let mut window = Window::big(m, mode, from.x, from.y);
         let at = |i: usize| from + by * i as f32;

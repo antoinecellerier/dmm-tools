@@ -775,15 +775,16 @@ impl App {
     }
 
     /// `shown` of `table`, with what is said under it. The room its figures
-    /// have needed is theirs until they start over, on Reset, Clear and a new
-    /// series, or until a group comes or goes.
+    /// have needed is theirs until they start over, on Reset and Clear, or
+    /// until a group comes or goes or another series is plotted.
     fn with_stats_notes(&self, table: Table<'_>, shown: Node) -> Node {
         let Table { cx, size, .. } = table;
         let integral = table.groups[0].integral.is_some();
         let gaps = self.integral_gaps(&cx, size).filter(|_| integral);
         let since = self.capture.session.started_at();
+        let plotted = self.graph.plotted_series_name();
         column![
-            shown.epoch((since, table.each_group(|g| g.group))),
+            shown.epoch((since, table.each_group(|g| g.group), plotted)),
             gaps,
             self.alarm_counts(size),
         ]

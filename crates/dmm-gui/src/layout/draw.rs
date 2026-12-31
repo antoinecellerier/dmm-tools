@@ -61,9 +61,8 @@ pub(crate) fn set_room(ctx: &egui::Context, name: impl Hash, room: Room) {
     ctx.data_mut(|d| d.insert_temp(room_id(name), room));
 }
 
-/// Forget all the room held once this is another than in the last frame: the
-/// words of another language or the controls of another density will not come
-/// back.
+/// Forget all the room held once this is another than in the last frame: what
+/// takes room and changes only when the user says so, as a language does.
 pub(crate) fn room_is_for<T>(ctx: &egui::Context, what: T)
 where
     T: Clone + PartialEq + Send + Sync + 'static,

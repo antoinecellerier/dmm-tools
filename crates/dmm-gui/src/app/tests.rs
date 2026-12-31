@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::connection::ConnectedMeter;
 use crate::app::connection_issue::ConnectionIssue;
-use crate::app::test_support::{a11y, click_frames, headless_frame, node_rect, to_rect};
+use crate::app::test_support::{AppRun, a11y, click_frames, headless_frame, node_rect, to_rect};
 use dmm_lib::mock::MockMode;
 use dmm_lib::protocol::registry;
 use egui::accesskit::{Node, NodeId};
@@ -904,6 +904,55 @@ fn a_top_bar_wider_than_the_window_stays_inside_it() {
             "{text:?} at {rect:?} is outside the {width} pt window"
         );
     }
+}
+
+/// The frame in which the top bar gets higher, for a row more or for the
+/// settings under it, is painted down to where the panels start: no strip
+/// without a background flashes between them.
+#[test]
+fn a_top_bar_that_grows_is_painted_whole() {
+    let window = |app: &mut App, ui: &mut egui::Ui| {
+        let ctx = ui.ctx().clone();
+        app.show_window(ui, &ctx)
+    };
+    let mut run = AppRun::new(app("mock", "dcv"), egui::vec2(900.0, 600.0), window);
+    let painted_to = |run: &AppRun<f32>| {
+        let shapes = run.out.shapes.iter();
+        let backgrounds = shapes.filter_map(|shape| match &shape.shape {
+            egui::Shape::Rect(rect) if rect.rect.min == egui::Pos2::ZERO => {
+                Some(rect.rect.intersect(shape.clip_rect).bottom())
+            }
+            _ => None,
+        });
+        // The line under the bar is drawn past its background.
+        backgrounds.fold(0.0, f32::max) + 1.0
+    };
+    run.settle();
+    let one_row = *run.drawn();
+
+    let mut grown = 0;
+    for width in (280..900).rev().step_by(5) {
+        let before = *run.drawn();
+        run.size.x = width as f32;
+        run.frame(vec![]);
+        grown += usize::from(*run.drawn() > before);
+        assert_eq!(painted_to(&run), *run.drawn(), "{width} wide");
+    }
+    assert!(grown > 0, "a row more somewhere");
+
+    run.size.x = 900.0;
+    run.settle();
+    assert_eq!(*run.drawn(), one_row);
+    run.app.settings_open = true;
+    run.frame(vec![]);
+    assert!(*run.drawn() > one_row, "the settings are open");
+    assert_eq!(painted_to(&run), *run.drawn(), "with the settings");
+
+    // Only what grew is drawn twice.
+    run.settle();
+    let passes = run.ctx.cumulative_pass_nr();
+    run.frames(3);
+    assert_eq!(run.ctx.cumulative_pass_nr() - passes, 3);
 }
 
 /// A window at its minimum width is the first row's width and the

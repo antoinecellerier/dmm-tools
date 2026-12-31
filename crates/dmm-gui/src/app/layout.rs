@@ -439,12 +439,7 @@ impl App {
             form("line", specs.line(pt(SMALL_TEXT_SIZE))),
         ];
         let mode = self.last_measurement.as_ref().map(|m| &m.mode);
-        let of = (
-            self.capture.meter_id,
-            mode,
-            expanded,
-            self.settings.spec_fields,
-        );
+        let of = (self.capture.meter_id, mode, expanded);
         choice("specifications", forms)
             .rank(Rank::Specifications)
             .epoch(of)

@@ -1039,6 +1039,36 @@ fn held_lines_keep_their_height() {
     }
 }
 
+/// What was held in a mode is let go once it changes, for the widths as well
+/// that were not asked about in the other.
+#[test]
+fn an_epoch_lets_go_of_every_height() {
+    let mut kept = Kept::default();
+    let mut high = |mode: &str, lines: usize, w: f32| {
+        let lines = (0..lines).map(|_| boxed(40.0, 10.0)).collect();
+        let tree = wrap(lines).hold("lines").epoch(mode);
+        run(&tree, w, f32::INFINITY, &mut kept).size.h
+    };
+    let (seen, held) = (high("V", 2, 50.0), high("V", 1, 50.0));
+    assert_eq!((seen, held), (20.0, 20.0));
+    assert_eq!(high("A", 1, 60.0), 10.0);
+    assert_eq!(high("V", 1, 50.0), 10.0);
+}
+
+/// In a part as high as it takes, the lines of a held wrap come back together
+/// with width to spare: at the edge what is under the part would move each time.
+#[test]
+fn a_held_wrap_folds_once_by_an_edge() {
+    let bar = wrap(vec![boxed(60.0, 10.0), boxed(40.0, 10.0)]).hold("bar");
+    let mut kept = Kept::default();
+    let mut high = |w: f32| run(&bar, w, f32::INFINITY, &mut kept).size.h;
+    let widths = [100.0, 99.0, 100.0, 99.0, 111.0, 112.0, 100.0];
+    assert_eq!(
+        widths.map(&mut high),
+        [10.0, 20.0, 20.0, 20.0, 20.0, 10.0, 10.0]
+    );
+}
+
 /// A column counts as the highest it has been, so that a panel whose content
 /// comes and goes does not change form with it. It is drawn as high as it is.
 #[test]

@@ -49,7 +49,7 @@ fn solve_with<'t, L>(
     kept: &mut Kept,
     why: Option<Vec<String>>,
 ) -> (Layout<'t, L>, Vec<String>) {
-    kept.begin(area.w, area.h);
+    kept.begin();
     let mut s = Solver::new(tree, host, kept, scale);
     s.why = why;
     let mut place = Place {
@@ -57,14 +57,13 @@ fn solve_with<'t, L>(
         y: 0,
         w: has(area.w),
         h: has(area.h),
-        given: has(area.w),
     };
     s.origin = (area.x, area.y);
+    s.endless = place.h == ENDLESS;
     s.decide(0, 0, place.w, place.h, scale);
-    let endless = place.h == ENDLESS;
-    let of = if endless { Of::Drawn } else { Of::Tight };
+    let of = if s.endless { Of::Drawn } else { Of::Tight };
     let takes = s.size(0, place.w, scale, of);
-    if endless {
+    if s.endless {
         place.h = takes.h;
     }
     s.out.found.size = Size {
@@ -110,7 +109,7 @@ pub(crate) struct Info<'t, L> {
     /// Too many to remember its size by.
     pub crowded: bool,
     pub measure: Option<Measure>,
-    /// The room it holds: of a wrap, all of it on one line.
+    /// The room it holds.
     pub wide: Option<Wide>,
 }
 
@@ -142,6 +141,8 @@ pub(crate) struct Solver<'a, 't, L, H> {
     pub memo: HashMap<Asked, Takes, BuildHasherDefault<Mix>>,
     pub pixel: f32,
     pub origin: (f32, f32),
+    /// It has the height it takes, and others what that leaves.
+    pub endless: bool,
     /// Nothing got less than it takes so far.
     pub sound: bool,
     pub out: Layout<'t, L>,
@@ -162,6 +163,7 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             memo: HashMap::default(),
             pixel,
             origin: (0.0, 0.0),
+            endless: false,
             sound: false,
             out: Layout::default(),
             why: None,
@@ -227,7 +229,7 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             self.nodes[at].wide = Some(wide);
         }
         if let Some(name) = node.hold {
-            if let Some(wide) = self.own_wide(at).or_else(|| self.on_one_line(at)) {
+            if let Some(wide) = self.own_wide(at) {
                 self.nodes[at].wide = Some(self.kept.widest(name, epoch, &wide));
             } else {
                 debug_assert!(
@@ -322,22 +324,6 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
     }
     pub fn len(&self, n: usize) -> usize {
         self.nodes[n].kids.len()
-    }
-
-    /// The width of the wrap `n` were it not broken, at any text size.
-    pub fn on_one_line(&self, n: usize) -> Option<Wide> {
-        let Kind::Wrap { gap, .. } = &self.nodes[n].node.kind else {
-            return None;
-        };
-        let mut wide = Wide::default();
-        for i in 0..self.len(n) {
-            wide.plus(&self.own_wide(self.kid(n, i))?);
-            if i > 0 {
-                wide.add(*gap, 1.0);
-                wide.parts += 1;
-            }
-        }
-        Some(wide)
     }
 
     /// The width of `n` at any text size, where it is a row of leaves.

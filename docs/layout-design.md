@@ -44,13 +44,15 @@ and it never takes room that a more important one was refused.
 **What ticks moves nothing.** Room is held by what a thing has needed, not by
 what it holds now: digits, units and badges come and go inside it. It is let
 go when the mode or the meter changes, never because a value got shorter. A
-new window size lets go of the lines held, which were for the old one, and not
-of the widths: a unit needs the same room in any window.
+width is held for any window, as a unit needs the same room in all of them,
+and the height of lines for the width they had.
 
 **A form changes once.** Between two forms there is a band in which either
 stays: a better one comes back only with height to spare, or in a place that
 has widened a little more. So what makes a part higher for a moment can cost it
-a form, and no more than once. A place that keeps its width while the window
+a form, and no more than once. The lines of a `wrap` that is held do the same
+in a part as high as it takes, such as the top bar: what is under it has the
+height it leaves. A place that keeps its width while the window
 changes, such as a column, asks for nothing to spare in it, or its forms would
 go by the sizes the window had before. Solving the same window twice gives the
 same layout, so nothing flips by itself. Another mode or meter is laid out as
@@ -80,7 +82,7 @@ And these are said of a node:
 
 | Said | Meaning |
 |---|---|
-| `hold` | its room only grows: the width of a text or a row of them, the lines of a `wrap`, or the height a `column` counts as in the choices |
+| `hold` | its room only grows: the width of a text or a row of them, the height of a `wrap`, or the one a `column` counts as in the choices |
 | `epoch` | what the held room below belongs to, such as the meter and its mode |
 | `room_for` | the room of another text is kept from the start |
 | `weighed_as` | it is drawn as it is but counts as something else in the choices |
@@ -277,8 +279,10 @@ something else each time: a figure, its unit, a badge that comes and goes. Not
 what only the user changes.
 
 **What belongs in an epoch.** What makes it another reading: the meter, the mode
-and whether there are sub-values. Not a range, a badge or a setting that can be
-switched on and off, or the room would be let go each time it changes.
+and whether there are sub-values. Not a range or a badge, or the room would be
+let go each time it changes. What only the user changes and takes room in a held
+part (the language, an alarm, a row of the specifications) is in the list
+`show_window` gives to `room_is_for`, which lets all the room go at once.
 
 **Why a form is there.** `WHY=1 cargo test -p dmm-gui -- <test> --nocapture`
 prints each choice a test lays out, in the order they are made, with the width
@@ -330,10 +334,9 @@ apart.
 - **`by_width` keeps no form.** It goes by the width alone, which only the user
   changes, so nothing can flip and it can stand where a `choice` can't, in a
   `fill`.
-- **A held line count is for the width it was seen in.** In a wider place the
-  same words take fewer lines, and holding must never change what the same
-  content would get. In larger text at that width they can take one more, so
-  one more is counted.
+- **A held height is for one width and one text size.** In others the same words
+  break elsewhere, and nothing is worked out from one for another. A search for
+  the text size tries the same ones each time, so it comes to the same one.
 - **What grows does not press its neighbours.** It asks a row for its least and
   takes what is left, so a column keeps the width it was dragged to.
 - **A text that folds is laid out at each size tried.** How it folds can't be

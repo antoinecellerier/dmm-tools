@@ -365,11 +365,8 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                     all.over += one.over;
                 }
                 all.h += gap.units(s) * (count - 1).max(0);
-                if let Some(name) = node.hold
-                    && of == Of::Need
-                {
-                    let epoch = self.nodes[n].epoch;
-                    all.h = self.kept.highest(name, epoch, w, s, all.h);
+                if of == Of::Need {
+                    all.h = self.held_h(n, w, s, all.h);
                 }
                 all
             }
@@ -488,6 +485,13 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 Takes { h, ..child }
             }
         }
+    }
+
+    /// `h`, or where `n` is held the most it has been.
+    pub fn held_h(&mut self, n: usize, w: Unit, s: f32, h: Unit) -> Unit {
+        let (hold, epoch) = (self.nodes[n].node.hold, self.nodes[n].epoch);
+        let at = (w, s, self.forms_under(n));
+        hold.map_or(h, |name| self.kept.highest(name, epoch, at, h))
     }
 
     /// Down to the baseline of `n`, `h` high.

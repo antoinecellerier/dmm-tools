@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use crate::choose::SPARE;
 use crate::measure::{Host, Unit};
 use crate::size::{Of, Takes};
 use crate::solve::Solver;
@@ -18,49 +19,27 @@ pub(crate) struct Lines {
     pub over: Unit,
 }
 
-impl Lines {
-    /// The highest of them.
-    pub fn high(&self) -> Option<Unit> {
-        self.lines.iter().map(|l| l.1).max()
-    }
-}
-
 impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
-    /// The lines of a wrap, and the height of the ones held for it.
+    /// The lines of a wrap, and the height it holds for them.
+    ///
+    /// One that is held, in a layout as high as it takes, is on fewer lines
+    /// than it was only where it would be with [`SPARE`] less of the width too:
+    /// a window resized by the edge where it folds would turn what is under it
+    /// to and fro.
     pub fn lines(&mut self, n: usize, w: Unit, s: f32) -> Lines {
         let mut out = self.break_lines(n, w, s);
-        let (node, epoch) = (self.nodes[n].node, self.nodes[n].epoch);
-        let (Some(name), Kind::Wrap { line_gap, .. }) = (node.hold, &node.kind) else {
+        let Some(name) = self.nodes[n].node.hold else {
             return out;
         };
-        let held = self.kept.lines(name, epoch, self.forms_under(n), w, s);
-        let missing = held.count.saturating_sub(out.lines.len()) as Unit;
-        let high = out.high().unwrap_or(held.high);
-        let mut all = held.all;
-        if s > held.scale && held.count > 0 {
-            // What is there now shows how much higher a line is in this text.
-            let then = self.break_lines(n, w, held.scale);
-            let less: Unit = then.lines.iter().map(|l| l.1).sum();
-            let wide = |me: &Self, s| me.nodes[n].wide.as_ref().map(|wide| wide.at(s));
-            let now = self.on_one_line(n).map(|wide| wide.at(held.scale));
-            all = if less < held.all || now < wide(self, held.scale) {
-                let was = then.high().unwrap_or(high).max(1);
-                let as_high = (i64::from(all) * i64::from(high) / i64::from(was)) as Unit;
-                // What is missing may break once more in larger text. Were it
-                // not counted, the text would grow and shrink as it comes and
-                // goes.
-                let one = held.count == 1 && wide(self, s).is_some_and(|wide| wide <= w);
-                as_high + if one { 0 } else { high }
-            } else {
-                0
-            };
+        out.h = self.held_h(n, w, s, out.h);
+        let was = *self.kept.lines(name, self.nodes[n].epoch);
+        if self.endless && out.lines.len() < was {
+            let mut less = self.break_lines(n, w - SPARE, s);
+            if less.lines.len() == was && less.over <= out.over {
+                less.h = less.h.max(out.h);
+                return less;
+            }
         }
-        let between = line_gap.units(s);
-        let lines: Unit = out.lines.iter().map(|l| l.1).sum();
-        let count = out.lines.len() as Unit + missing;
-        // In the text they were held in, all that is known already.
-        let more = if s > held.scale { missing * high } else { 0 };
-        out.h = all.max(lines + more) + between * (count - 1).max(0);
         out
     }
 

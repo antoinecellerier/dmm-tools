@@ -1,6 +1,5 @@
 //! Where everything goes.
 
-use crate::kept::HeldLines;
 use crate::measure::{Host, Size, Unit, needs, points};
 use crate::size::{Of, share};
 use crate::solve::Solver;
@@ -30,16 +29,11 @@ pub(crate) struct Place {
     pub y: Unit,
     pub w: Unit,
     pub h: Unit,
-    /// The width its size was asked in, of which it may have only what it has
-    /// use for: what its lines are held for.
-    pub given: Unit,
 }
 
 impl Place {
-    /// One with all the width it was given.
     pub fn new((x, y): (Unit, Unit), w: Unit, h: Unit) -> Self {
-        let given = w;
-        Self { x, y, w, h, given }
+        Self { x, y, w, h }
     }
 }
 
@@ -214,7 +208,6 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                     y: r.y + y,
                     w: (r.w - x * 2).max(0),
                     h: (r.h - y * 2).max(0),
-                    given: (r.given - x * 2).max(0),
                 };
                 self.place(self.kid(n, 0), inner, s);
                 self.out.events.push(Event::Leave);
@@ -344,7 +337,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 _ => self.snug(k, r.w, s),
             };
             let x = r.x + across(*align, r.w - w);
-            self.place(k, Place { x, y, w, h, ..r }, s);
+            self.place(k, Place { x, y, w, h }, s);
             y += h + if item.has_gaps() { gap } else { 0 };
         }
     }
@@ -413,14 +406,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         };
         let lines = self.lines(n, r.w, s);
         if let Some(name) = node.hold {
-            let drawn = HeldLines {
-                count: lines.lines.len(),
-                high: lines.high().unwrap_or(0),
-                all: lines.lines.iter().map(|l| l.1).sum(),
-                scale: s,
-            };
-            self.kept
-                .keep_lines(name, epoch, self.forms_under(n), r.given, drawn);
+            *self.kept.lines(name, epoch) = lines.lines.len();
         }
         let mut firsts = Vec::with_capacity(items.len());
         let mut k = 0;

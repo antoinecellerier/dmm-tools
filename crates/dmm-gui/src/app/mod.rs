@@ -767,11 +767,18 @@ impl App {
     ///
     /// Returns where the toast hangs from.
     fn show_window(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> f32 {
-        // Words of another language, controls of another density or the unit of
-        // another scale: none of them come back.
-        let language = self.l10n.language().id;
-        let density = self.applied.density;
-        crate::layout::room_is_for(ctx, (language, density, self.transform.clone()));
+        // Only the user changes these: the words of another language, the unit
+        // of another scale or an update notice switched off do not come back
+        // by themselves.
+        let room_is_for = (
+            self.l10n.language().id,
+            self.applied.density,
+            self.transform.clone(),
+            self.alarm.is_some(),
+            self.settings.spec_fields,
+            self.settings.check_for_updates,
+        );
+        crate::layout::room_is_for(ctx, room_is_for);
         let minimal = self.big_meter_mode == BigMeterMode::Minimal;
         // Where the toast hangs from: under the bar (and under the settings
         // rows it opens), at the window's top edge when there is no bar.
@@ -788,6 +795,11 @@ impl App {
                     self.show_settings_panel(ui);
                 });
             toast_top = top.response.rect.bottom();
+            if self.bar.grew_to(top.response.rect.height()) {
+                // egui cuts a panel off at the height it had in the last
+                // frame, which leaves the new row unpainted.
+                ctx.request_discard("the top bar grew");
+            }
         }
         let bar_h = toast_top - ctx.content_rect().top();
 
