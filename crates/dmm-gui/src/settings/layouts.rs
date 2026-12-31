@@ -48,6 +48,9 @@ const RECORDING_COLUMN_DEFAULT_WIDTH: f32 = 420.0;
 /// cannot show.
 pub(crate) const MAX_THREE_FROM: f32 = 9990.0;
 
+// A panel that is not in the list would never show.
+const _: () = assert!(Panel::ALL.len() == Panel::Recording as usize + 1);
+
 impl Panel {
     /// Every panel, in the order the default layouts stack them.
     pub(crate) const ALL: [Panel; 5] = [

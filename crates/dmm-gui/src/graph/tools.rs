@@ -42,7 +42,7 @@ impl Graph {
         said.keys(self.key_text.of(GraphAction::Toggle(tool)))
     }
 
-    fn has_on(&self, tool: Tool) -> bool {
+    pub(crate) fn has_on(&self, tool: Tool) -> bool {
         match tool {
             Tool::Mean => self.show_mean,
             Tool::Envelope => self.show_envelope,
@@ -53,7 +53,7 @@ impl Graph {
         }
     }
 
-    pub(super) fn switch(&mut self, tool: Tool) {
+    pub(crate) fn switch(&mut self, tool: Tool) {
         match tool {
             Tool::Mean => self.show_mean = !self.show_mean,
             Tool::Envelope => self.show_envelope = !self.show_envelope,

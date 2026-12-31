@@ -1114,6 +1114,34 @@ mod tests {
     /// twice on one machine gives the second binding no way to fire. The two
     /// fullscreen bindings are the case this has to allow: same key combo is
     /// what is forbidden, and those two differ in both.
+    /// A tool that `view_state.rs` leaves out would be lost with every export.
+    #[test]
+    fn an_export_brings_every_tool_back() {
+        let tools = Shortcut::all().filter_map(|shortcut| match shortcut {
+            Shortcut::Graph(GraphAction::Toggle(tool)) => Some(tool),
+            _ => None,
+        });
+        let start = std::time::Instant::now();
+        let graph = || {
+            let mut graph = crate::graph::Graph::new();
+            graph.push(1.0, start, "DC V", "V", None);
+            graph
+        };
+        // The Triggers' key acts only with the reference lines, which come
+        // before it.
+        let (mut saved, fresh) = (graph(), graph());
+        let tools: Vec<Tool> = tools.collect();
+        for tool in &tools {
+            saved.switch(*tool);
+            assert_ne!(saved.has_on(*tool), fresh.has_on(*tool), "{tool:?}");
+        }
+        let mut back = graph();
+        back.apply_view_state(&saved.view_state(start), start);
+        for tool in tools {
+            assert_eq!(back.has_on(tool), saved.has_on(tool), "{tool:?}");
+        }
+    }
+
     #[test]
     fn no_key_is_bound_twice_on_one_os() {
         for is_mac in [false, true] {

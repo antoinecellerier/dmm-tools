@@ -267,9 +267,25 @@ switched on and off, or the room would be let go each time it changes.
 `app/layout.rs`. If it has forms it needs a `Rank` in `layout/mod.rs`: how soon
 it gives way to the others. If its height is open it `grow`s, with the least it
 can be used at and a `comfort`, the height the others leave it before they take
-more themselves. The panel itself is a variant of `Panel` in
-`settings/layouts.rs`, in its list of all of them too; the compiler asks for
-its key and its names.
+more themselves. The panel itself is a variant of `Panel` in `settings.rs`; add
+it to the list of all of them in `settings/layouts.rs` too. The compiler asks
+for its key and its names.
+
+**Another button of the top bar.** A variant of `Command` in `app/commands.rs`,
+for which the compiler asks what it says and its shortcut, and a place in
+`app/top_bar.rs`. The shortcut is a variant of its own with a row in
+`app/shortcuts/table.rs`, and `run_shortcut` in `app/shortcuts.rs` does what
+both are for.
+
+**Another tool of the graph.** A variant of `Tool` in `graph/tools.rs`, for which
+the compiler asks what its chip says, whether it is on, what switches it and
+its key, and a place in the row of `graph/toolbar.rs`. What it needs to know is
+a field of `Graph`, which `graph/render.rs` draws from. An export saves it in
+`graph/view_state.rs`, and a value in the plotted unit follows a step of that in
+`graph/ingest.rs`: a test fails for either that was left out.
+
+Both take their words from `i18n/en-US/gui/`, and their key goes into the
+[GUI reference](gui-reference.md#keyboard-shortcuts).
 
 **Something new to draw.** A text, a button or a link is there already. Anything
 else implements `Draw`, or is a `custom` piece where its size is known. In
