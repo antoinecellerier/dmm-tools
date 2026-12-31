@@ -147,9 +147,11 @@ Smaller choices:
 - **Zoom steps like a browser's.** Ctrl+Plus, Ctrl+Minus and Ctrl+0 walk
   non-linear levels (`ZOOM_LEVELS`); 100% is the scale of the monitor the
   window is on, so a window dragged between monitors follows each one's.
-- **Pausing moves nothing.** The top bar breaks its rows by the longer of
-  what it says live and paused, so Pause never pushes the readings down. A
-  range of widths has a second row all the time for it (`app/top_bar.rs`).
+- **Pausing moves nothing.** The button keeps the room of the longer of Pause
+  and Resume, so Pause never pushes the readings down (`app/top_bar.rs`). The
+  status shows it by two bars in place of its dot and says it in its hover and
+  to a screen reader, as the room for the word would cost narrower windows a
+  second row all the time.
 
 ## Messages
 
@@ -643,9 +645,9 @@ through a screen reader or works it from the keyboard
 ([Accessibility](gui-reference.md#accessibility)). Contrast has the next
 section.
 
-**Never colour alone.** Flag badges are bold, the status dot has its text or,
-paused, the Resume button, an imported session's ring shape says no meter is
-attached, a toast carries a glyph, overlay traces differ by dash pattern, and
+**Never colour alone.** Flag badges are bold, the status dot has its text, two
+bars stand in its place while paused and a ring when no meter is attached to an
+imported session, a toast carries a glyph, overlay traces differ by dash pattern, and
 with a right axis the plot key and every tick name their unit. **Graph lines:
 Solid** gives up the dash patterns for those who don't need them, on data lines
 only: the mean, reference, envelope, cursor, marker and data-loss lines keep

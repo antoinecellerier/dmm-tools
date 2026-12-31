@@ -82,10 +82,10 @@ The top bar contains:
 - **Clear** button — resets graph history and statistics (does not affect
   a recording)
 - **Connection status** — colored dot (green = connected, orange =
-  reconnecting/paused, gray = disconnected) with the device name and the link
-  it is on: `UT61E+ · USB cable` or `UT61E+ · Bluetooth`. The link is left out
-  at widths where it would take the bar another line; hovering the status names
-  it in full either way
+  reconnecting, gray = disconnected), or two orange bars while paused, with the
+  device name and the link it is on: `UT61E+ · USB cable` or
+  `UT61E+ · Bluetooth`. The link is left out at widths where it would take the
+  bar another line; hovering the status names it in full either way
 - **Version** (right side) — click it to open the "What's New" changelog,
   this release expanded and earlier ones folded. On release upgrades, it opens
   automatically on first launch.

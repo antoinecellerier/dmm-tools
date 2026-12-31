@@ -21,6 +21,7 @@
 - **The mode and range sit right under the reading, above its sub-values** — in a narrow column or window they came last.
 - **The reading and the graph hold still when autoranging changes the unit** — between mV and V the mode moved, the big meter could change size, and sub-value lines changed axis.
 - **A Close settings button and `Esc` close the Settings panel** — only the gear and `Ctrl+,` did. A screen reader now says whether the gear's panel is open.
+- **Two bars in place of the status dot show a paused meter** — "(paused)" followed its name.
 
 ### CLI
 

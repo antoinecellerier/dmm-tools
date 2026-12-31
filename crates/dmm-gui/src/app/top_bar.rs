@@ -10,9 +10,10 @@ use eframe::egui::{self, Ui, accesskit::Role};
 use super::appearance::frame_panel;
 use super::commands::Command;
 use super::shortcuts::Shortcut;
-use super::status::{Status, badge_text};
+use super::status::{Sign, Status, badge_text};
 use super::update_check::Tag;
 use super::{App, ConnectionState};
+use crate::a11y::{set_accessible_label, set_role};
 use crate::layout::{
     AsNode as _, Button, Custom, Cx, Link, Node, button, choice, column, custom, filler, form,
     forms, landmark, least, link, parts, row, said, show_across, wrap,
@@ -72,28 +73,25 @@ impl App {
     /// The status: its dot, its words and the meter's stability badge.
     fn bar_status(&self, cx: &Cx) -> Node {
         let Status {
+            sign,
             tone,
             plain,
             named,
-            other,
         } = self.status(cx.l10n);
         let hover = self.status_hover(cx.l10n);
         let words = |words: String| cx.small(words).hover(hover.clone());
-        let plain = match other {
-            Some(other) => words(plain).with_room_for(words(other)),
-            None => words(plain).into(),
-        };
         let forms = forms![
             named.map(|named| form("named", words(named))),
-            form("plain", plain),
+            form("plain", words(plain)),
         ];
-        let dot = StatusDot {
+        let sign = StatusSign {
+            sign,
             color: tone.color(&cx.tc),
-            imported: self.source.imported.is_some(),
             hover: hover.clone(),
+            said: (sign == Sign::Paused).then(|| tr!(cx.l10n, "top-bar-paused").into_owned()),
         };
         row![
-            dot.show(cx.control()),
+            sign.show(cx.control()),
             // The link is nothing the user has to act on, and the hover says
             // it either way: named only where that costs no row.
             choice("status", forms).adds_no_line(),
@@ -246,26 +244,42 @@ impl Bar {
 /// meter is on the other end, and a shape says so where a colour alone would
 /// not. As high as a control, so that a row of only the status is one a finger
 /// can hit the badge in.
-struct StatusDot {
+struct StatusSign {
+    sign: Sign,
     color: egui::Color32,
-    imported: bool,
     hover: String,
+    /// What a screen reader says of it, where the words beside it don't.
+    said: Option<String>,
 }
 
-impl StatusDot {
+impl StatusSign {
     fn show(self, high: f32) -> Custom {
         let size = egui::vec2(12.0, high);
-        custom("status dot", size, move |_, at| {
-            let (rect, dot) = at.ui.allocate_exact_size(size, egui::Sense::hover());
-            let painter = at.ui.painter();
-            if self.imported {
-                let ring = egui::Stroke::new(1.5, at.ui.visuals().text_color());
-                painter.circle_stroke(rect.center(), 4.5, ring);
-            } else {
-                painter.circle_filled(rect.center(), 5.0, self.color);
+        custom("status sign", size, move |_, at| {
+            let (rect, sign) = at.ui.allocate_exact_size(size, egui::Sense::hover());
+            let (painter, middle) = (at.ui.painter(), rect.center());
+            match self.sign {
+                Sign::Dot => {
+                    painter.circle_filled(middle, 5.0, self.color);
+                }
+                Sign::Paused => {
+                    for side in [-1.0, 1.0] {
+                        let bar = middle + egui::vec2(side * 3.0, 0.0);
+                        let bar = egui::Rect::from_center_size(bar, egui::vec2(3.0, 10.0));
+                        painter.rect_filled(bar, 0.5, self.color);
+                    }
+                }
+                Sign::Imported => {
+                    let ring = egui::Stroke::new(1.5, at.ui.visuals().text_color());
+                    painter.circle_stroke(middle, 4.5, ring);
+                }
+            }
+            if let Some(said) = &self.said {
+                set_role(at.ui, sign.id, Role::Image);
+                set_accessible_label(at.ui, sign.id, said);
             }
             if !self.hover.is_empty() {
-                dot.on_hover_text(&self.hover);
+                sign.on_hover_text(&self.hover);
             }
         })
     }
@@ -280,8 +294,8 @@ fn side_margins(style: &egui::Style) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::badge_text;
-    use crate::app::status::{connected_status, link_tooltip};
+    use super::{Sign, badge_text};
+    use crate::app::status::{link_status, link_tooltip};
     use crate::app::test_support::{a11y, connected_to, headless_frame, test_app, to_rect};
     use crate::app::update_check::{Tag, UpdateCheck};
     use crate::app::{App, ConnectionState, import::ImportedFrom};
@@ -328,11 +342,10 @@ mod tests {
     }
 
     /// The link is named as long as that costs no row, and nothing else goes
-    /// with it: the paused marker says whether readings are arriving.
+    /// with it.
     #[test]
     fn the_link_goes_before_the_bar_takes_another_row() {
         let mut app = on_a_cable();
-        app.connection.paused = true;
         let (mut named, mut plain) = (0, 0);
         for width in (300..1000).step_by(10) {
             let with = bar(&mut app, width as f32);
@@ -345,13 +358,10 @@ mod tests {
                 "{width} pt: a row for the link"
             );
             let labels = texts(&with, Role::Label);
-            if labels.contains(&"UT61E+ \u{b7} USB cable (paused)") {
+            if labels.contains(&"UT61E+ \u{b7} USB cable") {
                 named += 1;
             } else {
-                assert!(
-                    labels.contains(&"UT61E+ (paused)"),
-                    "{width} pt: {labels:?}"
-                );
+                assert!(labels.contains(&"UT61E+"), "{width} pt: {labels:?}");
                 plain += 1;
             }
         }
@@ -494,29 +504,34 @@ mod tests {
     }
 
     #[test]
-    fn the_status_names_the_link_where_there_is_one() {
-        assert_eq!(
-            connected_status(
-                &crate::l10n::english(),
-                "UT61E+",
-                Some(Link::Bluetooth),
-                false
-            ),
-            "UT61E+ \u{b7} Bluetooth"
-        );
-        assert_eq!(
-            connected_status(&crate::l10n::english(), "UT61E+", None, false),
-            "UT61E+"
-        );
-        assert_eq!(
-            connected_status(
-                &crate::l10n::english(),
-                "UT61E+",
-                Some(Link::UsbCable),
-                true
-            ),
-            "UT61E+ \u{b7} USB cable (paused)"
-        );
+    fn the_status_names_the_link() {
+        let status = |link| link_status(&crate::l10n::english(), "UT61E+", link);
+        assert_eq!(status(Link::Bluetooth), "UT61E+ \u{b7} Bluetooth");
+        assert_eq!(status(Link::UsbCable), "UT61E+ \u{b7} USB cable");
+    }
+
+    /// Paused is said to the eye by the sign's shape, and in words by its hover
+    /// and to a screen reader: the status itself names only the meter.
+    #[test]
+    fn a_paused_meter_is_said_to_be() {
+        let mut app = on_a_cable();
+        let l10n = crate::l10n::english();
+        for paused in [false, true, false] {
+            app.connection.paused = paused;
+            let ctx = crate::app::styled_context();
+            ctx.enable_accesskit();
+            let out = headless_frame(&ctx, None, None, vec![], |ui| app.show_top_bar(ui));
+            let (nodes, _) = a11y(&out);
+            let said = |(_, n): &&(_, eframe::egui::accesskit::Node)| {
+                n.role() == Role::Image && n.label() == Some("Paused")
+            };
+            assert_eq!(nodes.iter().filter(said).count(), usize::from(paused));
+            assert_eq!(app.status(&l10n).sign == Sign::Paused, paused);
+            let hover = app.status_hover(&l10n);
+            let link = "Connected over the USB cable";
+            let paused_first = format!("Paused\n{link}");
+            assert_eq!(hover, if paused { &paused_first } else { link });
+        }
     }
 
     /// The hover names the link whatever the bar had room for, and says

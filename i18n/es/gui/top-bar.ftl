@@ -45,21 +45,11 @@ top-bar-stop-retrying = Desconectar
     .hover = Dejar de reintentar y cerrar la conexión
 
 ## The status beside the coloured dot. $name is the meter's name, e.g.
-## UT61E+. $link is how it is connected (USB cable, Bluetooth). $paused is
-## yes or no.
+## UT61E+. $link is how it is connected (USB cable, Bluetooth).
 
 # The meter's name when it didn't report one.
 top-bar-connected = Conectado
-top-bar-status =
-    { $paused ->
-        [yes] { $name } (en pausa)
-       *[no] { $name }
-    }
-top-bar-status-link =
-    { $paused ->
-        [yes] { $name } · { $link } (en pausa)
-       *[no] { $name } · { $link }
-    }
+top-bar-status-link = { $name } · { $link }
 # An imported file: $name is its meter, $file its file name.
 top-bar-status-file = { $name } · { $file }
 top-bar-disconnected = Desconectado
@@ -67,6 +57,9 @@ top-bar-disconnected = Desconectado
 top-bar-connecting = Conectando…
 # While Auto-detect asks the connected meter what it is.
 top-bar-detecting = Detectando…
+# While Pause is in force: the hover of the two bars that stand in place of the
+# dot, and what a screen reader says of them.
+top-bar-paused = En pausa
 
 ## The status's hover: how the meter is connected, spelled out.
 ## $link is usb (a USB cable), adapter (a Bluetooth adapter plugged into the

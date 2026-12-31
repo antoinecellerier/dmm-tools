@@ -45,21 +45,11 @@ top-bar-stop-retrying = 断开连接
     .hover = 停止重试并关闭连接
 
 ## The status beside the coloured dot. $name is the meter's name, e.g.
-## UT61E+. $link is how it is connected (USB cable, Bluetooth). $paused is
-## yes or no.
+## UT61E+. $link is how it is connected (USB cable, Bluetooth).
 
 # The meter's name when it didn't report one.
 top-bar-connected = 已连接
-top-bar-status =
-    { $paused ->
-        [yes] { $name } (已暂停)
-       *[no] { $name }
-    }
-top-bar-status-link =
-    { $paused ->
-        [yes] { $name } · { $link } (已暂停)
-       *[no] { $name } · { $link }
-    }
+top-bar-status-link = { $name } · { $link }
 # An imported file: $name is its meter, $file its file name.
 top-bar-status-file = { $name } · { $file }
 top-bar-disconnected = 已断开连接
@@ -67,6 +57,9 @@ top-bar-disconnected = 已断开连接
 top-bar-connecting = 正在连接…
 # While Auto-detect asks the connected meter what it is.
 top-bar-detecting = 正在检测…
+# While Pause is in force: the hover of the two bars that stand in place of the
+# dot, and what a screen reader says of them.
+top-bar-paused = 已暂停
 
 ## The status's hover: how the meter is connected, spelled out.
 ## $link is usb (a USB cable), adapter (a Bluetooth adapter plugged into the

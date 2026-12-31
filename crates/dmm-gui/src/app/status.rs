@@ -15,12 +15,22 @@ use crate::theme::ThemeColors;
 
 /// The status in words.
 pub(super) struct Status {
+    pub(super) sign: Sign,
     pub(super) tone: Tone,
     pub(super) plain: String,
     /// With the link or the file named.
     pub(super) named: Option<String>,
-    /// What Pause would make of it.
-    pub(super) other: Option<String>,
+}
+
+/// What stands before the words, in the status's [`Tone`]. Its shape says what
+/// neither the words nor anything but a colour would.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Sign {
+    Dot,
+    /// Two bars: connected, and no readings asked for.
+    Paused,
+    /// A ring in the text's colour: no meter is attached.
+    Imported,
 }
 
 #[derive(Clone, Copy)]
@@ -43,10 +53,10 @@ impl Tone {
 impl App {
     pub(super) fn status(&self, l10n: &Localizer) -> Status {
         let says = |tone, plain: Cow<'_, str>| Status {
+            sign: Sign::Dot,
             tone,
             plain: plain.into_owned(),
             named: None,
-            other: None,
         };
         match &self.connection.state {
             ConnectionState::Connected => {
@@ -55,13 +65,17 @@ impl App {
                     || tr!(l10n, "top-bar-connected"),
                     |name| l10n.label(TextKind::Model, name),
                 );
-                let paused = self.connection.paused;
+                let (sign, tone) = if self.connection.paused {
+                    (Sign::Paused, Tone::Warning)
+                } else {
+                    (Sign::Dot, Tone::Ok)
+                };
                 let link = self.connection.link();
                 Status {
-                    tone: if paused { Tone::Warning } else { Tone::Ok },
-                    plain: connected_status(l10n, &name, None, paused),
-                    named: link.map(|link| connected_status(l10n, &name, Some(link), paused)),
-                    other: Some(connected_status(l10n, &name, None, !paused)),
+                    sign,
+                    tone,
+                    named: link.map(|link| link_status(l10n, &name, link)),
+                    plain: name.into_owned(),
                 }
             }
             ConnectionState::Disconnected => match &self.source.imported {
@@ -69,6 +83,7 @@ impl App {
                 Some(from) => {
                     let meter = self.imported_meter();
                     Status {
+                        sign: Sign::Imported,
                         named: Some(file_status(l10n, &meter, &from.path)),
                         ..says(Tone::Inactive, meter.into())
                     }
@@ -116,6 +131,9 @@ impl App {
     pub(super) fn status_hover(&self, l10n: &Localizer) -> String {
         let mut hover: Vec<String> = Vec::new();
         if self.connection.state == ConnectionState::Connected {
+            if self.connection.paused {
+                hover.push(tr!(l10n, "top-bar-paused").into_owned());
+            }
             // The connected entry, live or recorded: a meter with the radio
             // built in is on no adapter.
             let built_in_radio = self
@@ -181,33 +199,15 @@ impl App {
     }
 }
 
-/// The text beside the status dot while a meter is connected: the meter, the
-/// link it answers over, and whether acquisition is halted.
+/// The text beside the status dot while a meter is connected: the meter and
+/// the link it answers over.
 ///
 /// The link answers the question a second meter or a second cable raises —
 /// which of them this window is watching. A replay names the link its
 /// recording was made over; the mock is on none, and reads as the meter alone.
-pub(super) fn connected_status(
-    l10n: &Localizer,
-    name: &str,
-    link: Option<Link>,
-    paused: bool,
-) -> String {
-    let paused = if paused { "yes" } else { "no" };
-    match link {
-        Some(link) => {
-            let link = l10n.help().short_name(link);
-            tr!(
-                l10n,
-                "top-bar-status-link",
-                name = name,
-                link = link,
-                paused = paused
-            )
-        }
-        None => tr!(l10n, "top-bar-status", name = name, paused = paused),
-    }
-    .into_owned()
+pub(super) fn link_status(l10n: &Localizer, name: &str, link: Link) -> String {
+    let link = l10n.help().short_name(link);
+    tr!(l10n, "top-bar-status-link", name = name, link = link).into_owned()
 }
 
 /// The status of an imported session: its meter, then its file's name where
