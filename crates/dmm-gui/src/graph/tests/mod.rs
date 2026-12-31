@@ -188,7 +188,12 @@ fn graph_frame(g: &mut Graph, ctx: &egui::Context, events: Vec<egui::Event>) {
 }
 
 /// [`graph_frame`] in `l10n`'s language.
-fn graph_frame_in(l10n: &Localizer, g: &mut Graph, ctx: &egui::Context, events: Vec<egui::Event>) {
+fn graph_frame_in(
+    l10n: &Arc<Localizer>,
+    g: &mut Graph,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+) {
     let tc = dark_colors();
     headless_frame(ctx, Some(gesture_screen()), None, events, |ui| {
         g.show(

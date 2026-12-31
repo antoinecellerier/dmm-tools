@@ -1129,7 +1129,8 @@ fn a_decade_step_reaches_every_value_bearing_field() {
         menu_focus_pending: _,
         menu_by_touch: _,
         // Widths in points: no plotted unit.
-        view_row_rest: _,
+        toolbar_kept: _,
+        more_lines: _,
         // A point of one epoch, read only in that epoch
         // (`pin_on_screen`): the step leaves it behind.
         pin: _,

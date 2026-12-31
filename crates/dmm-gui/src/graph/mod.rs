@@ -74,8 +74,10 @@ use dmm_shared::tr;
 use eframe::egui::{self, Ui};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::layout::Kept;
 use crate::markers::{Marker, Markers};
 use crate::settings::DEFAULT_MAX_SAMPLES;
 use crate::theme::ThemeColors;
@@ -704,9 +706,10 @@ pub struct Graph {
     /// Whether a finger opened the open context menu, which then sits above
     /// the touch rather than under the hand.
     menu_by_touch: bool,
-    /// How wide the toolbar's first row is past the time windows, as last
-    /// drawn: whether their chips fit beside it.
-    view_row_rest: f32,
+    /// What the toolbar remembers of its layouts.
+    pub(crate) toolbar_kept: Kept,
+    /// The button that opens the list of lines, where this frame drew it.
+    more_lines: Option<egui::Id>,
     /// The crosshair a tap left on the plot ([`hover::Pin`]).
     pin: Option<hover::Pin>,
     /// Where the last jump landed ([`jump::Landed`]).
@@ -813,7 +816,8 @@ impl Graph {
             plot_id: None,
             minimap_id: None,
             menu_by_touch: false,
-            view_row_rest: 0.0,
+            toolbar_kept: Kept::default(),
+            more_lines: None,
             pin: None,
             landed: None,
             traces_chosen: None,
@@ -1312,7 +1316,7 @@ impl Graph {
     pub fn show(
         &mut self,
         ui: &mut Ui,
-        l10n: &Localizer,
+        l10n: &Arc<Localizer>,
         tc: &ThemeColors,
         markers: &Markers,
         limits: Option<WatchedLimits>,

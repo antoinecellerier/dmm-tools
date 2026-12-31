@@ -43,7 +43,7 @@ pub(crate) const MIN_WINDOW_SIZE: [f32; 2] = [200.0, 150.0];
 /// the range its drag handle allows. The widest fits the Statistics table's
 /// three columns (Session, Visible, A–B) with the widest figures in every
 /// shipped language. A window too narrow for the kept width and the graph
-/// draws the panel narrower (`column_widths` in `app/layout.rs`).
+/// draws the panel narrower (`app/layout.rs`).
 pub(crate) const SIDE_PANEL_DEFAULT_WIDTH: f32 = 240.0;
 pub(crate) const SIDE_PANEL_MIN_WIDTH: f32 = 180.0;
 pub(crate) const SIDE_PANEL_MAX_WIDTH: f32 = 480.0;

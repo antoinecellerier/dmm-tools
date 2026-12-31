@@ -50,7 +50,7 @@ fn the_spoken_histogram_follows_the_language() {
         ..Default::default()
     };
     let other = Localizer::new(&OTHER, &crate::l10n::resources(), &options);
-    graph_frame_in(&other, &mut g, &ctx, vec![]);
+    graph_frame_in(&std::sync::Arc::new(other), &mut g, &ctx, vec![]);
     let spoken = &g.histogram.as_ref().expect("binned").spoken;
     assert_ne!(*spoken, english, "rebuilt in the new language");
 }

@@ -5,6 +5,8 @@
 
 use std::borrow::Cow;
 use std::hash::{Hash, Hasher};
+use std::rc::Rc;
+use std::sync::Arc;
 
 use dmm_lib::text::TextKind;
 use dmm_lib::transform::prefix_ratio;
@@ -14,11 +16,14 @@ use eframe::egui::{self, AtomExt as _, Ui};
 
 use super::choice::{Line, LineState};
 use super::key::{KeyStyle, SAMPLE_STROKE, SAMPLE_WIDTH, line_sample};
-use super::toolbar::chip_width;
+use super::toolbar::{Rank, chip_text_width, fit_list_arrow, list_box_size, set_off};
 use super::{AxisRefusal, Graph, MAX_AXES, MAX_OVERLAYS, ReadingDigits};
 use crate::a11y::ResponseA11yExt;
-use crate::app::Sizing;
 use crate::display;
+use crate::layout::{
+    Button, Custom, Draw, Id, Item, Measure, Node, Piece, Size, Slot, choice, form, id, leaf,
+    measure_text, pt, row, text, text_size, wrap, wrap_led,
+};
 use crate::listbox::{self, LIVE_CHOICE_MARK, TICK, TickList, ValueRow, navigate_choice_entries};
 use crate::theme::ThemeColors;
 
@@ -50,59 +55,44 @@ fn group_frame(ui: &Ui) -> egui::Frame {
         .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
 }
 
-/// Caption naming one toolbar group, sitting on the same line as its chips.
+/// `inside` boxed as a group of its own ([`group_frame`]).
+fn group(ui: &Ui, inside: Node<Graph>) -> Node<Graph> {
+    let margin = group_frame(ui).total_margin();
+    let pad = Size {
+        w: margin.left,
+        h: margin.top,
+    };
+    inside.within(Rc::new(GroupBox), pad)
+}
+
+/// `items` beside each other, never on two lines.
+fn one_line(items: Vec<Node<Graph>>) -> Node<Graph> {
+    row(items.into_iter().map(Item::from).collect())
+}
+
+struct GroupBox;
+
+impl Draw<Graph> for GroupBox {
+    fn measure(&self, _ui: &Ui) -> Measure {
+        Measure::fixed(0.0, 0.0)
+    }
+    fn draw(&self, _graph: &mut Graph, at: Slot<'_>) {
+        let frame = group_frame(at.ui);
+        at.ui
+            .painter()
+            .add(frame.paint(at.rect - frame.total_margin()));
+    }
+}
+
+/// Caption naming one toolbar group, on the same line as its chips.
 ///
 /// Body size, not `.small()`: these name a group of controls rather than
 /// annotating one, so they sit at the same size as the labels inside it and
 /// are set apart by weight and colour instead.
-///
-/// `add_sized` at `interact_size.y` is what keeps the caption's text level
-/// with the chip text, and it is load-bearing rather than cosmetic. A plain
-/// `ui.label` here rendered ~2 logical px high. The group frame's content ui
-/// inherits the toolbar's `horizontal_wrapped` layout, and when the caption is
-/// added the row is only as tall as the space the frame started with.
-/// `Layout::next_frame_ignore_wrap` sizes each widget to
-/// `max(child_size.y, cursor.height())` and then force-translates it down to
-/// the row top ("we always want to expand down, or we will overlap the row
-/// above") — so the caption and the chips are both top-aligned, and egui never
-/// re-centres the caption once the taller chips grow the row. A
-/// `selectable_label` is a `Button`: it takes `interact_size.y` and centres
-/// its text in that box, while a bare label's text fills its own shorter box
-/// from the top. Giving the caption the chips' height and letting `add_sized`
-/// centre it inside closes the gap.
-///
-/// A plain `Label`, deliberately: the caption must stay `Role::Label` for
-/// AccessKit. Sizing it as a button would line it up too, but would announce a
-/// control that isn't one.
-fn group_caption(ui: &mut Ui, text: &str) {
-    let text = egui::RichText::new(text)
-        .strong()
-        .color(ui.visuals().weak_text_color());
-    // Zero width: only the height is being imposed, the label keeps its own.
-    let height = ui.spacing().interact_size.y;
-    ui.add_sized(egui::vec2(0.0, height), egui::Label::new(text));
-}
-
-/// How wide what `add_group` draws is with a row of any length to itself.
-///
-/// Known before the group is drawn for good, so that one the rest of the
-/// row can't hold starts a row of its own. Left where it is, a frame is
-/// handed what remains of the row and wraps its chips inside that: a column
-/// of them beside the group before it, taller than the plot in a narrow
-/// window.
-///
-/// Measured by laying the group out once more, so its width has the one
-/// definition: what egui makes of the widgets. The rehearsal leaves nothing
-/// behind. Invisible, it paints nothing, its widgets are disabled and egui
-/// keeps them out of the accessibility tree; and it stands far under the
-/// window, since a disabled widget still shows its hover text wherever the
-/// pointer is over its rect.
-fn width_on_one_row(ui: &mut Ui, add_group: impl FnOnce(&mut Ui)) -> f32 {
-    const FAR_BELOW: f32 = 1e6;
-    let row = egui::Rect::from_min_size(egui::pos2(0.0, FAR_BELOW), egui::vec2(f32::INFINITY, 0.0));
-    let mut rehearsal = ui.new_child(egui::UiBuilder::new().max_rect(row).invisible());
-    add_group(&mut rehearsal);
-    rehearsal.min_rect().width()
+fn group_caption(ui: &Ui, words: impl Into<String>) -> Node<Graph> {
+    let caption = text(words, text_size(ui, &egui::TextStyle::Body));
+    let weak = ui.visuals().weak_text_color();
+    caption.strong().color(weak).into()
 }
 
 /// Accessible name for one **Plot:** chip, or its row in the list. `None` is
@@ -187,20 +177,78 @@ struct Sample {
 }
 
 /// A chip of either group: `text` after the `sample` of its line, where it
-/// has one, at least `width` wide.
-fn series_chip<'a>(
-    selected: bool,
-    text: &'a str,
+/// has one.
+struct SeriesChip {
+    id: Id,
+    text: String,
     sample: Option<Sample>,
-    width: f32,
-) -> egui::Button<'a> {
-    // From the left in a chip kept wider than its text now needs.
-    let text = text.atom_grow(true).atom_align(egui::Align2::LEFT_CENTER);
-    let chip = match sample {
-        Some(sample) => egui::Button::selectable(selected, (sample_atom(sample), text)),
-        None => egui::Button::selectable(selected, text),
-    };
-    chip.min_size(egui::vec2(width, 0.0))
+    selected: bool,
+    enabled: bool,
+    hover: String,
+    a11y_name: String,
+    /// The **Plot:** group's, of which exactly one is selected at a time.
+    /// egui maps its own radio widgets to that role with a toggled state, so
+    /// AT handling of the pairing is proven.
+    radio: bool,
+    act: ChipAct,
+}
+
+type ChipAct = Box<dyn Fn(&mut Graph, &egui::Response)>;
+
+impl Draw<Graph> for SeriesChip {
+    fn id(&self) -> Option<Id> {
+        Some(self.id)
+    }
+    fn measure(&self, ui: &Ui) -> Measure {
+        let spacing = ui.spacing();
+        let size = text_size(ui, &egui::TextStyle::Button);
+        let words = measure_text(ui, &self.text, size, &egui::FontFamily::Proportional);
+        let mut pad = 2.0 * spacing.button_padding;
+        let mut high = spacing.interact_size.y;
+        if self.sample.is_some() {
+            pad.x += sample_size().x + spacing.icon_spacing;
+            high = high.max(sample_size().y + pad.y);
+        }
+        Measure {
+            pad: Size { w: pad.x, h: pad.y },
+            high,
+            ..words
+        }
+    }
+    fn draw(&self, graph: &mut Graph, at: Slot<'_>) {
+        // From the left in a chip kept wider than its text now needs.
+        let words = self.text.as_str();
+        let words = words.atom_grow(true).atom_align(egui::Align2::LEFT_CENTER);
+        let chip = match self.sample {
+            Some(sample) => egui::Button::selectable(self.selected, (sample_atom(sample), words)),
+            None => egui::Button::selectable(self.selected, words),
+        };
+        let chip = chip
+            .wrap_mode(egui::TextWrapMode::Extend)
+            .min_size(at.rect.size());
+        let put = |ui: &mut Ui| ui.put(at.rect, chip);
+        let mut chip = at.ui.add_enabled_ui(self.enabled, put).inner;
+        chip = chip
+            .on_hover_text(&self.hover)
+            .on_disabled_hover_text(&self.hover)
+            .a11y_label(&self.a11y_name);
+        if self.radio {
+            chip = chip.a11y_role(egui::accesskit::Role::RadioButton);
+        }
+        if chip.clicked() {
+            (self.act)(graph, &chip);
+        }
+    }
+}
+
+impl SeriesChip {
+    /// As wide as it has been while the meter stays in its mode: units and
+    /// samples come and go, and nothing beside it moves.
+    fn node(self) -> Node<Graph> {
+        let kept = (self.id, self.sample.is_some());
+        let chip: Piece<Graph> = Rc::new(self);
+        leaf(chip).hold(kept)
+    }
 }
 
 /// The mark of a button that opens a list (U+23F7, in egui's icon font).
@@ -232,23 +280,23 @@ impl Graph {
         !self.series_options.is_empty() || !self.overlays.is_empty()
     }
 
-    /// Draw the row: the two groups, side by side while both fit it.
-    pub(super) fn show_series_row(
-        &mut self,
-        ui: &mut Ui,
-        l10n: &Localizer,
+    /// The two groups, side by side while both fit it.
+    pub(super) fn series_row(
+        &self,
+        ui: &Ui,
+        l10n: &Arc<Localizer>,
         tc: &ThemeColors,
         digits: ReadingDigits,
-    ) {
-        let mut button = None;
-        if self.has_series_row() {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = Sizing::of(ui.ctx()).gap(2.0);
-                self.show_series_selector(ui, l10n, tc, digits);
-                button = self.show_lines(ui, l10n, tc);
-            });
-        }
-        self.draw_line_list(ui.ctx(), l10n, tc, digits, button);
+        gap: f32,
+    ) -> Option<Node<Graph>> {
+        let plot =
+            (!self.series_options.is_empty()).then(|| self.plot_group(ui, l10n, tc, digits, gap));
+        let show = (!self.overlays.is_empty()).then(|| self.show_group(ui, l10n, tc, gap));
+        let apart = plot.is_some().then(|| set_off(gap));
+        let plot = plot.map(|group| (None, group));
+        let show = show.map(|group| (apart, group));
+        self.has_series_row()
+            .then(|| wrap_led(plot.into_iter().chain(show).collect()))
     }
 
     /// The main reading's unit, where the graph knows it: it is plotted, or
@@ -277,7 +325,7 @@ impl Graph {
     }
 
     /// The most room `what` has needed in this mode of this meter, now that
-    /// it needs `room`: chips and axes keep it as units and values change, so
+    /// it needs `room`: the axes keep it as units and values change, so
     /// nothing beside them moves. It starts again with a new mode or meter,
     /// and with another size of text.
     pub(super) fn widest(&self, ui: &Ui, what: impl Hash, room: f32) -> f32 {
@@ -295,23 +343,6 @@ impl Graph {
         })
     }
 
-    /// Add a chip of the `group`, for the series `name`, as wide as it has
-    /// been.
-    fn add_series_chip(
-        &self,
-        ui: &mut Ui,
-        (group, name): (&str, &str),
-        (selected, enabled): (bool, bool),
-        text: &str,
-        sample: Option<Sample>,
-    ) -> egui::Response {
-        let what = (group, name, sample.is_some());
-        let chip = series_chip(selected, text, sample, self.widest(ui, what, 0.0));
-        let response = ui.add_enabled(enabled, chip);
-        self.widest(ui, what, response.rect.width());
-        response
-    }
-
     /// The meter's main reading, then each sub-value it is sending, by label:
     /// what **Plot:** offers.
     fn plottable(&self) -> Vec<Option<String>> {
@@ -323,34 +354,37 @@ impl Graph {
     /// reading or any sub-value it is sending. Chips while they fit one line,
     /// else one button that opens a list of them.
     ///
-    /// Only rendered when the meter sends sub-values, so single-display
-    /// meters see the toolbar exactly as before.
-    fn show_series_selector(
-        &mut self,
-        ui: &mut Ui,
-        l10n: &Localizer,
+    /// Only there when the meter sends sub-values, so single-display meters
+    /// see the toolbar exactly as before.
+    fn plot_group(
+        &self,
+        ui: &Ui,
+        l10n: &Arc<Localizer>,
         tc: &ThemeColors,
         digits: ReadingDigits,
-    ) {
-        if self.series_options.is_empty() {
-            return;
-        }
-        let row = ui.available_size_before_wrap().x;
-        let chips = width_on_one_row(ui, |ui| {
-            self.series_chips(ui, l10n, tc);
-        });
-        let choice = if chips > row {
-            self.series_list(ui, l10n, tc, digits)
-        } else {
-            self.series_chips(ui, l10n, tc)
-        };
+        gap: f32,
+    ) -> Node<Graph> {
+        let caption = || group_caption(ui, tr!(l10n, "graph-plot"));
+        let chips = std::iter::once(caption()).chain(self.series_chips(l10n, tc));
+        let list = vec![caption(), self.series_list(ui, l10n, tc, digits)];
+        let line = |items| group(ui, one_line(items).gap(pt(gap)));
+        choice(
+            "plot group",
+            vec![
+                form("chips", line(chips.collect())),
+                form("list", line(list)),
+            ],
+        )
+        .rank(Rank::Plot)
+    }
+
+    /// Plot the series `choice` from now on.
+    fn plot_series(&mut self, ctx: &egui::Context, choice: Option<String>) {
         // A series kept beside the plotted one changes places with it now, so
         // the switch shows with no reading coming (paused, a replay that has
         // ended). One not kept does once `draw_picked` has filled it in.
-        if let Some(choice) = choice {
-            self.pick_series(choice);
-            ui.ctx().request_repaint();
-        }
+        self.pick_series(choice);
+        ctx.request_repaint();
     }
 
     /// The plotted line's sample, for the chip or the button that names it.
@@ -388,141 +422,86 @@ impl Graph {
         series_chip_label(l10n, named.then_some(name))
     }
 
-    /// The **Plot:** group as chips. Returns the series picked.
+    /// The **Plot:** group's chips.
     ///
     /// The chip of the series drawn as the plotted line carries its sample:
     /// it is the only thing naming that line. The others carry none: picking
     /// one doesn't draw the line its series has now, and a series drawn
     /// beside the plotted one has its sample on its **Show:** chip.
-    fn series_chips(
-        &self,
-        ui: &mut Ui,
-        l10n: &Localizer,
-        tc: &ThemeColors,
-    ) -> Option<Option<String>> {
-        let mut choice = None;
-        group_frame(ui).show(ui, |ui| {
-            group_caption(ui, &tr!(l10n, "graph-plot"));
-            for label in self.plottable() {
-                let label = label.as_deref();
-                let (name, text) = self.plot_text(l10n, label);
-                // The sample goes with the series drawn, the selected look
-                // with the one chosen: they part while a choice waits for its
-                // first reading, as after Clear while paused.
-                let selected = self.selected_series.as_deref() == label;
-                let drawn = self.current_series.as_deref() == label;
-                let sample = drawn.then(|| self.plotted_sample(tc));
-                let hover = match label {
-                    Some(label) => {
-                        let option = self.series_options.iter().find(|o| o.label == label);
-                        tr!(
-                            l10n,
-                            "graph-plot-series.hover",
-                            series = name.as_ref(),
-                            unit = option.map_or("", |o| o.unit.as_str())
-                        )
-                    }
-                    None if self.main_label.is_some() => {
-                        tr!(l10n, "graph-plot-main-named.hover", series = name.as_ref())
-                    }
-                    None => tr!(l10n, "graph-plot-main.hover"),
-                };
-                // `Role::RadioButton` rather than the default button role:
-                // exactly one chip is selected at a time, and egui maps its
-                // own radio widgets to that role with a toggled state, so AT
-                // handling of the pairing is proven.
-                if self
-                    .add_series_chip(ui, ("plot", &name), (selected, true), &text, sample)
-                    .on_hover_text(hover)
-                    .a11y_label(&self.plot_a11y_name(l10n, label, &name))
-                    .a11y_role(egui::accesskit::Role::RadioButton)
-                    .clicked()
-                {
-                    choice = Some(label.map(str::to_owned));
+    fn series_chips(&self, l10n: &Localizer, tc: &ThemeColors) -> Vec<Node<Graph>> {
+        let chip = |series: Option<String>| {
+            let label = series.as_deref();
+            let (name, text) = self.plot_text(l10n, label);
+            // The sample goes with the series drawn, the selected look
+            // with the one chosen: they part while a choice waits for its
+            // first reading, as after Clear while paused.
+            let drawn = self.current_series.as_deref() == label;
+            let hover = match label {
+                Some(label) => {
+                    let option = self.series_options.iter().find(|o| o.label == label);
+                    tr!(
+                        l10n,
+                        "graph-plot-series.hover",
+                        series = name.as_ref(),
+                        unit = option.map_or("", |o| o.unit.as_str())
+                    )
                 }
+                None if self.main_label.is_some() => {
+                    tr!(l10n, "graph-plot-main-named.hover", series = name.as_ref())
+                }
+                None => tr!(l10n, "graph-plot-main.hover"),
+            };
+            SeriesChip {
+                id: id(("plot", &*name)),
+                text,
+                sample: drawn.then(|| self.plotted_sample(tc)),
+                selected: self.selected_series.as_deref() == label,
+                enabled: true,
+                hover: hover.into_owned(),
+                a11y_name: self.plot_a11y_name(l10n, label, &name).into_owned(),
+                radio: true,
+                act: Box::new(move |graph, chip| graph.plot_series(&chip.ctx, series.clone())),
             }
-        });
-        choice
+            .node()
+        };
+        self.plottable().into_iter().map(chip).collect()
     }
 
     /// The **Plot:** group as one button, with the plotted line's sample and
-    /// name, that opens a list of the series with their readings. Returns the
-    /// one picked.
+    /// name, that opens a list of the series with their readings.
     fn series_list(
         &self,
-        ui: &mut Ui,
-        l10n: &Localizer,
+        ui: &Ui,
+        l10n: &Arc<Localizer>,
         tc: &ThemeColors,
         digits: ReadingDigits,
-    ) -> Option<Option<String>> {
-        let series = self.plottable();
-        let names: Vec<Cow<str>> = series
-            .iter()
-            .map(|label| self.plot_text(l10n, label.as_deref()).0)
-            .collect();
-        let current = self.selected_series.as_deref();
-        let (name, text) = self.plot_text(l10n, current);
-        let mut picked = None;
-        group_frame(ui).show(ui, |ui| {
-            group_caption(ui, &tr!(l10n, "graph-plot"));
-            // The room for the list under its button, or over it if there is
-            // more there.
-            let window = ui.ctx().content_rect();
-            let top = ui.cursor().top();
-            let under = window.bottom() - top - ui.spacing().interact_size.y;
-            let height = under.max(top - window.top()) - 4.0 * ui.spacing().interact_size.y / 3.0;
-            // The arrow at the text's height: see `show_window_list`.
-            let arrow = ui.text_style_height(&egui::TextStyle::Button);
-            let spacing = ui.spacing_mut();
-            spacing.icon_width = spacing.icon_width.min(arrow);
-            let what = ("plot list", &*name);
-            let width = self.widest(ui, what, 0.0);
-            let content = (sample_atom(self.plotted_sample(tc)), text.as_str());
-            let (response, choice) = listbox::listbox_dropdown(
-                ui,
-                "graph-plot-list",
-                || series.len(),
-                |combo| {
-                    egui::ComboBox::width(combo, width)
-                        .height(height.max(3.0 * arrow))
-                        .selected_text(content)
-                },
-                |ui, was_open| {
-                    ui.set_width(listbox::values_width(
-                        ui.ctx(),
-                        names.iter().map(|name| &**name),
-                    ));
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    let mut picked = None;
-                    let mut entries = Vec::with_capacity(series.len());
-                    for (label, name) in series.iter().zip(&names) {
-                        let label = label.as_deref();
-                        let on = label == current;
-                        let mark = on.then_some((LIVE_CHOICE_MARK, tc.accent()));
-                        let a11y_name = self.plot_a11y_name(l10n, label, name);
-                        let reading = self.reading_now(label, digits);
-                        let role = egui::Role::RadioButton;
-                        let entry = value_row(ui, tc, role, &a11y_name, name, reading, mark, true);
-                        if on && !was_open {
-                            entry.request_focus();
-                        }
-                        if entry.clicked() {
-                            picked = Some(label.map(str::to_owned));
-                        }
-                        entries.push(entry);
-                    }
-                    navigate_choice_entries(ui.ctx(), &entries);
-                    crate::a11y::scroll_to_focus(ui);
-                    picked
-                },
-            );
-            self.widest(ui, what, response.rect.width());
-            response
-                .on_hover_text(tr!(l10n, "graph-plot-list.hover"))
-                .a11y_label(&tr!(l10n, "graph-plot-list.a11y"));
-            picked = choice;
+    ) -> Node<Graph> {
+        let entry = |series: Option<String>| {
+            let label = series.as_deref();
+            let name = self.plot_text(l10n, label).0.into_owned();
+            ListedSeries {
+                a11y_name: self.plot_a11y_name(l10n, label, &name).into_owned(),
+                reading: self.reading_now(label, digits),
+                name,
+                on: label == self.selected_series.as_deref(),
+                series,
+            }
+        };
+        let entries: Vec<_> = self.plottable().into_iter().map(entry).collect();
+        let (name, text) = self.plot_text(l10n, self.selected_series.as_deref());
+        let sample = self.plotted_sample(tc);
+        let content = sample_size().x + ui.spacing().icon_spacing + chip_text_width(ui, &text);
+        let size = list_box_size(ui, content);
+        let kept = ("plot list", name.into_owned());
+        let (l10n, colors) = (l10n.clone(), (tc.reading(), tc.accent()));
+        let list = Custom::new("graph plot list", size, move |graph: &mut Graph, at| {
+            let ctx = at.ui.ctx().clone();
+            let picked = show_series_list(at, &l10n, colors, (sample, &text), &entries);
+            if let Some(series) = picked {
+                graph.plot_series(&ctx, series);
+            }
         });
-        picked
+        Node::from(list).hold(kept)
     }
 
     /// What series `label` (`None` the main reading) reads now, as a number
@@ -549,103 +528,71 @@ impl Graph {
     /// in its unit or on an axis of their own. A chip per line while they all
     /// fit one line of the toolbar; else chips for the lines drawn, which
     /// stay the graph's key, and a button that opens a list of them all. The
-    /// chips of the lines drawn wrap where even they don't fit. Returns
-    /// that button, where there is one.
-    fn show_lines(&mut self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) -> Option<egui::Id> {
-        if self.overlays.is_empty() {
-            return None;
-        }
+    /// chips of the lines drawn wrap where even they don't fit.
+    fn show_group(
+        &self,
+        ui: &Ui,
+        l10n: &Arc<Localizer>,
+        tc: &ThemeColors,
+        gap: f32,
+    ) -> Node<Graph> {
         let lines = self.lines();
-        let chips = width_on_one_row(ui, |ui| {
-            self.line_chips(ui, l10n, tc, &lines, false);
-        });
-        let listed = chips > ui.max_rect().width();
-        // Beside the **Plot:** group while it fits there whole, else on a
-        // row of its own ([`width_on_one_row`]).
-        if !self.series_options.is_empty() {
-            // The gap between the two groups, where they share a row: after
-            // a **Plot:** group filling its row it would overhang the toolbar.
-            const GROUP_GAP: f32 = 6.0;
-            let group = if listed {
-                width_on_one_row(ui, |ui| {
-                    self.line_chips(ui, l10n, tc, &lines, true);
-                })
-            } else {
-                chips
-            };
-            if GROUP_GAP + group > ui.available_size_before_wrap().x {
-                ui.end_row();
-            } else {
-                ui.add_space(GROUP_GAP);
-            }
+        let caption = || group_caption(ui, tr!(l10n, "graph-show"));
+        let chip = |line, listed| self.line_chip(l10n, tc, line, listed).node();
+        let all = lines.iter().map(|line| chip(line, false));
+        let all = one_line(std::iter::once(caption()).chain(all).collect()).gap(pt(gap));
+        let is_drawn = |line: &&Line| line.state == LineState::Drawn;
+        let mut some = vec![caption()];
+        some.extend(lines.iter().filter(is_drawn).map(|line| chip(line, true)));
+        let rest = lines.iter().filter(|line| !is_drawn(line)).count();
+        // Kept under the list as its last line is ticked.
+        if rest > 0 || self.show_list.is_some() {
+            some.push(self.more_button(ui, l10n, rest));
         }
-        let (toggled, more) = self.line_chips(ui, l10n, tc, &lines, listed);
-        // Applied once the group is drawn, which reads the lines.
-        if let Some((label, by_key)) = toggled {
-            self.click_overlay_chip(label);
-            // The chip leaves the row for the list.
-            self.focus_more = by_key && listed;
-            ui.ctx().request_repaint();
-        } else if let Some(more) = &more
-            && std::mem::take(&mut self.focus_more)
-        {
-            more.request_focus();
-        }
-        let more = more?;
-        if more.clicked() {
-            self.toggle_line_list(ui.ctx(), l10n, &lines, more.rect);
-        }
-        Some(more.id)
+        let some = wrap(some)
+            .gap(pt(gap))
+            .line_gap(pt(ui.spacing().item_spacing.y));
+        choice(
+            "show group",
+            vec![form("all", group(ui, all)), form("drawn", group(ui, some))],
+        )
+        .rank(Rank::Show)
     }
 
-    /// The **Show:** group: its frame, its caption, and a chip for each of
-    /// `lines`, or with `listed` for those drawn and a button for the rest.
-    /// Returns the label of the line whose chip was clicked, with whether the
-    /// keyboard did, and the button.
-    fn line_chips(
+    /// The chip that draws `line` or stops drawing it. `listed`: beside the
+    /// button for the rest, which the chip leaves the row for.
+    fn line_chip(
         &self,
-        ui: &mut Ui,
         l10n: &Localizer,
         tc: &ThemeColors,
-        lines: &[Line],
+        line: &Line,
         listed: bool,
-    ) -> (Option<(String, bool)>, Option<egui::Response>) {
-        let mut toggled = None;
-        let mut more = None;
+    ) -> SeriesChip {
+        let name = self.series_text(l10n, &line.label);
         let with_units = self.series_in_several_units();
-        group_frame(ui).show(ui, |ui| {
-            group_caption(ui, &tr!(l10n, "graph-show"));
-            let drawn = |line: &&Line| line.state == LineState::Drawn;
-            for line in lines.iter().filter(|line| !listed || drawn(line)) {
-                let name = self.series_text(l10n, &line.label);
-                let text = chip_text(l10n, &name, &line.unit, with_units);
-                let hover = self.line_hover(l10n, line, &name);
-                let style = |k| KeyStyle::Overlay(k).line(tc, self.solid_lines);
-                let sample = Sample {
-                    ground: tc.plot_background(),
-                    line: line.place.map(style),
-                };
-                let on = line.state == LineState::Drawn;
-                let look = (on, line.state.can_toggle());
-                // Toggle buttons, unlike the mutually exclusive **Plot:**
-                // chips — but with the same naming problem, so the group goes
-                // in the accessible name here too.
-                let chip = self
-                    .add_series_chip(ui, ("show", &name), look, &text, Some(sample))
-                    .on_hover_text(&*hover)
-                    .on_disabled_hover_text(&*hover)
-                    .a11y_label(&overlay_chip_label(l10n, &name));
-                if chip.clicked() {
-                    toggled = Some((line.label.clone(), chip.has_focus()));
-                }
-            }
-            let rest = lines.iter().filter(|line| !drawn(line)).count();
-            // Kept under the list as its last line is ticked.
-            if listed && (rest > 0 || self.show_list.is_some()) {
-                more = Some(self.more_button(ui, l10n, rest));
-            }
-        });
-        (toggled, more)
+        let style = |k| KeyStyle::Overlay(k).line(tc, self.solid_lines);
+        let label = line.label.clone();
+        // A toggle button, unlike the mutually exclusive **Plot:** chips, but
+        // with the same naming problem, so the group goes in the accessible
+        // name here too.
+        SeriesChip {
+            id: id(("show", &*name)),
+            text: chip_text(l10n, &name, &line.unit, with_units).into_owned(),
+            sample: Some(Sample {
+                ground: tc.plot_background(),
+                line: line.place.map(style),
+            }),
+            selected: line.state == LineState::Drawn,
+            enabled: line.state.can_toggle(),
+            hover: self.line_hover(l10n, line, &name).into_owned(),
+            a11y_name: overlay_chip_label(l10n, &name).into_owned(),
+            radio: false,
+            act: Box::new(move |graph, chip| {
+                graph.click_overlay_chip(label.clone());
+                graph.focus_more = listed && chip.has_focus();
+                chip.ctx.request_repaint();
+            }),
+        }
     }
 
     /// Why a click on `line`, called `name`, does what it does, or nothing.
@@ -666,44 +613,39 @@ impl Graph {
         )
     }
 
-    /// The button that opens the list of lines, `rest` of them not drawn. In
-    /// a ui of its own, so that its id outlives the chips before it.
-    fn more_button(&self, ui: &mut Ui, l10n: &Localizer, rest: usize) -> egui::Response {
-        let text = tr!(l10n, "graph-show-more", count = rest);
-        let label = format!("{text} {LIST_ARROW}");
-        let width = self.widest(ui, "more", chip_width(ui, label.as_str()));
-        let size = egui::vec2(width, ui.spacing().interact_size.y);
-        let (rect, space) = ui.allocate_exact_size(size, egui::Sense::hover());
-        if !ui.is_visible() {
-            return space;
-        }
-        let mut own = ui.new_child(
-            egui::UiBuilder::new()
-                .scope_id(egui::Id::unique("graph-more-lines"))
-                .max_rect(rect),
-        );
-        own.add_sized(size, egui::Button::new(label))
-            .on_hover_text(tr!(l10n, "graph-show-more.hover"))
-            .a11y_label(&tr!(l10n, "graph-show-more.a11y", count = rest))
+    /// The button that opens the list of lines, `rest` of them not drawn.
+    fn more_button(&self, ui: &Ui, l10n: &Arc<Localizer>, rest: usize) -> Node<Graph> {
+        let words = tr!(l10n, "graph-show-more", count = rest);
+        let size = text_size(ui, &egui::TextStyle::Button);
+        let face = text(format!("{words} {LIST_ARROW}"), size);
+        let l10n_of_list = l10n.clone();
+        let more = Button::new("graph more lines", face, move |graph: &mut Graph, more| {
+            graph.toggle_line_list(&more.ctx, &l10n_of_list, more.rect);
+        });
+        let more = more
+            .hover(tr!(l10n, "graph-show-more.hover"))
+            .a11y_label(tr!(l10n, "graph-show-more.a11y", count = rest))
+            .each_frame(|graph, more| {
+                graph.more_lines = Some(more.id);
+                if std::mem::take(&mut graph.focus_more) {
+                    more.request_focus();
+                }
+            });
+        Node::from(more).hold("graph more lines")
     }
 
-    /// Open the list of `lines` under its `button`, or close it.
-    fn toggle_line_list(
-        &mut self,
-        ctx: &egui::Context,
-        l10n: &Localizer,
-        lines: &[Line],
-        button: egui::Rect,
-    ) {
+    /// Open the list of lines under its `button`, or close it.
+    fn toggle_line_list(&mut self, ctx: &egui::Context, l10n: &Localizer, button: egui::Rect) {
         if self.show_list.is_some() {
             egui::Popup::close_id(ctx, line_list_id());
             return;
         }
         // Those on an axis drawn, then the others, and in each the lines of
         // one axis together, in the order of its first.
+        let lines = self.lines();
         let drawn = self.drawn_units();
         let mut axes: Vec<&str> = Vec::new();
-        for line in lines {
+        for line in &lines {
             if !axes.contains(&line.unit.as_str()) {
                 axes.push(&line.unit);
             }
@@ -733,15 +675,15 @@ impl Graph {
 
     /// Draw the open list of lines: a row with its reading for each, ticked
     /// while it is drawn, and why the others can't be. It closes when the
-    /// `button` that opened it goes, and with the mode.
-    fn draw_line_list(
+    /// button that opened it goes, and with the mode.
+    pub(super) fn draw_line_list(
         &mut self,
         ctx: &egui::Context,
         l10n: &Localizer,
         tc: &ThemeColors,
         digits: ReadingDigits,
-        button: Option<egui::Id>,
     ) {
+        let button = self.more_lines;
         let Some(open) = self.show_list.take() else {
             return;
         };
@@ -801,11 +743,11 @@ impl Graph {
                         let key = (!self.is_main_trace(label)).then_some(label.as_str());
                         let row = value_row(
                             ui,
-                            tc,
+                            tc.reading(),
                             egui::Role::CheckBox,
                             &overlay_chip_label(l10n, &name),
                             &name,
-                            self.reading_now(key, digits),
+                            &self.reading_now(key, digits),
                             on.then_some((TICK, tc.accent())),
                             enabled,
                         );
@@ -841,6 +783,82 @@ impl Graph {
     }
 }
 
+/// A row of the **Plot:** group's list.
+struct ListedSeries {
+    /// `None` the main reading.
+    series: Option<String>,
+    name: String,
+    a11y_name: String,
+    reading: (String, String),
+    on: bool,
+}
+
+/// The **Plot:** group's list, its box showing the plotted line's `sample`
+/// and name. Returns the series picked.
+fn show_series_list(
+    at: Slot<'_>,
+    l10n: &Localizer,
+    (reading, accent): (egui::Color32, egui::Color32),
+    content: (Sample, &str),
+    entries: &[ListedSeries],
+) -> Option<Option<String>> {
+    let Slot { ui, rect, .. } = at;
+    // The room for the list under its button, or over it if there is more
+    // there.
+    let window = ui.ctx().content_rect();
+    let line = ui.spacing().interact_size.y;
+    let under = window.bottom() - rect.top() - line;
+    let height = under.max(rect.top() - window.top()) - 4.0 * line / 3.0;
+    fit_list_arrow(ui);
+    let least = 3.0 * ui.spacing().icon_width;
+    let (response, picked) = listbox::listbox_dropdown(
+        ui,
+        "graph-plot-list",
+        || entries.len(),
+        |combo| {
+            egui::ComboBox::width(combo, rect.width())
+                .height(height.max(least))
+                .selected_text((sample_atom(content.0), content.1))
+        },
+        |ui, was_open| {
+            let names = entries.iter().map(|entry| entry.name.as_str());
+            ui.set_width(listbox::values_width(ui.ctx(), names));
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let mut picked = None;
+            let mut rows = Vec::with_capacity(entries.len());
+            for entry in entries {
+                let mark = entry.on.then_some((LIVE_CHOICE_MARK, accent));
+                let role = egui::Role::RadioButton;
+                let (name, a11y_name) = (&entry.name, &entry.a11y_name);
+                let row = value_row(
+                    ui,
+                    reading,
+                    role,
+                    a11y_name,
+                    name,
+                    &entry.reading,
+                    mark,
+                    true,
+                );
+                if entry.on && !was_open {
+                    row.request_focus();
+                }
+                if row.clicked() {
+                    picked = Some(entry.series.clone());
+                }
+                rows.push(row);
+            }
+            navigate_choice_entries(ui.ctx(), &rows);
+            crate::a11y::scroll_to_focus(ui);
+            picked
+        },
+    );
+    response
+        .on_hover_text(tr!(l10n, "graph-plot-list.hover"))
+        .a11y_label(&tr!(l10n, "graph-plot-list.a11y"));
+    picked
+}
+
 /// A caption over some of the rows of the list of lines, as high as one.
 fn list_caption(ui: &mut Ui, text: &str) {
     let size = egui::vec2(ui.available_width(), listbox::row_height(ui.ctx()));
@@ -860,18 +878,18 @@ fn list_caption(ui: &mut Ui, text: &str) {
 )]
 fn value_row(
     ui: &mut Ui,
-    tc: &ThemeColors,
+    reading: egui::Color32,
     role: egui::Role,
     a11y_name: &str,
     name: &str,
-    (value, unit): (String, String),
+    (value, unit): &(String, String),
     mark: Option<(&str, egui::Color32)>,
     enabled: bool,
 ) -> egui::Response {
     let row = ValueRow {
         name,
-        value: (&value, tc.reading()),
-        unit: (&unit, tc.reading()),
+        value: (value, reading),
+        unit: (unit, reading),
         mark,
         enabled,
     };

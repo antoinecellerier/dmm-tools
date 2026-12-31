@@ -2,44 +2,104 @@
 //! fields feeding them. The row between the two, the **Plot:** and **Show:**
 //! groups, is [`super::series`].
 
+use std::sync::Arc;
+
 use dmm_shared::l10n::Localizer;
 use dmm_shared::{input, tr, tr_keys};
-use eframe::egui::{self, Ui};
+use eframe::egui::{self, TextStyle, Ui};
 
 use super::field::{Mark, Undrawn};
-use super::{Graph, GraphAction, KeyText, ReadingDigits, TIME_WINDOWS};
+use super::{Graph, GraphAction, ReadingDigits, TIME_WINDOWS};
 use crate::a11y::ResponseA11yExt;
+use crate::app::Sizing;
+use crate::layout::{
+    Button, Custom, Item, Node, Piece, Text, choice, column, form, pt, row, show_across, space,
+    text, text_size, wrap, wrap_led,
+};
 use crate::text_marks::{self, MarkStyle, TextMark};
+use crate::theme::ThemeColors;
 
 /// The cursor readout's text size: the floor `.claude/rules/gui.md` sets.
 const READOUT_SIZE: f32 = 11.0;
-use crate::app::Sizing;
-use crate::theme::ThemeColors;
 
-/// One toolbar chip: a `selectable_label` showing `on`'s state, with hover
-/// text, reporting whether it was clicked and changing nothing itself.
-///
-/// What the click does is the caller's, so that a chip whose flip carries
-/// side effects can run the same method its keyboard shortcut does.
-fn chip(ui: &mut Ui, on: bool, label: &str, hover: &str) -> bool {
-    ui.selectable_label(on, label)
-        .on_hover_text(hover)
-        .clicked()
+/// The room between two groups of a row, or two figures.
+const GROUP_GAP: f32 = 6.0;
+
+/// Which group of the toolbar takes a better form first.
+#[repr(u8)]
+pub(super) enum Rank {
+    Plot,
+    Show,
+    Windows,
+    Readout,
 }
 
-/// How wide a chip showing `text` is, known before it is drawn, so a row
-/// can tell whether a group would wrap.
-pub(super) fn chip_width(ui: &Ui, text: impl Into<egui::WidgetText>) -> f32 {
-    text.into()
-        .into_galley(
-            ui,
-            Some(egui::TextWrapMode::Extend),
-            f32::INFINITY,
-            egui::TextStyle::Button,
-        )
-        .size()
-        .x
-        + 2.0 * ui.spacing().button_padding.x
+impl From<Rank> for u8 {
+    fn from(rank: Rank) -> Self {
+        rank as Self
+    }
+}
+
+/// One toolbar chip, showing whether what it switches is `on`. `name` is its
+/// own, whatever `label` says of its state.
+fn chip(
+    ui: &Ui,
+    name: &'static str,
+    on: bool,
+    label: impl Into<String>,
+    hover: impl Into<String>,
+    act: impl Fn(&mut Graph) + 'static,
+) -> Button<Graph> {
+    let face = text(label, text_size(ui, &TextStyle::Button)).hover(hover);
+    Button::new(("graph chip", name), face, move |graph, _| act(graph)).chip(on)
+}
+
+/// A few words beside a chip or a field.
+fn note(ui: &Ui, words: impl Into<String>) -> Text {
+    let weak = ui.visuals().weak_text_color();
+    text(words, text_size(ui, &TextStyle::Small)).color(weak)
+}
+
+/// A text field `width` wide, drawn by `paint`.
+fn field(
+    ui: &Ui,
+    name: &'static str,
+    width: f32,
+    paint: impl Fn(&mut Graph, &mut Ui) + 'static,
+) -> Node<Graph> {
+    let line = ui.text_style_height(&TextStyle::Body);
+    let high = line + 2.0 * ui.spacing().button_padding.y;
+    let size = egui::vec2(width, high.max(ui.spacing().interact_size.y));
+    Custom::new(name, size, move |graph, at| paint(graph, at.ui)).into()
+}
+
+/// How wide a box that opens a list is, `content` wide without its arrow.
+/// The arrow is drawn at the text's height, not at Touch's checkbox size,
+/// which would make the box taller than the chips beside it.
+pub(super) fn list_box_size(ui: &Ui, content: f32) -> egui::Vec2 {
+    let spacing = ui.spacing();
+    let arrow = spacing.icon_width.min(list_arrow(ui));
+    let width = content + spacing.icon_spacing + arrow + 2.0 * spacing.button_padding.x;
+    let line = ui.text_style_height(&TextStyle::Button) + 2.0 * spacing.button_padding.y;
+    egui::vec2(width.ceil(), line.max(spacing.interact_size.y))
+}
+
+fn list_arrow(ui: &Ui) -> f32 {
+    ui.text_style_height(&TextStyle::Button)
+}
+
+/// Draw the arrow of the lists in `ui` as [`list_box_size`] has it.
+pub(super) fn fit_list_arrow(ui: &mut Ui) {
+    let text = list_arrow(ui);
+    let spacing = ui.spacing_mut();
+    spacing.icon_width = spacing.icon_width.min(text);
+}
+
+/// The width of `words` on a chip.
+pub(super) fn chip_text_width(ui: &Ui, words: &str) -> f32 {
+    let size = text_size(ui, &TextStyle::Button);
+    crate::layout::measure_text(ui, words, size, &egui::FontFamily::Proportional).width
+        * size.at(0.0)
 }
 
 /// What the time-window list shows: the preset's own label, or for a span
@@ -51,53 +111,6 @@ fn window_label(secs: f64, preset: Option<usize>) -> String {
         None if secs < 10.0 => format!("{secs:.1}s"),
         None => super::time::format_time_label(secs),
     }
-}
-
-/// The gap between the first row's groups.
-const VIEW_GAP: f32 = 6.0;
-
-/// The width a run of widgets takes on one line, added up as they are drawn,
-/// whichever lines a narrow row wraps them onto.
-struct RowWidth {
-    width: f32,
-    spacing: f32,
-}
-
-impl RowWidth {
-    fn new(ui: &Ui) -> Self {
-        Self {
-            width: 0.0,
-            spacing: ui.spacing().item_spacing.x,
-        }
-    }
-
-    /// A widget, and the gap after it.
-    fn add(&mut self, response: &egui::Response) {
-        self.width += response.rect.width() + self.spacing;
-    }
-
-    /// Space added between widgets.
-    fn space(&mut self, width: f32) {
-        self.width += width;
-    }
-
-    /// The run's width, without the gap after its last widget.
-    fn width(&self) -> f32 {
-        (self.width - self.spacing).max(0.0)
-    }
-}
-
-/// A [`chip`] over a plain flag, flipped in place when clicked.
-///
-/// Returns whether it was clicked, so a caller with extra work to do on the
-/// transition can see it — the flag is already flipped by then, so such a
-/// caller tests the *new* state.
-fn toggle_chip(ui: &mut Ui, on: &mut bool, label: &str, hover: &str) -> bool {
-    let clicked = chip(ui, *on, label, hover);
-    if clicked {
-        *on = !*on;
-    }
-    clicked
 }
 
 /// One toolbar text entry: a fixed-width single-line edit with hint and hover
@@ -213,267 +226,234 @@ pub(super) const Y_MIN_FIELD: &str = "graph-y-min-field";
 pub(super) const Y_MAX_FIELD: &str = "graph-y-max-field";
 pub(super) const REF_FIELD: &str = "graph-ref-field";
 const ENVELOPE_FIELD: &str = "graph-envelope-window-field";
+const Y_FIELD_WIDTH: f32 = 50.0;
+const REF_FIELD_WIDTH: f32 = 120.0;
+
+/// What sets a group off from the one before it on its row, whose items are
+/// `gap` apart.
+pub(super) fn set_off(gap: f32) -> Node<Graph> {
+    space((GROUP_GAP - gap).max(0.0), 0.0).into()
+}
 
 impl Graph {
-    /// Render the toolbar. Row 1: time presets, LIVE, Y-axis, Reset Zoom.
-    /// Row 2, present only for meters that send sub-values: the boxed
-    /// **Plot:** and **Show:** groups ([`super::series`]). Row 3: the
-    /// analysis overlays (Mean, Min/Max, Histogram, Ref, Cursors).
+    /// Draw the toolbar in the width `ui` has.
+    pub(super) fn show_toolbar(
+        &mut self,
+        ui: &mut Ui,
+        l10n: &Arc<Localizer>,
+        tc: &ThemeColors,
+        digits: ReadingDigits,
+    ) {
+        let node = self.toolbar(ui, l10n, tc, digits);
+        let mut kept = std::mem::take(&mut self.toolbar_kept);
+        self.more_lines = None;
+        show_across(self, ui, &node, &mut kept);
+        self.toolbar_kept = kept;
+        self.draw_line_list(ui.ctx(), l10n, tc, digits);
+    }
+
+    /// Row 1: time presets, LIVE, Y-axis, Reset Zoom. Row 2, present only for
+    /// meters that send sub-values: the boxed **Plot:** and **Show:** groups
+    /// ([`super::series`]). Row 3: the analysis overlays (Mean, Min/Max,
+    /// Histogram, Ref, Cursors).
     ///
     /// The series controls get a row of their own rather than sharing one
     /// with the analysis toggles: inline, nothing distinguished the two kinds
     /// of control for a user who didn't already know them. The rows now read
-    /// view → what is plotted → what is drawn over it. Each uses
-    /// `horizontal_wrapped` so items wrap instead of clipping.
-    pub(super) fn show_toolbar(
-        &mut self,
-        ui: &mut Ui,
-        l10n: &Localizer,
+    /// view → what is plotted → what is drawn over it.
+    fn toolbar(
+        &self,
+        ui: &Ui,
+        l10n: &Arc<Localizer>,
         tc: &ThemeColors,
         digits: ReadingDigits,
-    ) {
-        // Captions ("Plot:") and labels level with the chips beside them;
-        // the plot below keeps the column's own row height.
-        let row = ui.spacing().interact_size.y;
-        Sizing::rows_fit_controls(ui);
-        self.show_toolbar_rows(ui, l10n, tc, digits);
-        ui.spacing_mut().interact_size.y = row;
+    ) -> Node<Graph> {
+        let gap = Sizing::of(ui.ctx()).gap(2.0);
+        let rows = [
+            Some(self.view_row(ui, l10n, tc, gap)),
+            self.series_row(ui, l10n, tc, digits, gap),
+            Some(self.analysis_row(ui, l10n, tc, gap)),
+        ];
+        let line_gap = pt(ui.spacing().item_spacing.y);
+        let rows = rows.into_iter().flatten();
+        let rows = rows.map(|row| row.gap(pt(gap)).line_gap(line_gap).into());
+        // What its chips have needed is kept for one mode of one meter.
+        column(rows.collect())
+            .gap(line_gap)
+            .epoch((self.meter, &self.last_mode))
     }
 
-    fn show_toolbar_rows(
-        &mut self,
-        ui: &mut Ui,
-        l10n: &Localizer,
-        tc: &ThemeColors,
-        digits: ReadingDigits,
-    ) {
-        // Row 1
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = Sizing::of(ui.ctx()).gap(2.0);
-            self.show_view_row(ui, l10n, tc);
-        });
-
-        // Row 2: what is plotted, and what is drawn beside it. Skipped
-        // entirely for single-display meters, which keep the two-row toolbar.
-        self.show_series_row(ui, l10n, tc, digits);
-
-        // Row 3
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = Sizing::of(ui.ctx()).gap(2.0);
-            self.show_analysis_row(ui, l10n, tc);
-        });
-    }
-
-    /// The toolbar's first row: the time windows, LIVE, the Y axis's Auto or
-    /// Fixed with its range, and Reset Zoom.
-    ///
-    /// While the row would wrap, the windows' chips collapse into one list.
-    /// Decided from the chips' text and the rest of the row as last frame
-    /// drew it, which the list leaves as it is: the choice never flips back
-    /// and forth.
-    fn show_view_row(&mut self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) {
-        let cycle_keys = self
-            .key_text
-            .pair(GraphAction::WindowShorter, GraphAction::WindowLonger);
-        let spacing = ui.spacing().item_spacing.x;
-        let chips: f32 = TIME_WINDOWS
-            .iter()
-            .map(|&(_, label)| chip_width(ui, label) + spacing)
-            .sum();
-        let room = ui.available_size_before_wrap().x;
-        // The rest counts the gap it starts with.
-        if chips + self.view_row_rest > room {
-            self.show_window_list(ui, l10n, &cycle_keys);
+    /// The time windows, LIVE, the Y axis's Auto or Fixed with its range, and
+    /// Reset Zoom. The windows' chips collapse into one list rather than have
+    /// the row take another line.
+    fn view_row(&self, ui: &Ui, l10n: &Arc<Localizer>, tc: &ThemeColors, gap: f32) -> Node<Graph> {
+        let apart = || Some(set_off(gap));
+        // On: the selected fill and text colour come from `selected`, like
+        // the presets beside it. Off: dimmed text in a plain frame, so it
+        // still reads as a button.
+        let live = text(tr!(l10n, "graph-live"), text_size(ui, &TextStyle::Small)).hover(tr_keys!(
+            l10n,
+            "graph-live.hover",
+            keys = self.key_text.of(GraphAction::JumpToLive)
+        ));
+        let live = if self.live {
+            live
         } else {
-            for &(secs, label) in TIME_WINDOWS {
-                let tooltip = tr_keys!(
-                    l10n,
-                    "graph-window.hover",
-                    keys = &cycle_keys,
-                    window = label
-                );
-                if ui
-                    .selectable_label((self.time_window_secs - secs).abs() < 0.1, label)
-                    .on_hover_text(tooltip)
-                    .clicked()
-                {
-                    self.set_time_window(secs);
-                }
-            }
-        }
-        let mut rest = RowWidth::new(ui);
-
-        ui.add_space(VIEW_GAP);
-        rest.space(VIEW_GAP);
-
-        // On: the selected fill and text colour come from `selected`, like the
-        // presets beside it. Off: dimmed text in a plain frame, so it still
-        // reads as a button.
-        let live_text = egui::RichText::new(tr!(l10n, "graph-live")).small();
-        let live_text = if self.live {
-            live_text
-        } else {
-            live_text.color(ui.visuals().weak_text_color())
+            live.color(ui.visuals().weak_text_color())
         };
-        let live_resp = ui
-            .add(egui::Button::new(live_text).selected(self.live))
-            .on_hover_text(tr_keys!(
-                l10n,
-                "graph-live.hover",
-                keys = self.key_text.of(GraphAction::JumpToLive)
-            ));
-        rest.add(&live_resp);
-        if live_resp.clicked() {
-            if self.live {
-                self.leave_live();
+        let live = Button::new("graph live", live, |graph: &mut Graph, _| {
+            if graph.live {
+                graph.leave_live();
             } else {
-                self.set_live(true);
+                graph.set_live(true);
             }
-        }
-
-        ui.add_space(VIEW_GAP);
-        rest.space(VIEW_GAP);
-
-        let (y_label, y_tooltip) = if self.y_axis.fixed {
+        });
+        let (label, hover) = if self.y_axis.fixed {
             (tr!(l10n, "graph-y-fixed"), tr!(l10n, "graph-y-fixed.hover"))
         } else {
             (tr!(l10n, "graph-y-auto"), tr!(l10n, "graph-y-auto.hover"))
         };
-        // The chip has already flipped the flag, so `self.y_axis.fixed` below
-        // reads "fixed mode was just switched on".
-        let y_chip = ui
-            .selectable_label(self.y_axis.fixed, y_label.as_ref())
-            .on_hover_text(y_tooltip.as_ref());
-        rest.add(&y_chip);
-        if y_chip.clicked() {
-            self.y_axis.fixed = !self.y_axis.fixed;
-            if self.y_axis.fixed {
-                self.pin_y_axes_to_view();
+        let y_axis = chip(ui, "y axis", self.y_axis.fixed, label, hover, |graph| {
+            graph.y_axis.fixed = !graph.y_axis.fixed;
+            if graph.y_axis.fixed {
+                graph.pin_y_axes_to_view();
             }
-        }
+        });
+        let mut items = vec![
+            (None, self.time_windows(ui, l10n, gap)),
+            (apart(), live.selected(self.live).into()),
+            (apart(), y_axis.into()),
+        ];
         if self.y_axis.fixed {
-            let field_width = 50.0;
-            // A decade step rewrites a field's text only once it isn't being
-            // typed in.
-            let ids = (egui::Id::unique(Y_MIN_FIELD), egui::Id::unique(Y_MAX_FIELD));
-            if !ui.memory(|m| m.has_focus(ids.0)) {
-                self.y_axis.min.flush();
-            }
-            if !ui.memory(|m| m.has_focus(ids.1)) {
-                self.y_axis.max.flush();
-            }
-            let error = tc.status_error();
-            let min = number_field(
-                ui,
-                ids.0,
-                self.y_axis.min.text_mut(),
-                field_width,
-                &tr!(l10n, "graph-y-min"),
-                &tr!(l10n, "graph-y-min.hover"),
-                l10n,
-                error,
-            );
-            rest.add(&min);
-            rest.add(
-                &ui.label(
-                    egui::RichText::new("..")
-                        .small()
-                        .color(ui.visuals().weak_text_color()),
-                ),
-            );
-            let max = number_field(
-                ui,
-                ids.1,
-                self.y_axis.max.text_mut(),
-                field_width,
-                &tr!(l10n, "graph-y-max"),
-                &tr!(l10n, "graph-y-max.hover"),
-                l10n,
-                error,
-            );
-            rest.add(&max);
-            let (changed_min, changed_max) = (min.changed(), max.changed());
+            let bound = |min: bool| {
+                let l10n = l10n.clone();
+                let error = tc.status_error();
+                let id = if min { Y_MIN_FIELD } else { Y_MAX_FIELD };
+                field(ui, id, Y_FIELD_WIDTH, move |graph, ui| {
+                    graph.show_y_bound(ui, &l10n, min, error);
+                })
+            };
+            items.push((None, bound(true)));
+            items.push((None, note(ui, "..").into()));
+            items.push((None, bound(false)));
             // The unit the bounds are in, the plotted one: it moves a prefix
             // with an auto-range step, and the numbers with it.
             if let Some(unit) = self.plotted_unit_if_any().filter(|u| !u.is_empty()) {
-                rest.add(
-                    &ui.label(
-                        egui::RichText::new(unit)
-                            .small()
-                            .color(ui.visuals().weak_text_color()),
-                    ),
-                );
-            }
-            if changed_min && self.y_axis.min.parse() {
-                self.y_axis.user_set = true;
-            }
-            if changed_max && self.y_axis.max.parse() {
-                self.y_axis.user_set = true;
+                items.push((None, note(ui, unit).into()));
             }
         }
-
-        ui.add_space(VIEW_GAP);
-        rest.space(VIEW_GAP);
-
         let zoomed = self.is_view_zoomed();
-        let reset = ui
-            .add_enabled(zoomed, egui::Button::new(tr!(l10n, "graph-reset-zoom")))
-            .on_hover_text(tr!(l10n, "graph-reset-zoom.hover"))
-            .on_disabled_hover_text(tr!(l10n, "graph-reset-zoom.hover-disabled"));
-        rest.add(&reset);
-        if reset.clicked() {
-            self.reset_view();
+        let hover = if zoomed {
+            tr!(l10n, "graph-reset-zoom.hover")
+        } else {
+            tr!(l10n, "graph-reset-zoom.hover-disabled")
+        };
+        let face = text(
+            tr!(l10n, "graph-reset-zoom"),
+            text_size(ui, &TextStyle::Button),
+        );
+        let reset = Button::new(
+            "graph reset zoom",
+            face.hover(hover),
+            |graph: &mut Graph, _| {
+                graph.reset_view();
+            },
+        );
+        items.push((apart(), reset.enabled(zoomed).into()));
+        wrap_led(items)
+    }
+
+    /// The time windows: a chip each, or one list of them.
+    fn time_windows(&self, ui: &Ui, l10n: &Arc<Localizer>, gap: f32) -> Node<Graph> {
+        let keys = self
+            .key_text
+            .pair(GraphAction::WindowShorter, GraphAction::WindowLonger);
+        let on = |secs: f64| (self.time_window_secs - secs).abs() < 0.1;
+        let chips = TIME_WINDOWS.iter().map(|&(secs, label)| {
+            let hover = tr_keys!(l10n, "graph-window.hover", keys = &keys, window = label);
+            chip(ui, label, on(secs), label, hover, move |graph| {
+                graph.set_time_window(secs)
+            })
+            .into()
+        });
+        let chips = row(chips.collect()).gap(pt(gap));
+        let current = TIME_WINDOWS.iter().position(|&(secs, _)| on(secs));
+        let shown = window_label(self.time_window_secs, current);
+        let size = list_box_size(ui, chip_text_width(ui, &shown));
+        let l10n = l10n.clone();
+        let list = Custom::new("graph windows", size, move |graph: &mut Graph, at| {
+            graph.show_window_list(at.ui, &l10n, &keys, &shown, current);
+        });
+        choice(
+            "time windows",
+            vec![form("chips", chips), form("list", list)],
+        )
+        .rank(Rank::Windows)
+        .free()
+    }
+
+    /// One bound of a fixed Y axis.
+    fn show_y_bound(&mut self, ui: &mut Ui, l10n: &Localizer, min: bool, error: egui::Color32) {
+        let (id, bound) = if min {
+            (Y_MIN_FIELD, &mut self.y_axis.min)
+        } else {
+            (Y_MAX_FIELD, &mut self.y_axis.max)
+        };
+        let (hint, hover) = if min {
+            (tr!(l10n, "graph-y-min"), tr!(l10n, "graph-y-min.hover"))
+        } else {
+            (tr!(l10n, "graph-y-max"), tr!(l10n, "graph-y-max.hover"))
+        };
+        let id = egui::Id::unique(id);
+        // A decade step rewrites a field's text only once it isn't being
+        // typed in.
+        if !ui.memory(|m| m.has_focus(id)) {
+            bound.flush();
         }
-        // Next frame's choice between the windows' chips and their list;
-        // drawn again at once when it moves, rather than at the next input.
-        let rest = rest.width();
-        if (rest - self.view_row_rest).abs() > 0.5 {
-            self.view_row_rest = rest;
-            ui.ctx().request_repaint();
+        let width = Y_FIELD_WIDTH;
+        let text = bound.text_mut();
+        let field = number_field(ui, id, text, width, &hint, &hover, l10n, error);
+        if field.changed() && bound.parse() {
+            self.y_axis.user_set = true;
         }
     }
 
     /// The time windows as one list, for a row too narrow for their chips.
-    fn show_window_list(&mut self, ui: &mut Ui, l10n: &Localizer, cycle_keys: &str) {
-        let current = TIME_WINDOWS
-            .iter()
-            .position(|&(secs, _)| (self.time_window_secs - secs).abs() < 0.1);
-        let shown = window_label(self.time_window_secs, current);
-        let (response, picked) = ui
-            .scope(|ui| {
-                // The arrow at the text's height, not Touch's checkbox size,
-                // which would make the box taller than the chips beside it.
-                let text = ui.text_style_height(&egui::TextStyle::Button);
-                let spacing = ui.spacing_mut();
-                spacing.icon_width = spacing.icon_width.min(text);
-                crate::listbox::listbox_dropdown(
-                    ui,
-                    "graph-window-list",
-                    || 0,
-                    |combo| egui::ComboBox::width(combo, 0.0).selected_text(shown),
-                    |ui, was_open| {
-                        let mut picked = None;
-                        let mut entries = Vec::with_capacity(TIME_WINDOWS.len());
-                        for (i, &(_, label)) in TIME_WINDOWS.iter().enumerate() {
-                            let on = current == Some(i);
-                            // Marked as the readouts' lists mark theirs, not
-                            // by the fill alone.
-                            let entry = ui
-                                .selectable_label(on, crate::listbox::choice_entry_text(label, on));
-                            if !was_open && (on || (current.is_none() && i == 0)) {
-                                entry.request_focus();
-                            }
-                            if entry.clicked() {
-                                picked = Some(i);
-                            }
-                            entries.push(entry);
-                        }
-                        crate::listbox::navigate_choice_entries(ui.ctx(), &entries);
-                        picked
-                    },
-                )
-            })
-            .inner;
+    fn show_window_list(
+        &mut self,
+        ui: &mut Ui,
+        l10n: &Localizer,
+        cycle_keys: &str,
+        shown: &str,
+        current: Option<usize>,
+    ) {
+        fit_list_arrow(ui);
+        let (response, picked) = crate::listbox::listbox_dropdown(
+            ui,
+            "graph-window-list",
+            || 0,
+            |combo| egui::ComboBox::width(combo, 0.0).selected_text(shown),
+            |ui, was_open| {
+                let mut picked = None;
+                let mut entries = Vec::with_capacity(TIME_WINDOWS.len());
+                for (i, &(_, label)) in TIME_WINDOWS.iter().enumerate() {
+                    let on = current == Some(i);
+                    // Marked as the readouts' lists mark theirs, not
+                    // by the fill alone.
+                    let entry =
+                        ui.selectable_label(on, crate::listbox::choice_entry_text(label, on));
+                    if !was_open && (on || (current.is_none() && i == 0)) {
+                        entry.request_focus();
+                    }
+                    if entry.clicked() {
+                        picked = Some(i);
+                    }
+                    entries.push(entry);
+                }
+                crate::listbox::navigate_choice_entries(ui.ctx(), &entries);
+                picked
+            },
+        );
         response
             .on_hover_text(tr_keys!(l10n, "graph-window-list.hover", keys = cycle_keys))
             .a11y_label(&tr!(l10n, "graph-window-list.a11y"));
@@ -482,203 +462,169 @@ impl Graph {
         }
     }
 
-    /// The toolbar's analysis row: Mean, Min/Max with its window,
-    /// Histogram, Ref with its values and Triggers, and Cursors with their
-    /// readout.
-    fn show_analysis_row(&mut self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) {
-        // Taken for the row: its chips borrow the graph's flags mutably.
-        let keys = std::mem::take(&mut self.key_text);
-        self.show_analysis_chips(ui, l10n, tc, &keys);
-        self.key_text = keys;
-    }
-
-    fn show_analysis_chips(
-        &mut self,
-        ui: &mut Ui,
-        l10n: &Localizer,
+    /// Mean, Min/Max with its window, Histogram, Ref with its values and
+    /// Triggers, and Cursors with their readout.
+    fn analysis_row(
+        &self,
+        ui: &Ui,
+        l10n: &Arc<Localizer>,
         tc: &ThemeColors,
-        keys: &KeyText,
-    ) {
-        let key = |action| keys.of(action);
-        toggle_chip(
-            ui,
-            &mut self.show_mean,
-            &tr!(l10n, "graph-mean"),
-            &tr_keys!(
-                l10n,
-                "graph-mean.hover",
-                keys = key(GraphAction::ToggleMean)
-            ),
-        );
-        toggle_chip(
-            ui,
-            &mut self.show_envelope,
-            &tr!(l10n, "graph-envelope"),
-            &tr_keys!(
-                l10n,
-                "graph-envelope.hover",
-                keys = key(GraphAction::ToggleEnvelope)
-            ),
-        );
+        gap: f32,
+    ) -> Node<Graph> {
+        let key = |action| self.key_text.of(action);
+        let mut items: Vec<(Option<Node<Graph>>, Node<Graph>)> = Vec::new();
+        let mut add = |node: Node<Graph>| items.push((None, node));
+        let keys = key(GraphAction::ToggleMean);
+        let hover = tr_keys!(l10n, "graph-mean.hover", keys = keys);
+        let label = tr!(l10n, "graph-mean");
+        add(chip(ui, "mean", self.show_mean, label, hover, |g| {
+            g.show_mean = !g.show_mean
+        })
+        .into());
+        let keys = key(GraphAction::ToggleEnvelope);
+        let hover = tr_keys!(l10n, "graph-envelope.hover", keys = keys);
+        let label = tr!(l10n, "graph-envelope");
+        let envelope = chip(ui, "envelope", self.show_envelope, label, hover, |g| {
+            g.show_envelope = !g.show_envelope;
+        });
+        add(envelope.into());
         if self.show_envelope {
-            let changed = text_field(
-                ui,
-                egui::Id::unique(ENVELOPE_FIELD),
-                self.envelope_window.text_mut(),
-                30.0,
-                &tr!(l10n, "graph-envelope-window"),
-                &tr!(l10n, "graph-envelope-window.hover"),
-            )
-            .changed();
-            if changed {
-                // A zero or negative window would bucket every sample together,
-                // so it is left as a draft.
-                self.envelope_window.parse_if(|v| v > 0.0);
-            }
-            ui.label(
-                egui::RichText::new("s")
-                    .small()
-                    .color(ui.visuals().weak_text_color()),
-            );
+            let hint = tr!(l10n, "graph-envelope-window").into_owned();
+            let hover = tr!(l10n, "graph-envelope-window.hover").into_owned();
+            add(field(ui, ENVELOPE_FIELD, 30.0, move |graph, ui| {
+                let id = egui::Id::unique(ENVELOPE_FIELD);
+                let window = graph.envelope_window.text_mut();
+                if text_field(ui, id, window, 30.0, &hint, &hover).changed() {
+                    // A zero or negative window would bucket every sample
+                    // together, so it is left as a draft.
+                    graph.envelope_window.parse_if(|v| v > 0.0);
+                }
+            }));
+            add(note(ui, "s").into());
         }
         let hover = self.histogram_hover(l10n, key(GraphAction::ToggleHistogram));
         let label = tr!(l10n, "graph-histogram");
-        toggle_chip(ui, &mut self.show_histogram, &label, &hover);
-        if chip(
+        let histogram = chip(ui, "histogram", self.show_histogram, label, hover, |g| {
+            g.show_histogram = !g.show_histogram;
+        });
+        add(histogram.into());
+        let keys = key(GraphAction::ToggleRefLines);
+        let hover = tr_keys!(l10n, "graph-ref.hover", keys = keys);
+        let label = tr!(l10n, "graph-ref");
+        add(chip(
             ui,
+            "reference",
             self.show_ref_line,
-            &tr!(l10n, "graph-ref"),
-            &tr_keys!(
-                l10n,
-                "graph-ref.hover",
-                keys = key(GraphAction::ToggleRefLines)
-            ),
-        ) {
-            self.toggle_ref_lines();
-        }
+            label,
+            hover,
+            Graph::toggle_ref_lines,
+        )
+        .into());
         if self.show_ref_line {
-            let id = egui::Id::unique(REF_FIELD);
-            if !ui.memory(|m| m.has_focus(id)) {
-                let plotted = self.plotted_unit_if_any().map(str::to_string);
-                self.ref_lines.flush(plotted.as_deref());
-            }
-            let units = self.shown_units();
-            let known = |unit: &str| units.iter().any(|u| u == unit);
-            let marker = self.ref_lines.marker();
-            let weak = ui.visuals().weak_text_color();
-            let font_id = egui::TextStyle::Body.resolve(ui.style());
-            let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
-                let marks: Vec<TextMark> = marker
-                    .marks(text.as_str(), known)
-                    .iter()
-                    .map(Mark::text_mark)
-                    .collect();
-                let job = text_marks::marked_job(ui, &font_id, text.as_str(), &marks, weak);
-                ui.fonts_mut(|f| f.layout_job(job))
-            };
-            let hint = tr!(l10n, "graph-ref-values");
-            let output = text_edit(id, self.ref_lines.text_mut(), 120.0, &hint, ui)
-                .layouter(&mut layouter)
-                .show(ui);
-            if output.response.changed() {
-                let plotted = self.plotted_unit_if_any().map(str::to_string);
-                self.ref_lines.parse(plotted.as_deref());
-            }
-            let text = self.ref_lines.text();
-            // The entry the caret is in may be half typed: nothing is said
-            // of it until it is finished, under the text or in the hover.
-            let caret = text_marks::caret(&output, text);
-            let mut marks = self.ref_lines.marker().marks(text, known);
-            marks.retain(|m| !m.text_mark().held_back(caret));
-            let drawn: Vec<TextMark> = marks.iter().map(Mark::text_mark).collect();
-            text_marks::underline(ui, &output, text, &drawn, tc.status_error(), weak);
-            let mut hover = tr!(l10n, "graph-ref-values.hover").into_owned();
-            for m in &marks {
-                hover.push('\n');
-                hover.push_str(&mark_text(l10n, text, m));
-            }
-            let resp = field_cues(ui, output.response.response, &hover);
-            if std::mem::take(&mut self.focus_ref_field) {
-                resp.request_focus();
-            }
-            toggle_chip(
-                ui,
-                &mut self.show_crossings,
-                &tr!(l10n, "graph-triggers"),
-                &tr_keys!(
-                    l10n,
-                    "graph-triggers.hover",
-                    keys = key(GraphAction::ToggleTriggers)
-                ),
-            );
+            let error = tc.status_error();
+            let texts = l10n.clone();
+            add(field(ui, REF_FIELD, REF_FIELD_WIDTH, move |graph, ui| {
+                graph.show_ref_values(ui, &texts, error);
+            }));
+            let keys = key(GraphAction::ToggleTriggers);
+            let hover = tr_keys!(l10n, "graph-triggers.hover", keys = keys);
+            let label = tr!(l10n, "graph-triggers");
+            let triggers = chip(ui, "triggers", self.show_crossings, label, hover, |g| {
+                g.show_crossings = !g.show_crossings;
+            });
+            add(triggers.into());
         }
-        if chip(
-            ui,
-            self.cursors.active,
-            &tr!(l10n, "graph-cursors"),
-            &tr_keys!(
-                l10n,
-                "graph-cursors.hover",
-                keys = key(GraphAction::ToggleCursors)
-            ),
-        ) {
-            self.cursors.toggle();
-        }
+        let keys = key(GraphAction::ToggleCursors);
+        let hover = tr_keys!(l10n, "graph-cursors.hover", keys = keys);
+        let label = tr!(l10n, "graph-cursors");
+        add(chip(ui, "cursors", self.cursors.active, label, hover, |g| {
+            g.cursors.toggle()
+        })
+        .into());
         if self.cursors.active {
-            self.show_cursor_readout(ui, l10n, tc);
+            if self.cursor_readout.is_empty() {
+                add(note(ui, tr!(l10n, "graph-cursors-hint")).into());
+            } else {
+                items.push((Some(set_off(gap)), self.readout_figures(tc, gap)));
+            }
+        }
+        wrap_led(items)
+    }
+
+    /// The values the reference lines are drawn at, as they are typed.
+    fn show_ref_values(&mut self, ui: &mut Ui, l10n: &Localizer, error: egui::Color32) {
+        let id = egui::Id::unique(REF_FIELD);
+        if !ui.memory(|m| m.has_focus(id)) {
+            let plotted = self.plotted_unit_if_any().map(str::to_string);
+            self.ref_lines.flush(plotted.as_deref());
+        }
+        let units = self.shown_units();
+        let known = |unit: &str| units.iter().any(|u| u == unit);
+        let marker = self.ref_lines.marker();
+        let weak = ui.visuals().weak_text_color();
+        let font_id = TextStyle::Body.resolve(ui.style());
+        let mut layouter = |ui: &Ui, text: &dyn egui::TextBuffer, _wrap: f32| {
+            let marks: Vec<TextMark> = marker
+                .marks(text.as_str(), known)
+                .iter()
+                .map(Mark::text_mark)
+                .collect();
+            let job = text_marks::marked_job(ui, &font_id, text.as_str(), &marks, weak);
+            ui.fonts_mut(|f| f.layout_job(job))
+        };
+        let hint = tr!(l10n, "graph-ref-values");
+        let output = text_edit(id, self.ref_lines.text_mut(), REF_FIELD_WIDTH, &hint, ui)
+            .layouter(&mut layouter)
+            .show(ui);
+        if output.response.changed() {
+            let plotted = self.plotted_unit_if_any().map(str::to_string);
+            self.ref_lines.parse(plotted.as_deref());
+        }
+        let text = self.ref_lines.text();
+        // The entry the caret is in may be half typed: nothing is said
+        // of it until it is finished, under the text or in the hover.
+        let caret = text_marks::caret(&output, text);
+        let mut marks = self.ref_lines.marker().marks(text, known);
+        marks.retain(|m| !m.text_mark().held_back(caret));
+        let drawn: Vec<TextMark> = marks.iter().map(Mark::text_mark).collect();
+        text_marks::underline(ui, &output, text, &drawn, error, weak);
+        let mut hover = tr!(l10n, "graph-ref-values.hover").into_owned();
+        for m in &marks {
+            hover.push('\n');
+            hover.push_str(&mark_text(l10n, text, m));
+        }
+        let resp = field_cues(ui, output.response.response, &hover);
+        if std::mem::take(&mut self.focus_ref_field) {
+            resp.request_focus();
         }
     }
 
-    /// The cursors' readout beside their chip, in their colour and written
-    /// as Statistics' wrapped lines are, or how to place them until both are.
-    fn show_cursor_readout(&mut self, ui: &mut Ui, l10n: &Localizer, tc: &ThemeColors) {
-        if !self.cursor_readout.is_empty() {
-            let color = tc.graph_cursor_delta();
-            const GAP: f32 = 6.0;
-            // Monospace a point under egui's: Hack's glyphs stand as tall at
-            // 11 pt as the chips' Ubuntu Light at 12.5, where at 12 they read
-            // a size larger.
-            let font = egui::FontId::monospace(READOUT_SIZE);
-            let galleys: Vec<_> = self
-                .cursor_readout
-                .iter()
-                .map(|text| {
-                    egui::WidgetText::from(
-                        egui::RichText::new(text).font(font.clone()).color(color),
-                    )
-                    .into_galley(
-                        ui,
-                        Some(egui::TextWrapMode::Extend),
-                        f32::INFINITY,
-                        egui::TextStyle::Monospace,
-                    )
-                })
-                .collect();
-            // The readout stays together: on the chips' row while it fits
-            // there, else on a row of its own, and only a window too narrow for
-            // that splits it, between two figures.
-            let between = GAP + 2.0 * ui.spacing().item_spacing.x;
-            let width = galleys.iter().map(|g| g.size().x).sum::<f32>()
-                + between * galleys.len().saturating_sub(1) as f32;
-            // Set off from the chip by the gap between two figures, while it
-            // shares the chip's row.
-            let own_row = width + between > ui.available_size_before_wrap().x;
-            if own_row {
-                ui.end_row();
-            }
-            for (k, galley) in galleys.into_iter().enumerate() {
-                if k > 0 || !own_row {
-                    ui.add_space(GAP);
-                }
-                ui.add(egui::Label::new(galley));
-            }
-        } else {
-            ui.label(
-                egui::RichText::new(tr!(l10n, "graph-cursors-hint"))
-                    .small()
-                    .color(ui.visuals().weak_text_color()),
-            );
-        }
+    /// The cursors' readout, in their colour and written as Statistics'
+    /// wrapped lines are. It stays together: only a window too narrow for all
+    /// of it on one line splits it, between two figures.
+    fn readout_figures(&self, tc: &ThemeColors, gap: f32) -> Node<Graph> {
+        // Monospace a point under egui's: Hack's glyphs stand as tall at
+        // 11 pt as the chips' Ubuntu Light at 12.5, where at 12 they read
+        // a size larger.
+        let figure = |words: &String| {
+            text(words, pt(READOUT_SIZE))
+                .mono()
+                .color(tc.graph_cursor_delta())
+        };
+        let figures = || self.cursor_readout.iter().map(figure);
+        let between = pt(GROUP_GAP + gap);
+        let whole: Vec<Item<Piece<Graph>>> = figures().map(Into::into).collect();
+        choice(
+            "cursor readout",
+            vec![
+                form("whole", row(whole).gap(between)),
+                form(
+                    "split",
+                    wrap(figures().map(Node::from).collect()).gap(between),
+                ),
+            ],
+        )
+        .rank(Rank::Readout)
     }
 
     /// Flip the reference lines, taking the caret into the values field when

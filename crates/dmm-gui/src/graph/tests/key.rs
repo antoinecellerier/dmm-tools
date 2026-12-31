@@ -501,17 +501,19 @@ fn the_show_group_takes_its_own_row_when_the_plot_row_is_full() {
     let margins = 1200.0 - frames(1200.0).1;
     let (fits, _) = frames((both + margins).ceil());
     assert_eq!(fits[0].top(), fits[1].top(), "{fits:?}");
-    assert_eq!(fits[1].width(), show.width(), "{fits:?}");
+    // Its edges are put on pixels.
+    let as_wide = |group: egui::Rect| (group.width() - show.width()).abs() <= 1.0;
+    assert!(as_wide(fits[1]), "{fits:?}");
 
     let (wrapped, room) = frames((both + margins).ceil() - 2.0);
     assert!(wrapped[0].bottom() <= wrapped[1].top(), "{wrapped:?}");
     assert_eq!(wrapped[1].left(), wrapped[0].left(), "{wrapped:?}");
-    assert_eq!(wrapped[1].width(), show.width(), "{wrapped:?}");
+    assert!(as_wide(wrapped[1]), "{wrapped:?}");
     assert!(wrapped[1].right() <= room, "{wrapped:?} in {room}");
 }
 
-/// Measuring the **Show:** group lays it out a second time, unseen, and a
-/// screen reader still finds each chip once.
+/// Whichever way the **Show:** group stands, a screen reader finds each chip
+/// once.
 #[test]
 fn a_screen_reader_finds_each_show_chip_once() {
     let (ctx, tc) = themed_context(Settings::default());
@@ -613,7 +615,7 @@ fn the_chips_samples_show_on_their_ground() {
 }
 
 /// The toolbar's accessible names, laid out in `width` under Touch or
-/// Compact; a few frames, so the first row's measured rest settles.
+/// Compact.
 fn toolbar_names(g: &mut Graph, width: f32, touch: bool) -> Vec<String> {
     let ctx = if touch {
         crate::app::styled_context_touch()
@@ -654,4 +656,23 @@ fn the_time_windows_collapse_only_where_their_row_would_wrap() {
         has(&compact, "5s") && !has(&compact, "Time window"),
         "{compact:?}"
     );
+}
+
+/// Auto and Fixed are the two states of one chip, which keeps the keyboard's
+/// focus as it is switched.
+#[test]
+fn the_y_axis_chip_keeps_the_focus() {
+    let (ctx, tc) = themed_context(Settings::default());
+    ctx.enable_accesskit();
+    let mut g = Graph::new();
+    let mut chip = |fixed: bool, label: &str| {
+        g.y_axis.fixed = fixed;
+        let out = headless_frame(&ctx, None, None, vec![], |ui| {
+            g.show_toolbar(ui, &crate::l10n::english(), &tc, NO_DIGITS);
+        });
+        let nodes = a11y(&out).0;
+        let node = nodes.iter().find(|(_, n)| n.label() == Some(label));
+        node.unwrap_or_else(|| panic!("{label} is drawn")).0
+    };
+    assert_eq!(chip(false, "Y:Auto"), chip(true, "Y:Fixed"));
 }
