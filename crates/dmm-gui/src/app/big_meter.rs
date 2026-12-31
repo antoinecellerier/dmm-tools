@@ -11,7 +11,7 @@ use super::shortcuts::Shortcut;
 use super::{App, BigMeterMode, window_size};
 use crate::a11y::ResponseA11yExt;
 use crate::display::{self, Around, Notice, UNDER_READING};
-use crate::layout::{Node, least, parts, show};
+use crate::layout::{Node, parts, show_and_least};
 
 /// What the big meter keeps from one frame to the next.
 pub(super) struct BigMeter {
@@ -48,17 +48,16 @@ impl App {
         let main = egui::CentralPanel::default().frame(frame).show(ui, |ui| {
             let area = ui.max_rect();
             let node = self.big_meter_node(ui, ctx, area.size(), minimal);
-            let layout = show(self, ui, area, "big meter", &node);
+            // With only the notice, the window is not to grow for it.
+            let has_reading = self.last_measurement.is_some();
+            let width = has_reading.then(|| area.width().max(bar));
+            let (layout, least) = show_and_least(self, ui, area, "big meter", &node, width);
             if self.aux_folded().is_some() {
                 self.set_all_shown(layout.form("big reading") == Some("all"));
             }
-            self.big_meter.least = if self.last_measurement.is_some() {
-                let narrowest = least(ui, "big meter", &node, 0.0).w;
-                let lowest = least(ui, "big meter", &node, area.width().max(bar)).h;
-                egui::vec2(narrowest, lowest)
-            } else {
-                // Only the notice, which the window is not to grow for.
-                self.big_meter.least.min(window_size::LEAST)
+            self.big_meter.least = match least {
+                Some(least) => egui::vec2(least.w, least.h),
+                None => self.big_meter.least.min(window_size::LEAST),
             };
         });
         main.response.a11y_role(egui::accesskit::Role::Main);

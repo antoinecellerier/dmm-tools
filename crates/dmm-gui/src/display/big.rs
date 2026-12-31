@@ -6,12 +6,12 @@ use dmm_shared::tr;
 use eframe::egui::{Color32, Ui};
 
 use super::aux_fold::CornerWarnings;
-use super::column::{Reading, Spoken, epoch};
+use super::column::{Reading, Spoken, epoch, reading_line};
 use super::scale::{GAP, HINT, LEGIBLE, VALUE, WIDE_GAP, WORDS, WORDS_SHRINK_TO, shrinks};
 use super::{BASE_READING_FONT_SIZE, Folded, MIN_BIG_METER_FONT_SIZE, ReadingCtx};
 use crate::layout::{
     Align, AsNode as _, Cx, Node, Part, Piece, Text, choice, column, fill, filler, form, forms, id,
-    nothing, parts, pt, row, rule, sized_text, text, wrap,
+    nothing, parts, piece, pt, row, rule, sized_text, text, wrap,
 };
 
 /// All the sub-values show while that leaves the value this large, a quarter
@@ -82,15 +82,22 @@ pub(crate) fn big_reading(
         folded,
         in_proportion: true,
     };
+    let mode_rows = wrap![reading.mode_parts()].gap(WIDE_GAP);
+    let stay = folded.map_or(by.aux, |folded| &folded.shown);
+    let parts = ReadingParts {
+        value: reading.value(),
+        mode: reading.mode_beside(),
+        mode_rows: mode_rows.hold("big mode rows"),
+        has_sub_values: !stay.of(m).aux_values.is_empty() || stay.fold.is_some(),
+    };
     let value = |least, most, ways| fill("big value", least, most, ways);
     let all = folded.map(|_| {
-        let all = big.arranged(&reading, reading.sub_values_of(by.aux), Shown::All);
+        let all = big.arranged(&parts, reading.sub_values_of(by.aux), Shown::All);
         value(ALL_SHOW_FROM, LARGEST, all)
     });
     let name = epoch(&by, m);
-    let stay = folded.map_or(by.aux, |folded| &folded.shown);
     let some = reading.sub_values_of(stay);
-    let whole = |big: &Big<'_>| big.arranged(&reading, some.clone(), Shown::Some);
+    let whole = |big: &Big<'_>| big.arranged(&parts, some.clone(), Shown::Some);
     let rest = if m.aux_values.len() > 1 {
         // Their text shrinks no more under this size of the value: they scroll.
         let view = id(("sub-values", &name));
@@ -98,7 +105,7 @@ pub(crate) fn big_reading(
         // A narrow window can be high enough not to need the scroll bar.
         let scrolled = |big: &Big<'_>| {
             let mut ways = whole(big);
-            ways.extend(big.arranged(&reading, some.clone(), Shown::Scrolled));
+            ways.extend(big.arranged(&parts, some.clone(), Shown::Scrolled));
             value(MIN_BIG_METER_FONT_SIZE, WORDS_SHRINK_TO, ways)
         };
         forms![
@@ -123,19 +130,28 @@ enum Shown {
     Scrolled,
 }
 
+/// What the arrangements of a reading are made of, the same in each.
+struct ReadingParts {
+    value: Node,
+    /// The mode line beside the value, and on rows of its own.
+    mode: Node,
+    mode_rows: Node,
+    has_sub_values: bool,
+}
+
 struct Big<'a> {
     cx: Cx<'a>,
     around: &'a Around<'a>,
 }
 
 impl Big<'_> {
-    /// The ways the parts of `reading` can stand, for whichever leaves its
+    /// The ways the parts of a `reading` can stand, for whichever leaves its
     /// value the largest: the mode line right of the value or under it, over
     /// the sub-values, or those between the two. What is in the corner of a
     /// narrow window can have a line of its own.
     fn arranged(
         &self,
-        reading: &Reading<'_>,
+        reading: &ReadingParts,
         sub_values: Node,
         shown: Shown,
     ) -> Vec<dmm_layout::Form<Piece>> {
@@ -150,15 +166,13 @@ impl Big<'_> {
         };
         // None at all rather than an empty part, which the corner would have a
         // line beside.
-        let has_any = !reading.m.aux_values.is_empty();
+        let has_any = reading.has_sub_values;
         let below = || has_any.then(|| sub_values.clone());
         let whole = |parts| self.whole(parts, shown != Shown::All, false);
 
-        let line = reading.line();
-        let mode_rows = wrap![reading.mode_parts()]
-            .gap(WIDE_GAP)
-            .hold("big mode rows");
-        let under = parts![reading.value(), mode_rows, below()];
+        let ReadingParts { value, mode, .. } = reading;
+        let line = reading_line(value.clone(), mode.clone());
+        let under = parts![value.clone(), reading.mode_rows.clone(), below()];
         let has_corner = self.around.corner.is_some() || self.around.warnings.is_some();
         let apart = || self.whole(under.clone(), shown != Shown::All, true);
         let beside = || {
@@ -168,13 +182,12 @@ impl Big<'_> {
                 _ => middle(sub_values.clone()),
             };
             let divider = || rule(0.0).beside(VALUE);
-            let mode = reading.mode_beside();
             row![
-                middle(reading.value()),
+                middle(value.clone()),
                 divider(),
                 sub_values,
                 divider(),
-                middle(mode),
+                middle(mode.clone()),
             ]
             .gap(GAP)
             .align(Align::Fill)
@@ -208,8 +221,9 @@ impl Big<'_> {
             // What does not scroll stays under the part before it.
             let last = column![last, nothing().grow(LAST)];
             let last = match warnings {
-                // They have what it leaves.
-                Some(warnings) => parts![last, warnings.clone().node()],
+                // They have what it leaves, and their place whether any warns
+                // or not, or the reading would move each time.
+                Some(warnings) => parts![last, piece(warnings.clone()).grow(LAST)],
                 None => parts![last.grow(1.0)],
             };
             let button = button.map(|button| column![filler(), button]);

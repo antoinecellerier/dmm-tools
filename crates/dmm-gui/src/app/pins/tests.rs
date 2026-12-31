@@ -563,6 +563,31 @@ fn the_pin_stands_in_line_with_the_big_meter_button() {
     assert!(checked >= 6, "{checked} stacked");
 }
 
+/// Where the values shrink to fit a narrow column the pin is level with the
+/// first row all the same.
+#[test]
+fn the_pin_is_level_with_a_row_that_shrinks() {
+    for zoom in [100, 200, 300] {
+        for w in (240..620).step_by(20) {
+            let values = vec![
+                aux("Apparent energy", "31.994", "VAh"),
+                aux("PF", "0.4", NO_UNIT),
+            ];
+            let m = reading("AC+DC Power", values);
+            let mut window = Window::new(m, w as f32, 900.0);
+            for layout in window.app.settings.layouts.all_mut() {
+                layout.reading_zoom_pct = zoom;
+            }
+            window.settle();
+            let pin = to_rect(window.node(PINS).unwrap().bounds().unwrap());
+            let mut texts = window.texts.iter();
+            let row = texts.find(|(t, _)| t == "Apparent energy").unwrap().1;
+            let off = pin.center().y - row.center().y;
+            assert!(off.abs() < 1.1, "{zoom} %, {w}: {off}");
+        }
+    }
+}
+
 /// Give the window's meter modes and ranges to pick.
 fn list_choices(window: &mut Window) {
     use dmm_lib::protocol::{Choice, Setting};
@@ -1062,6 +1087,24 @@ fn the_minimal_mode_draws_the_pinned_values_alone() {
     assert_eq!(window.drawn().len(), 15);
 }
 
+/// With nothing pinned the minimal mode has no part for the sub-values: the
+/// value is as large as that of a meter without any, but for the corner of
+/// what warns, and the mode line has one rule beside it.
+#[test]
+fn nothing_pinned_leaves_the_minimal_mode_no_part_for_them() {
+    for (w, h) in [(300.0, 100.0), (900.0, 300.0), (1000.0, 60.0)] {
+        let plain = Window::big(few(&[]), BigMeterMode::Minimal, w, h);
+        let mut window = Window::big(power(), BigMeterMode::Minimal, w, h);
+        window.app.choose_pins(Some(vec![false; 15]));
+        window.settle();
+        let form = found(&window.ctx, "big meter").unwrap().form("big value");
+        assert!(matches!(form, Some("line" | "under")), "{w}x{h}: {form:?}");
+        // What warns has its place beside the last line.
+        let (size, plain) = (window.value_size(), plain.value_size());
+        assert!(size > 0.9 * plain, "{w}x{h}: {size}, not {plain}");
+    }
+}
+
 #[test]
 fn entering_the_minimal_mode_closes_the_list() {
     let mut window = Window::new(power(), 1280.0, 800.0);
@@ -1368,6 +1411,21 @@ fn another_series_leaves_no_room_in_the_statistics() {
         let before = figures(&mut window, None);
         assert_ne!(figures(&mut window, Some("Energy")), before, "{w}");
         assert_eq!(figures(&mut window, None), before, "{w}");
+    }
+}
+
+/// The place kept for it takes no more than it needs of the width of
+/// sub-values that scroll, whether a value warns or not.
+#[test]
+fn what_scrolls_has_the_width_the_corner_leaves() {
+    for w in [300.0, 400.0, 500.0, 600.0] {
+        let mut window = Window::every_row(15, BigMeterMode::Minimal, Density::Compact);
+        window
+            .app
+            .choose_pins(Some((0..15).map(|i| i < 14).collect()));
+        window.at_least(w, 100.0);
+        let view = window.view().expect("a view").width();
+        assert!(view > w - 70.0, "{view} of {w}");
     }
 }
 

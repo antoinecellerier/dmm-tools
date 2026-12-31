@@ -22,9 +22,7 @@ use super::ReadoutPick;
 use super::scale::WORDS;
 use crate::a11y::paint_focus_ring;
 use crate::app::{App, PANEL_TEXT_SIZE, Sizing};
-use crate::layout::{
-    Cx, Draw, Item, Len, Measure, Node, Piece, Size, Slot, measure_text, piece, pt, text_size,
-};
+use crate::layout::{Cx, Draw, Len, Measure, Node, Size, Slot, measure_text, piece, pt, text_size};
 
 /// The carets of the fold line: more to show, and shown.
 const FOLDED: &str = "\u{25BE}";
@@ -293,12 +291,6 @@ pub(crate) struct CornerWarnings {
 }
 
 impl CornerWarnings {
-    /// Its place is there whether any warns or not, or the reading would move
-    /// each time.
-    pub(super) fn node(self) -> Item<Piece> {
-        piece(self).grow(1.0)
-    }
-
     /// The ways to write them, the longest first.
     fn forms(&self, ui: &Ui, l10n: &Localizer, error: Color32) -> Vec<LayoutJob> {
         let Some((label, value)) = self.warnings.first() else {

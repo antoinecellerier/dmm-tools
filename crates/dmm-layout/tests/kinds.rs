@@ -146,6 +146,49 @@ fn a_flow_takes_the_fewest_rows_its_columns_fit_in() {
     assert_eq!(last(60.0), (0.0, 40.0));
 }
 
+/// Counts what it is asked to measure.
+struct Counts(usize);
+impl Host<T> for Counts {
+    fn measure(&mut self, t: &T) -> Measure {
+        self.0 += 1;
+        H.measure(t)
+    }
+    fn folded(&mut self, t: &T, text: f32, w: f32) -> f32 {
+        H.folded(t, text, w)
+    }
+}
+
+/// `part` in each form of a choice.
+fn in_both_forms(part: impl Fn() -> N) -> N {
+    let with = |part: N| vec![part.into(), t(9.0, 10.0).into()];
+    let beside = form("beside", row(with(part())));
+    let under = form("under", column(with(part())));
+    choice("ways", vec![beside, under])
+}
+
+fn with_a_choice() -> N {
+    let long = row(vec![t(8.0, 10.0).into(), t(5.0, 10.0).into()]);
+    let forms = vec![form("long", long), form("short", t(6.0, 10.0))];
+    let words = choice("words", forms).rank(1);
+    column(vec![words.into(), t(3.0, 10.0).into()])
+}
+
+#[test]
+fn clones_are_measured_once_and_laid_out_like_any_other() {
+    let part = with_a_choice();
+    let (cloned, built) = (in_both_forms(|| part.clone()), in_both_forms(with_a_choice));
+    for w in (40..300).step_by(10) {
+        let (mut few, mut many) = (Counts(0), Counts(0));
+        let kept = &mut Kept::default();
+        let a = solve(&cloned, at(w as f32, 60.0), 14.0, &mut few, kept);
+        let kept = &mut Kept::default();
+        let b = solve(&built, at(w as f32, 60.0), 14.0, &mut many, kept);
+        assert_eq!(format!("{:?}", a.events), format!("{:?}", b.events), "{w}");
+        assert_eq!(a.found.form("ways"), b.found.form("ways"));
+        assert_eq!((few.0, many.0), (6, 10));
+    }
+}
+
 #[test]
 fn a_held_width_keeps_the_room_of_the_widest_until_its_epoch_ends() {
     let mut kept = Kept::default();
@@ -749,6 +792,30 @@ fn a_still_width_leaves_nothing_of_the_last_window() {
     }
 }
 
+/// What is chosen at first is not left for what only a narrower place would have:
+/// there is no better one than the best.
+#[test]
+fn the_first_forms_of_an_epoch_stay() {
+    let mut kept = Kept::default();
+    let mut forms = |epoch: u32, w: f32| {
+        let tree = column(vec![
+            either("reading", boxed(100.0, 200.0), boxed(50.0, 10.0))
+                .rank(0)
+                .into(),
+            either("figures", boxed(50.0, 20.0), boxed(50.0, 10.0))
+                .rank(1)
+                .into(),
+        ])
+        .epoch(epoch);
+        let l = run(&tree, w, 50.0, &mut kept);
+        ["reading", "figures"].map(|name| l.form(name).unwrap())
+    };
+    forms(0, 95.0);
+    let first = forms(1, 100.0);
+    assert_eq!(first, ["least"; 2]);
+    assert_eq!(forms(1, 100.0), first);
+}
+
 /// Close to where the line breaks, the short word is not taken for as costly as
 /// the long one.
 #[test]
@@ -860,6 +927,18 @@ fn the_least_size_counts_the_room_held() {
         solve(&tree(w), at(100.0, 50.0), 14.0, &mut H, &mut kept);
     }
     assert_eq!(least(&tree(3.0), 0.0, 14.0, &mut H, &kept).w, 50.0);
+}
+
+/// Asked with the layout, whatever form that has, it is the same.
+#[test]
+fn the_least_size_can_be_asked_with_the_layout() {
+    let tree = column(vec![two("a", 0).into(), two("b", 1).into()]);
+    let mut kept = Kept::default();
+    for (area, form) in [(at(50.0, 100.0), "large"), (at(50.0, 20.0), "small")] {
+        let (layout, with_it) = solve_and_least(&tree, area, Some(30.0), 14.0, &mut H, &mut kept);
+        assert_eq!(layout.form("b"), Some(form));
+        assert_eq!(with_it, Some(least(&tree, 30.0, 14.0, &mut H, &kept)));
+    }
 }
 
 fn either(name: &'static str, best: N, least: N) -> N {
@@ -1067,6 +1146,27 @@ fn a_held_wrap_folds_once_by_an_edge() {
         widths.map(&mut high),
         [10.0, 20.0, 20.0, 20.0, 20.0, 10.0, 10.0]
     );
+}
+
+/// Both where that is all there is and beside something, a window that has just
+/// widened is laid out as it stays.
+#[test]
+fn a_held_wrap_is_the_same_in_the_next_frame() {
+    let words = || wrap(vec![boxed(50.0, 10.0); 3]).hold("words");
+    let beside = row(vec![words().into(), boxed(20.0, 10.0).id("beside").into()]);
+    let mut kept = Kept::default();
+    let mut left = |w: f32| x(&run(&beside, w, f32::INFINITY, &mut kept), "beside").0;
+    assert_eq!([70.0, 135.0, 135.0].map(&mut left), [50.0, 100.0, 100.0]);
+
+    let more = either("more", boxed(35.0, 10.0), boxed(25.0, 10.0)).adds_no_line();
+    let alone = wrap(vec![boxed(60.0, 10.0), more]).hold("alone");
+    let mut kept = Kept::default();
+    let mut drawn = |w: f32| {
+        let l = run(&alone, w, f32::INFINITY, &mut kept);
+        (l.form("more").unwrap(), l.size.h)
+    };
+    drawn(70.0);
+    assert_eq!([100.0; 2].map(&mut drawn), [("least", 10.0); 2]);
 }
 
 /// A column counts as the highest it has been, so that a panel whose content

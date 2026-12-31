@@ -1,5 +1,6 @@
 //! Where everything goes.
 
+use crate::lines::Flow;
 use crate::measure::{Host, Size, Unit, needs, points};
 use crate::size::{Of, share};
 use crate::solve::Solver;
@@ -147,7 +148,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         if cfg!(debug_assertions) {
             self.check(n, r, s);
         }
-        match &node.kind {
+        match &*node.kind {
             Kind::Nothing => {}
             Kind::Leaf { leaf, .. } => self.out.events.push(Event::Leaf {
                 leaf,
@@ -237,7 +238,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     /// scrolls in it, unless something else in it grows.
     fn useful_h(&mut self, n: usize, w: Unit, s: f32) -> Unit {
         let node = self.nodes[n].node;
-        match &node.kind {
+        match &*node.kind {
             Kind::Scroll {
                 fits_content: true, ..
             } => self.size(self.kid(n, 0), w, s, Of::Drawn).h,
@@ -284,7 +285,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         let node = self.nodes[n].node;
         let Kind::Stack {
             gap, align, items, ..
-        } = &node.kind
+        } = &*node.kind
         else {
             return;
         };
@@ -346,7 +347,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         let node = self.nodes[n].node;
         let Kind::Stack {
             gap, align, items, ..
-        } = &node.kind
+        } = &*node.kind
         else {
             return;
         };
@@ -392,22 +393,18 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     }
 
     fn place_wrap(&mut self, n: usize, r: Place, s: f32) {
-        let info = &self.nodes[n];
-        let (node, epoch) = (info.node, info.epoch);
+        let node = self.nodes[n].node;
         let Kind::Wrap {
             gap,
             line_gap,
             hanging,
             last_fills,
             items,
-        } = &node.kind
+        } = &*node.kind
         else {
             return;
         };
         let lines = self.lines(n, r.w, s);
-        if let Some(name) = node.hold {
-            *self.kept.lines(name, epoch) = lines.lines.len();
-        }
         let mut firsts = Vec::with_capacity(items.len());
         let mut k = 0;
         for (lead, _) in items {
@@ -452,12 +449,16 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             row_gap,
             within,
             ..
-        } = &node.kind
+        } = &*node.kind
         else {
             return;
         };
-        let rows = self.rows(n, r.w, s);
-        let (tracks, row_h) = self.table(n, rows, r.w, s);
+        let Flow {
+            rows,
+            tracks,
+            row_h,
+            ..
+        } = self.flow(n, r.w, s);
         let mut left = r.x;
         for (column, tracks) in tracks.chunks(*across).enumerate() {
             let mut end = left;
@@ -507,7 +508,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             gutter,
             judged_at,
             ..
-        } = &node.kind
+        } = &*node.kind
         else {
             return;
         };

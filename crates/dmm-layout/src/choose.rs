@@ -24,7 +24,7 @@ pub(crate) struct Turn {
 
 impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     pub fn form_of(&self, n: usize) -> usize {
-        let Kind::Choice { forms, .. } = &self.nodes[n].node.kind else {
+        let Kind::Choice { forms, .. } = &*self.nodes[n].node.kind else {
             return 0;
         };
         let slot = &self.slots[self.nodes[n].slot.unwrap_or(0)];
@@ -49,7 +49,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         if self.nodes[n].under == 0 && !self.nodes[n].crowded {
             return;
         }
-        let s = match &self.nodes[n].node.kind {
+        let s = match &*self.nodes[n].node.kind {
             Kind::Fit { least, .. } => least.at(s),
             Kind::Fill { least, .. } => *least,
             _ => s,
@@ -100,7 +100,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     /// `w` by `h`: every [way](Ways) they can be is weighed, and they have the
     /// best of them.
     pub fn decide(&mut self, scope: usize, n: usize, w: Unit, h: Unit, s: f32) {
-        if scope == n && matches!(self.nodes[n].node.kind, Kind::Scroll { .. }) {
+        if scope == n && matches!(*self.nodes[n].node.kind, Kind::Scroll { .. }) {
             // Its content's height is what counts, and is known once it has
             // its own place.
             return;
@@ -113,8 +113,8 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         let need = self.each(&ways, w, Of::Need);
         let best = self.pick(&ways, &need, w, h);
         let way = match ways.on_screen {
-            Some(now) => self.leave(&ways, now, best, &need, (w, h), narrow),
-            None => best,
+            Some(now) if now != best => self.leave(&ways, now, best, &need, (w, h), narrow),
+            _ => best,
         };
         self.take(&ways, way);
         for slot in self.on_show(scope, n) {

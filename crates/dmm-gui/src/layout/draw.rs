@@ -118,6 +118,18 @@ pub(crate) fn show<C: 'static>(
     name: impl Hash,
     node: &Node<C>,
 ) -> Found {
+    show_and_least(app, ui, area, name, node, None).0
+}
+
+/// [`show`], and what [`least`] says of the same node in a `width`.
+pub(crate) fn show_and_least<C: 'static>(
+    app: &mut C,
+    ui: &mut Ui,
+    area: egui::Rect,
+    name: impl Hash,
+    node: &Node<C>,
+    width: Option<f32>,
+) -> (Found, Option<Size>) {
     let place = Rect {
         x: area.min.x,
         y: area.min.y,
@@ -125,7 +137,8 @@ pub(crate) fn show<C: 'static>(
         h: area.height(),
     };
     let mut room = room(ui.ctx(), &name);
-    let layout = dmm_layout::solve(node, place, body(ui), &mut Fonts(ui), &mut room.kept);
+    let (layout, least) =
+        dmm_layout::solve_and_least(node, place, width, body(ui), &mut Fonts(ui), &mut room.kept);
     set_room(ui.ctx(), &name, room);
     #[cfg(test)]
     {
@@ -161,7 +174,7 @@ pub(crate) fn show<C: 'static>(
     };
     let size = egui::vec2(area.width(), height);
     ui.advance_cursor_after_rect(egui::Rect::from_min_size(area.min, size));
-    layout.found
+    (layout.found, least)
 }
 
 /// Lay `node` out in the width `ui` has left, as high as it takes: for a part

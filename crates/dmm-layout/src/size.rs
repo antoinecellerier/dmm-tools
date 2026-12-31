@@ -1,7 +1,6 @@
 //! What each thing takes, its choices as they are.
 
-use std::hash::Hasher;
-
+use crate::lines::columns;
 use crate::measure::{ENDLESS, Host, Measure, Unit, needs, points};
 use crate::solve::Solver;
 use crate::tree::{Axis, Item, Kind};
@@ -42,28 +41,16 @@ pub(crate) enum Of {
     Wish,
 }
 
-/// Numbers that are well mixed bits already.
-#[derive(Default)]
-pub(crate) struct Mix(u64);
-impl Hasher for Mix {
-    fn finish(&self) -> u64 {
-        self.0 ^ (self.0 >> 29)
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        bytes.iter().for_each(|b| self.write_u64((*b).into()));
-    }
-    fn write_u32(&mut self, n: u32) {
-        self.write_u64(n.into());
-    }
-    fn write_u64(&mut self, n: u64) {
-        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x517c_c1b7_2722_0a95);
-    }
-    fn write_u128(&mut self, n: u128) {
-        self.write_u64(n as u64);
-        self.write_u64((n >> 64) as u64);
-    }
+/// What a node takes, worked out before.
+pub(crate) struct Known {
+    w: Unit,
+    s: f32,
+    /// The forms of the choices under it.
+    forms: u128,
+    takes: Takes,
+    /// The same of that node known before. They are few.
+    before: Option<usize>,
 }
-pub(crate) type Asked = (u32, u32, u32, u32, u128);
 
 impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     /// The narrowest `n` can be.
@@ -96,7 +83,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
 
     fn work_narrow(&mut self, n: usize, s: f32, of: Of) -> Unit {
         let node = self.nodes[n].node;
-        match &node.kind {
+        match &*node.kind {
             Kind::Nothing => 0,
             Kind::Leaf { .. } => {
                 let wish = self.wish_w(n, s);
@@ -139,7 +126,8 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 if cells.is_empty() {
                     return 0;
                 }
-                let (tracks, w) = self.tracks(n, cells.len() / across, s);
+                let wishes = self.wishes(n, s);
+                let (tracks, w) = columns(node, &wishes, cells.len() / across, s);
                 let mut first = 0;
                 for i in (0..cells.len()).step_by(*across) {
                     first = first.max(self.narrow_w(self.kid(n, i), s, of));
@@ -175,7 +163,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
 
     fn work_wish(&mut self, n: usize, s: f32) -> Unit {
         let node = self.nodes[n].node;
-        match &node.kind {
+        match &*node.kind {
             Kind::Nothing => 0,
             Kind::Leaf { .. } => {
                 let own = self.nodes[n]
@@ -197,7 +185,10 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 w.max(self.nodes[n].wide.as_ref().map_or(0, |h| h.at(s)))
             }
             Kind::Wrap { .. } => self.lines(n, ENDLESS, s).w,
-            Kind::Flow { .. } => self.tracks(n, 1, s).1.max(self.least_w(n, s)),
+            Kind::Flow { .. } => {
+                let wishes = self.wishes(n, s);
+                columns(node, &wishes, 1, s).1.max(self.least_w(n, s))
+            }
             Kind::Table { .. } => self.table_w(n, s),
             Kind::ByWidth { .. } => self.wish_w(self.kid(n, 0), s),
             Kind::Choice { .. } => {
@@ -233,7 +224,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     /// The widths of a row's items in `w`.
     pub fn widths(&mut self, n: usize, w: Unit, s: f32) -> Vec<Unit> {
         let node = self.nodes[n].node;
-        let Kind::Stack { gap, items, .. } = &node.kind else {
+        let Kind::Stack { gap, items, .. } = &*node.kind else {
             return Vec::new();
         };
         let (mut lens, mut floors, mut count) = (Vec::new(), Vec::new(), 0);
@@ -291,18 +282,23 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         if info.crowded {
             return work(self);
         }
-        let asked = (
-            n as u32,
-            w as u32,
-            s.to_bits(),
-            of as u32,
-            self.forms & info.under,
-        );
-        if let Some(takes) = self.memo.get(&asked) {
-            return *takes;
+        let forms = self.forms & info.under;
+        let mut at = info.known[of as usize];
+        while let Some(known) = at.map(|at| &self.known[at]) {
+            if known.w == w && known.s == s && known.forms == forms {
+                return known.takes;
+            }
+            at = known.before;
         }
         let takes = work(self);
-        self.memo.insert(asked, takes);
+        let before = self.nodes[n].known[of as usize].replace(self.known.len());
+        self.known.push(Known {
+            w,
+            s,
+            forms,
+            takes,
+            before,
+        });
         takes
     }
 
@@ -325,7 +321,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
 
     fn work_size(&mut self, n: usize, w: Unit, s: f32, of: Of) -> Takes {
         let node = self.nodes[n].node;
-        match &node.kind {
+        match &*node.kind {
             Kind::Nothing => Takes::default(),
             Kind::Leaf { leaf, .. } => {
                 let Some(m) = self.nodes[n].measure else {
@@ -412,17 +408,12 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                     over: lines.over,
                 }
             }
-            Kind::Flow {
-                across, row_gap, ..
-            } => {
-                let rows = self.rows(n, w, s);
+            Kind::Flow { row_gap, .. } => {
                 let least = self.least_w(n, s);
-                let all = self.tracks(n, rows, s).1;
-                debug_assert!(*across > 0);
-                let h = stacked(rows, self.table(n, rows, w, s).1, row_gap.units(s));
+                let flow = self.flow(n, w, s);
                 Takes {
-                    w: all.min(w.max(least)),
-                    h,
+                    w: flow.w.min(w.max(least)),
+                    h: stacked(flow.rows, flow.row_h, row_gap.units(s)),
                     over: past(least, w),
                 }
             }
@@ -497,7 +488,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     /// Down to the baseline of `n`, `h` high.
     pub fn base(&mut self, n: usize, w: Unit, s: f32, h: Unit) -> Unit {
         let node = self.nodes[n].node;
-        match &node.kind {
+        match &*node.kind {
             Kind::Leaf { .. } => self.nodes[n].measure.map_or(h, |m| self.line(&m, s).1),
             Kind::Stack { axis, align, .. } if self.len(n) > 0 => {
                 let first = self.kid(n, 0);
@@ -529,15 +520,11 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     /// The height of the first `lines` lines of `n`.
     fn first_lines(&mut self, n: usize, w: Unit, s: f32, lines: usize) -> Unit {
         let node = self.nodes[n].node;
-        match &node.kind {
+        match &*node.kind {
             _ if lines == 0 => 0,
             Kind::Flow { row_gap, .. } => {
-                let rows = self.rows(n, w, s);
-                stacked(
-                    rows.min(lines),
-                    self.table(n, rows, w, s).1,
-                    row_gap.units(s),
-                )
+                let flow = self.flow(n, w, s);
+                stacked(flow.rows.min(lines), flow.row_h, row_gap.units(s))
             }
             // What is under it is its last lines.
             Kind::Stack {

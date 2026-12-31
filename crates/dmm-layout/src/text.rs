@@ -17,7 +17,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         let node = self.nodes[n].node;
         let Kind::Fit {
             least, most, by, ..
-        } = &node.kind
+        } = &*node.kind
         else {
             return s;
         };
@@ -35,7 +35,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             least,
             most,
             forms,
-        } = &node.kind
+        } = &*node.kind
         else {
             return (0, 0.0);
         };

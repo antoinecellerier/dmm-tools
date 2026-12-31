@@ -151,11 +151,13 @@ impl Reading<'_> {
     /// The mode line beside the value where the width has room for it, else
     /// under it.
     fn full(&self) -> Node {
-        let beside = column![self.line(), self.sub_values()];
-        let under = column![self.value(), self.mode_under(), self.sub_values()];
+        let (value, sub_values) = (self.value(), self.sub_values());
+        let line = reading_line(value.clone(), self.mode_beside());
+        let beside = column![line, sub_values.clone()];
+        let under = column![value.clone(), self.mode_under(), sub_values];
         // A column dragged narrow shrinks the value rather than cut its unit.
         let under = under.gap(self.cx.line_gap());
-        let under = shrinks(LEGIBLE, under).fitting(self.value());
+        let under = shrinks(LEGIBLE, under).fitting(value);
         choice(
             "reading line",
             forms![
@@ -170,10 +172,10 @@ impl Reading<'_> {
         // A lone one the meter stopped sending leaves its line.
         let gone = matches!(self.m.aux_values.as_slice(), [aux] if matches!(aux.value, MeasuredValue::Absent));
         let line = if self.by.choices.any_offered() {
-            self.line()
+            reading_line(self.value(), self.mode_beside())
         } else {
             // With nothing to pick on it, all of it is the spoken reading.
-            self.spoken(self.line_of(self.digits()))
+            self.spoken(reading_line(self.digits(), self.mode_beside()))
         };
         column![line, (!gone).then(|| self.sub_values())].gap(self.cx.line_gap())
     }
@@ -211,17 +213,6 @@ impl Reading<'_> {
             help: String::new(),
         };
         what.inside(around).id("value")
-    }
-
-    /// The value and the mode line beside each other.
-    pub(super) fn line(&self) -> Node {
-        self.line_of(self.value())
-    }
-
-    fn line_of(&self, value: Node) -> Node {
-        row![value, rule(0.0).beside(VALUE), self.mode_beside()]
-            .gap(GAP)
-            .align(On::Center)
     }
 
     /// The mode line beside something. It keeps the room its badges took once
@@ -337,8 +328,7 @@ impl Reading<'_> {
         let rows = || self.rows(shown, &aux.unspoken);
         let rows = || match scrolled {
             Some(name) => scroll(name, BAR_ROOM, 1, rows()).scrolled_by(Rc::new(SubValuesView)),
-            None if self.in_proportion => rows(),
-            None => shrinks(WORDS_SHRINK_TO, rows()),
+            None => rows(),
         };
         let has_pin = aux.pin && aux.fold.is_none() && self.m.aux_values.len() > 1;
         let rows = || {
@@ -349,6 +339,10 @@ impl Reading<'_> {
             } else {
                 rows()
             }
+        };
+        let rows = || match self.in_proportion {
+            true => rows(),
+            false => shrinks(WORDS_SHRINK_TO, rows()),
         };
         let fold = aux.fold.as_ref();
         column![
@@ -415,6 +409,13 @@ impl Reading<'_> {
                 .id(("unit", label)),
         ]
     }
+}
+
+/// The value and the mode line beside each other.
+pub(super) fn reading_line(value: Node, mode: Node) -> Node {
+    row![value, rule(0.0).beside(VALUE), mode]
+        .gap(GAP)
+        .align(On::Center)
 }
 
 /// The longest time of the kind of `time` to have room for: any under ten

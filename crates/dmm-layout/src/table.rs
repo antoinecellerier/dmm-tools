@@ -49,7 +49,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         let node = self.nodes[n].node;
         let Kind::Table {
             rows, gaps, clear, ..
-        } = &node.kind
+        } = &*node.kind
         else {
             return (Vec::new(), 0);
         };
@@ -144,7 +144,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     }
 
     pub fn table_size(&mut self, n: usize, w: Unit, s: f32) -> Takes {
-        let Kind::Table { row_gap, .. } = &self.nodes[n].node.kind else {
+        let Kind::Table { row_gap, .. } = &*self.nodes[n].node.kind else {
             return Takes::default();
         };
         let (rows, all) = self.cells(n, s);
@@ -161,7 +161,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         let node = self.nodes[n].node;
         let Kind::Table {
             row_gap, within, ..
-        } = &node.kind
+        } = &*node.kind
         else {
             return;
         };

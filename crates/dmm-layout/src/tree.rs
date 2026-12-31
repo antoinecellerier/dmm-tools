@@ -1,6 +1,7 @@
 //! What a surface says about itself.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::rc::Rc;
 
 use crate::measure::{Size, Unit, needs};
 
@@ -104,7 +105,7 @@ impl<L> Item<L> {
     /// Whether it stands apart from the others: a `nothing` is room between
     /// them, or none at all.
     pub(crate) fn has_gaps(&self) -> bool {
-        !matches!(self.node.kind, Kind::Nothing)
+        !matches!(*self.node.kind, Kind::Nothing)
     }
     /// The gaps to count for it when it is `long`: it can still grow.
     pub(crate) fn gaps(&self, long: Unit) -> Unit {
@@ -178,13 +179,15 @@ impl<L> Cell<L> {
     }
 }
 
+/// A part of a window. Its clones are the one thing, however many forms it is
+/// in: it is measured, and its sizes worked out, once for them all.
 #[derive(Clone)]
 pub struct Node<L> {
     /// What the caller asks its place by.
     pub(crate) id: Option<Id>,
     pub(crate) epoch: Option<u64>,
     pub(crate) hold: Option<Id>,
-    pub(crate) kind: Kind<L>,
+    pub(crate) kind: Rc<Kind<L>>,
 }
 
 #[derive(Clone)]
@@ -252,8 +255,8 @@ pub(crate) enum Kind<L> {
         least: Len,
         most: Len,
         /// What has to fit, when it is not all of it.
-        by: Option<Box<Node<L>>>,
-        child: Box<Node<L>>,
+        by: Option<Node<L>>,
+        child: Node<L>,
     },
     /// The arrangement whose text can be the largest in the place it has.
     Fill {
@@ -274,19 +277,19 @@ pub(crate) enum Kind<L> {
         /// The height its content's forms are chosen for, where that is more
         /// than it has.
         judged_at: f32,
-        child: Box<Node<L>>,
+        child: Node<L>,
     },
     /// Something drawn round it, or that it is a part of.
     Within {
         around: L,
         /// On each side.
         pad: Size,
-        child: Box<Node<L>>,
+        child: Node<L>,
     },
     /// It is drawn as `child` and counts as `by`.
     Weigh {
-        by: Box<Node<L>>,
-        child: Box<Node<L>>,
+        by: Node<L>,
+        child: Node<L>,
     },
 }
 
@@ -296,7 +299,7 @@ impl<L> Node<L> {
             id: None,
             epoch: None,
             hold: None,
-            kind,
+            kind: Rc::new(kind),
         }
     }
 
@@ -304,6 +307,13 @@ impl<L> Node<L> {
     #[track_caller]
     fn misuse(&self, what: &str) {
         debug_assert!(false, "{what} says nothing of a {}", self.kind_name());
+    }
+}
+
+/// What can be said of it. Said of a clone, it makes that a thing of its own.
+impl<L: Clone> Node<L> {
+    fn kind_mut(&mut self) -> &mut Kind<L> {
+        Rc::make_mut(&mut self.kind)
     }
 
     /// Its place can be asked for once the layout is made.
@@ -326,7 +336,7 @@ impl<L> Node<L> {
     }
     /// A leaf that keeps the room this other one would take.
     pub fn room_for(mut self, other: L) -> Self {
-        if let Kind::Leaf { room_for, .. } = &mut self.kind {
+        if let Kind::Leaf { room_for, .. } = self.kind_mut() {
             room_for.push(other);
         } else {
             self.misuse("room_for");
@@ -334,7 +344,7 @@ impl<L> Node<L> {
         self
     }
     pub fn gap(mut self, by: Len) -> Self {
-        if let Kind::Stack { gap, .. } | Kind::Wrap { gap, .. } = &mut self.kind {
+        if let Kind::Stack { gap, .. } | Kind::Wrap { gap, .. } = self.kind_mut() {
             *gap = by;
         } else {
             self.misuse("gap");
@@ -345,7 +355,7 @@ impl<L> Node<L> {
     pub fn line_gap(mut self, by: Len) -> Self {
         if let Kind::Wrap { line_gap: gap, .. }
         | Kind::Flow { row_gap: gap, .. }
-        | Kind::Table { row_gap: gap, .. } = &mut self.kind
+        | Kind::Table { row_gap: gap, .. } = self.kind_mut()
         {
             *gap = by;
         } else {
@@ -355,7 +365,7 @@ impl<L> Node<L> {
     }
     /// The lines of a wrap after its first start this far in.
     pub fn hanging(mut self, by: Len) -> Self {
-        if let Kind::Wrap { hanging, .. } = &mut self.kind {
+        if let Kind::Wrap { hanging, .. } = self.kind_mut() {
             *hanging = by;
         } else {
             self.misuse("hanging");
@@ -365,7 +375,7 @@ impl<L> Node<L> {
     /// The last item of a wrap has the rest of the line it is on, so that
     /// something in it that grows sends what follows to the end of the line.
     pub fn last_fills(mut self) -> Self {
-        if let Kind::Wrap { last_fills, .. } = &mut self.kind {
+        if let Kind::Wrap { last_fills, .. } = self.kind_mut() {
             *last_fills = true;
         } else {
             self.misuse("last_fills");
@@ -373,7 +383,7 @@ impl<L> Node<L> {
         self
     }
     pub fn align(mut self, to: Align) -> Self {
-        if let Kind::Stack { align, axis, .. } = &mut self.kind
+        if let Kind::Stack { align, axis, .. } = self.kind_mut()
             && (to != Align::Baseline || *axis == Axis::Across)
         {
             *align = to;
@@ -385,7 +395,7 @@ impl<L> Node<L> {
     /// A table's gaps: before each column but the first, and between a loose
     /// cell and those beside it.
     pub fn column_gaps(mut self, before: Vec<Len>, loose: Len) -> Self {
-        if let Kind::Table { gaps, clear, .. } = &mut self.kind {
+        if let Kind::Table { gaps, clear, .. } = self.kind_mut() {
             (*gaps, *clear) = (before, loose);
         } else {
             self.misuse("column_gaps");
@@ -398,7 +408,7 @@ impl<L> Node<L> {
             cell_gaps,
             column_gap,
             ..
-        } = &mut self.kind
+        } = self.kind_mut()
         {
             for (gap, by) in cell_gaps.iter_mut().zip(between) {
                 *gap = *by;
@@ -411,7 +421,7 @@ impl<L> Node<L> {
     }
     /// The cells of a flow that end where their track does.
     pub fn ends(mut self, cells: &[bool]) -> Self {
-        if let Kind::Flow { ends, .. } = &mut self.kind {
+        if let Kind::Flow { ends, .. } = self.kind_mut() {
             ends.iter_mut().zip(cells).for_each(|(e, c)| *e = *c);
         } else {
             self.misuse("ends");
@@ -421,7 +431,7 @@ impl<L> Node<L> {
     /// The rows of a flow or a table are each a part of one of these, or it is drawn
     /// round them, as with [`Node::within`].
     pub fn rows_within(mut self, around: Vec<L>) -> Self {
-        match &mut self.kind {
+        match self.kind_mut() {
             Kind::Flow {
                 within,
                 cells,
@@ -438,7 +448,7 @@ impl<L> Node<L> {
     /// ones that [add no line](Self::adds_no_line): those count last, and need
     /// none.
     pub fn rank(mut self, to: impl Into<u8>) -> Self {
-        if let Kind::Choice { rank, .. } = &mut self.kind {
+        if let Kind::Choice { rank, .. } = self.kind_mut() {
             *rank = to.into();
         } else {
             self.misuse("rank");
@@ -449,7 +459,7 @@ impl<L> Node<L> {
     /// word more on a line, never a line more. In a [`fit_width`] it does not
     /// cost the text its size either.
     pub fn adds_no_line(mut self) -> Self {
-        if let Kind::Choice { no_line, .. } = &mut self.kind {
+        if let Kind::Choice { no_line, .. } = self.kind_mut() {
             *no_line = true;
         } else {
             self.misuse("adds_no_line");
@@ -459,8 +469,8 @@ impl<L> Node<L> {
     /// For [`fit_width`]: the size goes by this alone, where the rest has ways
     /// of its own to fit.
     pub fn fitting(mut self, what: impl Into<Node<L>>) -> Self {
-        if let Kind::Fit { by, .. } = &mut self.kind {
-            *by = Some(Box::new(what.into()));
+        if let Kind::Fit { by, .. } = self.kind_mut() {
+            *by = Some(what.into());
         } else {
             self.misuse("fitting");
         }
@@ -468,7 +478,7 @@ impl<L> Node<L> {
     }
     /// For [`scroll`]: the forms in it are chosen as if it were this high.
     pub fn judged_at(mut self, height: f32) -> Self {
-        if let Kind::Scroll { judged_at, .. } = &mut self.kind {
+        if let Kind::Scroll { judged_at, .. } = self.kind_mut() {
             *judged_at = height;
         } else {
             self.misuse("judged_at");
@@ -477,7 +487,7 @@ impl<L> Node<L> {
     }
     /// Something that scrolls, with this to draw how it does.
     pub fn scrolled_by(mut self, piece: L) -> Self {
-        if let Kind::Scroll { by, .. } = &mut self.kind {
+        if let Kind::Scroll { by, .. } = self.kind_mut() {
             *by = Some(piece);
         } else {
             self.misuse("scrolled_by");
@@ -490,21 +500,33 @@ impl<L> Node<L> {
         Self::new(Kind::Within {
             around,
             pad,
-            child: Box::new(self),
+            child: self,
         })
     }
     /// It counts as `by` when forms are chosen. Only for what scrolls: the
     /// rest of it needs somewhere to go.
     pub fn weighed_as(self, by: impl Into<Self>) -> Self {
         Self::new(Kind::Weigh {
-            by: Box::new(by.into()),
-            child: Box::new(self),
+            by: by.into(),
+            child: self,
         })
+    }
+}
+
+impl<L> Node<L> {
+    /// Whether it is a clone of `other`, or the same.
+    pub(crate) fn is(&self, other: &Self) -> bool {
+        let said = |node: &Self| (node.id, node.epoch, node.hold);
+        Rc::ptr_eq(&self.kind, &other.kind) && said(self) == said(other)
+    }
+    /// Whether it can have clones in the tree.
+    pub(crate) fn is_shared(&self) -> bool {
+        Rc::strong_count(&self.kind) > 1
     }
 
     /// Whether a [`scroll`] is a part of it, so that more height is of use.
     pub(crate) fn has_scroll(&self) -> bool {
-        match &self.kind {
+        match &*self.kind {
             Kind::Scroll { fits_content, .. } => *fits_content,
             Kind::Stack { items, .. } => items.iter().any(|item| item.node.has_scroll()),
             Kind::Within { child, .. } => child.has_scroll(),
@@ -537,7 +559,7 @@ impl<L> Node<L> {
     /// Nothing in it takes room.
     fn shows_nothing(&self) -> bool {
         let roomy = |track: &Track| track.least > 0 || track.want.is_some();
-        match &self.kind {
+        match &*self.kind {
             Kind::Leaf { .. } => false,
             Kind::Stack { items, .. } if items.iter().any(|i| roomy(&i.track)) => false,
             Kind::Within { pad, .. } if *pad != Size::default() => false,
@@ -550,7 +572,7 @@ impl<L> Node<L> {
     }
 
     pub(crate) fn kids<'n>(&'n self, mut f: impl FnMut(&'n Self)) {
-        match &self.kind {
+        match &*self.kind {
             Kind::Nothing | Kind::Leaf { .. } => {}
             Kind::Stack { items, .. } => items.iter().for_each(|i| f(&i.node)),
             Kind::Wrap { items, .. } => items.iter().for_each(|(lead, item)| {
@@ -579,7 +601,7 @@ impl<L> Node<L> {
     }
 
     fn kind_name(&self) -> &'static str {
-        match &self.kind {
+        match &*self.kind {
             Kind::Nothing => "nothing",
             Kind::Leaf { .. } => "leaf",
             Kind::Stack {
@@ -748,7 +770,7 @@ pub fn fit_width<L>(least: Len, most: Len, child: impl Into<Node<L>>) -> Node<L>
         least,
         most,
         by: None,
-        child: Box::new(child.into()),
+        child: child.into(),
     })
 }
 /// The arrangement whose text can be the largest, from `least` to `most`, in
@@ -776,7 +798,7 @@ fn scrolls<L>(
         lines,
         fits_content,
         judged_at: 0.0,
-        child: Box::new(child),
+        child,
     });
     node.id = Some(name);
     node

@@ -78,19 +78,19 @@ const ROUNDING: f32 = 0.125;
 pub(crate) fn measure_text(ui: &Ui, text: &str, size: Len, family: &FontFamily) -> Measure {
     let fixed = size.em == 0.0;
     let at = if fixed { size.least } else { REFERENCE };
+    // Digits are as wide as each other, whatever is beside them: with zeros
+    // for all of them a value is shaped once, and not each time it changes.
+    let text = text.replace(|c: char| c.is_ascii_digit(), "0");
     let font = FontId::new(at, family.clone());
-    let (galley, line) = ui.fonts_mut(|f| {
-        let line = f.row_height(&font);
-        (
-            f.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER),
-            line,
-        )
-    });
-    let ascent = galley
-        .rows
-        .first()
-        .and_then(|row| row.glyphs.first())
-        .map_or(line, |glyph| glyph.font_ascent);
+    let galley = ui.fonts_mut(|f| f.layout_no_wrap(text, font.clone(), Color32::PLACEHOLDER));
+    let glyph = galley.rows.first().and_then(|row| row.glyphs.first());
+    let (line, ascent) = match glyph {
+        Some(glyph) => (glyph.line_height, glyph.font_ascent),
+        None => {
+            let line = ui.fonts_mut(|f| f.row_height(&font));
+            (line, line)
+        }
+    };
     Measure {
         text: size,
         width: galley.size().x / at,

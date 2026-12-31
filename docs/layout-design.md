@@ -325,8 +325,12 @@ apart.
 ## Smaller choices
 
 - **Text is measured once.** Widths grow with the text size and heights are
-  whole pixels, so one measure of a text gives its room at every size. Fitting
-  never asks for sizes that are not drawn, whose glyphs would fill the atlas.
+  whole pixels, so one measure of a text gives its room at every size. Digits
+  are all as wide, so a value that changes needs no new one. Fitting never asks
+  for sizes that are not drawn, whose glyphs would fill the atlas.
+- **A clone is the same thing.** The parts of a reading stand in most of its
+  arrangements. Build a part once and clone it into each: however many it is in,
+  it is measured, and its sizes are worked out, once a frame.
 - **Text sizes go in steps.** A window resized slowly would otherwise need a
   new size of every glyph each frame.
 - **Another arrangement needs noticeably larger text.** Otherwise two that are

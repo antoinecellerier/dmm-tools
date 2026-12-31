@@ -34,12 +34,14 @@ pub(crate) use build::{
     line, parts, row, row_of, said, table, wrap, wrap_of,
 };
 pub(crate) use dmm_layout::{
-    Align, Cell, Id, Item, Len, Measure, Size, by_width, choice, column, em, fill, fit_width, flow,
-    form, id, leaf, nothing, page, pt, row, scroll, sized_text, wrap,
+    Align, Cell, Id, Len, Measure, Size, by_width, choice, column, em, fill, fit_width, flow, form,
+    id, leaf, nothing, page, pt, row, scroll, sized_text, wrap,
 };
 #[cfg(test)]
 pub(crate) use draw::{Room, room, set_room};
-pub(crate) use draw::{height_across, least, room_is_for, show, show_across, size_of};
+pub(crate) use draw::{
+    height_across, least, room_is_for, show, show_across, show_and_least, size_of,
+};
 pub(crate) use piece::{
     Button, Content, Custom, Draw, FOLDS_AT, LINE_ACROSS, Link, Piece, SaidLine, Slot, Style, Text,
     button, custom, landmark, line_across, link, measure_text, panel, piece, rule, space, text,

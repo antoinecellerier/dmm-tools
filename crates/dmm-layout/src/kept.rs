@@ -15,8 +15,9 @@ pub struct Kept {
     now: u64,
     held: HashMap<Id, Held>,
     forms: HashMap<Id, OnScreen>,
-    /// The width of each place with choices, by the first of them, which goes
-    /// down with it at once and up a little later. And when it was seen.
+    /// The width of each place with choices, by the first of them, and of what
+    /// holds its lines: it goes down with the place at once and up a little
+    /// later. And when it was seen.
     narrow: HashMap<Id, (Unit, u64)>,
 }
 
@@ -28,8 +29,6 @@ struct Held {
     seen: u64,
     wide: Wide,
     high: Unit,
-    /// How many a wrap was last drawn on.
-    lines: usize,
 }
 
 /// The form something was last drawn in.
@@ -43,14 +42,6 @@ pub(crate) struct OnScreen {
 }
 
 impl Kept {
-    /// The room held, without the forms.
-    pub(crate) fn room(&self) -> Self {
-        Self {
-            forms: HashMap::new(),
-            ..self.clone()
-        }
-    }
-
     pub(crate) fn begin(&mut self) {
         self.now += 1;
     }
@@ -92,13 +83,9 @@ impl Kept {
         held.high = held.high.max(h);
         held.high
     }
-    /// How many lines the wrap `name` was last drawn on.
-    pub(crate) fn lines(&mut self, name: Id, epoch: u64) -> &mut usize {
-        &mut self.held(name, epoch).lines
-    }
 
-    /// The width a place that is `w` wide counts as having for another form: up
-    /// to `lag` less, where it has just widened.
+    /// The width a place that is `w` wide counts as having for another form or
+    /// for fewer lines: up to `lag` less, where it has just widened.
     pub(crate) fn narrow(&mut self, name: Id, w: Unit, lag: Unit) -> Unit {
         let (narrow, seen) = self.narrow.entry(name).or_insert((w, 0));
         *narrow = (*narrow).clamp((w - lag).max(0), w);

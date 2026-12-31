@@ -6,7 +6,7 @@ use crate::choose::SPARE;
 use crate::measure::{Host, Unit};
 use crate::size::{Of, Takes};
 use crate::solve::Solver;
-use crate::tree::Kind;
+use crate::tree::{Kind, Node, id};
 
 #[derive(Default)]
 pub(crate) struct Lines {
@@ -19,23 +19,40 @@ pub(crate) struct Lines {
     pub over: Unit,
 }
 
+/// The rows and columns of a flow.
+#[derive(Default)]
+pub(crate) struct Flow {
+    /// How many rows a column has.
+    pub rows: usize,
+    /// The widths of the cells of a row, column by column.
+    pub tracks: Vec<Unit>,
+    /// The width they take, which can be more than there is.
+    pub w: Unit,
+    pub row_h: Unit,
+}
+
 impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     /// The lines of a wrap, and the height it holds for them.
     ///
-    /// One that is held, in a layout as high as it takes, is on fewer lines
-    /// than it was only where it would be with [`SPARE`] less of the width too:
-    /// a window resized by the edge where it folds would turn what is under it
-    /// to and fro.
+    /// One that is held, and has all of the width of a layout as high as it
+    /// takes, is on the lines it had just before that widened: a window resized
+    /// by the edge where it folds would turn what is under it to and fro. A
+    /// narrower place can be as wide as its lines are, so its width says
+    /// nothing of the room beside it.
     pub fn lines(&mut self, n: usize, w: Unit, s: f32) -> Lines {
         let mut out = self.break_lines(n, w, s);
         let Some(name) = self.nodes[n].node.hold else {
             return out;
         };
         out.h = self.held_h(n, w, s, out.h);
-        let was = *self.kept.lines(name, self.nodes[n].epoch);
-        if self.endless && out.lines.len() < was {
-            let mut less = self.break_lines(n, w - SPARE, s);
-            if less.lines.len() == was && less.over <= out.over {
+        if self.endless == Some(w) {
+            let name = id((name, self.nodes[n].epoch));
+            let narrow = self.kept.narrow(name, w, SPARE);
+            if narrow == w {
+                return out;
+            }
+            let mut less = self.break_lines(n, narrow, s);
+            if less.lines.len() > out.lines.len() && less.over <= out.over {
                 less.h = less.h.max(out.h);
                 return less;
             }
@@ -51,7 +68,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             hanging,
             last_fills,
             items,
-        } = &node.kind
+        } = &*node.kind
         else {
             return Lines::default();
         };
@@ -106,71 +123,73 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         out
     }
 
-    /// The cells' tracks with `rows` rows in a column, column by column, and
-    /// the width of it all.
-    pub fn tracks(&mut self, n: usize, rows: usize, s: f32) -> (Vec<Unit>, Unit) {
-        let node = self.nodes[n].node;
-        let Kind::Flow {
-            cells,
-            across,
-            cell_gaps,
-            column_gap,
-            ..
-        } = &node.kind
-        else {
-            return (Vec::new(), 0);
-        };
-        let (mut tracks, mut w) = (Vec::new(), 0);
-        let per_column = rows.max(1) * across;
-        for start in (0..cells.len()).step_by(per_column) {
-            if start > 0 {
-                w += column_gap.units(s);
-            }
-            for cell in 0..*across {
-                let mut track = 0;
-                for i in (start + cell..cells.len().min(start + per_column)).step_by(*across) {
-                    track = track.max(self.wish_w(self.kid(n, i), s));
-                }
-                if cell > 0 && track > 0 {
-                    w += cell_gaps[cell - 1].units(s);
-                }
-                w += track;
-                tracks.push(track);
-            }
-        }
-        (tracks, w)
+    /// The width each cell of a flow takes.
+    pub fn wishes(&mut self, n: usize, s: f32) -> Vec<Unit> {
+        let cells = 0..self.len(n);
+        cells.map(|i| self.wish_w(self.kid(n, i), s)).collect()
     }
 
-    /// The rows in a column: the fewest whose columns fit.
-    pub fn rows(&mut self, n: usize, w: Unit, s: f32) -> usize {
+    /// A flow in `w`: in the fewest rows whose columns fit.
+    pub fn flow(&mut self, n: usize, w: Unit, s: f32) -> Flow {
         let node = self.nodes[n].node;
-        let Kind::Flow { cells, across, .. } = &node.kind else {
-            return 0;
+        let Kind::Flow { cells, across, .. } = &*node.kind else {
+            return Flow::default();
         };
+        let wishes = self.wishes(n, s);
         let all = cells.len() / across;
-        for rows in 1..all {
-            if self.tracks(n, rows, s).1 <= w {
-                return rows;
-            }
-        }
-        all
-    }
-
-    /// The cells' tracks in `w`, and the height of a row in them.
-    pub fn table(&mut self, n: usize, rows: usize, w: Unit, s: f32) -> (Vec<Unit>, Unit) {
-        let (mut tracks, all) = self.tracks(n, rows, s);
+        let in_rows = |rows| (rows, columns(node, &wishes, rows, s));
+        let mut fewer = (1..all).map(in_rows);
+        let fits = fewer.find(|(_, (_, wide))| *wide <= w);
+        let (rows, (mut tracks, wide)) = fits.unwrap_or_else(|| in_rows(all));
         // What it is short of comes off the first cells, which can be cut.
         if let Some(first) = tracks.first_mut() {
-            *first = (*first - (all - w).max(0)).max(0);
+            *first = (*first - (wide - w).max(0)).max(0);
         }
-        let Kind::Flow { across, .. } = &self.nodes[n].node.kind else {
-            return (tracks, 0);
-        };
         let mut row_h = 0;
         for i in 0..self.len(n) {
             let track = tracks[i / (rows * across) * across + i % across];
             row_h = row_h.max(self.size(self.kid(n, i), track, s, Of::Drawn).h);
         }
-        (tracks, row_h)
+        Flow {
+            rows,
+            tracks,
+            w: wide,
+            row_h,
+        }
     }
+}
+
+/// The tracks of a flow's cells, as wide as `wishes`, with `rows` rows in a
+/// column, column by column, and the width of it all.
+pub(crate) fn columns<L>(
+    flow: &Node<L>,
+    wishes: &[Unit],
+    rows: usize,
+    s: f32,
+) -> (Vec<Unit>, Unit) {
+    let Kind::Flow {
+        across,
+        cell_gaps,
+        column_gap,
+        ..
+    } = &*flow.kind
+    else {
+        return (Vec::new(), 0);
+    };
+    let (mut tracks, mut w) = (Vec::new(), 0);
+    for (i, column) in wishes.chunks(rows.max(1) * across).enumerate() {
+        if i > 0 {
+            w += column_gap.units(s);
+        }
+        for cell in 0..*across {
+            let track = column.iter().skip(cell).step_by(*across).max();
+            let track = track.copied().unwrap_or(0);
+            if cell > 0 && track > 0 {
+                w += cell_gaps[cell - 1].units(s);
+            }
+            w += track;
+            tracks.push(track);
+        }
+    }
+    (tracks, w)
 }

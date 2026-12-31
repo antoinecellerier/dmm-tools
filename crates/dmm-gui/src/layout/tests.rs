@@ -6,6 +6,7 @@ use eframe::egui::{self, pos2, vec2};
 use super::*;
 use crate::app::test_support::{click_at, headless_frame, key_tap, test_app};
 use crate::app::{App, styled_context};
+use dmm_layout::Item;
 
 /// A window `size` large, drawn from `tree` for as many frames as there are
 /// `events`, with where things were in the last.
@@ -271,4 +272,31 @@ fn a_panel_keeps_its_ids_in_another_place() {
     window.frame(vec![], &panel("statistics"), |_| ());
     let other = ids.take();
     assert!(other.iter().all(|id| !alone.contains(id)));
+}
+
+/// A text is measured with zeros for its digits, which has to give what the
+/// text itself would, beside anything a digit can stand by.
+#[test]
+fn a_text_is_as_wide_as_it_is_measured() {
+    let beside = (' '..='~').chain("\u{a0}\u{202f}éàçüµ°Ωσ∆±×·–—…".chars());
+    let pairs = beside.flat_map(|c| ('0'..='9').map(move |digit| format!("{digit}{c}{digit}")));
+    let texts: Vec<String> = pairs.chain(["OL".into(), String::new()]).collect();
+    let ctx = styled_context();
+    for pixels_per_point in [1.0, 1.25, 2.625] {
+        ctx.set_pixels_per_point(pixels_per_point);
+        headless_frame(&ctx, None, None, vec![], |ui| {
+            for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                let font = egui::FontId::new(14.0, family.clone());
+                let line = ui.fonts_mut(|f| f.row_height(&font));
+                for text in &texts {
+                    let measured = measure_text(ui, text, pt(14.0), &family);
+                    let color = egui::Color32::PLACEHOLDER;
+                    let drawn =
+                        ui.fonts_mut(|f| f.layout_no_wrap(text.clone(), font.clone(), color));
+                    assert_eq!(measured.width, drawn.size().x / 14.0, "{text:?}");
+                    assert_eq!(measured.line, line / 14.0, "{text:?}");
+                }
+            }
+        });
+    }
 }
