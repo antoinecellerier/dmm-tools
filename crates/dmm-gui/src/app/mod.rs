@@ -28,6 +28,7 @@ mod layout;
 mod marker_list;
 mod messages;
 mod meter_fit;
+mod notes;
 mod pins;
 mod plot_input;
 mod recording_panel;
@@ -332,11 +333,11 @@ pub(super) struct Connection {
     /// included, identifies whichever meter answers.
     pub(super) detecting: bool,
     /// What to tell the user about readings arriving two at a time, until
-    /// dismissed or the link goes ([`App::show_late_readings`]).
+    /// dismissed or the link goes ([`App::late_readings`]).
     pub(super) late_readings: Option<dmm_lib::transport::LateReadings>,
     /// The experimental meter on this link whose capture is asked for, by
     /// the row it goes by, until dismissed or the link goes
-    /// ([`App::show_capture_ask`]). Decided at the link's first reading.
+    /// ([`App::capture_ask`]). Decided at the link's first reading.
     pub(super) capture_ask: Option<registry::Listing>,
 }
 
@@ -1307,13 +1308,7 @@ impl App {
                         // already in or under the readout, and the help
                         // drawn under a window-filling reading would land
                         // off-screen.
-                        if let Some(notice) = &notice {
-                            self.show_notice_help(ui, notice);
-                        }
-                        self.show_bluetooth_offers(ui);
-                        self.show_screen_only_note(ui);
-                        self.show_late_readings(ui);
-                        self.show_capture_ask(ui);
+                        self.show_notes(ui, notice.as_ref());
                         self.show_specs_under_big_meter(ui, below);
 
                         if self.settings.shows(Panel::Statistics) {

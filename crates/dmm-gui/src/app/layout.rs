@@ -728,11 +728,8 @@ impl App {
         self.show_remote_controls(ui, 1.0, true);
         self.show_transform_editor(ui, 1.0);
         self.show_alarm_editor(ui, 1.0);
-        self.show_connection_help(ui);
-        self.show_bluetooth_offers(ui);
-        self.show_screen_only_note(ui);
-        self.show_late_readings(ui);
-        self.show_capture_ask(ui);
+        let notice = self.connection_notice();
+        self.show_notes(ui, notice.as_ref());
     }
 
     /// The big-meter toggle: ⊞ while a press gives the reading more of the

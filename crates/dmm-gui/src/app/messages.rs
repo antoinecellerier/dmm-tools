@@ -3,12 +3,11 @@
 //! reading column shows when there is nothing to read.
 
 use dmm_lib::protocol::{Stability, registry};
-use dmm_lib::text::TextKind;
 use dmm_shared::help::{Diagnosis, MeterChoice};
 use dmm_shared::l10n::Localizer;
 use dmm_shared::reopen::ReopenPin;
 use dmm_shared::tr;
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui;
 use log::{error, info, warn};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, mpsc};
@@ -19,25 +18,10 @@ use super::connection::{
     self, ConnectedMeter, DmmMessage, RECONNECT_INTERVAL, RECONNECT_LIMIT, RemoteCommand,
     ReopenSource, ThreadContext, spawn_acquisition,
 };
-use super::connection_issue::{ConnectionIssue, ConnectionNotice, NoticeKind, Unsupported};
-use super::toast::{ERROR_GLYPH, Toast, note_dismiss_button, note_dismissed};
+use super::connection_issue::ConnectionIssue;
+use super::toast::Toast;
 use super::{App, ConnectionState, Worker, named_device};
 use crate::settings::{CaptureAsk, format_sample_count};
-
-/// Where the capture ask sends a reader for how to run one.
-const CAPTURE_GUIDE_URL: &str =
-    "https://github.com/antoinecellerier/dmm-tools/blob/main/CONTRIBUTING.md#running-a-capture";
-
-/// The button that copies a note's command, small beside the command's small
-/// text; under Touch a button of the usual height, which a finger can hit.
-fn copy_button(ui: &mut Ui, l10n: &Localizer) -> egui::Response {
-    let label = tr!(l10n, "connection-late-copy");
-    if super::Sizing::of(ui.ctx()).touch {
-        ui.button(label)
-    } else {
-        ui.small_button(label)
-    }
-}
 
 /// How long quitting waits, past the exchange in flight, for the transport's own
 /// bounded disconnect.
@@ -1082,78 +1066,6 @@ impl App {
         breach
     }
 
-    /// Draw the notice for readings arriving two at a time under the
-    /// reading, until dismissed: the title, what happens and, where there
-    /// is one, the command that fixes the link, with a button to copy it.
-    ///
-    /// Not drawn in the big-meter modes, as the connection help is not.
-    pub(super) fn show_late_readings(&mut self, ui: &mut Ui) {
-        let Some(notice) = &self.connection.late_readings else {
-            return;
-        };
-        let warn_color = self
-            .settings
-            .theme_colors(ui.visuals().dark_mode)
-            .status_warning();
-        let mut close = None;
-        let mut copied = false;
-        ui.add_space(8.0);
-        // The close button goes in first, from the right, so the title wraps
-        // in what is left, as in a toast; inset by a scrollbar's width, as
-        // the column's bar floats over its right edge when it scrolls.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-            let scroll = &ui.spacing().scroll;
-            ui.add_space(scroll.bar_width + scroll.bar_outer_margin);
-            close = Some(note_dismiss_button(ui, &self.l10n));
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::TOP), |ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(format!("{ERROR_GLYPH} {}", self.l10n.late_readings_title()))
-                            .color(warn_color),
-                    )
-                    .wrap(),
-                );
-            });
-        });
-        ui.add(
-            egui::Label::new(RichText::new(self.l10n.late_readings_advice(notice)).small()).wrap(),
-        );
-        if let Some(command) = &notice.command {
-            ui.add_space(4.0);
-            // Copy follows the command's last word, on that line when there
-            // is room for it.
-            ui.horizontal_wrapped(|ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(command)
-                            .small()
-                            .family(egui::FontFamily::Monospace),
-                    )
-                    .wrap()
-                    .selectable(true),
-                );
-                copied = copy_button(ui, &self.l10n).clicked();
-            });
-            if copied {
-                ui.ctx().copy_text(command.clone());
-            }
-        }
-        if notice.report {
-            ui.add_space(4.0);
-            ui.add(
-                egui::Label::new(RichText::new(tr!(self.l10n, "connection-late-report")).small())
-                    .wrap(),
-            );
-        }
-        if close.is_some_and(|close| note_dismissed(ui, &close)) {
-            self.connection.late_readings = None;
-        }
-        if copied {
-            self.toasts
-                .push(Toast::info(tr!(self.l10n, "connection-late-copied")));
-        }
-    }
-
     /// A link's first reading, at `now`: an experimental meter this machine
     /// has not read before is noted, and one first read a few days ago has
     /// its capture asked for, unless that was dismissed.
@@ -1202,7 +1114,7 @@ impl App {
         }
     }
 
-    /// Whether [`Self::show_capture_ask`] draws its note: not over a link
+    /// Whether [`Self::capture_ask`] draws its note: not over a link
     /// that has a problem to tell, which comes first. A missed read is not
     /// one yet, and the note going and coming back with it would resize the
     /// reading the meter-only view fits, which keys its fit on this too.
@@ -1212,213 +1124,24 @@ impl App {
             && self.connection.late_readings.is_none()
     }
 
-    /// Draw the ask for a capture of an experimental meter under the
-    /// reading, until dismissed, which is for good: what a capture is for,
-    /// the command that runs one with a button to copy it, and a link to
-    /// the guide. A phone has no `dmm-cli`, so there the text says where to
-    /// run it and the command is left out.
-    ///
-    /// Not drawn in the big-meter modes, as the connection help is not.
-    pub(super) fn show_capture_ask(&mut self, ui: &mut Ui) {
-        if !self.capture_ask_shown() {
-            return;
-        }
-        let (Some(listing), Some(meter)) = (self.connection.capture_ask, &self.connection.meter)
-        else {
-            return;
-        };
-        let model = self.l10n.label(TextKind::Model, listing.display_name());
-        let warning = self.l10n.help().stability_warning(&model, meter.stability);
-        let no_cli = cfg!(target_os = "android");
-        let body = if no_cli {
-            tr!(
-                self.l10n,
-                "connection-capture-ask-body-computer",
-                warning = warning
-            )
-        } else {
-            tr!(self.l10n, "connection-capture-ask-body", warning = warning)
-        };
-        let mut close = None;
-        let mut copied = false;
-        ui.add_space(8.0);
-        // The close button first, from the right, as in the late-readings
-        // notice.
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-            let scroll = &ui.spacing().scroll;
-            ui.add_space(scroll.bar_width + scroll.bar_outer_margin);
-            close = Some(note_dismiss_button(ui, &self.l10n));
-            ui.with_layout(egui::Layout::left_to_right(egui::Align::TOP), |ui| {
-                let title = tr!(self.l10n, "connection-capture-ask-title");
-                ui.add(egui::Label::new(RichText::new(title).strong()).wrap());
-            });
-        });
-        ui.add(egui::Label::new(RichText::new(body).small()).wrap());
-        ui.add_space(4.0);
-        if !no_cli {
-            // One program reads the meter at a time, and this one has it.
-            let first = tr!(self.l10n, "connection-capture-ask-disconnect");
-            ui.add(egui::Label::new(RichText::new(first).small()).wrap());
-            let command = dmm_shared::help::capture_command(listing);
-            ui.horizontal_wrapped(|ui| {
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(&command)
-                            .small()
-                            .family(egui::FontFamily::Monospace),
-                    )
-                    .wrap()
-                    .selectable(true),
-                );
-                copied = copy_button(ui, &self.l10n).clicked();
-            });
-            if copied {
-                ui.ctx().copy_text(command);
-            }
-        }
-        ui.hyperlink_to(
-            RichText::new(tr!(self.l10n, "connection-capture-ask-link")).small(),
-            CAPTURE_GUIDE_URL,
-        )
-        .on_hover_text(tr!(self.l10n, "connection-capture-ask-link.hover"));
-        if close.is_some_and(|close| note_dismissed(ui, &close)) {
-            if let Some(ask) = self.settings.capture_asks.get_mut(listing.device.id) {
-                ask.dismissed = true;
-            }
-            self.connection.capture_ask = None;
-        }
-        if copied {
-            self.toasts
-                .push(Toast::info(tr!(self.l10n, "connection-late-copied")));
-        }
-    }
-
-    /// Whether [`Self::show_late_readings`] draws its notice. The meter-only
+    /// Whether [`Self::late_readings`] draws its notice. The meter-only
     /// view keys its fit on this, the notice taking room from the reading.
     pub(super) fn late_readings_note_shown(&self) -> bool {
         self.connection.late_readings.is_some()
     }
 
-    /// Whether [`Self::show_screen_only_note`] draws its line, for the
+    /// Whether [`Self::screen_only_note`] draws its line, for the
     /// meter-only view's fit as well.
     pub(super) fn screen_only_note_shown(&self) -> bool {
         self.last_measurement
             .as_ref()
             .is_some_and(|m| m.screen_only)
     }
-
-    /// A muted line under a reading the meter shows on its own screen only,
-    /// as a CMS's oscilloscope: the readout's dashes alone read as a fault.
-    pub(super) fn show_screen_only_note(&self, ui: &mut Ui) {
-        if !self.screen_only_note_shown() {
-            return;
-        }
-        ui.add_space(4.0);
-        ui.label(
-            RichText::new(self.l10n.help().screen_only_reading())
-                .small()
-                .color(ui.visuals().weak_text_color()),
-        );
-    }
-
-    /// Draw the whole notice under the reading: title, steps, and the
-    /// support-level feedback link where there is one.
-    ///
-    /// The big-meter modes do not call this — see [`App::connection_notice`].
-    pub(super) fn show_connection_help(&self, ui: &mut Ui) {
-        if let Some(notice) = self.connection_notice() {
-            self.show_notice_help(ui, &notice);
-        }
-    }
-
-    /// [`Self::show_connection_help`] for a notice the caller built: the
-    /// meter-only view, which keys its fit on the notice it draws.
-    pub(super) fn show_notice_help(&self, ui: &mut Ui, notice: &ConnectionNotice) {
-        let warn_color = self
-            .settings
-            .theme_colors(ui.visuals().dark_mode)
-            .status_warning();
-
-        // The two transient notices sit closer to the reading than an error
-        // does, as they always have: they replace themselves within seconds.
-        ui.add_space(match notice.kind {
-            NoticeKind::Detecting | NoticeKind::Waiting | NoticeKind::Ended => 4.0,
-            _ => 8.0,
-        });
-        ui.label(RichText::new(&notice.title).color(warn_color));
-        let unsupported = notice.unsupported.as_ref();
-        if let Some(found) = unsupported.filter(|found| found.leads) {
-            self.show_unsupported(ui, found);
-        }
-        // One section per link, each under its own bold label, so the cable
-        // steps and the Bluetooth steps are never read as one list.
-        for section in &notice.sections {
-            ui.add_space(4.0);
-            ui.label(
-                RichText::new(
-                    self.l10n
-                        .help()
-                        .section_label(&section.link, &section.check),
-                )
-                .small()
-                .strong(),
-            );
-            ui.label(
-                RichText::new(
-                    section
-                        .steps
-                        .iter()
-                        .map(|step| format!("  {step}"))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                )
-                .small()
-                .color(ui.visuals().weak_text_color()),
-            );
-        }
-        if !notice.body.is_empty() {
-            if !notice.sections.is_empty() {
-                ui.add_space(4.0);
-            }
-            ui.label(
-                RichText::new(&notice.body)
-                    .small()
-                    .color(ui.visuals().weak_text_color()),
-            );
-        }
-        if let Some((text, url)) = &notice.feedback_link {
-            ui.hyperlink_to(RichText::new(text).small().color(warn_color), url)
-                .on_hover_text(tr!(self.l10n, "connection-feedback.hover"));
-        }
-        if let Some(found) = unsupported.filter(|found| !found.leads) {
-            self.show_unsupported(ui, found);
-        }
-    }
-
-    /// Draw the unsupported instruments a failed Connect found on USB, as a
-    /// section like the steps', with the link that reports one.
-    fn show_unsupported(&self, ui: &mut Ui, found: &Unsupported) {
-        let help = self.l10n.help();
-        let weak = ui.visuals().weak_text_color();
-        ui.add_space(4.0);
-        ui.label(RichText::new(help.unsupported_heading()).small().strong());
-        let line = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).small().color(weak));
-        for instrument in &found.instruments {
-            line(ui, &format!("  {instrument}"));
-        }
-        line(ui, &help.unsupported_question());
-        let link = RichText::new(tr!(self.l10n, "connection-unsupported-report")).small();
-        ui.hyperlink_to(link, found.report_url())
-            .on_hover_text(tr!(self.l10n, "connection-unsupported-report.hover"));
-        line(ui, &help.unsupported_help());
-        if found.leads {
-            ui.add_space(4.0);
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::connection_issue::NoticeKind;
     use super::super::toast::ToastKind;
     use super::*;
     use crate::app::connection::ConnectedMeter;

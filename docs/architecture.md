@@ -485,6 +485,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/controls/` | The settings panel, its rows and the meter's remote buttons |
 | `app/layout.rs` | The panels, the columns that stack them and the big meter toggle |
 | `app/meter_fit.rs` | Big-meter sizing arithmetic |
+| `app/notes.rs` | The notes under the reading: the help while there is nothing to read, and what is asked or offered |
 | `app/stats_panel.rs` | The statistics panel |
 | `app/recording_panel.rs` | The Record / Export / Discard row and the sample log |
 | `app/marker_list.rs` | Placing markers and the recording log |

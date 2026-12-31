@@ -50,7 +50,7 @@ impl Heard {
     /// What a list calls this device among `others` (itself included): its
     /// name, with what opens it when another goes by the same name, as two
     /// adapters of one model do.
-    fn label<'a>(
+    pub(super) fn label<'a>(
         &self,
         l10n: &dmm_shared::l10n::Localizer,
         mut others: impl Iterator<Item = &'a Heard>,
@@ -100,9 +100,9 @@ pub(super) struct BluetoothPicker {
     pub(super) connect_heard: Option<Arc<Mutex<Vec<dmm_lib::DeviceInfo>>>>,
     /// Those devices, once that Connect found no meter: offered under its
     /// notice until the next Connect.
-    offered: Vec<Heard>,
+    pub(super) offered: Vec<Heard>,
     /// Whether the offer is unfolded into its rows.
-    unfolded: bool,
+    pub(super) unfolded: bool,
     /// The entry the keyboard was on when the open list was last drawn, by
     /// what opens it (`None` for Auto): where focus returns when the list
     /// opens again at a new height.
@@ -478,7 +478,7 @@ impl App {
 
     /// Whether the notice on screen is about the chosen device not opening,
     /// so going back to Auto is offered under it
-    /// ([`Self::show_bluetooth_offers`]).
+    /// ([`Self::bluetooth_offers`]).
     pub(super) fn offers_bluetooth_auto(&self) -> bool {
         use dmm_shared::help::Diagnosis;
         let Some(ConnectionIssue::Lib { diagnosis, .. }) = &self.connection.last_error else {
@@ -538,13 +538,13 @@ impl App {
 
     /// Whether the other devices the failed Connect heard are offered under
     /// its notice.
-    fn offers_other_devices(&self) -> bool {
+    pub(super) fn offers_other_devices(&self) -> bool {
         !self.bluetooth.offered.is_empty()
             && self.connection.last_error.is_some()
             && self.connection.state == ConnectionState::Disconnected
     }
 
-    /// What [`Self::show_bluetooth_offers`] draws, for the meter-only view
+    /// What [`Self::bluetooth_offers`] draws, for the meter-only view
     /// to key its fit on: nothing, the Auto button, the folded line, or the
     /// line with its rows.
     pub(super) fn bluetooth_offer_shape(&self) -> usize {
@@ -560,76 +560,9 @@ impl App {
     }
 
     /// Open `device` and keep it as the **Bluetooth device**.
-    fn pick_offered(&mut self, device: Heard) {
+    pub(super) fn pick_offered(&mut self, device: Heard) {
         self.choose_bluetooth_device(Some(device));
         self.connection.needs_reconnect = true;
-    }
-
-    /// Under a connection notice, what the **Bluetooth device** setting
-    /// can do about it. Under one about the chosen device, a button that
-    /// sets the row back to Auto and connects, which looks for the meter by
-    /// name again. Under one that found no meter by name, the other named
-    /// devices that Connect's scan heard, folded into one line: a meter
-    /// going by a name no entry lists is among them, and picking it chooses
-    /// it and connects.
-    ///
-    /// Not drawn in the big-meter modes, as the connection help is not.
-    pub(super) fn show_bluetooth_offers(&mut self, ui: &mut Ui) {
-        if self.offers_bluetooth_auto() {
-            ui.add_space(4.0);
-            let clicked = ui
-                .button(tr!(self.l10n, "connection-chosen-auto"))
-                .on_hover_text(tr!(self.l10n, "connection-chosen-auto.hover"))
-                .clicked();
-            if clicked {
-                self.choose_bluetooth_device(None);
-                self.connection.needs_reconnect = true;
-            }
-            return;
-        }
-        if !self.offers_other_devices() {
-            return;
-        }
-        ui.add_space(4.0);
-        let l10n = Arc::clone(&self.l10n);
-        let count = self.bluetooth.offered.len();
-        let heading = tr!(l10n, "connection-others-heard", count = count);
-        let header = egui::CollapsingHeader::new(RichText::new(heading).small())
-            .id_salt("bluetooth-others")
-            .open(Some(self.bluetooth.unfolded));
-        let mut picked = None;
-        let shown = header.show(ui, |ui| {
-            let hint = match self.picked_listing() {
-                Some(listing) => tr!(
-                    l10n,
-                    "connection-others-pick",
-                    meter = l10n.label(dmm_lib::text::TextKind::Model, listing.display_name())
-                ),
-                None => tr!(l10n, "connection-others-pick-auto"),
-            };
-            ui.add(
-                egui::Label::new(
-                    RichText::new(hint)
-                        .small()
-                        .color(ui.visuals().weak_text_color()),
-                )
-                .wrap(),
-            );
-            for device in &self.bluetooth.offered {
-                let row = ui
-                    .button(device.label(&l10n, self.bluetooth.offered.iter()))
-                    .on_hover_text(tr!(l10n, "connection-others-pick.hover"));
-                if row.clicked() {
-                    picked = Some(device.clone());
-                }
-            }
-        });
-        if shown.header_response.clicked() {
-            self.bluetooth.unfolded = !self.bluetooth.unfolded;
-        }
-        if let Some(device) = picked {
-            self.pick_offered(device);
-        }
     }
 }
 
@@ -933,7 +866,7 @@ mod tests {
         ctx.enable_accesskit();
         let frame = |app: &mut App, events| {
             let out = headless_frame(&ctx, None, None, events, |ui| {
-                app.show_bluetooth_offers(ui);
+                app.show_notes(ui, None);
             });
             a11y(&out).0
         };

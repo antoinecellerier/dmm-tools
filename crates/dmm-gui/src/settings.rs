@@ -523,7 +523,7 @@ pub struct Settings {
     pub hidden_series: BTreeSet<String>,
     /// The experimental meters this machine has read, by registry id: what
     /// decides when each one's capture ask shows, and whether it was
-    /// dismissed (`App::show_capture_ask`). Kept here and sent nowhere.
+    /// dismissed (`App::capture_ask`). Kept here and sent nowhere.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub capture_asks: BTreeMap<String, CaptureAsk>,
     /// What the user chose for each meter model in each of its modes: the
