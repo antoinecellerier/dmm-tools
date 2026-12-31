@@ -1,0 +1,234 @@
+# Layout engine design
+
+How a window decides what to draw where. What the user sees, and why a panel
+folds the way it does, is in the [UX design](ux-design.md); this is about the
+machinery that carries those decisions out. It is the crate
+`crates/dmm-layout`, which knows nothing of egui or meters.
+
+A surface does not draw itself. It returns a description: a small tree of what
+it is made of and of the ways it can be shown, best first. The window's
+description is its surfaces' put together. The engine measures the tree, makes
+every choice in it for the room there is, and lists what goes where. Then that
+is drawn.
+
+```rust
+fn reading_line(&self) -> Node {
+    choice("reading line", vec![
+        form("beside", row(vec![self.value().into(), self.mode().into()])),
+        form("under", column(vec![self.value().into(), self.mode().into()])),
+    ])
+    .rank(Rank::ReadingLine)
+}
+```
+
+Nothing here says at which width the mode moves under the value, what else
+gives way before it does, or how the change is kept from flickering.
+
+## Principles
+
+**Everything is measured before anything is drawn.** egui lays out as it
+draws, so a panel that wants to know what is below it has to guess, remember
+the last frame or draw twice. The engine has two passes instead, and a layout
+is right on the first frame it is shown.
+
+**A surface says what it can be, the engine which.** The order of the forms,
+the smallest text and what may be cut are judgements about content, and stay
+with it. Which form fits, together with everything else in the window, is one
+decision made in one place.
+
+**Data goes last.** What gives way first is set by rank, one scale for the
+window. A choice gets a better form only when every choice of a more important
+rank has its best one or can't have it, however deep in the tree either is,
+and it never takes room that a more important one was refused.
+
+**What ticks moves nothing.** Room is held by what a thing has needed, not by
+what it holds now: digits, units and badges come and go inside it. It is let
+go when the mode or the meter changes, never because a value got shorter. A
+new window size lets go of the lines held, which were for the old one, and not
+of the widths: a unit needs the same room in any window.
+
+**A form changes once.** Between two forms there is a band in which either
+stays: a better one comes back only with height to spare, or in a place that
+has widened a little more. So what makes a part higher for a moment can cost it
+a form, and no more than once. A place that keeps its width while the window
+changes, such as a column, asks for nothing to spare in it, or its forms would
+go by the sizes the window had before. Solving the same window twice gives the
+same layout, so nothing flips by itself. Another mode or meter is laid out as
+if it were the first.
+
+**The same input gives the same picture on every device.** The engine sees
+points, not platforms. A phone and a narrow window are the same case.
+
+## The vocabulary
+
+A `Node` is one of these; `tree.rs` has the exact rules.
+
+| Node | What it says |
+|---|---|
+| `leaf` | something that is drawn: a text, a button, the graph |
+| `row`, `column` | things beside or under each other, and which grow or give way |
+| `wrap`, `wrap_led` | things on as many lines as they take, each with what separates it from the one before; the last can have the rest of its line, and so stand at the end of it |
+| `flow` | rows of aligned cells, in as few rows as the width allows columns |
+| `choice` | the ways to show one thing, best first |
+| `follow` | a part in the form that goes with a choice made before it, without a say in it |
+| `fit_width` | text that shrinks before anything else is changed |
+| `fill` | text as large as the place allows, over several arrangements |
+| `scroll`, `page` | a part, or the whole, that scrolls once it can't be whole |
+
+And these are said of a node:
+
+| Said | Meaning |
+|---|---|
+| `hold` | its room only grows: the width of a text or a row of them, the lines of a `wrap`, or the height a `column` counts as in the choices |
+| `epoch` | what the held room below belongs to, such as the meter and its mode |
+| `room_for` | the room of another text is kept from the start |
+| `weighed_as` | it is drawn as it is but counts as something else in the choices |
+| `within` | something is drawn round it, or it is a part of something |
+
+**A length is points or a part of the text size.** `em` follows the size in
+force and stops at a floor, which is how a label is a part of the reading's
+size and never under the smallest legible one.
+
+**A stand-in is for what the user did.** Unfolding a list or a notice that
+shows for a moment must not cost another panel its form, so `weighed_as`
+counts it as folded or absent, and the column scrolls.
+
+**A name is the same thing everywhere.** Forms, held room and places go by
+names given in the tree. One name in two forms of something is one choice, so
+folding a panel does not reset what is in it.
+
+## Choices
+
+**Every choice always has a form.** They start at the lowest and, by rank,
+each takes the best that fits with what the others have. So a whole layout is
+weighed each time, a refused form costs nothing, and the order of things in
+the window does not matter, only their ranks.
+
+**What grows is left its comfort.** The graph asks for more than its least, and
+the others take better forms only while it has that. Where no forms leave it
+that much, all stay in their cheapest: a better one would take from what is
+short already, and a window made lower would show some part larger.
+
+**A free choice never costs a line.** Some things are worth showing only where
+there is room anyway, such as the cable's name in the top bar. Such a choice,
+marked `free`, takes a better form only where nothing gets higher by it. It
+comes after all the others whatever its rank, as what they look like decides
+what costs a line.
+
+**What can give way does so before a page scrolls.** A part can be asked for at
+a size, such as a panel's dragged height, with a least it goes down to. The
+page counts it at that least before it scrolls, and the choices at the size
+asked for: a better form elsewhere is not to be paid for by it.
+
+**What scrolls has no choices in it.** What is around a `scroll` counts only
+the lines it always shows, and a form chosen inside would have no height to go
+by. A `page` is the whole of its place and can have them. A scrolling part
+takes the height that is left over, up to its content's and before anything
+else that grows, from inside a row too: the values can scroll while the button
+beside them stays.
+
+**The smallest window is asked of the engine.** `least` is what the tree needs
+at its cheapest with the room held in it, so it follows every change to a
+surface by itself, and not a value that gets shorter.
+
+## Pieces
+
+The GUI's side is `crates/dmm-gui/src/layout/`: what a leaf is there, and how a
+layout is drawn with egui.
+
+**A piece measures and draws itself.** It implements `Draw`: a text, a button,
+or anything with code of its own to paint, such as the graph. The two have to
+agree, and in tests every piece drawn is compared with what it measured.
+
+**A piece owns what it shows.** The tree is built from the app, and then drawn
+with the app free to change, so a click is handled by the piece that was
+clicked and needs no list of actions to go through afterwards.
+
+**A name is an id.** What can have the focus or scrolls takes its egui id from
+its name alone. egui counts what was drawn before a widget, and that changes
+with the form of anything above it, which would lose the focus.
+
+**Groups are pieces too.** What stands `within` one is drawn in the same ui
+right after it: a landmark for screen readers, or a frame. A panel stands
+within one of its own, so that what comes and goes in it leaves the egui ids of
+the texts in the others alone.
+
+**A piece can lay out its own inside.** A solved place is a rectangle, and
+what is in it is the piece's own affair. The columns stand in a row, each a
+piece that solves a page of its own: they share the window's width and nothing
+else. The graph is one piece as well: its plot, minimap and histogram line up
+by their axes, whose labels are known once they are drawn. So is the table of
+the statistics, whose columns are shared by rows of different kinds. Its shapes
+are forms like any others.
+
+**Scrolling is drawn in one place.** Every part that scrolls brings the control
+that gets the focus into view, and a piece given to `scrolled_by` can draw it
+another way, with a bar or keys of its own.
+
+## Why it can be trusted
+
+**Lengths are whole numbers inside.** They count a small part of a point, and
+are rounded once, as they come in. A place that was found to fit is exactly as
+large when it is given out, with no tolerance to choose.
+
+**One promise, checked at every node.** A thing that has the room it takes
+gives each of its parts the room that takes; then it is enough that the whole
+fits. Debug builds check it as they place (`Layout::fault`), so a mistake
+names the node rather than showing up as two texts drawn over each other.
+
+**Choices settle.** On-screen forms are left only for better ones, in an order
+where no two are each better than the other. So a frame settles, and the next
+one with the same content is the same.
+
+**Tested on every small tree.** What is true of all trees two kinds deep is
+true of the kinds two by two, and `tests/small.rs` can go through all of them.
+`tests/random.rs` makes larger ones, `tests/window.rs` a meter's window, and
+`tests/kinds.rs` says what each kind does on the smallest tree that shows it.
+They found faults no window had shown yet.
+
+## Changing a window
+
+**Another form.** Give the choice one more `form`, in its place from best to
+last. The last is the one a window too small for anything gets, so it takes the
+least; the others need not get smaller one by one. What only some windows have
+room for is a `free` choice, which needs no thought about its rank.
+
+**Something that comes and goes.** A badge or a warning goes into the `wrap` or
+the row it is read with. A row of texts or a `wrap` that is held keeps its
+room. Where that room should be there from the start, as for a longer number,
+it is `room_for` the longest.
+
+**What belongs in an epoch.** What makes it another reading: the meter, the mode
+and whether there are sub-values. Not a range, a badge or a setting that can be
+switched on and off, or the room would be let go each time it changes.
+
+**Another panel.** It returns a `Node` and gets a place in the column's tree in
+`app/layout.rs`. If it has forms it needs a `Rank` there: how soon it gives way
+to the others. If its height is open it `grow`s, with the least it can be used
+at and a `comfort`, the height the others leave it before they take more
+themselves.
+
+**Something new to draw.** A text, a button or a link is there already. Anything
+else implements `Draw`, or is a `custom` piece where its size is known. In
+what it measures, only what follows the text size grows with it; padding is
+apart.
+
+## Smaller choices
+
+- **Text is measured once.** Widths grow with the text size and heights are
+  whole pixels, so one measure of a text gives its room at every size. Fitting
+  never asks for sizes that are not drawn, whose glyphs would fill the atlas.
+- **Text sizes go in steps.** A window resized slowly would otherwise need a
+  new size of every glyph each frame.
+- **Another arrangement needs noticeably larger text.** Otherwise two that are
+  about as good would take turns while a window is resized.
+- **A held line count is for the width it was seen in.** In a wider place the
+  same words take fewer lines, and holding must never change what the same
+  content would get. In larger text at that width they can take one more, so
+  one more is counted.
+- **What grows does not press its neighbours.** It asks a row for its least and
+  takes what is left, so a column keeps the width it was dragged to.
+- **A text that folds is laid out at each size tried.** How it folds can't be
+  told from one measure.
+- **No choices inside a `fill`.** Its arrangements are its choices. Two
+  searches for one place would each need the other's answer.

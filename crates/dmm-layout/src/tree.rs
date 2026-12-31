@@ -1,0 +1,650 @@
+//! What a surface says about itself.
+
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use crate::measure::{Size, Unit, needs};
+
+/// A name for something kept from one frame to the next, or asked about once
+/// the layout is made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Id(pub u64);
+
+pub fn id(name: impl Hash) -> Id {
+    let mut h = DefaultHasher::new();
+    name.hash(&mut h);
+    Id(h.finish())
+}
+
+/// A length that follows the text size in force, down to a floor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Len {
+    pub em: f32,
+    pub least: f32,
+}
+
+impl Len {
+    pub fn at(self, scale: f32) -> f32 {
+        (self.em * scale).max(self.least)
+    }
+    pub(crate) fn units(self, scale: f32) -> Unit {
+        needs(self.at(scale))
+    }
+}
+
+pub const fn pt(points: f32) -> Len {
+    Len {
+        em: 0.0,
+        least: points,
+    }
+}
+pub const fn em(em: f32, least: f32) -> Len {
+    Len { em, least }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Axis {
+    Across,
+    Down,
+}
+
+/// Where things smaller than their place stand across a row or a column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Align {
+    Start,
+    Center,
+    End,
+    /// Rows only: texts of different sizes on one baseline.
+    Baseline,
+    /// Each has the whole of it.
+    Fill,
+}
+
+/// How an item shares the length of its row or column. By itself it takes
+/// what it needs, and gives way down to the least it can be.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub(crate) struct Track {
+    /// The length asked for, in place of its content's.
+    pub want: Option<Unit>,
+    /// Never less than this, nor than its content's own least.
+    pub least: Unit,
+    /// What the others leave it before they take a better form.
+    pub comfort: Unit,
+    /// Its share of what is left over.
+    pub grow: f32,
+}
+
+#[derive(Clone)]
+pub struct Item<L> {
+    pub(crate) node: Node<L>,
+    pub(crate) track: Track,
+}
+
+impl<L> Item<L> {
+    /// One that grows is never shorter than this.
+    pub fn least(mut self, least: f32) -> Self {
+        self.track.least = needs(least);
+        self
+    }
+    /// In a column, the others leave one that grows this much before they take
+    /// a better form.
+    pub fn comfort(mut self, comfort: f32) -> Self {
+        self.track.comfort = needs(comfort);
+        self
+    }
+
+    /// Whether it stands apart from the others: a `nothing` is room between
+    /// them, or none at all.
+    pub(crate) fn has_gaps(&self) -> bool {
+        !matches!(self.node.kind, Kind::Nothing)
+    }
+    /// The gaps to count for it when it is `long`: it can still grow.
+    pub(crate) fn gaps(&self, long: Unit) -> Unit {
+        Unit::from((long > 0 || self.track.grow > 0.0) && self.has_gaps())
+    }
+}
+
+/// One way to show something. The key names it from frame to frame.
+#[derive(Clone)]
+pub struct Form<L> {
+    pub(crate) key: &'static str,
+    pub(crate) node: Node<L>,
+}
+
+pub fn form<L>(key: &'static str, node: impl Into<Node<L>>) -> Form<L> {
+    Form {
+        key,
+        node: node.into(),
+    }
+}
+
+#[derive(Clone)]
+pub struct Node<L> {
+    /// What the caller asks its place by.
+    pub(crate) id: Option<Id>,
+    pub(crate) epoch: Option<u64>,
+    pub(crate) hold: Option<Id>,
+    pub(crate) kind: Kind<L>,
+}
+
+#[derive(Clone)]
+pub(crate) enum Kind<L> {
+    Nothing,
+    Leaf {
+        leaf: L,
+        /// Others whose room it keeps from the start.
+        room_for: Vec<L>,
+    },
+    Stack {
+        axis: Axis,
+        gap: Len,
+        align: Align,
+        items: Vec<Item<L>>,
+    },
+    Wrap {
+        gap: Len,
+        line_gap: Len,
+        /// Its last item has the rest of its line.
+        last_fills: bool,
+        /// What stands before an item unless it starts a line, and the item.
+        items: Vec<(Option<Node<L>>, Node<L>)>,
+    },
+    Flow {
+        /// Row by row, each as many as there are cells across.
+        cells: Vec<Node<L>>,
+        across: usize,
+        /// Before each cell but the first.
+        cell_gaps: Vec<Len>,
+        /// The cells that stand at the end of their track.
+        ends: Vec<bool>,
+        column_gap: Len,
+        row_gap: Len,
+        /// What each row is a part of; none, or one a row.
+        within: Vec<L>,
+    },
+    Choice {
+        name: Id,
+        rank: u8,
+        /// It takes a better form only where that costs no height.
+        free: bool,
+        /// The choice is made elsewhere, and it is shown as that is.
+        follows: bool,
+        forms: Vec<Form<L>>,
+    },
+    /// Its text as large as the width lets it be.
+    Fit {
+        least: Len,
+        most: Len,
+        /// What has to fit, when it is not all of it.
+        by: Option<Box<Node<L>>>,
+        child: Box<Node<L>>,
+    },
+    /// The arrangement whose text can be the largest in the place it has.
+    Fill {
+        name: Id,
+        least: f32,
+        most: f32,
+        forms: Vec<Form<L>>,
+    },
+    Scroll {
+        name: Id,
+        /// What draws the scrolling, where that is not the usual.
+        by: Option<L>,
+        gutter: f32,
+        /// The lines of it that are always seen.
+        lines: usize,
+        /// It takes the height left over, up to what its content has.
+        fits_content: bool,
+        /// The height its content's forms are chosen for, where that is more
+        /// than it has.
+        judged_at: f32,
+        child: Box<Node<L>>,
+    },
+    /// Something drawn round it, or that it is a part of.
+    Within {
+        around: L,
+        /// On each side.
+        pad: Size,
+        child: Box<Node<L>>,
+    },
+    /// It is drawn as `child` and counts as `by`.
+    Weigh {
+        by: Box<Node<L>>,
+        child: Box<Node<L>>,
+    },
+}
+
+impl<L> Node<L> {
+    fn new(kind: Kind<L>) -> Self {
+        Self {
+            id: None,
+            epoch: None,
+            hold: None,
+            kind,
+        }
+    }
+
+    /// Something was said of a kind of node it means nothing for.
+    #[track_caller]
+    fn misuse(&self, what: &str) {
+        debug_assert!(false, "{what} says nothing of a {}", self.kind_name());
+    }
+
+    /// Its place can be asked for once the layout is made.
+    pub fn id(mut self, name: impl Hash) -> Self {
+        self.id = Some(id(name));
+        self
+    }
+    /// What is kept under it is let go when this changes.
+    pub fn epoch(mut self, of: impl Hash) -> Self {
+        self.epoch = Some(id(of).0);
+        self
+    }
+    /// Its room only grows until the epoch changes: the width of a leaf or of a
+    /// row of them, and until the window's size does too, the lines of a wrap.
+    /// Its texts are of the same sizes each time. A column is drawn as high as
+    /// it is, and counts as the highest it has been when forms are chosen.
+    pub fn hold(mut self, name: impl Hash) -> Self {
+        self.hold = Some(id(name));
+        self
+    }
+    /// A leaf that keeps the room this other one would take.
+    pub fn room_for(mut self, other: L) -> Self {
+        if let Kind::Leaf { room_for, .. } = &mut self.kind {
+            room_for.push(other);
+        } else {
+            self.misuse("room_for");
+        }
+        self
+    }
+    pub fn gap(mut self, by: Len) -> Self {
+        if let Kind::Stack { gap, .. } | Kind::Wrap { gap, .. } = &mut self.kind {
+            *gap = by;
+        } else {
+            self.misuse("gap");
+        }
+        self
+    }
+    /// Between the lines of a wrap, or the rows of a flow.
+    pub fn line_gap(mut self, by: Len) -> Self {
+        if let Kind::Wrap { line_gap: gap, .. } | Kind::Flow { row_gap: gap, .. } = &mut self.kind {
+            *gap = by;
+        } else {
+            self.misuse("line_gap");
+        }
+        self
+    }
+    /// The last item of a wrap has the rest of the line it is on, so that
+    /// something in it that grows sends what follows to the end of the line.
+    pub fn last_fills(mut self) -> Self {
+        if let Kind::Wrap { last_fills, .. } = &mut self.kind {
+            *last_fills = true;
+        } else {
+            self.misuse("last_fills");
+        }
+        self
+    }
+    pub fn align(mut self, to: Align) -> Self {
+        if let Kind::Stack { align, axis, .. } = &mut self.kind
+            && (to != Align::Baseline || *axis == Axis::Across)
+        {
+            *align = to;
+        } else {
+            self.misuse("align");
+        }
+        self
+    }
+    /// A flow's gaps: between the cells of a row, and between columns.
+    pub fn gaps(mut self, between: &[Len], columns: Len) -> Self {
+        if let Kind::Flow {
+            cell_gaps,
+            column_gap,
+            ..
+        } = &mut self.kind
+        {
+            for (gap, by) in cell_gaps.iter_mut().zip(between) {
+                *gap = *by;
+            }
+            *column_gap = columns;
+        } else {
+            self.misuse("gaps");
+        }
+        self
+    }
+    /// The cells of a flow that end where their track does.
+    pub fn ends(mut self, cells: &[bool]) -> Self {
+        if let Kind::Flow { ends, .. } = &mut self.kind {
+            ends.iter_mut().zip(cells).for_each(|(e, c)| *e = *c);
+        } else {
+            self.misuse("ends");
+        }
+        self
+    }
+    /// The rows of a flow are each a part of one of these, or it is drawn
+    /// round them, as with [`Node::within`].
+    pub fn rows_within(mut self, around: Vec<L>) -> Self {
+        match &mut self.kind {
+            Kind::Flow {
+                within,
+                cells,
+                across,
+                ..
+            } if around.len() * *across == cells.len() => *within = around,
+            _ => self.misuse("rows_within"),
+        }
+        self
+    }
+    /// Choices are made in this order, the most important first. No two in
+    /// one place have the same.
+    pub fn rank(mut self, to: impl Into<u8>) -> Self {
+        if let Kind::Choice { rank, .. } = &mut self.kind {
+            *rank = to.into();
+        } else {
+            self.misuse("rank");
+        }
+        self
+    }
+    /// A choice that takes a better form only where that costs no height: a
+    /// word more on a line, never a line more.
+    pub fn free(mut self) -> Self {
+        if let Kind::Choice { free, .. } = &mut self.kind {
+            *free = true;
+        } else {
+            self.misuse("free");
+        }
+        self
+    }
+    /// For [`fit_width`]: only this has to fit.
+    pub fn fitting(mut self, what: impl Into<Node<L>>) -> Self {
+        if let Kind::Fit { by, .. } = &mut self.kind {
+            *by = Some(Box::new(what.into()));
+        } else {
+            self.misuse("fitting");
+        }
+        self
+    }
+    /// For [`scroll`]: the forms in it are chosen as if it were this high.
+    pub fn judged_at(mut self, height: f32) -> Self {
+        if let Kind::Scroll { judged_at, .. } = &mut self.kind {
+            *judged_at = height;
+        } else {
+            self.misuse("judged_at");
+        }
+        self
+    }
+    /// Something that scrolls, with this to draw how it does.
+    pub fn scrolled_by(mut self, piece: L) -> Self {
+        if let Kind::Scroll { by, .. } = &mut self.kind {
+            *by = Some(piece);
+        } else {
+            self.misuse("scrolled_by");
+        }
+        self
+    }
+    /// It is a part of this, or this is drawn round it, `pad` away on each
+    /// side.
+    pub fn within(self, around: L, pad: Size) -> Self {
+        Self::new(Kind::Within {
+            around,
+            pad,
+            child: Box::new(self),
+        })
+    }
+    /// It counts as `by` when forms are chosen. Only for what scrolls: the
+    /// rest of it needs somewhere to go.
+    pub fn weighed_as(self, by: impl Into<Self>) -> Self {
+        Self::new(Kind::Weigh {
+            by: Box::new(by.into()),
+            child: Box::new(self),
+        })
+    }
+
+    /// Whether a [`scroll`] is a part of it, so that more height is of use.
+    pub(crate) fn has_scroll(&self) -> bool {
+        match &self.kind {
+            Kind::Scroll { fits_content, .. } => *fits_content,
+            Kind::Stack { items, .. } => items.iter().any(|item| item.node.has_scroll()),
+            Kind::Within { child, .. } => child.has_scroll(),
+            _ => false,
+        }
+    }
+
+    /// It takes what is left over, by `share`.
+    pub fn grow(self, share: f32) -> Item<L> {
+        Item {
+            node: self,
+            track: Track {
+                grow: share,
+                ..Track::default()
+            },
+        }
+    }
+    /// It asks for `want` and gives way down to `least`.
+    pub fn sized(self, want: f32, least: f32) -> Item<L> {
+        Item {
+            node: self,
+            track: Track {
+                want: Some(needs(want)),
+                least: needs(least),
+                ..Track::default()
+            },
+        }
+    }
+
+    pub(crate) fn kids<'n>(&'n self, mut f: impl FnMut(&'n Self)) {
+        match &self.kind {
+            Kind::Nothing | Kind::Leaf { .. } => {}
+            Kind::Stack { items, .. } => items.iter().for_each(|i| f(&i.node)),
+            Kind::Wrap { items, .. } => items.iter().for_each(|(lead, item)| {
+                f(item);
+                if let Some(lead) = lead {
+                    f(lead);
+                }
+            }),
+            Kind::Flow { cells, .. } => cells.iter().for_each(f),
+            Kind::Choice { forms, .. } | Kind::Fill { forms, .. } => {
+                forms.iter().for_each(|x| f(&x.node))
+            }
+            Kind::Scroll { child, .. } | Kind::Within { child, .. } => f(child),
+            Kind::Fit { child, by, .. } => {
+                f(child);
+                if let Some(by) = by {
+                    f(by);
+                }
+            }
+            Kind::Weigh { by, child } => {
+                f(child);
+                f(by);
+            }
+        }
+    }
+
+    fn kind_name(&self) -> &'static str {
+        match &self.kind {
+            Kind::Nothing => "nothing",
+            Kind::Leaf { .. } => "leaf",
+            Kind::Stack {
+                axis: Axis::Down, ..
+            } => "column",
+            Kind::Stack { .. } => "row",
+            Kind::Wrap { .. } => "wrap",
+            Kind::Flow { .. } => "flow",
+            Kind::Choice { .. } => "choice",
+            Kind::Fit { .. } => "fit",
+            Kind::Fill { .. } => "fill",
+            Kind::Scroll { .. } => "scroll",
+            Kind::Within { .. } => "within",
+            Kind::Weigh { .. } => "weigh",
+        }
+    }
+
+    /// The tree in words, for a test that fails.
+    pub fn sketch(&self) -> String {
+        let name = self.kind_name();
+        let mut under = Vec::new();
+        self.kids(|n| under.push(n.sketch()));
+        let held = if self.hold.is_some() { "*" } else { "" };
+        if under.is_empty() {
+            format!("{name}{held}")
+        } else {
+            format!("{name}{held}({})", under.join(" "))
+        }
+    }
+}
+
+impl<L> From<Node<L>> for Item<L> {
+    fn from(node: Node<L>) -> Self {
+        let scrolls = node.has_scroll();
+        Self {
+            node,
+            track: Track {
+                grow: f32::from(u8::from(scrolls)),
+                ..Track::default()
+            },
+        }
+    }
+}
+
+/// Nothing to draw. One that grows is room between the others, which stand no
+/// further apart for it.
+pub fn nothing<L>() -> Node<L> {
+    Node::new(Kind::Nothing)
+}
+pub fn leaf<L>(leaf: L) -> Node<L> {
+    Node::new(Kind::Leaf {
+        leaf,
+        room_for: Vec::new(),
+    })
+}
+fn stack<L>(axis: Axis, align: Align, items: Vec<Item<L>>) -> Node<L> {
+    Node::new(Kind::Stack {
+        axis,
+        gap: pt(0.0),
+        align,
+        items,
+    })
+}
+/// Items beside each other.
+pub fn row<L>(items: Vec<Item<L>>) -> Node<L> {
+    debug_assert!(
+        items.iter().all(|i| i.track.comfort == 0),
+        "comfort is a height: it says nothing in a row"
+    );
+    stack(Axis::Across, Align::Center, items)
+}
+/// Items under each other.
+pub fn column<L>(items: Vec<Item<L>>) -> Node<L> {
+    stack(Axis::Down, Align::Fill, items)
+}
+/// Items on as many lines as they take.
+pub fn wrap<L>(items: Vec<Node<L>>) -> Node<L> {
+    wrap_led(items.into_iter().map(|i| (None, i)).collect())
+}
+/// A wrap whose items may each have something before them, a separator, that
+/// is left out where the item starts a line.
+pub fn wrap_led<L>(items: Vec<(Option<Node<L>>, Node<L>)>) -> Node<L> {
+    Node::new(Kind::Wrap {
+        gap: pt(0.0),
+        line_gap: pt(0.0),
+        last_fills: false,
+        items,
+    })
+}
+/// Rows of cells in line with each other, in as few rows as the width lets
+/// them stand in columns.
+pub fn flow<L>(rows: Vec<Vec<Node<L>>>) -> Node<L> {
+    let across = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
+    let mut cells = Vec::with_capacity(rows.len() * across);
+    for row in rows {
+        let blank = across - row.len();
+        cells.extend(row);
+        cells.extend((0..blank).map(|_| nothing()));
+    }
+    Node::new(Kind::Flow {
+        within: vec![],
+        cells,
+        across,
+        cell_gaps: vec![pt(0.0); across - 1],
+        ends: vec![false; across],
+        column_gap: pt(0.0),
+        row_gap: pt(0.0),
+    })
+}
+/// The ways to show one thing, the best first and the one that takes the
+/// least last. The same name in two forms of something is the same choice.
+pub fn choice<L>(name: impl Hash, forms: Vec<Form<L>>) -> Node<L> {
+    Node::new(Kind::Choice {
+        name: id(name),
+        rank: 0,
+        free: false,
+        follows: false,
+        forms,
+    })
+}
+/// Shown in the form of the same key as the choice `name` before it in the
+/// same place, or in the last where none has it: a line under a panel that
+/// depends on how the panel is shown.
+pub fn follow<L>(name: impl Hash, forms: Vec<Form<L>>) -> Node<L> {
+    Node::new(Kind::Choice {
+        name: id(name),
+        rank: 0,
+        free: false,
+        follows: true,
+        forms,
+    })
+}
+/// `child` at the text size `size`.
+pub fn sized_text<L>(size: Len, child: impl Into<Node<L>>) -> Node<L> {
+    fit_width(size, size, child)
+}
+/// `child` at the largest text size from `least` to `most` its width allows.
+pub fn fit_width<L>(least: Len, most: Len, child: impl Into<Node<L>>) -> Node<L> {
+    Node::new(Kind::Fit {
+        least,
+        most,
+        by: None,
+        child: Box::new(child.into()),
+    })
+}
+/// The arrangement whose text can be the largest, from `least` to `most`, in
+/// the place it has.
+pub fn fill<L>(name: impl Hash, least: f32, most: f32, forms: Vec<Form<L>>) -> Node<L> {
+    Node::new(Kind::Fill {
+        name: id(name),
+        least,
+        most,
+        forms,
+    })
+}
+fn scrolls<L>(
+    name: impl Hash,
+    fits_content: bool,
+    gutter: f32,
+    lines: usize,
+    child: Node<L>,
+) -> Node<L> {
+    let name = id(name);
+    let mut node = Node::new(Kind::Scroll {
+        name,
+        by: None,
+        gutter,
+        lines,
+        fits_content,
+        judged_at: 0.0,
+        child: Box::new(child),
+    });
+    node.id = Some(name);
+    node
+}
+/// A page: it has the place it is given, and scrolls where that is too low.
+/// How far it has scrolled goes by its name.
+pub fn page<L>(name: impl Hash, child: impl Into<Node<L>>) -> Node<L> {
+    scrolls(name, false, 0.0, 0, child.into())
+}
+/// A part that scrolls once it can't be whole, and always shows `lines` of the
+/// flow it holds or starts with, or all of anything else; the bar has `gutter`
+/// beside it then. In a column it takes what is left over, up to all of it and
+/// before anything else grows, also from inside a row or a column in that. It
+/// has no choices in it.
+pub fn scroll<L>(name: impl Hash, gutter: f32, lines: usize, child: impl Into<Node<L>>) -> Node<L> {
+    scrolls(name, true, gutter, lines, child.into())
+}

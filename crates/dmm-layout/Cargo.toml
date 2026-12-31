@@ -1,0 +1,10 @@
+[package]
+name = "dmm-layout"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Layout engine of dmm-gui: picks the form each part of a window takes for the room there is, and says where it goes"
+
+[lints]
+workspace = true

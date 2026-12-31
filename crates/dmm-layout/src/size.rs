@@ -1,0 +1,567 @@
+//! What each thing takes, its choices as they are.
+
+use std::hash::Hasher;
+
+use crate::measure::{ENDLESS, Host, Measure, Unit, needs, points};
+use crate::solve::Solver;
+use crate::tree::{Axis, Item, Kind};
+
+/// What something takes in a width.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Takes {
+    pub w: Unit,
+    pub h: Unit,
+    /// How much wider than its place it is.
+    pub over: Unit,
+}
+
+impl Takes {
+    /// Too wide is worse than any height.
+    pub fn cost(self) -> (Unit, Unit) {
+        (self.over, self.h)
+    }
+    pub fn fits(self, h: Unit) -> bool {
+        self.over == 0 && self.h <= h
+    }
+}
+
+/// Which size of a thing is asked for.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Of {
+    /// As the choices weigh it: with the comfort it is left.
+    Need,
+    /// As it is drawn where there is room.
+    Drawn,
+    /// The least it is drawn in: what gives way has done so.
+    Tight,
+    /// Not a size: its widths.
+    Least,
+    Wish,
+}
+
+/// Numbers that are well mixed bits already.
+#[derive(Default)]
+pub(crate) struct Mix(u64);
+impl Hasher for Mix {
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 29)
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|b| self.write_u64((*b).into()));
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.write_u64(n.into());
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0.rotate_left(5) ^ n).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+    fn write_u128(&mut self, n: u128) {
+        self.write_u64(n as u64);
+        self.write_u64((n >> 64) as u64);
+    }
+}
+pub(crate) type Asked = (u32, u32, u32, u32, u128);
+
+impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
+    /// The narrowest `n` can be.
+    pub fn least_w(&mut self, n: usize, s: f32) -> Unit {
+        self.remember(n, 0, s, Of::Least, |me| Takes {
+            w: me.work_least(n, s),
+            ..Takes::default()
+        })
+        .w
+    }
+
+    /// The width `n` takes given all it wants.
+    pub fn wish_w(&mut self, n: usize, s: f32) -> Unit {
+        self.remember(n, 0, s, Of::Wish, |me| Takes {
+            w: me.work_wish(n, s),
+            ..Takes::default()
+        })
+        .w
+    }
+
+    fn work_least(&mut self, n: usize, s: f32) -> Unit {
+        let node = self.nodes[n].node;
+        match &node.kind {
+            Kind::Nothing => 0,
+            Kind::Leaf { .. } => {
+                let wish = self.wish_w(n, s);
+                self.nodes[n]
+                    .measure
+                    .and_then(|m| m.least)
+                    .map_or(wish, |l| needs(l).min(wish))
+            }
+            Kind::Stack {
+                axis: Axis::Down, ..
+            }
+            | Kind::Wrap { .. } => self.most(n, |me, k| me.least_w(k, s)),
+            Kind::Stack { gap, items, .. } => {
+                let (mut sum, mut wish, mut count) = (0, 0, 0);
+                for (i, item) in items.iter().enumerate() {
+                    let k = self.kid(n, i);
+                    let one = self.least_w(k, s).max(item.track.least);
+                    wish += self.wish_w(k, s).max(item.track.least);
+                    sum += one;
+                    count += Unit::from(one > 0 && item.has_gaps());
+                }
+                // One held gives way only by what its items do.
+                let held = self.nodes[n].wide.as_ref().map_or(0, |w| w.at(s) - wish);
+                let gaps = gap.units(s) * (count - 1).max(0);
+                sum + gaps + (held - gaps).max(0)
+            }
+            Kind::Flow { cells, across, .. } => {
+                if cells.is_empty() {
+                    return 0;
+                }
+                let (tracks, w) = self.tracks(n, cells.len() / across, s);
+                let mut first = 0;
+                for i in (0..cells.len()).step_by(*across) {
+                    first = first.max(self.least_w(self.kid(n, i), s));
+                }
+                w - tracks[0] + first
+            }
+            Kind::Choice { .. } => {
+                let f = self.form_of(n);
+                self.least_w(self.kid(n, f), s)
+            }
+            Kind::Fit { least, .. } => self.most(n, |me, k| me.least_w(k, least.at(s))),
+            Kind::Fill { least, .. } => {
+                let mut w = ENDLESS;
+                for i in 0..self.len(n) {
+                    w = w.min(self.least_w(self.kid(n, i), *least));
+                }
+                w
+            }
+            Kind::Scroll { gutter, .. } => self.least_w(self.kid(n, 0), s) + needs(*gutter),
+            Kind::Within { pad, .. } => self.least_w(self.kid(n, 0), s) + needs(pad.w) * 2,
+            Kind::Weigh { .. } => self.least_w(self.kid(n, 0), s),
+        }
+    }
+
+    fn work_wish(&mut self, n: usize, s: f32) -> Unit {
+        let node = self.nodes[n].node;
+        match &node.kind {
+            Kind::Nothing => 0,
+            Kind::Leaf { .. } => {
+                let own = self.nodes[n]
+                    .measure
+                    .map_or(0, |m| needs(m.text.at(s) * m.width + m.pad.w));
+                own.max(self.nodes[n].wide.as_ref().map_or(0, |w| w.at(s)))
+            }
+            Kind::Stack {
+                axis: Axis::Down, ..
+            } => self.most(n, |me, k| me.wish_w(k, s)),
+            Kind::Stack { gap, items, .. } => {
+                let (mut w, mut count) = (0, 0);
+                for (i, item) in items.iter().enumerate() {
+                    let one = self.asks(self.kid(n, i), item, s);
+                    w += one;
+                    count += item.gaps(one);
+                }
+                let w = w + gap.units(s) * (count - 1).max(0);
+                w.max(self.nodes[n].wide.as_ref().map_or(0, |h| h.at(s)))
+            }
+            Kind::Wrap { .. } => self.lines(n, ENDLESS, s).w,
+            Kind::Flow { .. } => self.tracks(n, 1, s).1.max(self.least_w(n, s)),
+            Kind::Choice { .. } => {
+                let f = self.form_of(n);
+                self.wish_w(self.kid(n, f), s)
+            }
+            Kind::Fit { most, .. } => self.wish_w(self.kid(n, 0), most.at(s)),
+            // It takes what it is given, so it asks for no more than it needs.
+            Kind::Fill { .. } => self.least_w(n, s),
+            Kind::Scroll { gutter, .. } => self.wish_w(self.kid(n, 0), s) + needs(*gutter),
+            Kind::Within { pad, .. } => self.wish_w(self.kid(n, 0), s) + needs(pad.w) * 2,
+            Kind::Weigh { .. } => self.wish_w(self.kid(n, 0), s),
+        }
+    }
+
+    fn most(&mut self, n: usize, f: impl Fn(&mut Self, usize) -> Unit) -> Unit {
+        let mut w = 0;
+        for i in 0..self.len(n) {
+            w = w.max(f(self, self.kid(n, i)));
+        }
+        w
+    }
+
+    /// The width item `k` asks of its row.
+    fn asks(&mut self, k: usize, item: &Item<L>, s: f32) -> Unit {
+        let floor = self.least_w(k, s).max(item.track.least);
+        match item.track.want {
+            Some(want) => want.max(floor),
+            None => self.wish_w(k, s).max(floor),
+        }
+    }
+
+    /// The widths of a row's items in `w`.
+    pub fn widths(&mut self, n: usize, w: Unit, s: f32) -> Vec<Unit> {
+        let node = self.nodes[n].node;
+        let Kind::Stack { gap, items, .. } = &node.kind else {
+            return Vec::new();
+        };
+        let (mut lens, mut floors, mut count) = (Vec::new(), Vec::new(), 0);
+        for (i, item) in items.iter().enumerate() {
+            let k = self.kid(n, i);
+            let floor = self.least_w(k, s).max(item.track.least);
+            // One that grows takes what the others leave, and does not press
+            // them for more.
+            let grows = item.track.grow > 0.0 && item.track.want.is_none() && w < ENDLESS / 2;
+            let len = if grows { floor } else { self.asks(k, item, s) };
+            count += item.gaps(len);
+            lens.push(len);
+            floors.push(floor);
+        }
+        let room = w - gap.units(s) * (count - 1).max(0);
+        let mut widths = share(
+            room,
+            &lens,
+            &floors,
+            &items.iter().map(|i| i.track.grow).collect::<Vec<_>>(),
+        );
+        // One that folded may need less than it was given, which leaves its
+        // neighbour nearer.
+        for (i, item) in items.iter().enumerate() {
+            if widths[i] < lens[i] && item.track.want.is_none() && item.track.grow == 0.0 {
+                let k = self.kid(n, i);
+                widths[i] = self.snug(k, widths[i], s);
+            }
+        }
+        widths
+    }
+
+    /// What `n` has use for of `w`: all of it where its lines would break
+    /// elsewhere in less.
+    pub fn snug(&mut self, n: usize, w: Unit, s: f32) -> Unit {
+        let one = self.size(n, w, s, Of::Drawn);
+        let lower = |me: &mut Self, of| me.size(n, one.w, s, of).h <= me.size(n, w, s, of).h;
+        if one.w < w && lower(self, Of::Drawn) && lower(self, Of::Tight) {
+            one.w
+        } else {
+            w
+        }
+    }
+
+    fn remember(
+        &mut self,
+        n: usize,
+        w: Unit,
+        s: f32,
+        of: Of,
+        work: impl FnOnce(&mut Self) -> Takes,
+    ) -> Takes {
+        let info = &self.nodes[n];
+        if info.crowded {
+            return work(self);
+        }
+        let asked = (
+            n as u32,
+            w as u32,
+            s.to_bits(),
+            of as u32,
+            self.forms & info.under,
+        );
+        if let Some(takes) = self.memo.get(&asked) {
+            return *takes;
+        }
+        let takes = work(self);
+        self.memo.insert(asked, takes);
+        takes
+    }
+
+    /// What `n` takes in `w`, its choices as they are.
+    pub fn size(&mut self, n: usize, w: Unit, s: f32, of: Of) -> Takes {
+        self.remember(n, w, s, of, |me| me.work_size(n, w, s, of))
+    }
+
+    /// The height of a leaf, and down to its baseline.
+    pub fn line(&self, m: &Measure, s: f32) -> (Unit, Unit) {
+        let text = m.text.at(s);
+        let whole = |v: f32| (v / self.pixel).round() * self.pixel;
+        let own = whole(m.line * text) + m.pad.h;
+        let above = (m.pad.h + (m.high - own).max(0.0)) / 2.0;
+        (
+            needs(own.max(m.high)),
+            needs(whole(m.ascent * text) + above),
+        )
+    }
+
+    fn work_size(&mut self, n: usize, w: Unit, s: f32, of: Of) -> Takes {
+        let node = self.nodes[n].node;
+        match &node.kind {
+            Kind::Nothing => Takes::default(),
+            Kind::Leaf { leaf, .. } => {
+                let Some(m) = self.nodes[n].measure else {
+                    return Takes::default();
+                };
+                let (least, wish) = (self.least_w(n, s), self.wish_w(n, s));
+                let h = if m.folds {
+                    needs(self.host.folded(leaf, m.text.at(s), points(w)))
+                } else {
+                    self.line(&m, s).0
+                };
+                Takes {
+                    w: wish.min(w.max(least)),
+                    h,
+                    over: past(least, w),
+                }
+            }
+            Kind::Stack {
+                axis: Axis::Down,
+                gap,
+                items,
+                ..
+            } => {
+                let (mut all, mut count) = (Takes::default(), 0);
+                for (i, item) in items.iter().enumerate() {
+                    let one = self.size(self.kid(n, i), w, s, of);
+                    let mut h = item.track.least.max(one.h);
+                    if of != Of::Tight {
+                        h = h.max(item.track.want.unwrap_or(0));
+                    }
+                    if of == Of::Need {
+                        h = h.max(item.track.comfort);
+                    }
+                    all.h += h;
+                    count += Unit::from(h > 0 && item.has_gaps());
+                    all.w = all.w.max(one.w);
+                    all.over += one.over;
+                }
+                all.h += gap.units(s) * (count - 1).max(0);
+                if let Some(name) = node.hold
+                    && of == Of::Need
+                {
+                    let epoch = self.nodes[n].epoch;
+                    all.h = self.kept.highest(name, epoch, w, s, all.h);
+                }
+                all
+            }
+            Kind::Stack {
+                gap, align, items, ..
+            } => {
+                let widths = self.widths(n, w, s);
+                let (mut all, mut count) = (Takes::default(), 0);
+                let (mut up, mut down) = (0, 0);
+                for (i, iw) in widths.iter().enumerate() {
+                    let k = self.kid(n, i);
+                    let one = self.size(k, *iw, s, of);
+                    count += Unit::from(*iw > 0 && items[i].has_gaps());
+                    all.w += iw;
+                    all.over += one.over;
+                    all.h = all.h.max(one.h);
+                    if *align == crate::tree::Align::Baseline {
+                        let base = self.base(k, *iw, s, one.h);
+                        up = up.max(base);
+                        down = down.max(one.h - base);
+                    }
+                }
+                all.h = all.h.max(up + down);
+                all.w += gap.units(s) * (count - 1).max(0);
+                all.over += past(all.w, w);
+                // The room it holds has to fit too, as a leaf's does.
+                all.over = all.over.max(past(self.least_w(n, s), w));
+                // One that gave way has all of its place: in only what it
+                // came to it would give way again.
+                let wish = self.wish_w(n, s);
+                all.w = if wish > w {
+                    all.w.max(w)
+                } else {
+                    all.w.max(wish)
+                };
+                all
+            }
+            Kind::Wrap { .. } => {
+                let lines = self.lines(n, w, s);
+                Takes {
+                    w: lines.w,
+                    h: lines.h,
+                    over: lines.over,
+                }
+            }
+            Kind::Flow {
+                across, row_gap, ..
+            } => {
+                let rows = self.rows(n, w, s);
+                let least = self.least_w(n, s);
+                let all = self.tracks(n, rows, s).1;
+                debug_assert!(*across > 0);
+                let h = stacked(rows, self.table(n, rows, w, s).1, row_gap.units(s));
+                Takes {
+                    w: all.min(w.max(least)),
+                    h,
+                    over: past(least, w),
+                }
+            }
+            Kind::Choice { .. } => {
+                let f = self.form_of(n);
+                self.size(self.kid(n, f), w, s, of)
+            }
+            Kind::Fit { .. } => {
+                let s = self.fit(n, w, s);
+                self.size(self.kid(n, 0), w, s, of)
+            }
+            Kind::Fill { least, .. } => {
+                let mut best = Takes {
+                    over: ENDLESS,
+                    ..Takes::default()
+                };
+                for i in 0..self.len(n) {
+                    let one = self.size(self.kid(n, i), w, *least, of);
+                    if one.cost() < best.cost() {
+                        best = one;
+                    }
+                }
+                Takes {
+                    w: if w < ENDLESS { w } else { self.least_w(n, s) },
+                    ..best
+                }
+            }
+            Kind::Scroll { gutter, lines, .. } => {
+                let k = self.kid(n, 0);
+                let inner = (w - needs(*gutter)).max(0);
+                let h = self.first_lines(k, inner, s, *lines);
+                Takes {
+                    w: self.wish_w(n, s).min(w),
+                    h,
+                    over: self.size(k, inner, s, of).over,
+                }
+            }
+            Kind::Within { pad, .. } => {
+                let pads = (needs(pad.w) * 2, needs(pad.h) * 2);
+                let one = self.size(self.kid(n, 0), (w - pads.0).max(0), s, of);
+                Takes {
+                    w: one.w + pads.0,
+                    h: one.h + pads.1,
+                    over: one.over,
+                }
+            }
+            Kind::Weigh { .. } => {
+                let child = self.size(self.kid(n, 0), w, s, of);
+                // The rest of it can scroll, but not to the side.
+                let h = if of == Of::Need {
+                    self.size(self.kid(n, 1), w, s, of).h
+                } else {
+                    child.h
+                };
+                Takes { h, ..child }
+            }
+        }
+    }
+
+    /// Down to the baseline of `n`, `h` high.
+    pub fn base(&mut self, n: usize, w: Unit, s: f32, h: Unit) -> Unit {
+        let node = self.nodes[n].node;
+        match &node.kind {
+            Kind::Leaf { .. } => self.nodes[n].measure.map_or(h, |m| self.line(&m, s).1),
+            Kind::Stack { axis, align, .. } if self.len(n) > 0 => {
+                let first = self.kid(n, 0);
+                let iw = if *axis == Axis::Across {
+                    self.widths(n, w, s)[0]
+                } else {
+                    w
+                };
+                let one = self.size(first, iw, s, Of::Drawn).h;
+                let base = self.base(first, iw, s, one);
+                if *axis == Axis::Across && *align == crate::tree::Align::Center {
+                    base + (h - one) / 2
+                } else {
+                    base
+                }
+            }
+            Kind::Choice { .. } => {
+                let f = self.form_of(n);
+                self.base(self.kid(n, f), w, s, h)
+            }
+            _ => h,
+        }
+    }
+
+    /// The height of the first `lines` lines of `n`.
+    fn first_lines(&mut self, n: usize, w: Unit, s: f32, lines: usize) -> Unit {
+        let node = self.nodes[n].node;
+        match &node.kind {
+            _ if lines == 0 => 0,
+            Kind::Flow { row_gap, .. } => {
+                let rows = self.rows(n, w, s);
+                stacked(
+                    rows.min(lines),
+                    self.table(n, rows, w, s).1,
+                    row_gap.units(s),
+                )
+            }
+            // What is under it is its last lines.
+            Kind::Stack {
+                axis: Axis::Down,
+                items,
+                ..
+            } if !items.is_empty() => {
+                let kids = (0..self.len(n)).map(|i| self.kid(n, i));
+                let kids: Vec<_> = kids.collect();
+                let mut firsts = kids.into_iter().map(|k| self.first_lines(k, w, s, lines));
+                firsts.find(|h| *h > 0).unwrap_or(0)
+            }
+            _ => self.size(n, w, s, Of::Drawn).h,
+        }
+    }
+}
+
+/// `count` of `each`, `gap` apart.
+fn stacked(count: usize, each: Unit, gap: Unit) -> Unit {
+    count as Unit * each + (count as Unit - 1).max(0) * gap
+}
+
+fn past(needs: Unit, has: Unit) -> Unit {
+    (needs - has).max(0)
+}
+
+/// Share `room` between lengths: what is short comes from what each has over
+/// its floor, in proportion, and what is left goes to those that grow. All of
+/// it is given out, to the last unit.
+pub(crate) fn share(room: Unit, lens: &[Unit], floors: &[Unit], grow: &[f32]) -> Vec<Unit> {
+    let mut out = lens.to_vec();
+    let over = lens.iter().sum::<Unit>() - room;
+    if over > 0 {
+        let gives: Vec<f32> = lens
+            .iter()
+            .zip(floors)
+            .map(|(l, f)| (l - f) as f32)
+            .collect();
+        let all = lens.iter().zip(floors).map(|(l, f)| l - f).sum::<Unit>();
+        let parts = split(over.min(all), &gives);
+        // None gives more than it has; what that leaves the next ones do.
+        let mut left = 0;
+        for i in 0..out.len() {
+            let gives = (parts[i] + left).min(lens[i] - floors[i]);
+            left += parts[i] - gives;
+            out[i] -= gives;
+        }
+        for i in 0..out.len() {
+            let gives = left.min(out[i] - floors[i]);
+            left -= gives;
+            out[i] -= gives;
+        }
+    } else if room < ENDLESS / 2 {
+        out.iter_mut()
+            .zip(split(-over, grow))
+            .for_each(|(l, part)| *l += part);
+    }
+    out
+}
+
+/// `all` in parts as large as `by` says, which add up to it.
+fn split(all: Unit, by: &[f32]) -> Vec<Unit> {
+    let sum: f32 = by.iter().sum();
+    let (mut upto, mut given) = (0.0, 0);
+    by.iter()
+        .map(|part| {
+            if sum <= 0.0 {
+                return 0;
+            }
+            upto += part;
+            let end = ((f64::from(all) * f64::from(upto / sum)).round() as Unit).min(all);
+            let part = end - given;
+            given = end;
+            part
+        })
+        .collect()
+}

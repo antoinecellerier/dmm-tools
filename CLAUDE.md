@@ -7,6 +7,7 @@ Rust workspace for communicating with digital multimeters via USB (CP2110, CH932
 - `crates/dmm-lib/` — library: the USB HID and Bluetooth LE transports, framing, measurement parsing, device tables, and one module per protocol family (listed in `docs/protocol.md`). Consumers use the `Dmm` API: protocol internals are `pub(crate)`, and only `protocol::registry` and `protocol::command` are `pub` for the CLI/GUI, plus the fixtures their tests take behind the `test-support` feature.
 - `crates/dmm-shared/` — app-only things the CLI and GUI must agree on that `dmm-lib` has no business carrying, compile-enforced: the settings schema, atomic writes, log levels, help text, localization, replay, export formats and wall time (module map in `docs/architecture.md`).
 - `crates/dmm-cli/` — CLI binary `dmm-cli`.
+- `crates/dmm-layout/` — layout engine for `dmm-gui`: no dependencies, knows of neither egui nor meters (`docs/layout-design.md`).
 - `crates/dmm-gui/` — GUI binary `dmm-gui` (eframe/egui), a library plus the `main.rs` that calls it.
 - `crates/dmm-android/` and `android/` — experimental Android build of `dmm-gui`: the shared library an activity loads (empty on other targets) and the Gradle project that packages it. Built by `scripts/android-build.sh`, and by CI's `android` job, not by the hook ("Building for Android" in `docs/development.md`).
 
@@ -105,6 +106,7 @@ Before committing a doc change, read the rule file that covers the doc (listed u
 
 - `docs/architecture.md` — crate layering, core concepts, the connect and reading paths, subsystems, design decisions by label, module map.
 - `docs/README.md` — index of the docs: one line per doc; a new doc gets its line there.
+- `docs/layout-design.md` — how a window chooses the form of each part and where it goes, and why.
 - `docs/keybindings-design.md` — dmm-gui's global keys and keyboard-layout handling, and why.
 - `docs/android-design.md` — the experimental Android build: how the activities, the shared library, the USB cables and Bluetooth fit, and why.
 - `docs/protocol.md` — index of per-family specs. Authoritative content lives in `docs/research/<family>/reverse-engineered-protocol.md`.

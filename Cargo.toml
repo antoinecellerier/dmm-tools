@@ -3,6 +3,7 @@ members = [
     "crates/dmm-lib",
     "crates/dmm-shared",
     "crates/dmm-cli",
+    "crates/dmm-layout",
     "crates/dmm-gui",
     "crates/dmm-android",
 ]
@@ -47,6 +48,10 @@ allow_attributes_without_reason = "warn"
 # build of them. opt-level 2 gained nothing over 1.
 [profile.dev.package."*"]
 debug = false
+opt-level = 1
+
+# It solves every frame, and its tests solve many thousands of windows.
+[profile.dev.package.dmm-layout]
 opt-level = 1
 
 # Incremental locally, which also brings cargo's default of 256 codegen

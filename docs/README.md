@@ -16,6 +16,7 @@ The [project README](../README.md) is the place to start for what the tools do.
 - [protocol.md](protocol.md): index of the wire-protocol specs, one per meter family, under [research/](research/).
 - [detection-design.md](detection-design.md): how `auto` tells meters apart, and what each family is probed with.
 - [capture-design.md](capture-design.md): the guided capture run a reporter uses to verify a meter, and its report.
+- [layout-design.md](layout-design.md): how a window chooses the form of each part and where it goes.
 - [localization-design.md](localization-design.md): what is translated, how, and what stays English.
 - [keybindings-design.md](keybindings-design.md): global keys, and keys that stay the same key on any keyboard layout.
 - [android-design.md](android-design.md): the experimental Android build.

@@ -24,6 +24,9 @@ and transport code stays in `dmm-lib`. Anything one binary alone needs stays in 
 **`dmm-cli`** is a `clap` binary, and **`dmm-gui`** an `eframe`/`egui` one. Neither holds protocol
 logic or knows a device by name, except the mock: both get their devices from the registry.
 
+**`dmm-layout`** stands apart: a layout engine with no dependencies, that knows of neither meters
+nor egui. [layout-design.md](layout-design.md) has its concepts.
+
 ## Core concepts
 
 - **Transport and link.** `Transport` is a link's byte I/O: a USB-HID bridge, a USBTMC device, a
@@ -447,6 +450,19 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `output.rs` | Where a run writes it |
 | `capture/` | The guided capture run, and `triage` of the report it writes |
 | `test_fixtures.rs` | Test helpers shared across modules |
+
+### dmm-layout
+
+| Module | Responsibility |
+|---|---|
+| `lib.rs` | What a caller uses |
+| `tree.rs` | `Node` and the functions that build one |
+| `measure.rs` | `Host`, which measures leaves, and the engine's own lengths |
+| `kept.rs` | `Kept`: the forms on screen and the room held between frames |
+| `solve.rs` | `solve` and `least`: reading a tree in, and the way through it |
+| `choose.rs` | Which form each choice has |
+| `size.rs`, `lines.rs`, `text.rs` | What things take: sizes, broken lines and columns, text fitted to a place |
+| `place.rs` | `Layout`: where everything goes, and the check that it fits |
 
 ### dmm-gui
 
