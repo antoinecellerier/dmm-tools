@@ -495,6 +495,19 @@ fn what_is_weighed_as_less_scrolls() {
 }
 
 #[test]
+fn a_scroll_weighed_as_something_has_the_height_left() {
+    let rows = || flow((0..6).map(|_| vec![boxed(80.0, 10.0)]).collect());
+    let list = scroll("rows", 8.0, 1, rows()).weighed_as(boxed(80.0, 10.0));
+    let tree = column(vec![list.into()]);
+    let l = once(&tree, 88.0, 40.0);
+    let heights = l.events.iter().filter_map(|e| match e {
+        Event::Scroll { rect, .. } => Some(rect.h),
+        _ => None,
+    });
+    assert_eq!(heights.collect::<Vec<_>>(), [40.0]);
+}
+
+#[test]
 fn a_page_chooses_as_if_it_were_as_high_as_it_is_judged_at() {
     let tree = |judged: f32| page("page", two("one", 0)).judged_at(judged);
     assert_eq!(once(&tree(0.0), 100.0, 20.0).form("one"), Some("small"));

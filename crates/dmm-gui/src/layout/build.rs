@@ -55,6 +55,11 @@ impl<'a, C: 'static> Cx<'a, C> {
         text(words, text_size(self.ui, &TextStyle::Body))
     }
 
+    /// The title of a dialog.
+    pub(crate) fn heading(&self, words: impl Into<String>) -> Text {
+        text(words, text_size(self.ui, &TextStyle::Heading))
+    }
+
     pub(crate) fn small(&self, words: impl Into<String>) -> Text {
         self.text(words).style(self.small_style())
     }

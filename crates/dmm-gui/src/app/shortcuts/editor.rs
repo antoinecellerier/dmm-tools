@@ -11,18 +11,20 @@ use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, Key, Modifiers, RichText};
+use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::a11y::ResponseA11yExt;
-use crate::app::App;
 use crate::app::controls::meter_buttons::{Buttons, MeterAction, is_shared};
 use crate::app::controls::remote::{split_corners, split_gap};
 use crate::app::shortcuts::global_keys::{self, Change, KeyState, Refusal};
 use crate::app::shortcuts::help::{
-    COLUMN_GAP, Heights, MOST_COLUMNS, SCREEN_MARGIN, SECTIONS, TitleAction, column_sections,
-    columns_for, reset_action, scroll_by, title_row,
+    Heights, SECTIONS, Sections, in_columns, scroll_keys, takes_focus,
 };
 use crate::app::shortcuts::{self, BoundKey, Chord, Section, Shortcut, SideButton, Unbindable};
 use crate::app::toast::ERROR_GLYPH;
+use crate::app::{App, HelpScroll};
+use crate::layout::{AsNode as _, Cx, Node, column, custom, line_across, row, said, scroll, space};
 
 /// Width of one column of groups; a narrow window gets less. At the default
 /// density the longest name ("Toggle reference lines, and type the values",
@@ -31,6 +33,9 @@ use crate::app::toast::ERROR_GLYPH;
 /// more keys wraps them. Two columns then fit a 940 pt window and three a
 /// 1400 pt one.
 const COLUMN_WIDTH: f32 = 430.0;
+
+/// The dialog's name in its layout.
+const EDITOR: &str = "shortcut editor";
 
 /// Narrower than this, an action's keys go under its name instead of
 /// beside it.
@@ -115,72 +120,15 @@ pub(in crate::app) enum Target {
     Done,
 }
 
-/// What the editor measured of itself the last time it was drawn at rest.
-/// The modal's width has to be set before anything is placed in it, so the
-/// column count is chosen from these, as the help's is.
-///
-/// At rest only: a line that opens under a row while a key is waited for or
-/// asked about makes its group taller, and a count that followed it would
-/// move every row as the user starts to edit one. The count stays a
-/// function of the window and of what the list holds, so resizing the
-/// window mid-question still reflows it; the taller column scrolls.
-pub(in crate::app) struct EditorLayout {
-    /// Each group as tall as it was drawn. Zero until measured.
-    group_heights: Heights,
-    /// What the modal is taller than its list by — the title, the
-    /// instructions and the foot — in one, two and three columns: their
-    /// text wraps less in a wider modal. Zero until measured in `room`.
-    /// With the latest alone, a list that fits one column only under the
-    /// shorter head of two would change columns every frame.
-    chrome: [f32; 3],
-    /// The room `chrome` was measured in.
-    room: egui::Vec2,
-    /// How many columns last frame was drawn in, and which groups each
-    /// held ([`column_sections`]).
-    columns: usize,
-    split: Vec<(usize, usize)>,
-}
-
-impl Default for EditorLayout {
-    fn default() -> Self {
-        Self {
-            group_heights: [0.0; SECTIONS],
-            chrome: [0.0; 3],
-            room: egui::Vec2::ZERO,
-            columns: 1,
-            split: Vec::new(),
-        }
-    }
-}
-
-impl EditorLayout {
-    /// How many columns the groups take in `room`, the bar's width taken
-    /// off it: the help's choice ([`columns_for`]), made for each count
-    /// with the chrome that count is drawn with. A count not drawn yet is
-    /// tried with the least chrome known: if that was too hopeful, drawing
-    /// it once measures it, and the choice is then made on the facts.
-    fn columns(&self, room: egui::Vec2, gap: egui::Vec2) -> usize {
-        let least = self
-            .chrome
-            .iter()
-            .copied()
-            .filter(|chrome| *chrome > 0.0)
-            .fold(f32::INFINITY, f32::min);
-        let least = if least.is_finite() { least } else { 0.0 };
-        let most = MOST_COLUMNS;
-        (1..=most)
-            .find(|&columns| {
-                let chrome = match self.chrome[columns - 1] {
-                    measured if measured > 0.0 => measured,
-                    _ => least,
-                };
-                let room = room - egui::vec2(0.0, chrome);
-                // No more than `columns`: these fit, or are all the width
-                // holds.
-                columns_for(self.group_heights, COLUMN_WIDTH, room, gap) <= columns
-            })
-            .unwrap_or(most)
-    }
+/// How tall each group was when last drawn. The dialog is laid out before
+/// what is in it is drawn, and a group's rows are egui's to lay out.
+#[derive(Clone, Copy, Default)]
+pub(in crate::app) struct GroupHeights {
+    now: Heights,
+    /// While nothing was being edited: a line that opens under a row then
+    /// makes its group taller, and columns that followed it would move every
+    /// row as the user starts to edit one.
+    at_rest: Heights,
 }
 
 /// The editor's state while it shows.
@@ -193,9 +141,8 @@ pub(in crate::app) struct Editor {
     focused: Option<Slot>,
     /// The choice of the "+" menu that had the keyboard when last drawn.
     focused_kind: Option<usize>,
-    /// How tall the note under the list was drawn, the spacing above it
-    /// included: the list gets what is left.
-    footer_height: f32,
+    /// What the rows drawn this frame report.
+    drawn: RowOutcome,
 }
 
 impl Editor {
@@ -352,8 +299,7 @@ struct KeyChip {
     change: Option<Change>,
 }
 
-/// One action's row, as plain data: the modal's closure borrows nothing of
-/// the app.
+/// One action's row, as plain data: what draws it borrows nothing of the app.
 struct Row {
     shortcut: Shortcut,
     label: String,
@@ -364,6 +310,14 @@ struct Row {
     /// holds: one that no other app receives any more, one the system does
     /// not hold.
     notes: Vec<String>,
+}
+
+/// The list, as plain data.
+struct List {
+    context: RowContext,
+    groups: Vec<Group>,
+    /// Shown under the last group, the meter's.
+    others: Vec<OtherMeterKeys>,
 }
 
 struct Group {
@@ -394,10 +348,7 @@ enum Act {
     Reset(Shortcut),
     Replace,
     Cancel,
-    AskResetAll,
     Forget(String),
-    Done,
-    Close,
 }
 
 /// The "×" joined to a key's chip: what it shows on hover and what a screen
@@ -579,15 +530,15 @@ fn refusal_text(l10n: &Localizer, key: &str, chord: Chord, why: Unbindable) -> S
 }
 
 /// What drawing a row needs of the editor around it.
-struct RowContext<'a> {
-    l10n: &'a Localizer,
+struct RowContext {
+    l10n: Arc<Localizer>,
     state: Editing,
     focus: Option<Target>,
     /// The key a conflict is about, as written.
-    pressed: Option<&'a str>,
+    pressed: Option<String>,
     /// The line to show under the row the state is about.
-    conflict: Option<&'a str>,
-    refusal: Option<&'a str>,
+    conflict: Option<String>,
+    refusal: Option<String>,
     /// The theme's warning colour, for a question's frame and glyph.
     warning: egui::Color32,
     /// Whether "+" asks which kind of key to add: where a key can be
@@ -613,8 +564,8 @@ struct RowOutcome {
 
 /// One action: its name, its keys as chips, "+", and "↺" while they are not
 /// the defaults; then the line its state calls for.
-fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutcome) {
-    let l10n = context.l10n;
+fn show_row(ui: &mut egui::Ui, context: &RowContext, row: &Row, out: &mut RowOutcome) {
+    let l10n = &*context.l10n;
     let label = row.label.as_str();
     let (waiting, losing) = match context.state {
         Editing::Capturing { slot, .. } if slot.shortcut == row.shortcut => (Some(slot), None),
@@ -636,7 +587,7 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
                         remove: Option<&str>,
                         click: Act| {
             let pressing = waiting == Some(slot);
-            let text = match context.pressed {
+            let text = match &context.pressed {
                 // The key that was pressed for it, while the question of
                 // taking it stands.
                 Some(pressed) if pressing => RichText::new(pressed).monospace(),
@@ -833,7 +784,7 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
         Editing::Capturing { global, .. } => {
             // Told, not asked: the warning's glyph and colour without the
             // frame a question has.
-            if let Some(refusal) = context.refusal {
+            if let Some(refusal) = &context.refusal {
                 ui.horizontal_top(|ui| {
                     ui.label(RichText::new(ERROR_GLYPH).color(context.warning));
                     inline_line(ui, RichText::new(refusal).color(context.warning));
@@ -848,7 +799,7 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
             inline_line(ui, RichText::new(waiting).color(weak));
         }
         Editing::Conflict { .. } => {
-            let question = context.conflict.unwrap_or_default();
+            let question = context.conflict.as_deref().unwrap_or_default();
             question_block(ui, context.warning, question, |ui| {
                 let id = egui::Id::unique("shortcut_replace_cancel");
                 let text = RichText::new(tr!(l10n, "shortcuts-edit-cancel"));
@@ -883,12 +834,12 @@ fn row(ui: &mut egui::Ui, context: &RowContext<'_>, row: &Row, out: &mut RowOutc
 /// [`App::handle_shortcut_editor_keys`]'s.
 fn kind_menu(
     ui: &egui::Ui,
-    context: &RowContext<'_>,
+    context: &RowContext,
     add: Slot,
     plus: egui::Rect,
     out: &mut RowOutcome,
 ) {
-    let l10n = context.l10n;
+    let l10n = &*context.l10n;
     let id = egui::Id::unique("shortcut_add_menu");
     let anchor = egui::PopupAnchor::ParentRect(plus);
     let shown = egui::Popup::new(id, ui.ctx().clone(), anchor, ui.layer_id())
@@ -1453,29 +1404,10 @@ impl App {
             .collect()
     }
 
-    /// The help modal with the editor for a body. The same modal, by its
-    /// id: the swap keeps its place on screen and its hold on the focus.
-    pub(in crate::app) fn show_shortcut_editor(&mut self, ctx: &egui::Context) {
-        self.sync_keymap(ctx);
-        let groups = self.editor_groups(ctx);
-        let others = self.other_meter_keys(ctx);
-        let l10n = self.l10n.clone();
-        let l10n = l10n.as_ref();
-        let changed = self.shortcuts_changed();
-        let warning = self
-            .settings
-            .theme_colors(ctx.global_style().visuals.dark_mode)
-            .status_warning();
-        let Some(editor) = self.shortcut_help.editor.as_ref() else {
-            return;
-        };
-        let (state, focus, footer) = (editor.state, editor.focus, editor.footer_height);
-        // The reset button's place in the focus is Done's while it is gone:
-        // after the reset, which leaves nothing to reset.
-        let focus = match focus {
-            Some(Target::ResetAll) if !changed => Some(Target::Done),
-            focus => focus,
-        };
+    /// The list to draw, and what its rows are to show of the editor's state.
+    fn editor_list(&self, ctx: &egui::Context, editor: &Editor) -> List {
+        let l10n = &*self.l10n;
+        let state = editor.state;
         let pressed = match state {
             Editing::Conflict { key, .. } => Some(self.keymap.render(ctx, l10n, key)),
             _ => None,
@@ -1502,230 +1434,174 @@ impl App {
             }
             _ => None,
         };
-        let context = RowContext {
-            l10n,
-            state,
-            focus,
-            pressed: pressed.as_deref(),
-            conflict: conflict.as_deref(),
-            refusal: refusal.as_deref(),
-            warning,
-            kinds: self.global_keys.supported(),
-            desktop_picks: self.global_keys.desktop_picks(),
+        let colors = self
+            .settings
+            .theme_colors(ctx.global_style().visuals.dark_mode);
+        List {
+            context: RowContext {
+                l10n: self.l10n.clone(),
+                state,
+                focus: editor.focus,
+                pressed,
+                conflict,
+                refusal,
+                warning: colors.status_warning(),
+                kinds: self.global_keys.supported(),
+                desktop_picks: self.global_keys.desktop_picks(),
+            },
+            groups: self.editor_groups(ctx),
+            others: self.other_meter_keys(ctx),
+        }
+    }
+
+    /// The editor. The title and the foot stay put and the list scrolls
+    /// between them.
+    fn editor(&self, cx: &Cx<'_>, room: egui::Vec2, list: List, owed: HelpScroll) -> Node {
+        let l10n = cx.l10n;
+        let focus = list.context.focus;
+        // The reset button's place in the focus is Done's while it is gone:
+        // after the reset, which leaves nothing to reset.
+        let resets = focus == Some(Target::ResetAll);
+        let to_done = focus == Some(Target::Done) || resets && !self.can_reset_shortcuts();
+        let done = || {
+            let done = cx.button(said!(cx, "shortcuts-edit-done"));
+            Some(
+                done.does(Self::leave_editor)
+                    .each_frame(takes_focus(to_done)),
+            )
         };
-        let scroll = std::mem::take(&mut self.shortcut_help.scroll);
-
-        // Measured against the screen, as the help is: inside a modal the
-        // available size is last frame's.
-        let screen = ctx.content_rect();
-        let style = ctx.global_style();
-        let margins = egui::Frame::popup(&style).total_margin().sum();
-        let room = egui::vec2(
-            screen.width() - margins.x - SCREEN_MARGIN,
-            screen.height() - margins.y - SCREEN_MARGIN,
-        );
-        let spacing = style.spacing.item_spacing;
-        // The bar floats over the list's edge: the columns stay clear of it.
-        let bar = style.spacing.scroll.bar_width + style.spacing.scroll.bar_inner_margin;
-        let group_gap = spacing.y * 2.0;
-        let gap = spacing + egui::vec2(COLUMN_GAP, group_gap);
-        // Chosen before the modal opens, from what the editor last measured
-        // at rest: see `EditorLayout`.
-        let layout = &mut self.shortcut_help.editor_layout;
-        let columns = layout.columns(room - egui::vec2(bar, 0.0), gap);
-        let split = column_sections(layout.group_heights, columns, gap.y);
-        if columns != layout.columns || split != layout.split {
-            layout.columns = columns;
-            layout.split.clone_from(&split);
-            // The modal widens from last frame's left edge, off centre, and
-            // a group moved to another column is laid out anew: not a frame
-            // to show, as in the help.
-            ctx.request_discard("shortcut editor columns");
-            ctx.request_repaint();
-        }
-        let column_width = COLUMN_WIDTH.min(room.x - bar).max(0.0);
-        let n = columns as f32;
-        let width = n * column_width + (n - 1.0) * gap.x + bar;
-        let mut out = RowOutcome::default();
-        let mut footer_height = None;
-        let mut measured = None;
-        let modal = egui::Modal::new(egui::Id::unique("shortcut_help_modal")).show(ctx, |ui| {
-            ui.set_width(width);
-            ui.set_max_height(room.y);
-            let (done, done_hover) = (
-                tr!(l10n, "shortcuts-edit-done"),
-                tr!(l10n, "shortcuts-edit-done.hover"),
-            );
-            let (reset, reset_short, reset_hover) = (
-                tr!(l10n, "shortcuts-reset"),
-                tr!(l10n, "shortcuts-reset.short"),
-                tr!(l10n, "shortcuts-reset.hover"),
-            );
-            let mut actions = vec![TitleAction {
-                caption: &done,
-                short: None,
-                hover: &done_hover,
-            }];
-            // While there is something to reset.
-            if changed {
-                actions.push(reset_action(&reset, &reset_short, &reset_hover));
-            }
-            let title = title_row(ui, l10n, &tr!(l10n, "shortcuts-edit-title"), &actions);
-            if let Some(done) = title.actions.first() {
-                if focus == Some(Target::Done) {
-                    done.request_focus();
-                    out.took_focus = true;
-                }
-                if done.clicked() {
-                    out.act = Some(Act::Done);
-                }
-            }
-            if let Some(reset) = title.actions.get(1) {
-                if focus == Some(Target::ResetAll) {
-                    reset.request_focus();
-                    out.took_focus = true;
-                }
-                if reset.clicked() {
-                    out.act = Some(Act::AskResetAll);
-                }
-            }
-            if title.close.clicked() {
-                out.act = Some(Act::Close);
-            }
-            ui.add(egui::Label::new(tr!(l10n, "shortcuts-edit-intro")).wrap());
-            ui.separator();
-            let head_height = ui.min_rect().height() + spacing.y;
-            // One group: its heading, its rows and, under the meter's, the
-            // keys saved for other meters.
-            let mut group = |ui: &mut egui::Ui, index: usize| {
-                let group = &groups[index];
-                ui.label(RichText::new(&group.heading).strong());
-                if let Some(caption) = &group.caption {
-                    let weak = ui.visuals().weak_text_color();
-                    ui.add(egui::Label::new(RichText::new(caption).small().color(weak)).wrap());
-                }
-                for each in &group.rows {
-                    row(ui, &context, each, &mut out);
-                }
-                if index + 1 < groups.len() || others.is_empty() {
-                    return;
-                }
-                ui.add_space(group_gap);
-                egui::CollapsingHeader::new(tr!(l10n, "shortcuts-edit-others"))
-                    .id_salt("shortcut_editor_others")
-                    .default_open(false)
-                    .show(ui, |ui| {
-                        for other in &others {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(&other.command).monospace());
-                                ui.label(RichText::new(&other.keys).monospace());
-                                let id = egui::Id::unique(("shortcut_other", &other.id));
-                                let text = RichText::new(tr!(l10n, "shortcuts-edit-others-remove"));
-                                let remove = fixed_button(ui, id, text, false).a11y_label(&tr!(
-                                    l10n,
-                                    "shortcuts-edit-others-remove.a11y",
-                                    button = other.command.as_str()
-                                ));
-                                if remove.clicked() {
-                                    out.act = Some(Act::Forget(other.id.clone()));
-                                }
-                            });
-                        }
-                    });
-            };
-            // The title and the foot stay put and the list scrolls between
-            // them; with room for all of it the scroller shrinks to its
-            // content and shows no bar.
-            let heights = egui::ScrollArea::vertical()
-                .id_salt("shortcut_editor_scroll")
-                .auto_shrink([false, true])
-                .max_height((ui.available_height() - footer).max(0.0))
-                .show(ui, |ui| {
-                    scroll_by(ui, scroll);
-                    // Drawn column by column, so Tab runs down one and then
-                    // the next. A group is never split: the columns are
-                    // whole groups, split as the help's sections are.
-                    let mut heights = [0.0; SECTIONS];
-                    ui.horizontal_top(|ui| {
-                        for (i, &(start, end)) in split.iter().enumerate() {
-                            if i > 0 {
-                                ui.add_space(COLUMN_GAP);
-                            }
-                            ui.allocate_ui_with_layout(
-                                egui::vec2(column_width, ui.available_height()),
-                                egui::Layout::top_down(egui::Align::Min),
-                                |ui| {
-                                    // Each column as wide as the next,
-                                    // whatever its rows hold.
-                                    ui.set_width(column_width);
-                                    for (index, height) in
-                                        heights.iter_mut().enumerate().take(end).skip(start)
-                                    {
-                                        if index > start {
-                                            ui.add_space(group_gap);
-                                        }
-                                        *height = ui
-                                            .vertical(|ui| group(ui, index))
-                                            .response
-                                            .rect
-                                            .height();
-                                    }
-                                },
-                            );
-                        }
-                    });
-                    heights
-                })
-                .inner;
-            let top = ui.min_rect().bottom();
-            ui.separator();
-            let weak = ui.visuals().weak_text_color();
-            ui.add(
-                egui::Label::new(
-                    RichText::new(tr!(l10n, "shortcuts-edit-note"))
-                        .small()
-                        .color(weak),
-                )
-                .wrap(),
-            );
-            if !ui.is_sizing_pass() {
-                let foot = ui.min_rect().bottom() - top;
-                footer_height = Some(foot);
-                if state == Editing::Resting {
-                    measured = Some((heights, head_height + foot));
-                }
-            }
+        let title = tr!(l10n, "shortcuts-edit-title");
+        let title = self.dialog_title(cx, &title, done, resets, false);
+        let heights = self.shortcut_help.editor_heights;
+        let list = Rc::new(list);
+        let groups: [Node; SECTIONS] = std::array::from_fn(|i| {
+            // Some before it was ever drawn, too: what takes no room is not.
+            let size = egui::vec2(0.0, heights.now[i].max(1.0));
+            let list = list.clone();
+            let group = custom(("shortcut editor group", i), size, move |app, at| {
+                app.show_group(at.ui, &list, i);
+            });
+            Node::from(group)
         });
-        if let Some((heights, chrome)) = measured {
-            let layout = &mut self.shortcut_help.editor_layout;
-            if layout.group_heights != heights {
-                // The next frame may be owed other columns.
-                ctx.request_repaint();
-            }
-            layout.group_heights = heights;
-            if layout.room != room {
-                layout.chrome = [0.0; 3];
-                layout.room = room;
-            }
-            layout.chrome[columns - 1] = chrome;
-        }
+        let at_rest = heights.at_rest.map(|h| Node::from(space(0.0, h)));
+        // The bar floats over the list's edge: the columns stay clear of it.
+        let scroll_style = &cx.ui.spacing().scroll;
+        let bar = scroll_style.bar_width + scroll_style.bar_inner_margin;
+        let sections = Sections {
+            heights: heights.at_rest,
+            width: COLUMN_WIDTH,
+            bar,
+            opens_lines: true,
+        };
+        in_columns(cx, EDITOR, room, &sections, |stand, scrolls| {
+            let list = if scrolls {
+                let list = row![stand(&groups), space(bar, 0.0)];
+                let list = list.inside(scroll_keys(owed));
+                scroll("shortcut editor list", 0.0, 0, list)
+            } else {
+                stand(&at_rest)
+            };
+            column![
+                title.clone(),
+                cx.text(tr!(l10n, "shortcuts-edit-intro")).folds(),
+                line_across(),
+                list,
+                line_across(),
+                cx.note(tr!(l10n, "shortcuts-edit-note")).folds(),
+            ]
+        })
+    }
 
-        let closing = modal.should_close();
-        let Some(editor) = self.shortcut_help.editor.as_mut() else {
+    /// One group of the `list`: its heading, its rows and, under the meter's,
+    /// the keys saved for other meters.
+    fn show_group(&mut self, ui: &mut egui::Ui, list: &List, index: usize) {
+        // Done, in the title, may just have closed it.
+        let Some(editor) = &mut self.shortcut_help.editor else {
             return;
         };
+        let out = &mut editor.drawn;
+        let l10n = &*list.context.l10n;
+        // Not in `ui`: it can take more than it did.
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(ui.max_rect()));
+        let ui = &mut ui;
+        let group = &list.groups[index];
+        ui.label(RichText::new(&group.heading).strong());
+        if let Some(caption) = &group.caption {
+            let weak = ui.visuals().weak_text_color();
+            ui.add(egui::Label::new(RichText::new(caption).small().color(weak)).wrap());
+        }
+        for each in &group.rows {
+            show_row(ui, &list.context, each, out);
+        }
+        if index + 1 == list.groups.len() && !list.others.is_empty() {
+            ui.add_space(ui.spacing().item_spacing.y * 2.0);
+            egui::CollapsingHeader::new(tr!(l10n, "shortcuts-edit-others"))
+                .id_salt("shortcut_editor_others")
+                .default_open(false)
+                .show(ui, |ui| {
+                    for other in &list.others {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(&other.command).monospace());
+                            ui.label(RichText::new(&other.keys).monospace());
+                            let id = egui::Id::unique(("shortcut_other", &other.id));
+                            let text = RichText::new(tr!(l10n, "shortcuts-edit-others-remove"));
+                            let remove = fixed_button(ui, id, text, false).a11y_label(&tr!(
+                                l10n,
+                                "shortcuts-edit-others-remove.a11y",
+                                button = other.command.as_str()
+                            ));
+                            if remove.clicked() {
+                                out.act = Some(Act::Forget(other.id.clone()));
+                            }
+                        });
+                    }
+                });
+        }
+        self.shortcut_help.editor_heights.now[index] = ui.min_rect().height();
+    }
+
+    /// Back to the help, whose button that led here gets the keyboard.
+    fn leave_editor(&mut self) {
+        self.shortcut_help.editor = None;
+        self.shortcut_help.focus_customize = true;
+        self.shortcut_help.scroll = HelpScroll::Top;
+    }
+
+    /// The help modal with the editor for a body.
+    pub(in crate::app) fn show_shortcut_editor(&mut self, ui: &egui::Ui) {
+        let ctx = ui.ctx();
+        self.sync_keymap(ctx);
+        let Some(editor) = &self.shortcut_help.editor else {
+            return;
+        };
+        let list = self.editor_list(ctx, editor);
+        let resting = editor.state == Editing::Resting;
+        let laid = self.shortcut_help.editor_heights.now;
+        let scroll = std::mem::take(&mut self.shortcut_help.scroll);
+        self.show_dialog(ui, EDITOR, |app, cx, room| {
+            app.editor(cx, room, list, scroll)
+        });
+        let heights = &mut self.shortcut_help.editor_heights;
+        if resting {
+            heights.at_rest = heights.now;
+        }
+        let mut both = laid.iter().zip(heights.now);
+        let moved = both.any(|(laid, now)| (laid - now).abs() > 0.5);
+        if moved {
+            // Laid out for other rows than were drawn: not a frame to show.
+            ctx.request_discard("shortcut editor rows");
+            ctx.request_repaint();
+        }
+        let Some(editor) = &mut self.shortcut_help.editor else {
+            return;
+        };
+        let out = std::mem::take(&mut editor.drawn);
         editor.focused = out.focused;
         editor.focused_kind = out.focused_kind;
-        if out.took_focus {
+        let on_title = matches!(editor.focus, Some(Target::Done | Target::ResetAll));
+        // Owed again where the rows are drawn again, to scroll to it there.
+        if !moved && (out.took_focus || on_title) {
             editor.focus = None;
-        }
-        if let Some(height) = footer_height
-            && (height - editor.footer_height).abs() > 0.5
-        {
-            editor.footer_height = height;
-            // This frame's list was sized for another foot: too tall for
-            // the window, or short of it.
-            ctx.request_discard("shortcut editor footer");
         }
         // A question's own slot, to hand the keyboard back to.
         let asked_for = match editor.state {
@@ -1769,10 +1645,6 @@ impl App {
                 editor.state = Editing::Resting;
                 editor.focus = asked_for;
             }
-            Some(Act::AskResetAll) => {
-                editor.state = Editing::Resting;
-                self.ask_to_reset_shortcuts();
-            }
             Some(Act::Replace) => {
                 if let Editing::Conflict { slot, key, .. } = editor.state {
                     self.assign(ctx, slot, key);
@@ -1793,15 +1665,6 @@ impl App {
                 self.settings.keybindings.remove(&id);
                 self.sync_keymap(ctx);
             }
-            Some(Act::Done) => {
-                self.shortcut_help.editor = None;
-                self.shortcut_help.focus_customize = true;
-                self.shortcut_help.scroll = crate::app::HelpScroll::Top;
-            }
-            Some(Act::Close) => self.close_shortcut_help(),
-        }
-        if closing && self.shortcut_help.open {
-            self.close_shortcut_help();
         }
     }
 }

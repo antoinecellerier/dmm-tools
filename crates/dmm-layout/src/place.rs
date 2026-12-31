@@ -277,6 +277,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                     .max()
                     .unwrap_or(0)
             }
+            Kind::Weigh { .. } => self.useful_h(self.kid(n, 0), w, s),
             _ => self.size(n, w, s, Of::Drawn).h,
         }
     }

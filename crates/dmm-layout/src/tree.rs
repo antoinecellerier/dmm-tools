@@ -529,7 +529,7 @@ impl<L> Node<L> {
         match &*self.kind {
             Kind::Scroll { fits_content, .. } => *fits_content,
             Kind::Stack { items, .. } => items.iter().any(|item| item.node.has_scroll()),
-            Kind::Within { child, .. } => child.has_scroll(),
+            Kind::Within { child, .. } | Kind::Weigh { child, .. } => child.has_scroll(),
             _ => false,
         }
     }

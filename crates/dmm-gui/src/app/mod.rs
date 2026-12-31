@@ -115,9 +115,6 @@ struct ShortcutHelp {
     /// has to handle itself. Set by `handle_shortcut_help_keys` before the
     /// panels and spent when the modal draws.
     scroll: HelpScroll,
-    /// What last frame measured of the help, for this one to pick its
-    /// columns from.
-    layout: shortcuts::help::HelpLayout,
     /// The shortcut editor, while the modal shows it in place of the help.
     editor: Option<shortcuts::editor::Editor>,
     /// The key last pressed for a waiting chip of the editor, until it is
@@ -129,9 +126,9 @@ struct ShortcutHelp {
     /// Set when that prompt hands the keyboard back to the help's reset
     /// button (one-shot trigger).
     focus_reset: bool,
-    /// What the editor last measured of itself at rest, for its columns.
-    /// Kept between its shows, so that it opens in the layout it left.
-    editor_layout: shortcuts::editor::EditorLayout,
+    /// How tall the editor's groups are. Kept between its shows, so that it
+    /// opens in the layout it left.
+    editor_heights: shortcuts::editor::GroupHeights,
     /// Set when the editor hands the modal back to the help, so the button
     /// that opened it gets the keyboard back (one-shot trigger).
     focus_customize: bool,
@@ -1111,7 +1108,7 @@ impl eframe::App for App {
         let toast_top = self.show_window(ui, &ctx);
 
         self.show_toast(&ctx, toast_top);
-        self.show_shortcut_help(&ctx);
+        self.show_shortcut_help(ui);
         self.show_discard_confirmation(&ctx);
         self.show_whats_new(&ctx);
 

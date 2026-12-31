@@ -513,3 +513,29 @@ pub(in crate::app) fn numbers(app: &App) -> Vec<u32> {
 pub(in crate::app) fn secs(t0: Instant, s: u64) -> Instant {
     t0 + Duration::from_secs(s)
 }
+
+/// What `at` says of each window of `sweep`: the same on the way there and
+/// back, and nothing left is come to again.
+pub(crate) fn sweep_forms<T: PartialEq + std::fmt::Debug>(
+    sweep: &[egui::Vec2],
+    mut at: impl FnMut(egui::Vec2) -> T,
+) -> Vec<T> {
+    let mut forms: Vec<_> = sweep.iter().map(|size| at(*size)).collect();
+    let mut back: Vec<_> = sweep.iter().rev().map(|size| at(*size)).collect();
+    back.reverse();
+    assert_eq!(forms, back, "along {:?}..{:?}", sweep[0], sweep.last());
+    forms.dedup();
+    for (i, form) in forms.iter().enumerate() {
+        assert!(!forms[..i].contains(form), "to and fro: {forms:?}");
+    }
+    forms
+}
+
+/// The windows from 12 points below each `middle` to 12 above, by a point.
+pub(crate) fn a_point_apart(
+    middles: impl IntoIterator<Item = f32>,
+    window: impl Fn(f32) -> egui::Vec2,
+) -> Vec<egui::Vec2> {
+    let near = |at: f32| (-12..=12).map(move |by| at + by as f32);
+    middles.into_iter().flat_map(near).map(window).collect()
+}

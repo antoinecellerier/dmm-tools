@@ -98,15 +98,41 @@ pub(crate) fn height_across<C: 'static>(
     node: &Node<C>,
     width: f32,
 ) -> f32 {
-    let area = Rect {
-        x: 0.0,
-        y: 0.0,
-        w: width,
-        h: f32::INFINITY,
-    };
+    let area = egui::vec2(width, f32::INFINITY);
+    let area = egui::Rect::from_min_size(egui::Pos2::ZERO, area);
+    ahead(ui, area, name, node).size.h
+}
+
+/// Where the part `what` of `node` would be if that was [shown](show) in `area`
+/// now under `name`.
+pub(crate) fn place_of<C: 'static>(
+    ui: &Ui,
+    area: egui::Rect,
+    name: impl Hash,
+    node: &Node<C>,
+    what: impl Hash,
+) -> Option<egui::Rect> {
+    let place = ahead(ui, area, name, node).place(what)?;
+    let size = egui::vec2(place.w, place.h);
+    Some(egui::Rect::from_min_size(
+        egui::pos2(place.x, place.y),
+        size,
+    ))
+}
+
+/// What [`show`] would come to, with nothing drawn or kept.
+fn ahead<C: 'static>(ui: &Ui, area: egui::Rect, name: impl Hash, node: &Node<C>) -> Found {
     let mut kept = room(ui.ctx(), name).kept;
-    let layout = dmm_layout::solve(node, area, body(ui), &mut Fonts(ui), &mut kept);
-    layout.size.h
+    dmm_layout::solve(node, rect(area), body(ui), &mut Fonts(ui), &mut kept).found
+}
+
+fn rect(area: egui::Rect) -> Rect {
+    Rect {
+        x: area.min.x,
+        y: area.min.y,
+        w: area.width(),
+        h: area.height(),
+    }
 }
 
 /// Lay `node` out in `area` and draw it there. The room it holds is kept from
@@ -130,12 +156,7 @@ pub(crate) fn show_and_least<C: 'static>(
     node: &Node<C>,
     width: Option<f32>,
 ) -> (Found, Option<Size>) {
-    let place = Rect {
-        x: area.min.x,
-        y: area.min.y,
-        w: area.width(),
-        h: area.height(),
-    };
+    let place = rect(area);
     let mut room = room(ui.ctx(), &name);
     let (layout, least) =
         dmm_layout::solve_and_least(node, place, width, body(ui), &mut Fonts(ui), &mut room.kept);

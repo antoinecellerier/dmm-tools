@@ -192,8 +192,8 @@ impl Keymap {
 
     /// Every key of `shortcut` joined with ` / `, for its row of the help,
     /// which is where a second key is found, a global key under its mark; `shortcuts-no-key`, in words,
-    /// when it has none: a dash there read as the dash key. The grid draws
-    /// those words apart from the keys (`help_section`).
+    /// when it has none: a dash there read as the dash key. The help draws
+    /// those words apart from the keys (`key_row`).
     /// The rows composed by hand ([`Keymap::keys`]) are of fixed keys.
     fn help_keys_of(&self, shortcut: Shortcut, ctx: &egui::Context, l10n: &Localizer) -> String {
         if shortcut.is_fixed() {

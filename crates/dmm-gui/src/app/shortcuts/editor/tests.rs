@@ -1,6 +1,8 @@
 use super::*;
+use crate::app::shortcuts::help::{COLUMN_GAP, SCREEN_MARGIN};
 use crate::app::test_support::{
-    AppRun, button_tap, connected_to, key_tap, key_tap_with, node_rect, test_app,
+    AppRun, a_point_apart, button_tap, connected_to, key_tap, key_tap_with, node_rect, sweep_forms,
+    test_app,
 };
 use eframe::egui::{Rect, Vec2, vec2};
 
@@ -19,7 +21,7 @@ fn help_run(app: App) -> AppRun {
         let window = ui.ctx().content_rect().size();
         ui.add_space(window.y - 40.0);
         let _ = ui.add_sized(vec2(window.x, 20.0), egui::Button::new("under the modal"));
-        app.show_shortcut_help(&ui.ctx().clone());
+        app.show_shortcut_help(ui);
     });
     // Long enough for egui's scroll animation to land within a few frames,
     // short enough that a button held for one is a click and not a long press.
@@ -985,7 +987,17 @@ fn settle_on(run: &mut AppRun, size: Vec2) {
 }
 
 fn columns(run: &AppRun) -> usize {
-    run.app.shortcut_help.editor_layout.columns
+    columns_of(&run.ctx).0
+}
+
+/// How many columns the editor was laid out in, and whether for a list that
+/// scrolls at rest.
+fn columns_of(ctx: &egui::Context) -> (usize, bool) {
+    let found = crate::layout::found(ctx, EDITOR).expect("the editor was drawn");
+    let whole = found.form((EDITOR, "columns")).expect("a form");
+    let form = found.form((EDITOR, "scrolls")).unwrap_or(whole);
+    let at = ["one", "two", "three"].iter().position(|key| *key == form);
+    (at.expect("a number of columns") + 1, whole == "scrolls")
 }
 
 const HEADINGS: [&str; 4] = [
@@ -1155,6 +1167,104 @@ fn the_columns_stay_while_a_key_is_waited_for_or_asked_about() {
     assert_eq!(columns(&run), 2);
     assert_eq!(column_edges(&run), edges);
     assert_eq!(modal_rect(&run), rect);
+}
+
+/// The heights of the lowest windows, all of them wide, that show the list
+/// whole in one, two and three columns at the most.
+fn column_changes(run: &mut AppRun) -> [f32; 3] {
+    [1, 2, 3].map(|most| {
+        let (mut low, mut high) = (200.0, 2000.0);
+        while high - low > 1.0 {
+            run.size = vec2(2000.0, f32::floor((low + high) / 2.0));
+            run.frame(vec![]);
+            let (columns, scrolls) = columns_of(&run.ctx);
+            if columns <= most && !scrolls {
+                high = run.size.y;
+            } else {
+                low = run.size.y;
+            }
+        }
+        high
+    })
+}
+
+/// By a point at a time, a window that grows folds the editor once at each
+/// change and one that shrinks again folds it at the same ones; and all of it
+/// is in the window, or scrolls between its title and its note, from the
+/// first frame on.
+#[test]
+fn a_resize_by_a_point_never_turns_the_editor_to_and_fro() {
+    let mut run = editor_run(test_app());
+    run.settle();
+    let [one, two, three] = column_changes(&mut run);
+    let column = |n: f32| n * COLUMN_WIDTH + (n - 1.0) * 32.0 + 28.0;
+    let mut sweeps = Vec::new();
+    for width in [800.0, 1750.0] {
+        sweeps.push(a_point_apart([three, two, one], |h| vec2(width, h)));
+    }
+    for height in [(three + two) / 2.0, one + 20.0] {
+        let widths = [270.0, column(1.0), column(2.0), column(3.0)];
+        sweeps.push(a_point_apart(widths, |w| vec2(w, height)));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for sweep in sweeps {
+        seen.extend(sweep_forms(&sweep, |size| {
+            run.size = size;
+            run.frame(vec![]);
+            let (rect, screen) = (modal_rect(&run), run.screen());
+            assert!(screen.contains_rect(rect), "{rect:?} is out of {screen:?}");
+            let off = rect.center() - screen.center();
+            assert!(off.abs().max_elem() <= 1.0, "{rect:?} is off centre");
+            for part in [
+                run.text_rect(NOTE),
+                run.node_rect("Done"),
+                run.node_rect("Close keyboard shortcuts"),
+            ] {
+                assert!(
+                    rect.expand(1.0).contains_rect(part),
+                    "{part:?} is cut off by {rect:?} in {size}"
+                );
+            }
+            columns_of(&run.ctx)
+        }));
+    }
+    let all = [1, 2, 3].map(|columns| [(columns, false), (columns, true)]);
+    assert!(seen.iter().eq(all.iter().flatten()), "only {seen:?}");
+}
+
+/// Around a change of columns a question under a row leaves every group in
+/// the column it had, and is in view with its answers.
+#[test]
+fn a_question_near_a_change_of_columns_moves_nothing_sideways() {
+    let mut run = editor_run(test_app());
+    run.settle();
+    let [one, two, _] = column_changes(&mut run);
+    let graph = Shortcut::Graph(crate::graph::GraphAction::WindowShorter);
+    for change in [one, two] {
+        for by in [-12.0, -1.0, 0.0, 1.0, 12.0] {
+            settle_on(&mut run, vec2(2000.0, change + by));
+            let (shown, edges) = (columns_of(&run.ctx), column_edges(&run));
+            let rect = modal_rect(&run);
+            waiting_for(&mut run, graph, Place::Add);
+            run.frame(key_tap(Key::Space));
+            for _ in 0..9 {
+                run.frame(vec![]);
+                assert_eq!(columns_of(&run.ctx), shown, "{by} from {change}");
+                assert_eq!(column_edges(&run), edges, "{by} from {change}");
+            }
+            assert!(matches!(state(&run), Editing::Conflict { .. }));
+            let now = modal_rect(&run);
+            assert!(run.screen().contains_rect(now), "{now:?}");
+            assert_eq!((now.left(), now.right()), (rect.left(), rect.right()));
+            for answer in ["Replace", "Cancel"] {
+                let answer = run.node_rect(answer);
+                assert!(now.contains_rect(answer), "{answer:?} is out of {now:?}");
+            }
+            run.frame(key_tap(Key::Escape));
+            run.frames(9);
+            assert_eq!(modal_rect(&run), rect, "{by} from {change}");
+        }
+    }
 }
 
 /// Tab runs down the first column before it enters the second.

@@ -1,35 +1,47 @@
-//! The keyboard and mouse help modal: the grids it renders from
-//! [`crate::app::shortcuts::help_rows`] and the mouse's own, the scrolling
-//! that keeps it usable in a short window, and the focus bookkeeping that
-//! returns the caret to the button that opened it.
+//! The keyboard and mouse help modal: the tables it lays out from
+//! [`crate::app::shortcuts::help_rows`] and the mouse's own, the keys that
+//! scroll it, and the focus bookkeeping that returns the caret to the button
+//! that opened it. The shortcut editor, its other body, takes the dialog, its
+//! title row and its columns from here.
 
-use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, Key, RichText};
 use std::borrow::Cow;
 
-use crate::a11y::ResponseA11yExt;
-use crate::app::shortcuts::editor::Editor;
-use crate::app::shortcuts::editor::Target;
+use crate::app::shortcuts::editor::{Editing, Editor, Target};
 use crate::app::shortcuts::global_keys;
 use crate::app::shortcuts::{self, Section};
 use crate::app::toast::Toast;
 use crate::app::{App, HelpScroll};
+use crate::layout::{
+    self, Align, AsNode as _, Button, Custom, Cx, Draw, FOLDS_AT, Len, Measure, Node, Part, Slot,
+    Text, by_width, choice, column, custom, filler, form, forms, line_across, parts, piece, pt,
+    row, said, scroll, size_of, space, wrap,
+};
 
 /// How many lines an arrow key moves the help.
 const SCROLL_LINES: f32 = 3.0;
 
 /// Gap left between the modal and the window edge, on each axis.
-pub(in crate::app) const SCREEN_MARGIN: f32 = 16.0;
+pub(super) const SCREEN_MARGIN: f32 = 16.0;
 
 /// Width of one column of tables; a narrow window gets less.
 const COLUMN_WIDTH: f32 = 520.0;
 
 /// Space between two columns, on top of the item spacing.
-pub(in crate::app) const COLUMN_GAP: f32 = 24.0;
+pub(super) const COLUMN_GAP: f32 = 24.0;
 
 /// Space between two tables in a column, on top of the item spacing.
 const SECTION_GAP: f32 = 8.0;
+
+/// The least width of a table's keys.
+const KEYS_LEAST: f32 = 120.0;
+
+/// The least width of the title: that of the ellipsis it is cut to.
+const TITLE_LEAST: f32 = 20.0;
+
+/// The dialog's name in its layout.
+const DIALOG: &str = "shortcut help";
 
 /// The keys that scroll the open help, in the order
 /// `handle_shortcut_help_keys` reads them.
@@ -56,7 +68,6 @@ pub(in crate::app) struct ResetPrompt {
 /// its overlay keys, Graph (mouse and touch) with the note — and the editor
 /// its groups, and the most columns either takes.
 pub(in crate::app) const SECTIONS: usize = 4;
-pub(in crate::app) const MOST_COLUMNS: usize = 3;
 
 /// Each section as tall as it was drawn.
 pub(in crate::app) type Heights = [f32; SECTIONS];
@@ -66,11 +77,7 @@ pub(in crate::app) type Heights = [f32; SECTIONS];
 /// one whose tallest column is shortest, so that a short section stands
 /// under a neighbour with room for it and not over one that then scrolls.
 /// Of equals, the one whose next tallest column is shortest, and so on.
-pub(in crate::app) fn column_sections(
-    heights: Heights,
-    columns: usize,
-    gap_y: f32,
-) -> Vec<(usize, usize)> {
+fn column_sections(heights: Heights, columns: usize, gap_y: f32) -> Vec<(usize, usize)> {
     let splits: Vec<Vec<(usize, usize)>> = match columns {
         1 => vec![vec![(0, SECTIONS)]],
         2 => (1..SECTIONS).map(|a| vec![(0, a), (a, SECTIONS)]).collect(),
@@ -106,322 +113,197 @@ fn column_height(heights: Heights, (start, end): (usize, usize), gap_y: f32) -> 
     heights[start..end].iter().sum::<f32>() + gap_y * (end - start - 1) as f32
 }
 
-/// What last frame measured of the help. The modal's width has to be set
-/// before anything is placed in it, so the column count is chosen from these.
-pub(in crate::app) struct HelpLayout {
-    /// Each section as tall as it was drawn. Zero until measured.
-    section_heights: Heights,
-    /// The title row and its separator, the spacing below included.
-    title_height: f32,
-    /// How many columns last frame was drawn in, and which sections each
-    /// held ([`column_sections`]).
-    columns: usize,
-    split: Vec<(usize, usize)>,
-    /// Whether the tables were taller than their scroller last frame: the
-    /// line that says which keys scroll is then shown under it.
-    scrolls: bool,
-    /// How tall that line was drawn, the spacing above it included.
-    footer_height: f32,
+/// A row of a table: its keys and what they do.
+type KeyRow = (Keys, Text);
+
+/// The keys of a row: a text in two faces, so not a [`Text`]. An action can
+/// have many, which fold in a narrow window.
+struct Keys(egui::text::LayoutJob);
+
+impl Keys {
+    fn size(&self, ui: &egui::Ui, width: f32) -> egui::Vec2 {
+        let mut job = self.0.clone();
+        job.wrap.max_width = width;
+        ui.fonts_mut(|f| f.layout_job(job)).size()
+    }
 }
 
-impl Default for HelpLayout {
-    fn default() -> Self {
-        Self {
-            section_heights: [0.0; SECTIONS],
-            title_height: 0.0,
-            columns: 1,
-            split: Vec::new(),
-            scrolls: false,
-            footer_height: 0.0,
+impl Draw for Keys {
+    fn measure(&self, ui: &egui::Ui) -> Measure {
+        let size = self.size(ui, f32::INFINITY);
+        Measure {
+            least: Some(FOLDS_AT),
+            folds: true,
+            ..Measure::fixed(size.x, size.y)
         }
     }
-}
-
-/// How many columns the help takes: the fewest whose tallest column fits
-/// `room`, or as many as its width holds when none does. `gap` is the space
-/// between columns (x) and between sections in a column (y).
-fn help_columns(heights: Heights, room: egui::Vec2, gap: egui::Vec2) -> usize {
-    columns_for(heights, COLUMN_WIDTH, room, gap)
-}
-
-/// [`help_columns`] for sections of any kind in columns `column_width`
-/// wide, split as [`column_sections`] says: the shortcut editor's groups
-/// are laid out by it too.
-pub(in crate::app) fn columns_for(
-    heights: Heights,
-    column_width: f32,
-    room: egui::Vec2,
-    gap: egui::Vec2,
-) -> usize {
-    if heights.iter().any(|h| *h <= 0.0) {
-        return 1;
+    fn folded(&self, ui: &egui::Ui, _text: f32, width: f32) -> f32 {
+        self.size(ui, width).y
     }
-    let fit = ((room.x + gap.x) / (column_width + gap.x)).floor() as usize;
-    let most = fit.clamp(1, MOST_COLUMNS);
-    (1..=most)
-        .find(|&columns| tallest_column(heights, columns, gap.y) <= room.y)
-        .unwrap_or(most)
+    fn draw(&self, _app: &mut App, at: Slot<'_>) {
+        at.ui.add(egui::Label::new(self.0.clone()).wrap());
+    }
 }
 
-/// The height of the tallest column when the sections are split into
-/// `columns`, `gap_y` apart within a column.
-pub(in crate::app) fn tallest_column(heights: Heights, columns: usize, gap_y: f32) -> f32 {
-    column_sections(heights, columns, gap_y)
-        .into_iter()
-        .map(|column| column_height(heights, column, gap_y))
-        .fold(0.0, f32::max)
-}
-
-/// A key cell's text: the keys in the monospace face, and the words that
-/// stand for "no key" (`no_key`) in the body face and the weak colour, so
-/// that they differ from a key's name by form as well as by colour.
-fn key_cell(ui: &egui::Ui, keys: &str, no_key: &str, inert: bool) -> egui::text::LayoutJob {
-    let weak = ui.visuals().weak_text_color();
+/// The row for `keys` and their `action`. The keys are in the monospace face,
+/// and the words that stand for "no key" in the body face and the weak colour,
+/// so that they differ from a key's name by form as well as by colour.
+///
+/// One that is `inert` is greyed like the setting it mirrors; its text still
+/// says why, so colour is only the cue.
+fn key_row(cx: &Cx<'_>, keys: &str, action: &str, inert: bool) -> KeyRow {
     let format = |style: egui::TextStyle, color| egui::TextFormat {
-        font_id: style.resolve(ui.style()),
+        font_id: style.resolve(cx.ui.style()),
         color,
         ..Default::default()
     };
-    let key_color = if inert {
-        weak
+    let color = if inert {
+        cx.weak()
     } else {
-        ui.visuals().text_color()
+        cx.ui.visuals().text_color()
     };
+    let no_key = tr!(cx.l10n, "shortcuts-no-key");
     let mut job = egui::text::LayoutJob::default();
-    let mut parts = keys.split(no_key);
-    if let Some(first) = parts.next() {
-        job.append(first, 0.0, format(egui::TextStyle::Monospace, key_color));
-    }
-    for part in parts {
-        job.append(no_key, 0.0, format(egui::TextStyle::Body, weak));
-        job.append(part, 0.0, format(egui::TextStyle::Monospace, key_color));
-    }
-    job
-}
-
-/// One heading and its table. `num_columns` is what makes the wrapped
-/// action column work: without it egui hands the last cell the previous
-/// frame's column width — the 120 pt minimum — and a wrapping label never
-/// grows past what it is given, so every row wrapped into a narrow ribbon.
-fn help_section<K: Into<String>, A: Into<String>>(
-    ui: &mut egui::Ui,
-    l10n: &Localizer,
-    id: &str,
-    title: &str,
-    rows: impl IntoIterator<Item = (K, A, bool)>,
-) {
-    help_sections(ui, l10n, id, title, rows, None);
-}
-
-/// A second table's rows, with their heading.
-type MoreRows<'a> = (&'a str, &'a [(String, Cow<'static, str>, bool)]);
-
-/// [`help_section`], with `more` under it in the same grid, so the two
-/// tables' columns line up.
-fn help_sections<K: Into<String>, A: Into<String>>(
-    ui: &mut egui::Ui,
-    l10n: &Localizer,
-    id: &str,
-    title: &str,
-    rows: impl IntoIterator<Item = (K, A, bool)>,
-    more: Option<MoreRows<'_>>,
-) {
-    let no_key = tr!(l10n, "shortcuts-no-key");
-    let row = |ui: &mut egui::Ui, key: String, action: String, inert: bool| {
-        let mut action = RichText::new(action);
-        // Greyed like the setting it mirrors; the text still says
-        // why, so colour is only the cue.
-        if inert {
-            action = action.color(ui.visuals().weak_text_color());
+    for (i, part) in keys.split(&*no_key).enumerate() {
+        if i > 0 {
+            job.append(&no_key, 0.0, format(egui::TextStyle::Body, cx.weak()));
         }
-        ui.label(key_cell(ui, &key, &no_key, inert));
-        // Wrapped, not extended: the Wayland note on Ctrl+T is a
-        // sentence, and a grid cell that wide would push the modal
-        // past its max width.
-        ui.add(egui::Label::new(action).wrap());
-        ui.end_row();
-    };
-    egui::Grid::new(id)
-        .num_columns(2)
-        .min_col_width(120.0)
-        .show(ui, |ui| {
-            ui.label(RichText::new(title).strong());
-            ui.end_row();
-            for (key, action, inert) in rows {
-                row(ui, key.into(), action.into(), inert);
-            }
-            let Some((title, rows)) = more else {
-                return;
-            };
-            // The gap the tables of a column keep, less the grid's own.
-            let gap = (ui.spacing().item_spacing.y - ui.spacing().interact_size.y).max(0.0);
-            ui.allocate_exact_size(egui::vec2(0.0, gap), egui::Sense::hover());
-            ui.end_row();
-            // A heading names a model and runs long: laid over the row, it
-            // takes no width, which would push every action column out.
-            let height = ui.text_style_height(&egui::TextStyle::Body);
-            let (cell, _) = ui.allocate_exact_size(egui::vec2(0.0, height), egui::Sense::hover());
-            let over = egui::Rect::from_min_size(cell.min, egui::vec2(f32::INFINITY, height));
-            ui.new_child(egui::UiBuilder::new().max_rect(over))
-                .add(egui::Label::new(RichText::new(title).strong()).extend());
-            ui.end_row();
-            for (key, action, inert) in rows {
-                row(ui, key.clone(), action.to_string(), *inert);
-            }
-        });
-}
-
-/// The modal's title row.
-pub(in crate::app) struct TitleRow {
-    pub(in crate::app) close: egui::Response,
-    /// The buttons beside the close button, one for each the row was given.
-    pub(in crate::app) actions: Vec<egui::Response>,
-}
-
-/// A button of the title row.
-pub(in crate::app) struct TitleAction<'a> {
-    pub(in crate::app) caption: &'a str,
-    /// The caption where the row has no room for the title beside the
-    /// whole one.
-    pub(in crate::app) short: Option<&'a str>,
-    pub(in crate::app) hover: &'a str,
-}
-
-/// The button that asks whether every action gets its default keys back:
-/// the same in the help's title row and in the editor's.
-pub(in crate::app) fn reset_action<'a>(
-    caption: &'a str,
-    short: &'a str,
-    hover: &'a str,
-) -> TitleAction<'a> {
-    TitleAction {
-        caption,
-        short: Some(short),
-        hover,
+        job.append(part, 0.0, format(egui::TextStyle::Monospace, color));
     }
+    (Keys(job), cx.text(action).color(color))
 }
 
-/// The title with the close button at the far end and, before it, the
-/// `actions`: the first is next to the close button. Tab walks them as
-/// they read, left to right, and reaches the close button last.
-pub(in crate::app) fn title_row(
-    ui: &mut egui::Ui,
-    l10n: &Localizer,
-    title: &str,
-    actions: &[TitleAction<'_>],
-) -> TitleRow {
-    let width_of = |ui: &egui::Ui, text: &str, style: egui::TextStyle| {
-        egui::WidgetText::from(text)
-            .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, style)
-            .size()
-            .x
+/// Tables of keys under each other, each with its heading, and the actions of
+/// them all lined up.
+fn key_tables(cx: &Cx<'_>, tables: Vec<(Cow<'_, str>, Vec<KeyRow>)>) -> Node {
+    let rows = tables.iter().flat_map(|(_, rows)| rows);
+    let width = rows
+        .map(|(keys, _)| keys.size(cx.ui, f32::INFINITY).x)
+        .fold(KEYS_LEAST, f32::max);
+    let high = cx.ui.spacing().interact_size.y;
+    let line = |parts: Vec<Part>| row![space(0.0, high), parts].gap(cx.gap());
+    let folded = |text: Text| Node::from(text.folds()).grow(1.0);
+    let table = |(title, rows): (Cow<'_, str>, Vec<KeyRow>)| {
+        let heading = line(parts![folded(cx.text(&*title).strong())]);
+        let row = |(keys, action)| line(parts![piece(keys).sized(width, 0.0), folded(action)]);
+        let rows: Vec<_> = rows.into_iter().map(row).collect();
+        column![heading, rows].gap(cx.line_gap())
     };
-    let spacing = ui.spacing().item_spacing.x;
-    let padding = 2.0 * ui.spacing().button_padding.x;
-    let glyph = crate::app::Sizing::of(ui.ctx()).glyph().x;
-    let close_width =
-        (width_of(ui, "\u{00D7}", egui::TextStyle::Button) + padding).max(glyph) + spacing;
-    let buttons_width = |ui: &egui::Ui, short: bool| -> f32 {
-        actions
-            .iter()
-            .map(|action| {
-                let caption = action.short.filter(|_| short).unwrap_or(action.caption);
-                width_of(ui, caption, egui::TextStyle::Button) + padding + spacing
-            })
-            .sum()
-    };
-    // By the room measured, on any platform: the short captions where the
-    // whole ones would cut the title.
-    let whole_title = width_of(ui, title, egui::TextStyle::Heading);
-    let short = whole_title + close_width + buttons_width(ui, false) > ui.available_width();
-    let action_width = buttons_width(ui, short);
-    // What the buttons leave: a title too long for it is cut short with an
-    // ellipsis, and its hover reads it whole. A second line for it would
-    // come out of the tables' height, which a short window has none to
-    // spare of.
-    let title_width = whole_title
-        .min(ui.available_width() - close_width - action_width)
-        .max(0.0);
-    ui.horizontal(|ui| {
-        let height = ui.text_style_height(&egui::TextStyle::Heading);
-        ui.allocate_ui_with_layout(
-            egui::vec2(title_width, height),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| ui.add(egui::Label::new(RichText::new(title).heading()).truncate()),
-        );
-        // The buttons sit at the far end, but are made left to right: Tab
-        // takes widgets in the order they are made, and a row made from
-        // the close button back walked it right to left.
-        let buttons = egui::vec2(action_width + close_width - spacing, height);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.allocate_ui_with_layout(
-                buttons,
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    let mut actions: Vec<_> = actions
-                        .iter()
-                        .rev()
-                        .map(|action| match action.short.filter(|_| short) {
-                            // Named in full for a screen reader all the same.
-                            Some(caption) => ui
-                                .button(caption)
-                                .on_hover_text(action.hover)
-                                .a11y_label(action.caption),
-                            None => ui.button(action.caption).on_hover_text(action.hover),
-                        })
-                        .collect();
-                    actions.reverse();
-                    // U+00D7: none of egui's bundled fonts has U+2715
-                    // (MULTIPLICATION X), which drew a missing-glyph box.
-                    let close = ui
-                        .add(
-                            egui::Button::new("\u{00D7}")
-                                .min_size(crate::app::Sizing::of(ui.ctx()).glyph()),
-                        )
-                        .a11y_label(&tr!(l10n, "shortcuts-close.a11y"));
-                    TitleRow { close, actions }
-                },
-            )
-            .inner
-        })
-        .inner
+    let tables: Vec<_> = tables.into_iter().map(table).collect();
+    column![tables].gap(section_gap(cx))
+}
+
+/// The gap between two tables under each other.
+fn section_gap(cx: &Cx<'_>) -> Len {
+    pt(cx.ui.spacing().item_spacing.y + SECTION_GAP)
+}
+
+/// What the parts that scroll with the pending `scroll` stand inside.
+/// `ScrollArea` handles the wheel but no keys, and the keys arrive at the
+/// dialog, so they are spent here. A negative y moves the content up, i.e.
+/// scrolls down.
+pub(super) fn scroll_keys(scroll: HelpScroll) -> Custom {
+    custom("shortcut help keys", egui::Vec2::ZERO, move |_, at| {
+        let line = at.ui.text_style_height(&egui::TextStyle::Body);
+        let delta = match scroll {
+            HelpScroll::None => return,
+            HelpScroll::Lines(dir) => -dir * SCROLL_LINES * line,
+            // A line of overlap, so a page turn keeps a landmark on screen.
+            HelpScroll::Page(dir) => -dir * (at.ui.clip_rect().height() - line),
+            // Past either end; `ScrollArea` clamps the offset.
+            HelpScroll::Top => 1e4,
+            HelpScroll::Bottom => -1e4,
+        };
+        at.ui.scroll_with_delta(egui::vec2(0.0, delta));
     })
-    .inner
 }
 
-/// Spend a pending keyboard scroll on the scroller `ui` is the content of.
-/// `ScrollArea` handles the wheel but no keys, so the keys arrive as a
-/// pending delta. A negative y moves the content up, i.e. scrolls down.
-pub(in crate::app) fn scroll_by(ui: &egui::Ui, scroll: HelpScroll) {
-    let line = ui.text_style_height(&egui::TextStyle::Body);
-    let delta = match scroll {
-        HelpScroll::None => None,
-        HelpScroll::Lines(dir) => Some(-dir * SCROLL_LINES * line),
-        // A line of overlap, so a page turn keeps a
-        // landmark on screen.
-        HelpScroll::Page(dir) => Some(-dir * (ui.clip_rect().height() - line)),
-        // Past either end; `ScrollArea` clamps the offset.
-        HelpScroll::Top => Some(1e4),
-        HelpScroll::Bottom => Some(-1e4),
+/// The sections of a dialog, which stand in columns.
+pub(super) struct Sections {
+    pub(super) heights: Heights,
+    /// The width of a column. A narrow window gives the only one less.
+    pub(super) width: f32,
+    /// Room beside them for the scroll bar.
+    pub(super) bar: f32,
+    /// Whether a line can open in them. One the window has no room for then
+    /// scrolls, in the columns they are whole in without it.
+    pub(super) opens_lines: bool,
+}
+
+/// A dialog named `name` with its `sections` in the fewest columns that are
+/// whole in `room`, or scrolling in as many as its width holds.
+///
+/// `dialog` puts it together, with what stands the sections in those columns
+/// and whether they are to scroll.
+pub(super) fn in_columns(
+    cx: &Cx<'_>,
+    name: &'static str,
+    room: egui::Vec2,
+    sections: &Sections,
+    dialog: impl Fn(&dyn Fn(&[Node]) -> Node, bool) -> Node,
+) -> Node {
+    let (across, down) = (cx.ui.spacing().item_spacing.x + COLUMN_GAP, section_gap(cx));
+    let dialog = |columns: usize, scrolls: bool| {
+        let split = column_sections(sections.heights, columns, down.least);
+        let stand = |parts: &[Node]| {
+            let columns = split.iter().map(|&(start, end)| {
+                let parts = column![parts[start..end].to_vec()].gap(down);
+                parts.sized(sections.width, 0.0)
+            });
+            row![columns.collect::<Vec<_>>()]
+                .gap(pt(across))
+                .align(Align::Start)
+        };
+        let n = columns as f32;
+        let width = n * sections.width + (n - 1.0) * across + sections.bar;
+        // One column gives way to a narrow window, more are not tried.
+        let least = if columns > 1 { width } else { 0.0 };
+        let dialog = dialog(&stand, scrolls).gap(cx.line_gap()).id(name);
+        row![filler(), dialog.sized(width, least), filler()]
     };
-    if let Some(dy) = delta {
-        ui.scroll_with_delta(egui::vec2(0.0, dy));
-    }
+    let whole = |columns| match sections.opens_lines {
+        true => dialog(columns, true).weighed_as(dialog(columns, false)),
+        false => dialog(columns, false),
+    };
+    choice(
+        (name, "columns"),
+        forms![
+            form("one", whole(1)),
+            form("two", whole(2)),
+            form("three", whole(3)),
+            form(
+                "scrolls",
+                by_width(
+                    (name, "scrolls"),
+                    forms![
+                        form("three", dialog(3, true)),
+                        form("two", dialog(2, true)),
+                        form("one", dialog(1, true)),
+                    ]
+                )
+            ),
+        ],
+    )
+    // It goes by the window and its sections alone, and not by what it was in
+    // the last frame: nothing in it changes as readings come in.
+    .epoch((
+        [room.x, room.y].map(f32::to_bits),
+        sections.heights.map(f32::to_bits),
+    ))
 }
 
-/// The mouse table and the closing notes, which stay last in every layout.
-/// `keyless` is how many actions have no key, while the editor is there to
-/// give them one. Returns whether the notes' link to the editor was clicked.
-fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer, global_keys: bool, keyless: usize) -> bool {
+/// What the mouse and a finger do on the graph.
+fn gestures(cx: &Cx<'_>) -> Vec<KeyRow> {
+    let l10n = cx.l10n;
     // Each gesture travels with what it does, as one message. The modifiers
     // are the ones the graph reads: egui zooms on the command modifier, which
     // is Cmd on a Mac.
     // Two gestures that do the same share a row, the second on a line of
-    // its own: the column is never wrapped, and one line naming both would
-    // widen it past a narrow window.
-    let with_touch = |mouse: Cow<'_, str>, touch: Cow<'_, str>| format!("{mouse}\n{touch}").into();
-    let ctrl = shortcuts::modifier_text(ui.ctx(), l10n, egui::Modifiers::COMMAND);
-    let shift = shortcuts::modifier_text(ui.ctx(), l10n, egui::Modifiers::SHIFT);
+    // its own: one line naming both would widen the column of keys.
+    let with_touch =
+        |mouse: Cow<'_, str>, touch: Cow<'_, str>| Cow::from(format!("{mouse}\n{touch}"));
+    let ctrl = shortcuts::modifier_text(cx.ui.ctx(), l10n, egui::Modifiers::COMMAND);
+    let shift = shortcuts::modifier_text(cx.ui.ctx(), l10n, egui::Modifiers::SHIFT);
     let rows = [
         (
             with_touch(
@@ -479,44 +361,9 @@ fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer, global_keys: bool, keyless: 
             tr!(l10n, "shortcuts-mouse-minimap"),
         ),
     ];
-    help_section(
-        ui,
-        l10n,
-        "gestures_graph",
-        &tr!(l10n, "shortcuts-graph-mouse"),
-        rows.into_iter()
-            .map(|(gesture, action)| (gesture, action, false)),
-    );
-    ui.add_space(SECTION_GAP);
-    ui.label(
-        RichText::new(tr!(l10n, "shortcuts-note-focused"))
-            .small()
-            .color(ui.visuals().weak_text_color()),
-    );
-    // What the mark before a key says, while a table has one.
-    if global_keys {
-        ui.label(
-            RichText::new(tr!(l10n, "shortcuts-note-global", mark = global_keys::MARK))
-                .small()
-                .color(ui.visuals().weak_text_color()),
-        );
-    }
-    // The actions the tables do not list, having no key: where they are is
-    // otherwise learned only by opening the editor.
-    if keyless == 0 {
-        return false;
-    }
-    ui.horizontal_wrapped(|ui| {
-        ui.label(
-            RichText::new(tr!(l10n, "shortcuts-note-keyless", count = keyless))
-                .small()
-                .color(ui.visuals().weak_text_color()),
-        );
-        ui.link(RichText::new(tr!(l10n, "shortcuts-customize")).small())
-            .on_hover_text(tr!(l10n, "shortcuts-customize.hover"))
-            .clicked()
-    })
-    .inner
+    let row =
+        |(gesture, action): (Cow<'_, str>, Cow<'_, str>)| key_row(cx, &gesture, &action, false);
+    rows.into_iter().map(row).collect()
 }
 
 /// Whether the help offers the editor. Not on Android: a key can only be
@@ -524,6 +371,15 @@ fn graph_mouse(ui: &mut egui::Ui, l10n: &Localizer, global_keys: bool, keyless: 
 /// is attached to the phone.
 pub(in crate::app) fn can_customize() -> bool {
     !cfg!(target_os = "android")
+}
+
+/// What gives a button the focus while it is `owed` it.
+pub(super) fn takes_focus(owed: bool) -> impl Fn(&mut App, &egui::Response) {
+    move |_, button| {
+        if owed {
+            button.request_focus();
+        }
+    }
 }
 
 impl App {
@@ -586,7 +442,8 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn show_shortcut_help(&mut self, ctx: &egui::Context) {
+    pub(in crate::app) fn show_shortcut_help(&mut self, ui: &egui::Ui) {
+        let ctx = ui.ctx();
         if !self.shortcut_help.open {
             // However it was closed, it opens on the help again, and takes
             // its prompt with it.
@@ -595,9 +452,9 @@ impl App {
             return;
         }
         if self.shortcut_help.editor.is_some() {
-            self.show_shortcut_editor(ctx);
+            self.show_shortcut_editor(ui);
         } else {
-            self.show_help_tables(ctx);
+            self.show_help_tables(ui);
         }
         // After the modal it is asked over, so that egui stacks it on top.
         if self.shortcut_help.open {
@@ -613,6 +470,9 @@ impl App {
     /// Ask before every shortcut goes back to its default: the reset
     /// button's click, in the help or in the editor.
     pub(in crate::app) fn ask_to_reset_shortcuts(&mut self) {
+        if let Some(editor) = &mut self.shortcut_help.editor {
+            editor.state = Editing::Resting;
+        }
         self.shortcut_help.reset_prompt = ResetPrompt {
             open: true,
             focus_pending: true,
@@ -675,278 +535,247 @@ impl App {
         }
     }
 
-    /// The modal with the tables for a body.
-    fn show_help_tables(&mut self, ctx: &egui::Context) {
-        let focus_pending = std::mem::take(&mut self.shortcut_help.focus_pending);
-        // A fresh open starts at the top: egui keeps the scroll offset
-        // between shows, so the help would otherwise reopen wherever it was
-        // last read.
-        if focus_pending {
-            self.shortcut_help.scroll = HelpScroll::Top;
+    /// The help, in the fewest columns that are whole in `room`, or scrolling
+    /// in as many as its width holds.
+    fn help(&self, cx: &Cx<'_>, room: egui::Vec2, owed: HelpScroll) -> Node {
+        let title = self.help_title(cx);
+        let sections = self.help_sections(cx);
+        let heights = std::array::from_fn(|i| size_of(cx.ui, &sections[i], COLUMN_WIDTH).h);
+        let in_all = Sections {
+            heights,
+            width: COLUMN_WIDTH,
+            bar: 0.0,
+            opens_lines: false,
+        };
+        in_columns(cx, DIALOG, room, &in_all, |stand, scrolls| {
+            let tables = stand(&sections);
+            let tables = if scrolls {
+                let tables = tables.inside(scroll_keys(owed));
+                scroll("shortcut help tables", 0.0, 0, tables)
+            } else {
+                tables
+            };
+            // Under them and not at their end, where only a reader who had
+            // scrolled there would see it.
+            let hint = scrolls.then(|| cx.note(tr!(cx.l10n, "shortcuts-note-scroll")).folds());
+            column![title.clone(), line_across(), tables, hint]
+        })
+    }
+
+    /// The help's title. The way to the editor is offered where there is one.
+    fn help_title(&self, cx: &Cx<'_>) -> Node {
+        let help = &self.shortcut_help;
+        // The reset button's place in the focus is Customize's while it is
+        // gone: after the reset, which leaves nothing to reset.
+        let owed = help.focus_customize || help.focus_reset && !self.can_reset_shortcuts();
+        let customize = || {
+            let customize = cx.button(said!(cx, "shortcuts-customize"));
+            let customize = customize.does(Self::customize_shortcuts);
+            can_customize().then(|| customize.each_frame(takes_focus(owed)))
+        };
+        let words = tr!(cx.l10n, "shortcuts-title");
+        self.dialog_title(cx, &words, customize, help.focus_reset, help.focus_pending)
+    }
+
+    /// Whether the dialog offers to give every action its default keys back.
+    pub(super) fn can_reset_shortcuts(&self) -> bool {
+        can_customize() && self.shortcuts_changed()
+    }
+
+    /// The title `words`, cut short where the buttons beside it leave it no
+    /// room: the reset while there is something to reset, `other`, and the
+    /// close button. The first and the last can be owed the focus.
+    pub(super) fn dialog_title(
+        &self,
+        cx: &Cx<'_>,
+        words: &str,
+        other: impl Fn() -> Option<Button>,
+        focus_reset: bool,
+        focus_close: bool,
+    ) -> Node {
+        let bar = |title: Text, short: bool| {
+            let reset = said!(cx, "shortcuts-reset");
+            // Named in full for a screen reader all the same.
+            let reset = if short {
+                reset.label(tr!(cx.l10n, "shortcuts-reset.short"))
+            } else {
+                reset
+            };
+            let reset = cx
+                .button(reset)
+                .a11y_label(tr!(cx.l10n, "shortcuts-reset"))
+                .does(Self::ask_to_reset_shortcuts);
+            // U+00D7: none of egui's bundled fonts has U+2715
+            // (MULTIPLICATION X), which drew a missing-glyph box.
+            let close = cx
+                .glyph(said!(cx, "shortcuts-close").label("\u{00D7}"))
+                .does(Self::close_shortcut_help);
+            row![
+                title,
+                filler(),
+                self.can_reset_shortcuts()
+                    .then(|| reset.each_frame(takes_focus(focus_reset))),
+                other(),
+                close.each_frame(takes_focus(focus_close)),
+            ]
+            .gap(cx.gap())
+        };
+        by_width(
+            "shortcut help title",
+            forms![
+                form("whole", bar(cx.heading(words), false)),
+                form("short", bar(cx.heading(words).cut(TITLE_LEAST), true)),
+            ],
+        )
+    }
+
+    /// The help's sections in their order: General with the meter's buttons,
+    /// the graph's navigation keys, its overlay keys, and the mouse with the
+    /// notes, which stay last in every layout.
+    fn help_sections(&self, cx: &Cx<'_>) -> [Node; SECTIONS] {
+        let l10n = cx.l10n;
+        let shown = |(keys, action, inert): (String, Cow<'_, str>, bool)| {
+            key_row(cx, &keys, &action, inert)
+        };
+        // Rendered from the same table `handle_keyboard_shortcuts` dispatches,
+        // so the two cannot drift.
+        let rows = |section| {
+            let android = cfg!(target_os = "android");
+            shortcuts::help_rows(
+                &self.keymap,
+                cx.ui.ctx(),
+                l10n,
+                section,
+                self.on_wayland,
+                android,
+            )
+            .map(shown)
+            .collect::<Vec<_>>()
+        };
+        let mut general = vec![(tr!(l10n, "shortcuts-general"), rows(Section::General))];
+        // The meter's buttons that have a key follow under the editor's
+        // heading for them: at the foot of General they were not found. Empty
+        // until the user gives one a key.
+        let meter = self.meter_help_rows(cx.ui.ctx());
+        if !meter.is_empty() {
+            let rows = meter.into_iter().map(shown).collect();
+            general.push((self.meter_heading().into(), rows));
         }
-        let mut focus_customize = std::mem::take(&mut self.shortcut_help.focus_customize);
-        let focus_reset = std::mem::take(&mut self.shortcut_help.focus_reset);
-        let can_customize = can_customize();
-        // Offered where the editor is, while there is something to reset.
-        let can_reset = can_customize && self.shortcuts_changed();
-        let mut close_clicked = false;
-        let mut customize_clicked = false;
-        let keyless = if can_customize {
+        let table = |title, rows| key_tables(cx, vec![(title, rows)]);
+        [
+            key_tables(cx, general),
+            table(
+                tr!(l10n, "shortcuts-graph-navigation"),
+                rows(Section::GraphNavigation),
+            ),
+            table(
+                tr!(l10n, "shortcuts-graph-overlays"),
+                rows(Section::GraphOverlays),
+            ),
+            column![
+                table(tr!(l10n, "shortcuts-graph-mouse"), gestures(cx)),
+                self.help_notes(cx)
+            ]
+            .gap(section_gap(cx)),
+        ]
+    }
+
+    fn help_notes(&self, cx: &Cx<'_>) -> Node {
+        let l10n = cx.l10n;
+        // What the mark before a key says, while a table has one.
+        let global = self.keymap.global_keys().next().is_some();
+        // The actions the tables do not list, having no key: where they are is
+        // otherwise learned only by opening the editor.
+        let keyless = if can_customize() {
             self.keyless_actions()
         } else {
             0
         };
-        let note_clicked = std::cell::Cell::new(false);
-        let mut reset_clicked = false;
-        // The reset button's place in the focus is Customize's while it is
-        // gone: after the reset, which leaves nothing to reset.
-        focus_customize |= focus_reset && !can_reset;
-        // Both caps are measured against the screen rather than
-        // `ui.available_*`: inside an `Area` the max rect is *last frame's*
-        // area rect, which on the sizing pass is the default window. And the
-        // height cap has to exist at all — egui clamps the modal's sizing
-        // pass only, after which the area rect is the content's min size,
-        // nudged on-screen and clipped, so in a window shorter than the help
-        // the lower grids were painted away with no way to reach them.
-        let screen = ctx.content_rect();
-        let style = ctx.global_style();
-        let margins = egui::Frame::popup(&style).total_margin().sum();
-        let room = egui::vec2(
-            screen.width() - margins.x - SCREEN_MARGIN,
-            screen.height() - margins.y - SCREEN_MARGIN,
+        let (words, hover) = said!(cx, "shortcuts-customize").into_words();
+        let size = size_of::<Self>(cx.ui, &cx.small(&*words).into(), f32::INFINITY);
+        let link = custom(
+            "shortcut help link",
+            egui::vec2(size.w, size.h),
+            move |app, at| {
+                let link = at.ui.link(RichText::new(&words).small());
+                if link.on_hover_text(&hover).clicked() {
+                    app.customize_shortcuts();
+                }
+            },
         );
-        let spacing = style.spacing.item_spacing;
-        let gap = spacing + egui::vec2(COLUMN_GAP, SECTION_GAP);
-        // Chosen before the modal opens: the title row fills whatever width
-        // it is given, so the width has to be right before anything is
-        // placed, and the heights are last frame's.
-        let layout = &mut self.shortcut_help.layout;
-        let columns = help_columns(
-            layout.section_heights,
-            room - egui::vec2(0.0, layout.title_height),
-            gap,
-        );
-        let split = column_sections(layout.section_heights, columns, gap.y);
-        if columns != layout.columns || split != layout.split {
-            layout.columns = columns;
-            layout.split.clone_from(&split);
-            // egui widens the modal from last frame's left edge, so the
-            // switch would show off-centre and clipped until the next input
-            // had the anchor re-centre it. It also hides the frame the tables
-            // spend under new grid ids, each moved into another column, with
-            // every action column at the 120 pt minimum and every row
-            // wrapped into a ribbon.
-            ctx.request_discard("shortcut help columns");
+        column![
+            cx.note(tr!(l10n, "shortcuts-note-focused")).folds(),
+            global.then(|| cx
+                .note(tr!(l10n, "shortcuts-note-global", mark = global_keys::MARK))
+                .folds()),
+            (keyless > 0).then(|| {
+                wrap![
+                    cx.note(tr!(l10n, "shortcuts-note-keyless", count = keyless))
+                        .folds(),
+                    link,
+                ]
+                .gap(cx.gap())
+            }),
+        ]
+        .gap(cx.line_gap())
+    }
+
+    /// The modal with the tables for a body.
+    fn show_help_tables(&mut self, ui: &egui::Ui) {
+        // A fresh open starts at the top: egui keeps the scroll offset
+        // between shows, so the help would otherwise reopen wherever it was
+        // last read.
+        if self.shortcut_help.focus_pending {
+            self.shortcut_help.scroll = HelpScroll::Top;
         }
-        let column_width = COLUMN_WIDTH.min(room.x);
-        let on_wayland = self.on_wayland;
-        let l10n = self.l10n.clone();
-        let l10n = l10n.as_ref();
-        let keymap = &self.keymap;
-        // Empty until the user gives a meter button a key: the help then
-        // reads as it always has.
-        let meter_rows = self.meter_help_rows(ctx);
-        let meter_heading = self.meter_heading();
-        let any_global = keymap.global_keys().next().is_some();
-        let mut measured = None;
+        let scroll = std::mem::take(&mut self.shortcut_help.scroll);
+        self.show_dialog(ui, DIALOG, |app, cx, room| app.help(cx, room, scroll));
+        let state = &mut self.shortcut_help;
+        state.focus_pending = false;
+        state.focus_customize = false;
+        state.focus_reset = false;
+    }
+
+    /// The modal with the `dialog` named `name`, made for the room there is,
+    /// for a body: the help and the editor share it, so that a swap keeps its
+    /// hold on the focus.
+    pub(super) fn show_dialog(
+        &mut self,
+        ui: &egui::Ui,
+        name: &'static str,
+        dialog: impl FnOnce(&Self, &Cx<'_>, egui::Vec2) -> Node,
+    ) {
+        let frame = egui::Frame::popup(ui.style()).total_margin();
+        let window = ui.ctx().content_rect();
+        let room = window.shrink(SCREEN_MARGIN / 2.0) - frame;
+        let dialog = dialog(self, &self.cx(ui), room.size());
+        let Some(place) = layout::place_of(ui, room, name, &dialog, name) else {
+            return;
+        };
+        // Where it goes by its size now, not by the last frame's as egui
+        // centres a modal.
+        let id = egui::Id::unique("shortcut_help_modal");
+        let corner = (place + frame).min - window.min;
+        let area = egui::Modal::default_area(id)
+            .anchor(egui::Align2::LEFT_TOP, corner)
+            .constrain(false);
         // egui::Modal (vs. egui::Window) calls `set_modal_layer`, which makes
         // Tab navigation skip widgets in the layers below — i.e. it actually
         // traps keyboard focus inside the dialog. Window does not do this.
-        let modal_response =
-            egui::Modal::new(egui::Id::unique("shortcut_help_modal")).show(ctx, |ui| {
-                ui.set_max_width(if columns > 1 {
-                    let n = columns as f32;
-                    n * COLUMN_WIDTH + (n - 1.0) * gap.x
-                } else {
-                    column_width
-                });
-                ui.set_max_height(room.y);
-                let (customize, hover) = (
-                    tr!(l10n, "shortcuts-customize"),
-                    tr!(l10n, "shortcuts-customize.hover"),
-                );
-                let (reset, reset_short, reset_hover) = (
-                    tr!(l10n, "shortcuts-reset"),
-                    tr!(l10n, "shortcuts-reset.short"),
-                    tr!(l10n, "shortcuts-reset.hover"),
-                );
-                let mut actions = Vec::new();
-                if can_customize {
-                    actions.push(TitleAction {
-                        caption: &customize,
-                        short: None,
-                        hover: &hover,
-                    });
-                }
-                if can_reset {
-                    actions.push(reset_action(&reset, &reset_short, &reset_hover));
-                }
-                let title = title_row(ui, l10n, &tr!(l10n, "shortcuts-title"), &actions);
-                // First focus stop: the close button, or the button the
-                // editor was opened with on the way back from it.
-                if focus_pending {
-                    title.close.request_focus();
-                }
-                if title.close.clicked() {
-                    close_clicked = true;
-                }
-                if let Some(customize) = title.actions.first() {
-                    if focus_customize {
-                        customize.request_focus();
-                    }
-                    customize_clicked = customize.clicked();
-                }
-                if let Some(reset) = title.actions.get(1) {
-                    if focus_reset {
-                        reset.request_focus();
-                    }
-                    reset_clicked = reset.clicked();
-                }
-                ui.separator();
-                let title_height = ui.min_rect().height() + spacing.y;
-                // The title row stays put; only the tables scroll. With room
-                // for all of them the scroller shrinks to its content and the
-                // modal looks exactly as it did before it had one.
-                // Under them, while they scroll, the line that says which
-                // keys do: at the end of the tables it showed only to a
-                // reader who had already scrolled there.
-                let scrolls = self.shortcut_help.layout.scrolls;
-                let footer = if scrolls {
-                    self.shortcut_help.layout.footer_height
-                } else {
-                    0.0
-                };
-                let scroller = egui::ScrollArea::vertical()
-                    .id_salt("shortcut_help_scroll")
-                    .max_height((ui.available_height() - footer).max(0.0))
-                    .show(ui, |ui| {
-                        // The modal keeps focus on the close button, so
-                        // the keys that scroll arrive here.
-                        scroll_by(ui, std::mem::take(&mut self.shortcut_help.scroll));
-
-                        let section = |ui: &mut egui::Ui, index: usize| {
-                            ui.vertical(|ui| {
-                                let (id, title, section) = match index {
-                                    0 => (
-                                        "shortcuts_app",
-                                        tr!(l10n, "shortcuts-general"),
-                                        Section::General,
-                                    ),
-                                    1 => (
-                                        "shortcuts_graph_navigation",
-                                        tr!(l10n, "shortcuts-graph-navigation"),
-                                        Section::GraphNavigation,
-                                    ),
-                                    2 => (
-                                        "shortcuts_graph_overlays",
-                                        tr!(l10n, "shortcuts-graph-overlays"),
-                                        Section::GraphOverlays,
-                                    ),
-                                    _ => {
-                                        note_clicked
-                                            .set(graph_mouse(ui, l10n, any_global, keyless));
-                                        return;
-                                    }
-                                };
-                                // Rendered from the same table
-                                // `handle_keyboard_shortcuts` dispatches, so
-                                // the two cannot drift.
-                                let android = cfg!(target_os = "android");
-                                let rows = shortcuts::help_rows(
-                                    keymap, ctx, l10n, section, on_wayland, android,
-                                );
-                                // The meter's buttons that have a key follow
-                                // under the editor's heading for them: at the
-                                // foot of General they were not found.
-                                let meter = (section == Section::General && !meter_rows.is_empty())
-                                    .then_some((meter_heading.as_str(), meter_rows.as_slice()));
-                                help_sections(ui, l10n, id, &title, rows, meter);
-                            })
-                            .response
-                            .rect
-                            .height()
-                        };
-                        // A grid's id comes from its parents', so a table
-                        // moving into another column gets a new one; the
-                        // discard on a column change hides that frame.
-                        let mut heights = [0.0; SECTIONS];
-                        ui.horizontal_top(|ui| {
-                            for (i, &(start, end)) in split.iter().enumerate() {
-                                if i > 0 {
-                                    ui.add_space(COLUMN_GAP);
-                                }
-                                ui.allocate_ui_with_layout(
-                                    egui::vec2(column_width, ui.available_height()),
-                                    egui::Layout::top_down(egui::Align::Min),
-                                    |ui| {
-                                        for (index, height) in
-                                            heights.iter_mut().enumerate().take(end).skip(start)
-                                        {
-                                            if index > start {
-                                                ui.add_space(SECTION_GAP);
-                                            }
-                                            *height = section(ui, index);
-                                        }
-                                    },
-                                );
-                            }
-                        });
-                        heights
-                    });
-                let heights = scroller.inner;
-                let mut footer_height = 0.0;
-                if scrolls {
-                    let top = ui.min_rect().bottom();
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(tr!(l10n, "shortcuts-note-scroll"))
-                                .small()
-                                .color(ui.visuals().weak_text_color()),
-                        )
-                        .wrap(),
-                    );
-                    // The spacing above the line with it.
-                    footer_height = ui.min_rect().bottom() - top;
-                }
-                // The sizing pass lays out fresh grids, taller than they
-                // settle; choosing from it would open in the wrong layout.
-                if !ui.is_sizing_pass() {
-                    // Against the room the tables would have without the
-                    // line: tables that only overflow for want of the
-                    // line's own height fit, and get neither.
-                    let overflows =
-                        scroller.content_size.y > scroller.inner_rect.height() + footer + 0.5;
-                    measured = Some((heights, title_height, overflows, footer_height));
-                }
-            });
-        if let Some((heights, title_height, overflows, footer_height)) = measured {
-            let layout = &mut self.shortcut_help.layout;
-            layout.section_heights = heights;
-            layout.title_height = title_height;
-            // A frame drawn before the line had its room is taller than the
-            // window allows, and the modal keeps that height: discard it.
-            let footer_changed =
-                footer_height > 0.0 && (footer_height - layout.footer_height).abs() > 0.5;
-            if overflows != layout.scrolls || footer_changed {
-                ctx.request_discard("shortcut help footer");
-            }
-            layout.scrolls = overflows;
-            if footer_height > 0.0 {
-                layout.footer_height = footer_height;
-            }
-        }
-
-        // Close on: (a) close button click, (b) Esc / backdrop click via
-        // Modal::should_close, or (c) Ctrl+W (still consumed in
-        // handle_keyboard_shortcuts so it works while focus is in the modal).
-        if close_clicked || modal_response.should_close() {
+        let modal = egui::Modal::new(id).area(area).show(ui.ctx(), |ui| {
+            layout::show(self, ui, place, name, &dialog);
+        });
+        // Its close button closes it as it is drawn, and Ctrl+W in
+        // `handle_keyboard_shortcuts`: here Esc and a click beside it do.
+        if modal.should_close() && self.shortcut_help.open {
             self.close_shortcut_help();
-        } else if customize_clicked || note_clicked.get() {
-            self.shortcut_help.editor = Some(Editor::opened());
-            self.shortcut_help.scroll = HelpScroll::Top;
-        } else if reset_clicked {
-            self.ask_to_reset_shortcuts();
         }
+    }
+
+    /// Swap the help for the editor.
+    fn customize_shortcuts(&mut self) {
+        self.shortcut_help.editor = Some(Editor::opened());
+        self.shortcut_help.scroll = HelpScroll::Top;
     }
 
     /// How many of the actions the editor lists have no key.
@@ -989,7 +818,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::test_support::{AppRun, key_tap, test_app};
+    use crate::app::test_support::{AppRun, a_point_apart, key_tap, sweep_forms, test_app};
     use eframe::egui::{Id, Key, Rect, vec2};
 
     /// Shorter than the help is tall — the window the scrolling is for.
@@ -1007,7 +836,7 @@ mod tests {
             let window = ui.ctx().content_rect().size();
             ui.add_space(window.y - 40.0);
             let _ = ui.add_sized(vec2(window.x, 20.0), egui::Button::new("under the modal"));
-            app.show_shortcut_help(&ui.ctx().clone());
+            app.show_shortcut_help(ui);
         });
         run.app.shortcut_help.open = true;
         run
@@ -1028,8 +857,6 @@ mod tests {
         let mut run = help_run(ROOMY);
         run.frames(3);
         run.size = SHORT;
-        // Several passes: a `Grid` hands out last pass's column widths, so
-        // the shrink takes a few of them to settle.
         run.frames(8);
         let (rect, screen) = (modal_rect(&run), run.screen());
         assert!(
@@ -1165,26 +992,6 @@ mod tests {
 
     const GAP: egui::Vec2 = egui::vec2(32.0, 12.0);
 
-    #[test]
-    fn the_fewest_columns_that_fit_or_as_many_as_the_width_holds() {
-        let heights = [400.0, 100.0, 88.0, 210.0];
-        let columns = |w, h| help_columns(heights, vec2(w, h), GAP);
-        assert_eq!(columns(1400.0, 900.0), 1, "fits stacked");
-        assert_eq!(columns(1400.0, 600.0), 2, "General beside the graph tables");
-        assert_eq!(columns(2000.0, 415.0), 3, "only three fit");
-        assert_eq!(
-            columns(1400.0, 415.0),
-            2,
-            "too narrow for three: scroll two"
-        );
-        assert_eq!(columns(1000.0, 600.0), 1, "too narrow for two");
-        assert_eq!(
-            help_columns([0.0; SECTIONS], vec2(2000.0, 10.0), GAP),
-            1,
-            "nothing measured yet"
-        );
-    }
-
     /// A short table stands under the neighbour with room for it: beside a
     /// long last table the navigation keys join General, which they leave
     /// alone when it is the tall one.
@@ -1200,21 +1007,55 @@ mod tests {
         assert_eq!(split([400.0, 150.0, 150.0, 300.0], 1), [(0, 4)]);
     }
 
-    /// Modal heights for one, two and three columns, read off a one-column
-    /// help so the windows built from them follow font changes.
+    /// How many columns the help was drawn in, and whether they scroll.
+    fn columns(ctx: &egui::Context) -> (usize, bool) {
+        let found = layout::found(ctx, DIALOG).expect("the help was drawn");
+        columns_in(&found)
+    }
+
+    fn columns_in(found: &dmm_layout::Found) -> (usize, bool) {
+        let whole = found.form((DIALOG, "columns")).expect("a form");
+        let scrolls = whole == "scrolls";
+        let form = found.form((DIALOG, "scrolls")).unwrap_or(whole);
+        let at = ["one", "two", "three"].iter().position(|key| *key == form);
+        (at.expect("a number of columns") + 1, scrolls)
+    }
+
+    /// Modal heights for one, two and three columns, asked of the help itself
+    /// so the windows built from them follow font changes.
     fn modal_heights() -> [f32; 3] {
         let mut run = help_run(vec2(1000.0, 2000.0));
         run.frames(3);
-        let layout = &run.app.shortcut_help.layout;
-        assert_eq!(layout.columns, 1, "a 2000 pt window split the help");
-        let style = run.ctx.global_style();
-        let chrome = layout.title_height + egui::Frame::popup(&style).total_margin().sum().y;
-        let gap_y = style.spacing.item_spacing.y + SECTION_GAP;
-        let heights = [1, 2, 3].map(|n| tallest_column(layout.section_heights, n, gap_y) + chrome);
-        assert_eq!(
-            heights[0],
-            modal_rect(&run).height(),
-            "the measured sections don't add up to the modal"
+        assert_eq!(columns(&run.ctx).0, 1, "a 2000 pt window split the help");
+        let heights = std::sync::Arc::new(std::sync::Mutex::new([0.0; 3]));
+        let into = heights.clone();
+        layout::look_into(&run.ctx, move |name, solve| {
+            if name != layout::id(DIALOG) {
+                return;
+            }
+            // The least height that has no more than so many columns, whole.
+            *into.lock().unwrap() = [1, 2, 3].map(|most| {
+                let (mut low, mut high) = (0.0, 2000.0);
+                while high - low > 0.01 {
+                    let middle = (low + high) / 2.0;
+                    let (columns, scrolls) = columns_in(&solve(vec2(2000.0, middle), true));
+                    if columns <= most && !scrolls {
+                        high = middle;
+                    } else {
+                        low = middle;
+                    }
+                }
+                high
+            });
+        });
+        run.frame(vec![]);
+        layout::look_no_more(&run.ctx);
+        let margin = egui::Frame::popup(&run.ctx.global_style()).total_margin();
+        let heights = heights.lock().unwrap().map(|h| h + margin.sum().y);
+        assert!(
+            (heights[0] - modal_rect(&run).height()).abs() < 1.0,
+            "{heights:?} is not what was drawn: {:?}",
+            modal_rect(&run)
         );
         assert!(
             heights[0] > heights[1] + 40.0 && heights[1] > heights[2] + 20.0,
@@ -1322,7 +1163,7 @@ mod tests {
             for _ in 0..5 {
                 run.frame(vec![]);
                 assert_eq!(modal_rect(&run), settled, "the help changed layout again");
-                assert_eq!(run.app.shortcut_help.layout.columns, columns);
+                assert_eq!(super::tests::columns(&run.ctx), (columns, false));
             }
         }
     }
@@ -1338,11 +1179,94 @@ mod tests {
             run.frames(3);
             let (rect, screen) = (modal_rect(&run), run.screen());
             assert!(screen.contains_rect(rect), "{rect:?} is out of {screen:?}");
-            run.app.shortcut_help.layout.columns
+            columns(&run.ctx).0
         };
         assert_eq!(columns_at(wide.x), 3);
         assert_eq!(columns_at(1425.0), 2);
         assert_eq!(columns_at(800.0), 1);
         assert_eq!(columns_at(wide.x), 3, "widening again kept fewer columns");
+    }
+
+    /// An action with more keys than a narrow window holds beside each other
+    /// has them on several lines: the close button stays in reach.
+    #[test]
+    fn many_keys_fold_in_a_narrow_window() {
+        let mut run = help_run(vec2(400.0, 600.0));
+        run.ctx.enable_accesskit();
+        let many = ["Ctrl+O", "Ctrl+Shift+F5", "Ctrl+Alt+P", "Ctrl+Alt+Shift+K"];
+        let keys = &mut run.app.settings.keybindings;
+        keys.insert("connect".to_owned(), many.map(str::to_owned).to_vec());
+        run.app.sync_keymap(&run.ctx);
+        settle(&mut run);
+        let (rect, screen) = (modal_rect(&run), run.screen());
+        assert!(screen.contains_rect(rect), "{rect:?} is out of {screen:?}");
+        for part in [
+            run.node_rect("Close keyboard shortcuts"),
+            run.text_rect("Connect / Disconnect"),
+            run.text_rect(&many.join(" / ")),
+        ] {
+            assert!(rect.contains_rect(part), "{part:?} is cut off by {rect:?}");
+        }
+    }
+
+    /// By a point at a time, a window that grows folds the help once at each
+    /// change and one that shrinks again folds it at the same ones; and all
+    /// of it is in the window, or scrolls between its title and the line that
+    /// says how.
+    #[test]
+    fn a_resize_by_a_point_never_turns_the_help_to_and_fro() {
+        let [one, two, three] = modal_heights().map(|h| (h + SCREEN_MARGIN).round());
+        let column = |n: f32| n * COLUMN_WIDTH + (n - 1.0) * 32.0 + 28.0;
+        let mut sweeps: Vec<Vec<egui::Vec2>> = Vec::new();
+        for width in [400.0, 800.0, 1200.0, 1750.0] {
+            sweeps.push(a_point_apart([three, two, one], |h| vec2(width, h)));
+        }
+        for height in [200.0, (three + two) / 2.0, (two + one) / 2.0, one + 20.0] {
+            let widths = [260.0, column(1.0), column(2.0), column(3.0)];
+            sweeps.push(a_point_apart(widths, |w| vec2(w, height)));
+        }
+        let mut run = help_run(ROOMY);
+        run.ctx.enable_accesskit();
+        run.frames(3);
+        let mut at = |size: egui::Vec2| {
+            run.size = size;
+            run.frame(vec![]);
+            let (rect, screen) = (modal_rect(&run), run.screen());
+            assert!(screen.contains_rect(rect), "{rect:?} is out of {screen:?}");
+            let off = rect.center() - screen.center();
+            assert!(
+                off.abs().max_elem() <= 1.0,
+                "{rect:?} is off centre in {screen:?}"
+            );
+            let shown = columns(&run.ctx);
+            let last = if shown.1 {
+                "Up/Down, PgUp/PgDn and Home/End scroll this help."
+            } else {
+                "Space, the arrows and Home/End act on a focused button or list instead \u{2014} press Escape to release it."
+            };
+            for part in [
+                run.text_rect(last),
+                run.node_rect("Close keyboard shortcuts"),
+            ] {
+                assert!(
+                    rect.expand(1.0).contains_rect(part),
+                    "{part:?} is cut off by {rect:?} in {size}"
+                );
+            }
+            shown
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        for sweep in sweeps {
+            seen.extend(sweep_forms(&sweep, &mut at));
+        }
+        let all = [
+            (1, false),
+            (1, true),
+            (2, false),
+            (2, true),
+            (3, false),
+            (3, true),
+        ];
+        assert!(seen.iter().eq(all.iter()), "only {seen:?} were seen");
     }
 }

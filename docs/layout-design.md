@@ -226,6 +226,20 @@ piece that solves a page of its own: they share the window's width and nothing
 else. The graph is one piece as well: its plot, minimap and histogram line up
 by their axes, whose labels are known once they are drawn.
 
+**A dialog asks for its place first.** egui centres a modal by the size it had
+in the last frame. The shortcut help and its editor are laid out for the whole
+window instead, between two fillers, and the modal opened where that puts them
+(`place_of`). They are whole in one, two or three columns, or scroll: the forms
+of one choice, which goes by the window and what is listed, as nothing in them
+changes by itself (`app/shortcuts/help.rs`).
+
+**Rows that egui lays out are drawn before their height is known.** The shortcut
+editor's wrap their keys and open questions under them. Each group is a piece as
+high as it was last drawn, and a frame in which that changes is drawn again
+before it is shown. The columns go by the heights at rest (`weighed_as`), so a
+question scrolls its column and moves nothing sideways
+(`app/shortcuts/editor.rs`).
+
 **Scrolling is drawn in one place.** Every part that scrolls brings the control
 that gets the focus into view, and a piece given to `scrolled_by` can draw it
 another way, with a bar or keys of its own.
