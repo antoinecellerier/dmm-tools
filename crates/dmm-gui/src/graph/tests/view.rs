@@ -1,7 +1,9 @@
 //! The view: its bounds, time windows, zoom and pan, and the NCV levels.
 
 use super::*;
-use crate::graph::render::{stepped, whole_number_marks};
+use crate::graph::plot_axes::whole_number_marks;
+use crate::graph::traces::stepped;
+use crate::graph::view::TIME_WINDOWS;
 
 #[test]
 fn elapsed_secs_relative_to_origin() {

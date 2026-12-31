@@ -6,8 +6,16 @@ use dmm_lib::stats::RunningStats;
 use dmm_shared::l10n::Localizer;
 use eframe::egui::{self, Ui};
 
-use super::{Graph, LEFT_AXIS_ROOM, MIN_PLOT_BESIDE_STRIP, WatchedLimits, histogram};
+use super::plot_axes::{LEFT_AXIS_ROOM, MIN_PLOT_WIDTH, RIGHT_AXIS_ROOM};
+use super::{Graph, WatchedLimits, histogram};
 use crate::theme::ThemeColors;
+
+/// The narrowest plot the histogram strip is put beside: narrower, the strip
+/// would take a fifth of a small screen's plot, and the histogram goes under
+/// the minimap instead. The strip narrows to its least before it moves.
+const MIN_PLOT_BESIDE_STRIP: f32 = 400.0;
+// A plot roomy enough for the strip leaves the right axes their column.
+const _: () = assert!(MIN_PLOT_BESIDE_STRIP >= MIN_PLOT_WIDTH + RIGHT_AXIS_ROOM);
 
 /// A run of history readings, which a figure computed over them is kept
 /// against while the readings stay the same: the history's epoch, then the
@@ -110,7 +118,7 @@ impl Graph {
     }
 
     /// The key of the history readings `range`.
-    pub(super) fn readings_key(&self, range: std::ops::Range<usize>) -> ReadingsKey {
+    fn readings_key(&self, range: std::ops::Range<usize>) -> ReadingsKey {
         let first = self.pushed_total.saturating_sub(self.history.len() as u64);
         ReadingsKey(
             self.history_epoch,
@@ -156,7 +164,7 @@ impl Graph {
 
     /// The history readings between the cursors, both included, once both
     /// are placed.
-    pub(super) fn cursor_range(&self) -> Option<std::ops::Range<usize>> {
+    fn cursor_range(&self) -> Option<std::ops::Range<usize>> {
         let (a, b) = self.cursors.pair()?;
         let (start, end) = self.visible_index_range(a.min(b), a.max(b));
         Some(start..end)
@@ -272,14 +280,45 @@ impl Graph {
             .saturating_add(u32::try_from(opening).unwrap_or(u32::MAX))
     }
 
+    /// Bin the histogram strip's bars, when it is shown, over the Y range
+    /// drawn (`y`), so they sit at the heights of the values they count,
+    /// into bins sized for the plot's extent they span, last frame's until
+    /// it has one. Counted by bins, a plot settling by a pixel doesn't bin
+    /// it again.
+    pub(super) fn update_histogram(
+        &mut self,
+        ui: &Ui,
+        l10n: &Localizer,
+        visible: std::ops::Range<usize>,
+        y: (f64, f64),
+    ) {
+        let Some(place) = self.histogram_place else {
+            self.histogram = None;
+            return;
+        };
+        let plot = self.plot_rect.unwrap_or(ui.available_rect_before_wrap());
+        let cursors = self.cursor_range();
+        let key = HistogramKey {
+            view: self.readings_key(visible.clone()),
+            interval: cursors.clone().map(|r| self.readings_key(r)),
+            overloads: (
+                self.overloads_in_view(visible.clone()),
+                cursors.map(|r| self.overloads_in(r)),
+            ),
+            range: y,
+            bins: histogram::target_bins(match place.dock {
+                histogram::Dock::Side => plot.height(),
+                histogram::Dock::Below => plot.width(),
+            }),
+            decimals: (self.decimals(true), self.decimals(false)),
+            language: l10n.language().id,
+        };
+        self.bin_histogram(l10n, key, visible);
+    }
+
     /// Bin the history readings `view` for the histogram, unless `key` is
     /// what they were last binned from, with those between the cursors.
-    pub(super) fn bin_histogram(
-        &mut self,
-        l10n: &Localizer,
-        key: HistogramKey,
-        view: std::ops::Range<usize>,
-    ) {
+    fn bin_histogram(&mut self, l10n: &Localizer, key: HistogramKey, view: std::ops::Range<usize>) {
         if self.histogram.as_ref().is_some_and(|b| b.key == key) {
             return;
         }

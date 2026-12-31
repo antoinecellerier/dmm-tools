@@ -253,7 +253,7 @@ Caveats, from eframe's source and egui's issue tracker:
 `btleplug` nor `tokio`. The GUI opens the meter through
 `dmm_lib::open_device()` or `open_auto()`, and talks to its acquisition
 thread over `mpsc` channels whose message types are defined in
-`crates/dmm-gui/src/app/connection.rs`. The USB cable listing,
+`crates/dmm-gui/src/app/connection/channel.rs`. The USB cable listing,
 `list_devices()`, reaches it through `dmm-shared`. The `Transport`
 trait in `crates/dmm-lib/src/transport/mod.rs` is therefore the
 substitution point for an Android-specific backend; no GUI refactor is

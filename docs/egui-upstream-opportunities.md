@@ -355,7 +355,7 @@ at all. We worked around this by calling `accesskit_node_builder` on the
 plot response id after `plot.show()` returns. Up to egui_plot 0.37 each
 axis was also an unlabelled Tab stop whose id the caller could not reach.
 
-**Workaround.** See `crates/dmm-gui/src/graph/render.rs` (search for
+**Workaround.** See `crates/dmm-gui/src/graph/spoken.rs` (search for
 `a11y_label`).
 
 **Suggested fix (against `egui_plot`).**

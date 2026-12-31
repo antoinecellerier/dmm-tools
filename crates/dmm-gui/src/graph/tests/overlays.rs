@@ -1,6 +1,7 @@
 //! Sub-value overlays, and the series the toolbar offers to plot.
 
 use super::*;
+use crate::graph::plotted::{OverlayPoint, SERIES_DROP_FRAMES};
 
 /// A UT61E+ AC+DC V frame: the DC component as the plotted value, or
 /// `None` for a frame carrying only its AC component beside it.

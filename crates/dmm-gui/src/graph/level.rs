@@ -13,7 +13,7 @@
 
 use std::collections::VecDeque;
 
-use super::GapKind;
+use super::{GapKind, Graph};
 
 /// One time bucket: the vertical extent of every sample that fell into it.
 #[derive(Debug, Clone, PartialEq)]
@@ -188,5 +188,38 @@ impl MinimapLevel {
     #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.buckets.len()
+    }
+}
+
+impl Graph {
+    /// Cut the minimap's level to `width`, keeping the one already cut when
+    /// the strip's scale has not stepped past it.
+    ///
+    /// A recut is one pass over the history — what the strip used to pay
+    /// every frame — and falls only on the ~70 geometric width steps a
+    /// session takes and on window resizes. Because it runs the same `append`
+    /// the per-sample path does, a recut level and a grown one are identical
+    /// by construction.
+    pub(super) fn ensure_level(&mut self, width: f64) {
+        if self.minimap_level.as_ref().map(|l| l.width()) != Some(width) {
+            self.minimap_level = Some(self.build_level(width));
+        }
+    }
+
+    /// Bucket the whole history at `width`, from scratch.
+    pub(super) fn build_level(&self, width: f64) -> MinimapLevel {
+        let mut level = MinimapLevel::new(width);
+        let first_seq = self.pushed_total.saturating_sub(self.history.len() as u64);
+        for (i, point) in self.history.iter().enumerate() {
+            let prev_time = self.time_before(i);
+            let break_kind = prev_time.and_then(|prev| self.breaks_before(prev, point));
+            level.append(self.elapsed_secs(point.time), point.value, break_kind);
+            if let (Some(prev), Some(kind)) = (prev_time, break_kind) {
+                for (start, end, k) in self.gap_entries(prev, point, kind).into_iter().flatten() {
+                    level.push_gap(start, end, k, first_seq + i as u64);
+                }
+            }
+        }
+        level
     }
 }

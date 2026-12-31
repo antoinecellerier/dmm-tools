@@ -10,8 +10,9 @@ use dmm_lib::transform::{PrefixRatio, prefix_ratio};
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
 
+use super::Graph;
+use super::cursors::MeasureCursors;
 use super::minimap::MAX_WINDOW_SECS;
-use super::{Graph, MeasureCursors};
 
 /// What an export saves of the view. Every field is optional on the way in,
 /// so a view from an older or newer version still applies what it can.

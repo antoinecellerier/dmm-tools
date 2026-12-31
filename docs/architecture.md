@@ -264,10 +264,10 @@ protocol's steps and writes a YAML report with the raw bytes; its design is in
 Device I/O runs on a background `std::thread`. Three `mpsc` channels connect it to the UI: messages
 out (readings, connection events), `ThreadControl` in (pause, sample interval), and remote commands
 in. The UI stops the thread by raising its stop flag, which the pacing sleep and an open in progress
-see, and dropping its control sender (`Worker` in `app/mod.rs`). Pause halts acquisition in the
-thread; it is not a display freeze. Global keys on Wayland talk to the desktop portal over D-Bus
-from a thread of their own (`app/shortcuts/global_keys/portal.rs`), so the window never waits for
-the bus.
+see, and dropping its control sender (`Worker` in `app/connection/mod.rs`). Pause halts acquisition
+in the thread; it is not a display freeze. Global keys on Wayland talk to the desktop portal over
+D-Bus from a thread of their own (`app/shortcuts/global_keys/portal.rs`), so the window never waits
+for the bus.
 
 `App` is declared once in `app/mod.rs`. The panels under `app/` add `impl App` methods to it rather
 than owning state of their own; the reading pipeline is a type of its own, `Capture`
@@ -282,7 +282,7 @@ The daily update check is the only network access in the workspace. It runs only
 builds, and sits behind the default `update-check` feature: without it no HTTP or TLS crate is
 built in. User-facing behaviour is in [gui-reference.md](gui-reference.md).
 
-Code: `app/connection.rs` and `app/messages.rs` (thread and channel), `app/capture.rs`,
+Code: `app/connection/` (thread and channel), `app/session.rs`, `app/capture.rs`,
 `recording.rs`, `markers.rs`, `graph/`, `app/update_check.rs`.
 
 ## Design decisions
@@ -468,11 +468,19 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 
 | Module | Responsibility |
 |---|---|
-| `lib.rs` | Parses the command line, builds the first localizer, opens the window; `main.rs` only calls it |
+| `lib.rs` | Builds the first localizer, opens the window; `main.rs` only calls it |
+| `cli.rs` | The command line: its flags, their help, and what they override for the session |
+| `android.rs` | `run_android`, the Android build's entry, and what passes between the window and the activity |
 | `file_dialog.rs` | The system's open and save dialogs, with a stand-in on Android |
-| `app/mod.rs` | `App`, `ConnectionState`, the per-frame `ui` |
-| `app/connection.rs` | The acquisition thread and its channel types |
-| `app/messages.rs` | The UI side of the channel: connect, disconnect, drain |
+| `app/mod.rs` | `App`, the per-frame `ui` |
+| `app/connection/mod.rs` | The link to the meter as the app holds it: `Connection`, `ConnectionState`, `Worker` |
+| `app/connection/channel.rs` | What passes between the app and the acquisition thread |
+| `app/connection/thread.rs` | The acquisition thread |
+| `app/connection/open.rs` | Connect, Disconnect and the wait on quitting |
+| `app/connection/drain.rs` | Acting on what the acquisition thread sent |
+| `app/connection/detected.rs` | Saving the meter Auto-detect found, and saying which model answered |
+| `app/device.rs` | The choice of device: which meter Settings names and which the session is about |
+| `app/session.rs` | What starts the readings held again or breaks them: Clear, another meter, a gap |
 | `app/task.rs` | One-shot work on a thread of its own, so the window never waits on it |
 | `app/connection_issue.rs` | Why there is nothing to read, as text |
 | `app/bluetooth_device.rs` | The **Bluetooth device** setting: which device the radio's turn opens |
@@ -488,8 +496,10 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/notices.rs` | The notices under the reading: the help while there is nothing to read, and what is asked or offered |
 | `app/window_size.rs` | The smallest window that holds what it shows |
 | `app/stats_panel.rs` | The statistics panel |
-| `app/recording_panel.rs` | The Record / Export / Discard row and the sample log |
-| `app/marker_list.rs` | Placing markers and the recording log |
+| `app/recording_panel.rs` | The Record / Export / Discard row above the log, and the split with the graph |
+| `app/recording_log.rs` | The recording log: scrolling, following the newest row, writing a note |
+| `app/recording_log/rows.rs` | The log's rows: where they sit and how each is drawn |
+| `app/marking.rs` | Placing markers and how long they last |
 | `app/export.rs` | Export… |
 | `app/import.rs` | Import… |
 | `app/transform_ui.rs` | The **Scale** row |
@@ -524,7 +534,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `a11y.rs` | AccessKit helpers |
 | `changelog.rs` | The embedded changelog |
 | `l10n.rs` | The resources dmm-gui shows, the localizers built from them, and key names in the window's language |
-| `desktop_entry.rs` | The Linux desktop entry dmm-gui installs for itself |
+| `desktop_entry.rs` | The Linux desktop entry and icons dmm-gui installs for itself |
 
 ### dmm-android
 

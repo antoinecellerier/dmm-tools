@@ -294,7 +294,7 @@ both are for.
 **Another tool of the graph.** A variant of `Tool` in `graph/tools.rs`, for which
 the compiler asks what its chip says, whether it is on, what switches it and
 its key, and a place in the row of `graph/toolbar.rs`. What it needs to know is
-a field of `Graph`, which `graph/render.rs` draws from. An export saves it in
+a field of `Graph`, which `graph/main_plot.rs` draws from. An export saves it in
 `graph/view_state.rs`, and a value in the plotted unit follows a step of that in
 `graph/ingest.rs`: a test fails for either that was left out.
 

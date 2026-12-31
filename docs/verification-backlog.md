@@ -387,7 +387,7 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
   Any Android phone in portrait with a long device label.
 - **A flat trace labels its y-axis with six decimals.** A constant 118.3 V reads
   "118.300000 V", a zero current "-0.000000 A": the y-axis formatter
-  (`graph/render.rs`) takes its decimals from the grid step, presumably collapsed
+  (`graph/plot_axes.rs`) takes its decimals from the grid step, presumably collapsed
   around a constant. Replay one frame of `crates/dmm-lib/tests/golden/ut61eplus/lpfv.yaml`.
 - **A settings file this build can't parse is replaced by defaults.** One bad value
   fails the whole file (`Settings::read`, `dmm-gui/src/settings.rs`), likely a theme
@@ -411,7 +411,7 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
   not traced; a lead: egui gives a panel's content the last frame's rect. Any
   live mock, resized point by point.
 - **AC+DC V keeps the graph about twice as long as History.** The graph bounds
-  the main trace and each sub-value separately (`graph/mod.rs`), bending the one
+  the main trace and each sub-value separately (`graph/ingest.rs`), bending the one
   shared `max_samples` bound. Fix, untried: count both components against one
   bound. A UT61E+ in AC+DC V past `max_samples`.
 - **A graph axis takes the last reading's prefix, whatever its range.** A

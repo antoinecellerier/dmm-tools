@@ -464,8 +464,8 @@ without misleading.
 **Each quantity gets its own axis.** A sub-value of another quantity is drawn
 against a Y axis of its own on the right, up to a fixed number of them, as
 more axes would squeeze the plot; a further one waits for one to be hidden
-(`MAX_AXES` in `graph/mod.rs`). Millivolts beside volts share an axis, in one
-prefix. The right axes label the plotted unit's gridlines in round steps of
+(`MAX_AXES` in `graph/plot_axes.rs`). Millivolts beside volts share an axis, in
+one prefix. The right axes label the plotted unit's gridlines in round steps of
 their own, stacked in one column, so they fit far narrower windows
 (`graph/axes.rs`). Stacked lanes, one per unit, were the alternative: no false
 crossings, but every lane shorter ([issue
@@ -586,7 +586,7 @@ The row that records readings, marks moments and writes or reads a file
 - **Notes line up, and stay readable.** They start after the room a usual
   reading takes, HOLD and AUTO included, so marking one more moves none. A
   note short of room comes first: the readings then get only what they need
-  (`app/marker_list.rs`).
+  (`app/recording_log/rows.rs`).
 
 ## Key bindings
 

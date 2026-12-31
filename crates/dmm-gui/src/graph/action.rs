@@ -5,9 +5,10 @@
 //! hands a press over with [`Graph::press`] and the keys' text with
 //! [`Graph::key_text`]; the graph never names a key of its own.
 
+use super::Graph;
+use super::cursors::Cursor;
 use super::jump::{Among, Direction};
 use super::tools::Tool;
-use super::{Cursor, Graph};
 use crate::markers::Markers;
 
 /// One thing a key does to the graph.

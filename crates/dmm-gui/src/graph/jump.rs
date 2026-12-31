@@ -5,7 +5,8 @@
 //! for a moment ([`Glow`]), then as it was. Where the next jump starts from
 //! is [`Graph::jump_from`].
 
-use super::{Cursor, GapKind, Graph};
+use super::cursors::Cursor;
+use super::{GapKind, Graph};
 use crate::markers::Markers;
 
 /// How long a landing stays emphasised, then how long it takes to fade, in

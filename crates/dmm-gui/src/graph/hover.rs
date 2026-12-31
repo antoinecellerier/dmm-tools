@@ -7,11 +7,27 @@ use eframe::egui::{self, Ui};
 use egui_plot::{PlotPoint, PlotTransform};
 
 use super::axes::AxisMap;
+use super::main_plot::MainFrame;
+use super::menu::plot_menu_id;
 use super::traces::DrawnOverlay;
 use super::{Graph, ReadingDigits};
 use crate::theme::ThemeColors;
 use dmm_lib::transform::PrefixRatio;
 use std::time::Instant;
+
+/// Where the pointer reads on the main plot: see [`Graph::hover_at`].
+pub(super) struct Hover<'f> {
+    /// On screen: the reading it snapped to, or the pointer.
+    pub(super) at: egui::Pos2,
+    /// The height and the time it reads at.
+    pub(super) y: f64,
+    pub(super) t: f64,
+    /// Inside an overload.
+    pub(super) overload: bool,
+    pub(super) series: Vec<HoverSeries<'f>>,
+    /// Read where a tap left the crosshair, not under a pointer.
+    pub(super) pinned: bool,
+}
 
 /// The segment spanning time `t`, from segments in time order: found by
 /// its start, as the hover asks on every frame the pointer moves.
@@ -456,11 +472,103 @@ pub(super) fn paint_height_tags(
 }
 
 impl Graph {
+    /// The hover: where the pointer on the plot `response` reads, snapped to
+    /// the reading near it — its place on screen, its height, the time it
+    /// reads at and whether that is inside an overload. None off the plot
+    /// body, and while the plot's menu is open: the readout under the
+    /// pointer would cover the menu's entry, which opens where it is. With
+    /// no pointer on the plot, where a tap pinned the crosshair
+    /// ([`Pin`]), read the same way.
+    pub(super) fn hover_at<'f>(
+        &self,
+        ui: &Ui,
+        l10n: &Localizer,
+        tc: &ThemeColors,
+        frame: &'f MainFrame<'_>,
+        response: &egui::Response,
+        transform: &PlotTransform,
+    ) -> Option<Hover<'f>> {
+        let menu_open = egui::Popup::is_id_open(ui.ctx(), plot_menu_id());
+        let body = response.rect;
+        let pointer = response
+            .hover_pos()
+            .filter(|pos| !menu_open && body.contains(*pos));
+        let pinned = pointer.is_none();
+        let pos = match pointer {
+            Some(pos) => pos,
+            // Not under a dialog or an open menu or dropdown: the readout
+            // is a tooltip, which egui draws over everything and which, for
+            // its × button, takes the pointer.
+            None => {
+                let covered = menu_open
+                    || egui::Popup::is_any_open(ui.ctx())
+                    || ui.ctx().memory(|m| m.top_modal_layer().is_some());
+                self.pin_on_screen(transform, body).filter(|_| !covered)?
+            }
+        };
+        // The plotted series' name as the screen shows it, which the hover's
+        // row names it by. The lines themselves are unnamed: nothing reads
+        // their names now that the hover is ours.
+        let main_name = self
+            .series_text(l10n, &self.plotted_series_name())
+            .into_owned();
+        let series = self.hover_series(
+            l10n,
+            tc,
+            &main_name,
+            &frame.traces.segments,
+            &frame.overlay_traces,
+            &frame.trace_maps,
+        );
+        let p = transform.value_from_position(pos);
+        let radius = ui.style().interaction.interact_radius;
+        let reach = |dx: f32| transform.value_from_position(pos + egui::vec2(dx, 0.0)).x;
+        let [t, y] = reading_near(
+            &series,
+            (reach(-radius), reach(radius)),
+            frame.view,
+            pos,
+            radius,
+            |t, h| transform.position_from_point(&PlotPoint::new(t, h)),
+        )
+        .unwrap_or([p.x, p.y]);
+        // Strictly inside: a band's edges are readings that keep their
+        // values.
+        let overload = frame.overload_spans.iter().any(|&(a, b)| a < t && t < b);
+        // A height off at infinity, as a Y range of "inf" gives, has no place
+        // on screen: the crosshair stays on the pointer.
+        let at = Some(transform.position_from_point(&PlotPoint::new(t, y)))
+            .filter(|at| at.is_finite())
+            .unwrap_or(pos);
+        Some(Hover {
+            at,
+            y,
+            t,
+            overload,
+            series,
+            pinned,
+        })
+    }
+
+    /// Where the pinned crosshair is on the plot `body`, if there is one in
+    /// this history and its time is in view. Its height is kept on the
+    /// plot: the Y range may have moved on without it.
+    pub(super) fn pin_on_screen(
+        &self,
+        transform: &PlotTransform,
+        body: egui::Rect,
+    ) -> Option<egui::Pos2> {
+        let pin = self.pin.filter(|pin| pin.epoch == self.history_epoch)?;
+        let pos = transform.position_from_point(&PlotPoint::new(pin.t, pin.y));
+        (pos.x.is_finite() && body.x_range().contains(pos.x))
+            .then(|| egui::pos2(pos.x, pos.y.clamp(body.top(), body.bottom())))
+    }
+
     /// The series the hover lists, in the chips' order: the plotted one,
     /// named `main_name`, then each drawn trace with its right axis
     /// (`maps`, by trace), every one with its unit and by its name on
     /// screen.
-    pub(super) fn hover_series<'a>(
+    fn hover_series<'a>(
         &self,
         l10n: &Localizer,
         tc: &ThemeColors,

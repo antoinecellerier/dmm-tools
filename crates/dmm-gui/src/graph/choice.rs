@@ -12,8 +12,15 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use dmm_lib::transform::{RAW_LABEL, prefix_ratio};
 
-use super::{AxisRefusal, Graph, MAX_AXES, MAX_OVERLAYS, OverlaySeries};
+use super::Graph;
+use super::plot_axes::MAX_AXES;
+use super::plotted::OverlaySeries;
 use crate::settings::chosen_among;
+
+/// Most lines drawn beside the plotted series, in its unit or another, and
+/// the places the graph keeps for them: more would be hard to tell apart.
+/// Most meters send no more sub-values than this.
+pub(super) const MAX_OVERLAYS: usize = 4;
 
 /// What decides, for each sub-value, whether its line is drawn.
 #[derive(Debug, Default)]
@@ -52,6 +59,15 @@ impl LineState {
     pub(super) fn can_toggle(self) -> bool {
         matches!(self, Self::Drawn | Self::Hidden)
     }
+}
+
+/// Why a sub-value's unit gets no Y axis: see [`Graph::axis_refusal`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AxisRefusal {
+    /// [`MAX_AXES`] units are drawn already.
+    Full,
+    /// The window is too narrow for its axis.
+    Narrow,
 }
 
 /// A line the graph draws, or could, beside the plotted one.
@@ -288,6 +304,28 @@ impl Graph {
             .unwrap_or(unit)
     }
 
+    /// The unit a kept trace is in; the plotted unit for one no longer kept.
+    pub(super) fn overlay_unit(&self, label: &str) -> &str {
+        self.overlays
+            .iter()
+            .find(|o| o.label == label)
+            .map_or(self.current_unit.as_str(), |o| o.unit.as_str())
+    }
+
+    /// The drawn overlays the user has not switched off, paired with their
+    /// index.
+    ///
+    /// The index is the overlay's position among the kept ones, which is what
+    /// keys its colour and line style — so hiding one, or an axis shed for
+    /// width, does not reshuffle the palette of the others.
+    pub(super) fn shown_overlays(&self) -> impl Iterator<Item = (usize, &OverlaySeries)> {
+        let units = self.drawn_units();
+        self.overlays
+            .iter()
+            .enumerate()
+            .filter(move |(_, o)| units.contains(&o.unit.as_str()) && !self.is_hidden(o))
+    }
+
     /// Each line the graph draws or could beside the plotted one. In the
     /// order of their places while each has one, else in the meter's, so
     /// that a line keeps its turn as it is switched on; the main reading's
@@ -452,5 +490,25 @@ impl Graph {
     pub(crate) fn take_trace_choice(&mut self) -> Option<(String, BTreeMap<String, bool>)> {
         let chosen = self.traces_chosen.take()?;
         Some((self.current_mode.clone()?, chosen))
+    }
+
+    /// The lines drawn beside the plotted one, by label.
+    #[cfg(test)]
+    pub(crate) fn drawn_lines(&self) -> Vec<String> {
+        let drawn = self.shown_overlays().map(|(_, o)| o.label.clone());
+        drawn.collect()
+    }
+
+    /// How the line `label` stands.
+    #[cfg(test)]
+    pub(super) fn line_state(&self, label: &str) -> LineState {
+        let line = self.lines().into_iter().find(|line| line.label == label);
+        line.unwrap_or_else(|| panic!("no line {label:?}")).state
+    }
+
+    /// Whether the line `label` is drawn beside the plotted series.
+    #[cfg(test)]
+    pub(crate) fn line_drawn(&self, label: &str) -> bool {
+        self.line_state(label) == LineState::Drawn
     }
 }

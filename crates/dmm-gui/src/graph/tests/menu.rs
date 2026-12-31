@@ -408,8 +408,8 @@ fn the_menus_cursor_entries_follow_the_cursors_placed() {
 #[test]
 fn the_menu_removes_the_cursor_under_the_pointer() {
     let (mut g, _) = graph_over(30);
-    g.cursors.set(crate::graph::Cursor::A, 25.0);
-    g.cursors.set(crate::graph::Cursor::B, 22.0);
+    g.cursors.set(crate::graph::cursors::Cursor::A, 25.0);
+    g.cursors.set(crate::graph::cursors::Cursor::B, 22.0);
     let ctx = open_menu(&mut g, |plot| plot.center() + egui::vec2(3.0, 0.0));
     let entries = menu_entries(&mut g, &ctx);
     assert!(
@@ -432,7 +432,7 @@ fn the_menu_removes_the_cursor_under_the_pointer() {
             .any(|l| l.starts_with("Remove cursor ")),
         "no cursor under the pointer"
     );
-    g.cursors.remove(crate::graph::Cursor::B);
+    g.cursors.remove(crate::graph::cursors::Cursor::B);
     assert!(!g.cursors.active, "the last one gone");
 }
 
@@ -441,7 +441,7 @@ fn the_menu_removes_the_cursor_under_the_pointer() {
 #[test]
 fn a_cursors_readout_and_level_line_remove_it() {
     let (mut g, _) = graph_over(30);
-    g.cursors.set(crate::graph::Cursor::B, 22.0);
+    g.cursors.set(crate::graph::cursors::Cursor::B, 22.0);
     let readout = label_rect(&mut g, |t| t.starts_with("B: "));
     let entries = entries_at(&mut g, readout.center());
     assert!(
@@ -454,7 +454,7 @@ fn a_cursors_readout_and_level_line_remove_it() {
         egui::pos2(plot.left() + 0.9 * plot.width(), plot.center().y + 2.0)
     });
     pick_entry(&mut g, &ctx, |l| l == "Remove cursor B");
-    assert_eq!(g.cursors.at(crate::graph::Cursor::B), None);
+    assert_eq!(g.cursors.at(crate::graph::cursors::Cursor::B), None);
 }
 
 /// A reference line's label offers that line's removal, wherever the
@@ -584,9 +584,9 @@ fn the_click_closing_the_menu_places_no_cursor() {
     let elsewhere = egui::pos2(plot.left() + 0.8 * plot.width(), plot.top() + 10.0);
     menu_click(&mut g, &ctx, elsewhere, egui::PointerButton::Primary);
     assert!(!egui::Popup::is_any_open(&ctx), "the click closed it");
-    assert_eq!(g.cursors.at(crate::graph::Cursor::A), None);
+    assert_eq!(g.cursors.at(crate::graph::cursors::Cursor::A), None);
     menu_click(&mut g, &ctx, elsewhere, egui::PointerButton::Primary);
-    assert!(g.cursors.at(crate::graph::Cursor::A).is_some());
+    assert!(g.cursors.at(crate::graph::cursors::Cursor::A).is_some());
 }
 
 /// The alarm's entries set a limit at the height clicked, and remove the

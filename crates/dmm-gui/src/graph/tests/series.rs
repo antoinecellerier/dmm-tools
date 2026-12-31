@@ -4,6 +4,7 @@
 use super::*;
 use crate::app::test_support::{assert_glyphs_drawn, drawn_texts, key_tap_with, to_rect};
 use crate::graph::choice::LineState;
+use crate::graph::plotted::SERIES_DROP_FRAMES;
 use dmm_lib::transform::RAW_LABEL;
 use egui::accesskit::{Node, NodeId, Role, Toggled};
 use egui::{Key, Rect};

@@ -1,6 +1,6 @@
-//! The Linux desktop entry dmm-gui installs for itself: the shipped
-//! `assets/dmm-tools.desktop`, with its `Exec` pointed at the running binary
-//! and its `Comment` in every language the app speaks.
+//! The Linux desktop entry and icons dmm-gui installs for itself. The entry is
+//! the shipped `assets/dmm-tools.desktop`, with its `Exec` pointed at the
+//! running binary and its `Comment` in every language the app speaks.
 
 use dmm_shared::l10n::{EN_US, Language, Localizer, Options, Resource};
 use std::borrow::Cow;
@@ -8,13 +8,99 @@ use std::borrow::Cow;
 /// The entry as it ships: the en-US text, and the source of every key.
 const SHIPPED: &str = include_str!("../../../assets/dmm-tools.desktop");
 
+/// Install icon and .desktop file so Wayland compositors (GNOME, etc.) can show
+/// the app icon in alt-tab and the task bar. Runs once per launch; overwrites
+/// stale files from older versions.
+///
+/// The .desktop `Exec` line is set to the current binary path so the entry is
+/// valid whether the app is run via `cargo run` or from an installed location.
+/// GNOME's `g_app_info_get_all()` silently drops entries whose `Exec` binary
+/// doesn't exist, which would make the icon invisible.
+pub(super) fn install_desktop_integration() {
+    use directories::BaseDirs;
+    use std::fs;
+
+    let Some(base_dirs) = BaseDirs::new() else {
+        log::debug!("could not determine XDG base directories, skipping desktop integration");
+        return;
+    };
+    let data_dir = base_dirs.data_dir();
+
+    // Icon files (embedded at compile time).
+    let icons: &[(&str, &[u8])] = &[
+        (
+            "icons/hicolor/256x256/apps/dmm-tools.png",
+            include_bytes!("../../../assets/icon-256.png"),
+        ),
+        (
+            "icons/hicolor/scalable/apps/dmm-tools.svg",
+            include_bytes!("../../../assets/icon.svg"),
+        ),
+    ];
+    // Only rewrite what actually differs. This runs before the window is
+    // created on every launch, and unconditionally writing a 256x256 PNG, an
+    // SVG and the .desktop file — then spawning gtk-update-icon-cache and
+    // waiting for it to exit — is a visible blank period at startup, paid
+    // every time to reproduce bytes that are already on disk.
+    let mut icons_changed = false;
+    for (rel_path, content) in icons {
+        icons_changed |= write_if_changed(&data_dir.join(rel_path), content);
+    }
+
+    // Desktop entry — Exec points to whatever binary is currently running.
+    let exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| fs::canonicalize(p).ok());
+    if let Some(exe_path) = exe {
+        // A path that isn't UTF-8 can't be written into the entry as it is.
+        match exe_path.to_str() {
+            Some(exe) => {
+                let desktop = contents(exe);
+                let desktop_path = data_dir.join("applications/dmm-tools.desktop");
+                write_if_changed(&desktop_path, desktop.as_bytes());
+            }
+            None => log::debug!("no desktop entry: {} isn't UTF-8", exe_path.display()),
+        }
+    }
+
+    // Update the GTK icon cache so GNOME can find the icon without a session
+    // restart — but only when an icon actually changed. This spawns a process
+    // and blocks until it exits, which is the bulk of the startup cost.
+    if icons_changed {
+        let icon_dir = data_dir.join("icons/hicolor");
+        let _ = std::process::Command::new("gtk-update-icon-cache")
+            .args(["-f", "-t"])
+            .arg(&icon_dir)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        log::debug!("desktop integration files installed, icon cache refreshed");
+    } else {
+        log::debug!("desktop integration already up to date");
+    }
+}
+
+/// Write `content` to `path` unless it is already exactly that.
+///
+/// Returns whether anything was written. Creates parent directories on
+/// demand, and writes atomically: a launch killed mid-write leaves the old
+/// entry or icon, never a cut one. Errors are ignored: desktop integration
+/// is best-effort, and a read-only or absent data dir must not stop the GUI
+/// starting.
+fn write_if_changed(path: &std::path::Path, content: &[u8]) -> bool {
+    if std::fs::read(path).is_ok_and(|existing| existing == content) {
+        return false;
+    }
+    dmm_shared::write_atomic(path, content).is_ok()
+}
+
 /// The entry for the binary at `exe`.
 ///
 /// Each language other than en-US whose own `desktop-comment` differs from
 /// the English adds a `Comment[<locale>]` line. Only the translations built
 /// into the binary count: a draft under the override folder stays out of
 /// the user's application list.
-pub(crate) fn contents(exe: &str) -> String {
+fn contents(exe: &str) -> String {
     let resources = crate::l10n::desktop_resources();
     let comments = comments(dmm_shared::l10n::languages(), &resources);
     render(SHIPPED, exe, &comments)
@@ -261,5 +347,22 @@ mod tests {
                 "Comment[fr]=Affichage\\nsur deux lignes",
             ]
         );
+    }
+
+    /// The desktop files are written only when they differ, and a data
+    /// folder that can't take them stops nothing.
+    #[test]
+    fn desktop_files_are_written_only_when_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("icons/hicolor/dmm-tools.svg");
+        assert!(write_if_changed(&path, b"one"), "first write");
+        assert_eq!(std::fs::read(&path).unwrap(), b"one");
+        assert!(!write_if_changed(&path, b"one"), "unchanged");
+        assert!(write_if_changed(&path, b"two"), "changed");
+        assert_eq!(std::fs::read(&path).unwrap(), b"two");
+
+        let blocked = dir.path().join("a-file");
+        std::fs::write(&blocked, b"").unwrap();
+        assert!(!write_if_changed(&blocked.join("entry.desktop"), b"x"));
     }
 }

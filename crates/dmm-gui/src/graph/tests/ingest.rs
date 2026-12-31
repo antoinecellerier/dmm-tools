@@ -1,7 +1,7 @@
 //! Taking readings in: mode and unit changes, overloads, gaps and breaks.
 
 use super::*;
-use crate::graph::render::quantize_for_hash;
+use crate::graph::spoken::quantize_for_hash;
 
 #[test]
 fn new_graph_is_empty() {

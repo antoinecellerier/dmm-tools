@@ -1,9 +1,27 @@
-//! The interruption the plotted series is in between its last point and its
-//! next, which the next point records as the break before it.
+//! Where the plotted series is interrupted and why: the interruption it is
+//! in between its last point and its next, which the next point records as
+//! the break before it, and what the recorded ones draw.
 
 use std::time::Instant;
 
-use super::{DataPoint, GapKind};
+use super::Graph;
+use super::plotted::DataPoint;
+
+/// Why the trace is interrupted over a stretch of time.
+///
+/// The distinction is user-visible: an overload is the meter reporting a
+/// condition, while a data gap is the absence of any report at all. They are
+/// drawn differently — see `MainFrame::draw_behind_trace` and
+/// `MainFrame::draw_over_trace` in `main_plot.rs`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GapKind {
+    /// No samples arrived: disconnect, pause, or a sample interval longer
+    /// than the gap threshold.
+    NoData,
+    /// The meter reported over-range. Carries no plottable value, but is a
+    /// measurement, not a dropout.
+    Overload,
+}
 
 /// Whether the plotted series is interrupted since its last point, and why,
 /// plus the over-range readings counted since the trace began. Restarting
@@ -113,6 +131,68 @@ impl Breaks {
             break_had_data_loss: std::mem::take(&mut self.data_loss),
             break_band_late: band_from.is_some(),
             overloads_before: self.overloads,
+        }
+    }
+}
+
+impl Graph {
+    /// What the history's point `i` follows on from: the point before it,
+    /// or, before the trace's first, the over-range reading it opened on.
+    /// The one rule the plot, the minimap's level and its appends share.
+    pub(super) fn time_before(&self, i: usize) -> Option<Instant> {
+        match i.checked_sub(1) {
+            Some(prev) => self.history.get(prev).map(|p| p.time),
+            None => self.lead_in,
+        }
+    }
+
+    /// Why the line breaks between `prev` and `point`, or `None` if it
+    /// doesn't. A recorded break wins over the silence test: an overload
+    /// that lasted less than the gap threshold is still an overload, not a
+    /// dropout.
+    pub(super) fn breaks_before(&self, prev: Instant, point: &DataPoint) -> Option<GapKind> {
+        if let Some(kind) = point.break_before {
+            return Some(kind);
+        }
+        self.silent_between(prev, point.time)
+            .then_some(GapKind::NoData)
+    }
+
+    /// The band(s) one interruption draws, between `prev` and `point`.
+    ///
+    /// An interruption can be two things end to end: a stretch the meter
+    /// reported on, then a stretch it didn't. Losing the link mid-overload is
+    /// exactly that, and folding the silence into the band would claim the
+    /// meter was over range for a period it never reported at all.
+    ///
+    /// Shared by the main graph's segment builder and the minimap level's
+    /// per-sample append, so the two cannot come to different conclusions
+    /// about the same interruption.
+    pub(super) fn gap_entries(
+        &self,
+        prev: Instant,
+        point: &DataPoint,
+        kind: GapKind,
+    ) -> [Option<(f64, f64, GapKind)>; 2] {
+        let start = self.elapsed_secs(prev);
+        let end = self.elapsed_secs(point.time);
+        match (kind, point.break_last_sample) {
+            // A word shown instead of a reading, then over range.
+            (GapKind::Overload, Some(first)) if point.break_band_late => {
+                let band_from = self.elapsed_secs(first);
+                [
+                    Some((start, band_from, GapKind::NoData)),
+                    Some((band_from, end, GapKind::Overload)),
+                ]
+            }
+            (GapKind::Overload, Some(last)) if point.break_had_data_loss => {
+                let heard_until = self.elapsed_secs(last);
+                [
+                    Some((start, heard_until, GapKind::Overload)),
+                    Some((heard_until, end, GapKind::NoData)),
+                ]
+            }
+            _ => [Some((start, end, kind)), None],
         }
     }
 }

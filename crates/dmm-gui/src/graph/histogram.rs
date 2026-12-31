@@ -769,7 +769,7 @@ impl Pane<'_> {
         }
         for line in lines.iter() {
             let [a, b] = across(dock, bars, along(line.value));
-            painter.extend(super::render::styled_line(a, b, line.stroke, line.style));
+            painter.extend(super::key::styled_line(a, b, line.stroke, line.style));
         }
         if let Some(interval) = &hist.interval {
             // A stepped outline along the bins' ends, one line per run of

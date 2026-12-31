@@ -107,6 +107,13 @@ impl App {
             .then(|| spaced(parts![words()]))
     }
 
+    /// Whether [`Self::screen_only_note`] draws its line.
+    fn screen_only_note_shown(&self) -> bool {
+        self.last_measurement
+            .as_ref()
+            .is_some_and(|m| m.screen_only)
+    }
+
     /// The notice for readings arriving two at a time, until dismissed: the
     /// title, what happens and, where there is one, the command that fixes the
     /// link.
@@ -162,6 +169,16 @@ impl App {
             parts![title, cx.small(advice).folds(), steps.gap(cx.line_gap())]
         };
         Some(spaced(blocks))
+    }
+
+    /// Whether [`Self::capture_ask`] draws its note: not over a link
+    /// that has a problem to tell, which comes first. A missed read is not
+    /// one yet, and the note going and coming back with it would resize the
+    /// reading of the meter-only view.
+    pub(super) fn capture_ask_shown(&self) -> bool {
+        self.connection.capture_ask.is_some()
+            && self.connection.last_error.is_none()
+            && self.connection.late_readings.is_none()
     }
 
     fn dismiss_capture_ask(&mut self) {

@@ -9,7 +9,8 @@
 
 use std::time::Instant;
 
-use super::{Graph, OverlaySeries};
+use super::Graph;
+use super::plotted::OverlaySeries;
 
 /// What a frame has of one sub-value: its unit and value, the value `None`
 /// over range, or nothing.

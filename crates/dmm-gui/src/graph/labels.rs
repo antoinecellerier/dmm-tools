@@ -7,8 +7,9 @@ use dmm_shared::tr;
 use eframe::egui::{self, Ui};
 use egui_plot::PlotTransform;
 
+use super::Graph;
+use super::cursors::{Cursor, MeasureCursors};
 use super::menu::LabelTarget;
-use super::{Cursor, Graph, MeasureCursors};
 
 /// Widest a marker's flag grows, its note included.
 const FLAG_MAX_WIDTH: f32 = 170.0;
@@ -516,8 +517,8 @@ impl Graph {
             // The flag of the marker a jump landed on: its line's halo, and
             // an outline in the text colour, which reads on any flag colour.
             if let Some(glow) = super::jump::Glow::on_marker(glow, flag.number) {
-                let halo = color.gamma_multiply(super::render::HALO_OPACITY * glow.strength);
-                let reach = 6.0 + super::render::HALO_SPREAD / 4.0 * glow.spread;
+                let halo = color.gamma_multiply(super::main_plot::HALO_OPACITY * glow.strength);
+                let reach = 6.0 + super::main_plot::HALO_SPREAD / 4.0 * glow.spread;
                 painter.rect_filled(flag.rect.expand(reach), reach + 2.0, halo);
                 let outline = ui.visuals().text_color().gamma_multiply(glow.strength);
                 painter.rect_stroke(

@@ -7,13 +7,14 @@
 use dmm_lib::transform::PrefixRatio;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
-use eframe::egui;
+use eframe::egui::{self, Ui};
 use egui_plot::{PlotPoint, PlotTransform};
 use std::time::Instant;
 
+use super::cursors::{Cursor, MeasureCursors};
 use super::labels::OverlayLabelData;
 use super::time::format_pointer_time;
-use super::{Cursor, Graph, LimitSide};
+use super::{Graph, LimitSide};
 use crate::a11y::ResponseA11yExt;
 use crate::markers::Marker;
 
@@ -224,7 +225,7 @@ fn add_entries(
     l10n: &Localizer,
     menu: &MenuPoint,
     unit: &str,
-    cursors: super::MeasureCursors,
+    cursors: MeasureCursors,
     reading_secs: Option<f64>,
 ) -> Vec<(egui::Response, Pick)> {
     let reading = menu.reading.as_ref();
@@ -364,7 +365,7 @@ fn add_entries(
 /// `reading_secs`. Named by what they do, so a second pick of the same
 /// entry can't move the cursor just placed where a pair was meant.
 fn cursor_entries(
-    cursors: super::MeasureCursors,
+    cursors: MeasureCursors,
     reading_secs: Option<f64>,
 ) -> Vec<(CursorEntry, Cursor)> {
     let placed = [Cursor::A, Cursor::B].map(|c| (c, cursors.at(c)));
@@ -633,6 +634,32 @@ impl Graph {
                 super::axes::axis_prefix(&self.current_unit, bounds.min()[1], bounds.max()[1])
             },
             epoch: self.history_epoch,
+        }
+    }
+
+    /// Click areas over the left value axis and the time axis, beside and
+    /// under `plot` in `complete`, for the menu to open from: egui_plot's own
+    /// axis widgets only hover. Clicks only, so neither is a Tab stop.
+    pub(super) fn axis_strips(ui: &Ui, complete: egui::Rect, plot: egui::Rect) -> MenuOpeners {
+        let strip = |rect: egui::Rect, salt: &str| {
+            ui.interact(rect, ui.scope_id().with(salt), egui::Sense::CLICK)
+        };
+        MenuOpeners {
+            value: strip(
+                egui::Rect::from_min_max(
+                    egui::pos2(complete.left(), plot.top()),
+                    egui::pos2(plot.left(), plot.bottom()),
+                ),
+                "value_axis_menu",
+            ),
+            time: strip(
+                egui::Rect::from_min_max(
+                    egui::pos2(plot.left(), plot.bottom()),
+                    egui::pos2(plot.right(), complete.bottom()),
+                ),
+                "time_axis_menu",
+            ),
+            flag: None,
         }
     }
 

@@ -16,7 +16,7 @@
 use super::App;
 use super::controls::field::{Field, Fields, words};
 use super::controls::remote::SplitChip;
-use super::marker_list::log_line;
+use super::recording_log::log_line;
 use super::toast::{Toast, ToastSlot};
 use crate::a11y::AnnouncePolicy;
 use crate::display::ReadingState;

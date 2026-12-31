@@ -92,7 +92,7 @@ public class MainActivity extends NativeActivity {
             intent.setType("*/*");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 // A hint the picker may ignore: start where exports are
-                // saved (android_save_folder in crates/dmm-gui/src/lib.rs).
+                // saved (android_save_folder in crates/dmm-gui/src/android.rs).
                 intent.putExtra(
                         DocumentsContract.EXTRA_INITIAL_URI,
                         DocumentsContract.buildDocumentUri(
@@ -160,7 +160,7 @@ public class MainActivity extends NativeActivity {
      * Whether the system's offer of a cable was answered since this was
      * last asked: the cable is the application's to open, or the user
      * turned it down. Called by the native side's activity watcher
-     * (watch_the_activity in crates/dmm-gui/src/lib.rs), about once a second.
+     * (watch_the_activity in crates/dmm-gui/src/android.rs), about once a second.
      */
     public boolean takeCableOffered() {
         return cableOffered.getAndSet(false);

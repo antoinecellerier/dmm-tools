@@ -14,10 +14,11 @@ use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, AtomExt as _, Ui};
 
-use super::choice::{Line, LineState};
+use super::choice::{AxisRefusal, Line, LineState, MAX_OVERLAYS};
 use super::key::{KeyStyle, SAMPLE_STROKE, SAMPLE_WIDTH, line_sample};
+use super::plot_axes::MAX_AXES;
 use super::toolbar::{Group, chip_text_width, fit_list_arrow, list_box_size, set_off};
-use super::{AxisRefusal, Graph, MAX_AXES, MAX_OVERLAYS, ReadingDigits};
+use super::{Graph, ReadingDigits};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
 use crate::layout::{

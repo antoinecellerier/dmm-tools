@@ -2,7 +2,8 @@
 //! one per sub-value unit, their room and their pins.
 
 use super::*;
-use crate::graph::render::stacks_that_fit;
+use crate::graph::choice::AxisRefusal;
+use crate::graph::plot_axes::{LEFT_AXIS_ROOM, MIN_PLOT_WIDTH, RIGHT_AXIS_ROOM, stacks_that_fit};
 
 /// One sample of a V reading beside a sub-value in each of `units`.
 fn push_units(g: &mut Graph, t: Instant, units: &[(&'static str, &'static str)]) {

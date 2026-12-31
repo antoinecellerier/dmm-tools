@@ -4,7 +4,7 @@
 use super::*;
 use crate::graph::pattern::tests::ramp;
 use crate::graph::pattern::{DashPhases, PatternKey};
-use crate::graph::render::thin_for_drawing;
+use crate::graph::traces::thin_for_drawing;
 
 /// A solid line is drawn a segment at a time, so a staircase too fine for
 /// epaint's mitred joins keeps its width: one segment per straight run, a

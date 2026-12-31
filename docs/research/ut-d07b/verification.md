@@ -76,7 +76,7 @@ built in: the UT60BT and UT202BT, in [ut61-family](../ut61-family/verification.m
   waits out BlueZ's teardown. Needs 6a69591 and the current build, off and on,
   under `RUST_LOG=dmm_lib=debug`; bluetoothd's "StartNotify is not allowed". (#25)
 - The adapter taken out of range mid-session and brought back — checks that a
-  reconnect releases the old link first (`connection.rs`), unit-tested only.
+  reconnect releases the old link first (`app/connection/thread.rs`), unit-tested only.
   Needs our adapter. (#25)
 - `dmm-cli list` and `info` with the adapter in standby — the paired fallback
   should end in "No meter found" after about 15 s. Needs our adapter. (#25)

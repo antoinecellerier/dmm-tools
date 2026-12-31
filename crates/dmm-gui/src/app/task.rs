@@ -2,7 +2,7 @@
 //! written, the update check — so the window never waits on it.
 //!
 //! The acquisition thread streams for a whole session and has its own
-//! channels (`connection.rs`); this is for work that answers once.
+//! channels (`connection/`); this is for work that answers once.
 
 use std::sync::mpsc;
 
@@ -30,7 +30,7 @@ impl<T: Send + 'static> Task<T> {
             .name(name.to_owned())
             .spawn(move || {
                 let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
-                    .map_err(|panic| super::connection::panic_text(&*panic));
+                    .map_err(|panic| super::connection::thread::panic_text(&*panic));
                 let _ = thread_tx.send(answer);
                 ctx.request_repaint();
             });

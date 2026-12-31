@@ -5,12 +5,47 @@
 
 use std::time::{Duration, Instant};
 
+use dmm_lib::measurement::MainLabel;
 use dmm_lib::transform::{PrefixRatio, prefix_ratio};
 
 use super::breaks::Breaks;
 use super::minimap::MinimapDrag;
 use super::past::InFrame;
-use super::{Graph, OverlayPoint, PlotSample, SERIES_DROP_FRAMES, pattern};
+use super::plotted::{OverlayPoint, SERIES_DROP_FRAMES};
+use super::{Graph, pattern};
+
+/// One measurement as the graph should plot it.
+///
+/// Built by the App, which decides *which* series is plotted; the graph never
+/// sees `dmm_lib` measurement types.
+pub struct PlotSample<'a> {
+    /// The plotted series' value, or `None` for a frame that carries only
+    /// sub-values: its overlays are recorded and nothing else is touched.
+    pub value: Option<f64>,
+    pub timestamp: Instant,
+    pub mode: &'a str,
+    pub unit: &'a str,
+    pub display_raw: Option<&'a str>,
+    /// Label of the sub-value being plotted, or `None` for the meter's main
+    /// reading. A change here swaps the plotted trace with the one of that
+    /// name kept beside it, or restarts the graph when there is none (no
+    /// reading of it was kept to draw at the click): two sub-values can
+    /// share a mode and a unit (T1 and T2), so nothing else would tell them
+    /// apart.
+    pub series: Option<&'a str>,
+    /// The meter's name for its main reading ("DC" beside an "AC" part), or
+    /// `None` for [`MAIN_SERIES`](super::MAIN_SERIES).
+    pub main_label: Option<MainLabel>,
+    /// The plotted series is a level — an NCV reading's bars — rather than a
+    /// quantity: its axis steps in whole numbers and its readouts drop the
+    /// decimals.
+    pub levels: bool,
+    /// The frame's other series, as (label, unit, value), of which the graph
+    /// draws those chosen beside the plotted series — those of another base
+    /// unit than `unit` on axes of their own. `None` for an over-range
+    /// sub-value — it breaks that trace without breaking the others.
+    pub overlays: &'a [(&'a str, &'a str, Option<f64>)],
+}
 
 impl Graph {
     /// Judge gaps by a sample interval of `ms`, as the session integral

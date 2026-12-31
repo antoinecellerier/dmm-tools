@@ -350,7 +350,7 @@ Use cases: reading a cursor at a marked event.
 
 **Complexity:** Medium
 
-Zoomed out to many samples per pixel, a noisy trace's edges shimmer slightly as live view scrolls: each new reading moves the view by a fraction of a pixel and changes which samples land in each column. It shows most at 100 % display scale. Drawing every sample shimmers too, and re-cutting the thinning spans (`graph/render.rs`), by session time or by the screen's pixel columns, doesn't help. Candidates: advance the live view in whole-pixel steps rather than by each reading's fraction, or cut the drawn line down to the minimap's per-bucket extents (`graph/level.rs`), which don't move within a bucket.
+Zoomed out to many samples per pixel, a noisy trace's edges shimmer slightly as live view scrolls: each new reading moves the view by a fraction of a pixel and changes which samples land in each column. It shows most at 100 % display scale. Drawing every sample shimmers too, and re-cutting the thinning spans (`graph/traces.rs`), by session time or by the screen's pixel columns, doesn't help. Candidates: advance the live view in whole-pixel steps rather than by each reading's fraction, or cut the drawn line down to the minimap's per-bucket extents (`graph/level.rs`), which don't move within a bucket.
 
 ### One axis for two prefixes of a unit
 

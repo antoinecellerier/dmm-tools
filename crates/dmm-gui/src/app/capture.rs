@@ -8,7 +8,7 @@ use dmm_lib::transform::Transform;
 use dmm_lib::transport::Link;
 
 use super::Connection;
-use super::connection::SourceMeter;
+use super::connection::channel::SourceMeter;
 use super::plot_input::{PlotInput, Plotted, line_in, resolve_plot_input};
 use crate::graph::{Graph, PlotSample};
 use crate::recording::Recording;

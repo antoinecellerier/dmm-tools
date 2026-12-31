@@ -6,9 +6,20 @@
 use eframe::egui::{self, Ui};
 use egui_plot::PlotTransform;
 use std::collections::BTreeMap;
+use std::time::Instant;
 
+use super::Graph;
 use super::field::NumberField;
-use super::{Graph, TIME_WINDOWS};
+
+/// Time window presets.
+pub(super) const TIME_WINDOWS: &[(f64, &str)] = &[
+    (5.0, "5s"),
+    (10.0, "10s"),
+    (30.0, "30s"),
+    (60.0, "1m"),
+    (300.0, "5m"),
+    (600.0, "10m"),
+];
 
 /// How far a scroll travels, in points, before its direction is decided.
 const SWIPE_DECIDE_POINTS: f32 = 10.0;
@@ -172,6 +183,21 @@ impl Graph {
             self.leave_live();
         }
         self.center_view_on(self.view_center + self.browse_width() * fraction);
+    }
+
+    /// Bring the reading taken at `at` into view, centred, keeping the
+    /// window's width, when it is out of view. Returns to live if that is
+    /// where it lands, as scrolling there would.
+    pub(crate) fn reveal(&mut self, at: Instant) {
+        if !self.holds(at) {
+            return;
+        }
+        let x = self.elapsed_secs(at);
+        let (view_min, view_max) = self.view_bounds();
+        if (view_min..=view_max).contains(&x) {
+            return;
+        }
+        self.center_view_on(x);
     }
 
     /// Centre the view on `center` seconds, kept from starting before the

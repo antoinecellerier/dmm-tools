@@ -10,7 +10,8 @@ use eframe::egui::{self, TextStyle, Ui};
 
 use super::field::{Mark, NumberField, Undrawn};
 use super::tools::{Cx, Tool};
-use super::{Graph, GraphAction, MIN_PLOT_AND_TRACE, ReadingDigits, TIME_WINDOWS, under_plot};
+use super::view::TIME_WINDOWS;
+use super::{Graph, GraphAction, MIN_PLOT_AND_TRACE, ReadingDigits, under_plot};
 use crate::a11y::ResponseA11yExt;
 use crate::layout::{
     AsNode as _, Button, Custom, Node, Part, Said, choice, column, form, forms, height_across,
@@ -591,7 +592,7 @@ impl Graph {
     /// they come on: the field is where the lines are actually chosen, and
     /// on an empty one the chip alone draws nothing.
     ///
-    /// Shared by the **Ref** chip and its key, as [`super::MeasureCursors::toggle`]
+    /// Shared by the **Ref** chip and its key, as [`super::cursors::MeasureCursors::toggle`]
     /// is — the two paths would otherwise be free to drift apart.
     pub(super) fn toggle_ref_lines(&mut self) {
         self.show_ref_line = !self.show_ref_line;

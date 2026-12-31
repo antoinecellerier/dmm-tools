@@ -18,7 +18,7 @@ the crates surveyed and what the first experiment showed in the
 | `PermissionActivity.java` | The launcher: asks for the Bluetooth permissions, then starts `MainActivity` |
 | `MainActivity.java` | A `NativeActivity` that loads the library, plus the methods only Java can do |
 | `crates/dmm-android` | The shared library: `android_main` sets the process up and calls `dmm_gui::run_android` |
-| `crates/dmm-gui/src/lib.rs` | `run_android` and `AndroidStart`, the Android entry beside the desktop's `run` |
+| `crates/dmm-gui/src/android.rs` | `run_android` and `AndroidStart`, the Android entry beside the desktop's `run` |
 | `transport/usb_host.rs` | `dmm-lib`'s way to the USB devices: listing them and opening one, which only the application's Java can do |
 | `transport/hid_android.rs` | `dmm-lib`'s stand-in for hidapi: the cables `UsbManager` opened, driven with `nusb` |
 | `scripts/android-build.sh` | Cross-compiles the library with `cargo-ndk` and runs Gradle |
@@ -92,10 +92,10 @@ taken for good opens it with the permission given. A running app leaves a device
 to that offer rather than putting its own dialog over it (`usbNotAsked` in `MainActivity`).
 
 The answer to an offer reaches the window by polling: `MainActivity.takeCableOffered`, asked by
-the `watch_the_activity` thread in `crates/dmm-gui/src/lib.rs`, and acted on by
-`App::connect_to_offered_cable` in `app/mod.rs`, which connects when no session runs. Android
-says nothing of an offer turned down; `MainActivity.onWindowFocusChanged` infers it from the
-focus coming back with the cable still not allowed, and the failed open then says why.
+the `watch_the_activity` thread in `crates/dmm-gui/src/android.rs`, and acted on by
+`App::connect_to_offered_cable`, which connects when no session runs. Android says nothing of
+an offer turned down; `MainActivity.onWindowFocusChanged` infers it from the focus coming back
+with the cable still not allowed, and the failed open then says why.
 
 A cable has no serial number on Android until the user allows it, so a session there is never
 tied to one (`HidApi::open_serial`). The input queue holds a fixed number of reports like
@@ -132,7 +132,7 @@ request for a shorter interval on the UT-D07B's link is made from the reading pa
 | What | Where |
 |---|---|
 | Settings and the themes folder | The application's internal folder (`dmm_shared::set_config_dir`) |
-| Exports | `Documents/dmm-tools` on shared storage, else the app's external folder (`dmm-gui/src/lib.rs`) |
+| Exports | `Documents/dmm-tools` on shared storage, else the app's external folder (`dmm-gui/src/android.rs`) |
 | Imports | A copy of the picked document in the cache (`MainActivity.pickFile`) |
 | Log | logcat, tag `dmm`, the desktop's default filter unless `debug.dmm.log` names one |
 
@@ -167,7 +167,7 @@ The layout adapts to the room it has, not to the platform ("One behaviour everyw
 - no shortcut editor, as no attached keyboard can be told apart yet (`can_customize` in
   `app/shortcuts/help.rs`);
 - text that names the phone, not a computer, and leaves out command-line advice (`host` in
-  `dmm_shared::help`, the capture ask in `app/messages.rs`).
+  `dmm_shared::help`, the capture ask in `app/notices.rs`).
 
 **Insets from the content rectangle.** eframe reports no safe area on Android (egui #7748), but
 the activity reports the part of the window its bars and the soft keyboard leave free. winit

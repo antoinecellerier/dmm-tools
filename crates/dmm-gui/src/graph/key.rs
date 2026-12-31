@@ -1,5 +1,6 @@
-//! The graph's key: the sample of its line each **Plot:** and **Show:** chip
-//! carries, drawn as the trace is.
+//! The graph's key: the colour and dash each line is drawn in, and the
+//! sample of its line each **Plot:** and **Show:** chip carries, drawn as
+//! the trace is.
 //!
 //! The chips are the only key. One painted over the plot repeated them and
 //! covered the traces, and egui_plot's own `Legend` can't stand in: it
@@ -11,7 +12,7 @@
 use eframe::egui;
 
 use super::Graph;
-use super::pattern::{period, walk_pattern};
+use super::pattern::{DASH_GAP, period, walk_pattern};
 use crate::theme::ThemeColors;
 
 /// Which of the graph's lines a sample stands for.
@@ -35,6 +36,35 @@ impl KeyStyle {
             KeyStyle::Plotted => (tc.graph_line(), egui_plot::LineStyle::Solid),
             KeyStyle::Overlay(k) => Graph::overlay_color_and_style(tc, k, solid),
         }
+    }
+}
+
+/// Colours the palette has for sub-value traces before they repeat
+/// (`ThemeColors::graph_overlay`).
+const OVERLAY_COLORS: usize = 3;
+
+impl Graph {
+    /// Colour and line style of one overlay trace.
+    ///
+    /// Keyed on the overlay's index — never on a hash of its label, which
+    /// would reshuffle the palette when a sub-value appears or disappears
+    /// mid-capture. The line style carries the same information without
+    /// colour, as `.claude/rules/gui.md` requires — unless the user chose
+    /// solid lines (`solid`, Settings → Graph lines). Even then a fourth
+    /// trace, which shares the first one's colour, keeps its pattern.
+    pub(super) fn overlay_color_and_style(
+        tc: &ThemeColors,
+        index: usize,
+        solid: bool,
+    ) -> (egui::Color32, egui_plot::LineStyle) {
+        let style = match index % 4 {
+            _ if solid && index < OVERLAY_COLORS => egui_plot::LineStyle::Solid,
+            0 => egui_plot::LineStyle::dashed_loose(),
+            1 => egui_plot::LineStyle::dotted_loose(),
+            2 => egui_plot::LineStyle::dashed_dense(),
+            _ => egui_plot::LineStyle::dotted_dense(),
+        };
+        (tc.graph_overlay(index), style)
     }
 }
 
@@ -75,4 +105,25 @@ pub(super) fn line_sample(
         &mut shapes,
     );
     shapes
+}
+
+/// Shapes for a line from `a` to `b`, matching how `egui_plot` renders the
+/// same `LineStyle` on the plot — otherwise a chip's line sample, or the
+/// histogram a line crosses, would promise a dash pattern the plot doesn't
+/// use.
+pub(super) fn styled_line(
+    a: egui::Pos2,
+    b: egui::Pos2,
+    stroke: egui::Stroke,
+    style: egui_plot::LineStyle,
+) -> Vec<egui::Shape> {
+    match style {
+        egui_plot::LineStyle::Solid => vec![egui::Shape::line_segment([a, b], stroke)],
+        egui_plot::LineStyle::Dotted { spacing } => {
+            egui::Shape::dotted_line(&[a, b], stroke.color, spacing, stroke.width)
+        }
+        egui_plot::LineStyle::Dashed { length } => {
+            egui::Shape::dashed_line(&[a, b], stroke, length, length * DASH_GAP)
+        }
+    }
 }

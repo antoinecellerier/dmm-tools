@@ -3,15 +3,18 @@
 //! within one frame, and the pieces of a headless frame — running it, reading
 //! its AccessKit tree, finding a widget's rect, clicking.
 
-use super::connection::{ConnectedMeter, DmmMessage};
-use super::{App, ConnectionState, Worker};
+use super::connection::{ConnectedMeter, DmmMessage, Worker};
+use super::{App, ConnectionState};
 use crate::display::ReadoutPick;
 use crate::layout::{Scrolled, found, scrolled};
 use crate::settings::layouts::MAX_COLUMNS;
 use crate::settings::{Panel, Settings};
+use dmm_lib::flags::StatusFlags;
+use dmm_lib::measurement::{MeasuredValue, Measurement};
 use dmm_lib::protocol::Setting;
 use egui::accesskit::{Node, NodeId};
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 /// The app on the default settings and the real clock, before any frame.
 pub(crate) fn test_app() -> App {
@@ -466,4 +469,23 @@ impl Columns {
             seen: std::array::from_fn(|column| ColumnSeen::drawn(ctx, column)),
         }
     }
+}
+
+/// Hand `app` a 1.234 reading in `mode` taken at `at`, then run the
+/// per-frame trim, as a frame does after draining.
+pub(in crate::app) fn send(app: &mut App, mode: &'static str, at: Instant) {
+    let mut m =
+        Measurement::test_fixture(MeasuredValue::Normal(1.234), "V", StatusFlags::default());
+    m.mode = mode.into();
+    m.timestamp = at;
+    app.deliver(DmmMessage::Measurement(m));
+    app.trim_markers();
+}
+
+pub(in crate::app) fn numbers(app: &App) -> Vec<u32> {
+    app.markers.iter().map(|m| m.number).collect()
+}
+
+pub(in crate::app) fn secs(t0: Instant, s: u64) -> Instant {
+    t0 + Duration::from_secs(s)
 }
