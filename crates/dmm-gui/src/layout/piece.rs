@@ -117,6 +117,13 @@ pub(crate) struct Text {
     unseen: bool,
 }
 
+/// How large a text is and in what colour, its own where there is none.
+#[derive(Clone, Copy)]
+pub(crate) struct Style {
+    pub(crate) size: Len,
+    pub(crate) color: Option<Color32>,
+}
+
 /// A text at `size`.
 pub(crate) fn text(text: impl Into<String>, size: Len) -> Text {
     Text {
@@ -149,6 +156,11 @@ impl Text {
         self.family = FontFamily::Monospace;
         self
     }
+    pub(crate) fn style(mut self, style: Style) -> Self {
+        (self.size, self.color) = (style.size, style.color);
+        self
+    }
+
     pub(crate) fn color(mut self, color: Color32) -> Self {
         self.color = Some(color);
         self
@@ -239,6 +251,16 @@ pub(crate) fn link(name: impl std::hash::Hash, face: Text, url: impl Into<String
 }
 
 impl Link {
+    pub(crate) fn style(mut self, style: Style) -> Self {
+        self.face = self.face.style(style);
+        self
+    }
+    /// See [`Text::folds`].
+    pub(crate) fn folds(mut self) -> Self {
+        self.face = self.face.folds();
+        self
+    }
+
     pub(crate) fn a11y_label(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self
@@ -356,7 +378,8 @@ pub(crate) struct Button<C = App> {
     /// What it is called when the word on it doesn't say.
     name: Option<String>,
     corners: Option<egui::CornerRadius>,
-    act: Act<C>,
+    /// Nothing yet, for one just made: only a disabled one may be shown so.
+    act: Option<Act<C>>,
     each_frame: Option<Act<C>>,
     least: egui::Vec2,
     quiet: bool,
@@ -381,6 +404,11 @@ impl<C> Button<C> {
         face: Text,
         act: impl Fn(&mut C, &egui::Response) + 'static,
     ) -> Self {
+        Self::shown(name, face).does_with(act)
+    }
+
+    /// One that does nothing yet ([`does`](Self::does)).
+    pub(super) fn shown(name: impl std::hash::Hash, face: Text) -> Self {
         Self {
             id: id(name),
             face,
@@ -388,7 +416,7 @@ impl<C> Button<C> {
             enabled: true,
             name: None,
             corners: None,
-            act: Box::new(act),
+            act: None,
             each_frame: None,
             least: egui::Vec2::ZERO,
             quiet: false,
@@ -398,6 +426,35 @@ impl<C> Button<C> {
             open: None,
         }
     }
+    /// What a click does.
+    pub(crate) fn does(self, act: impl Fn(&mut C) + 'static) -> Self {
+        self.does_with(move |on, _| act(on))
+    }
+
+    /// What a click does, with the button's response.
+    pub(crate) fn does_with(mut self, act: impl Fn(&mut C, &egui::Response) + 'static) -> Self {
+        self.act = Some(Box::new(act));
+        self
+    }
+
+    /// Another id than its message's: one button that says one thing or
+    /// another ([`said!`](super::said) of two messages) keeps the focus, and
+    /// two that say the same are two.
+    pub(crate) fn named(mut self, name: impl std::hash::Hash) -> Self {
+        self.id = id(name);
+        self
+    }
+
+    pub(crate) fn style(mut self, style: Style) -> Self {
+        self.face = self.face.style(style);
+        self
+    }
+    /// See [`Text::folds`].
+    pub(crate) fn folds(mut self) -> Self {
+        self.face = self.face.folds();
+        self
+    }
+
     /// It switches something, which is `on` or off: a screen reader says so.
     pub(crate) fn selected(mut self, on: bool) -> Self {
         self.selected = Some(on);
@@ -515,6 +572,11 @@ impl<C> Draw<C> for Button<C> {
         if let Some(name) = &self.name {
             response = response.a11y_label(name);
         }
+        debug_assert!(
+            self.act.is_some() || !self.enabled,
+            "`{}` does nothing",
+            self.face.text
+        );
         if self.filled || self.open.is_some() {
             let ctx = &response.ctx;
             ctx.accesskit_node_builder(response.id, |node| {
@@ -526,8 +588,10 @@ impl<C> Draw<C> for Button<C> {
                 }
             });
         }
-        if response.clicked() {
-            (self.act)(app, &response);
+        if response.clicked()
+            && let Some(act) = &self.act
+        {
+            act(app, &response);
         }
         if let Some(act) = &self.each_frame {
             act(app, &response);
@@ -587,15 +651,15 @@ impl<C> Draw<C> for Custom<C> {
 }
 
 /// A part of the window a screen reader can go to.
-struct Landmark {
+pub(crate) struct Landmark {
     id: Id,
     role: egui::accesskit::Role,
 }
 
 /// What a landmark of the kind `role`, named `name`, stands
-/// [`within`](dmm_layout::Node::within).
-pub(crate) fn landmark(name: impl std::hash::Hash, role: egui::accesskit::Role) -> Piece {
-    Rc::new(Landmark { id: id(name), role })
+/// [`inside`](super::AsNode::inside).
+pub(crate) fn landmark(name: impl std::hash::Hash, role: egui::accesskit::Role) -> Landmark {
+    Landmark { id: id(name), role }
 }
 
 impl<C> Draw<C> for Landmark {
@@ -611,16 +675,16 @@ impl<C> Draw<C> for Landmark {
 }
 
 /// A panel of the window.
-struct Part(Id);
+pub(crate) struct Panel(Id);
 
-/// What the panel `name` stands [`within`](dmm_layout::Node::within): the ids
+/// What the panel `name` stands [`inside`](super::AsNode::inside): the ids
 /// egui makes up for what is in it stay the same whichever column has it and
 /// whatever is drawn before it, and with them a focus or an open list.
-pub(crate) fn part(name: impl std::hash::Hash) -> Piece {
-    Rc::new(Part(id(name)))
+pub(crate) fn panel(name: impl std::hash::Hash) -> Panel {
+    Panel(id(name))
 }
 
-impl<C> Draw<C> for Part {
+impl<C> Draw<C> for Panel {
     fn id(&self) -> Option<Id> {
         Some(self.0)
     }
@@ -645,6 +709,11 @@ macro_rules! node_from {
         impl<C: 'static> From<$piece> for dmm_layout::Item<Piece<C>> {
             fn from(piece: $piece) -> Self {
                 Node::from(piece).into()
+            }
+        }
+        impl<C: 'static> super::Parts<C> for $piece {
+            fn add(self, to: &mut Vec<super::Part<C>>) {
+                Node::from(self).add(to);
             }
         }
     )*};

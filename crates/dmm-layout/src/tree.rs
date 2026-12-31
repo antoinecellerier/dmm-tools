@@ -80,6 +80,16 @@ pub struct Item<L> {
 }
 
 impl<L> Item<L> {
+    /// The node of one that asks for no share, for where none is given.
+    pub fn into_node(self) -> Node<L> {
+        debug_assert!(
+            self.track == Track::default(),
+            "a {} that asks for a share stands where none is given",
+            self.node.kind_name()
+        );
+        self.node
+    }
+
     /// One that grows is never shorter than this.
     pub fn least(mut self, least: f32) -> Self {
         self.track.least = needs(least);
@@ -334,7 +344,8 @@ impl<L> Node<L> {
         self
     }
     /// Choices are made in this order, the most important first. No two in
-    /// one place have the same.
+    /// one place have the same, but for [`free`](Self::free) ones: those are
+    /// made last, and need none.
     pub fn rank(mut self, to: impl Into<u8>) -> Self {
         if let Kind::Choice { rank, .. } = &mut self.kind {
             *rank = to.into();

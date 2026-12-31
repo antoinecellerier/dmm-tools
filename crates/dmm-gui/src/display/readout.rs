@@ -146,7 +146,7 @@ pub(super) struct Readout {
     size: Len,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Hash)]
 pub(super) enum ReadoutKind {
     Mode,
     Range,

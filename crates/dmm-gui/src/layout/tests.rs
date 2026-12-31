@@ -256,7 +256,7 @@ fn a_panel_keeps_its_ids_in_another_place() {
     let ids = Ids::default();
     let panel = |name: &'static str| {
         let inside = piece(Nameless(ids.clone()));
-        inside.within(part(("panel", name)), Size::default())
+        inside.inside(panel(("panel", name)))
     };
     let mut window = Window::new(400.0, 300.0);
     window.frame(vec![], &panel("reading"), |_| ());

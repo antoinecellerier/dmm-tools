@@ -5,6 +5,7 @@
 //! engine's own functions, which this module passes on. [`show`] solves it
 //! for a place in the window and draws it.
 
+mod build;
 mod draw;
 mod piece;
 
@@ -27,16 +28,20 @@ impl From<Rank> for u8 {
     }
 }
 
+pub(crate) use build::{
+    AsNode, Cx, Forms, Part, Parts, Said, column, column_of, filler, forms, parts, row, row_of,
+    said, wrap, wrap_of,
+};
 pub(crate) use dmm_layout::{
     Align, Id, Item, Kept, Len, Measure, Size, choice, column, em, fill, fit_width, flow, follow,
-    form, id, leaf, nothing, page, pt, row, scroll, sized_text, wrap, wrap_led,
+    form, id, leaf, nothing, page, pt, row, scroll, sized_text, wrap,
 };
 #[cfg(test)]
 pub(crate) use draw::{Scrolled, scrolled, show_plain};
-pub(crate) use draw::{height_across, least, show, show_across};
+pub(crate) use draw::{height_across, least, show, show_across, show_kept};
 pub(crate) use piece::{
-    Button, Content, Custom, Draw, FOLDS_AT, LINE_ACROSS, Link, Piece, Slot, Text, button, custom,
-    landmark, line_across, link, measure_text, part, piece, rule, space, text, text_size,
+    Button, Content, Custom, Draw, FOLDS_AT, LINE_ACROSS, Link, Piece, Slot, Style, Text, button,
+    custom, landmark, line_across, link, measure_text, panel, piece, rule, space, text, text_size,
 };
 
 /// A part of the window: what it is made of, and the ways it can be shown.

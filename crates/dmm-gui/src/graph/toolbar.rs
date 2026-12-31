@@ -9,12 +9,12 @@ use dmm_shared::{input, tr, tr_keys};
 use eframe::egui::{self, TextStyle, Ui};
 
 use super::field::{Mark, Undrawn};
+use super::tools::{Cx, Tool};
 use super::{Graph, GraphAction, MIN_PLOT_AND_TRACE, ReadingDigits, TIME_WINDOWS, under_plot};
 use crate::a11y::ResponseA11yExt;
-use crate::app::Sizing;
 use crate::layout::{
-    Button, Custom, Item, Node, Piece, Text, choice, column, form, height_across, pt, row,
-    show_across, space, text, text_size, wrap, wrap_led,
+    AsNode as _, Button, Custom, Node, Part, choice, column, form, height_across, parts, pt, row,
+    said, show_across, space, text, text_size, wrap,
 };
 use crate::text_marks::{self, MarkStyle, TextMark};
 use crate::theme::ThemeColors;
@@ -30,7 +30,6 @@ const GROUP_GAP: f32 = 6.0;
 pub(super) enum Rank {
     Plot,
     Show,
-    Windows,
     Readout,
 }
 
@@ -38,26 +37,6 @@ impl From<Rank> for u8 {
     fn from(rank: Rank) -> Self {
         rank as Self
     }
-}
-
-/// One toolbar chip, showing whether what it switches is `on`. `name` is its
-/// own, whatever `label` says of its state.
-fn chip(
-    ui: &Ui,
-    name: &'static str,
-    on: bool,
-    label: impl Into<String>,
-    hover: impl Into<String>,
-    act: impl Fn(&mut Graph) + 'static,
-) -> Button<Graph> {
-    let face = text(label, text_size(ui, &TextStyle::Button)).hover(hover);
-    Button::new(("graph chip", name), face, move |graph, _| act(graph)).chip(on)
-}
-
-/// A few words beside a chip or a field.
-fn note(ui: &Ui, words: impl Into<String>) -> Text {
-    let weak = ui.visuals().weak_text_color();
-    text(words, text_size(ui, &TextStyle::Small)).color(weak)
 }
 
 /// A text field `width` wide, drawn by `paint`.
@@ -235,6 +214,14 @@ pub(super) fn set_off(gap: f32) -> Node<Graph> {
     space((GROUP_GAP - gap).max(0.0), 0.0).into()
 }
 
+/// Between the chips of a row.
+const CHIPS: f32 = 2.0;
+
+/// `what` set off from the chips before it.
+fn apart(cx: &Cx<'_>, what: impl Into<Node<Graph>>) -> Part<Graph> {
+    what.led_by(set_off(cx.finger_gap(CHIPS)))
+}
+
 impl Graph {
     /// Draw the toolbar in the width `ui` has.
     pub(super) fn show_toolbar(
@@ -288,128 +275,132 @@ impl Graph {
         tc: &ThemeColors,
         digits: ReadingDigits,
     ) -> Node<Graph> {
-        let gap = Sizing::of(ui.ctx()).gap(2.0);
-        let rows = [
-            Some(self.view_row(ui, l10n, tc, gap)),
-            self.series_row(ui, l10n, tc, digits, gap),
-            Some(self.analysis_row(ui, l10n, tc, gap)),
-        ];
-        let line_gap = pt(ui.spacing().item_spacing.y);
-        let rows = rows.into_iter().flatten();
-        let rows = rows.map(|row| row.gap(pt(gap)).line_gap(line_gap).into());
+        let cx = &Cx::new(ui, l10n, tc);
+        let gap = cx.finger_gap(CHIPS);
+        let line = |chips: Node<Self>| chips.gap(pt(gap)).line_gap(cx.line_gap());
         // What its chips have needed is kept for one mode of one meter.
-        column(rows.collect())
-            .gap(line_gap)
-            .epoch((self.meter, &self.last_mode))
+        column![
+            line(self.view_row(cx)),
+            self.series_row(ui, l10n, tc, digits, gap).map(line),
+            line(self.analysis_row(cx)),
+        ]
+        .gap(cx.line_gap())
+        .epoch((self.meter, &self.last_mode))
     }
 
     /// The time windows, LIVE, the Y axis's Auto or Fixed with its range, and
     /// Reset Zoom. The windows' chips collapse into one list rather than have
     /// the row take another line.
-    fn view_row(&self, ui: &Ui, l10n: &Arc<Localizer>, tc: &ThemeColors, gap: f32) -> Node<Graph> {
-        let apart = || Some(set_off(gap));
-        // On: the selected fill and text colour come from `selected`, like
-        // the presets beside it. Off: dimmed text in a plain frame, so it
-        // still reads as a button.
-        let live = text(tr!(l10n, "graph-live"), text_size(ui, &TextStyle::Small)).hover(tr_keys!(
-            l10n,
-            "graph-live.hover",
-            keys = self.key_text.of(GraphAction::JumpToLive)
-        ));
-        let live = if self.live {
-            live
+    fn view_row(&self, cx: &Cx<'_>) -> Node<Self> {
+        let unit = self.plotted_unit_if_any().filter(|unit| !unit.is_empty());
+        wrap![
+            self.time_windows(cx),
+            apart(cx, self.live_button(cx)),
+            apart(cx, self.y_axis_chip(cx)),
+            self.y_axis.fixed.then(|| parts![
+                self.y_bound(cx, true),
+                cx.note(".."),
+                self.y_bound(cx, false),
+                // The one the bounds are in: it moves a prefix with an
+                // auto-range step, and the numbers with it.
+                unit.map(|unit| cx.note(unit)),
+            ]),
+            apart(cx, self.reset_zoom(cx)),
+        ]
+    }
+
+    /// On, it is filled as the presets beside it are. Off, dimmed text in a
+    /// plain frame still reads as a button.
+    fn live_button(&self, cx: &Cx<'_>) -> Button<Self> {
+        let keys = self.key_text.of(GraphAction::JumpToLive);
+        let style = if self.live {
+            cx.small_style()
         } else {
-            live.color(ui.visuals().weak_text_color())
+            cx.note_style()
         };
-        let live = Button::new("graph live", live, |graph: &mut Graph, _| {
-            if graph.live {
-                graph.leave_live();
-            } else {
-                graph.set_live(true);
-            }
-        });
-        let (label, hover) = if self.y_axis.fixed {
-            (tr!(l10n, "graph-y-fixed"), tr!(l10n, "graph-y-fixed.hover"))
+        cx.button(said!(cx, "graph-live").keys(keys))
+            .style(style)
+            .selected(self.live)
+            .does(|graph| {
+                if graph.live {
+                    graph.leave_live();
+                } else {
+                    graph.set_live(true);
+                }
+            })
+    }
+
+    fn y_axis_chip(&self, cx: &Cx<'_>) -> Button<Self> {
+        let said = if self.y_axis.fixed {
+            said!(cx, "graph-y-fixed")
         } else {
-            (tr!(l10n, "graph-y-auto"), tr!(l10n, "graph-y-auto.hover"))
+            said!(cx, "graph-y-auto")
         };
-        let y_axis = chip(ui, "y axis", self.y_axis.fixed, label, hover, |graph| {
-            graph.y_axis.fixed = !graph.y_axis.fixed;
-            if graph.y_axis.fixed {
-                graph.pin_y_axes_to_view();
-            }
-        });
-        let mut items = vec![
-            (None, self.time_windows(ui, l10n, gap)),
-            (apart(), live.selected(self.live).into()),
-            (apart(), y_axis.into()),
-        ];
-        if self.y_axis.fixed {
-            let bound = |min: bool| {
-                let l10n = l10n.clone();
-                let error = tc.status_error();
-                let id = if min { Y_MIN_FIELD } else { Y_MAX_FIELD };
-                field(ui, id, Y_FIELD_WIDTH, move |graph, ui| {
-                    graph.show_y_bound(ui, &l10n, min, error);
-                })
-            };
-            items.push((None, bound(true)));
-            items.push((None, note(ui, "..").into()));
-            items.push((None, bound(false)));
-            // The unit the bounds are in, the plotted one: it moves a prefix
-            // with an auto-range step, and the numbers with it.
-            if let Some(unit) = self.plotted_unit_if_any().filter(|u| !u.is_empty()) {
-                items.push((None, note(ui, unit).into()));
-            }
-        }
+        cx.chip(said, self.y_axis.fixed)
+            .named("y axis")
+            .does(|graph| {
+                graph.y_axis.fixed = !graph.y_axis.fixed;
+                if graph.y_axis.fixed {
+                    graph.pin_y_axes_to_view();
+                }
+            })
+    }
+
+    fn y_bound(&self, cx: &Cx<'_>, min: bool) -> Node<Self> {
+        let (l10n, error) = (cx.l10n.clone(), cx.tc.status_error());
+        let id = if min { Y_MIN_FIELD } else { Y_MAX_FIELD };
+        field(cx.ui, id, Y_FIELD_WIDTH, move |graph, ui| {
+            graph.show_y_bound(ui, &l10n, min, error);
+        })
+    }
+
+    fn reset_zoom(&self, cx: &Cx<'_>) -> Button<Self> {
         let zoomed = self.is_view_zoomed();
-        let hover = if zoomed {
-            tr!(l10n, "graph-reset-zoom.hover")
+        let said = said!(cx, "graph-reset-zoom");
+        let said = if zoomed {
+            said
         } else {
-            tr!(l10n, "graph-reset-zoom.hover-disabled")
+            said.hover(tr!(cx.l10n, "graph-reset-zoom.hover-disabled"))
         };
-        let face = text(
-            tr!(l10n, "graph-reset-zoom"),
-            text_size(ui, &TextStyle::Button),
-        );
-        let reset = Button::new(
-            "graph reset zoom",
-            face.hover(hover),
-            |graph: &mut Graph, _| {
-                graph.reset_view();
-            },
-        );
-        items.push((apart(), reset.enabled(zoomed).into()));
-        wrap_led(items)
+        cx.button(said).enabled(zoomed).does(Self::reset_view)
     }
 
     /// The time windows: a chip each, or one list of them.
-    fn time_windows(&self, ui: &Ui, l10n: &Arc<Localizer>, gap: f32) -> Node<Graph> {
-        let keys = self
-            .key_text
-            .pair(GraphAction::WindowShorter, GraphAction::WindowLonger);
+    fn time_windows(&self, cx: &Cx<'_>) -> Node<Self> {
+        let (shorter, longer) = (GraphAction::WindowShorter, GraphAction::WindowLonger);
+        let keys = self.key_text.pair(shorter, longer);
         let on = |secs: f64| (self.time_window_secs - secs).abs() < 0.1;
-        let chips = TIME_WINDOWS.iter().map(|&(secs, label)| {
-            let hover = tr_keys!(l10n, "graph-window.hover", keys = &keys, window = label);
-            chip(ui, label, on(secs), label, hover, move |graph| {
-                graph.set_time_window(secs)
-            })
-            .into()
-        });
-        let chips = row(chips.collect()).gap(pt(gap));
-        let current = TIME_WINDOWS.iter().position(|&(secs, _)| on(secs));
-        let shown = window_label(self.time_window_secs, current);
-        let size = list_box_size(ui, chip_text_width(ui, &shown));
-        let l10n = l10n.clone();
-        let list = Custom::new("graph windows", size, move |graph: &mut Graph, at| {
-            graph.show_window_list(at.ui, &l10n, &keys, &shown, current);
-        });
+        let chip = |&(secs, label)| {
+            cx.chip(
+                said!(cx, "graph-window", window = label)
+                    .label(label)
+                    .keys(&keys),
+                on(secs),
+            )
+            .named(("window", label))
+            .does(move |graph| graph.set_time_window(secs))
+        };
+        let chips = row![TIME_WINDOWS.iter().map(chip).collect::<Vec<_>>()];
         choice(
             "time windows",
-            vec![form("chips", chips), form("list", list)],
+            vec![
+                form("chips", chips.gap(pt(cx.finger_gap(CHIPS)))),
+                form(
+                    "list",
+                    self.window_list(cx, keys.clone(), TIME_WINDOWS.iter().position(|w| on(w.0))),
+                ),
+            ],
         )
-        .rank(Rank::Windows)
         .free()
+    }
+
+    fn window_list(&self, cx: &Cx<'_>, keys: String, current: Option<usize>) -> Custom<Self> {
+        let shown = window_label(self.time_window_secs, current);
+        let size = list_box_size(cx.ui, chip_text_width(cx.ui, &shown));
+        let l10n = cx.l10n.clone();
+        Custom::new("graph windows", size, move |graph: &mut Self, at| {
+            graph.show_window_list(at.ui, &l10n, &keys, &shown, current);
+        })
     }
 
     /// One bound of a fixed Y axis.
@@ -482,93 +473,51 @@ impl Graph {
         }
     }
 
-    /// Mean, Min/Max with its window, Histogram, Ref with its values and
-    /// Triggers, and Cursors with their readout.
-    fn analysis_row(
-        &self,
-        ui: &Ui,
-        l10n: &Arc<Localizer>,
-        tc: &ThemeColors,
-        gap: f32,
-    ) -> Node<Graph> {
-        let key = |action| self.key_text.of(action);
-        let mut items: Vec<(Option<Node<Graph>>, Node<Graph>)> = Vec::new();
-        let mut add = |node: Node<Graph>| items.push((None, node));
-        let keys = key(GraphAction::ToggleMean);
-        let hover = tr_keys!(l10n, "graph-mean.hover", keys = keys);
-        let label = tr!(l10n, "graph-mean");
-        add(chip(ui, "mean", self.show_mean, label, hover, |g| {
-            g.show_mean = !g.show_mean
-        })
-        .into());
-        let keys = key(GraphAction::ToggleEnvelope);
-        let hover = tr_keys!(l10n, "graph-envelope.hover", keys = keys);
-        let label = tr!(l10n, "graph-envelope");
-        let envelope = chip(ui, "envelope", self.show_envelope, label, hover, |g| {
-            g.show_envelope = !g.show_envelope;
-        });
-        add(envelope.into());
-        if self.show_envelope {
-            let hint = tr!(l10n, "graph-envelope-window").into_owned();
-            let hover = tr!(l10n, "graph-envelope-window.hover").into_owned();
-            add(field(ui, ENVELOPE_FIELD, 30.0, move |graph, ui| {
-                let id = egui::Id::unique(ENVELOPE_FIELD);
-                let window = graph.envelope_window.text_mut();
-                if text_field(ui, id, window, 30.0, &hint, &hover).changed() {
-                    // A zero or negative window would bucket every sample
-                    // together, so it is left as a draft.
-                    graph.envelope_window.parse_if(|v| v > 0.0);
-                }
-            }));
-            add(note(ui, "s").into());
-        }
-        let hover = self.histogram_hover(l10n, key(GraphAction::ToggleHistogram));
-        let label = tr!(l10n, "graph-histogram");
-        let histogram = chip(ui, "histogram", self.show_histogram, label, hover, |g| {
-            g.show_histogram = !g.show_histogram;
-        });
-        add(histogram.into());
-        let keys = key(GraphAction::ToggleRefLines);
-        let hover = tr_keys!(l10n, "graph-ref.hover", keys = keys);
-        let label = tr!(l10n, "graph-ref");
-        add(chip(
-            ui,
-            "reference",
-            self.show_ref_line,
-            label,
-            hover,
-            Graph::toggle_ref_lines,
-        )
-        .into());
-        if self.show_ref_line {
-            let error = tc.status_error();
-            let texts = l10n.clone();
-            add(field(ui, REF_FIELD, REF_FIELD_WIDTH, move |graph, ui| {
-                graph.show_ref_values(ui, &texts, error);
-            }));
-            let keys = key(GraphAction::ToggleTriggers);
-            let hover = tr_keys!(l10n, "graph-triggers.hover", keys = keys);
-            let label = tr!(l10n, "graph-triggers");
-            let triggers = chip(ui, "triggers", self.show_crossings, label, hover, |g| {
-                g.show_crossings = !g.show_crossings;
-            });
-            add(triggers.into());
-        }
-        let keys = key(GraphAction::ToggleCursors);
-        let hover = tr_keys!(l10n, "graph-cursors.hover", keys = keys);
-        let label = tr!(l10n, "graph-cursors");
-        add(chip(ui, "cursors", self.cursors.active, label, hover, |g| {
-            g.cursors.toggle()
-        })
-        .into());
-        if self.cursors.active {
-            if self.cursor_readout.is_empty() {
-                add(note(ui, tr!(l10n, "graph-cursors-hint")).into());
-            } else {
-                items.push((Some(set_off(gap)), self.readout_figures(tc, gap)));
+    /// The tools drawn over the plot, each with what it is set by beside it.
+    fn analysis_row(&self, cx: &Cx<'_>) -> Node<Self> {
+        wrap![
+            self.tool(cx, Tool::Mean),
+            self.tool(cx, Tool::Envelope),
+            self.show_envelope
+                .then(|| parts![self.envelope_window(cx), cx.note("s"),]),
+            self.tool(cx, Tool::Histogram),
+            self.tool(cx, Tool::RefLines),
+            self.show_ref_line
+                .then(|| parts![self.ref_values(cx), self.tool(cx, Tool::Triggers),]),
+            self.tool(cx, Tool::Cursors),
+            self.cursors.active.then(|| self.readout(cx)),
+        ]
+    }
+
+    fn envelope_window(&self, cx: &Cx<'_>) -> Node<Self> {
+        let hint = tr!(cx.l10n, "graph-envelope-window").into_owned();
+        let hover = tr!(cx.l10n, "graph-envelope-window.hover").into_owned();
+        field(cx.ui, ENVELOPE_FIELD, 30.0, move |graph, ui| {
+            let id = egui::Id::unique(ENVELOPE_FIELD);
+            let window = graph.envelope_window.text_mut();
+            if text_field(ui, id, window, 30.0, &hint, &hover).changed() {
+                // A zero or negative window would bucket every sample
+                // together, so it is left as a draft.
+                graph.envelope_window.parse_if(|v| v > 0.0);
             }
+        })
+    }
+
+    fn ref_values(&self, cx: &Cx<'_>) -> Node<Self> {
+        let (l10n, error) = (cx.l10n.clone(), cx.tc.status_error());
+        field(cx.ui, REF_FIELD, REF_FIELD_WIDTH, move |graph, ui| {
+            graph.show_ref_values(ui, &l10n, error);
+        })
+    }
+
+    /// What the cursors measure, or how to place them.
+    fn readout(&self, cx: &Cx<'_>) -> Part<Self> {
+        if self.cursor_readout.is_empty() {
+            let hint = cx.note(tr!(cx.l10n, "graph-cursors-hint"));
+            Node::from(hint).into()
+        } else {
+            apart(cx, self.readout_figures(cx))
         }
-        wrap_led(items)
     }
 
     /// The values the reference lines are drawn at, as they are typed.
@@ -624,28 +573,22 @@ impl Graph {
     /// of it on one line splits it, between two figures. It keeps the room it
     /// has needed, all of it together: its figures stay side by side, and
     /// cursors moved to and fro don't break the toolbar's lines anew.
-    fn readout_figures(&self, tc: &ThemeColors, gap: f32) -> Node<Graph> {
+    fn readout_figures(&self, cx: &Cx<'_>) -> Node<Graph> {
         // Monospace a point under egui's: Hack's glyphs stand as tall at
         // 11 pt as the chips' Ubuntu Light at 12.5, where at 12 they read
         // a size larger.
         let figure = |words: &String| {
             text(words, pt(READOUT_SIZE))
                 .mono()
-                .color(tc.graph_cursor_delta())
+                .color(cx.tc.graph_cursor_delta())
         };
-        let figures = || self.cursor_readout.iter().map(figure);
-        let between = pt(GROUP_GAP + gap);
-        let whole: Vec<Item<Piece<Graph>>> = figures().map(Into::into).collect();
+        let figures = || self.cursor_readout.iter().map(figure).collect::<Vec<_>>();
+        let between = pt(GROUP_GAP + cx.finger_gap(CHIPS));
         choice(
             "cursor readout",
             vec![
-                form("whole", row(whole).gap(between).hold("readout")),
-                form(
-                    "split",
-                    wrap(figures().map(Node::from).collect())
-                        .gap(between)
-                        .hold("readout lines"),
-                ),
+                form("whole", row![figures()].gap(between).hold("readout")),
+                form("split", wrap![figures()].gap(between).hold("readout lines")),
             ],
         )
         .rank(Rank::Readout)

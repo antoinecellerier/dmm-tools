@@ -11,8 +11,9 @@ use super::{App, BigMeterMode, Sizing, frame_panel, on_frame};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
 use crate::layout::{
-    Align, Button, Item, Kept, LINE_ACROSS, Node, Piece, Rank, Size, Slot, button, choice, column,
-    custom, follow, form, least, line_across, nothing, page, part, pt, row, show, space, text,
+    Align, AsNode as _, Button, Cx, Item, Kept, LINE_ACROSS, Node, Piece, Rank, Slot, button,
+    choice, column, custom, follow, form, forms, least, line_across, nothing, page, parts, pt, row,
+    show, space, text,
 };
 #[cfg(test)]
 use crate::layout::{Scrolled, scrolled};
@@ -375,8 +376,8 @@ impl App {
                 });
             }
             let named = |node: Node| {
-                let around = part(("panel", panel.key()));
-                node.within(around, Size::default()).id(panel.key())
+                let around = crate::layout::panel(("panel", panel.key()));
+                node.inside(around).id(panel.key())
             };
             items.push(match panel {
                 Panel::Reading => named(self.reading_panel(ui, shares)).into(),
@@ -431,16 +432,21 @@ impl App {
             None => self.reading_size_drawn.min(most),
         };
         let short = shares && zoom <= 100;
-        let mut items = vec![
-            display::reading(ui, cx, measurement, folded.as_ref(), size, short).into(),
-            self.remote_controls(ui, pt(12.0), true).into(),
-        ];
         // What comes for a moment costs no panel its form.
-        let editors = [self.transform_editor(ui), self.alarm_editor(ui)];
+        let passing = |node: Node| node.weighed_as(nothing());
+        let editors = parts![
+            self.transform_editor(ui).map(passing),
+            self.alarm_editor(ui).map(passing),
+        ];
         let notes = self.notes(ui, self.connection_notice().as_ref());
-        let passing = editors.into_iter().flatten().chain(notes);
-        items.extend(passing.map(|node| node.weighed_as(nothing()).into()));
-        column(items).gap(pt(ui.spacing().item_spacing.y))
+        let notes: Vec<_> = notes.into_iter().map(passing).collect();
+        column![
+            display::reading(ui, cx, measurement, folded.as_ref(), size, short),
+            self.remote_controls(ui, pt(12.0), true),
+            editors,
+            notes,
+        ]
+        .gap(pt(ui.spacing().item_spacing.y))
     }
 
     /// The big-meter toggle: ⊞ while a press gives the reading more of the
@@ -533,10 +539,10 @@ impl App {
     }
 
     /// What the specifications have to say of the reading.
-    fn specs(&self) -> Specs<'_> {
+    fn specs<'a>(&'a self, cx: Cx<'a>) -> Specs<'a> {
         let m = self.last_measurement.as_ref();
         Specs {
-            l10n: &self.l10n,
+            cx,
             spec: m.and_then(|m| m.spec),
             mode_spec: m.and_then(|m| m.mode_spec),
             manual_url: self.manual_url(),
@@ -561,14 +567,14 @@ impl App {
     /// heading was last left. Their height changes with the range, and holding it
     /// keeps the panels' forms through auto-ranging.
     fn specs_panel(&self, ui: &Ui, beside_graph: bool) -> Node {
+        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        let specs = self.specs(Cx::new(ui, &self.l10n, &tc));
         let expanded = self.settings.specs_expanded();
-        let line = self.specs().line(ui, Captions::Short, pt(11.0));
-        let mut forms = vec![form("line", line)];
-        if !beside_graph {
-            let heading = self.settings.theme_colors(ui.visuals().dark_mode).heading();
-            let full = self.specs().panel(ui, expanded, heading);
-            forms.insert(0, form("full", full.hold("specs full")));
-        }
+        let full = || specs.panel(expanded).hold("specs full");
+        let forms = forms![
+            (!beside_graph).then(|| form("full", full())),
+            form("line", specs.line(Captions::Short, pt(11.0))),
+        ];
         let mode = self.last_measurement.as_ref().map(|m| &m.mode);
         let of = (
             self.capture.meter_id,
@@ -583,10 +589,9 @@ impl App {
 
     /// The specifications under the big meter, on a line of their own.
     pub(super) fn specs_under_reading(&self, ui: &Ui) -> Option<Node> {
-        let line = || {
-            self.specs()
-                .line(ui, Captions::Long, display::UNDER_READING)
-        };
+        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        let specs = self.specs(Cx::new(ui, &self.l10n, &tc));
+        let line = || specs.line(Captions::Long, display::UNDER_READING);
         self.specs_shown().then(line)
     }
 }
@@ -614,7 +619,7 @@ fn separator(before: Panel, panel: Panel) -> Node {
     if before != Panel::Reading {
         return line_across().into();
     }
-    let further = column(vec![space(0.0, 8.0).into(), line_across().into()]);
+    let further = column![space(0.0, 8.0), line_across()];
     let near = if panel == Panel::Specifications {
         nothing()
     } else {

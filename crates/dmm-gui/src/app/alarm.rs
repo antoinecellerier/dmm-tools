@@ -13,14 +13,15 @@
 //! like the transform: limits left in a settings file would raise alarms on
 //! the next session's readings unasked.
 
-use super::controls::remote::{RowField, SplitChip, field_row};
+use super::App;
+use super::controls::field::{Field, Fields, words};
+use super::controls::remote::SplitChip;
 use super::marker_list::log_line;
 use super::toast::{Toast, ToastSlot};
-use super::{App, Sizing};
 use crate::a11y::AnnouncePolicy;
 use crate::display::ReadingState;
 use crate::graph::{LimitSide, WatchedLimits};
-use crate::layout::{Node, button, pt, text};
+use crate::layout::{Cx, Node, Text, parts, said};
 use crate::text_marks::MarkStyle;
 use dmm_lib::alarm::{self as lib_alarm, Alarm, Breach, Hysteresis, LimitError, LimitUnit, Limits};
 use dmm_lib::measurement::Measurement;
@@ -28,7 +29,6 @@ use dmm_lib::transform::base_unit;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::{input, tr};
 use eframe::egui::{self, Ui};
-use std::borrow::Cow;
 
 /// Draft text for the two limits, kept apart from the alarm in force: the
 /// row applies on Apply or Enter only, so typing 12 never raises an alarm at
@@ -283,143 +283,89 @@ impl App {
         if !self.alarm_editor.open {
             return None;
         }
-        // As the Scale row's.
-        let size = 12.0;
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        // What the limits are in, or why they are idle.
+        let cx = &Cx::new(ui, &self.l10n, &tc);
+        let l10n = cx.l10n;
+        let fields = Fields {
+            cx,
+            apply: Self::apply_alarm_fields,
+        };
+        let editor = &self.alarm_editor;
+        // The unit a limit is in for the reading on screen, which a limit
+        // typed in another quantity's waits for.
+        let reading = self.last_measurement.as_ref();
+        let reading = reading.and_then(|m| lib_alarm::limit_unit(m));
+        let reading = reading.map(str::to_owned);
+        // `other` as it was at the frame's start.
+        let limit = |field: Field, other: &str, high| {
+            let (other, reading) = (other.to_owned(), reading.clone());
+            field.judge(move |app, typed| {
+                limit_mark(&app.l10n, typed, &other, high, reading.as_deref())
+            })
+        };
+        let low = fields.field(
+            "alarm-low-field",
+            tr!(l10n, "alarm-low"),
+            tr!(l10n, "alarm-no-limit"),
+            &editor.low,
+            |app| &mut app.alarm_editor.low,
+        );
+        let high = fields.field(
+            "alarm-high-field",
+            tr!(l10n, "alarm-high"),
+            tr!(l10n, "alarm-no-limit"),
+            &editor.high,
+            |app| &mut app.alarm_editor.high,
+        );
+        let band = fields.field(
+            "alarm-band-field",
+            "\u{b1}",
+            tr!(l10n, "alarm-band"),
+            &editor.band,
+            |app| &mut app.alarm_editor.band,
+        );
+        let limits = (editor.low.clone(), editor.high.clone());
+        Some(fields.row(parts![
+            limit(low, &editor.high, false).focus(editor.focus),
+            limit(high, &editor.low, true),
+            // Right after the limits it qualifies, so a wrapped row keeps the
+            // unit on their line.
+            self.limits_unit(cx),
+            band.hover(tr!(l10n, "alarm-band.hover"))
+                .judge(move |app, typed| band_mark(&app.l10n, typed, &limits.0, &limits.1)),
+            fields.button(said!(cx, "alarm-apply")).does(fields.apply),
+            // Off keeps the fields, so Apply turns the same limits back on.
+            fields
+                .button(said!(cx, "alarm-off"))
+                .does(|app| app.set_limits(Limits::default(), Hysteresis::Auto)),
+        ]))
+    }
+
+    /// What the limits are in, or why they are idle.
+    fn limits_unit(&self, cx: &Cx) -> Option<Text> {
+        let l10n = cx.l10n;
         let alarm = self.alarm.as_ref();
-        let relabel = self
-            .transform
-            .unit
-            .as_deref()
-            // A file's readings are not scaled again.
-            .filter(|_| !self.source.is_import());
-        let idle = alarm.and_then(|a| a.idle());
-        let unit = alarm.and_then(|a| a.limits_unit(relabel));
-        let l10n = &self.l10n;
-        let status = match (idle, unit) {
-            (Some(idle), _) => Some((
-                tr!(l10n, "alarm-idle", unit = idle).into_owned(),
-                tc.status_warning(),
-                tr!(
-                    l10n,
-                    "alarm-idle.hover",
-                    unit = idle,
-                    limits = alarm
-                        .and_then(|a| a.limits_unit(relabel))
-                        .unwrap_or_default(),
-                ),
-            )),
-            (None, Some(unit)) => Some((
-                unit.to_string(),
-                ui.visuals().weak_text_color(),
-                tr!(l10n, "alarm-unit.hover"),
-            )),
+        let relabel = self.transform.unit.as_deref();
+        // A file's readings are not scaled again.
+        let relabel = relabel.filter(|_| !self.source.is_import());
+        let unit = alarm.and_then(|alarm| alarm.limits_unit(relabel));
+        if let Some(idle) = alarm.and_then(|alarm| alarm.idle()) {
+            let limits = unit.unwrap_or_default();
+            let hover = tr!(l10n, "alarm-idle.hover", unit = idle, limits = limits);
+            let words = words(tr!(l10n, "alarm-idle", unit = idle));
+            return Some(words.color(cx.tc.status_warning()).hover(hover));
+        }
+        let (unit, hover) = match unit {
+            Some(unit) => (unit.to_string(), tr!(l10n, "alarm-unit.hover")),
             // No alarm bound yet: the unit a limit typed now would be in,
             // from the reading on screen, so "121" is known to mean volts
             // before Apply rather than after.
-            (None, None) => self
-                .last_measurement
-                .as_ref()
-                .and_then(|m| dmm_lib::alarm::limit_unit(m))
-                .map(|unit| {
-                    (
-                        unit.to_string(),
-                        ui.visuals().weak_text_color(),
-                        tr!(l10n, "alarm-unit-from-reading.hover"),
-                    )
-                }),
+            None => {
+                let unit = lib_alarm::limit_unit(self.last_measurement.as_ref()?)?;
+                (unit.to_string(), tr!(l10n, "alarm-unit-from-reading.hover"))
+            }
         };
-
-        // The unit a limit is in for the reading on screen, which a limit
-        // typed in another quantity's waits for.
-        let reading = self
-            .last_measurement
-            .as_ref()
-            .and_then(|m| lib_alarm::limit_unit(m))
-            .map(str::to_string);
-        let editor = &self.alarm_editor;
-        let gap = Sizing::of(ui.ctx()).gap(3.0);
-        let field =
-            |id, caption: Cow<'_, str>, hint: Cow<'_, str>, typed: &str, draft, judge| RowField {
-                id,
-                caption: caption.into_owned(),
-                hint: hint.into_owned(),
-                focus: false,
-                hover: None,
-                typed: typed.to_owned(),
-                draft,
-                judge,
-                apply: App::apply_alarm_fields,
-                size,
-            };
-        let limit = |id, caption, typed: &str, draft, other: &str, high| {
-            // As it was at the frame's start.
-            let (other, reading) = (other.to_owned(), reading.clone());
-            let judge = Box::new(move |app: &App, t: &str| {
-                limit_mark(&app.l10n, t, &other, high, reading.as_deref())
-            });
-            field(
-                id,
-                caption,
-                tr!(l10n, "alarm-no-limit"),
-                typed,
-                draft,
-                judge,
-            )
-        };
-        let low = RowField {
-            focus: editor.focus,
-            ..limit(
-                "alarm-low-field",
-                tr!(l10n, "alarm-low"),
-                &editor.low,
-                |app| &mut app.alarm_editor.low,
-                &editor.high,
-                false,
-            )
-        };
-        let high = limit(
-            "alarm-high-field",
-            tr!(l10n, "alarm-high"),
-            &editor.high,
-            |app| &mut app.alarm_editor.high,
-            &editor.low,
-            true,
-        );
-        let limits = (editor.low.clone(), editor.high.clone());
-        let band = RowField {
-            hover: Some(tr!(l10n, "alarm-band.hover").into_owned()),
-            ..field(
-                "alarm-band-field",
-                "\u{b1}".into(),
-                tr!(l10n, "alarm-band"),
-                &editor.band,
-                |app| &mut app.alarm_editor.band,
-                Box::new(move |app, t| band_mark(&app.l10n, t, &limits.0, &limits.1)),
-            )
-        };
-        let word = |word, hover| text(word, pt(size)).hover(hover);
-        let apply = word(tr!(l10n, "alarm-apply"), tr!(l10n, "alarm-apply.hover"));
-        let off = word(tr!(l10n, "alarm-off"), tr!(l10n, "alarm-off.hover"));
-        let mut items = vec![low.captioned(gap), high.captioned(gap)];
-        // Right after the limits it qualifies, so a wrapped row keeps the
-        // unit on their line.
-        items.extend(
-            status.map(|(words, color, hover)| {
-                text(words, pt(size)).color(color).hover(hover).into()
-            }),
-        );
-        items.extend([
-            band.captioned(gap),
-            button("alarm apply", apply, |app, _| app.apply_alarm_fields()).into(),
-            // Off keeps the fields, so Apply turns the same limits back on.
-            button("alarm off", off, |app, _| {
-                app.set_limits(Limits::default(), Hysteresis::Auto)
-            })
-            .into(),
-        ]);
-        Some(field_row(ui, items, gap))
+        Some(words(unit).color(cx.weak()).hover(hover))
     }
 
     /// Start a new alarm on `limits` and its hysteresis `band`, or stop the

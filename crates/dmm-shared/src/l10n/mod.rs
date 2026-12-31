@@ -330,6 +330,16 @@ impl Localizer {
         })
     }
 
+    /// [`Localizer::message`] for an attribute a message may not have.
+    #[doc(hidden)]
+    pub fn message_if_any<'a>(
+        &'a self,
+        id: &str,
+        args: &[(&str, Arg<'_>)],
+    ) -> Option<Cow<'a, str>> {
+        self.lookup(id, args)
+    }
+
     /// [`Localizer::message`], `None` where en-US lacks the message too or
     /// fails to format it.
     fn lookup<'a>(&'a self, id: &str, args: &[(&str, Arg<'_>)]) -> Option<Cow<'a, str>> {

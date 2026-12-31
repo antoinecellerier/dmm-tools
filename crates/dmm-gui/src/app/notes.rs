@@ -7,111 +7,37 @@ use dmm_lib::text::TextKind;
 use dmm_shared::tr;
 use eframe::egui::{self, TextStyle, Ui};
 
-use super::connection_issue::{ConnectionNotice, NoticeKind, Unsupported};
+use super::bluetooth_device::Heard;
+use super::connection_issue::{ConnectionNotice, NoticeKind, SetupSection, Unsupported};
 use super::toast::{ERROR_GLYPH, Toast, note_dismiss_button, note_dismissed};
 use super::{App, Sizing};
 use crate::layout::{
-    Align, Draw, FOLDS_AT, Id, Item, Measure, Node, Piece, Slot, Text, button, column, id, link,
-    measure_text, piece, pt, row, space, text, text_size, wrap,
+    Align, Cx, Draw, FOLDS_AT, Id, Measure, Node, Slot, Text, button, column, id, link,
+    measure_text, parts, piece, row, said, space, text_size, wrap,
 };
 
 /// Where the capture ask sends a reader for how to run one.
 const CAPTURE_GUIDE_URL: &str =
     "https://github.com/antoinecellerier/dmm-tools/blob/main/CONTRIBUTING.md#running-a-capture";
 
-type Items = Vec<Item<Piece>>;
-
 /// `node` with `by` over it, beside the usual gap.
 fn under(by: f32, node: impl Into<Node>) -> Node {
-    column(vec![space(0.0, by).into(), node.into().into()])
-}
-
-fn small(ui: &Ui, shown: impl Into<String>) -> Text {
-    text(shown, text_size(ui, &TextStyle::Small)).folds()
-}
-
-fn weak(ui: &Ui, shown: impl Into<String>) -> Text {
-    small(ui, shown).color(ui.visuals().weak_text_color())
-}
-
-fn body(ui: &Ui, shown: impl Into<String>) -> Text {
-    text(shown, text_size(ui, &TextStyle::Body)).folds()
-}
-
-/// Lines one under another, the usual gap between them.
-fn stack(ui: &Ui, items: Items) -> Node {
-    column(items).gap(pt(ui.spacing().item_spacing.y))
+    column![space(0.0, by), node.into()]
 }
 
 impl App {
     /// Every note there is, `notice` being what is wrong with the link.
     pub(super) fn notes(&self, ui: &Ui, notice: Option<&ConnectionNotice>) -> Vec<Node> {
+        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        let cx = &Cx::new(ui, &self.l10n, &tc);
         let notes = [
-            notice.map(|notice| self.connection_help(ui, notice)),
-            self.bluetooth_offers(ui),
-            self.screen_only_note(ui),
-            self.late_readings(ui),
-            self.capture_ask(ui),
+            notice.map(|notice| connection_help(cx, notice)),
+            self.bluetooth_offers(cx),
+            self.screen_only_note(cx),
+            self.late_readings(cx),
+            self.capture_ask(cx),
         ];
         notes.into_iter().flatten().collect()
-    }
-
-    /// The whole notice: title, steps, and the support-level feedback link
-    /// where there is one.
-    fn connection_help(&self, ui: &Ui, notice: &ConnectionNotice) -> Node {
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let warning = tc.status_warning();
-        let mut items: Items = vec![body(ui, &notice.title).color(warning).into()];
-        let unsupported = notice.unsupported.as_ref();
-        if let Some(found) = unsupported.filter(|found| found.leads) {
-            items.push(self.unsupported(ui, found).into());
-        }
-        // One section per link, each under its own bold label, so the cable
-        // steps and the Bluetooth steps are never read as one list.
-        for section in &notice.sections {
-            let help = self.l10n.help();
-            let label = help.section_label(&section.link, &section.check);
-            items.push(under(4.0, small(ui, label).strong()).into());
-            let steps: Vec<_> = section.steps.iter().map(|s| format!("  {s}")).collect();
-            items.push(weak(ui, steps.join("\n")).into());
-        }
-        if !notice.body.is_empty() {
-            let over = if notice.sections.is_empty() { 0.0 } else { 4.0 };
-            items.push(under(over, weak(ui, &notice.body)).into());
-        }
-        if let Some((shown, url)) = &notice.feedback_link {
-            let face = small(ui, shown).color(warning);
-            let face = face.hover(tr!(self.l10n, "connection-feedback.hover"));
-            items.push(link("connection feedback", face, url).into());
-        }
-        if let Some(found) = unsupported.filter(|found| !found.leads) {
-            items.push(self.unsupported(ui, found).into());
-        }
-        // The transient notices sit closer to the reading than an error does:
-        // they replace themselves within seconds.
-        let over = match notice.kind {
-            NoticeKind::Detecting | NoticeKind::Waiting | NoticeKind::Ended => 4.0,
-            _ => 8.0,
-        };
-        under(over, stack(ui, items))
-    }
-
-    /// The unsupported instruments a failed Connect found on USB, as a section
-    /// like the steps', with the link that reports one.
-    fn unsupported(&self, ui: &Ui, found: &Unsupported) -> Node {
-        let help = self.l10n.help();
-        let mut items: Items = vec![small(ui, help.unsupported_heading()).strong().into()];
-        for instrument in &found.instruments {
-            items.push(weak(ui, format!("  {instrument}")).into());
-        }
-        items.push(weak(ui, help.unsupported_question()).into());
-        let face = small(ui, tr!(self.l10n, "connection-unsupported-report"))
-            .hover(tr!(self.l10n, "connection-unsupported-report.hover"));
-        items.push(link("unsupported report", face, found.report_url()).into());
-        items.push(weak(ui, help.unsupported_help()).into());
-        let after = if found.leads { 4.0 } else { 0.0 };
-        let section = under(4.0, stack(ui, items));
-        column(vec![section.into(), space(0.0, after).into()])
     }
 
     /// Under a connection notice, what the **Bluetooth device** setting
@@ -121,14 +47,10 @@ impl App {
     /// devices that Connect's scan heard, folded into one line: a meter
     /// going by a name no entry lists is among them, and picking it chooses
     /// it and connects.
-    fn bluetooth_offers(&self, ui: &Ui) -> Option<Node> {
-        let l10n = &self.l10n;
-        let at = text_size(ui, &TextStyle::Button);
+    fn bluetooth_offers(&self, cx: &Cx) -> Option<Node> {
         if self.offers_bluetooth_auto() {
-            let face = text(tr!(l10n, "connection-chosen-auto"), at)
-                .folds()
-                .hover(tr!(l10n, "connection-chosen-auto.hover"));
-            let auto = button("bluetooth auto", face, |app, _| {
+            let auto = cx.button(said!(cx, "connection-chosen-auto")).folds();
+            let auto = auto.does(|app| {
                 app.choose_bluetooth_device(None);
                 app.connection.needs_reconnect = true;
             });
@@ -137,155 +59,110 @@ impl App {
         if !self.offers_other_devices() {
             return None;
         }
+        let (count, unfolded) = (self.bluetooth.offered.len(), self.bluetooth.unfolded);
+        let heading = piece(OthersHeard {
+            heading: tr!(cx.l10n, "connection-others-heard", count = count).into_owned(),
+            unfolded,
+        });
+        let devices = unfolded.then(|| {
+            let indent = space(cx.ui.spacing().indent, 0.0);
+            let devices = self.others_heard(cx).grow(1.0).least(FOLDS_AT);
+            row![indent, devices].align(Align::Start)
+        });
+        let offers = column![heading, devices].gap(cx.line_gap());
+        Some(under(4.0, offers))
+    }
+
+    /// The other devices heard, each a button that opens it.
+    fn others_heard(&self, cx: &Cx) -> Node {
         let offered = &self.bluetooth.offered;
-        let heading = tr!(l10n, "connection-others-heard", count = offered.len());
-        let unfolded = self.bluetooth.unfolded;
-        let mut items: Items = vec![
-            piece(OthersHeard {
-                heading: heading.into_owned(),
-                unfolded,
-            })
-            .into(),
-        ];
-        if unfolded {
-            let hint = match self.picked_listing() {
-                Some(listing) => tr!(
-                    l10n,
-                    "connection-others-pick",
-                    meter = l10n.label(TextKind::Model, listing.display_name())
-                ),
-                None => tr!(l10n, "connection-others-pick-auto"),
-            };
-            let mut inside: Items = vec![weak(ui, hint).into()];
-            for (i, device) in offered.iter().enumerate() {
-                let face = text(device.label(l10n, offered.iter()), at)
-                    .folds()
-                    .hover(tr!(l10n, "connection-others-pick.hover"));
-                let device = device.clone();
-                let pick = button(("bluetooth other", i), face, move |app, _| {
-                    app.pick_offered(device.clone());
-                });
-                inside.push(pick.into());
+        let hint = match self.picked_listing() {
+            Some(listing) => {
+                let meter = cx.l10n.label(TextKind::Model, listing.display_name());
+                tr!(cx.l10n, "connection-others-pick", meter = meter)
             }
-            let indent = space(ui.spacing().indent, 0.0).into();
-            let inside = stack(ui, inside).grow(1.0).least(FOLDS_AT);
-            items.push(row(vec![indent, inside]).align(Align::Start).into());
-        }
-        Some(under(4.0, stack(ui, items)))
+            None => tr!(cx.l10n, "connection-others-pick-auto"),
+        };
+        let hover = tr!(cx.l10n, "connection-others-pick.hover");
+        let device = |(i, device): (usize, &Heard)| {
+            let words = device.label(cx.l10n, offered.iter());
+            let face = cx.on_button(words).folds().hover(&*hover);
+            let device = device.clone();
+            button(("bluetooth other", i), face, move |app, _| {
+                app.pick_offered(device.clone());
+            })
+        };
+        let devices: Vec<_> = offered.iter().enumerate().map(device).collect();
+        column![cx.note(hint).folds(), devices].gap(cx.line_gap())
     }
 
     /// A muted line under a reading the meter shows on its own screen only,
     /// as a CMS's oscilloscope: the readout's dashes alone read as a fault.
-    fn screen_only_note(&self, ui: &Ui) -> Option<Node> {
-        let note = || weak(ui, self.l10n.help().screen_only_reading());
+    fn screen_only_note(&self, cx: &Cx) -> Option<Node> {
+        let note = || cx.note(cx.l10n.help().screen_only_reading()).folds();
         self.screen_only_note_shown().then(|| under(4.0, note()))
-    }
-
-    /// The title of a note, and the × that does `close`: inset by a
-    /// scrollbar's width, as the column's bar floats over its right edge when
-    /// it scrolls.
-    fn note_title(ui: &Ui, title: Text, name: &'static str, close: fn(&mut App)) -> Node {
-        let bar = &ui.spacing().scroll;
-        row(vec![
-            Node::from(title).grow(1.0).least(FOLDS_AT),
-            piece(Dismiss { name, close }).into(),
-            space(bar.bar_width + bar.bar_outer_margin, 0.0).into(),
-        ])
-        .gap(pt(ui.spacing().item_spacing.x))
-        .align(Align::Start)
-    }
-
-    /// A command to run in a terminal, and the button that copies it.
-    fn command(&self, ui: &Ui, command: &str) -> Node {
-        let face = text(
-            tr!(self.l10n, "connection-late-copy"),
-            text_size(ui, &TextStyle::Button),
-        );
-        let copied = command.to_owned();
-        let copy = button("note copy", face, move |app, response| {
-            response.ctx.copy_text(copied.clone());
-            let message = tr!(app.l10n, "connection-late-copied");
-            app.toasts.push(Toast::info(message));
-        });
-        // Small beside the command's small text; under Touch a button of the
-        // usual height, which a finger can hit.
-        let copy = if Sizing::of(ui.ctx()).touch {
-            copy
-        } else {
-            copy.small()
-        };
-        wrap(vec![small(ui, command).mono().into(), copy.into()])
-            .gap(pt(ui.spacing().item_spacing.x))
-            .line_gap(pt(ui.spacing().item_spacing.y))
     }
 
     /// The notice for readings arriving two at a time, until dismissed: the
     /// title, what happens and, where there is one, the command that fixes the
     /// link.
-    fn late_readings(&self, ui: &Ui) -> Option<Node> {
+    fn late_readings(&self, cx: &Cx) -> Option<Node> {
         let notice = self.connection.late_readings.as_ref()?;
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let title = format!("{ERROR_GLYPH} {}", self.l10n.late_readings_title());
-        let title = body(ui, title).color(tc.status_warning());
-        let close = |app: &mut App| app.connection.late_readings = None;
-        let mut items: Items = vec![
-            Self::note_title(ui, title, "late readings", close).into(),
-            small(ui, self.l10n.late_readings_advice(notice)).into(),
+        let title = format!("{ERROR_GLYPH} {}", cx.l10n.late_readings_title());
+        let title = cx.text(title).color(cx.tc.status_warning());
+        let command = notice.command.as_deref();
+        let report = || cx.small(tr!(cx.l10n, "connection-late-report")).folds();
+        let note = column![
+            note_title(cx, title, "late readings", |app| {
+                app.connection.late_readings = None;
+            }),
+            cx.small(cx.l10n.late_readings_advice(notice)).folds(),
+            command.map(|command| under(4.0, command_line(cx, command))),
+            notice.report.then(|| under(4.0, report())),
         ];
-        if let Some(command) = &notice.command {
-            items.push(under(4.0, self.command(ui, command)).into());
-        }
-        if notice.report {
-            let report = small(ui, tr!(self.l10n, "connection-late-report"));
-            items.push(under(4.0, report).into());
-        }
-        Some(under(8.0, stack(ui, items)))
+        Some(under(8.0, note.gap(cx.line_gap())))
     }
 
     /// The ask for a capture of an experimental meter, until dismissed, which
     /// is for good: what a capture is for, the command that runs one, and a
     /// link to the guide. A phone has no `dmm-cli`, so there the text says
     /// where to run it and the command is left out.
-    fn capture_ask(&self, ui: &Ui) -> Option<Node> {
+    fn capture_ask(&self, cx: &Cx) -> Option<Node> {
         if !self.capture_ask_shown() {
             return None;
         }
         let listing = self.connection.capture_ask?;
         let meter = self.connection.meter.as_ref()?;
-        let l10n = &self.l10n;
+        let l10n = cx.l10n;
         let model = l10n.label(TextKind::Model, listing.display_name());
         let warning = l10n.help().stability_warning(&model, meter.stability);
-        let no_cli = cfg!(target_os = "android");
-        let advice = if no_cli {
-            tr!(
+        let title = cx.text(tr!(l10n, "connection-capture-ask-title")).strong();
+        let title = note_title(cx, title, "capture ask", Self::dismiss_capture_ask);
+        let guide = cx
+            .link(said!(cx, "connection-capture-ask-link"), CAPTURE_GUIDE_URL)
+            .style(cx.small_style())
+            .folds();
+        let note = if cfg!(target_os = "android") {
+            let advice = tr!(
                 l10n,
                 "connection-capture-ask-body-computer",
                 warning = warning
-            )
+            );
+            column![title, cx.small(advice).folds(), under(4.0, guide)]
         } else {
-            tr!(l10n, "connection-capture-ask-body", warning = warning)
-        };
-        let title = body(ui, tr!(l10n, "connection-capture-ask-title")).strong();
-        let mut items: Items = vec![
-            Self::note_title(ui, title, "capture ask", App::dismiss_capture_ask).into(),
-            small(ui, advice).into(),
-        ];
-        if !no_cli {
+            let advice = tr!(l10n, "connection-capture-ask-body", warning = warning);
             // One program reads the meter at a time, and this one has it.
-            let first = small(ui, tr!(l10n, "connection-capture-ask-disconnect"));
-            items.push(under(4.0, first).into());
+            let first = tr!(l10n, "connection-capture-ask-disconnect");
             let command = dmm_shared::help::capture_command(listing);
-            items.push(self.command(ui, &command).into());
-        }
-        let face = small(ui, tr!(l10n, "connection-capture-ask-link"))
-            .hover(tr!(l10n, "connection-capture-ask-link.hover"));
-        let guide = link("capture guide", face, CAPTURE_GUIDE_URL);
-        items.push(if no_cli {
-            under(4.0, guide).into()
-        } else {
-            guide.into()
-        });
-        Some(under(8.0, stack(ui, items)))
+            column![
+                title,
+                cx.small(advice).folds(),
+                under(4.0, cx.small(first).folds()),
+                command_line(cx, &command),
+                guide,
+            ]
+        };
+        Some(under(8.0, note.gap(cx.line_gap())))
     }
 
     fn dismiss_capture_ask(&mut self) {
@@ -295,6 +172,105 @@ impl App {
             ask.dismissed = true;
         }
     }
+}
+
+/// The whole notice: title, steps, and the support-level feedback link
+/// where there is one.
+fn connection_help(cx: &Cx, notice: &ConnectionNotice) -> Node {
+    let warning = cx.tc.status_warning();
+    let help = cx.l10n.help();
+    // One section per link, each under its own bold label, so the cable
+    // steps and the Bluetooth steps are never read as one list.
+    let section = |section: &SetupSection| {
+        let label = help.section_label(&section.link, &section.check);
+        let steps: Vec<_> = section.steps.iter().map(|s| format!("  {s}")).collect();
+        parts![
+            under(4.0, cx.small(label).strong().folds()),
+            cx.note(steps.join("\n")).folds(),
+        ]
+    };
+    let sections: Vec<_> = notice.sections.iter().map(section).collect();
+    let over_body = if sections.is_empty() { 0.0 } else { 4.0 };
+    let body = (!notice.body.is_empty()).then(|| cx.note(&notice.body).folds());
+    let feedback = notice.feedback_link.as_ref().map(|(shown, url)| {
+        let face = cx.small(shown).color(warning).folds();
+        let face = face.hover(tr!(cx.l10n, "connection-feedback.hover"));
+        link("connection feedback", face, url)
+    });
+    let unsupported = |leads| {
+        let found = notice.unsupported.as_ref();
+        let found = found.filter(|found| found.leads == leads);
+        found.map(|found| unsupported(cx, found))
+    };
+    let all = column![
+        cx.text(&notice.title).color(warning).folds(),
+        unsupported(true),
+        sections,
+        body.map(|body| under(over_body, body)),
+        feedback,
+        unsupported(false),
+    ];
+    // The transient notices sit closer to the reading than an error does:
+    // they replace themselves within seconds.
+    let over = match notice.kind {
+        NoticeKind::Detecting | NoticeKind::Waiting | NoticeKind::Ended => 4.0,
+        _ => 8.0,
+    };
+    under(over, all.gap(cx.line_gap()))
+}
+
+/// The unsupported instruments a failed Connect found on USB, as a section
+/// like the steps', with the link that reports one.
+fn unsupported(cx: &Cx, found: &Unsupported) -> Node {
+    let help = cx.l10n.help();
+    let instrument = |name| cx.note(format!("  {name}")).folds();
+    let instruments: Vec<_> = found.instruments.iter().map(instrument).collect();
+    let report = said!(cx, "connection-unsupported-report");
+    let section = column![
+        cx.small(help.unsupported_heading()).strong().folds(),
+        instruments,
+        cx.note(help.unsupported_question()).folds(),
+        cx.link(report, found.report_url())
+            .style(cx.small_style())
+            .folds(),
+        cx.note(help.unsupported_help()).folds(),
+    ];
+    let after = if found.leads { 4.0 } else { 0.0 };
+    column![under(4.0, section.gap(cx.line_gap())), space(0.0, after)]
+}
+
+/// The title of a note, and the × that does `close`: inset by a scrollbar's
+/// width, as the column's bar floats over its right edge when it scrolls.
+fn note_title(cx: &Cx, title: Text, name: &'static str, close: fn(&mut App)) -> Node {
+    let bar = &cx.ui.spacing().scroll;
+    row![
+        Node::from(title.folds()).grow(1.0).least(FOLDS_AT),
+        piece(Dismiss { name, close }),
+        space(bar.bar_width + bar.bar_outer_margin, 0.0)
+    ]
+    .gap(cx.gap())
+    .align(Align::Start)
+}
+
+/// A command to run in a terminal, and the button that copies it.
+fn command_line(cx: &Cx, command: &str) -> Node {
+    let copied = command.to_owned();
+    let copy = cx.button(said!(cx, "connection-late-copy"));
+    let copy = copy.does_with(move |app, response| {
+        response.ctx.copy_text(copied.clone());
+        let message = tr!(app.l10n, "connection-late-copied");
+        app.toasts.push(Toast::info(message));
+    });
+    // Small beside the command's small text; under Touch a button of the
+    // usual height, which a finger can hit.
+    let copy = if Sizing::of(cx.ui.ctx()).touch {
+        copy
+    } else {
+        copy.small()
+    };
+    wrap![cx.small(command).mono().folds(), copy]
+        .gap(cx.gap())
+        .line_gap(cx.line_gap())
 }
 
 /// The × at the end of a note's title.

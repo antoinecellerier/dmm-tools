@@ -5,15 +5,13 @@ use dmm_lib::protocol::command;
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui::{self, Ui};
 
 use super::meter_buttons;
 use crate::app::{App, Sizing};
 use crate::layout::{
-    Button, Draw, Kept, Len, Measure, Node, Slot, button, em, least, nothing, pt, row, rule, text,
-    wrap, wrap_led,
+    AsNode as _, Button, Len, Node, button, em, filler, pt, row, rule, text, wrap,
 };
-use crate::text_marks::{MarkStyle, show_judged};
 
 /// A context key's tooltip: a press of the key, or the key's own words when
 /// that wouldn't be true.
@@ -235,8 +233,7 @@ impl SplitChip<'_> {
 /// `body` with `tail` at its end, drawn as one shape; the two stay on one line.
 fn joined(ui: &Ui, body: Button, tail: Button) -> Node {
     let (left, right) = split_corners(ui, true);
-    let pair = vec![body.corners(left).into(), tail.corners(right).into()];
-    row(pair).gap(pt(split_gap(ui)))
+    row![body.corners(left), tail.corners(right)].gap(pt(split_gap(ui)))
 }
 
 /// Text size of the buttons and of the rows of fields, in points before zoom.
@@ -251,132 +248,6 @@ pub(in crate::app) fn split_gap(ui: &Ui) -> f32 {
     Sizing::of(ui.ctx()).split(SPLIT_GAP)
 }
 
-/// Width of each field in a split chip's row, in points before zoom.
-const FIELD_WIDTH: f32 = 50.0;
-
-/// What marks an entry, and why ([`crate::text_marks`]).
-type Judge = Box<dyn Fn(&App, &str) -> Option<(MarkStyle, String)>>;
-
-/// One field in a split chip's row (**Scale**'s factor, **Alarm**'s limits),
-/// its entry marked when it won't be used as typed.
-pub(in crate::app) struct RowField {
-    /// The field's own id. Fixed rather than counted from the widgets
-    /// before it, which can change while the soft keyboard comes up: a
-    /// field whose id moved loses the focus, and the keyboard with it.
-    pub(in crate::app) id: &'static str,
-    /// The caption before the field ("Low", "×").
-    pub(in crate::app) caption: String,
-    /// The placeholder while the field is empty.
-    pub(in crate::app) hint: String,
-    /// Put the caret in it this frame.
-    pub(in crate::app) focus: bool,
-    /// The hover text, before the line saying why the entry is marked.
-    pub(in crate::app) hover: Option<String>,
-    /// What is typed so far, and where it is kept.
-    pub(in crate::app) typed: String,
-    pub(in crate::app) draft: fn(&mut App) -> &mut String,
-    pub(in crate::app) judge: Judge,
-    /// What Enter does.
-    ///
-    /// Enter, never `.changed()`: a value taken per keystroke would rescale the
-    /// readings, or raise an alarm at 1, on the way to typing 12.
-    pub(in crate::app) apply: fn(&mut App),
-    /// The size of its text.
-    pub(in crate::app) size: f32,
-}
-
-impl RowField {
-    /// The field behind its caption: a caption left at the end of a line reads
-    /// as labelling nothing.
-    pub(in crate::app) fn captioned(self, gap: f32) -> Node {
-        let caption = text(&*self.caption, pt(self.size));
-        row(vec![caption.into(), Node::from(self).into()])
-            .gap(pt(gap))
-            .align(crate::layout::Align::Center)
-    }
-
-    fn font(&self) -> egui::FontId {
-        egui::FontId::proportional(self.size)
-    }
-
-    /// Wider for what is typed, a limit with its unit ("4980 mV"), so the
-    /// field shows all of it, an em to spare for the caret.
-    fn width(&self, ui: &Ui) -> f32 {
-        let least = FIELD_WIDTH * self.size / FONT_SIZE;
-        let typed = least_width(ui, &self.typed, self.size);
-        (typed + self.size).clamp(least, 3.0 * least)
-    }
-}
-
-fn least_width(ui: &Ui, words: &str, size: f32) -> f32 {
-    let words: Node = text(words, pt(size)).into();
-    least(ui, &words, 0.0, &Kept::default()).w
-}
-
-impl From<RowField> for Node {
-    fn from(field: RowField) -> Self {
-        crate::layout::piece(field)
-    }
-}
-
-impl Draw for RowField {
-    fn measure(&self, ui: &Ui) -> Measure {
-        let padding = ui.spacing().button_padding;
-        let row = ui.fonts_mut(|f| f.row_height(&self.font()));
-        let high = (row + 2.0 * padding.y).max(ui.spacing().interact_size.y);
-        // The width a text edit is asked for has its margin in it.
-        Measure::fixed(self.width(ui), high)
-    }
-    fn draw(&self, app: &mut App, at: Slot<'_>) {
-        let font = self.font();
-        let hint = RichText::new(&*self.hint).font(font.clone());
-        let width = self.width(at.ui);
-        // As the buttons it stands beside, a finger's height under Touch.
-        let padding = at.ui.spacing().button_padding;
-        let error = app
-            .settings
-            .theme_colors(at.ui.visuals().dark_mode)
-            .status_error();
-        let mut typed = std::mem::take((self.draft)(app));
-        let (output, why) = show_judged(
-            at.ui,
-            &mut typed,
-            |edit| {
-                edit.id(egui::Id::unique(self.id))
-                    .desired_width(width)
-                    .margin(padding)
-                    .font(font.clone())
-                    .hint_text(hint)
-            },
-            &font,
-            error,
-            &|entry| (self.judge)(app, entry),
-        );
-        *(self.draft)(app) = typed;
-        let mut resp = output.response.response;
-        if self.focus {
-            resp.request_focus();
-            app.transform_editor.focus = false;
-            app.alarm_editor.focus = false;
-        }
-        let hover: Vec<&str> = self
-            .hover
-            .as_deref()
-            .into_iter()
-            .chain(why.as_deref())
-            .collect();
-        if !hover.is_empty() {
-            resp = resp.on_hover_text(hover.join("\n"));
-        }
-        // egui's own focused frame is invisible under a pinned Accent; the ring
-        // is the field's only keyboard cue then.
-        crate::a11y::paint_focus_ring(at.ui, &resp);
-        if resp.lost_focus() && at.ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-            (self.apply)(app);
-        }
-    }
-}
-
 impl App {
     /// The meter's buttons, with the **Scale** and **Alarm** chips on the end
     /// of their last line when they fit and on a line of their own otherwise,
@@ -384,33 +255,26 @@ impl App {
     pub(in crate::app) fn remote_controls(&self, ui: &Ui, size: Len, toggle: bool) -> Node {
         let gap = Sizing::of(ui.ctx()).gap(3.0);
         let gap = em(size.em * gap / FONT_SIZE, gap);
-        let buttons = self.meter_controls(ui, size);
         let line_gap = pt(ui.spacing().item_spacing.y);
-        let mut chips = vec![
-            self.scale_chip(ui.ctx()).node(ui, size),
-            self.alarm_chip(ui.ctx()).node(ui, size),
-        ];
-        if toggle {
-            let at_the_end = vec![nothing().grow(1.0), self.big_meter_toggle(ui).into()];
-            chips.push(row(at_the_end));
-        }
+        let scale = self.scale_chip(ui.ctx()).node(ui, size);
+        let alarm = self.alarm_chip(ui.ctx()).node(ui, size);
         let chips = if toggle {
             // Together on a line, unless the column is too narrow even for
             // one of their own.
-            wrap(chips).gap(gap).line_gap(line_gap).last_fills()
+            let toggle = row![filler(), self.big_meter_toggle(ui)];
+            wrap![scale, alarm, toggle].line_gap(line_gap).last_fills()
         } else {
-            row(chips.into_iter().map(Into::into).collect()).gap(gap)
+            row![scale, alarm]
         };
         // Scale and Alarm, set apart by a rule: they change nothing on
         // the meter, and sitting them among the buttons with no
         // boundary would suggest the meter knows about the factor or
         // the limits. On a line of their own the line break is the boundary.
-        let high = ui.spacing().interact_size.y;
-        let apart = (!buttons.is_empty()).then(|| rule(high).beside(size).into());
-        let mut items: Vec<(Option<Node>, Node)> =
-            buttons.into_iter().map(|button| (None, button)).collect();
-        items.push((apart, chips));
-        wrap_led(items).gap(gap).line_gap(line_gap).last_fills()
+        let apart = rule(ui.spacing().interact_size.y).beside(size);
+        wrap![self.meter_controls(ui, size), chips.gap(gap).led_by(apart),]
+            .gap(gap)
+            .line_gap(line_gap)
+            .last_fills()
     }
 
     /// The meter's buttons, while there are some to offer
@@ -484,14 +348,6 @@ impl App {
         }
         out
     }
-}
-
-/// The row of fields under the buttons: `items` are the fields, what else is
-/// said between them, and its Apply and Off buttons.
-pub(in crate::app) fn field_row(ui: &Ui, items: Vec<Node>, gap: f32) -> Node {
-    wrap(items)
-        .gap(pt(gap))
-        .line_gap(pt(ui.spacing().item_spacing.y))
 }
 
 #[cfg(test)]

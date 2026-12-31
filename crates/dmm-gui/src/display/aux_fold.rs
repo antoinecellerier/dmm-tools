@@ -18,11 +18,11 @@ use eframe::egui::{
     TextFormat, TextStyle, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 
-use super::{MIN_AUX_FONT_SIZE, MODE_SIZE_RATIO, ReadingCtx, ReadoutPick};
+use super::{MIN_AUX_FONT_SIZE, MODE_SIZE_RATIO, ReadoutPick};
 use crate::a11y::paint_focus_ring;
 use crate::app::{App, Sizing};
 use crate::layout::{
-    Draw, Item, Len, Measure, Node, Piece, Size, Slot, em, measure_text, piece, pt, text_size,
+    Cx, Draw, Item, Len, Measure, Node, Piece, Size, Slot, em, measure_text, piece, pt, text_size,
 };
 
 /// The carets of the fold line: more to show, and shown.
@@ -122,10 +122,9 @@ fn fold_id() -> Id {
 
 /// "▾ 11 more", with the folded values that warn, or "▴ Fewer": each part and
 /// its colour.
-fn fold_parts(ui: &Ui, cx: &ReadingCtx<'_>, fold: &AuxFold) -> Vec<(String, Color32)> {
-    let ReadingCtx { l10n, tc, .. } = *cx;
-    let weak = ui.visuals().weak_text_color();
-    let accent = tc.accent();
+fn fold_parts(cx: &Cx, fold: &AuxFold) -> Vec<(String, Color32)> {
+    let Cx { l10n, tc, .. } = *cx;
+    let (weak, accent) = (cx.weak(), tc.accent());
     if fold.unfolded {
         let text = format!("{UNFOLDED} {}", tr!(l10n, "reading-fold-fewer"));
         return vec![(text, accent)];
@@ -166,14 +165,15 @@ pub(super) const AUX_TEXT: Len = em(MODE_SIZE_RATIO, MIN_AUX_FONT_SIZE);
 const FOLD_TEXT: Len = em(FOLD_SIZE_RATIO * MODE_SIZE_RATIO, MIN_AUX_FONT_SIZE);
 const SMALLEST: Len = pt(MIN_AUX_FONT_SIZE);
 
-/// The line that folds and unfolds the sub-values.
-pub(super) fn fold_line(ui: &Ui, cx: &ReadingCtx<'_>, fold: &AuxFold) -> Node {
+/// The line that folds and unfolds the sub-values, and opens the list of the
+/// ones to keep: it is open while they are `choosing`.
+pub(super) fn fold_line(cx: &Cx, fold: &AuxFold, choosing: bool) -> Node {
     piece(FoldLine {
-        parts: fold_parts(ui, cx, fold),
+        parts: fold_parts(cx, fold),
         name: fold_name(cx.l10n, fold),
         unfolded: fold.unfolded,
         pin: format!("{PIN} {}", tr!(cx.l10n, "reading-pins")),
-        choosing: cx.aux.choosing,
+        choosing,
     })
 }
 

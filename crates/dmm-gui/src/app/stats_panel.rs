@@ -1597,15 +1597,12 @@ impl StatsSection {
     }
     /// `table` with the lines under it.
     fn under(&self, table: Node) -> Node {
-        let mut parts = vec![table.into()];
-        parts.extend(self.gaps.clone().map(Into::into));
-        parts.extend(self.counts.clone().map(Into::into));
-        column(parts).gap(pt(self.spacing))
+        column![table, self.gaps.clone(), self.counts.clone()].gap(pt(self.spacing))
     }
     /// Under the big meter, a line over it.
     pub(super) fn under_reading(&self) -> Node {
         let table = self.under(self.table(UNDER_BIG_METER));
-        column(vec![line_across().into(), table.into()]).gap(pt(self.spacing))
+        column![line_across(), table].gap(pt(self.spacing))
     }
 }
 

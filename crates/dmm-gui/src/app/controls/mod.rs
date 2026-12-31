@@ -2,6 +2,7 @@
 
 mod colors;
 mod device_list;
+pub(super) mod field;
 mod language;
 mod layout_editor;
 pub(super) mod meter_buttons;

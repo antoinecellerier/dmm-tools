@@ -18,6 +18,7 @@ mod appearance;
 mod big_meter;
 mod bluetooth_device;
 mod capture;
+mod commands;
 mod connection;
 mod connection_issue;
 mod controls;
@@ -32,8 +33,10 @@ mod notes;
 mod pins;
 mod plot_input;
 mod recording_panel;
+mod settings_focus;
 mod shortcuts;
 mod stats_panel;
+mod status;
 mod system_fonts;
 mod task;
 #[cfg(test)]
@@ -615,7 +618,7 @@ pub struct App {
     /// A text field had the focus as the last frame ended: egui takes the
     /// focus from it at an Esc before the app sees the key.
     typing_last_frame: bool,
-    /// Android's Back is down ([`top_bar::back_as_escape`]).
+    /// Android's Back is down ([`settings_focus::back_as_escape`]).
     back_down: bool,
     /// Android's Back was pressed ahead of this frame ([`App::handle_escape`]).
     back_pressed: bool,
@@ -1471,7 +1474,7 @@ impl eframe::App for App {
         }
         if cfg!(target_os = "android") {
             self.back_pressed |=
-                top_bar::back_as_escape(&mut raw_input.events, &mut self.back_down);
+                settings_focus::back_as_escape(&mut raw_input.events, &mut self.back_down);
         }
     }
 
@@ -4000,7 +4003,7 @@ mod tests {
         let mut back = key_tap(egui::Key::BrowserBack);
         run(&mut app, back.clone());
         assert!(app.settings_open, "a desktop's browser key is no Esc");
-        assert!(top_bar::back_as_escape(&mut back, &mut false));
+        assert!(settings_focus::back_as_escape(&mut back, &mut false));
         app.back_pressed = true;
         run(&mut app, back);
         assert!(!app.settings_open && !app.back_pressed);
@@ -4103,7 +4106,7 @@ mod tests {
         let mut down = false;
         let mut back = |events: &[&egui::Event]| {
             let mut events: Vec<_> = events.iter().copied().cloned().collect();
-            let back = top_bar::back_as_escape(&mut events, &mut down);
+            let back = settings_focus::back_as_escape(&mut events, &mut down);
             (back, events.len())
         };
         assert_eq!(back(&[press]), (false, 0));

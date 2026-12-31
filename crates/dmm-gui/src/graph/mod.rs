@@ -52,6 +52,7 @@ mod render;
 mod series;
 mod time;
 mod toolbar;
+mod tools;
 mod traces;
 mod view;
 mod view_state;

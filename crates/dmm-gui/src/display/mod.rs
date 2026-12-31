@@ -15,17 +15,19 @@ use dmm_lib::flags::Flag;
 use dmm_lib::measurement::{MeasuredValue, Measurement};
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
-use eframe::egui::{Color32, TextStyle, Ui};
+use eframe::egui::{Color32, Ui};
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use crate::a11y::AnnouncePolicy;
+use crate::layout::Cx;
 use crate::theme::ThemeColors;
 pub(crate) use aux_fold::{AuxFold, AuxShown, CornerWarnings, Folded, pin_id, warns};
 pub(crate) use big::{Around, Notice, UNDER_READING, big_reading};
 pub(crate) use column::{DASHES, aux_color, reading};
 pub use readout::{ReadoutChoices, ReadoutPick};
 use text::{format_value_display, live_region_context, live_region_fingerprint, live_region_label};
-pub(crate) use text::{shown_badges, spoken_amount, spoken_unit};
+pub(crate) use text::{spoken_amount, spoken_unit};
 
 /// Base font size for the primary reading in the wide (side panel) layout.
 pub(crate) const BASE_READING_FONT_SIZE: f32 = 36.0;
@@ -104,7 +106,7 @@ impl ReadingState {
 /// switched to.
 #[derive(Clone, Copy)]
 pub(crate) struct ReadingCtx<'a> {
-    pub(crate) l10n: &'a Localizer,
+    pub(crate) l10n: &'a Arc<Localizer>,
     pub(crate) tc: &'a ThemeColors,
     pub(crate) state: ReadingState,
     pub(crate) choices: ReadoutChoices<'a>,
@@ -112,6 +114,12 @@ pub(crate) struct ReadingCtx<'a> {
     pub(crate) meter: Option<&'static str>,
     /// Which of the reading's sub-values are drawn, and which are said.
     pub(crate) aux: &'a AuxShown,
+}
+
+impl<'a> ReadingCtx<'a> {
+    fn cx(&self, ui: &'a Ui) -> Cx<'a> {
+        Cx::new(ui, self.l10n, self.tc)
+    }
 }
 
 /// Size of the mode line relative to the reading value above or beside it.
@@ -174,8 +182,8 @@ mod tests {
     use std::borrow::Cow;
 
     /// The English the tests read the display in.
-    fn en() -> &'static Localizer {
-        static EN: std::sync::LazyLock<std::sync::Arc<Localizer>> =
+    fn en() -> &'static Arc<Localizer> {
+        static EN: std::sync::LazyLock<Arc<Localizer>> =
             std::sync::LazyLock::new(crate::l10n::english);
         &EN
     }

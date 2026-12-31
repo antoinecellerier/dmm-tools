@@ -1,6 +1,19 @@
 //! The histogram strip and the cursor figures.
 
 use super::*;
+use crate::graph::tools::Tool;
+
+/// What the Histogram chip's hover says.
+fn histogram_hover(g: &Graph) -> String {
+    let ctx = crate::app::styled_context();
+    let mut says = String::new();
+    headless_frame(&ctx, None, None, vec![], |ui| {
+        let (l10n, tc) = (crate::l10n::english(), dark_colors());
+        let cx = crate::layout::Cx::new(ui, &l10n, &tc);
+        says = g.tool_says(&cx, Tool::Histogram).hover_text(&l10n);
+    });
+    says
+}
 
 /// The pane is placed only while its chip is on and the plotted trace is
 /// drawn, and the chip says why when it is on and nothing shows.
@@ -8,6 +21,7 @@ use super::*;
 fn the_histogram_shows_while_on_and_its_trace_is_drawn() {
     let ctx = crate::app::styled_context();
     let mut g = graph_with_a_minute_of_data();
+    g.key_text = crate::graph::action::KeyText::new(|_| "H".to_owned());
     graph_frame(&mut g, &ctx, vec![]);
     assert_eq!(g.histogram_place, None, "off until asked for");
     g.show_histogram = true;
@@ -17,7 +31,7 @@ fn the_histogram_shows_while_on_and_its_trace_is_drawn() {
         Some(crate::graph::histogram::Dock::Side)
     );
     assert_eq!(
-        g.histogram_hover(&crate::l10n::english(), "H"),
+        histogram_hover(&g),
         "Show how the visible readings spread (H)"
     );
     g.main_hidden = true;
@@ -25,7 +39,7 @@ fn the_histogram_shows_while_on_and_its_trace_is_drawn() {
     assert_eq!(g.histogram_place, None, "no bars for a trace not drawn");
     // Whole: this one ends without the chip's key.
     assert_eq!(
-        g.histogram_hover(&crate::l10n::english(), "H"),
+        histogram_hover(&g),
         "Show the plotted trace to see its histogram, or click to turn it off"
     );
 }

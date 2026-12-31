@@ -254,7 +254,7 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             debug_assert!(
                 self.slots
                     .iter()
-                    .all(|s| s.scope != scope || s.rank != *rank),
+                    .all(|s| s.scope != scope || s.free || *free || s.rank != *rank),
                 "two choices of rank {rank} in one place"
             );
             let place = &self.nodes[scope].node.kind;

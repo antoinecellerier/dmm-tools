@@ -8,9 +8,8 @@ use dmm_lib::protocol::registry;
 use dmm_lib::text::TextKind;
 use dmm_lib::transport::Link;
 use dmm_shared::export::escape_controls;
-use dmm_shared::help::{
-    ConnectedAdapters, Diagnosis, LinksSearched, SetupSection, connected_adapters,
-};
+pub(super) use dmm_shared::help::SetupSection;
+use dmm_shared::help::{ConnectedAdapters, Diagnosis, LinksSearched, connected_adapters};
 use dmm_shared::l10n::{Localizer, link_key};
 use dmm_shared::reopen::SeveralCables;
 use dmm_shared::tr;

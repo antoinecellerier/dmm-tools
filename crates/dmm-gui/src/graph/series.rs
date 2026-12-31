@@ -21,8 +21,8 @@ use super::{AxisRefusal, Graph, MAX_AXES, MAX_OVERLAYS, ReadingDigits};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
 use crate::layout::{
-    Button, Custom, Draw, Id, Item, Measure, Node, Piece, Size, Slot, choice, form, id, leaf,
-    measure_text, pt, row, text, text_size, wrap, wrap_led,
+    AsNode as _, Button, Custom, Draw, Id, Measure, Node, Piece, Size, Slot, choice, form, forms,
+    id, leaf, measure_text, pt, row, text, text_size, wrap,
 };
 use crate::listbox::{self, LIVE_CHOICE_MARK, TICK, TickList, ValueRow, navigate_choice_entries};
 use crate::theme::ThemeColors;
@@ -63,11 +63,6 @@ fn group(ui: &Ui, inside: Node<Graph>) -> Node<Graph> {
         h: margin.top,
     };
     inside.within(Rc::new(GroupBox), pad)
-}
-
-/// `items` beside each other, never on two lines.
-fn one_line(items: Vec<Node<Graph>>) -> Node<Graph> {
-    row(items.into_iter().map(Item::from).collect())
 }
 
 struct GroupBox;
@@ -292,11 +287,8 @@ impl Graph {
         let plot =
             (!self.series_options.is_empty()).then(|| self.plot_group(ui, l10n, tc, digits, gap));
         let show = (!self.overlays.is_empty()).then(|| self.show_group(ui, l10n, tc, gap));
-        let apart = plot.is_some().then(|| set_off(gap));
-        let plot = plot.map(|group| (None, group));
-        let show = show.map(|group| (apart, group));
-        self.has_series_row()
-            .then(|| wrap_led(plot.into_iter().chain(show).collect()))
+        let show = show.map(|show| show.led_by(set_off(gap)));
+        self.has_series_row().then(|| wrap![plot, show])
     }
 
     /// The main reading's unit, where the graph knows it: it is plotted, or
@@ -365,14 +357,13 @@ impl Graph {
         gap: f32,
     ) -> Node<Graph> {
         let caption = || group_caption(ui, tr!(l10n, "graph-plot"));
-        let chips = std::iter::once(caption()).chain(self.series_chips(l10n, tc));
-        let list = vec![caption(), self.series_list(ui, l10n, tc, digits)];
-        let line = |items| group(ui, one_line(items).gap(pt(gap)));
+        let line = |line: Node<Self>| group(ui, line.gap(pt(gap)));
+        let list = self.series_list(ui, l10n, tc, digits);
         choice(
             "plot group",
-            vec![
-                form("chips", line(chips.collect())),
-                form("list", line(list)),
+            forms![
+                form("chips", line(row![caption(), self.series_chips(l10n, tc)])),
+                form("list", line(row![caption(), list])),
             ],
         )
         .rank(Rank::Plot)
@@ -539,22 +530,21 @@ impl Graph {
         let lines = self.lines();
         let caption = || group_caption(ui, tr!(l10n, "graph-show"));
         let chip = |line, listed| self.line_chip(l10n, tc, line, listed).node();
-        let all = lines.iter().map(|line| chip(line, false));
-        let all = one_line(std::iter::once(caption()).chain(all).collect()).gap(pt(gap));
         let is_drawn = |line: &&Line| line.state == LineState::Drawn;
-        let mut some = vec![caption()];
-        some.extend(lines.iter().filter(is_drawn).map(|line| chip(line, true)));
-        let rest = lines.iter().filter(|line| !is_drawn(line)).count();
+        let all: Vec<_> = lines.iter().map(|line| chip(line, false)).collect();
+        let drawn = lines.iter().filter(is_drawn).map(|line| chip(line, true));
+        let drawn: Vec<_> = drawn.collect();
+        let rest = lines.len() - drawn.len();
         // Kept under the list as its last line is ticked.
-        if rest > 0 || self.show_list.is_some() {
-            some.push(self.more_button(ui, l10n, rest));
-        }
-        let some = wrap(some)
+        let more = rest > 0 || self.show_list.is_some();
+        let more = more.then(|| self.more_button(ui, l10n, rest));
+        let all = row![caption(), all].gap(pt(gap));
+        let drawn = wrap![caption(), drawn, more]
             .gap(pt(gap))
             .line_gap(pt(ui.spacing().item_spacing.y));
         choice(
             "show group",
-            vec![form("all", group(ui, all)), form("drawn", group(ui, some))],
+            forms![form("all", group(ui, all)), form("drawn", group(ui, drawn))],
         )
         .rank(Rank::Show)
     }

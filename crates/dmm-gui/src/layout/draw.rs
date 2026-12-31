@@ -89,6 +89,18 @@ pub(crate) fn show_across<'t, C: 'static>(
     show(app, ui, area.with_max_y(f32::INFINITY), node, kept)
 }
 
+/// [`show_across`], with what `kept` of `app` remembers of it.
+pub(crate) fn show_kept<C: 'static>(
+    app: &mut C,
+    ui: &mut Ui,
+    node: &Node<C>,
+    kept: impl Fn(&mut C) -> &mut Kept,
+) {
+    let mut own = std::mem::take(kept(app));
+    show_across(app, ui, node, &mut own);
+    *kept(app) = own;
+}
+
 /// [`show_across`] a node nothing is held or chosen in, so that nothing is
 /// kept of its layout.
 #[cfg(test)]

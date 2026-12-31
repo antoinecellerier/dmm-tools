@@ -17,12 +17,12 @@ use dmm_shared::l10n::Localizer;
 use dmm_shared::{input, tr};
 use eframe::egui::{self, Ui};
 
-use super::controls::remote::{RowField, SplitChip, field_row};
+use super::App;
+use super::controls::field::Fields;
+use super::controls::remote::SplitChip;
 use super::toast::{Toast, ToastSlot};
-use super::{App, Sizing};
-use crate::layout::{Node, button, pt, text};
+use crate::layout::{Cx, Node, parts, said};
 use crate::text_marks::MarkStyle;
-use std::borrow::Cow;
 
 /// Draft text for the three fields, kept apart from the applied
 /// [`Transform`]: the row commits on Apply or Enter only, so a half-typed
@@ -197,69 +197,46 @@ impl App {
         if !self.transform_editor.open {
             return None;
         }
-        // Over the smallest text: the row has fields to type in.
-        let size = 12.0;
-        let l10n = &self.l10n;
+        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        let cx = &Cx::new(ui, &self.l10n, &tc);
+        let fields = Fields {
+            cx,
+            apply: Self::apply_transform_fields,
+        };
         let editor = &self.transform_editor;
-        let field =
-            |id, caption: &str, hint: Cow<'_, str>, draft: fn(&mut App) -> &mut String| RowField {
-                id,
-                caption: caption.to_owned(),
-                hint: hint.into_owned(),
-                focus: false,
-                hover: None,
-                typed: String::new(),
-                draft,
-                judge: Box::new(|_, _| None),
-                apply: App::apply_transform_fields,
-                size,
-            };
-        let gap = Sizing::of(ui.ctx()).gap(3.0);
-        let factor = RowField {
-            focus: editor.focus,
-            typed: editor.scale.clone(),
-            judge: Box::new(|app, t| number_mark(&app.l10n, t, Transform::check_scale)),
-            ..field(
-                "scale-factor-field",
-                "\u{D7}",
-                tr!(l10n, "scale-factor"),
-                |app| &mut app.transform_editor.scale,
-            )
-        };
-        let offset = RowField {
-            typed: editor.offset.clone(),
-            judge: Box::new(|app, t| number_mark(&app.l10n, t, Transform::check_offset)),
-            ..field(
-                "scale-offset-field",
-                "+",
-                tr!(l10n, "scale-offset"),
-                |app| &mut app.transform_editor.offset,
-            )
-        };
-        let unit = RowField {
-            typed: editor.unit.clone(),
-            ..field(
-                "scale-unit-field",
-                "\u{2192}",
-                tr!(l10n, "scale-unit"),
-                |app| &mut app.transform_editor.unit,
-            )
-        };
-        let word = |word, hover| text(word, pt(size)).hover(hover);
-        let apply = word(tr!(l10n, "scale-apply"), tr!(l10n, "scale-apply.hover"));
-        let off = word(tr!(l10n, "scale-off"), tr!(l10n, "scale-off.hover"));
-        let items = vec![
-            factor.captioned(gap),
-            offset.captioned(gap),
-            unit.captioned(gap),
-            button("scale apply", apply, |app, _| app.apply_transform_fields()).into(),
+        let factor = fields.field(
+            "scale-factor-field",
+            "\u{D7}",
+            tr!(cx.l10n, "scale-factor"),
+            &editor.scale,
+            |app| &mut app.transform_editor.scale,
+        );
+        let offset = fields.field(
+            "scale-offset-field",
+            "+",
+            tr!(cx.l10n, "scale-offset"),
+            &editor.offset,
+            |app| &mut app.transform_editor.offset,
+        );
+        let unit = fields.field(
+            "scale-unit-field",
+            "\u{2192}",
+            tr!(cx.l10n, "scale-unit"),
+            &editor.unit,
+            |app| &mut app.transform_editor.unit,
+        );
+        Some(fields.row(parts![
+            factor
+                .focus(editor.focus)
+                .judge(|app, typed| number_mark(&app.l10n, typed, Transform::check_scale)),
+            offset.judge(|app, typed| number_mark(&app.l10n, typed, Transform::check_offset)),
+            unit,
+            fields.button(said!(cx, "scale-apply")).does(fields.apply),
             // Off keeps the fields, so Apply turns the same scale back on.
-            button("scale off", off, |app, _| {
-                app.set_transform(Transform::default())
-            })
-            .into(),
-        ];
-        Some(field_row(ui, items, gap))
+            fields
+                .button(said!(cx, "scale-off"))
+                .does(|app| app.set_transform(Transform::default())),
+        ]))
     }
 
     /// Install a transform, resetting everything derived from the old scale.

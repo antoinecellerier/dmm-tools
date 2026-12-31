@@ -4,9 +4,7 @@
 
 use dmm_lib::stats::RunningStats;
 use dmm_shared::l10n::Localizer;
-use dmm_shared::tr_keys;
 use eframe::egui::{self, Ui};
-use std::borrow::Cow;
 
 use super::{Graph, LEFT_AXIS_ROOM, MIN_PLOT_BESIDE_STRIP, WatchedLimits, histogram};
 use crate::theme::ThemeColors;
@@ -109,17 +107,6 @@ impl Graph {
         } else {
             0.0
         }
-    }
-
-    /// What the Histogram chip says when hovered: why nothing shows while it
-    /// is on and the plotted trace is hidden, which names no key.
-    pub(super) fn histogram_hover<'a>(&self, l10n: &'a Localizer, keys: &str) -> Cow<'a, str> {
-        let (state, keys) = if self.show_histogram && self.main_hidden {
-            ("hidden", "")
-        } else {
-            ("shown", keys)
-        };
-        tr_keys!(l10n, "graph-histogram.hover", keys = keys, state = state)
     }
 
     /// The key of the history readings `range`.

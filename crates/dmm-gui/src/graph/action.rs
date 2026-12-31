@@ -6,6 +6,7 @@
 //! [`Graph::key_text`]; the graph never names a key of its own.
 
 use super::jump::{Among, Direction};
+use super::tools::Tool;
 use super::{Cursor, Graph};
 use crate::markers::Markers;
 
@@ -159,24 +160,12 @@ impl Graph {
             GraphAction::ScrollForward => self.scroll_view(0.25),
             GraphAction::JumpToStart => self.jump_to_start(),
             GraphAction::JumpToLive => self.set_live(true),
-            // The analysis overlays. Mean, Min/Max and Histogram are plain
-            // flags; the Ref and Cursors chips do more than flip one, so key
-            // and click share the one method. The toolbar is drawn later in
-            // the same frame, where the chips pick the new state up.
-            GraphAction::ToggleMean => self.show_mean = !self.show_mean,
-            GraphAction::ToggleEnvelope => self.show_envelope = !self.show_envelope,
-            GraphAction::ToggleHistogram => self.show_histogram = !self.show_histogram,
-            GraphAction::ToggleRefLines => self.toggle_ref_lines(),
-            // The key is taken whether or not it does anything, like the
-            // app's own keys: the Triggers chip exists only while the
-            // reference lines do, and the key is inert exactly where the
-            // chip is absent.
-            GraphAction::ToggleTriggers => {
-                if self.show_ref_line {
-                    self.show_crossings = !self.show_crossings;
-                }
-            }
-            GraphAction::ToggleCursors => self.cursors.toggle(),
+            GraphAction::ToggleMean => self.switch(Tool::Mean),
+            GraphAction::ToggleEnvelope => self.switch(Tool::Envelope),
+            GraphAction::ToggleHistogram => self.switch(Tool::Histogram),
+            GraphAction::ToggleRefLines => self.switch(Tool::RefLines),
+            GraphAction::ToggleTriggers => self.switch(Tool::Triggers),
+            GraphAction::ToggleCursors => self.switch(Tool::Cursors),
             GraphAction::PreviousMarker => {
                 self.jump(markers, Among::Markers, Direction::Previous);
             }

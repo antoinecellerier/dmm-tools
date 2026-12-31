@@ -23,6 +23,9 @@ pub struct Use {
     pub id: String,
     /// The variable names passed, in call order.
     pub args: Vec<String>,
+    /// A `said!` call, which takes the message's `.hover` and `.a11y` too,
+    /// where it has them, and passes the variables of all three.
+    pub whole: bool,
 }
 
 /// Every `tr!` call in the `.rs` files under `dir`.
@@ -36,11 +39,12 @@ pub fn scan(dir: &Path) -> Vec<Use> {
             let text = std::fs::read_to_string(f).unwrap_or_default();
             scan_text(&text)
                 .into_iter()
-                .map(|(line, id, args)| Use {
+                .map(|(line, id, args, whole)| Use {
                     file: f.clone(),
                     line,
                     id,
                     args,
+                    whole,
                 })
                 .collect::<Vec<_>>()
         })
@@ -64,10 +68,11 @@ fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
 /// `(line, id, variable names)` of each `tr!` call in `text`, and of both
 /// messages of each `tr_keys!` call (its own, and `KEY_HINT`), outside
 /// comments, string literals and inline `#[cfg(test)]` modules.
-fn scan_text(text: &str) -> Vec<(usize, String, Vec<String>)> {
+fn scan_text(text: &str) -> Vec<(usize, String, Vec<String>, bool)> {
     let (text, bare) = blank(text);
     let mut out = Vec::new();
-    for (opening, keyed) in [("tr!(", false), ("tr_keys!(", true)] {
+    for opening in ["tr!(", "tr_keys!(", "said!("] {
+        let (keyed, whole) = (opening == "tr_keys!(", opening == "said!(");
         let mut from = 0;
         while let Some(at) = bare[from..].find(opening) {
             let start = from + at;
@@ -92,10 +97,10 @@ fn scan_text(text: &str) -> Vec<(usize, String, Vec<String>)> {
                 // The keys go to the hint, with the message's text.
                 let own = names.iter().filter(|n| *n != "keys").cloned().collect();
                 let hint = vec!["keys".to_string(), "text".to_string()];
-                out.push((line, super::KEY_HINT.to_string(), hint));
-                out.push((line, id, own));
+                out.push((line, super::KEY_HINT.to_string(), hint, false));
+                out.push((line, id, own, false));
             } else {
-                out.push((line, id, names));
+                out.push((line, id, names, whole));
             }
         }
     }
@@ -376,13 +381,22 @@ fn check_uses(uses: &[Use], resources: &[Resource], owned: &[&str]) -> Vec<Strin
     let mut used = BTreeSet::new();
     for u in uses {
         let at = format!("{}:{}", u.file.display(), u.line);
-        if !messages.variables.contains_key(&u.id) {
+        let attributes: &[&str] = if u.whole {
+            &["", ".hover", ".a11y"]
+        } else {
+            &[""]
+        };
+        let ids = attributes.iter().map(|a| format!("{}{a}", u.id));
+        let ids: Vec<String> = ids
+            .filter(|id| messages.variables.contains_key(id))
+            .collect();
+        if ids.is_empty() {
             problems.push(format!("{at}: no en-US message `{}`", u.id));
             continue;
         }
-        used.insert(u.id.clone());
         let given: BTreeSet<String> = u.args.iter().cloned().collect();
-        let needed = messages.needed(&u.id);
+        let needed: BTreeSet<String> = ids.iter().flat_map(|id| messages.needed(id)).collect();
+        used.extend(ids);
         if given != needed {
             problems.push(format!(
                 "{at}: `{}` takes {needed:?}, the call passes {given:?}",
@@ -578,7 +592,7 @@ mod tests {
 "#;
         let found: Vec<(String, Vec<String>)> = scan_text(src)
             .into_iter()
-            .map(|(_, id, args)| (id, args))
+            .map(|(_, id, args, _)| (id, args))
             .collect();
         assert_eq!(
             found,
@@ -604,7 +618,7 @@ fn f() {
 "#;
         let found: Vec<(String, Vec<String>)> = scan_text(src)
             .into_iter()
-            .map(|(_, id, args)| (id, args))
+            .map(|(_, id, args, _)| (id, args))
             .collect();
         let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
         assert_eq!(
@@ -637,7 +651,7 @@ mod tests {
 }
 fn g<'a>(s: &'a str) { tr!(l, "after-inline"); }
 "##;
-        let found: Vec<String> = scan_text(src).into_iter().map(|(_, id, _)| id).collect();
+        let found: Vec<String> = scan_text(src).into_iter().map(|(_, id, ..)| id).collect();
         assert_eq!(found, ["after-out-of-line", "after-inline"]);
     }
 
@@ -662,6 +676,7 @@ fn g<'a>(s: &'a str) { tr!(l, "after-inline"); }
             line: 1,
             id: id.to_string(),
             args: args.iter().map(|a| a.to_string()).collect(),
+            whole: false,
         };
         let uses = [
             used("a", &["own", "file"]),
@@ -677,6 +692,40 @@ fn g<'a>(s: &'a str) { tr!(l, "after-inline"); }
                 "t.ftl: `a.unused` is never used",
                 "t.ftl: `b` uses {\"owner\"}, which no comment above it explains",
                 "t.ftl: `c` uses {\"grouped\"}, which no comment above it explains",
+            ]
+        );
+    }
+
+    /// `said!` uses the attributes its message has, passes the variables of
+    /// them all, and needs none of the parts to be there.
+    #[test]
+    fn a_control_uses_its_whole_message() {
+        let source = "# $tag is the release.\n\
+                      a = A\n    .hover = Open { $tag }\n    .a11y = Release { $tag }\n\
+                      b =\n    .hover = Only a hover\n    .other = Never said\n";
+        let resources = [Resource {
+            locale: "en-US",
+            path: "t.ftl",
+            source,
+        }];
+        let uses: Vec<Use> = scan_text(
+            r#"said!(cx, "a", tag = tag); said!(cx, "b").keys(k); said!(cx, "a"); said!(cx, "c");"#,
+        )
+        .into_iter()
+        .map(|(line, id, args, whole)| Use {
+            file: PathBuf::from("f.rs"),
+            line,
+            id,
+            args,
+            whole,
+        })
+        .collect();
+        assert_eq!(
+            check_uses(&uses, &resources, &["t.ftl"]),
+            [
+                "f.rs:1: `a` takes {\"tag\"}, the call passes {}",
+                "f.rs:1: no en-US message `c`",
+                "t.ftl: `b.other` is never used",
             ]
         );
     }

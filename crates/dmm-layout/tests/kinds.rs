@@ -597,6 +597,24 @@ fn what_grows_does_not_press_its_neighbour() {
 
 /// The word more is there while the line has room for it, and the line never
 /// breaks for it.
+/// Free choices need no rank: of two, the first gets the room.
+#[test]
+fn free_choices_are_made_in_their_order() {
+    let more = |name| {
+        choice(
+            name,
+            vec![
+                form("long", boxed(60.0, 10.0)),
+                form("short", boxed(30.0, 10.0)),
+            ],
+        )
+        .free()
+    };
+    let tree = wrap(vec![more("a"), more("b")]);
+    let l = once(&tree, 95.0, 500.0);
+    assert_eq!((l.form("a"), l.form("b")), (Some("long"), Some("short")));
+}
+
 #[test]
 fn a_free_choice_costs_no_line() {
     let more = choice(
