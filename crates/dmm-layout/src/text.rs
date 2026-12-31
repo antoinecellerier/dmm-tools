@@ -22,7 +22,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         };
         let (lo, hi) = (least.at(s), most.at(s).max(least.at(s)));
         let what = self.kid(n, usize::from(by.is_some()));
-        largest(lo, hi, |size| self.least_w(what, size) <= w).unwrap_or(lo)
+        largest(lo, hi, |size| self.whole_w(what, size) <= w).unwrap_or(lo)
     }
 
     /// The arrangement of `n` in `w` by `h`, and its text size.

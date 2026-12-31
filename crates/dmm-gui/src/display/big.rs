@@ -233,8 +233,7 @@ impl Big<'_> {
                 .hover(notice.help),
             (None, gone) => text(gone?, WORDS).unseen(),
         };
-        let line = title.clone().folds();
-        let line = shrinks(LEGIBLE, line).fitting(title);
+        let line = shrinks(LEGIBLE, title.folds());
         // As high for a longer title in smaller text.
         let high = text("", WORDS).unseen();
         Some(row![high, line].align(Align::Center))

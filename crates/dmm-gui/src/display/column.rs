@@ -343,14 +343,11 @@ impl Reading<'_> {
         scrolled: Option<crate::layout::Id>,
     ) -> Node {
         let shown = aux.of(self.m);
-        let rows = |cut| self.rows(shown, &aux.unspoken, cut);
+        let rows = || self.rows(shown, &aux.unspoken);
         let rows = || match scrolled {
-            Some(name) => {
-                scroll(name, BAR_ROOM, 1, rows(false)).scrolled_by(Rc::new(SubValuesView))
-            }
-            None if self.in_proportion => rows(false),
-            // Text shrinks before a name is cut.
-            None => shrinks(WORDS_SHRINK_TO, rows(true)).fitting(rows(false)),
+            Some(name) => scroll(name, BAR_ROOM, 1, rows()).scrolled_by(Rc::new(SubValuesView)),
+            None if self.in_proportion => rows(),
+            None => shrinks(WORDS_SHRINK_TO, rows()),
         };
         let has_pin = aux.pin && aux.fold.is_none() && self.m.aux_values.len() > 1;
         let rows = || {
@@ -370,8 +367,8 @@ impl Reading<'_> {
         .gap(self.cx.line_gap())
     }
 
-    fn rows(&self, shown: &Measurement, unspoken: &[bool], cut: bool) -> Node {
-        let rows = aux_with_times(shown).map(|(aux, time)| self.row(shown, aux, time, cut));
+    fn rows(&self, shown: &Measurement, unspoken: &[bool]) -> Node {
+        let rows = aux_with_times(shown).map(|(aux, time)| self.row(shown, aux, time));
         let rows = flow(rows.collect())
             // The value's first place is the sign's and mostly empty.
             .gaps(&[GAP, pt(CLOSE)], WORDS)
@@ -391,17 +388,16 @@ impl Reading<'_> {
     }
 
     /// A sub-value's cells: its name with its time, its value and its unit.
-    fn row(
-        &self,
-        shown: &Measurement,
-        aux: &AuxValue,
-        time: Option<Elapsed>,
-        cut: bool,
-    ) -> Vec<Node> {
+    fn row(&self, shown: &Measurement, aux: &AuxValue, time: Option<Elapsed>) -> Vec<Node> {
         let (Cx { l10n, tc, .. }, weak) = (self.cx, self.cx.weak());
         let label = &aux.label;
         let name = text(l10n.label(TextKind::Aux, label), WORDS);
-        let name = if cut { name.cut(0.0) } else { name };
+        // All of it shrinks before the name is cut, and in proportion none is.
+        let name = if self.in_proportion {
+            name
+        } else {
+            name.cut(0.0)
+        };
         let time = time.map(|time| {
             let shown = |time| text(time_text(time), UNDER_READING).color(weak).silent();
             shown(time).with_room_for(shown(longest_like(time)))

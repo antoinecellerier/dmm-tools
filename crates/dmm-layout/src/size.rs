@@ -36,6 +36,7 @@ pub(crate) enum Of {
     Tight,
     /// Not a size: its widths.
     Least,
+    Whole,
     Wish,
 }
 
@@ -65,8 +66,18 @@ pub(crate) type Asked = (u32, u32, u32, u32, u128);
 impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     /// The narrowest `n` can be.
     pub fn least_w(&mut self, n: usize, s: f32) -> Unit {
-        self.remember(n, 0, s, Of::Least, |me| Takes {
-            w: me.work_least(n, s),
+        self.narrow_w(n, s, Of::Least)
+    }
+
+    /// The narrowest `n` can be with every text whole and on one line, and
+    /// what [adds no line](crate::Node::free) at its least.
+    pub fn whole_w(&mut self, n: usize, s: f32) -> Unit {
+        self.narrow_w(n, s, Of::Whole)
+    }
+
+    fn narrow_w(&mut self, n: usize, s: f32, of: Of) -> Unit {
+        self.remember(n, 0, s, of, |me| Takes {
+            w: me.work_narrow(n, s, of),
             ..Takes::default()
         })
         .w
@@ -81,12 +92,15 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         .w
     }
 
-    fn work_least(&mut self, n: usize, s: f32) -> Unit {
+    fn work_narrow(&mut self, n: usize, s: f32, of: Of) -> Unit {
         let node = self.nodes[n].node;
         match &node.kind {
             Kind::Nothing => 0,
             Kind::Leaf { .. } => {
                 let wish = self.wish_w(n, s);
+                if of == Of::Whole {
+                    return wish;
+                }
                 self.nodes[n]
                     .measure
                     .and_then(|m| m.least)
@@ -94,13 +108,13 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             }
             Kind::Stack {
                 axis: Axis::Down, ..
-            } => self.most(n, |me, k| me.least_w(k, s)),
+            } => self.most(n, |me, k| me.narrow_w(k, s, of)),
             Kind::Wrap { hanging, .. } => {
                 // Any but the first can start a line.
                 let first = (0..self.len(n)).map(|i| self.kid(n, i)).next();
                 let hanging = hanging.units(s);
                 self.most(n, |me, k| {
-                    let least = me.least_w(k, s);
+                    let least = me.narrow_w(k, s, of);
                     let hangs = least > 0 && Some(k) != first;
                     least + if hangs { hanging } else { 0 }
                 })
@@ -109,7 +123,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 let (mut sum, mut wish, mut count) = (0, 0, 0);
                 for (i, item) in items.iter().enumerate() {
                     let k = self.kid(n, i);
-                    let one = self.least_w(k, s).max(item.track.least);
+                    let one = self.narrow_w(k, s, of).max(item.track.least);
                     wish += self.wish_w(k, s).max(item.track.least);
                     sum += one;
                     count += Unit::from(one > 0 && item.has_gaps());
@@ -126,30 +140,34 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 let (tracks, w) = self.tracks(n, cells.len() / across, s);
                 let mut first = 0;
                 for i in (0..cells.len()).step_by(*across) {
-                    first = first.max(self.least_w(self.kid(n, i), s));
+                    first = first.max(self.narrow_w(self.kid(n, i), s, of));
                 }
                 w - tracks[0] + first
             }
             Kind::Table { .. } => self.table_w(n, s),
             Kind::ByWidth { .. } => {
                 let f = self.way(n, 0, s);
-                self.least_w(self.kid(n, f), s)
+                self.narrow_w(self.kid(n, f), s, of)
             }
-            Kind::Choice { .. } => {
-                let f = self.form_of(n);
-                self.least_w(self.kid(n, f), s)
+            Kind::Choice { free, forms, .. } => {
+                let f = if *free && of == Of::Whole {
+                    forms.len() - 1
+                } else {
+                    self.form_of(n)
+                };
+                self.narrow_w(self.kid(n, f), s, of)
             }
-            Kind::Fit { least, .. } => self.most(n, |me, k| me.least_w(k, least.at(s))),
+            Kind::Fit { least, .. } => self.most(n, |me, k| me.narrow_w(k, least.at(s), of)),
             Kind::Fill { least, .. } => {
                 let mut w = ENDLESS;
                 for i in 0..self.len(n) {
-                    w = w.min(self.least_w(self.kid(n, i), *least));
+                    w = w.min(self.narrow_w(self.kid(n, i), *least, of));
                 }
                 w
             }
-            Kind::Scroll { gutter, .. } => self.least_w(self.kid(n, 0), s) + needs(*gutter),
-            Kind::Within { pad, .. } => self.least_w(self.kid(n, 0), s) + needs(pad.w) * 2,
-            Kind::Weigh { .. } => self.least_w(self.kid(n, 0), s),
+            Kind::Scroll { gutter, .. } => self.narrow_w(self.kid(n, 0), s, of) + needs(*gutter),
+            Kind::Within { pad, .. } => self.narrow_w(self.kid(n, 0), s, of) + needs(pad.w) * 2,
+            Kind::Weigh { .. } => self.narrow_w(self.kid(n, 0), s, of),
         }
     }
 

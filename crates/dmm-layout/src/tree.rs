@@ -445,8 +445,8 @@ impl<L> Node<L> {
         self
     }
     /// A choice that takes a better form only where that costs no height: a
-    /// word more on a line, never a line more. Under a [`fit_width`] it can cost
-    /// the text its size: say what has to fit with [`Self::fitting`].
+    /// word more on a line, never a line more. In a [`fit_width`] it does not
+    /// cost the text its size either.
     pub fn free(mut self) -> Self {
         if let Kind::Choice { free, .. } = &mut self.kind {
             *free = true;
@@ -455,7 +455,8 @@ impl<L> Node<L> {
         }
         self
     }
-    /// For [`fit_width`]: only this has to fit.
+    /// For [`fit_width`]: the size goes by this alone, where the rest has ways
+    /// of its own to fit.
     pub fn fitting(mut self, what: impl Into<Node<L>>) -> Self {
         if let Kind::Fit { by, .. } = &mut self.kind {
             *by = Some(Box::new(what.into()));
@@ -709,7 +710,8 @@ pub fn choice<L>(name: impl Hash, forms: Vec<Form<L>>) -> Node<L> {
 pub fn sized_text<L>(size: Len, child: impl Into<Node<L>>) -> Node<L> {
     fit_width(size, size, child)
 }
-/// `child` at the largest text size from `least` to `most` its width allows.
+/// `child` at the largest text size from `least` to `most` its width allows. A
+/// text folds or is cut only once it is the smallest.
 pub fn fit_width<L>(least: Len, most: Len, child: impl Into<Node<L>>) -> Node<L> {
     Node::new(Kind::Fit {
         least,

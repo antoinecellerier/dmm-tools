@@ -4,7 +4,14 @@ use dmm_layout::*;
 
 /// So many ems wide, at a text size.
 #[derive(Clone, Debug, PartialEq)]
-struct T(f32, Len);
+struct T(f32, Len, Gives);
+/// What it does in less room.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Gives {
+    Nothing,
+    Letters,
+    Lines,
+}
 struct H;
 impl Host<T> for H {
     fn measure(&mut self, t: &T) -> Measure {
@@ -15,21 +22,21 @@ impl Host<T> for H {
             ascent: 0.8,
             pad: Size { w: 0.0, h: 0.0 },
             high: 0.0,
-            least: None,
-            folds: false,
+            least: (t.2 != Gives::Nothing).then_some(1.0),
+            folds: t.2 == Gives::Lines,
         }
     }
-    fn folded(&mut self, _: &T, _: f32, _: f32) -> f32 {
-        unreachable!("nothing here folds")
+    fn folded(&mut self, t: &T, text: f32, w: f32) -> f32 {
+        (t.0 * text / w).ceil() * text
     }
 }
 type N = Node<T>;
 fn t(w: f32, text: f32) -> N {
-    leaf(T(w, pt(text)))
+    leaf(T(w, pt(text), Gives::Nothing))
 }
 /// A box, as a text one em wide per ten points.
 fn boxed(w: f32, h: f32) -> N {
-    leaf(T(w / h, pt(h)))
+    leaf(T(w / h, pt(h), Gives::Nothing))
 }
 fn at(w: f32, h: f32) -> Rect {
     Rect {
@@ -168,8 +175,8 @@ fn a_held_row_keeps_its_room_with_floors_in_it() {
     let mut kept = Kept::default();
     let mut after = |chars: f32, size: f32| {
         let pair = row(vec![
-            leaf(T(chars, em(1.0, 11.0))).into(),
-            leaf(T(chars, em(0.4, 11.0))).into(),
+            leaf(T(chars, em(1.0, 11.0), Gives::Nothing)).into(),
+            leaf(T(chars, em(0.4, 11.0), Gives::Nothing)).into(),
         ])
         .hold("pair");
         let tree = sized_text(
@@ -190,7 +197,9 @@ fn a_held_row_keeps_its_room_with_floors_in_it() {
 #[test]
 fn room_for_others_is_kept_from_the_start() {
     let tree = row(vec![
-        t(2.0, 10.0).room_for(T(9.0, pt(10.0))).into(),
+        t(2.0, 10.0)
+            .room_for(T(9.0, pt(10.0), Gives::Nothing))
+            .into(),
         t(1.0, 10.0).id("after").into(),
     ]);
     assert_eq!(once(&tree, 500.0, 20.0).place("after").unwrap().x, 90.0);
@@ -363,7 +372,10 @@ fn a_better_form_comes_back_with_room_to_spare() {
 
 #[test]
 fn a_fill_takes_the_arrangement_with_the_largest_text() {
-    let (a, b) = (|| leaf(T(4.0, em(1.0, 1.0))), || leaf(T(4.0, em(1.0, 1.0))));
+    let (a, b) = (
+        || leaf(T(4.0, em(1.0, 1.0), Gives::Nothing)),
+        || leaf(T(4.0, em(1.0, 1.0), Gives::Nothing)),
+    );
     let tree = fill(
         "big",
         5.0,
@@ -461,7 +473,10 @@ fn a_flow_s_rows_can_each_be_within_something() {
     let cells = |last: f32| vec![t(2.0, 10.0), t(3.0, 10.0), t(last, 10.0)];
     let tree = flow(vec![cells(0.0), cells(0.0)])
         .gaps(&[pt(5.0), pt(7.0)], pt(9.0))
-        .rows_within(vec![T(0.0, pt(0.0)), T(0.0, pt(0.0))]);
+        .rows_within(vec![
+            T(0.0, pt(0.0), Gives::Nothing),
+            T(0.0, pt(0.0), Gives::Nothing),
+        ]);
     let row = |x: f32, y: f32| Rect {
         x,
         y,
@@ -488,7 +503,7 @@ fn a_flow_s_rows_can_each_be_within_something() {
 
 #[test]
 fn what_is_within_is_entered_and_left() {
-    let tree = t(2.0, 10.0).within(T(0.0, pt(0.0)), Size { w: 4.0, h: 4.0 });
+    let tree = t(2.0, 10.0).within(T(0.0, pt(0.0), Gives::Nothing), Size { w: 4.0, h: 4.0 });
     let l = once(&tree, 28.0, 18.0);
     assert!(matches!(
         l.events[..],
@@ -563,8 +578,6 @@ fn what_grows_does_not_press_its_neighbour() {
     }
 }
 
-/// The word more is there while the line has room for it, and the line never
-/// breaks for it.
 /// Free choices need no rank: of two, the first gets the room.
 #[test]
 fn free_choices_are_made_in_their_order() {
@@ -583,6 +596,8 @@ fn free_choices_are_made_in_their_order() {
     assert_eq!((l.form("a"), l.form("b")), (Some("long"), Some("short")));
 }
 
+/// The word more is there while the line has room for it, and the line never
+/// breaks for it.
 #[test]
 fn a_free_choice_costs_no_line() {
     let more = choice(
@@ -787,7 +802,7 @@ fn a_place_short_of_comfort_does_not_flicker() {
 fn a_held_row_keeps_its_size_without_some_of_its_parts() {
     let row_of = |parts: usize| {
         let parts = [2.3, 1.7, 0.9, 3.1, 1.3, 2.9].into_iter().take(parts);
-        let texts = parts.map(|w| leaf(T(w, em(1.0, 0.0))).into());
+        let texts = parts.map(|w| leaf(T(w, em(1.0, 0.0), Gives::Nothing)).into());
         row(texts.collect()).gap(em(0.3, 0.0)).hold("row")
     };
     let mut kept = Kept::default();
@@ -802,6 +817,45 @@ fn a_held_row_keeps_its_size_without_some_of_its_parts() {
             .collect();
         assert!(sizes.iter().all(|s| *s == sizes[0]), "{w}: {sizes:?}");
     }
+}
+
+/// Text that can fold or be cut is smaller first, and what is there only where
+/// there is room costs none of its size.
+#[test]
+fn text_shrinks_before_anything_else_gives_way() {
+    let text = |ems, gives| leaf(T(ems, em(1.0, 0.0), gives));
+    let size = |node: N, w: f32| {
+        let tree = column(vec![fit_width(pt(10.0), pt(20.0), node.id("text")).into()]);
+        let l = once(&tree, w, 500.0);
+        (l.scale("text").unwrap(), l.place("text").unwrap().h)
+    };
+    // Ten ems: whole at 15 points in 150, and at the least size in 100.
+    for gives in [Gives::Nothing, Gives::Letters, Gives::Lines] {
+        for (w, points) in [(300.0, 20.0), (150.0, 15.0), (100.0, 10.0)] {
+            let (size, high) = size(text(10.0, gives), w);
+            assert!((size - points).abs() < 0.01, "{gives:?} in {w}: {size}");
+            assert!((high - points).abs() < 0.1, "{gives:?} in {w}: {high}");
+        }
+    }
+    assert_eq!(size(text(10.0, Gives::Letters), 60.0), (10.0, 10.0));
+    assert_eq!(size(text(10.0, Gives::Lines), 60.0), (10.0, 20.0));
+
+    let more = || {
+        choice(
+            "more",
+            vec![
+                form("more", text(5.0, Gives::Nothing)),
+                form("none", nothing()),
+            ],
+        )
+    };
+    let line = || {
+        row(vec![
+            text(10.0, Gives::Nothing).into(),
+            more().free().into(),
+        ])
+    };
+    assert_eq!(size(line(), 150.0), (15.0, 15.0));
 }
 
 /// What scrolls has the height it takes before anything beside it grows.
@@ -848,7 +902,9 @@ fn a_scroll_takes_its_height_in_any_row() {
 fn a_centered_wrap_keeps_its_lines() {
     let mut kept;
     let size_with = |kept: &mut Kept, words: usize, h: f32| {
-        let words = (0..words).map(|_| leaf(T(2.0, em(1.0, 1.0)))).collect();
+        let words = (0..words)
+            .map(|_| leaf(T(2.0, em(1.0, 1.0), Gives::Nothing)))
+            .collect();
         let ways = vec![form(
             "one",
             column(vec![wrap(words).hold("words").into()]).align(Align::Center),

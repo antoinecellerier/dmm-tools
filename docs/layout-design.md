@@ -256,8 +256,7 @@ it is `room_for` the longest.
 
 **Something only where there is room anyway.** At the end of a line, such as a
 unit or a cable's name: a `free` choice between it and `nothing()`. It shows
-where no line is added by it. In a `fit_width` the text would shrink for it,
-so there `fitting` names what the size goes by, without it.
+where no line is added by it, and no text shrinks for it.
 
 **What belongs in an epoch.** What makes it another reading: the meter, the mode
 and whether there are sub-values. Not a range, a badge or a setting that can be
@@ -312,5 +311,8 @@ apart.
   takes what is left, so a column keeps the width it was dragged to.
 - **A text that folds is laid out at each size tried.** How it folds can't be
   told from one measure.
+- **Text shrinks before it folds or is cut.** `fit_width` goes by the whole
+  text on one line; only at its smallest does it give way another way. Where a
+  part has a way of its own to fit, `fitting` names what the size goes by.
 - **No `choice` inside a `fill`.** Its arrangements are its choices. Two
   searches for one place would each need the other's answer.
