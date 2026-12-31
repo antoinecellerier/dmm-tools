@@ -566,7 +566,7 @@ mod tests {
                     let mut anchor_top = ctx.content_rect().top();
                     if !minimal {
                         let top = egui::Panel::top("top_bar").show(ui, |ui| {
-                            app.show_top_bar(ui, &ctx);
+                            app.show_top_bar(ui);
                         });
                         anchor_top = top.response.rect.bottom();
                     }
@@ -599,7 +599,7 @@ mod tests {
         /// number that decides whether the bar wraps to two rows, and feeds
         /// the window's minimum width.
         fn bar_left_width(&self) -> f32 {
-            crate::app::top_bar::first_row_window_width(&self.ctx)
+            self.app.bar.min_width()
         }
 
         fn toast_rect(&self) -> Rect {

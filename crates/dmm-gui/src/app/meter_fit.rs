@@ -224,7 +224,7 @@ impl MeterFit {
     /// ratios at the minimum big-meter font size.
     ///
     /// `bar` is the narrowest the top bar lets the window be
-    /// (`top_bar::min_width`) and its height, and `margin` the big meter's at
+    /// (`top_bar::Bar::min_width`) and its height, and `margin` the big meter's at
     /// its widest, on all its sides together.
     pub(super) fn min_window_size(
         &self,

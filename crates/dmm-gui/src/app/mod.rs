@@ -556,6 +556,7 @@ pub struct App {
     /// The languages on offer and what follows the one spoken.
     speech: language::Speech,
     pub(super) settings_open: bool,
+    bar: top_bar::Bar,
     /// Where the focus goes back to when Settings closes by its key.
     settings_focus: SettingsFocus,
     /// Reads of the user's themes folder, started when Settings opens.
@@ -836,6 +837,7 @@ impl App {
             l10n: crate::l10n::english(),
             speech: language::Speech::default(),
             settings_open: false,
+            bar: top_bar::Bar::default(),
             settings_focus: SettingsFocus::default(),
             theme_scan: appearance::ThemeScan::default(),
             settings_save,
@@ -1460,7 +1462,7 @@ impl App {
                 .frame(frame_panel(ui.style(), frame_fill))
                 .show(ui, |ui| {
                     on_frame(ui, frame_fill);
-                    self.show_top_bar(ui, ctx);
+                    self.show_top_bar(ui);
                     self.show_settings_panel(ui);
                 });
             toast_top = top.response.rect.bottom();
@@ -1556,8 +1558,8 @@ impl App {
         bar_h: f32,
     ) {
         // Reading dimensions come from cached ratios × minimum big meter
-        // font size; the top bar's minimum from the widths it last measured.
-        let bar_min_w = top_bar::min_width(ctx);
+        // font size; the top bar says its own minimum.
+        let bar_min_w = self.bar.min_width();
 
         let bar = egui::vec2(bar_min_w, bar_h);
         let margin = ctx.global_style().spacing.window_margin.sum();
@@ -2887,8 +2889,7 @@ mod tests {
         app.settings.shared.device_family = "ut161b".to_string();
         let width = 280.0;
         let nodes = frame_nodes(&mut app, width, 400.0, |app, ui| {
-            let ctx = ui.ctx().clone();
-            egui::Panel::top("top_bar").show(ui, |ui| app.show_top_bar(ui, &ctx));
+            egui::Panel::top("top_bar").show(ui, |ui| app.show_top_bar(ui));
         });
         for text in ["Settings", "EXPERIMENTAL", "Disconnected"] {
             let rect = crate::app::test_support::node_rect(&nodes, |n| node_text(n) == Some(text))
@@ -2908,20 +2909,20 @@ mod tests {
         let mut app = crate::app::test_support::test_app();
         let ctx = crate::app::styled_context();
         ctx.enable_accesskit();
-        let mut frames = |width: f32| {
+        let frames = |app: &mut App, width: f32| {
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 400.0));
             let mut nodes = Vec::new();
             for _ in 0..6 {
                 let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-                    let ctx = ui.ctx().clone();
-                    egui::Panel::top("top_bar").show(ui, |ui| app.show_top_bar(ui, &ctx));
+                    egui::Panel::top("top_bar").show(ui, |ui| app.show_top_bar(ui));
                 });
                 nodes = a11y(&out).0;
             }
             nodes
         };
-        frames(900.0);
-        let nodes = frames(top_bar::first_row_window_width(&ctx) - 0.4);
+        frames(&mut app, 900.0);
+        let width = app.bar.min_width() - 0.4;
+        let nodes = frames(&mut app, width);
         let rect = |text: &str| {
             crate::app::test_support::node_rect(&nodes, |n| node_text(n) == Some(text))
                 .unwrap_or_else(|| panic!("no {text:?} on the bar"))
@@ -2941,21 +2942,20 @@ mod tests {
         let mut app = crate::app::test_support::connected_to("ut181a");
         let ctx = crate::app::styled_context();
         ctx.enable_accesskit();
-        let mut frames = |width: f32| {
+        let frames = |app: &mut App, width: f32| {
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 400.0));
             let mut nodes = Vec::new();
             for _ in 0..6 {
                 let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-                    let ctx = ui.ctx().clone();
-                    egui::Panel::top("top_bar").show(ui, |ui| app.show_top_bar(ui, &ctx));
+                    egui::Panel::top("top_bar").show(ui, |ui| app.show_top_bar(ui));
                 });
                 nodes = a11y(&out).0;
             }
             nodes
         };
-        frames(900.0);
-        let width = top_bar::first_row_window_width(&ctx) - 30.0;
-        let nodes = frames(width);
+        frames(&mut app, 900.0);
+        let width = app.bar.min_width() - 30.0;
+        let nodes = frames(&mut app, width);
         let rect = |text: &str| {
             crate::app::test_support::node_rect(&nodes, |n| node_text(n) == Some(text))
                 .unwrap_or_else(|| panic!("no {text:?} on the bar"))

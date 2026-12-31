@@ -905,8 +905,7 @@ mod tests {
                 app.apply_zoom(ui.ctx());
                 panel = egui::Panel::top("top_bar")
                     .show(ui, |ui| {
-                        let ctx = ui.ctx().clone();
-                        app.show_top_bar(ui, &ctx);
+                        app.show_top_bar(ui);
                         bar_bottom = ui.min_rect().bottom();
                         scrolled = app.show_settings_panel(ui);
                     })
