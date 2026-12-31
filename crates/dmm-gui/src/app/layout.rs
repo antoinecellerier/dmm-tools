@@ -11,8 +11,8 @@ use super::{App, BigMeterMode, Sizing, frame_panel, on_frame};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
 use crate::layout::{
-    Button, Item, Kept, LINE_ACROSS, Node, Piece, Rank, Size, button, choice, column, follow, form,
-    least, line_across, nothing, page, part, pt, show, space, text,
+    Align, Button, Item, Kept, LINE_ACROSS, Node, Piece, Rank, Size, Slot, button, choice, column,
+    custom, follow, form, least, line_across, nothing, page, part, pt, row, show, space, text,
 };
 #[cfg(test)]
 use crate::layout::{Scrolled, scrolled};
@@ -24,40 +24,34 @@ use crate::specs::{Captions, Specs};
 /// the others give way to it, down to their own least.
 const FLEXIBLE_MIN_WIDTH: f32 = 300.0;
 
-/// How wide each of a window's columns is drawn, `available` points to
-/// share and `wishes` the widths kept for them. The column at `flexible`
-/// has none: it takes the rest.
-///
-/// The others take their wish within the range a column may have, on whole
-/// points. Where that leaves the flexible column under its least, each
-/// gives up the same share of what it has over its own, so a window made
-/// narrower squeezes them and one made wider gives the widths back: the
-/// wishes are never written from here.
-pub(super) fn column_widths(available: f32, wishes: &[f32], flexible: usize) -> Vec<f32> {
-    let mut widths: Vec<f32> = wishes
-        .iter()
-        .map(|w| w.clamp(SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH))
-        .collect();
-    let Some(rest) = widths.get_mut(flexible) else {
-        return widths;
-    };
-    *rest = 0.0;
-    let taken: f32 = widths.iter().sum();
-    let fixed = (widths.len() - 1) as f32;
-    let spare = taken - fixed * SIDE_PANEL_MIN_WIDTH;
-    let over = (taken + FLEXIBLE_MIN_WIDTH - available).clamp(0.0, spare);
-    for (i, width) in widths.iter_mut().enumerate() {
+/// The window's `columns` beside each other, each drawn by `paint`, at the
+/// widths in `wishes`: whole, within the range a column may have. The column
+/// at `flexible` has none and takes the rest. Where that is under its least,
+/// each of the others gives up the same share of what it has over its own, so
+/// a window made narrower squeezes them and one made wider gives the widths
+/// back: the wishes are never written from here.
+fn columns_node(
+    width: f32,
+    columns: &[usize],
+    flexible: usize,
+    wishes: &[f32],
+    paint: impl Fn(&mut App, usize, Slot<'_>) + Clone + 'static,
+) -> Node {
+    let others = SIDE_PANEL_MIN_WIDTH * (columns.len() - 1) as f32;
+    // In a window too narrow for all of them it has what there is.
+    let least = FLEXIBLE_MIN_WIDTH.min(width - others).max(0.0);
+    let column = |(i, (id, wish)): (usize, (&usize, &f32))| {
+        let paint = paint.clone();
+        let paint = move |app: &mut App, at: Slot<'_>| paint(app, i, at);
+        let column = Node::from(custom(("column", id), egui::Vec2::ZERO, paint)).id(i);
         if i == flexible {
-            continue;
+            return column.grow(1.0).least(least);
         }
-        if spare > 0.0 {
-            *width -= (*width - SIDE_PANEL_MIN_WIDTH) * over / spare;
-        }
-        *width = width.round();
-    }
-    let taken: f32 = widths.iter().sum();
-    widths[flexible] = (available - taken).max(0.0);
-    widths
+        let wish = wish.clamp(SIDE_PANEL_MIN_WIDTH, SIDE_PANEL_MAX_WIDTH);
+        column.sized(wish, SIDE_PANEL_MIN_WIDTH)
+    };
+    let columns = columns.iter().zip(wishes).enumerate().map(column);
+    row(columns.collect()).align(Align::Fill)
 }
 
 /// The column beside the graph in the default two-column layout, for tests
@@ -149,42 +143,28 @@ impl App {
 
     /// The window's columns side by side, each its place in the layout and
     /// the panels it draws, in its own page scroller. The column at
-    /// `flexible` takes the width the others
-    /// leave and sits on the background; the others sit on `frame_fill`, the
+    /// `flexible` sits on the background; the others sit on `frame_fill`, the
     /// palette's Frame surface, at the widths in `wishes`, which a divider
     /// dragged or moved from the keyboard rewrites.
     ///
-    /// Drawn left to right, so Tab and a screen reader walk them in order,
-    /// from rects worked out here rather than as egui panels, which keep a
-    /// width of their own that a squeezed window would write over the kept
-    /// one.
+    /// Not egui panels, which keep a width of their own that a squeezed
+    /// window would write over the kept one.
     pub(super) fn show_columns(
         &mut self,
         ui: &mut Ui,
         frame_fill: egui::Color32,
-        columns: &[(usize, Vec<Panel>)],
+        columns: Vec<(usize, Vec<Panel>)>,
         flexible: usize,
         wishes: &mut [f32],
     ) {
         let area = ui.available_rect_before_wrap();
-        let widths = column_widths(area.width(), wishes, flexible);
         let line = ui.visuals().widgets.noninteractive.bg_stroke;
-        let mut left = area.left();
-        // Where two columns meet, and which of the two the line resizes.
-        let mut edges = Vec::new();
-        for (i, ((column_id, panels), width)) in columns.iter().zip(&widths).enumerate() {
-            let rect = egui::Rect::from_min_size(
-                egui::pos2(left, area.top()),
-                egui::vec2(*width, area.height()),
-            );
-            left = rect.right();
-            let mut column = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt(("column", column_id))
-                    .max_rect(rect)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            );
-            column.shrink_clip_rect(rect);
+        let ids: Vec<usize> = columns.iter().map(|(id, _)| *id).collect();
+        let columns = std::rc::Rc::new(columns);
+        let paint = move |app: &mut Self, i: usize, at: Slot<'_>| {
+            let (column, panels) = &columns[i];
+            let (ui, rect) = (at.ui, at.rect);
+            ui.shrink_clip_rect(rect);
             let frame = if i == flexible {
                 egui::Frame::central_panel(ui.style())
             } else {
@@ -199,47 +179,43 @@ impl App {
                 }
                 frame_panel(ui.style(), frame_fill).outer_margin(margin)
             };
-            let shown = frame.show(&mut column, |ui| {
+            let shown = frame.show(ui, |ui| {
                 ui.expand_to_include_rect(ui.max_rect());
                 if i != flexible {
                     on_frame(ui, frame_fill);
                 }
-                self.show_column(ui, *column_id, panels);
+                app.show_column(ui, *column, panels);
             });
             if i == flexible {
                 shown.response.a11y_role(egui::accesskit::Role::Main);
-            } else {
-                let x = if i < flexible {
-                    rect.right() - 0.5 * line.width
-                } else {
-                    rect.left() + 0.5 * line.width
-                };
-                ui.painter().vline(x, rect.y_range(), line);
-                edges.push((i, x));
             }
-        }
-        ui.advance_cursor_after_rect(area);
+        };
+        let node = columns_node(area.width(), &ids, flexible, wishes, paint);
+        let layout = show(self, ui, area, &node, &mut Kept::default());
+        let Some(rest) = layout.place(flexible).map(|at| at.w) else {
+            return;
+        };
         // After every column, so the handles are over their contents and a
         // lit line is not half covered by the next column.
-        for (i, x) in edges {
-            let grows = if i < flexible { 1.0 } else { -1.0 };
-            let most = widths[i] + (widths[flexible] - FLEXIBLE_MIN_WIDTH).max(0.0);
-            let fit = |width: f32| {
-                width
-                    .min(SIDE_PANEL_MAX_WIDTH)
-                    .min(most)
-                    .max(SIDE_PANEL_MIN_WIDTH)
-                    .round()
+        for i in (0..ids.len()).filter(|i| *i != flexible) {
+            let Some(at) = layout.place(i) else {
+                continue;
             };
-            if let Some(moved) = self.show_column_divider(ui, i, x, area.y_range()) {
-                let width = fit(widths[i] + grows * moved);
-                // A column the window squeezes under its kept width has no
-                // room to grow: only a move that narrows it further is one
-                // to keep, or the squeezed width would replace the kept one.
-                let squeezed = wishes[i] > widths[i] + 0.5;
-                if !squeezed || width < widths[i] {
-                    wishes[i] = width;
-                }
+            let before = i < flexible;
+            let x = if before {
+                at.x + at.w - 0.5 * line.width
+            } else {
+                at.x + 0.5 * line.width
+            };
+            ui.painter().vline(x, area.y_range(), line);
+            let Some(moved) = self.show_column_divider(ui, i, x, area.y_range()) else {
+                continue;
+            };
+            let most = at.w + (rest - FLEXIBLE_MIN_WIDTH).max(0.0);
+            let widths = SIDE_PANEL_MIN_WIDTH..=most.min(SIDE_PANEL_MAX_WIDTH);
+            let grown = if before { moved } else { -moved };
+            if let Some(width) = resized(wishes[i], at.w, grown, widths) {
+                wishes[i] = width.round();
             }
         }
     }
@@ -349,8 +325,8 @@ impl App {
         {
             self.reading_size_drawn = size;
         }
-        let height = |panel| layout.place(panel).map(|place| place.h);
-        let (graph, recording) = (height("graph"), height("recording"));
+        let height = |panel: Panel| layout.place(panel.key()).map(|place| place.h);
+        let (graph, recording) = (height(Panel::Graph), height(Panel::Recording));
         if let (Some(graph), Some(recording)) = (graph, recording) {
             self.recording_panel.most_height = recording + graph - graph_least;
         }
@@ -388,43 +364,32 @@ impl App {
         let mut graph_least = 0.0;
         let mut items: Vec<Item<Piece>> = Vec::new();
         for (i, &panel) in shown.iter().enumerate() {
-            let before = i.checked_sub(1).map(|i| shown[i]);
-            let from_graph = match before {
-                Some(_) if panel == Panel::Recording => graph < recording,
-                Some(Panel::Recording) => recording < graph,
-                _ => false,
-            };
-            match before {
-                Some(_) if graph.is_some() && from_graph => {
-                    items.push(self.recording_divider(panel == Panel::Recording).into());
-                }
-                Some(before) => items.push(separator(before, panel).into()),
-                None => {}
+            if let Some(before) = i.checked_sub(1).map(|i| shown[i]) {
+                // The recording's height is dragged on its side to the graph.
+                let above = graph < recording;
+                let resizes = if above { panel } else { before } == Panel::Recording;
+                items.push(if graph.is_some() && resizes {
+                    self.recording_divider(above).into()
+                } else {
+                    separator(before, panel).into()
+                });
             }
-            let named = |name: &'static str, node: Node| {
-                node.within(part(("panel", name)), Size::default()).id(name)
+            let named = |node: Node| {
+                let around = part(("panel", panel.key()));
+                node.within(around, Size::default()).id(panel.key())
             };
             items.push(match panel {
-                Panel::Reading => named("reading", self.reading_panel(ui, shares)).into(),
-                Panel::Statistics => {
-                    let table = self.stats_panel(ui);
-                    named("statistics", table).into()
-                }
-                Panel::Specifications => {
-                    let specs = self.specs_panel(ui, graph.is_some());
-                    named("specifications", specs).into()
-                }
+                Panel::Reading => named(self.reading_panel(ui, shares)).into(),
+                Panel::Statistics => named(self.stats_panel(ui)).into(),
+                Panel::Specifications => named(self.specs_panel(ui, graph.is_some())).into(),
                 Panel::Graph => {
                     let (node, least) = self.graph_panel(ui, width);
                     graph_least = least;
-                    named("graph", node)
-                        .grow(1.0)
-                        .least(least)
-                        .comfort(GRAPH_COMFORT)
+                    named(node).grow(1.0).least(least).comfort(GRAPH_COMFORT)
                 }
                 Panel::Recording => {
                     let (node, least) = self.recording_part(ui, width);
-                    let node = named("recording", node);
+                    let node = named(node);
                     if graph.is_some() {
                         let height = self.settings.recording_height() - over_recording;
                         node.sized(height, least.min(height))
@@ -1729,6 +1694,20 @@ mod tests {
     /// least squeezes them, each by the same share of what it has to give.
     #[test]
     fn the_columns_share_the_window_width() {
+        let ctx = crate::app::styled_context();
+        let column_widths = |available: f32, wishes: &[f32], flexible: usize| {
+            let ids: Vec<usize> = (0..wishes.len()).collect();
+            let node = columns_node(available, &ids, flexible, wishes, |_, _, _| {});
+            let mut widths = Vec::new();
+            headless_frame(&ctx, None, None, vec![], |ui| {
+                let area = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(available, 9.0));
+                let mut app = App::from_settings(Settings::default(), dmm_lib::Clock::default());
+                let layout = show(&mut app, ui, area, &node, &mut Kept::default());
+                let width = |i: &usize| layout.place(*i).unwrap().w.round();
+                widths = ids.iter().map(width).collect();
+            });
+            widths
+        };
         assert_eq!(column_widths(1000.0, &[240.0, 0.0], 1), [240.0, 760.0]);
         assert_eq!(column_widths(1000.0, &[0.0, 240.0], 0), [760.0, 240.0]);
         assert_eq!(column_widths(700.0, &[0.0], 0), [700.0]);

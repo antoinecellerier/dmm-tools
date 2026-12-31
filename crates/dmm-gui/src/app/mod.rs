@@ -1276,11 +1276,12 @@ impl App {
             .map(|(c, _)| layout.column_widths[*c])
             .collect();
         let kept = wishes.clone();
-        self.show_columns(ui, frame_fill, &columns, flexible, &mut wishes);
+        let ids: Vec<usize> = columns.iter().map(|(c, _)| *c).collect();
+        self.show_columns(ui, frame_fill, columns, flexible, &mut wishes);
         if wishes != kept {
             let widths = &mut self.settings.layouts.current_mut().column_widths;
-            for ((c, _), wish) in columns.iter().zip(wishes) {
-                widths[*c] = wish;
+            for (c, wish) in ids.into_iter().zip(wishes) {
+                widths[c] = wish;
             }
         }
     }
