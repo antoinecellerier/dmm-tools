@@ -8,6 +8,8 @@
 mod build;
 mod draw;
 mod piece;
+#[cfg(test)]
+mod seen;
 
 /// What gives way last comes first: one scale for the window. A `free` choice
 /// comes after them all, whatever its rank.
@@ -33,16 +35,19 @@ pub(crate) use build::{
     said, wrap, wrap_of,
 };
 pub(crate) use dmm_layout::{
-    Align, Id, Item, Kept, Len, Measure, Size, choice, column, em, fill, fit_width, flow, follow,
-    form, id, leaf, nothing, page, pt, row, scroll, sized_text, wrap,
+    Align, Id, Item, Len, Measure, Size, choice, column, em, fill, fit_width, flow, follow, form,
+    id, leaf, nothing, page, pt, row, scroll, sized_text, wrap,
 };
 #[cfg(test)]
-pub(crate) use draw::{Scrolled, scrolled, show_plain};
-pub(crate) use draw::{height_across, least, show, show_across, show_kept};
+#[cfg(test)]
+pub(crate) use draw::{Room, room, set_room};
+pub(crate) use draw::{height_across, least, room_is_for, show, show_across, size_of};
 pub(crate) use piece::{
     Button, Content, Custom, Draw, FOLDS_AT, LINE_ACROSS, Link, Piece, Slot, Style, Text, button,
     custom, landmark, line_across, link, measure_text, panel, piece, rule, space, text, text_size,
 };
+#[cfg(test)]
+pub(crate) use seen::{Scrolled, found, scrolled, show_plain};
 
 /// A part of the window: what it is made of, and the ways it can be shown.
 pub(crate) type Node<C = crate::app::App> = dmm_layout::Node<Piece<C>>;

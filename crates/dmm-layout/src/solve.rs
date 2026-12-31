@@ -40,7 +40,7 @@ pub fn solve<'t, L>(
     if endless {
         place.h = takes.h;
     }
-    s.out.size = Size {
+    s.out.found.size = Size {
         w: points(takes.w),
         h: points(takes.h),
     };

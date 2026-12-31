@@ -6,7 +6,9 @@
 use super::connection::{ConnectedMeter, DmmMessage};
 use super::{App, ConnectionState, Worker};
 use crate::display::ReadoutPick;
-use crate::settings::Settings;
+use crate::layout::{Scrolled, found, scrolled};
+use crate::settings::layouts::MAX_COLUMNS;
+use crate::settings::{Panel, Settings};
 use dmm_lib::protocol::Setting;
 use egui::accesskit::{Node, NodeId};
 use std::sync::mpsc;
@@ -378,4 +380,90 @@ pub(crate) fn click_frames(pos: egui::Pos2, button: egui::PointerButton) -> [Vec
 #[should_panic(expected = "no glyph in the bundled fonts")]
 fn assert_glyphs_drawn_names_a_missing_glyph() {
     assert_glyphs_drawn(egui::TextStyle::Button, &["\u{2713}"]);
+}
+
+/// The column beside the graph in the default two-column layout, for tests
+/// that draw a column on its own.
+pub(in crate::app) const SIDE_COLUMN: &[Panel] =
+    &[Panel::Reading, Panel::Specifications, Panel::Statistics];
+
+/// The default one-column layout's column, for the same tests.
+pub(in crate::app) const ONE_COLUMN: &[Panel] = &Panel::ALL;
+
+/// The forms a column's panels were last drawn in, and how high those that
+/// take what is left are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::app) struct ColumnSeen {
+    pub(in crate::app) reading: Option<&'static str>,
+    pub(in crate::app) sub_values: Option<&'static str>,
+    pub(in crate::app) statistics: Option<&'static str>,
+    pub(in crate::app) specifications: Option<&'static str>,
+    pub(in crate::app) graph: Option<f32>,
+    pub(in crate::app) recording: Option<f32>,
+}
+
+impl ColumnSeen {
+    /// Column `column` as it was last drawn in `ctx`.
+    pub(in crate::app) fn drawn(ctx: &egui::Context, column: usize) -> Option<Self> {
+        let found = found(ctx, ("column", column))?;
+        let height = |panel: Panel| found.place(panel.key()).map(|place| place.h);
+        Some(Self {
+            reading: found.form("reading"),
+            sub_values: found.form("sub-values"),
+            statistics: found.form("statistics"),
+            specifications: found.form("specifications"),
+            graph: height(Panel::Graph),
+            recording: height(Panel::Recording),
+        })
+    }
+
+    pub(in crate::app) fn forms(&self) -> [Option<&'static str>; 3] {
+        [self.reading, self.statistics, self.specifications]
+    }
+}
+
+/// How the pages of a window's columns were last drawn.
+pub(in crate::app) struct Columns {
+    /// The one holding the reading.
+    pub(in crate::app) reading: Scrolled,
+    /// The one that takes the spare width, when it is another.
+    pub(in crate::app) graph: Option<Scrolled>,
+    pub(in crate::app) rest: Vec<Scrolled>,
+    /// Each by its place in the layout.
+    pub(in crate::app) seen: [Option<ColumnSeen>; MAX_COLUMNS],
+}
+
+impl Columns {
+    /// Those of `app`'s window, last drawn in `ctx`.
+    pub(in crate::app) fn drawn(app: &App, ctx: &egui::Context) -> Self {
+        let layout = app.settings.layouts.current();
+        let (mut reading, mut graph, mut recording, mut rest) = (None, None, None, vec![]);
+        for c in 0..layout.columns() {
+            let shown = layout.column(c).filter(|p| p.shown).map(|p| p.panel);
+            let panels: Vec<Panel> = shown.filter(|p| app.draws(*p)).collect();
+            let Some(page) = scrolled(ctx, ("column", c)).filter(|_| !panels.is_empty()) else {
+                continue;
+            };
+            if panels.contains(&Panel::Reading) {
+                reading = Some(page);
+            } else if panels.contains(&Panel::Graph) {
+                graph = Some(page);
+            } else if panels.contains(&Panel::Recording) {
+                recording = Some(page);
+            } else {
+                rest.push(page);
+            }
+        }
+        if app.settings.shows(Panel::Graph) {
+            rest.extend(recording);
+        } else {
+            graph = recording;
+        }
+        Self {
+            reading: reading.expect("the reading's column"),
+            graph,
+            rest,
+            seen: std::array::from_fn(|column| ColumnSeen::drawn(ctx, column)),
+        }
+    }
 }

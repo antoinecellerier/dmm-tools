@@ -545,7 +545,7 @@ mod tests {
             let mut frame = |events| {
                 let out = headless_frame(&ctx, None, None, events, |ui| {
                     egui::CentralPanel::default().show(ui, |ui| {
-                        app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
+                        app.show_column(ui, 0, crate::app::test_support::SIDE_COLUMN);
                     });
                 });
                 a11y(&out)
@@ -600,7 +600,7 @@ mod tests {
         ctx.enable_accesskit();
         let out = headless_frame(&ctx, None, None, vec![], |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
+                app.show_column(ui, 0, crate::app::test_support::SIDE_COLUMN);
             });
         });
         a11y(&out)
@@ -634,7 +634,7 @@ mod tests {
             ctx.enable_accesskit();
             let out = headless_frame(&ctx, None, None, vec![], |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
+                    app.show_column(ui, 0, crate::app::test_support::SIDE_COLUMN);
                 });
             });
             let nodes = a11y(&out).0;
@@ -659,7 +659,7 @@ mod tests {
         ctx.enable_accesskit();
         let out = headless_frame(&ctx, None, None, vec![], |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                app.show_column(ui, 0, crate::app::layout::ONE_COLUMN);
+                app.show_column(ui, 0, crate::app::test_support::ONE_COLUMN);
             });
         });
         let nodes = a11y(&out).0;
@@ -797,7 +797,7 @@ mod tests {
                     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, screen);
                     let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
                         egui::CentralPanel::default().show(ui, |ui| {
-                            app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
+                            app.show_column(ui, 0, crate::app::test_support::SIDE_COLUMN);
                         });
                     });
                     for (_, node) in a11y(&out).0 {
@@ -837,7 +837,7 @@ mod tests {
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 600.0));
             let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
+                    app.show_column(ui, 0, crate::app::test_support::SIDE_COLUMN);
                 });
             });
             let (nodes, _) = a11y(&out);
@@ -915,7 +915,7 @@ mod tests {
         let mut app = rel_on("vc915");
         let out = headless_frame(&ctx, None, None, vec![], |ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
+                app.show_column(ui, 0, crate::app::test_support::SIDE_COLUMN);
             });
         });
         let (nodes, _) = a11y(&out);
@@ -995,7 +995,7 @@ mod tests {
             ctx.enable_accesskit();
             let out = headless_frame(&ctx, None, None, vec![], |ui| {
                 egui::CentralPanel::default().show(ui, |ui| {
-                    app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
+                    app.show_column(ui, 0, crate::app::test_support::SIDE_COLUMN);
                 });
             });
             node_rect(&a11y(&out).0, |n| n.label() == Some("SELECT")).expect("SELECT")

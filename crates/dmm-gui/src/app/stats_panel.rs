@@ -1870,10 +1870,7 @@ mod tests {
             Room::Plenty => f32::INFINITY,
             Room::Short => area.min.y + 1.0,
         };
-        let id = ui.scope_id().with("layouts");
-        let mut kept = ui.data(|d| d.get_temp(id)).unwrap_or_default();
-        let name = crate::layout::show(app, ui, area, &node, &mut kept).form("statistics");
-        ui.data_mut(|d| d.insert_temp::<crate::layout::Kept>(id, kept));
+        let name = crate::layout::show(app, ui, area, ui.scope_id(), &node).form("statistics");
         let mut shapes = IN_COLUMN.iter().copied();
         shapes.find(|s| name == Some(s.name()))
     }

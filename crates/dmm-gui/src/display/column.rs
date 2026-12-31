@@ -572,18 +572,17 @@ pub(super) mod tests {
     use super::*;
     use crate::app::test_support::{connected_to, drawn_texts, headless_frame, picks};
     use crate::display::{Around, Notice, ReadoutPick, UNDER_READING, big_reading};
-    use crate::layout::{Kept, show, show_across};
+    use crate::layout::{show, show_across};
     use dmm_lib::flags::StatusFlags;
     use eframe::egui::Pos2;
 
     /// Have `lay_out` draw in an app connected to a meter that shows `m` and
-    /// offers `cx`'s lists, with what `ui` remembers of its layouts, and say
-    /// what was picked.
+    /// offers `cx`'s lists, and say what was picked.
     fn with_app(
         ui: &mut Ui,
         cx: &ReadingCtx<'_>,
         m: Option<&Measurement>,
-        lay_out: impl FnOnce(&mut Ui, &mut App, &mut Kept),
+        lay_out: impl FnOnce(&mut Ui, &mut App),
     ) -> Option<ReadoutPick> {
         thread_local! {
             static APP: std::cell::RefCell<App> = connected_to("ut61eplus").into();
@@ -596,10 +595,7 @@ pub(super) mod tests {
             app.settings.announce_interval_secs =
                 announce.every.map(|every| every.as_secs() as u32);
             app.settings.announce_only_focused = announce.focus_only;
-            let id = ui.scope_id().with("layouts");
-            let mut kept: Kept = ui.data(|d| d.get_temp(id)).unwrap_or_default();
-            lay_out(ui, app, &mut kept);
-            ui.data_mut(|d| d.insert_temp(id, kept));
+            lay_out(ui, app);
             picks().pop()
         })
     }
@@ -611,13 +607,13 @@ pub(super) mod tests {
         m: Option<&Measurement>,
         size: Option<f32>,
     ) -> Option<ReadoutPick> {
-        with_app(ui, cx, m, |ui, app, kept| {
+        with_app(ui, cx, m, |ui, app| {
             let shape = size.map_or(Shape::Line, Shape::Full);
             let mut node = shown_as(ui, *cx, m, None, shape);
             if let Some(m) = m {
                 node = node.epoch(epoch(cx, m));
             }
-            show_across(app, ui, &node, kept);
+            show_across(app, ui, ui.scope_id(), &node);
         })
     }
 
@@ -628,7 +624,7 @@ pub(super) mod tests {
         m: Option<&Measurement>,
         notice: Option<Notice<'_>>,
     ) -> Option<ReadoutPick> {
-        with_app(ui, cx, m, |ui, app, kept| {
+        with_app(ui, cx, m, |ui, app| {
             let around = Around {
                 notice,
                 gone: None,
@@ -637,7 +633,7 @@ pub(super) mod tests {
                 warnings: None,
             };
             let node = big_reading(ui, *cx, m, None, &around);
-            show(app, ui, ui.max_rect(), &node, kept);
+            show(app, ui, ui.max_rect(), ui.scope_id(), &node);
         })
     }
 

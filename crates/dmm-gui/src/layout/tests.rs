@@ -12,7 +12,6 @@ use crate::app::{App, styled_context};
 struct Window {
     ctx: egui::Context,
     app: App,
-    kept: Kept,
     size: egui::Vec2,
     time: f64,
 }
@@ -22,7 +21,6 @@ impl Window {
         Self {
             ctx: styled_context(),
             app: test_app(),
-            kept: Kept::default(),
             size: vec2(w, h),
             time: 0.0,
         }
@@ -32,13 +30,13 @@ impl Window {
         &mut self,
         events: Vec<egui::Event>,
         tree: &Node,
-        seen: impl Fn(&dmm_layout::Layout<'_, Piece>) -> R,
+        seen: impl Fn(&dmm_layout::Found) -> R,
     ) -> R {
         let area = egui::Rect::from_min_size(pos2(0.0, 0.0), self.size);
         self.time += 1.0;
         let mut out = None;
         headless_frame(&self.ctx, Some(area), Some(self.time), events, |ui| {
-            let layout = show(&mut self.app, ui, area, tree, &mut self.kept);
+            let layout = show(&mut self.app, ui, area, "test", tree);
             out = Some(seen(&layout));
         });
         out.unwrap()
@@ -168,7 +166,7 @@ fn a_page_that_fits_does_not_scroll() {
         let from = part as f32 / 20.0;
         let area = egui::Rect::from_min_max(pos2(0.0, from), pos2(200.0, 100.0));
         headless_frame(&window.ctx, None, None, vec![], |ui| {
-            show(&mut window.app, ui, area, &tree, &mut window.kept);
+            show(&mut window.app, ui, area, "test", &tree);
         });
         let page = scrolled(&window.ctx, "page").unwrap();
         let (all, seen) = (page.content_size.y, page.inner_rect.height());

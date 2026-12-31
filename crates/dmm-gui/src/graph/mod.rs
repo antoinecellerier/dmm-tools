@@ -79,7 +79,6 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::layout::Kept;
 use crate::markers::{Marker, Markers};
 use crate::settings::DEFAULT_MAX_SAMPLES;
 use crate::theme::ThemeColors;
@@ -708,8 +707,6 @@ pub struct Graph {
     /// Whether a finger opened the open context menu, which then sits above
     /// the touch rather than under the hand.
     menu_by_touch: bool,
-    /// What the toolbar remembers of its layouts.
-    pub(crate) toolbar_kept: Kept,
     /// The button that opens the list of lines, where this frame drew it.
     more_lines: Option<egui::Id>,
     /// The crosshair a tap left on the plot ([`hover::Pin`]).
@@ -818,7 +815,6 @@ impl Graph {
             plot_id: None,
             minimap_id: None,
             menu_by_touch: false,
-            toolbar_kept: Kept::default(),
             more_lines: None,
             pin: None,
             landed: None,

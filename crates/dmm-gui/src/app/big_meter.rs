@@ -12,11 +12,10 @@ use super::stats_panel::StatsSection;
 use super::{App, BigMeterMode, window_size};
 use crate::a11y::ResponseA11yExt;
 use crate::display::{self, Around, Notice, UNDER_READING};
-use crate::layout::{Kept, Node, least, show};
+use crate::layout::{Node, least, show};
 
 /// What the big meter keeps from one frame to the next.
 pub(super) struct BigMeter {
-    pub(super) kept: Kept,
     /// The least place its layout is whole in: how narrow it can be, and how
     /// low at the width it has.
     pub(super) least: egui::Vec2,
@@ -28,7 +27,6 @@ pub(super) struct BigMeter {
 impl Default for BigMeter {
     fn default() -> Self {
         Self {
-            kept: Kept::default(),
             least: window_size::LEAST,
             line: None,
         }
@@ -51,20 +49,18 @@ impl App {
         let main = egui::CentralPanel::default().frame(frame).show(ui, |ui| {
             let area = ui.max_rect();
             let node = self.big_meter_node(ui, ctx, area.size(), minimal);
-            let mut kept = std::mem::take(&mut self.big_meter.kept);
-            let layout = show(self, ui, area, &node, &mut kept);
+            let layout = show(self, ui, area, "big meter", &node);
             if self.aux_folded().is_some() {
                 self.set_all_shown(layout.form("big reading") == Some("all"));
             }
             self.big_meter.least = if self.last_measurement.is_some() {
-                let narrowest = least(ui, &node, 0.0, &kept).w;
-                let lowest = least(ui, &node, area.width().max(bar), &kept).h;
+                let narrowest = least(ui, "big meter", &node, 0.0).w;
+                let lowest = least(ui, "big meter", &node, area.width().max(bar)).h;
                 egui::vec2(narrowest, lowest)
             } else {
                 // Only the notice, which the window is not to grow for.
                 self.big_meter.least.min(window_size::LEAST)
             };
-            self.big_meter.kept = kept;
         });
         main.response.a11y_role(egui::accesskit::Role::Main);
     }

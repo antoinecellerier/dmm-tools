@@ -232,10 +232,8 @@ impl Graph {
         digits: ReadingDigits,
     ) {
         let node = self.toolbar(ui, l10n, tc, digits);
-        let mut kept = std::mem::take(&mut self.toolbar_kept);
         self.more_lines = None;
-        show_across(self, ui, &node, &mut kept);
-        self.toolbar_kept = kept;
+        show_across(self, ui, "graph toolbar", &node);
         self.draw_line_list(ui.ctx(), l10n, tc, digits);
     }
 
@@ -252,7 +250,7 @@ impl Graph {
     ) -> f32 {
         self.fit_axes_to(width);
         let toolbar = self.toolbar(ui, l10n, tc, digits);
-        height_across(ui, &toolbar, width, &self.toolbar_kept)
+        height_across(ui, "graph toolbar", &toolbar, width)
             + ui.spacing().item_spacing.y
             + under_plot(0.0)
             + MIN_PLOT_AND_TRACE

@@ -6,8 +6,8 @@ use eframe::egui::{self, RichText, Ui};
 use super::remote::FONT_SIZE;
 use crate::app::App;
 use crate::layout::{
-    Align, Button, Cx, Draw, Kept, Len, Measure, Node, Part, Parts, Said, Slot, Style, Text, least,
-    piece, pt, row, text, wrap,
+    Align, Button, Cx, Draw, Len, Measure, Node, Part, Parts, Said, Slot, Style, Text, piece, pt,
+    row, size_of, text, wrap,
 };
 use crate::text_marks::{MarkStyle, show_judged};
 
@@ -116,7 +116,7 @@ impl Field {
     /// Wider for what is typed, a limit with its unit ("4980 mV"), so the
     /// field shows all of it, an em to spare for the caret.
     fn width(&self, ui: &Ui) -> f32 {
-        let typed = least::<App>(ui, &words(&*self.typed).into(), 0.0, &Kept::default());
+        let typed = size_of::<App>(ui, &words(&*self.typed).into(), 0.0);
         (typed.w + FONT_SIZE).clamp(WIDTH, 3.0 * WIDTH)
     }
 }

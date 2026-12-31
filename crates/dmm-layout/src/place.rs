@@ -74,11 +74,7 @@ pub enum Event<'t, L> {
 #[derive(Debug)]
 pub struct Layout<'t, L> {
     pub events: Vec<Event<'t, L>>,
-    forms: Vec<(Id, &'static str)>,
-    scales: Vec<(Id, f32)>,
-    places: Vec<(Id, (Rect, f32))>,
-    /// The room it takes, which can be less or more than it was given.
-    pub size: Size,
+    pub found: Found,
     /// The first thing that got less than it takes, in a window that was
     /// large enough for the whole: a fault in the engine. Looked for in debug
     /// builds.
@@ -89,16 +85,30 @@ impl<L> Default for Layout<'_, L> {
     fn default() -> Self {
         Self {
             events: vec![],
-            forms: vec![],
-            scales: vec![],
-            places: vec![],
-            size: Size::default(),
+            found: Found::default(),
             fault: None,
         }
     }
 }
 
-impl<L> Layout<'_, L> {
+impl<L> std::ops::Deref for Layout<'_, L> {
+    type Target = Found;
+    fn deref(&self) -> &Found {
+        &self.found
+    }
+}
+
+/// What a layout came to: which form each choice has, and where things are.
+#[derive(Debug, Default, Clone)]
+pub struct Found {
+    forms: Vec<(Id, &'static str)>,
+    scales: Vec<(Id, f32)>,
+    places: Vec<(Id, (Rect, f32))>,
+    /// The room it takes, which can be less or more than it was given.
+    pub size: Size,
+}
+
+impl Found {
     /// The form the choice or fill `name` has, where it is drawn.
     pub fn form(&self, name: impl std::hash::Hash) -> Option<&'static str> {
         find(&self.forms, name)
@@ -138,7 +148,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         let info = &self.nodes[n];
         let (node, epoch) = (info.node, info.epoch);
         if let Some(name) = node.id {
-            self.out.places.push((name, (self.rect(r), s)));
+            self.out.found.places.push((name, (self.rect(r), s)));
         }
         if cfg!(debug_assertions) {
             self.check(n, r, s);
@@ -165,11 +175,11 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 let f = self.form_of(n);
                 if !*follows {
                     debug_assert!(
-                        self.out.forms.iter().all(|(n, _)| n != name),
+                        self.out.found.forms.iter().all(|(n, _)| n != name),
                         "a choice is drawn twice: {}",
                         node.sketch()
                     );
-                    self.out.forms.push((*name, forms[f].key));
+                    self.out.found.forms.push((*name, forms[f].key));
                 }
                 self.place(self.kid(n, f), r, s);
             }
@@ -179,8 +189,8 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             }
             Kind::Fill { name, forms, .. } => {
                 let (f, s) = self.arrange(n, r.w, r.h);
-                self.out.forms.push((*name, forms[f].key));
-                self.out.scales.push((*name, s));
+                self.out.found.forms.push((*name, forms[f].key));
+                self.out.found.scales.push((*name, s));
                 self.kept.show(*name, epoch, forms[f].key, s);
                 self.place(self.kid(n, f), r, s);
             }
@@ -528,7 +538,6 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
 fn across(align: Align, spare: Unit) -> Unit {
     match align {
         Align::Center => spare / 2,
-        Align::End => spare,
         _ => 0,
     }
 }

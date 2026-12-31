@@ -11,12 +11,10 @@ use super::{App, BigMeterMode, Sizing, frame_panel, on_frame};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
 use crate::layout::{
-    Align, AsNode as _, Button, Cx, Item, Kept, LINE_ACROSS, Node, Piece, Rank, Slot, button,
-    choice, column, custom, follow, form, forms, least, line_across, nothing, page, parts, pt, row,
-    show, space, text,
+    Align, AsNode as _, Button, Cx, Item, LINE_ACROSS, Node, Piece, Rank, Slot, button, choice,
+    column, custom, follow, form, forms, line_across, nothing, page, parts, pt, row, show, size_of,
+    space, text,
 };
-#[cfg(test)]
-use crate::layout::{Scrolled, scrolled};
 pub(super) use crate::settings::Panel;
 use crate::settings::{DEFAULT_WINDOW_SIZE, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH};
 use crate::specs::{Captions, Specs};
@@ -53,81 +51,6 @@ fn columns_node(
     };
     let columns = columns.iter().zip(wishes).enumerate().map(column);
     row(columns.collect()).align(Align::Fill)
-}
-
-/// The column beside the graph in the default two-column layout, for tests
-/// that draw a column on its own.
-#[cfg(test)]
-pub(super) const SIDE_COLUMN: &[Panel] =
-    &[Panel::Reading, Panel::Specifications, Panel::Statistics];
-
-/// The default one-column layout's column, for the same tests.
-#[cfg(test)]
-pub(super) const ONE_COLUMN: &[Panel] = &Panel::ALL;
-
-/// The forms a column's panels were last drawn in, for the tests.
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct ColumnSeen {
-    pub(super) reading: Option<&'static str>,
-    pub(super) sub_values: Option<&'static str>,
-    pub(super) statistics: Option<&'static str>,
-    pub(super) specifications: Option<&'static str>,
-    pub(super) graph: Option<f32>,
-    pub(super) recording: Option<f32>,
-    pub(super) width: f32,
-}
-
-#[cfg(test)]
-impl ColumnSeen {
-    pub(super) fn forms(&self) -> [Option<&'static str>; 3] {
-        [self.reading, self.statistics, self.specifications]
-    }
-}
-
-/// How the pages of a window's columns were last drawn, for the tests.
-#[cfg(test)]
-pub(super) struct Columns {
-    /// The one holding the reading.
-    pub(super) reading: Scrolled,
-    /// The one that takes the spare width, when it is another.
-    pub(super) graph: Option<Scrolled>,
-    pub(super) rest: Vec<Scrolled>,
-}
-
-#[cfg(test)]
-impl Columns {
-    /// Those of `app`'s window, last drawn in `ctx`.
-    pub(super) fn drawn(app: &App, ctx: &egui::Context) -> Self {
-        let layout = app.settings.layouts.current();
-        let (mut reading, mut graph, mut recording, mut rest) = (None, None, None, vec![]);
-        for c in 0..layout.columns() {
-            let shown = layout.column(c).filter(|p| p.shown).map(|p| p.panel);
-            let panels: Vec<Panel> = shown.filter(|p| app.draws(*p)).collect();
-            let Some(page) = scrolled(ctx, ("column", c)).filter(|_| !panels.is_empty()) else {
-                continue;
-            };
-            if panels.contains(&Panel::Reading) {
-                reading = Some(page);
-            } else if panels.contains(&Panel::Graph) {
-                graph = Some(page);
-            } else if panels.contains(&Panel::Recording) {
-                recording = Some(page);
-            } else {
-                rest.push(page);
-            }
-        }
-        if app.settings.shows(Panel::Graph) {
-            rest.extend(recording);
-        } else {
-            graph = recording;
-        }
-        Self {
-            reading: reading.expect("the reading's column"),
-            graph,
-            rest,
-        }
-    }
 }
 
 /// The plot's comfortable height with its toolbar, axis and minimap, and
@@ -192,7 +115,7 @@ impl App {
             }
         };
         let node = columns_node(area.width(), &ids, flexible, wishes, paint);
-        let layout = show(self, ui, area, &node, &mut Kept::default());
+        let layout = show(self, ui, area, "columns", &node);
         let Some(rest) = layout.place(flexible).map(|at| at.w) else {
             return;
         };
@@ -283,21 +206,6 @@ impl App {
         }
     }
 
-    /// Forget the room held for words of another language, controls of another
-    /// density or the unit of another scale, none of which come back.
-    pub(super) fn drop_old_room(&mut self) {
-        let language = self.l10n.language().id;
-        let now = (language, self.applied.density, self.transform.clone());
-        if self.applied.laid_out_in.as_ref() == Some(&now) {
-            return;
-        }
-        self.applied.laid_out_in = Some(now);
-        self.kept_columns = Default::default();
-        self.big_meter.kept = Default::default();
-        self.bar.kept = Default::default();
-        self.graph.toolbar_kept = Default::default();
-    }
-
     /// The panels of `panels` that draw, top to bottom, as the layout's
     /// column `column`: a page, which scrolls in a window too short for it.
     pub(super) fn show_column(&mut self, ui: &mut Ui, column: usize, panels: &[Panel]) {
@@ -315,9 +223,7 @@ impl App {
         let (panels, graph_least) = self.panels(ui, &shown, area.width());
         let page = page(("column", column), panels).judged_at(window - under_window);
 
-        let mut kept = std::mem::take(&mut self.kept_columns[column]);
-        let layout = show(self, ui, area, &page, &mut kept);
-        self.kept_columns[column] = kept;
+        let layout = show(self, ui, area, ("column", column), &page);
         if let Some(form) = layout.form("sub-values") {
             self.set_all_shown(form == "all");
         }
@@ -330,18 +236,6 @@ impl App {
         let (graph, recording) = (height(Panel::Graph), height(Panel::Recording));
         if let (Some(graph), Some(recording)) = (graph, recording) {
             self.recording_panel.most_height = recording + graph - graph_least;
-        }
-        #[cfg(test)]
-        {
-            self.column_seen[column] = Some(ColumnSeen {
-                reading: layout.form("reading"),
-                sub_values: layout.form("sub-values"),
-                statistics: layout.form("statistics"),
-                specifications: layout.form("specifications"),
-                graph,
-                recording,
-                width: area.width(),
-            });
         }
     }
 
@@ -645,14 +539,15 @@ pub(crate) fn big_meter_toggle_width(ui: &Ui) -> f32 {
 
 /// The size of the big-meter toggle.
 pub(super) fn big_meter_toggle_size(ui: &Ui, mode: BigMeterMode) -> egui::Vec2 {
-    let size = least(ui, &toggle_button(ui, mode).into(), 0.0, &Kept::default());
+    let size = size_of(ui, &toggle_button(ui, mode).into(), 0.0);
     egui::vec2(size.w, size.h)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::test_support::{headless_frame, headless_run, test_app};
+    use crate::app::test_support::{ColumnSeen, Columns, headless_frame, headless_run, test_app};
+    use crate::layout::Scrolled;
     use crate::settings::Settings;
     use eframe::egui::ViewportInfo;
 
@@ -1040,34 +935,36 @@ mod tests {
             resolution: "0.01V",
             accuracy: &[BAND, BAND, BAND, BAND],
         };
-        let ctx = crate::app::styled_context();
         // Whether they are, and how far down the column goes.
-        let draw = |app: &mut App, spec, height: f32| {
+        let draw = |(ctx, app): &mut (egui::Context, App), spec, height: f32| {
             app.last_measurement.as_mut().unwrap().spec = Some(spec);
             let area = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(300.0, height));
-            let out = headless_frame(&ctx, Some(area), None, vec![], |ui| {
+            let out = headless_frame(ctx, Some(area), None, vec![], |ui| {
                 app.show_column(ui, 0, &[Reading, Specs, Stats]);
             });
             let texts = crate::app::test_support::drawn_texts(&out);
             let ends = texts.iter().map(|t| t.pos.y + t.galley.rect.bottom());
-            let [.., specs] = app.column_seen[0].unwrap().forms();
+            let [.., specs] = ColumnSeen::drawn(ctx, 0).unwrap().forms();
             (specs == Some("full"), ends.fold(0.0, f32::max))
         };
-        let app = || session_app(Settings::default(), false, 0);
+        let window = || {
+            let app = session_app(Settings::default(), false, 0);
+            (crate::app::styled_context(), app)
+        };
         let least = |spec| {
             let mut heights = (100..1200).map(|h| h as f32);
-            let first = heights.find(|h| draw(&mut app(), spec, *h).0).unwrap();
-            let left = first - draw(&mut app(), spec, first).1;
+            let first = heights.find(|h| draw(&mut window(), spec, *h).0).unwrap();
+            let left = first - draw(&mut window(), spec, first).1;
             assert!((0.0..15.0).contains(&left), "{left} of {first} left over");
             first
         };
         let (short, tall) = (least(&SHORT), least(&TALL));
         assert!(short + 30.0 < tall, "{short} {tall}");
         for (height, from_then_on) in [(tall, true), (tall - 1.0, false)] {
-            let mut app = app();
-            assert!(draw(&mut app, &SHORT, height).0, "the first seen");
+            let mut window = window();
+            assert!(draw(&mut window, &SHORT, height).0, "the first seen");
             for spec in [&TALL, &SHORT, &TALL, &SHORT] {
-                let full = draw(&mut app, spec, height).0;
+                let full = draw(&mut window, spec, height).0;
                 assert_eq!(full, from_then_on, "at {height}");
             }
         }
@@ -1081,8 +978,8 @@ mod tests {
         let mut app = session_app(Settings::default(), true, 0);
         app.settings_open = true;
         let reading_full = |app: &mut App, width| {
-            run_layout_of(app, width, 480.0);
-            app.column_seen[0].expect("the column was drawn").reading == Some("full")
+            let columns = run_layout_of(app, width, 480.0);
+            columns.seen[0].expect("the column was drawn").reading == Some("full")
         };
         assert!(!reading_full(&mut app, 650.0));
         assert!(reading_full(&mut app, 320.0), "too narrow for the one line");
@@ -1196,7 +1093,7 @@ mod tests {
                                     column.inner_rect.width()
                                 );
                             }
-                            for (c, seen) in app.column_seen.iter().enumerate() {
+                            for (c, seen) in columns.seen.iter().enumerate() {
                                 let Some(seen) = *seen else {
                                     continue;
                                 };
@@ -1276,7 +1173,7 @@ mod tests {
             headless_frame(&ctx, Some(area), None, vec![], |ui| {
                 app.show_column(ui, 0, panels);
             });
-            app.column_seen[0]
+            ColumnSeen::drawn(&ctx, 0)
                 .expect("drawn")
                 .forms()
                 .map(|f| f.unwrap_or("none"))
@@ -1521,9 +1418,8 @@ mod tests {
         let columns = run_layout_of(&mut app, 800.0, 360.0);
         let graph = columns.graph.expect("two columns");
         assert!(graph.content_size.y > graph.inner_rect.height() + 1.0);
-        let seen = app.column_seen;
-        run_layout_of(&mut app, 800.0, 360.0);
-        assert_eq!(app.column_seen, seen);
+        let again = run_layout_of(&mut app, 800.0, 360.0);
+        assert_eq!(again.seen, columns.seen);
     }
 
     /// A column whose content is no taller than its viewport: egui raises a
@@ -1737,7 +1633,7 @@ mod tests {
             headless_frame(&ctx, None, None, vec![], |ui| {
                 let area = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(available, 9.0));
                 let mut app = App::from_settings(Settings::default(), dmm_lib::Clock::default());
-                let layout = show(&mut app, ui, area, &node, &mut Kept::default());
+                let layout = show(&mut app, ui, area, "columns", &node);
                 let width = |i: &usize| layout.place(*i).unwrap().w.round();
                 widths = ids.iter().map(width).collect();
             });

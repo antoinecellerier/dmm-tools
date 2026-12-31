@@ -105,7 +105,7 @@ impl Make {
                     .collect();
                 column(items)
                     .gap(pt(3.0))
-                    .align([Align::Fill, Align::Center, Align::End][self.r.below(3) as usize])
+                    .align([Align::Fill, Align::Center][self.r.below(2) as usize])
             }
             4..=6 => {
                 let items = self

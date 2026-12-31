@@ -21,7 +21,7 @@ use super::{App, ConnectionState, Sizing};
 use crate::a11y::ResponseA11yExt;
 use crate::graph::{Among, Direction, Feed, MenuAction, NoFurther};
 use crate::layout::{
-    Cx, Kept, LINE_ACROSS, Node, Text, button, column, custom, least, pt, row, said, wrap,
+    Cx, LINE_ACROSS, Node, Text, button, column, custom, pt, row, said, size_of, wrap,
 };
 use crate::recording::{BufferRole, Recording};
 use crate::settings::{GraphLines, MIN_RECORDING_HEIGHT};
@@ -776,7 +776,7 @@ impl App {
     /// and a few rows of its log.
     pub(super) fn recording_part(&self, ui: &Ui, width: f32) -> (Node, f32) {
         let node = self.recording(ui);
-        let buttons = least(ui, &node, width, &Kept::default()).h;
+        let buttons = size_of(ui, &node, width).h;
         let log = if self.has_log() {
             log_least_height(ui)
         } else {
@@ -880,7 +880,7 @@ mod tests {
             crate::app::test_support::headless_frame(&ctx, Some(screen), None, vec![], |ui| {
                 let tc = app.settings.theme_colors(true);
                 let bar = app.recording_bar(&Cx::new(ui, &app.l10n, &tc));
-                show_across(&mut app, ui, &bar, &mut Kept::default());
+                show_across(&mut app, ui, "bar", &bar);
                 drawn = ui.min_rect();
             });
             assert!(
@@ -1179,7 +1179,7 @@ mod tests {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     let node = app.recording(ui);
                     let area = ui.available_rect_before_wrap();
-                    crate::layout::show(app, ui, area, &node, &mut Kept::default());
+                    crate::layout::show(app, ui, area, "test", &node);
                     crate::a11y::scroll_to_focus(ui);
                 });
                 let ctx = ui.ctx().clone();

@@ -1,6 +1,8 @@
 //! A layout solved for a place in the window, and drawn there.
 
-use dmm_layout::{Event, Host, Kept, Layout, Measure, Rect, Size};
+use std::hash::Hash;
+
+use dmm_layout::{Event, Found, Host, Kept, Measure, Rect, Size};
 use eframe::egui::{self, Ui, UiBuilder, emath::GuiRounding as _};
 
 use super::piece::scroll_area;
@@ -26,44 +28,111 @@ fn body(ui: &Ui) -> f32 {
     egui::TextStyle::Body.resolve(ui.style()).size
 }
 
+/// The room held for what was laid out under a name, and which
+/// [`room_is_for`] it was for.
+#[derive(Clone, Default)]
+pub(crate) struct Room {
+    of: u64,
+    kept: Kept,
+}
+
+fn room_id(name: impl Hash) -> egui::Id {
+    egui::Id::unique(("layout room", super::id(name).0))
+}
+
+/// Which the room held now is for.
+fn room_now(ctx: &egui::Context) -> u64 {
+    ctx.data(|d| d.get_temp(egui::Id::unique("layout rooms")))
+        .unwrap_or_default()
+}
+
+/// The room held for `name`, none that was for something else.
+pub(crate) fn room(ctx: &egui::Context, name: impl Hash) -> Room {
+    let of = room_now(ctx);
+    let room: Option<Room> = ctx.data(|d| d.get_temp(room_id(name)));
+    let kept = room.filter(|room| room.of == of);
+    kept.unwrap_or(Room {
+        of,
+        kept: Kept::default(),
+    })
+}
+
+pub(crate) fn set_room(ctx: &egui::Context, name: impl Hash, room: Room) {
+    ctx.data_mut(|d| d.insert_temp(room_id(name), room));
+}
+
+/// Forget all the room held once this is another than in the last frame: the
+/// words of another language or the controls of another density will not come
+/// back.
+pub(crate) fn room_is_for<T>(ctx: &egui::Context, what: T)
+where
+    T: Clone + PartialEq + Send + Sync + 'static,
+{
+    let id = egui::Id::unique("layout rooms are for");
+    if ctx.data(|d| d.get_temp::<T>(id)).as_ref() == Some(&what) {
+        return;
+    }
+    let next = room_now(ctx) + 1;
+    ctx.data_mut(|d| {
+        d.insert_temp(id, what);
+        d.insert_temp(egui::Id::unique("layout rooms"), next);
+    });
+}
+
 /// The least place `node` is whole in, and the least height in `width` where
-/// that is wider, with the room `kept` holds for it.
-pub(crate) fn least<C: 'static>(ui: &Ui, node: &Node<C>, width: f32, kept: &Kept) -> Size {
-    dmm_layout::least(node, width, body(ui), &mut Fonts(ui), kept)
+/// that is wider, with the room held for it under `name`.
+pub(crate) fn least<C: 'static>(ui: &Ui, name: impl Hash, node: &Node<C>, width: f32) -> Size {
+    let room = room(ui.ctx(), name);
+    dmm_layout::least(node, width, body(ui), &mut Fonts(ui), &room.kept)
+}
+
+/// [`least`] of something no room is held for.
+pub(crate) fn size_of<C: 'static>(ui: &Ui, node: &Node<C>, width: f32) -> Size {
+    dmm_layout::least(node, width, body(ui), &mut Fonts(ui), &Kept::default())
 }
 
 /// How high `node` is in `width`, in the forms [`show_across`] would give it
-/// there now.
-pub(crate) fn height_across<C: 'static>(ui: &Ui, node: &Node<C>, width: f32, kept: &Kept) -> f32 {
+/// there now under `name`.
+pub(crate) fn height_across<C: 'static>(
+    ui: &Ui,
+    name: impl Hash,
+    node: &Node<C>,
+    width: f32,
+) -> f32 {
     let area = Rect {
         x: 0.0,
         y: 0.0,
         w: width,
         h: f32::INFINITY,
     };
-    let mut kept = kept.clone();
+    let mut kept = room(ui.ctx(), name).kept;
     let layout = dmm_layout::solve(node, area, body(ui), &mut Fonts(ui), &mut kept);
     layout.size.h
 }
 
-/// Lay `node` out in `area` and draw it there. `kept` is what this place of
-/// the window remembers of its layouts.
-pub(crate) fn show<'t, C: 'static>(
+/// Lay `node` out in `area` and draw it there. The room it holds is kept from
+/// one frame to the next under `name`, its own in the window.
+pub(crate) fn show<C: 'static>(
     app: &mut C,
     ui: &mut Ui,
     area: egui::Rect,
-    node: &'t Node<C>,
-    kept: &mut Kept,
-) -> Layout<'t, Piece<C>> {
+    name: impl Hash,
+    node: &Node<C>,
+) -> Found {
     let place = Rect {
         x: area.min.x,
         y: area.min.y,
         w: area.width(),
         h: area.height(),
     };
-    let layout = dmm_layout::solve(node, place, body(ui), &mut Fonts(ui), kept);
+    let mut room = room(ui.ctx(), &name);
+    let layout = dmm_layout::solve(node, place, body(ui), &mut Fonts(ui), &mut room.kept);
+    set_room(ui.ctx(), &name, room);
     #[cfg(test)]
-    assert_eq!(layout.fault, None);
+    {
+        assert_eq!(layout.fault, None);
+        super::seen::note(ui.ctx(), &name, &layout.found);
+    }
     let mut events = layout.events.iter();
     draw(app, ui, &mut events, egui::Vec2::ZERO);
     // All of the place, and past it what there was no room for.
@@ -74,38 +143,19 @@ pub(crate) fn show<'t, C: 'static>(
     };
     let size = egui::vec2(area.width(), height);
     ui.advance_cursor_after_rect(egui::Rect::from_min_size(area.min, size));
-    layout
+    layout.found
 }
 
 /// Lay `node` out in the width `ui` has left, as high as it takes: for a part
 /// of the window whose surroundings are laid out by egui.
-pub(crate) fn show_across<'t, C: 'static>(
+pub(crate) fn show_across<C: 'static>(
     app: &mut C,
     ui: &mut Ui,
-    node: &'t Node<C>,
-    kept: &mut Kept,
-) -> Layout<'t, Piece<C>> {
-    let area = ui.available_rect_before_wrap();
-    show(app, ui, area.with_max_y(f32::INFINITY), node, kept)
-}
-
-/// [`show_across`], with what `kept` of `app` remembers of it.
-pub(crate) fn show_kept<C: 'static>(
-    app: &mut C,
-    ui: &mut Ui,
+    name: impl Hash,
     node: &Node<C>,
-    kept: impl Fn(&mut C) -> &mut Kept,
-) {
-    let mut own = std::mem::take(kept(app));
-    show_across(app, ui, node, &mut own);
-    *kept(app) = own;
-}
-
-/// [`show_across`] a node nothing is held or chosen in, so that nothing is
-/// kept of its layout.
-#[cfg(test)]
-pub(crate) fn show_plain<C: 'static>(app: &mut C, ui: &mut Ui, node: &Node<C>) {
-    show_across(app, ui, node, &mut Kept::default());
+) -> Found {
+    let area = ui.available_rect_before_wrap();
+    show(app, ui, area.with_max_y(f32::INFINITY), name, node)
 }
 
 /// Draw `events` up to the end of what they are in, moved by `shift`.
@@ -183,14 +233,7 @@ fn draw<'e, 't: 'e, C: 'static>(
                     None => {
                         let shown = scroll_area().show(&mut ui, |ui| content(app, ui));
                         #[cfg(test)]
-                        ui.data_mut(|d| {
-                            let seen = Scrolled {
-                                content_size: shown.content_size,
-                                inner_rect: shown.inner_rect,
-                                offset: shown.state.clamped_offset(),
-                            };
-                            d.insert_temp(scrolled_id(*id), seen);
-                        });
+                        super::seen::note_scroll(ui.ctx(), *id, &shown);
                         #[cfg(not(test))]
                         let _ = shown;
                     }
@@ -199,26 +242,6 @@ fn draw<'e, 't: 'e, C: 'static>(
             Event::Leave | Event::EndScroll => return,
         }
     }
-}
-
-/// What a page came to when it was last drawn.
-#[cfg(test)]
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Scrolled {
-    pub(crate) content_size: egui::Vec2,
-    pub(crate) inner_rect: egui::Rect,
-    pub(crate) offset: egui::Vec2,
-}
-
-#[cfg(test)]
-fn scrolled_id(name: super::Id) -> egui::Id {
-    egui::Id::unique(("scrolled", name.0))
-}
-
-/// The page or scroll `name` as it was last drawn.
-#[cfg(test)]
-pub(crate) fn scrolled(ctx: &egui::Context, name: impl std::hash::Hash) -> Option<Scrolled> {
-    ctx.data(|d| d.get_temp(scrolled_id(super::id(name))))
 }
 
 /// A ui over `rect`. A named piece's id comes from its name alone, so it keeps

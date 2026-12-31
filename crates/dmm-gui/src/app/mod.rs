@@ -206,16 +206,7 @@ struct AppliedChrome {
     grow_request: Option<(egui::Vec2, egui::Vec2)>,
     /// Density and the zoom (in percent) its controls were sized at.
     density: Option<(crate::settings::Density, u32)>,
-    /// The language, the density and the scale of the reading that the room
-    /// held in the layouts was for.
-    laid_out_in: Option<LaidOutIn>,
 }
-
-type LaidOutIn = (
-    &'static str,
-    Option<(crate::settings::Density, u32)>,
-    Transform,
-);
 
 /// The choice lists the readout dropdowns draw, one per setting the
 /// acquisition thread lists. Adding a setting is a field and two match arms.
@@ -644,11 +635,6 @@ pub struct App {
     /// The size the reading's value was last drawn at in a column, which it
     /// keeps when the link is lost.
     reading_size_drawn: f32,
-    /// What each column remembers of its layout.
-    kept_columns: [crate::layout::Kept; crate::settings::layouts::MAX_COLUMNS],
-    /// What each column was last drawn as, for the tests.
-    #[cfg(test)]
-    column_seen: [Option<layout::ColumnSeen>; crate::settings::layouts::MAX_COLUMNS],
     /// How wide the Statistics columns have been drawn since its figures
     /// started over.
     stats_widths: stats_panel::StatsWidths,
@@ -873,10 +859,7 @@ impl App {
             export: None,
             big_meter: big_meter::BigMeter::default(),
             columns_under_window: None,
-            #[cfg(test)]
-            column_seen: Default::default(),
             reading_size_drawn: crate::display::BASE_READING_FONT_SIZE,
-            kept_columns: Default::default(),
             stats_widths: stats_panel::StatsWidths::default(),
             big_meter_mode: BigMeterMode::Off,
             screen_corner_px: 0.0,
@@ -1208,7 +1191,11 @@ impl App {
     ///
     /// Returns where the toast hangs from.
     fn show_window(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> f32 {
-        self.drop_old_room();
+        // Words of another language, controls of another density or the unit of
+        // another scale: none of them come back.
+        let language = self.l10n.language().id;
+        let density = self.applied.density;
+        crate::layout::room_is_for(ctx, (language, density, self.transform.clone()));
         let minimal = self.big_meter_mode == BigMeterMode::Minimal;
         // Where the toast hangs from: under the bar (and under the settings
         // rows it opens), at the window's top edge when there is no bar.
@@ -3789,7 +3776,7 @@ mod tests {
         let mut app = stalled_app(BigMeterMode::Off);
         let column = frame_nodes(&mut app, 1000.0, 700.0, |app, ui| {
             egui::CentralPanel::default().show(ui, |ui| {
-                app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
+                app.show_column(ui, 0, crate::app::test_support::SIDE_COLUMN);
             });
         });
 

@@ -52,7 +52,6 @@ pub(crate) enum Axis {
 pub enum Align {
     Start,
     Center,
-    End,
     /// Rows only: texts of different sizes on one baseline.
     Baseline,
     /// Each has the whole of it.

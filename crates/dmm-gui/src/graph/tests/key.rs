@@ -538,9 +538,9 @@ fn a_screen_reader_finds_each_show_chip_once() {
 /// a longer readout took stays with it.
 #[test]
 fn a_readout_shorter_again_moves_no_line() {
-    let (ctx, tc) = themed_context(Settings::default());
     let mut broke = false;
     for width in (260..=700).step_by(10) {
+        let (ctx, tc) = themed_context(Settings::default());
         let mut g = Graph::new();
         g.cursors.active = true;
         let mut height = |figures: [&str; 2]| {

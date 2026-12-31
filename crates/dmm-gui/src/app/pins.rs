@@ -455,12 +455,13 @@ fn pin_row(
 mod tests {
     use super::*;
     use crate::app::DmmMessage;
-    use crate::app::layout::Columns;
     use crate::app::test_support::{
-        a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts, finger_down, finger_up,
-        headless_frame, key_tap, node_rect, to_rect,
+        ColumnSeen, Columns, a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts,
+        finger_down, finger_up, headless_frame, key_tap, node_rect, to_rect,
     };
+    use crate::layout::{Room, room, set_room};
     use crate::settings::Density;
+    use crate::settings::layouts::MAX_COLUMNS;
     use dmm_lib::flags::StatusFlags;
     use dmm_lib::measurement::{Elapsed, NO_UNIT};
     use eframe::egui::accesskit::{Node, NodeId, Toggled};
@@ -614,6 +615,17 @@ mod tests {
             self.frames(6);
         }
 
+        /// The room the columns hold, to look at another size and come back.
+        fn room(&self) -> [Room; MAX_COLUMNS] {
+            std::array::from_fn(|column| room(&self.ctx, ("column", column)))
+        }
+
+        fn set_room(&self, rooms: [Room; MAX_COLUMNS]) {
+            for (column, room) in rooms.into_iter().enumerate() {
+                set_room(&self.ctx, ("column", column), room);
+            }
+        }
+
         /// Whether every value fits at `size`, a couple of frames in.
         fn fits_at(&mut self, size: Vec2) -> bool {
             self.size = size;
@@ -630,13 +642,13 @@ mod tests {
             }
             for by in [160.0, 40.0, step] {
                 loop {
-                    let (kept, height) = (self.app.kept_columns.clone(), self.size.y);
+                    let (room, height) = (self.room(), self.size.y);
                     self.size.y += by;
                     self.frames(3);
                     assert!(self.size.y < 3000.0, "never at {}", self.size.x);
                     if all(self) {
                         if by > step {
-                            self.app.kept_columns = kept;
+                            self.set_room(room);
                             self.resize(self.size.x, height);
                             assert!(!all(self));
                         }
@@ -798,7 +810,7 @@ mod tests {
                 shown[usize::from(columns > 1)] += 1;
                 assert!(window.overflow <= 0.5, "{w}x{h}: {} over", window.overflow);
                 if columns == 1 {
-                    let seen = window.app.column_seen[0].unwrap();
+                    let seen = ColumnSeen::drawn(&window.ctx, 0).unwrap();
                     let left = seen.graph.unwrap() + seen.recording.unwrap();
                     let least = 320.0 + window.app.settings.recording_height();
                     assert!(left >= least, "{w}x{h}: {left} left the graph and log");
@@ -848,11 +860,11 @@ mod tests {
         let mut sweep = |sizes: Vec<Vec2>| {
             window.fits_at(sizes[0]);
             for stride in sizes.windows(26).step_by(25) {
-                let (before, kept) = (window.app.pins.all_shown, window.app.kept_columns.clone());
+                let (before, room) = (window.app.pins.all_shown, window.room());
                 if window.fits_at(stride[25]) == before {
                     continue;
                 }
-                window.app.kept_columns = kept;
+                window.set_room(room);
                 window.fits_at(stride[0]);
                 for pair in stride.windows(2) {
                     let before = window.app.pins.all_shown;
@@ -1170,10 +1182,10 @@ mod tests {
     #[test]
     fn unfolding_lasts_for_the_mode_and_changes_no_form() {
         let mut window = Window::new(power(), 462.0, 700.0);
-        let forms = window.app.column_seen[0].unwrap().forms();
+        let forms = ColumnSeen::drawn(&window.ctx, 0).unwrap().forms();
         window.click(MORE);
         assert_eq!(window.drawn().len(), 15);
-        assert_eq!(window.app.column_seen[0].unwrap().forms(), forms);
+        assert_eq!(ColumnSeen::drawn(&window.ctx, 0).unwrap().forms(), forms);
         let mut other = power();
         other.mode = "AC Power".into();
         window.show(other);

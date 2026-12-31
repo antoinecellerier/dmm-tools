@@ -12,8 +12,8 @@ use super::status::{Status, badge_text};
 use super::update_check::Tag;
 use super::{App, ConnectionState};
 use crate::layout::{
-    AsNode as _, Button, Custom, Cx, Kept, Link, Node, button, choice, column, custom, filler,
-    form, landmark, least, link, parts, row, said, show_kept, wrap,
+    AsNode as _, Button, Custom, Cx, Link, Node, button, choice, column, custom, filler, form,
+    landmark, least, link, parts, row, said, show_across, wrap,
 };
 
 impl App {
@@ -36,9 +36,9 @@ impl App {
             .last_fills()
             .inside(landmark("top bar", Role::Toolbar));
 
-        let narrowest = least(ui, &narrowest, 0.0, &self.bar.kept).w;
+        let narrowest = least(ui, "top bar", &narrowest, 0.0).w;
         self.bar.min_width = narrowest + side_margins(ui.style());
-        show_kept(self, ui, &bar, |app| &mut app.bar.kept);
+        show_across(self, ui, "top bar", &bar);
     }
 
     /// The meter's name and the buttons for its connection's state.
@@ -213,7 +213,6 @@ fn update_link(cx: &Cx, tag: &Tag, words: String) -> Link {
 /// What the bar keeps between frames.
 #[derive(Default)]
 pub(super) struct Bar {
-    pub(super) kept: Kept,
     /// The narrowest the window may be made for the bar.
     min_width: f32,
 }
