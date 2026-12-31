@@ -380,11 +380,16 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
 
 ### GUI and mock
 
-- **A window by an edge can still change to and fro.** In about 1 of 250 random
+- **A window by an edge can still change to and fro.** In about 1 of 150 random
   windows a part changes form again and again as the window is resized by a point.
-  `SEED=243 WINDOWS=1 cargo test -p dmm-gui any_window` shows one, SEED 181 the other
-  cause: `leave` (`dmm-layout/src/choose.rs`) drops at once a form that runs off its
-  place, and `arrange` (`text.rs`) keeps width to spare but no height.
+  `SEED=181 WINDOWS=1 cargo test -p dmm-gui any_window` shows the sub-values fold and
+  unfold: `leave` (`dmm-layout/src/choose.rs`) drops at once a form that runs off its
+  place. SEED 617 shows the big meter's unit change sides: `arrange` (`text.rs`) keeps
+  width to spare but no height.
+- **The minimal view draws names over values when forced too narrow.** At 80 to 140
+  points, where a desktop ignores the window's least width of some 155. Cause: a row
+  never gives a part less than its least (`share`, `dmm-layout/src/size.rs`). Fix,
+  untried: take what is still missing off a part that can be cut.
 - **The top bar's Clear button is clipped on a narrow phone.** With the long
   `Alientek DM40 (opendm40)` device label in portrait, the left group runs past
   the right edge and Clear is off-screen. The left group does not wrap like the
@@ -401,16 +406,6 @@ Bugs a reader can reproduce: symptom, cause, and the fix where known.
 - **A narrow window shows ∫ twice in the statistics.** At a quarter of a 1600 px
   screen (any live mock) the Visible row's ∫ wraps onto its own line, above the
   session's ∫. Fix, untried: keep that ∫ with its row, or draw the session's first.
-- **A small window with both panels hidden loses statistics under the connection
-  help.** At 420 x 240, a cable's meter switched off, the σ row falls below the
-  edge: the help is drawn full size, while the fit (`show_meter_only`) and
-  `min_window_size` shrink it with the reading. Fix, untried: measure the help apart
-  from the scaled content.
-- **The big meter's notice line can be pushed out of the smallest window.** A
-  notice title wider than the panel, or at the smallest font, stops shrinking and
-  wraps there (`show_under_reading`), while the fit and `min_window_size` count one
-  shrinking line. Read from the code, not seen. Fix, untried: the one above's. A
-  meter that stops answering in the big-meter view, at the smallest window.
 - **Some one-point resizes leave the layout a frame behind.** Resized by a point,
   the window can be laid out for the previous size until the next repaint. Cause
   not traced; a lead: egui gives a panel's content the last frame's rect. Any

@@ -461,7 +461,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `kept.rs` | `Kept`: the forms on screen and the room held between frames |
 | `solve.rs` | `solve` and `least`: reading a tree in, and the way through it |
 | `choose.rs` | Which form each choice has |
-| `size.rs`, `lines.rs`, `text.rs` | What things take: sizes, broken lines and columns, text fitted to a place |
+| `size.rs`, `lines.rs`, `table.rs`, `text.rs` | What things take: sizes, broken lines and columns, a table's cells, text fitted to a place |
 | `place.rs` | `Layout`: where everything goes, and the check that it fits |
 
 ### dmm-gui
@@ -489,6 +489,9 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/held_reading.rs` | Keeping a split reading, and the rows of its sub-values, whole on screen |
 | `app/pins.rs` | Which sub-values stay in view and are spoken, and the list that chooses them |
 | `app/top_bar.rs` | The top bar |
+| `app/status.rs` | What the top bar says of the session: the meter, the status and its hover |
+| `app/commands.rs` | The top bar's commands: what each button says, and its shortcut |
+| `app/settings_focus.rs` | Opening and closing Settings: where the focus goes, and the keys that close it |
 | `app/toast.rs` | The status toasts and their stack |
 | `app/controls/` | The settings panel, its rows and the meter's remote buttons |
 | `app/layout.rs` | The panels, the columns that stack them and the big meter toggle |

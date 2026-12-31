@@ -4,10 +4,10 @@
 //! system can draw it at all.
 //!
 //! A switch takes effect on the next frame: every label is drawn from the
-//! new localizer, and the caches built from text (the big meter's fit, the
-//! device list's width, the screen-reader summaries) are keyed on the
-//! language, so they rebuild by themselves. The connection notice follows
-//! too, worded each frame from the failure it holds (`connection_issue.rs`).
+//! new localizer, and the caches built from text (the device list's width,
+//! the screen-reader summaries) are keyed on the language, so they rebuild by
+//! themselves. The connection notice follows too, worded each frame from the
+//! failure it holds (`connection_issue.rs`).
 //! Text already built keeps the language it was built in: a toast on
 //! screen, the reading a marker recorded.
 

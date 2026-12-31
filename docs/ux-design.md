@@ -643,13 +643,13 @@ through a screen reader or works it from the keyboard
 ([Accessibility](gui-reference.md#accessibility)). Contrast has the next
 section.
 
-**Never colour alone.** Flag badges are bold, the status dot has its text, an
-imported session's ring shape says no meter is attached, a toast carries a
-glyph, overlay traces differ by dash pattern, and with a right axis the plot
-key and every tick name their unit. **Graph lines: Solid** gives up the dash
-patterns for those who don't need them, on data lines only: the mean,
-reference, envelope, cursor, marker and data-loss lines keep theirs, which
-are what tell them from data and from each other.
+**Never colour alone.** Flag badges are bold, the status dot has its text or,
+paused, the Resume button, an imported session's ring shape says no meter is
+attached, a toast carries a glyph, overlay traces differ by dash pattern, and
+with a right axis the plot key and every tick name their unit. **Graph lines:
+Solid** gives up the dash patterns for those who don't need them, on data lines
+only: the mean, reference, envelope, cursor, marker and data-loss lines keep
+theirs, which are what tell them from data and from each other.
 
 **Readings are paced.** A screen reader speaks the live reading each time
 it changes, and Narrator cuts itself off to do so, so a new value waits out
@@ -681,7 +681,7 @@ Smaller choices:
   by its key give the focus back to what had it when they opened, or to
   their button: egui drops the focus with a widget no longer drawn, and the
   next Tab would start over at the top bar (`App::return_settings_focus` in
-  `app/top_bar.rs`).
+  `app/settings_focus.rs`).
 - **Settings has a way out where its rows end.** The gear alone closed it, and
   a screen reader's user at the last row had the whole panel between them and
   the gear (#45). **Close settings** has a line of its own under the rows, or

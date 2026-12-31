@@ -136,8 +136,9 @@ impl App {
     /// One scroller, to the end of the panel, following the newest row while
     /// scrolled to it. Nothing when there is nothing to list.
     ///
-    /// Only the rows in view are drawn, and every marker's, wherever it is:
-    /// Tab reaches each note, and brings it into view.
+    /// Only the rows in view are drawn. Tab still reaches every marker's note
+    /// and brings it into view: all their rows are drawn on the frames the
+    /// focus can move.
     ///
     /// A marker's number, note and `×` sit in a column of their own at the
     /// right, so they line up whatever the reading's line says.

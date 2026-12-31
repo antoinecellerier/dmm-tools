@@ -529,9 +529,9 @@ fn a_switched_off_search_names_the_settings_checkbox() {
     assert_eq!(n.sections.len(), 1);
 }
 
-/// The waiting notice is measured to fit the big meter's window, so its
-/// animated dots must not change its width: the fit would otherwise be
-/// redone, or the line overflow, at every timeout.
+/// The big meter sizes its reading around the waiting notice, so the notice's
+/// animated dots must not change its width: the reading would otherwise
+/// change size at every timeout.
 #[test]
 fn the_waiting_title_keeps_one_width() {
     let mut app = app("ut61eplus");

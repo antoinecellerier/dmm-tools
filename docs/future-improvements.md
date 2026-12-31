@@ -608,6 +608,40 @@ A power meter in AC+DC sends the same quantity three times: the power, voltage a
 
 Use cases: ripple on a supply, telling a load's DC draw from its AC draw at a glance.
 
+### A narrower window on a computer
+
+**Complexity:** Low
+
+The window can't be made narrower than the top bar's first row, with the status beside the connection's buttons, though nothing under the bar needs that width. A phone's window is narrower, and there the status takes a row of its own. Letting a computer's window go as narrow needs no setting: the bar already breaks its rows by the room it has. The cost is one row of height in a window that narrow.
+
+Use cases: a slim strip beside another window that still shows the graph.
+
+### Less processor time per frame
+
+**Complexity:** Low to high, by idea
+
+Checked 2027-01, with ten simulated readings a second, as the share of one processor core the app's main thread takes:
+
+| | Before the layout engine | With it |
+|---|---|---|
+| Computer, default window | 1.7% | 2.2% |
+| Computer, big meter with 15 sub-values | 1.3% | 1.6% |
+| Computer, large window with power readings | 2.8% | 3.3% |
+| Computer, resizing the window | 4.8% | 3.4% |
+| Phone, readings coming in | 26% | 36% |
+| Phone, dragging the graph | 51% | 66% |
+| Phone, frames a second while dragging | 58 | 57 |
+
+The computer is a laptop with a Core i7-1270P, the phone a Galaxy S8+ from 2017. Between readings the phone keeps the app on its small cores at a low clock, with and without the engine, so its shares are of a slow core. The app holds some 50 MB on the computer and 105 MB on the phone, no more than before. Two runs minutes apart can differ by a tenth on the phone: compare run time multiplied by the clock speed, which varies less.
+
+None of this is worth more code. Revisit if a slower device, a phone first, drops frames or drains its battery noticeably, and measure there before picking one:
+
+- Reusing a layout from one frame to the next (high). Between most readings only digits change, which are all as wide, so the window's layout comes out the same and could be used again. Tried 2027-01, with everything a layout goes by compared first: about a twentieth less processor time in the default window, an eighth in the big meter and a tenth on the phone, as every text still has to be measured to tell, for an eighth more engine code and the risk of a layout that is out of date.
+- Allocating less (low to medium). Describing and solving the window makes about three times the allocations a frame took before the engine, a seventh of the work on the computer. Another memory allocator on the phone (mimalloc) saved 6% there, for a dependency. The lists the solver makes anew for each part could be kept and used again, which is not tried.
+- Keeping the graph's triangles (medium). Turning the shapes into triangles is about a sixth of a frame, and nothing the layout engine does changes it. The parts of the graph that stay the same between two readings could keep theirs. Not estimated.
+- Building the graph's toolbar once a frame (low). It is built once to know its height and again to draw it. Once would save up to 7% of a frame in a large window, but a key or a click in a panel above would reach the toolbar a frame late.
+- Dropping forms early (high). The engine weighs every combination of the choices in a place. Passing on only the forms of a part that no better one beats in both width and height would do less, and allow far more choices in one place. It pays only once a place has many.
+
 ### Settings in a window of its own
 
 **Complexity:** Medium-high

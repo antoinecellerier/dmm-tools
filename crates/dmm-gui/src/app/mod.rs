@@ -666,15 +666,14 @@ impl App {
     /// Whether `notice` is the waiting one for a meter that was reading and
     /// has missed a single read.
     ///
-    /// The meter alone draws its notice under the buttons and fits the
-    /// reading to what is left, so a notice that arrives re-opens the fit
-    /// and one that goes re-opens it again; the big meter draws its title
-    /// under the reading, which makes room for the line the first time. A
-    /// read timeout is a couple of seconds, and a slow range or a mode
-    /// change can take that long: fitted from the first, the notice shrank
-    /// the reading and everything under it, and the next reading grew them
-    /// back. It is neither drawn nor fitted until a second read is missed,
-    /// which keeps the reading still and the statistics in the window. A meter that has yet to answer has no reading to keep
+    /// The meter alone draws its notice under the buttons, and the big meter
+    /// its title under the reading, which has the height that is left: a
+    /// notice that comes or goes resizes it. A read timeout is a couple of
+    /// seconds, and a slow range or a mode change can take that long: drawn
+    /// from the first, the notice would shrink the reading and everything
+    /// under it, and the next reading grow them back. It is not drawn until a
+    /// second read is missed, which keeps the reading still and the statistics
+    /// in the window. A meter that has yet to answer has no reading to keep
     /// still, and is waited for from the first; so is one whose reading was
     /// cleared off the screen, where the placeholder would say "No reading"
     /// of a meter that is being waited for.

@@ -105,8 +105,7 @@ pub(super) fn min_size_request(
     Some(min_size)
 }
 
-/// Half a pixel of tolerance: sub-pixel jitter in the cached top-bar widths
-/// is not a change.
+/// Half a pixel of tolerance: less than that is rounding, not a change.
 pub(super) fn size_moved(a: egui::Vec2, b: egui::Vec2) -> bool {
     (a - b).abs().max_elem() > 0.5
 }

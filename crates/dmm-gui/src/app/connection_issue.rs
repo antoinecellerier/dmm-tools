@@ -591,8 +591,8 @@ impl App {
             }
             // The link is fine and the probe ran; nothing on the far end
             // spoke a protocol we know. Which link it was is in the body —
-            // the title stays one string per notice, which is what the big
-            // meter's fit cache keys on.
+            // the title stays one string per notice, which the big meter draws
+            // as a line under the reading.
             Diagnosis::NotIdentified {
                 bridge,
                 built_in_radio,
@@ -631,10 +631,11 @@ impl App {
                 )
             }
             // The text says what was wrong; the title stays one string per
-            // kind, which is what the big meter's fit cache keys on. Text from
-            // a meter or a file is escaped so a control byte cannot act. Mid-read
-            // the worker keeps reading and the next good frame clears it; at the
-            // open the session has ended, so the way back in is said too.
+            // kind, which the big meter draws as a line under the reading. Text
+            // from a meter or a file is escaped so a control byte cannot act.
+            // Mid-read the worker keeps reading and the next good frame clears
+            // it; at the open the session has ended, so the way back in is said
+            // too.
             Diagnosis::BadData | Diagnosis::OtherMeter(_) => {
                 let mut body = escape_controls(&l10n.error(error)).into_owned();
                 // The way out a wrong pick explains: the meter to pick, when

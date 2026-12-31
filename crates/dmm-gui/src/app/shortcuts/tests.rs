@@ -36,10 +36,6 @@ pub(super) fn graph_help_rows<'a>(
         .flat_map(move |section| help_rows(keymap, ctx, l10n, section, false, false))
 }
 
-/// The table is walked in order and the first match wins, so a key bound
-/// twice on one machine gives the second binding no way to fire. The two
-/// fullscreen bindings are the case this has to allow: same key combo is
-/// what is forbidden, and those two differ in both.
 /// A tool that `view_state.rs` leaves out would be lost with every export.
 #[test]
 fn an_export_brings_every_tool_back() {
@@ -68,6 +64,10 @@ fn an_export_brings_every_tool_back() {
     }
 }
 
+/// The table is walked in order and the first match wins, so a key bound
+/// twice on one machine gives the second binding no way to fire. The two
+/// fullscreen bindings are the case this has to allow: same key combo is
+/// what is forbidden, and those two differ in both.
 #[test]
 fn no_key_is_bound_twice_on_one_os() {
     for is_mac in [false, true] {

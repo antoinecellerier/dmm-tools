@@ -139,8 +139,8 @@ actions! {
     // The arrows that scroll, with Ctrl, Cmd on macOS: a step to whatever is
     // drawn next, of any kind. The steps to one kind alone have no key until
     // the user gives them one. A row of the help each, unlike the pairs
-    // above: the key column never wraps, and the two chords side by side
-    // would be the widest cell of the help by far.
+    // above: the two chords side by side would be the widest cell of the help
+    // by far.
     Graph(GraphAction::PreviousEvent) =>
         row("graph_event_previous", &[ctrl(Key::ArrowLeft)], |l| {
             tr!(l, "shortcuts-graph-event-previous")

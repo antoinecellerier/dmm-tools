@@ -308,8 +308,9 @@ fn some_small_trees() {
     }
 }
 
+/// `cargo test --release -p dmm-layout --test small -- --ignored`
 #[test]
-#[ignore]
+#[ignore = "goes through millions of trees"]
 fn every_small_tree() {
     trees();
 }

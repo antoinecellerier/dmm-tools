@@ -1051,9 +1051,6 @@ fn text_bounds(nodes: &[(NodeId, Node)], needle: &str) -> Option<egui::Rect> {
 /// window entirely. The issue now takes the reading's place: the title is
 /// on screen whatever shape the window is, the steps are not drawn there
 /// at all, and a hint line says how to get them back.
-/// The fit re-measures only the layout it drew, so the notice used to be
-/// judged against a cached default tuned to a seven-character value and
-/// lost the stacked layout in windows that plainly had the height for it.
 /// A 3:2 window stacks the title under the dashes; a strip lays them out
 /// side by side.
 #[test]
@@ -1192,11 +1189,10 @@ fn outside(nodes: &[(NodeId, Node)], screen: egui::Rect) -> Vec<String> {
         .collect()
 }
 
-/// The fit closes on what the reading showed then. A HOLD badge arriving
-/// afterwards wraps the mode line of a narrow window and lengthens the
-/// row of a wide one, which used to push the buttons under the bottom
-/// edge or the badges past the right one. The reading is fitted again with
-/// it and keeps that size once HOLD is released: a badge that comes and
+/// A HOLD badge arriving wraps the mode line of a narrow window and
+/// lengthens the row of a wide one, which must not push the buttons under
+/// the bottom edge or the badges past the right one. The reading makes room
+/// for it and keeps that size once HOLD is released: a badge that comes and
 /// goes resizes it once.
 #[test]
 fn a_badge_arriving_after_the_fit_keeps_the_buttons_in_the_window() {
@@ -1231,11 +1227,9 @@ fn a_badge_arriving_after_the_fit_keeps_the_buttons_in_the_window() {
     }
 }
 
-/// What the fit's key does not name can still outgrow it: a resistance
-/// auto-ranging from \u{03A9} to k\u{03A9} keeps its mode and gains a
-/// character at the value's size, which used to run the unit past the
-/// window's right edge. The fit grows to what the frame drew, and the
-/// reading shrinks to fit.
+/// A resistance auto-ranging from \u{03A9} to k\u{03A9} keeps its mode and
+/// gains a character at the value's size. The reading shrinks for it, and the
+/// unit stays inside the window's right edge.
 #[test]
 fn a_reading_that_outgrows_the_fit_stays_in_the_window() {
     for (w, h) in [(400.0, 400.0), (600.0, 400.0)] {
@@ -1301,11 +1295,8 @@ fn list_choices(app: &mut App, modes: [&'static str; 2], ranges: [&'static str; 
 }
 
 /// A meter stepping up a range keeps its mode and its badges, and its
-/// range gains a character on the mode line: 22 V to 220 V. That is less
-/// than a frame must outgrow the fit by to raise it, so where the line
-/// was as wide as the window its last badge hung out of the right edge
-/// until the next resize. The range is part of the fit's key: the
-/// reading is fitted again with the range the line now shows.
+/// range gains a character on the mode line: 22 V to 220 V. Where the line
+/// was as wide as the window, its last badge stays inside the right edge.
 #[test]
 fn a_range_gaining_a_character_keeps_the_mode_line_in_the_window() {
     // A reading, the modes its meter lists and the two ranges.
@@ -1556,11 +1547,9 @@ fn the_big_meter_is_settled_from_the_first_frame() {
 
 /// With both panels hidden the reading is drawn alone and fitted to the
 /// window, with the connection help, specs and statistics under it. A
-/// meter going quiet after the fit closed used to add the help to a
-/// window already full, pushing the statistics under the bottom edge.
-/// The notice is part of the fit's key whatever the big-meter mode: the
-/// reading shrinks to make room for the help, and is fitted again
-/// without it when readings come back.
+/// meter going quiet adds the help to a window already full, which must
+/// not push the statistics under the bottom edge: the reading shrinks to
+/// make room for the help, and grows back when readings do come.
 #[test]
 fn help_arriving_under_the_meter_alone_keeps_the_statistics_in_the_window() {
     let (w, h) = (1000.0, 540.0);
@@ -1756,12 +1745,9 @@ fn a_notice_that_comes_and_goes_resizes_the_big_meter_once() {
     }
 }
 
-/// A range step fits the reading again, and the first pass can close
-/// the fit on its own, raised: the line one character longer is within
-/// what a pass settles by. The frame on screen was drawn before the
-/// raise, with the line past the window's edge, and no other was asked
-/// for until the meter's next reading, seconds away on a slow range.
-/// Whenever the window goes idle, the frame it holds is inside it.
+/// A range step makes the mode line a character longer, and the meter's next
+/// reading can be seconds away on a slow range. Whenever the window goes
+/// idle, the frame it holds is inside it.
 #[test]
 fn the_frame_left_on_screen_after_a_range_step_is_in_the_window() {
     for (mode, w, h) in [
@@ -1868,13 +1854,11 @@ fn one_missed_read_draws_no_line_under_the_big_meter() {
 }
 
 /// A meter that misses one read is waited for under the reading's own
-/// size. The waiting notice used to re-open the fit as it arrived, after
-/// a single read timeout, and again as the next reading cleared it, so
-/// with both panels hidden the reading and all under it shrank and grew
-/// back at every missed read. The meter alone now takes the notice from
-/// the second read missed in a row, drawn and fitted together, so the
-/// statistics stay in the window; a meter that has yet to answer is
-/// waited for from the first, with no reading to keep still.
+/// size. With both panels hidden, a notice drawn after a single read timeout
+/// would shrink the reading and all under it, and the next reading grow them
+/// back. The meter alone takes the notice from the second read missed in a
+/// row, and the statistics stay in the window; a meter that has yet to answer
+/// is waited for from the first, with no reading to keep still.
 #[test]
 fn one_missed_read_leaves_the_reading_alone_at_its_size() {
     for (w, h) in [(1000.0, 540.0), (600.0, 400.0)] {
@@ -1998,9 +1982,9 @@ fn with_two_sub_values() -> App {
     app
 }
 
-/// Resize one window through `sizes` and hold it at each: once the fit
-/// has had its passes, every further frame must draw what the one before
-/// drew and ask for no other. Returns the sizes that kept moving.
+/// Resize one window through `sizes` and hold it at each: after the first
+/// frames, every further one must draw what the one before drew and ask for
+/// no other. Returns the sizes that kept moving.
 fn sizes_that_never_settle(app: &mut App, sizes: impl Iterator<Item = (u16, u16)>) -> Vec<String> {
     let ctx = crate::app::styled_context();
     ctx.enable_accesskit();
@@ -2014,8 +1998,8 @@ fn sizes_that_never_settle(app: &mut App, sizes: impl Iterator<Item = (u16, u16)
                 app.show_window(ui, &ctx);
             })
         };
-        // The fit's passes and its closing frame, then the frames the
-        // grid and the layout take to follow it.
+        // The frames egui's own state, such as a scroll bar, takes to follow
+        // the new size.
         for _ in 0..12 {
             frame();
         }

@@ -111,18 +111,6 @@ pub(crate) fn reading_region_id() -> egui::Id {
     egui::Id::unique("dmm_reading")
 }
 
-/// Lay the spoken reading over `rect`, the row that draws it: a polite live
-/// region whose text is the whole reading, value, mode, flags and the app's
-/// own state.
-///
-/// It is a leaf of its own, beside the row, not the row itself, for two
-/// reasons. AccessKit drops `GenericContainer` nodes, which is what a
-/// `ui.horizontal` is, so a label set on the row never reaches a screen
-/// reader. And a node with no live setting of its own takes its parent's, so
-/// on the row every label inside it — the value above all, new with every
-/// reading — became a live region of its own, and Narrator cut itself off at
-/// each one. A `Role::Label` takes its name from its value on Windows.
-///
 /// Keep `id` and everything under it from screen readers: the labels that
 /// draw the reading, which the spoken reading says whole. Narrator reads the
 /// item its cursor is on again at each change of its text, so a cursor on a
@@ -281,6 +269,18 @@ impl Announcer {
     }
 }
 
+/// Lay the spoken reading over `rect`, the row that draws it: a polite live
+/// region whose text is the whole reading, value, mode, flags and the app's
+/// own state.
+///
+/// It is a leaf of its own, beside the row, not the row itself, for two
+/// reasons. AccessKit drops `GenericContainer` nodes, which is what a
+/// `ui.horizontal` is, so a label set on the row never reaches a screen
+/// reader. And a node with no live setting of its own takes its parent's, so
+/// on the row every label inside it — the value above all, new with every
+/// reading — became a live region of its own, and Narrator cut itself off at
+/// each one. A `Role::Label` takes its name from its value on Windows.
+///
 /// `make_label` is only called when the label is shown. The [`Announcer`]
 /// keeps it in `ctx.data` as an `Arc<str>`, so a frame that shows nothing
 /// new costs a refcount, and the node is rebuilt every frame: egui rebuilds

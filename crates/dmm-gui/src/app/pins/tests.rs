@@ -1,5 +1,6 @@
 use super::*;
 use crate::app::connection::DmmMessage;
+use crate::app::connection_issue::ConnectionIssue;
 use crate::app::test_support::{
     ColumnSeen, Columns, a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts,
     finger_down, finger_up, headless_frame, key_tap, node_rect, to_rect,
@@ -8,6 +9,7 @@ use crate::layout::{Room, found, room, scrolled, set_room};
 use crate::settings::Density;
 use crate::settings::layouts::MAX_COLUMNS;
 use dmm_layout::Found;
+use dmm_lib::error::Error;
 use dmm_lib::flags::StatusFlags;
 use dmm_lib::measurement::{Elapsed, NO_UNIT};
 use eframe::egui::accesskit::{Node, NodeId, Toggled};
@@ -713,8 +715,8 @@ fn the_mode_line_and_the_pin_keep_their_presses() {
     assert!(stacked >= 12, "{stacked} stacked");
 }
 
-/// In the big meter the fit follows the badges, and still the sub-values
-/// move once at most while the reading keeps its size.
+/// The big meter makes room for the badges, and still the sub-values move
+/// once at most while the reading keeps its size.
 #[test]
 fn a_badge_moves_the_sub_values_of_the_big_meter_once_at_most() {
     let mut moved = 0;
@@ -2206,6 +2208,63 @@ fn every_window_holds_the_reading() {
         }
     }
     assert!(scrolled.iter().all(|n| *n >= 4), "{scrolled:?}");
+}
+
+/// What is wrong with the connection, each with its title.
+fn issues() -> [(ConnectionIssue, &'static str); 2] {
+    let unreadable = Error::ChecksumMismatch {
+        expected: 0x01a3,
+        actual: 0x0003,
+    };
+    [
+        (Error::Timeout, "No response from meter"),
+        (unreadable, "Meter sent data that could not be read"),
+    ]
+    .map(|(error, title)| (ConnectionIssue::of(error), title))
+}
+
+/// With both panels hidden the window has room for the connection help under
+/// the reading, and for the statistics under that.
+#[test]
+fn a_small_window_holds_the_connection_help_and_the_statistics() {
+    for labels in [&[][..], &["Frequency", "Period"]] {
+        for (issue, title) in issues() {
+            let mut window = Window::new(few(labels), 420.0, 240.0);
+            for layout in window.app.settings.layouts.all_mut() {
+                layout.set_shown(crate::settings::Panel::Graph, false);
+                layout.set_shown(crate::settings::Panel::Recording, false);
+            }
+            window.app.deliver(DmmMessage::Measurement(few(labels)));
+            window.app.connection.last_error = Some(issue);
+            window.settle();
+            window.at_least(420.0, 240.0);
+            let case = format!("{title}, {}", window.size);
+            assert_eq!(window.faults(), [""; 0], "{case}");
+            for text in [title, "\u{3c3}"] {
+                let shown = window.texts.iter().any(|(t, _)| t.starts_with(text));
+                assert!(shown, "{case}: no {text}");
+            }
+        }
+    }
+}
+
+/// The smallest window of the big meter has room for the notice's line under
+/// the reading.
+#[test]
+fn the_smallest_window_holds_the_notice() {
+    for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
+        for rows in [0, 1, 4, 15] {
+            for (issue, title) in issues() {
+                let mut window = Window::every_row(rows, mode, Density::Compact);
+                window.app.connection.last_error = Some(issue);
+                window.fit(window.size);
+                window.at_least(0.0, 0.0);
+                let case = format!("{mode:?} {rows} {title}, {}", window.size);
+                assert_eq!(window.faults(), [""; 0], "{case}");
+                assert!(window.ink(title).is_some(), "{case}");
+            }
+        }
+    }
 }
 
 /// From the least height up, one pixel after another where the rows stop

@@ -30,10 +30,11 @@ that it does not grow with the session, and are meant for a release build:
 `cargo test --release -p dmm-gui -- --ignored cost` runs them. The others in
 `dmm-gui` reach api.github.com, need a particular X server or Wayland
 compositor, or depend on this machine's fonts, and the comment above each
-says how to run it alone. Never run `--ignored` without a filter on your
-desktop: the X11 keyboard test switches the X server's keyboard layout. The
-ignored tests in `dmm-shared` are translation reports
-([Translations](#translations)).
+says how to run it alone. The one in `dmm-layout`
+lays out every small tree, for a change to the layout engine. Never run
+`--ignored` without a filter on your desktop: the X11 keyboard test switches
+the X server's keyboard layout. The ignored tests in `dmm-shared` are
+translation reports ([Translations](#translations)).
 
 Tests that would otherwise wait drive session time instead of elapsing it:
 build a `Clock::manual()`, hand it to what keeps session time, then call

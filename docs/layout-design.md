@@ -263,7 +263,8 @@ two are each better than the other, so the next frame with the same content is
 the same.
 
 **Tested on every small tree.** What is true of all trees two kinds deep is
-true of the kinds two by two, and `tests/small.rs` can go through all of them.
+true of the kinds two by two. `tests/small.rs` goes through some of them each
+time, and through all when asked, as after a change to the engine.
 `tests/random.rs` makes larger ones, and `tests/kinds.rs` says what each kind
 does on the smallest tree that shows it. Trees with clones in them are compared
 with the same ones made without. They found faults no window had shown
@@ -279,8 +280,11 @@ last. One that has nothing to show this time is left out of the list: an empty
 one always fits, so the forms after it would never be taken, and a debug build
 stops at it. The last is
 the one a window too small for anything gets, so it takes the least; the others
-need not get smaller one by one. What only some windows have room for is a
-choice that `adds_no_line`, which needs no thought about its rank.
+need not get smaller one by one. A lower last form does not wait for the
+smallest window: every window that can't leave the graph its comfort takes it,
+and the height it saves can go to a better form of a part that ranks higher.
+Try the heights in between. What only some windows have room for is a choice
+that `adds_no_line`.
 
 **Something that comes and goes.** A badge or a warning goes into the `wrap` or
 the row it is read with. A row of texts or a `wrap` that is held keeps its
@@ -289,11 +293,16 @@ it is `room_for` the longest.
 
 **Something only where there is room anyway.** At the end of a line, such as a
 unit or a cable's name: a choice between it and `nothing()` that
-`adds_no_line`. No text shrinks for it either.
+`adds_no_line`. No text shrinks for it either. Once the line has broken anyway
+there is room again, so it can show in a narrow window and not in a wider one.
+Of two in one place the one of the lower `rank` gets the room, and of two with
+the same rank the first in the tree.
 
 **What to hold.** What changes while readings tick, and would move or resize
 something else each time: a figure, its unit, a badge that comes and goes. Not
-what only the user changes.
+what only the user changes. The name is for one thing: where two forms of a
+choice break the same words another way, each holds its own, or one would be
+counted as high as the other.
 
 **What belongs in an epoch.** What makes it another reading: the meter, the mode
 and whether there are sub-values. Not a range or a badge, or the room would be

@@ -1152,8 +1152,7 @@ mod tests {
         assert_whole_and_centred(&run);
     }
 
-    /// The column count is chosen from last frame's heights; it must not
-    /// flip between layouts frame after frame, from a fresh open on.
+    /// The layout is the same frame after frame, from a fresh open on.
     #[test]
     fn the_help_layout_settles() {
         for (columns, window) in [(2, window_for(2, 1425.0)), (3, window_for(3, 2000.0))] {

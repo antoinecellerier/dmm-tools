@@ -288,8 +288,8 @@ out:
 - Logging: `env_logger` writes to stderr (`dmm-shared`'s `logging`);
   Android applications log to logcat.
 - The command line, parsed from `std::env::args_os()` in
-  `crates/dmm-gui/src/lib.rs`, and the `eframe::run_native()` calls beside
-  it (replaced by `android_main`).
+  `crates/dmm-gui/src/cli.rs`, and the `eframe::run_native()` calls in
+  `crates/dmm-gui/src/lib.rs` (replaced by `android_main`).
 - Window size, maximise and decoration commands, untested on Android, and
   the system-font lookup through `fontique`, an
   [open check](../verification-backlog.md#android-build).
