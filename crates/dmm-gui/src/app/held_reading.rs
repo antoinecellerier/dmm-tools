@@ -219,10 +219,10 @@ fn same_reading(shown: &Measurement, m: &Measurement) -> bool {
 }
 
 /// Whether `m` has the rows of the reading `shown` is of: as
-/// [`same_reading`], and COMP and the meter's own recording, which bring
-/// rows of theirs, as they were.
+/// [`same_reading`], and COMP, the meter's own recording and the DM40's At
+/// load, which bring rows of theirs or take some away, as they were.
 fn same_rows(shown: &Measurement, m: &Measurement) -> bool {
-    let shows = |f: &StatusFlags| (f.comp, f.record);
+    let shows = |f: &StatusFlags| (f.comp, f.record, f.at_load);
     same_reading(shown, m) && shows(&shown.flags) == shows(&m.flags)
 }
 
@@ -644,7 +644,7 @@ mod tests {
     fn a_change_of_mode_or_flags_forgets_the_rows() {
         let t0 = Instant::now();
         type Change = fn(&mut Measurement);
-        let changes: [(&str, Change); 10] = [
+        let changes: [(&str, Change); 11] = [
             ("mode", |m| m.mode = "V DC".into()),
             ("hold", |m| m.flags.hold = true),
             ("rel", |m| m.flags.rel = true),
@@ -655,6 +655,7 @@ mod tests {
             ("peak min", |m| m.flags.peak_min = true),
             ("comp", |m| m.flags.comp = true),
             ("record", |m| m.flags.record = true),
+            ("at load", |m| m.flags.at_load = true),
         ];
         for (what, change) in changes {
             let mut next = rows_of(&["Max"], at(t0, 100));

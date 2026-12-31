@@ -967,6 +967,25 @@ fn the_list_keeps_to_the_window_and_closes() {
     assert!(!window.list_open(), "another mode closes it");
 }
 
+/// The longest units there are end inside the rows' padding.
+#[test]
+fn the_lists_have_room_for_a_unit_of_four_letters() {
+    let mut m = power();
+    for (sub, unit) in m.aux_values.iter_mut().zip(["mvar", "kVAh", "MVAh"]) {
+        sub.unit = unit.into();
+    }
+    let mut window = Window::new(m, 1280.0, 800.0);
+    window.click(PINS);
+    let row = window.node("Voltage").expect("a row").bounds().unwrap();
+    let list = window.ctx.read_response(list_id()).expect("open").rect;
+    for unit in ["mvar", "kVAh", "MVAh"] {
+        let shown = |ink: &&Ink| ink.text == unit && list.contains_rect(ink.rect);
+        let ink = window.inks.iter().find(shown).expect(unit);
+        let edge = row.x1 as f32 - crate::listbox::ROW_PADDING.x;
+        assert!(ink.rect.right() <= edge, "{unit}: {:?}, {edge}", ink.rect);
+    }
+}
+
 /// The choices are kept under the model connected, not the one the
 /// settings name, and for a file that names none for the session only.
 #[test]

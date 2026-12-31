@@ -182,7 +182,7 @@ pub(crate) const ROW_PADDING: Vec2 = vec2(4.0, 2.0);
 /// Characters a value and its unit have room for, so that a list keeps its
 /// width as they change.
 const VALUE_CHARS: usize = 8;
-const UNIT_CHARS: usize = 3;
+const UNIT_CHARS: usize = 4;
 /// Between an opener and its list, and a list and the window's edge.
 const LIST_GAP: f32 = 4.0;
 
