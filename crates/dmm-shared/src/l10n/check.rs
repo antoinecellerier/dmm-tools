@@ -6,8 +6,8 @@
 //!
 //! Each crate runs [`check`] over its own `src/` from a test. The scan reads
 //! source text, so code behind `cfg` for another platform counts too. It
-//! skips comments, string literals and inline `#[cfg(test)]` modules, whose
-//! lookups are checked when the tests run.
+//! skips comments, string literals and `#[cfg(test)]` modules, inline or in a
+//! file of their own, whose lookups are checked when the tests run.
 
 use super::Resource;
 use fluent_syntax::ast;
@@ -28,19 +28,33 @@ pub struct Use {
     pub whole: bool,
 }
 
-/// Every `tr!` call in the `.rs` files under `dir`.
+/// Every `tr!` call in the `.rs` files under `dir`, but those of its test
+/// modules.
 pub fn scan(dir: &Path) -> Vec<Use> {
     let mut files = Vec::new();
     collect_rs(dir, &mut files);
     files.sort();
-    files
+    let texts: Vec<_> = files
         .iter()
-        .flat_map(|f| {
-            let text = std::fs::read_to_string(f).unwrap_or_default();
-            scan_text(&text)
+        .map(|f| (f, std::fs::read_to_string(f).unwrap_or_default()))
+        .collect();
+    let tests: Vec<PathBuf> = texts
+        .iter()
+        .flat_map(|(f, text)| {
+            let names = test_modules(blank(text).1.as_bytes());
+            names.into_iter().map(|module| module_path(f, &module.name))
+        })
+        .collect();
+    texts
+        .iter()
+        // Each path has no extension: it covers the module's file and the
+        // folder of those under it.
+        .filter(|(f, _)| !tests.iter().any(|t| f.with_extension("").starts_with(t)))
+        .flat_map(|(f, text)| {
+            scan_text(text)
                 .into_iter()
                 .map(|(line, id, args, whole)| Use {
-                    file: f.clone(),
+                    file: f.to_path_buf(),
                     line,
                     id,
                     args,
@@ -49,6 +63,15 @@ pub fn scan(dir: &Path) -> Vec<Use> {
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+/// The path without extension of the module `name` declared in `file`.
+fn module_path(file: &Path, name: &str) -> PathBuf {
+    let own = file.with_extension("");
+    match own.file_name().and_then(|stem| stem.to_str()) {
+        Some("mod" | "lib" | "main") => own.with_file_name(name),
+        _ => own.join(name),
+    }
 }
 
 fn collect_rs(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -111,8 +134,7 @@ fn scan_text(text: &str) -> Vec<(usize, String, Vec<String>, bool)> {
 /// `text` with its comments and inline `#[cfg(test)]` modules blanked, and
 /// that again with the insides of string and character literals blanked
 /// too. Each blanked byte becomes a space and newlines stay, so offsets and
-/// line numbers match the source in both. A test module declared out of
-/// line (`mod tests;`) blanks nothing: the scan reads its file as any other.
+/// line numbers match the source in both.
 fn blank(text: &str) -> (String, String) {
     fn spaces(v: &mut [u8]) {
         for b in v.iter_mut().filter(|b| **b != b'\n') {
@@ -200,56 +222,87 @@ fn blank(text: &str) -> (String, String) {
             i += 1;
         }
     }
-    // Inline test modules, found where comments and literals can't fake one.
-    let mut from = 0;
-    while let Some(n) = find(&bare[from..], b"#[cfg(test)]") {
-        let start = from + n;
-        from = start + 1;
-        let mut j = start + b"#[cfg(test)]".len();
-        let skip_space = |j: &mut usize| {
-            while bare.get(*j).is_some_and(u8::is_ascii_whitespace) {
-                *j += 1;
-            }
-        };
-        skip_space(&mut j);
-        if !bare[j..].starts_with(b"mod") || !bare.get(j + 3).is_some_and(u8::is_ascii_whitespace) {
-            continue;
+    for module in test_modules(&bare) {
+        if let Some(range) = module.inline {
+            spaces(&mut code[range.clone()]);
+            spaces(&mut bare[range]);
         }
-        j += 3;
-        skip_space(&mut j);
-        while bare
-            .get(j)
-            .is_some_and(|c| c.is_ascii_alphanumeric() || *c == b'_')
-        {
-            j += 1;
-        }
-        skip_space(&mut j);
-        if bare.get(j) != Some(&b'{') {
-            continue;
-        }
-        let mut depth = 0usize;
-        let mut end = bare.len();
-        for (k, &c) in bare.iter().enumerate().skip(j) {
-            match c {
-                b'{' => depth += 1,
-                b'}' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        end = k + 1;
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-        spaces(&mut code[start..end]);
-        spaces(&mut bare[start..end]);
-        from = end;
     }
     (
         String::from_utf8_lossy(&code).into_owned(),
         String::from_utf8_lossy(&bare).into_owned(),
     )
+}
+
+/// A `#[cfg(test)]` module, and where all of it is if it is not in a file of
+/// its own.
+struct TestModule {
+    name: String,
+    inline: Option<std::ops::Range<usize>>,
+}
+
+/// The test modules in `bare`, where comments and literals can't fake one.
+fn test_modules(bare: &[u8]) -> Vec<TestModule> {
+    const CFG: &[u8] = b"#[cfg(test)]";
+    let word = |from: usize| {
+        let c = |c: &&u8| c.is_ascii_alphanumeric() || **c == b'_';
+        from + bare[from..].iter().take_while(c).count()
+    };
+    let space = |from: usize| {
+        let c = |c: &&u8| c.is_ascii_whitespace();
+        from + bare[from..].iter().take_while(c).count()
+    };
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(n) = find(&bare[from..], CFG) {
+        let start = from + n;
+        from = start + CFG.len();
+        let mut at = space(from);
+        if &bare[at..word(at)] == b"pub" {
+            at = space(word(at));
+            if bare.get(at) == Some(&b'(') {
+                let Some(close) = find(&bare[at..], b")") else {
+                    break;
+                };
+                at = space(at + close + 1);
+            }
+        }
+        if &bare[at..word(at)] != b"mod" {
+            continue;
+        }
+        let name = space(word(at));
+        let end = word(name);
+        let open = space(end);
+        let inline = match bare.get(open) {
+            Some(b';') => None,
+            Some(b'{') => {
+                from = block_end(bare, open);
+                Some(start..from)
+            }
+            _ => continue,
+        };
+        out.push(TestModule {
+            name: String::from_utf8_lossy(&bare[name..end]).into_owned(),
+            inline,
+        });
+    }
+    out
+}
+
+/// Past the brace that closes the one at `open`.
+fn block_end(bare: &[u8], open: usize) -> usize {
+    let mut depth = 0usize;
+    for (at, c) in bare.iter().enumerate().skip(open) {
+        match c {
+            b'{' => depth += 1,
+            b'}' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            return at + 1;
+        }
+    }
+    bare.len()
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -633,8 +686,8 @@ fn f() {
     }
 
     /// An inline test module ends at its closing brace, braces in its
-    /// literals and comments aside, and one declared out of line hides
-    /// nothing.
+    /// literals and comments aside, and one in a file of its own hides nothing
+    /// of the file that declares it.
     #[test]
     fn only_inline_test_modules_are_skipped() {
         let src = r##"
@@ -653,6 +706,36 @@ fn g<'a>(s: &'a str) { tr!(l, "after-inline"); }
 "##;
         let found: Vec<String> = scan_text(src).into_iter().map(|(_, id, ..)| id).collect();
         assert_eq!(found, ["after-out-of-line", "after-inline"]);
+    }
+
+    /// A test module's file and those under it are skipped, wherever the
+    /// module is declared, and no other file.
+    #[test]
+    fn the_files_of_test_modules_are_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let module = "#[cfg(test)]\npub(crate) mod tests;\n";
+        for (file, text) in [
+            ("lib.rs", format!("{module}mod a; mod b; mod testsuite;")),
+            ("tests.rs", String::new()),
+            ("tests/more.rs", String::new()),
+            ("testsuite.rs", String::new()),
+            ("a.rs", module.to_string()),
+            ("a/tests.rs", String::new()),
+            ("b/mod.rs", module.to_string()),
+            ("b/tests/mod.rs", String::new()),
+            ("b/c.rs", String::new()),
+        ] {
+            let path = dir.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let used = format!("{text}\nfn f() {{ tr!(l, \"{file}\"); }}");
+            std::fs::write(path, used).unwrap();
+        }
+        let mut found: Vec<_> = scan(dir.path()).into_iter().map(|u| u.id).collect();
+        found.sort();
+        assert_eq!(
+            found,
+            ["a.rs", "b/c.rs", "b/mod.rs", "lib.rs", "testsuite.rs"]
+        );
     }
 
     /// Each attribute counts as used on its own, and each variable must be
