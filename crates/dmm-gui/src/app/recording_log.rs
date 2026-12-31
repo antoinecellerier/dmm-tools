@@ -14,8 +14,8 @@ use std::time::Instant;
 
 pub(super) use rows::log_line;
 use rows::{
-    LogLayout, LogRows, MIN_NOTE_WIDTH, MarkerRow, READABLE_NOTE_WIDTH, Row, RowGeometry, RowMenu,
-    TAG_PAD, TAG_TIP, delete_button, log_font, log_row, log_text_height, marker_row_label,
+    LogLayout, LogRows, MIN_NOTE_WIDTH, MarkerRow, READABLE_NOTE_WIDTH, Row, RowGeometry, TAG_PAD,
+    TAG_TIP, delete_button, log_font, log_row, log_text_height, marker_row_label,
     marker_text_widths, note_field, number_tag, roomy, sample_row, usual_reading_width,
 };
 
@@ -61,9 +61,7 @@ pub(super) struct MarkerList {
     /// began: it follows again once the selection, or the note it leads to,
     /// ends.
     held: Option<bool>,
-    /// The menu of the selected row.
-    row_menu: RowMenu,
-    /// Whether that menu was open last frame.
+    /// Whether the menu of the selected row was open last frame.
     menu_open: bool,
     /// Where the log was on screen last frame: a press on it holds it still.
     view: Option<egui::Rect>,
@@ -392,7 +390,7 @@ impl App {
                         let s = &samples[k];
                         let at = s.measurement.timestamp;
                         let selected = list.selected == Some(at);
-                        let asks = sample_row(ui, &layout, &l10n, s, selected, &mut list.row_menu);
+                        let asks = sample_row(ui, &layout, &l10n, s, selected);
                         // A tap while a row's menu is open only closes it.
                         let tapped = asks.tapped && !list.menu_open;
                         if asks.mark || tapped && selected {

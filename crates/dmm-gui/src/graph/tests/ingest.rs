@@ -1126,8 +1126,6 @@ fn a_decade_step_reaches_every_value_bearing_field() {
         minimap_drag: _,
         swipe: _,
         box_zoom: _,
-        menu_focus_pending: _,
-        menu_by_touch: _,
         more_lines: _,
         // A point of one epoch, read only in that epoch
         // (`pin_on_screen`): the step leaves it behind.

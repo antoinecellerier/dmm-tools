@@ -523,7 +523,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `graph/` | The graph's points and its drawing: the main plot (`egui_plot`), the minimap and the histogram |
 | `display/` | The reading in its three sizes |
 | `layout/` | The words a surface is written in, the pieces a `dmm-layout` tree is made of here, and drawing a solved one with egui |
-| `listbox.rs` | The keyboard-driven lists: the choice list the readout selectors, the language and Device lists and the menus share, and the lists of values to tick, for the pins and the graph's lines |
+| `listbox.rs` | The keyboard-driven lists: the choice list of the readout selectors, the language and the device, the menus, and the lists of values to tick, for the pins and the graph's lines |
 | `divider.rs` | The line that is dragged, or moved with the arrow keys, to resize a column, the recording or the histogram |
 | `text_marks.rs` | The marks under a text field's entry that won't be used as typed |
 | `recording.rs` | The sample store and its CSV, JSON and replay rendering |

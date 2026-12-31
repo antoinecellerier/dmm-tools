@@ -16,6 +16,7 @@ use super::labels::OverlayLabelData;
 use super::time::format_pointer_time;
 use super::{Graph, LimitSide};
 use crate::a11y::ResponseA11yExt;
+use crate::listbox::{self, menu_at_pointer};
 use crate::markers::Marker;
 
 /// How far the focus ring reaches past an entry: see
@@ -667,10 +668,8 @@ impl Graph {
     /// lines, the cursors, the alarm. What each entry acts on is fixed as
     /// the menu opens ([`MenuPoint`]).
     ///
-    /// Keyboard handling follows the Export… menu: the first entry that can
-    /// be picked takes the focus as the menu opens, the arrows move it, and
-    /// Tab or Esc close the menu. The focus then goes nowhere rather than to
-    /// the plot, where it would turn the graph's keys off.
+    /// The focus goes nowhere as it closes, rather than to the plot, where it
+    /// would turn the graph's keys off.
     #[expect(
         clippy::too_many_arguments,
         reason = "the menu reads separate graph and app state"
@@ -706,99 +705,28 @@ impl Graph {
             );
             self.menu = Some(MenuPoint { scope, ..point });
         }
-        if opened {
-            // Kept for as long as the menu is open: the finger lifts.
-            self.menu_by_touch = ctx.input(|i| i.any_touches());
-        }
-        let popup_id = plot_menu_id();
-        let was_open = egui::Popup::is_id_open(&ctx, popup_id);
-        if was_open {
-            let stale = self
-                .menu
-                .as_ref()
-                .is_none_or(|m| m.epoch != self.history_epoch);
-            let leave = ctx.input_mut(|i| {
-                i.consume_key(egui::Modifiers::NONE, egui::Key::Tab)
-                    | i.consume_key(egui::Modifiers::SHIFT, egui::Key::Tab)
-                    | i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-            });
-            if leave || stale {
-                egui::Popup::close_id(&ctx, popup_id);
-                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-            }
-        }
         let Some(menu) = self.menu.clone() else {
             return;
         };
         let unit = self.plotted_unit().to_string();
-        let cursors = self.cursors;
         let reading_secs = menu.reading.as_ref().map(|r| self.elapsed_secs(r.at));
-        // Asked again the frame after it opens: the right-click that opened
-        // it is a click outside the entry, which surrenders its focus.
-        let focus_again = std::mem::take(&mut self.menu_focus_pending);
-        let mut entry_ids = Vec::new();
-        let mut picked = None;
         // One menu, opened from the plot or the axes' strips or a flag, at
         // the pointer; a click on the plot closes it, as a context menu's
-        // own does.
+        // own does, and so does a restart of the history under it.
+        let stale = menu.epoch != self.history_epoch;
         let open = if opened {
-            Some(egui::SetOpenCommand::Bool(true))
-        } else if plot.clicked() {
-            Some(egui::SetOpenCommand::Bool(false))
+            Some(true)
         } else {
-            None
+            (plot.clicked() || stale).then_some(false)
         };
-        let mut popup = egui::Popup::menu(plot)
-            .style(crate::app::Sizing::menu_style(&ctx))
-            .id(popup_id)
-            .open_memory(open)
-            .at_pointer_fixed();
-        if self.menu_by_touch {
-            popup = crate::app::Sizing::above_the_finger(popup);
-        }
-        popup.show(|ui| {
-            let entries = add_entries(ui, l10n, &menu, &unit, cursors, reading_secs);
-            let enabled: Vec<egui::Response> = entries
-                .iter()
-                .filter(|(entry, _)| entry.enabled())
-                .map(|(entry, _)| entry.clone())
-                .collect();
-            if (!was_open || focus_again)
-                && let Some(first) = enabled.first()
-            {
-                first.request_focus();
-            }
-            for (entry, pick) in &entries {
-                // Menu entries have no frame, so egui's focus styling is a
-                // fill too faint to find; ring the focused one.
-                crate::a11y::paint_focus_ring(ui, entry);
-                if was_open && entry.clicked() {
-                    picked = Some(*pick);
-                }
-                entry_ids.push(entry.id);
-            }
-            // A disabled entry cannot take the focus, so it is not a stop
-            // for the arrows either: Down would strand the focus on it.
-            crate::listbox::navigate_choice_entries(ui.ctx(), &enabled);
+        let popup = menu_at_pointer(plot, plot_menu_id(), open);
+        let picked = listbox::menu(popup, None, |ui| {
+            add_entries(ui, l10n, &menu, &unit, self.cursors, reading_secs)
         });
         if let Some(pick) = picked {
-            // Enter and Space click without a pointer click, which is the
-            // only thing a menu closes on by itself.
-            egui::Popup::close_id(&ctx, popup_id);
             self.apply_pick(pick, &menu);
         }
-        let is_open = egui::Popup::is_id_open(&ctx, popup_id);
-        if !was_open && is_open {
-            self.menu_focus_pending = true;
-        }
-        if was_open && !is_open {
-            ctx.memory_mut(|m| {
-                for id in entry_ids {
-                    m.surrender_focus(id);
-                }
-            });
-        }
-        if !is_open {
+        if !egui::Popup::is_id_open(&ctx, plot_menu_id()) {
             self.menu = None;
         }
     }

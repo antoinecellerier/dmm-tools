@@ -97,7 +97,6 @@ pub(super) enum ExportFormat {
 
 impl ExportFormat {
     /// Every file Export… can write, in the order its menu offers them.
-    #[cfg(test)]
     pub(super) const ALL: [Self; 5] = [
         Self::Csv(Rows::All),
         Self::Json(Rows::All),

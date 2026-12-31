@@ -7,7 +7,7 @@ use crate::app::shortcuts::{Keymap, Shortcut};
 use dmm_shared::export::Rows;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::{tr, tr_keys};
-use eframe::egui::{self, FocusDirection, Key, Modifiers, Ui};
+use eframe::egui::{self, Ui};
 use log::info;
 use std::time::Instant;
 
@@ -21,6 +21,7 @@ use super::{App, ConnectionState, Sizing};
 use crate::divider::{Divider, Moves};
 use crate::graph::{Among, Direction, Feed, MenuAction, NoFurther};
 use crate::layout::{Cx, LINE_ACROSS, Node, Text, button, column, custom, said, size_of, wrap};
+use crate::listbox::menu;
 use crate::recording::{BufferRole, Recording};
 use crate::settings::{GraphLines, MIN_RECORDING_HEIGHT};
 
@@ -148,9 +149,6 @@ pub(super) struct RecordingPanel {
     /// The user chose to quit at the prompt: the close it sends goes
     /// through on the next pass, and nothing after.
     quitting: bool,
-    /// The Export… menu opened this frame; its first entry still has to be
-    /// given the focus — see `show_export_menu`.
-    export_menu_focus_pending: bool,
     /// How high the panel could be made beside the graph when it was last
     /// drawn, for the line between them.
     pub(super) most_height: f32,
@@ -502,159 +500,73 @@ impl App {
         joined(cx.ui, save, menu)
     }
 
-    /// The menu under the Export… arrow. Keyboard handling follows the
-    /// readout lists in `display/readout.rs` (`listbox.rs`): focus lands on
-    /// the first entry as the menu opens, the arrows move it, Enter picks,
-    /// and Tab or Esc leave with the focus back on the arrow.
+    /// The menu under the Export… arrow.
     fn show_export_menu(&mut self, arrow: &egui::Response) {
-        let ctx = arrow.ctx.clone();
-        let popup_id = arrow.id.with("export_menu");
-        // Read before `show`, which is where the arrow's click toggles it:
-        // "the menu was open as this frame began".
-        let was_open = egui::Popup::is_id_open(&ctx, popup_id);
-
-        // Handled before the menu is drawn so this frame already shows it
-        // closed; `move_focus(None)` cancels the jump egui queued from Tab.
-        if was_open {
-            let leave = ctx.input_mut(|i| {
-                i.consume_key(Modifiers::NONE, Key::Tab)
-                    | i.consume_key(Modifiers::SHIFT, Key::Tab)
-                    | i.consume_key(Modifiers::NONE, Key::Escape)
-            });
-            if leave {
-                egui::Popup::close_id(&ctx, popup_id);
-                ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
-            }
+        let popup = egui::Popup::menu(arrow).id(arrow.id.with("export_menu"));
+        if let Some(format) = menu(popup, Some(arrow.id), |ui| self.export_entries(ui)) {
+            self.export_recording(&arrow.ctx, format);
         }
+    }
 
+    /// The entries of the Export… menu, each with the file it writes.
+    fn export_entries(&self, ui: &mut Ui) -> Vec<(egui::Response, ExportFormat)> {
+        let l10n = &self.l10n;
+        let recording = &self.capture.recording;
         // An empty buffer names no meter yet: the click says there is
         // nothing to save, rather than this entry claiming the meter has no
         // frames.
         let replay_possible =
-            self.replay_device_id().is_some() || self.capture.recording.export_samples().len() == 0;
-        // The click that opens the menu counts as a click outside the entry
-        // that takes the focus, so egui surrenders that focus the next time
-        // the entry is read back (`Context::get_response`) — which the page
-        // scroller does every frame, to keep the focused widget in view. So
-        // the request is repeated on the following frame, once the click is
-        // gone; the opening frame is an invisible sizing pass anyway.
-        let focus_again = std::mem::take(&mut self.recording_panel.export_menu_focus_pending);
-        let l10n = self.l10n.clone();
-        let mut picked = None;
-        egui::Popup::menu(arrow)
-            .style(crate::app::Sizing::menu_style(&ctx))
-            .id(popup_id)
-            .show(|ui| {
-                // Each entry's hover names its key, once it has one.
-                let keys = |format| self.keymap.keys(Shortcut::Export(format), &ctx, &l10n);
-                let csv = ui.button(tr!(l10n, "export-csv")).on_hover_text(tr_keys!(
-                    l10n,
-                    "export-csv.hover",
-                    keys = keys(ExportFormat::Csv(Rows::All))
-                ));
-                if !was_open || focus_again {
-                    csv.request_focus();
-                }
-                // Picks count from the next frame on: the Enter that opened the
-                // menu from the arrow is still "pressed" this frame, and egui
-                // reads a pressed Enter on a focused button as a click — the
-                // first entry took the focus just above.
-                if was_open && csv.clicked() {
-                    picked = Some(ExportFormat::Csv(Rows::All));
-                }
-                let json = ui.button(tr!(l10n, "export-json")).on_hover_text(tr_keys!(
-                    l10n,
-                    "export-json.hover",
-                    keys = keys(ExportFormat::Json(Rows::All))
-                ));
-                if was_open && json.clicked() {
-                    picked = Some(ExportFormat::Json(Rows::All));
-                }
-                let replay = ui
-                    .add_enabled(
-                        replay_possible,
-                        egui::Button::new(tr!(l10n, "export-replay")),
-                    )
-                    .on_hover_text(tr_keys!(
-                        l10n,
-                        "export-replay.hover",
-                        keys = keys(ExportFormat::Replay)
-                    ))
-                    .on_disabled_hover_text(ExportError::NoWireFormat.text(&l10n));
-                if was_open && replay.clicked() {
-                    picked = Some(ExportFormat::Replay);
-                }
+            self.replay_device_id().is_some() || recording.export_samples().len() == 0;
+        // Looked for only while the menu is open: an alarm can place hundreds.
+        let marked_possible = !recording.marked(self.markers.iter()).is_empty();
+        let mut entries = Vec::new();
+        for format in ExportFormat::ALL {
+            // The marked readings' files, apart.
+            if format == ExportFormat::Csv(Rows::Marked) {
                 ui.separator();
-                // These need a marker on what Export… saves, looked for only
-                // while the menu is open: an alarm can place hundreds.
-                let marked_possible = !self
-                    .capture
-                    .recording
-                    .marked(self.markers.iter())
-                    .is_empty();
-                let no_markers = ExportError::NoMarkers.text(&l10n);
-                let marked_csv = ui
-                    .add_enabled(
-                        marked_possible,
-                        egui::Button::new(tr!(l10n, "export-marked-csv")),
-                    )
-                    .on_hover_text(tr_keys!(
-                        l10n,
-                        "export-marked-csv.hover",
-                        keys = keys(ExportFormat::Csv(Rows::Marked))
-                    ))
-                    .on_disabled_hover_text(&no_markers);
-                if was_open && marked_csv.clicked() {
-                    picked = Some(ExportFormat::Csv(Rows::Marked));
+            }
+            // The hover names the entry's key, once it has one.
+            let keys = self.keymap.keys(Shortcut::Export(format), ui.ctx(), l10n);
+            let (text, hover) = match format {
+                ExportFormat::Csv(Rows::All) => (
+                    tr!(l10n, "export-csv"),
+                    tr_keys!(l10n, "export-csv.hover", keys = keys),
+                ),
+                ExportFormat::Json(Rows::All) => (
+                    tr!(l10n, "export-json"),
+                    tr_keys!(l10n, "export-json.hover", keys = keys),
+                ),
+                ExportFormat::Replay => (
+                    tr!(l10n, "export-replay"),
+                    tr_keys!(l10n, "export-replay.hover", keys = keys),
+                ),
+                ExportFormat::Csv(Rows::Marked) => (
+                    tr!(l10n, "export-marked-csv"),
+                    tr_keys!(l10n, "export-marked-csv.hover", keys = keys),
+                ),
+                ExportFormat::Json(Rows::Marked) => (
+                    tr!(l10n, "export-marked-json"),
+                    tr_keys!(l10n, "export-marked-json.hover", keys = keys),
+                ),
+            };
+            let refused = match format {
+                ExportFormat::Replay if !replay_possible => Some(ExportError::NoWireFormat),
+                ExportFormat::Csv(Rows::Marked) | ExportFormat::Json(Rows::Marked)
+                    if !marked_possible =>
+                {
+                    Some(ExportError::NoMarkers)
                 }
-                let marked_json = ui
-                    .add_enabled(
-                        marked_possible,
-                        egui::Button::new(tr!(l10n, "export-marked-json")),
-                    )
-                    .on_hover_text(tr_keys!(
-                        l10n,
-                        "export-marked-json.hover",
-                        keys = keys(ExportFormat::Json(Rows::Marked))
-                    ))
-                    .on_disabled_hover_text(&no_markers);
-                if was_open && marked_json.clicked() {
-                    picked = Some(ExportFormat::Json(Rows::Marked));
-                }
-                // Menu entries have no frame, so egui's focus styling is a fill
-                // too faint to find; ring the focused one.
-                crate::a11y::paint_focus_ring(ui, &csv);
-                crate::a11y::paint_focus_ring(ui, &json);
-                crate::a11y::paint_focus_ring(ui, &replay);
-                crate::a11y::paint_focus_ring(ui, &marked_csv);
-                crate::a11y::paint_focus_ring(ui, &marked_json);
-                // A disabled entry cannot take the focus, so it is not a stop
-                // for the arrows either: Down would strand the focus on it.
-                let entries: Vec<_> = [csv, json, replay, marked_csv, marked_json]
-                    .into_iter()
-                    .filter(|entry| entry.enabled())
-                    .collect();
-                crate::listbox::navigate_choice_entries(ui.ctx(), &entries);
-            });
-
-        if let Some(format) = picked {
-            // Enter and Space "click" without a pointer click, which is the
-            // only thing a menu popup closes on by itself.
-            egui::Popup::close_id(&ctx, popup_id);
-            self.export_recording(&ctx, format);
+                _ => None,
+            };
+            let mut entry = ui
+                .add_enabled(refused.is_none(), egui::Button::new(text))
+                .on_hover_text(hover);
+            if let Some(why) = refused {
+                entry = entry.on_disabled_hover_text(why.text(l10n));
+            }
+            entries.push((entry, format));
         }
-        let is_open = egui::Popup::is_id_open(&ctx, popup_id);
-        // Opened this frame: ask for the focus again next frame.
-        if !was_open && is_open {
-            self.recording_panel.export_menu_focus_pending = true;
-        }
-        // A click outside that closed the menu may have landed on another
-        // widget, which took the focus as it was drawn; that click is the
-        // user's choice of focus. Every other way out returns to the arrow.
-        let clicked_away = picked.is_none() && ctx.input(|i| i.pointer.any_click());
-        if was_open && !is_open && !clicked_away {
-            ctx.memory_mut(|m| m.request_focus(arrow.id));
-        }
+        entries
     }
 
     /// What the graph asked of the app this frame: its marker actions, and the

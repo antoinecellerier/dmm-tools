@@ -1,14 +1,14 @@
 //! The open-list widgets the readout selectors, the language and device
-//! pickers, the graph's menu and its lists of series, the pinned values and
-//! the export menu share: an entry marked when it is the live one, a listbox
-//! popup that takes focus, a list that stays open while its rows are ticked,
-//! a row with a value's name and reading, and arrow-key navigation over the
-//! entries.
+//! pickers, the graph's menu and its lists of series, the pinned values, the
+//! export menu and a log row's share: an entry marked when it is the live
+//! one, a listbox popup that takes focus, a menu, a list that stays open
+//! while its rows are ticked, a row with a value's name and reading, and
+//! arrow-key navigation over the entries.
 
 use eframe::egui::{
     self, Align2, Color32, ComboBox, Context, EventFilter, FocusDirection, FontId, Id, IdSalt, Key,
-    Modifiers, Popup, Pos2, Rect, Response, Role, Sense, TextStyle, Ui, Vec2, WidgetInfo, pos2,
-    vec2,
+    Modifiers, Popup, Pos2, Rect, Response, Role, Sense, SetOpenCommand, TextStyle, Ui, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use crate::app::Sizing;
@@ -71,20 +71,11 @@ pub(crate) fn listbox_dropdown<'a, R>(
     if ctx.data_mut(|d| d.remove_temp::<bool>(reopen_key)) == Some(true) {
         Popup::open_id(&ctx, popup_id);
     }
-    // Keys that leave the list, handled before it is drawn so this frame
-    // already shows it closed: Tab and Shift+Tab step out of a listbox
-    // rather than through it, Esc abandons it. `consume_key` drops the press;
-    // `move_focus(None)` cancels the focus jump egui queued from it as the
-    // frame began.
+    // Handled before the list is drawn, so this frame already shows it closed.
     if was_open {
-        let leave = ctx.input_mut(|i| {
-            i.consume_key(Modifiers::NONE, Key::Tab)
-                | i.consume_key(Modifiers::SHIFT, Key::Tab)
-                | i.consume_key(Modifiers::NONE, Key::Escape)
-        });
+        let leave = take_leaving_keys(&ctx);
         if leave {
             Popup::close_all(&ctx);
-            ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
         }
         // A list left this frame stays closed, whatever its shape did.
         let shape = layout();
@@ -127,6 +118,117 @@ pub(crate) fn listbox_dropdown<'a, R>(
     }
     ctx.data_mut(|d| d.insert_temp(was_open_key, is_open));
     (inner.response, picked)
+}
+
+/// Take the keys that leave an open list, and whether one was pressed: Tab
+/// and Shift+Tab step out of it rather than through it, Esc abandons it.
+fn take_leaving_keys(ctx: &Context) -> bool {
+    let leave = ctx.input_mut(|i| {
+        i.consume_key(Modifiers::NONE, Key::Tab)
+            | i.consume_key(Modifiers::SHIFT, Key::Tab)
+            | i.consume_key(Modifiers::NONE, Key::Escape)
+    });
+    if leave {
+        // The focus jump egui queued from the press as the frame began.
+        ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
+    }
+    leave
+}
+
+/// The popup of a menu opened at the pointer, over the widget `at`; above
+/// the finger, where a long press opened it. `open` opens it, or closes it.
+pub(crate) fn menu_at_pointer<'a>(at: &Response, id: Id, open: Option<bool>) -> Popup<'a> {
+    let by_touch = id.with("by_touch");
+    if open == Some(true) {
+        // Kept for as long as the menu is open: the finger lifts.
+        let touched = at.ctx.input(|i| i.any_touches());
+        at.ctx.data_mut(|d| d.insert_temp(by_touch, touched));
+    }
+    let popup = Popup::menu(at)
+        .id(id)
+        .open_memory(open.map(SetOpenCommand::Bool))
+        .at_pointer_fixed();
+    if at.ctx.data(|d| d.get_temp(by_touch)) == Some(true) {
+        Sizing::above_the_finger(popup)
+    } else {
+        popup
+    }
+}
+
+/// Show `popup` as a menu of `entries`, each a button and what it picks; the
+/// pick, on the frame one is made, which closes the menu.
+///
+/// The first entry that can be picked takes the focus as the menu opens, the
+/// arrows move it, Enter and Space pick, and Tab and Esc leave. The focus
+/// then goes to `return_to`, the menu's opener, or nowhere where that is
+/// `None`: the graph's keys are off while anything has the focus.
+pub(crate) fn menu<T>(
+    popup: Popup<'_>,
+    return_to: Option<Id>,
+    entries: impl FnOnce(&mut Ui) -> Vec<(Response, T)>,
+) -> Option<T> {
+    let ctx = popup.ctx().clone();
+    let id = popup.get_id();
+    // Read before `show`, which is where the opener's click toggles it.
+    let was_open = Popup::is_id_open(&ctx, id);
+    // Handled before the menu is drawn, so this frame already shows it closed.
+    if was_open && take_leaving_keys(&ctx) {
+        Popup::close_id(&ctx, id);
+    }
+    // The frame after it opens, not that one: its entries are laid out unseen
+    // and disabled then, and the click that opened it is one outside them,
+    // for which egui takes their focus back (`Context::get_response`).
+    let just_opened = id.with("just_opened");
+    let focus_first = was_open
+        && ctx
+            .data_mut(|d| d.remove_temp::<bool>(just_opened))
+            .is_some();
+    let mut picked = None;
+    let mut ids = Vec::new();
+    popup.style(Sizing::menu_style(&ctx)).show(|ui| {
+        let entries = entries(ui);
+        ids.extend(entries.iter().map(|(entry, _)| entry.id));
+        // A disabled entry cannot take the focus, so it is not a stop for the
+        // arrows either: Down would strand the focus on it.
+        let enabled: Vec<Response> = entries
+            .iter()
+            .filter(|(entry, _)| entry.enabled())
+            .map(|(entry, _)| entry.clone())
+            .collect();
+        if focus_first && let Some(first) = enabled.first() {
+            first.request_focus();
+        }
+        for (entry, _) in &entries {
+            // Menu entries have no frame, so egui's focus styling is a fill
+            // too faint to find.
+            crate::a11y::paint_focus_ring(ui, entry);
+        }
+        navigate_choice_entries(ui.ctx(), &enabled);
+        // From the next frame on: the Enter that opened the menu is still
+        // pressed in this one, a click on the entry just given the focus.
+        let mut entries = entries.into_iter();
+        picked = entries.find(|(entry, _)| was_open && entry.clicked());
+    });
+    if picked.is_some() {
+        // Enter and Space click without a pointer click, which is the only
+        // thing a menu closes on by itself.
+        Popup::close_id(&ctx, id);
+    }
+    let is_open = Popup::is_id_open(&ctx, id);
+    if is_open && !was_open {
+        ctx.data_mut(|d| d.insert_temp(just_opened, true));
+    }
+    if was_open && !is_open {
+        // A click outside that closed the menu may have landed on another
+        // widget, which took the focus as it was drawn: the user's choice.
+        let clicked_away = picked.is_none() && ctx.input(|i| i.pointer.any_click());
+        ctx.memory_mut(|m| match return_to {
+            Some(opener) if !clicked_away => m.request_focus(opener),
+            Some(_) => {}
+            None => ids.into_iter().for_each(|id| m.surrender_focus(id)),
+        });
+    }
+    picked.map(|(_, pick)| pick)
 }
 
 /// Keyboard navigation inside an open readout list: ArrowDown/ArrowUp move
@@ -284,14 +386,7 @@ impl TickList {
         wanted: bool,
         rows: impl FnOnce(&mut Ui, bool),
     ) -> Option<Self> {
-        let leave = ctx.input_mut(|i| {
-            i.consume_key(Modifiers::NONE, Key::Tab)
-                | i.consume_key(Modifiers::SHIFT, Key::Tab)
-                | i.consume_key(Modifiers::NONE, Key::Escape)
-        });
-        if leave {
-            ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
-        }
+        let leave = take_leaving_keys(ctx);
         if leave || !wanted || !Popup::is_id_open(ctx, id) {
             Popup::close_id(ctx, id);
             // One opened in its place has taken the focus.

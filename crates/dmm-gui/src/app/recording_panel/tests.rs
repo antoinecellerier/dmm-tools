@@ -42,7 +42,7 @@ use crate::app::test_support::{
     a11y, click_frames, finger_down, finger_up, focused_rect, headless_frame, key_tap,
     key_tap_with, node_rect, primary_button, test_app, to_rect,
 };
-use eframe::egui::{Pos2, Rect, vec2};
+use eframe::egui::{Key, Modifiers, Pos2, Rect, vec2};
 use std::time::Instant;
 
 /// What the empty graph is told of its readings: a meter to connect,
@@ -442,6 +442,20 @@ fn enter_opens_the_menu_without_picking_an_entry() {
         run.app.toasts.is_empty(),
         "Enter did not pick the first entry"
     );
+}
+
+/// A click elsewhere closes the menu and keeps the focus it landed on, a
+/// note's here, rather than give it back to the arrow.
+#[test]
+fn a_click_that_closes_the_export_menu_keeps_its_focus() {
+    let mut run = run_with_markers(300, &[295], true);
+    let arrow = run.node_rect("Export file type");
+    let note = run.node_rect("Note for marker 1");
+    run.click(arrow.center());
+    assert!(egui::Popup::is_any_open(&run.ctx), "the menu opened");
+    run.click(note.center());
+    assert!(!egui::Popup::is_any_open(&run.ctx), "the click closed it");
+    assert_eq!(focused_label(&run).as_deref(), Some("Note for marker 1"));
 }
 
 /// With no wire format to write, Replay… is disabled and Down stops at

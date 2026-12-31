@@ -2,6 +2,7 @@
 //! are, and how a sample's and a marker's are drawn.
 
 use crate::a11y::ResponseA11yExt;
+use crate::listbox::{menu, menu_at_pointer};
 use crate::markers::{Marker, NOTE_MAX_CHARS};
 use crate::recording::{BufferRole, Sample};
 use dmm_lib::flags::Flag;
@@ -9,7 +10,7 @@ use dmm_lib::measurement::{MeasuredValue, Measurement, aux_summary_line};
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
-use eframe::egui::{self, Key, RichText, Ui};
+use eframe::egui::{self, RichText, Ui};
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::ops::Range;
@@ -409,17 +410,6 @@ pub(super) struct RowAsks {
     pub(super) menu_opened: bool,
 }
 
-/// The menu a long press or a right-click opens over a sample's row.
-#[derive(Debug, Default)]
-pub(super) struct RowMenu {
-    /// Opened by a long press: placed above the finger.
-    by_touch: bool,
-    /// Ask for the entry's focus again on the next frame: the press that
-    /// opened the menu counts as one outside it, and egui takes the focus
-    /// back from the entry at the next read.
-    focus_pending: bool,
-}
-
 /// A sample's row: its line, and a faint tag where a marker's would be that
 /// marks it, shown while the pointer is on the row, while a finger's tap
 /// has `selected` it, or on every row under Touch. A long press or a
@@ -430,7 +420,6 @@ pub(super) fn sample_row(
     l10n: &Localizer,
     s: &Sample,
     selected: bool,
-    menu: &mut RowMenu,
 ) -> RowAsks {
     let time = dmm_shared::wall_time::local(s.wall_time).strftime("%H:%M:%S%.3f");
     let row_rect = ui.max_rect();
@@ -468,7 +457,7 @@ pub(super) fn sample_row(
             }),
         ..RowAsks::default()
     };
-    asks.mark = row_menu(ui, l10n, &time.to_string(), &row, menu, &mut asks);
+    asks.mark = row_menu(l10n, &time.to_string(), &row, &mut asks);
     // Under Touch every row shows the tag: a finger has no hover to bring it
     // up.
     if !crate::app::Sizing::of(ui.ctx()).touch && !selected && !ui.rect_contains_pointer(pitch_rect)
@@ -522,66 +511,24 @@ pub(super) fn sample_row(
 /// `time`, opens, with the one entry that marks it. Whether that entry was
 /// picked; `asks` says whether the menu is open after this frame, and
 /// whether it opened in it.
-fn row_menu(
-    ui: &Ui,
-    l10n: &Localizer,
-    time: &str,
-    row: &egui::Response,
-    menu: &mut RowMenu,
-    asks: &mut RowAsks,
-) -> bool {
-    let ctx = ui.ctx().clone();
-    let popup_id = row.id.with("menu");
-    let was_open = egui::Popup::is_id_open(&ctx, popup_id);
-    if row.secondary_clicked() {
-        // Kept while the menu is open: the finger lifts.
-        menu.by_touch = ctx.input(|i| i.any_touches());
-    }
-    // Handled before the menu is drawn so this frame already shows it
-    // closed; the row can't take the focus back, so it goes nowhere.
-    if was_open {
-        let leave = ctx.input_mut(|i| {
-            i.consume_key(egui::Modifiers::NONE, Key::Tab)
-                | i.consume_key(egui::Modifiers::SHIFT, Key::Tab)
-                | i.consume_key(egui::Modifiers::NONE, Key::Escape)
-        });
-        if leave {
-            egui::Popup::close_id(&ctx, popup_id);
-            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-        }
-    }
-    // The open menu's row takes it: every row has the menu, and the first
-    // row drawn is rarely the one open.
-    let focus_again = was_open && std::mem::take(&mut menu.focus_pending);
-    let mut picked = false;
-    let mut popup = egui::Popup::context_menu(row)
-        .id(popup_id)
-        .style(crate::app::Sizing::menu_style(&ctx));
-    if menu.by_touch {
-        popup = crate::app::Sizing::above_the_finger(popup);
-    }
-    popup.show(|ui| {
+fn row_menu(l10n: &Localizer, time: &str, row: &egui::Response, asks: &mut RowAsks) -> bool {
+    let id = row.id.with("menu");
+    let is_open = || egui::Popup::is_id_open(&row.ctx, id);
+    let was_open = is_open();
+    // A right-click or a long press opens it, a click on the row closes it.
+    let open = row.secondary_clicked().then_some(true);
+    let open = open.or(row.clicked().then_some(false));
+    let picked = menu(menu_at_pointer(row, id, open), None, |ui| {
         let mark = ui.button(tr!(l10n, "markers-row-mark")).a11y_label(&tr!(
             l10n,
             "markers-row-mark.a11y",
             time = time
         ));
-        if !was_open || focus_again {
-            mark.request_focus();
-        }
-        // From the next frame on, as the export menu's entries.
-        picked = was_open && mark.clicked();
-        crate::a11y::paint_focus_ring(ui, &mark);
+        vec![(mark, ())]
     });
-    if picked {
-        egui::Popup::close_id(&ctx, popup_id);
-    }
-    asks.menu_open = egui::Popup::is_id_open(&ctx, popup_id);
+    asks.menu_open = is_open();
     asks.menu_opened = !was_open && asks.menu_open;
-    if asks.menu_opened {
-        menu.focus_pending = true;
-    }
-    picked
+    picked.is_some()
 }
 
 /// Marker `m`'s number tag: a button, so Tab stops on it, that brings the

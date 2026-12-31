@@ -374,11 +374,6 @@ pub struct Graph {
     swipe: view::SwipeLatch,
     /// What the plot's right-click menu was opened on.
     menu: Option<MenuPoint>,
-    /// Put the focus on the menu's first entry again next frame.
-    menu_focus_pending: bool,
-    /// Whether a finger opened the open context menu, which then sits above
-    /// the touch rather than under the hand.
-    menu_by_touch: bool,
     /// The button that opens the list of lines, where this frame drew it.
     more_lines: Option<egui::Id>,
     /// The crosshair a tap left on the plot ([`hover::Pin`]).
@@ -483,10 +478,8 @@ impl Graph {
             box_zoom: None,
             swipe: view::SwipeLatch::default(),
             menu: None,
-            menu_focus_pending: false,
             plot_id: None,
             minimap_id: None,
-            menu_by_touch: false,
             more_lines: None,
             pin: None,
             landed: None,
