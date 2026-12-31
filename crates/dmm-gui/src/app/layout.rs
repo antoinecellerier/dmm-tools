@@ -6,12 +6,13 @@
 use crate::app::shortcuts::Shortcut;
 use dmm_lib::specs::{ModeSpecInfo, SpecInfo};
 use dmm_shared::{tr, tr_keys};
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui::{self, Ui};
 
 use super::stats_panel::StatsPlace;
 use super::{App, BigMeterMode, Sizing, frame_panel, on_frame};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
+use crate::layout::{Button, Kept, button, least, pt, show, text};
 pub(super) use crate::settings::Panel;
 use crate::settings::{DEFAULT_WINDOW_SIZE, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH};
 use crate::specs;
@@ -736,15 +737,7 @@ impl App {
             self.reading_size_drawn = size;
             ui.ctx().request_repaint();
         }
-        let controls_top = ui.cursor().top();
-        self.show_remote_controls(ui, 1.0, Self::big_meter_toggle_width(ui));
-        let controls_bottom = ui.cursor().top();
-        // Overlay toggle on the last controls row, right-aligned.
-        let toggle_rect = egui::Rect::from_min_max(
-            egui::pos2(ui.max_rect().left(), controls_top),
-            egui::pos2(ui.max_rect().right(), controls_bottom),
-        );
-        self.show_big_meter_toggle_at(ui, toggle_rect);
+        self.show_remote_controls(ui, 1.0, true);
         self.show_transform_editor(ui, 1.0);
         self.show_alarm_editor(ui, 1.0);
         self.show_connection_help(ui);
@@ -754,50 +747,17 @@ impl App {
         self.show_capture_ask(ui);
     }
 
-    /// Width the toggle drawn by
-    /// [`show_big_meter_toggle_at`](Self::show_big_meter_toggle_at) covers at
-    /// the right edge of the controls row, so that row can keep its last chip
-    /// clear of it.
-    pub(crate) fn big_meter_toggle_width(ui: &Ui) -> f32 {
-        // Both icons are the same glyph width; measure the one shown when
-        // the toggle sits on the controls row.
-        crate::app::controls::remote::button_width(
-            ui,
-            Self::big_meter_toggle_icon(BigMeterMode::Off),
-        )
-        .max(Sizing::of(ui.ctx()).glyph().x)
-    }
-
-    /// Icon of the big-meter toggle in `mode`: ⊞ while a press gives the
-    /// reading more of the window, ⊟ when it brings the panels back.
-    fn big_meter_toggle_icon(mode: BigMeterMode) -> RichText {
-        let icon = match mode {
-            BigMeterMode::Off | BigMeterMode::Full => "\u{229E}",
-            BigMeterMode::Minimal => "\u{229F}",
-        };
-        RichText::new(icon).size(14.0)
-    }
-
-    /// The size [`Self::show_big_meter_toggle_at`] draws the button at.
-    pub(super) fn big_meter_toggle_size(&self, ui: &Ui) -> egui::Vec2 {
-        let icon = egui::WidgetText::from(Self::big_meter_toggle_icon(self.big_meter_mode));
-        let wrap = Some(egui::TextWrapMode::Extend);
-        let icon = icon.into_galley(ui, wrap, f32::INFINITY, egui::TextStyle::Button);
-        let spacing = ui.spacing();
-        let size = icon.size() + 2.0 * spacing.button_padding;
-        size.max(egui::vec2(0.0, spacing.interact_size.y))
-            .max(Sizing::of(ui.ctx()).glyph())
-    }
-
-    /// Paint the big meter toggle button at a given rect (overlay, no layout impact).
-    pub(super) fn show_big_meter_toggle_at(&mut self, ui: &mut Ui, rect: egui::Rect) {
-        let icon = Self::big_meter_toggle_icon(self.big_meter_mode);
+    /// The big-meter toggle: ⊞ while a press gives the reading more of the
+    /// window, ⊟ when it brings the panels back. The same round as the
+    /// shortcut, so the reading alone can be reached, and left, without a
+    /// keyboard.
+    pub(super) fn big_meter_toggle(&self, ui: &Ui) -> Button {
         let keys = self
             .keymap
             .keys(Shortcut::CycleBigMeter, ui.ctx(), &self.l10n);
         // What the next press does, as `cycle_big_meter` steps.
         let meter_layout = self.settings.layouts.current().is_big_meter();
-        let tooltip = match self.big_meter_mode {
+        let hover = match self.big_meter_mode {
             BigMeterMode::Off if !meter_layout => {
                 tr_keys!(self.l10n, "recording-big-meter-on.hover", keys = &keys)
             }
@@ -810,19 +770,20 @@ impl App {
             BigMeterMode::Minimal => {
                 tr_keys!(self.l10n, "recording-big-meter-off.hover", keys = &keys)
             }
-        }
-        .into_owned();
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-        child.with_layout(egui::Layout::right_to_left(egui::Align::BOTTOM), |ui| {
-            let color = ui.visuals().weak_text_color();
-            let btn = egui::Button::new(icon.color(color)).min_size(Sizing::of(ui.ctx()).glyph());
-            let response = ui.add(btn).on_hover_text(&tooltip).a11y_label(&tooltip);
-            // The same round as the shortcut, so the reading alone can be
-            // reached, and left, without a keyboard.
-            if response.clicked() {
-                self.cycle_big_meter();
-            }
-        });
+        };
+        toggle_button(ui, self.big_meter_mode)
+            .hover(&*hover)
+            .a11y_label(&*hover)
+    }
+
+    /// Draw the big-meter toggle at the bottom right of `rect`, over what is
+    /// there.
+    pub(super) fn show_big_meter_toggle_at(&mut self, ui: &mut Ui, rect: egui::Rect) {
+        let toggle = self.big_meter_toggle(ui).into();
+        let size = big_meter_toggle_size(ui, self.big_meter_mode);
+        let at = egui::Rect::from_min_max(rect.max - size, rect.max);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at));
+        show(self, &mut child, at, &toggle, &mut Kept::default());
     }
 
     /// Keep the window's size and maximized state and the reading panel's
@@ -957,6 +918,27 @@ impl App {
             specs::show_specs_compact(ui, &self.l10n, spec, manual_url, fields);
         });
     }
+}
+
+/// The big-meter toggle, with no word on what it does.
+fn toggle_button(ui: &Ui, mode: BigMeterMode) -> Button {
+    let icon = match mode {
+        BigMeterMode::Off | BigMeterMode::Full => "\u{229E}",
+        BigMeterMode::Minimal => "\u{229F}",
+    };
+    let face = text(icon, pt(14.0)).color(ui.visuals().weak_text_color());
+    button("big meter", face, |app, _| app.cycle_big_meter()).min_size(Sizing::of(ui.ctx()).glyph())
+}
+
+/// How wide the toggle beside the panels is, for what lines up with it.
+pub(crate) fn big_meter_toggle_width(ui: &Ui) -> f32 {
+    big_meter_toggle_size(ui, BigMeterMode::Off).x
+}
+
+/// The size of the big-meter toggle.
+pub(super) fn big_meter_toggle_size(ui: &Ui, mode: BigMeterMode) -> egui::Vec2 {
+    let size = least(ui, &toggle_button(ui, mode).into(), 0.0, &Kept::default());
+    egui::vec2(size.w, size.h)
 }
 
 #[cfg(test)]

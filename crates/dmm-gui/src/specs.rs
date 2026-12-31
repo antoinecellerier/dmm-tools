@@ -206,7 +206,7 @@ pub fn show_specs(
         // until the row is hovered or focused.
         let size = ui.spacing().icon_width_inner;
         let centre = egui::pos2(
-            rect.right() - crate::app::App::big_meter_toggle_width(ui) / 2.0,
+            rect.right() - crate::app::big_meter_toggle_width(ui) / 2.0,
             rect.center().y,
         );
         let color = if response.hovered() || response.has_focus() {

@@ -7,11 +7,13 @@ use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, RichText, Ui};
 
-use crate::a11y::ResponseA11yExt;
-use crate::text_marks::{Judge, show_judged};
-
-use super::meter_buttons::Button;
+use super::meter_buttons;
 use crate::app::{App, Sizing};
+use crate::layout::{
+    Button, Draw, Item, Kept, Measure, Node, Piece, Slot, button, least, nothing, pt, row, rule,
+    show_across, text, wrap, wrap_led,
+};
+use crate::text_marks::{MarkStyle, show_judged};
 
 /// A context key's tooltip: a press of the key, or the key's own words when
 /// that wouldn't be true.
@@ -146,33 +148,9 @@ pub(in crate::app) static SHARED: [SharedButton; 8] = [
     },
 ];
 
-/// Width of the rule between the meter's buttons and the Scale chip, in
-/// points before zoom: egui's own separator spacing.
-pub(in crate::app) const SCALE_RULE_WIDTH: f32 = 6.0;
-
 /// The caret a row chip ends with: folded, and open.
 const FOLDED: &str = "\u{25B8}";
 const OPEN: &str = "\u{25BE}";
-
-/// Width of a button showing `text`, so a row can tell before placing it
-/// whether it fits on the line.
-pub(in crate::app) fn button_width(ui: &Ui, text: RichText) -> f32 {
-    egui::WidgetText::from(text)
-        .into_galley(
-            ui,
-            Some(egui::TextWrapMode::Extend),
-            f32::INFINITY,
-            egui::TextStyle::Button,
-        )
-        .size()
-        .x
-        + 2.0 * ui.spacing().button_padding.x
-}
-
-/// Width of a glyph-only button showing `text`: square under Touch.
-fn glyph_width(ui: &Ui, text: RichText) -> f32 {
-    button_width(ui, text).max(Sizing::of(ui.ctx()).glyph().x)
-}
 
 /// The corners of a button and of the one `joined` to it, drawn as one shape:
 /// square where they meet across [`SPLIT_GAP`].
@@ -214,86 +192,55 @@ pub(in crate::app) struct SplitChip<'a> {
     pub(in crate::app) fields_hover: Cow<'a, str>,
     /// The greyed body's hover: where the row can be opened.
     pub(in crate::app) unready_hover: String,
-}
-
-/// What a click on a [`SplitChip`] asked for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::app) enum ChipClick {
-    None,
-    /// The body: switch on or off.
-    Body,
-    /// The caret: show or hide the row.
-    Caret,
+    /// Switches the feature on or off.
+    pub(in crate::app) switch: fn(&mut App),
+    /// Shows or hides the row.
+    pub(in crate::app) unfold: fn(&mut App),
 }
 
 impl SplitChip<'_> {
-    fn body_label(&self, font_size: f32) -> RichText {
-        RichText::new(self.name.as_ref()).font(egui::FontId::proportional(font_size))
-    }
-
-    fn caret_label(open: bool, font_size: f32) -> RichText {
-        let caret = if open { OPEN } else { FOLDED };
-        RichText::new(caret).font(egui::FontId::proportional(font_size))
-    }
-
-    /// Width the chip takes, so the button row can tell before placing the
-    /// app's own chips whether they fit on the line.
-    pub(in crate::app) fn width(&self, ui: &Ui, font_size: f32) -> f32 {
-        button_width(ui, self.body_label(font_size))
-            + self.open.map_or(0.0, |open| {
-                split_gap(ui) + glyph_width(ui, Self::caret_label(open, font_size))
-            })
-    }
-
-    /// Place the chip where the caller's row has its cursor.
-    ///
     /// Spoken as two controls: the body by its name, `active` as selected,
     /// and the caret by its `fields_name`, expanded or collapsed.
-    pub(in crate::app) fn show(&self, ui: &mut Ui, font_size: f32) -> ChipClick {
-        let (body_radius, caret_radius) = split_corners(ui, self.open.is_some());
-        // egui spaces each widget from the one after it by the spacing in
-        // force as it is placed: the body takes the hairline only when the
-        // caret follows it, and the caret, last, the row's own gap.
-        let gap = ui.spacing().item_spacing.x;
-        if self.open.is_some() {
-            ui.spacing_mut().item_spacing.x = split_gap(ui);
-        }
-        // `selected` puts the state in the widget info for AT users, whom
-        // the fill alone doesn't reach; the frame stays when off so the
-        // chip still reads as actionable.
-        let body = ui
-            .add_enabled(
-                self.ready || self.open.is_some(),
-                egui::Button::new(self.body_label(font_size))
-                    .selected(self.active)
-                    .corner_radius(body_radius),
-            )
-            .on_hover_text(self.hover.as_ref())
-            .on_disabled_hover_text(&self.unready_hover);
-        let caret = self.open.map(|open| {
-            ui.spacing_mut().item_spacing.x = gap;
-            let caret = ui
-                .add(
-                    egui::Button::new(Self::caret_label(open, font_size))
-                        .min_size(Sizing::of(ui.ctx()).glyph())
-                        .selected(self.active)
-                        .corner_radius(caret_radius),
-                )
-                .on_hover_text(self.fields_hover.as_ref())
-                .a11y_label(&self.fields_name);
-            ui.ctx()
-                .accesskit_node_builder(caret.id, |builder| builder.set_expanded(open));
-            caret
-        });
-        if body.clicked() {
-            ChipClick::Body
-        } else if caret.is_some_and(|c| c.clicked()) {
-            ChipClick::Caret
+    fn node(self, ui: &Ui, scale: f32) -> Node {
+        let usable = self.ready || self.open.is_some();
+        let hover = if usable {
+            self.hover
         } else {
-            ChipClick::None
-        }
+            self.unready_hover.into()
+        };
+        let face = text(self.name.as_ref(), pt(FONT_SIZE * scale)).hover(hover);
+        let switch = self.switch;
+        let body = button((self.name.as_ref(), "chip"), face, move |app, _| {
+            switch(app)
+        })
+        .selected(self.active)
+        .enabled(usable);
+        let Some(open) = self.open else {
+            return body.into();
+        };
+        let caret = if open { OPEN } else { FOLDED };
+        let face = text(caret, pt(FONT_SIZE * scale)).hover(self.fields_hover);
+        let unfold = self.unfold;
+        let caret = button((self.name.as_ref(), "caret"), face, move |app, _| {
+            unfold(app)
+        })
+        .selected(self.active)
+        .min_size(Sizing::of(ui.ctx()).glyph())
+        .a11y_label(self.fields_name)
+        .expanded(open);
+        joined(ui, body, caret)
     }
 }
+
+/// `body` with `tail` at its end, drawn as one shape; the two stay on one line.
+fn joined(ui: &Ui, body: Button, tail: Button) -> Node {
+    let (left, right) = split_corners(ui, true);
+    let pair = vec![body.corners(left).into(), tail.corners(right).into()];
+    row(pair).gap(pt(split_gap(ui)))
+}
+
+/// Text size of the buttons and of the rows of fields, in points before zoom.
+const FONT_SIZE: f32 = 12.0;
 
 /// The hairline between a split chip's body and its caret, and between a
 /// MAX/MIN or PEAK button and its "x".
@@ -307,300 +254,240 @@ pub(in crate::app) fn split_gap(ui: &Ui) -> f32 {
 /// Width of each field in a split chip's row, in points before zoom.
 const FIELD_WIDTH: f32 = 50.0;
 
-/// What a [`row_field`] shows beside the text typed into it.
-pub(in crate::app) struct RowField<'a> {
+/// What marks an entry, and why ([`crate::text_marks`]).
+type Judge = Box<dyn Fn(&App, &str) -> Option<(MarkStyle, String)>>;
+
+/// One field in a split chip's row (**Scale**'s factor, **Alarm**'s limits),
+/// its entry marked when it won't be used as typed.
+pub(in crate::app) struct RowField {
     /// The field's own id. Fixed rather than counted from the widgets
     /// before it, which can change while the soft keyboard comes up: a
     /// field whose id moved loses the focus, and the keyboard with it.
     pub(in crate::app) id: &'static str,
     /// The caption before the field ("Low", "×").
-    pub(in crate::app) caption: &'a str,
+    pub(in crate::app) caption: String,
     /// The placeholder while the field is empty.
-    pub(in crate::app) hint: &'a str,
+    pub(in crate::app) hint: String,
     /// Put the caret in it this frame.
     pub(in crate::app) focus: bool,
     /// The hover text, before the line saying why the entry is marked.
-    pub(in crate::app) hover: Option<&'a str>,
-    /// What marks the entry ([`crate::text_marks`]).
-    pub(in crate::app) judge: Judge<'a>,
-    /// The colour of the squiggle under an entry that doesn't read.
-    pub(in crate::app) error: egui::Color32,
+    pub(in crate::app) hover: Option<String>,
+    /// What is typed so far, and where it is kept.
+    pub(in crate::app) typed: String,
+    pub(in crate::app) draft: fn(&mut App) -> &mut String,
+    pub(in crate::app) judge: Judge,
+    /// What Enter does.
+    ///
+    /// Enter, never `.changed()`: a value taken per keystroke would rescale the
+    /// readings, or raise an alarm at 1, on the way to typing 12.
+    pub(in crate::app) apply: fn(&mut App),
+    /// The size of its text.
+    pub(in crate::app) size: f32,
 }
 
-/// One captioned field in a split chip's row (**Scale**'s factor, **Alarm**'s
-/// limits), in a `horizontal_wrapped` row at `scale`, its entry marked when
-/// it won't be used as typed: the field's response, and whether Enter
-/// committed it this frame.
-///
-/// Enter, never `.changed()`: a value taken per keystroke would rescale the
-/// readings, or raise an alarm at 1, on the way to typing 12.
-pub(in crate::app) fn row_field(
-    ui: &mut Ui,
-    font: &egui::FontId,
-    scale: f32,
-    text: &mut String,
-    field: RowField<'_>,
-) -> (egui::Response, bool) {
-    let text_width = |text: RichText| {
-        egui::WidgetText::from(text)
-            .into_galley(
-                ui,
-                Some(egui::TextWrapMode::Extend),
-                f32::INFINITY,
-                egui::TextStyle::Body,
-            )
-            .size()
-            .x
-    };
-    // Wider for what is typed, a limit with its unit ("4980 mV"), so the
-    // field shows all of it, an em to spare for the caret.
-    let typed = text_width(RichText::new(text.as_str()).font(font.clone()));
-    let width = (typed + font.size).clamp(FIELD_WIDTH * scale, 3.0 * FIELD_WIDTH * scale);
-    // A caption and its field wrap together: a caption left at the end of a
-    // line reads as labelling nothing.
-    let caption = RichText::new(field.caption).font(font.clone());
-    let caption_width = text_width(caption.clone());
-    if caption_width + ui.spacing().item_spacing.x + width > ui.available_size_before_wrap().x {
-        ui.end_row();
+impl RowField {
+    /// The field behind its caption: a caption left at the end of a line reads
+    /// as labelling nothing.
+    pub(in crate::app) fn captioned(self, gap: f32) -> Node {
+        let caption = text(&*self.caption, pt(self.size));
+        row(vec![caption.into(), Node::from(self).into()])
+            .gap(pt(gap))
+            .align(crate::layout::Align::Center)
     }
-    ui.label(caption);
-    let hint = RichText::new(field.hint).font(font.clone());
-    let (output, why) = show_judged(
-        ui,
-        text,
-        |edit| {
-            edit.id(egui::Id::unique(field.id))
-                .desired_width(width)
-                .font(font.clone())
-                .hint_text(hint)
-        },
-        font,
-        field.error,
-        field.judge,
-    );
-    let mut resp = output.response.response;
-    if field.focus {
-        resp.request_focus();
+
+    fn font(&self) -> egui::FontId {
+        egui::FontId::proportional(self.size)
     }
-    let hover: Vec<&str> = field.hover.into_iter().chain(why.as_deref()).collect();
-    if !hover.is_empty() {
-        resp = resp.on_hover_text(hover.join("\n"));
+
+    /// Wider for what is typed, a limit with its unit ("4980 mV"), so the
+    /// field shows all of it, an em to spare for the caret.
+    fn width(&self, ui: &Ui) -> f32 {
+        let least = FIELD_WIDTH * self.size / FONT_SIZE;
+        let typed = least_width(ui, &self.typed, self.size);
+        (typed + self.size).clamp(least, 3.0 * least)
     }
-    // egui's own focused frame is invisible under a pinned Accent; the ring
-    // is the field's only keyboard cue then.
-    crate::a11y::paint_focus_ring(ui, &resp);
-    let committed = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-    (resp, committed)
+}
+
+fn least_width(ui: &Ui, words: &str, size: f32) -> f32 {
+    let words: Node = text(words, pt(size)).into();
+    least(ui, &words, 0.0, &Kept::default()).w
+}
+
+impl From<RowField> for Node {
+    fn from(field: RowField) -> Self {
+        crate::layout::piece(field)
+    }
+}
+
+impl Draw for RowField {
+    fn measure(&self, ui: &Ui) -> Measure {
+        let padding = ui.spacing().button_padding;
+        let row = ui.fonts_mut(|f| f.row_height(&self.font()));
+        let high = (row + 2.0 * padding.y).max(ui.spacing().interact_size.y);
+        // The width a text edit is asked for has its margin in it.
+        Measure::fixed(self.width(ui), high)
+    }
+    fn draw(&self, app: &mut App, at: Slot<'_>) {
+        let font = self.font();
+        let hint = RichText::new(&*self.hint).font(font.clone());
+        let width = self.width(at.ui);
+        // As the buttons it stands beside, a finger's height under Touch.
+        let padding = at.ui.spacing().button_padding;
+        let error = app
+            .settings
+            .theme_colors(at.ui.visuals().dark_mode)
+            .status_error();
+        let mut typed = std::mem::take((self.draft)(app));
+        let (output, why) = show_judged(
+            at.ui,
+            &mut typed,
+            |edit| {
+                edit.id(egui::Id::unique(self.id))
+                    .desired_width(width)
+                    .margin(padding)
+                    .font(font.clone())
+                    .hint_text(hint)
+            },
+            &font,
+            error,
+            &|entry| (self.judge)(app, entry),
+        );
+        *(self.draft)(app) = typed;
+        let mut resp = output.response.response;
+        if self.focus {
+            resp.request_focus();
+        }
+        let hover: Vec<&str> = self
+            .hover
+            .as_deref()
+            .into_iter()
+            .chain(why.as_deref())
+            .collect();
+        if !hover.is_empty() {
+            resp = resp.on_hover_text(hover.join("\n"));
+        }
+        // egui's own focused frame is invisible under a pinned Accent; the ring
+        // is the field's only keyboard cue then.
+        crate::a11y::paint_focus_ring(at.ui, &resp);
+        if resp.lost_focus() && at.ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+            (self.apply)(app);
+        }
+    }
 }
 
 impl App {
     /// The meter's buttons, with the **Scale** and **Alarm** chips on the end
-    /// of their last line when they fit and on a line of their own otherwise.
-    /// `right_reserve` is width the caller paints over at the row's right
-    /// edge (the big-meter toggle), which the chips must not run under.
-    pub(in crate::app) fn show_remote_controls(
-        &mut self,
-        ui: &mut Ui,
-        scale: f32,
-        right_reserve: f32,
-    ) {
-        let font_size = 12.0 * scale;
-        let spacing = Sizing::of(ui.ctx()).gap(3.0) * scale;
-
-        // The meter's buttons only while there are some to offer
-        // (`App::meter_row`).
-        let Ok(row) = self.meter_row() else {
-            // No button row to join: the app's chips keep their own, so an
-            // active scale or alarm can still be turned off while
-            // disconnected.
-            let (scale_clicked, alarm_clicked) = ui
-                .horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing.x = spacing;
-                    (
-                        self.scale_chip(ui.ctx()).show(ui, font_size),
-                        self.alarm_chip(ui.ctx()).show(ui, font_size),
-                    )
-                })
-                .inner;
-            self.take_app_chip_clicks(scale_clicked, alarm_clicked);
-            return;
-        };
-        let buttons = row.buttons;
-        let keys = buttons.keys;
-        let l10n = self.l10n.clone();
-        let l10n = l10n.as_ref();
-
-        // Collected rather than acted on inside the closure, which holds
-        // the row's borrow of `self`.
-        let mut scale_clicked = ChipClick::None;
-        let mut alarm_clicked = ChipClick::None;
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = spacing;
-            // Whether any meter button landed on the row: only then is there
-            // something for the Scale chip to be set apart from.
-            let mut placed = false;
-
-            // Which buttons there are, which "x" and which keys the reading
-            // brings, and what a click sends are the row's answers
-            // (`MeterRow::press`), the ones a key bound to a button gets.
-            // First the buttons that light with their state.
-            for shared in &SHARED {
-                let Some(lit) = shared.lit else { continue };
-                let Ok(cmd) = row.press(shared.command) else {
-                    continue;
-                };
-                let active = lit(&row.reading.flags);
-                let has_exit = shared.exit.is_some_and(|exit| buttons.has(exit));
-                let tooltip = (shared.hover)(l10n, has_exit);
-                let label = buttons.shown(shared);
-                let font = egui::FontId::proportional(font_size);
-                let body = RichText::new(label).font(font.clone());
-                let exit = RichText::new("x").font(font);
-                let joined_to = shared.exit.and_then(|exit| row.press(exit).ok());
-                // `selected` announces the state and paints the selected fill
-                // when on; the button keeps its frame when off so it still
-                // reads as actionable, unlike `Button::selectable`.
-                let mut button = egui::Button::new(body.clone()).selected(active);
-                let gap = ui.spacing().item_spacing.x;
-                let (body_radius, exit_radius) = split_corners(ui, true);
-                if joined_to.is_some() {
-                    // The two wrap as one: a joined "x" alone on a line would read
-                    // as belonging to nothing. Wider than a whole line, a new line
-                    // wouldn't help, and would leave an empty one above them.
-                    let width =
-                        button_width(ui, body) + split_gap(ui) + glyph_width(ui, exit.clone());
-                    if width > ui.available_size_before_wrap().x && width <= ui.max_rect().width() {
-                        ui.end_row();
-                    }
-                    button = button.corner_radius(body_radius);
-                    // As in `SplitChip::show`: the hairline only when the "x"
-                    // follows, and the "x", last, takes the row's own gap.
-                    ui.spacing_mut().item_spacing.x = split_gap(ui);
-                }
-                let hover = shared_hover(l10n, &keys, cmd, tooltip);
-                let bound = self.meter_button_keys(ui.ctx(), shared.command);
-                let resp = ui.add(button).on_hover_text(l10n.with_keys(hover, &bound));
-                placed = true;
-                if resp.clicked() {
-                    self.send_command(cmd);
-                }
-                if let Some(exit_cmd) = joined_to {
-                    ui.spacing_mut().item_spacing.x = gap;
-                    let x_resp = ui
-                        .add(
-                            egui::Button::new(exit)
-                                .min_size(Sizing::of(ui.ctx()).glyph())
-                                .selected(true)
-                                .corner_radius(exit_radius),
-                        )
-                        .on_hover_text(l10n.with_keys(
-                            tr!(l10n, "remote-exit.hover", mode = label),
-                            &shared.exit.map_or_else(String::new, |exit| {
-                                self.meter_button_keys(ui.ctx(), exit)
-                            }),
-                        ))
-                        .a11y_label(&tr!(l10n, "remote-exit.a11y", mode = label));
-                    // `selected` is for the shared fill: this is an action, not
-                    // a toggle that a screen reader should call pressed.
-                    ui.ctx()
-                        .accesskit_node_builder(x_resp.id, |builder| builder.clear_toggled());
-                    if x_resp.clicked() {
-                        self.send_command(exit_cmd);
-                    }
-                }
-            }
-
-            // Non-toggle commands
-            for shared in SHARED.iter().filter(|shared| shared.lit.is_none()) {
-                let Ok(cmd) = row.press(shared.command) else {
-                    continue;
-                };
-                let text = RichText::new(buttons.shown(shared))
-                    .font(egui::FontId::proportional(font_size));
-                let hover = shared_hover(l10n, &keys, cmd, (shared.hover)(l10n, false));
-                let bound = self.meter_button_keys(ui.ctx(), shared.command);
-                if ui
-                    .add(egui::Button::new(text))
-                    .on_hover_text(l10n.with_keys(hover, &bound))
-                    .clicked()
-                {
-                    self.send_command(cmd);
-                }
-                placed = true;
-            }
-
-            // The meter's context keys (ZOTEK's ZERO in capacitance, the
-            // 121GW's 1kHz in AC, OWON's Hz/Duty, Inrush and the rest, the
-            // CM2100B's ZERO, the UT61+'s Hz/%, the UT181A's SAVE), each only
-            // while the reading is one it applies to. Last, as they come and
-            // go with the mode: a SELECT press that brings one in leaves SELECT
-            // where it was, for the next press.
-            for key in keys.context {
-                let button = Button::Context(key);
-                if !button.applies(row.reading) {
-                    continue;
-                }
-                let text = RichText::new(l10n.label(TextKind::Key, key.label))
-                    .font(egui::FontId::proportional(font_size));
-                let bound = self.meter_button_keys(ui.ctx(), key.command);
-                let mut widget = egui::Button::new(text);
-                if let Some(flag) = keys.lit_by(key.command) {
-                    widget = widget.selected(row.reading.flags.get(flag));
-                }
-                if ui
-                    .add(widget)
-                    .on_hover_text(l10n.with_keys(context_key_hover(l10n, key).into(), &bound))
-                    .clicked()
-                {
-                    self.send_command(button.command());
-                }
-                placed = true;
-            }
-
-            // Scale and Alarm, set apart by a rule: they change nothing on
-            // the meter, and sitting them among the buttons with no
-            // boundary would suggest the meter knows about the factor or
-            // the limits. Measured as one unit before placing, so the rule
-            // can never be left dangling at the end of a line the chips
-            // wrapped off. On a line of their own the line break is the
-            // boundary and the rule is dropped.
-            let rule_width = SCALE_RULE_WIDTH * scale;
-            let scale_chip = self.scale_chip(ui.ctx());
-            let alarm_chip = self.alarm_chip(ui.ctx());
-            let chips_width =
-                scale_chip.width(ui, font_size) + spacing + alarm_chip.width(ui, font_size);
-            let needed = rule_width + spacing + chips_width + spacing + right_reserve;
-            if placed && needed <= ui.available_size_before_wrap().x {
-                let height = ui.cursor().height();
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(rule_width, height), egui::Sense::hover());
-                ui.painter().vline(
-                    rect.center().x,
-                    rect.y_range(),
-                    ui.visuals().widgets.noninteractive.bg_stroke,
-                );
-            } else if placed {
-                ui.end_row();
-            }
-            scale_clicked = scale_chip.show(ui, font_size);
-            alarm_clicked = alarm_chip.show(ui, font_size);
-        });
-        self.take_app_chip_clicks(scale_clicked, alarm_clicked);
+    /// of their last line when they fit and on a line of their own otherwise,
+    /// and with `toggle` the big meter's at the end of that line.
+    pub(in crate::app) fn show_remote_controls(&mut self, ui: &mut Ui, scale: f32, toggle: bool) {
+        let gap = pt(Sizing::of(ui.ctx()).gap(3.0) * scale);
+        let buttons = self.meter_controls(ui, scale);
+        let mut chips: Vec<Item<Piece>> = vec![
+            self.scale_chip(ui.ctx()).node(ui, scale).into(),
+            self.alarm_chip(ui.ctx()).node(ui, scale).into(),
+        ];
+        if toggle {
+            chips.push(nothing().grow(1.0));
+            chips.push(self.big_meter_toggle(ui).into());
+        }
+        let chips = row(chips).gap(gap);
+        // Scale and Alarm, set apart by a rule: they change nothing on
+        // the meter, and sitting them among the buttons with no
+        // boundary would suggest the meter knows about the factor or
+        // the limits. On a line of their own the line break is the boundary.
+        let high = least(ui, &chips, 0.0, &Kept::default()).h;
+        let apart = (!buttons.is_empty()).then(|| rule(high).into());
+        let mut items: Vec<(Option<Node>, Node)> =
+            buttons.into_iter().map(|button| (None, button)).collect();
+        items.push((apart, chips));
+        let controls = wrap_led(items)
+            .gap(gap)
+            .line_gap(pt(ui.spacing().item_spacing.y))
+            .last_fills();
+        // Nothing in it is held or chosen.
+        show_across(self, ui, &controls, &mut Kept::default());
     }
 
-    /// Act on a click on the Scale or Alarm chip — switch it, or show or
-    /// hide its row — once the button row's closure has let go of `self`.
-    fn take_app_chip_clicks(&mut self, scale: ChipClick, alarm: ChipClick) {
-        match scale {
-            ChipClick::Body => self.toggle_scale(),
-            ChipClick::Caret => self.toggle_transform_editor(),
-            ChipClick::None => {}
+    /// The meter's buttons, while there are some to offer
+    /// ([`App::meter_row`]). Without, the app's chips are still drawn, so an
+    /// active scale or alarm can be turned off while disconnected.
+    ///
+    /// Which buttons there are, which "x" and which keys the reading brings,
+    /// and what a click sends are the row's answers (`MeterRow::press`), the
+    /// ones a key bound to a button gets.
+    fn meter_controls(&self, ui: &Ui, scale: f32) -> Vec<Node> {
+        let Ok(row) = self.meter_row() else {
+            return Vec::new();
+        };
+        let l10n = self.l10n.as_ref();
+        let keys = row.buttons.keys;
+        let press =
+            |command: &'static str, sends: &'static str, word: &str, hover: Cow<'_, str>| {
+                let bound = self.meter_button_keys(ui.ctx(), command);
+                let face = text(word, pt(FONT_SIZE * scale)).hover(l10n.with_keys(hover, &bound));
+                button(("meter", command), face, move |app, _| {
+                    app.send_command(sends)
+                })
+            };
+
+        let mut out: Vec<Node> = Vec::new();
+        for shared in &SHARED {
+            let Ok(cmd) = row.press(shared.command) else {
+                continue;
+            };
+            let label = row.buttons.shown(shared);
+            let has_exit = shared.exit.is_some_and(|exit| row.buttons.has(exit));
+            let hover = shared_hover(l10n, &keys, cmd, (shared.hover)(l10n, has_exit));
+            let mut body = press(shared.command, cmd, label, hover);
+            if let Some(lit) = shared.lit {
+                body = body.selected(lit(&row.reading.flags));
+            }
+            let exit = shared
+                .exit
+                .and_then(|exit| Some((exit, row.press(exit).ok()?)));
+            out.push(match exit {
+                None => body.into(),
+                // A joined "x" alone on a line would read as belonging to
+                // nothing.
+                Some((exit, sends)) => {
+                    let hover = tr!(l10n, "remote-exit.hover", mode = label);
+                    let x = press(exit, sends, "x", hover)
+                        .min_size(Sizing::of(ui.ctx()).glyph())
+                        .a11y_label(tr!(l10n, "remote-exit.a11y", mode = label))
+                        .filled();
+                    joined(ui, body, x)
+                }
+            });
         }
-        match alarm {
-            ChipClick::Body => self.toggle_alarm(),
-            ChipClick::Caret => self.toggle_alarm_editor(),
-            ChipClick::None => {}
+        // The meter's context keys (ZOTEK's ZERO in capacitance, the
+        // 121GW's 1kHz in AC, OWON's Hz/Duty, Inrush and the rest, the
+        // CM2100B's ZERO, the UT61+'s Hz/%, the UT181A's SAVE), each only
+        // while the reading is one it applies to. Last, as they come and
+        // go with the mode: a SELECT press that brings one in leaves SELECT
+        // where it was, for the next press.
+        for key in keys.context {
+            let key_button = meter_buttons::Button::Context(key);
+            if key_button.applies(row.reading) {
+                let word = l10n.label(TextKind::Key, key.label);
+                let hover = context_key_hover(l10n, key).into();
+                let mut body = press(key.command, key_button.command(), &word, hover);
+                if let Some(flag) = keys.lit_by(key.command) {
+                    body = body.selected(row.reading.flags.get(flag));
+                }
+                out.push(body.into());
+            }
         }
+        out
+    }
+
+    /// Show the row of fields under the buttons: `fields`, what else is said
+    /// between them, and its Apply and Off buttons.
+    pub(in crate::app) fn show_field_row(&mut self, ui: &mut Ui, items: Vec<Node>, gap: f32) {
+        let fields = wrap(items)
+            .gap(pt(gap))
+            .line_gap(pt(ui.spacing().item_spacing.y));
+        // Nothing in it is held or chosen.
+        show_across(self, ui, &fields, &mut Kept::default());
     }
 }
 
@@ -622,38 +509,22 @@ mod tests {
     #[test]
     fn a_row_field_keeps_its_focus_when_the_layout_before_it_changes() {
         let ctx = crate::app::styled_context();
-        let font = egui::FontId::proportional(12.0);
-        let mut text = String::new();
-        let mut frame = |before: usize, focus: bool| {
+        let mut app = test_app();
+        app.toggle_transform_editor();
+        let mut frame = |before: usize| {
             headless_frame(&ctx, None, None, vec![], |ui| {
                 for _ in 0..before {
                     ui.label("above");
                 }
-                ui.horizontal_wrapped(|ui| {
-                    row_field(
-                        ui,
-                        &font,
-                        1.0,
-                        &mut text,
-                        RowField {
-                            id: "test-row-field",
-                            caption: "×",
-                            hint: "factor",
-                            focus,
-                            hover: None,
-                            judge: &|_| None,
-                            error: egui::Color32::RED,
-                        },
-                    );
-                });
+                app.show_transform_editor(ui, 1.0);
             });
         };
-        frame(1, true);
-        frame(1, false);
+        frame(1);
+        frame(1);
         let focused = ctx.memory(|m| m.focused());
         assert!(focused.is_some(), "the field took the focus");
-        frame(2, false);
-        frame(2, false);
+        frame(2);
+        frame(2);
         assert_eq!(ctx.memory(|m| m.focused()), focused, "focus kept");
     }
 

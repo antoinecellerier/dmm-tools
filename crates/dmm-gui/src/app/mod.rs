@@ -65,6 +65,7 @@ use capture::Capture;
 use connection::RemoteCommand;
 use connection_issue::ConnectionIssue;
 use export::PendingExport;
+pub(crate) use layout::big_meter_toggle_width;
 use meter_fit::{FitInputs, MeterFit, WindowContent};
 use recording_panel::RecordingPanel;
 use toast::{Toast, Toasts};
@@ -698,7 +699,7 @@ impl App {
     /// `settings` are loaded by `main`, which sizes the window from them
     /// before this runs, and so is `l10n`, the language they choose, which
     /// `main` prints `--help` in.
-    pub fn new(
+    pub(crate) fn new(
         cc: &eframe::CreationContext<'_>,
         settings: Settings,
         cli: crate::CliOverrides,
@@ -1228,7 +1229,7 @@ impl App {
             let needs_recalc = self.meter_fit.needs_recalc(&fit_inputs);
 
             let panel_rect = ui.max_rect();
-            let toggle = self.big_meter_toggle_size(ui);
+            let toggle = layout::big_meter_toggle_size(ui, self.big_meter_mode);
             let toggle_shown = panel_rect.width() > 100.0 && panel_rect.height() > 80.0;
             let mut add_content = |ui: &mut egui::Ui| {
                 ui.vertical(|ui| {
@@ -1292,7 +1293,7 @@ impl App {
                         // No Scale or Alarm row: a row of fields drawn at the
                         // big meter's size takes room the fit gave the
                         // reading. Their chips switch them on and off.
-                        self.show_remote_controls(ui, below, 0.0);
+                        self.show_remote_controls(ui, below, false);
                     }
 
                     if self.big_meter_mode == BigMeterMode::Off {
@@ -3008,8 +3009,10 @@ mod tests {
             let mut app = stalled_app(BigMeterMode::Full);
             let nodes = meter_nodes(&mut app, w, h);
             let bars = text_bounds(&nodes, crate::NO_DATA).expect("the dashes are drawn");
-            let title = text_bounds(&nodes, "No response from meter").expect("the title is drawn");
-            (bars, title)
+            // With its line's end: the sentence for screen readers, which spans
+            // the dashes too, has none.
+            let title = text_bounds(&nodes, "No response from meter\n");
+            (bars, title.expect("the title is drawn"))
         };
 
         let (bars, title) = placed(1920.0, 1280.0);

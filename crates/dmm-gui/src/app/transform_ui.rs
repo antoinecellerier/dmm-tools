@@ -15,13 +15,15 @@
 use dmm_lib::transform::{FactorError, RAW_LABEL, Transform};
 use dmm_shared::l10n::Localizer;
 use dmm_shared::{input, tr};
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui::{self, Ui};
 
 use super::App;
 use super::appearance::SMALL_TEXT_SIZE;
-use super::controls::remote::{RowField, SplitChip, row_field};
+use super::controls::remote::{RowField, SplitChip};
 use super::toast::{Toast, ToastSlot};
+use crate::layout::{button, pt, text};
 use crate::text_marks::MarkStyle;
+use std::borrow::Cow;
 
 /// Draft text for the three fields, kept apart from the applied
 /// [`Transform`]: the row commits on Apply or Enter only, so a half-typed
@@ -141,6 +143,8 @@ impl App {
             fields_name: tr!(self.l10n, "scale-settings.a11y"),
             fields_hover: tr!(self.l10n, "scale-settings.hover"),
             unready_hover: self.chip_setup_hint(ctx),
+            switch: App::toggle_scale,
+            unfold: App::toggle_transform_editor,
         }
     }
 
@@ -194,94 +198,71 @@ impl App {
         if !self.transform_editor.open {
             return;
         }
-        // Floored at the 11 pt minimum: unlike the remote buttons this row
-        // holds text the user has to type into, and the big meter's scale
-        // factor goes below 0.4 in a small window.
-        let font_size = (12.0 * scale).max(SMALL_TEXT_SIZE);
-        let font = egui::FontId::proportional(font_size);
-
-        // Collected rather than acted on inside the closure: the field
-        // borrows of `transform_editor` are live in there, and applying
-        // needs `&mut self`.
-        let mut apply = false;
-        let mut off = false;
+        // Floored at the 11 pt minimum: this row holds text the user has to
+        // type into.
+        let size = (12.0 * scale).max(SMALL_TEXT_SIZE);
         let focus = std::mem::take(&mut self.transform_editor.focus);
         let l10n = &self.l10n;
-        let error = self
-            .settings
-            .theme_colors(ui.visuals().dark_mode)
-            .status_error();
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0 * scale;
-            let editor = &mut self.transform_editor;
-            apply |= row_field(
-                ui,
-                &font,
-                scale,
-                &mut editor.scale,
-                RowField {
-                    id: "scale-factor-field",
-                    caption: "\u{D7}",
-                    hint: &tr!(l10n, "scale-factor"),
-                    focus,
-                    hover: None,
-                    judge: &|t| number_mark(l10n, t, Transform::check_scale),
-                    error,
-                },
+        let editor = &self.transform_editor;
+        let field =
+            |id, caption: &str, hint: Cow<'_, str>, draft: fn(&mut App) -> &mut String| RowField {
+                id,
+                caption: caption.to_owned(),
+                hint: hint.into_owned(),
+                focus: false,
+                hover: None,
+                typed: String::new(),
+                draft,
+                judge: Box::new(|_, _| None),
+                apply: App::apply_transform_fields,
+                size,
+            };
+        let gap = 3.0 * scale;
+        let factor = RowField {
+            focus,
+            typed: editor.scale.clone(),
+            judge: Box::new(|app, t| number_mark(&app.l10n, t, Transform::check_scale)),
+            ..field(
+                "scale-factor-field",
+                "\u{D7}",
+                tr!(l10n, "scale-factor"),
+                |app| &mut app.transform_editor.scale,
             )
-            .1;
-            apply |= row_field(
-                ui,
-                &font,
-                scale,
-                &mut editor.offset,
-                RowField {
-                    id: "scale-offset-field",
-                    caption: "+",
-                    hint: &tr!(l10n, "scale-offset"),
-                    focus: false,
-                    hover: None,
-                    judge: &|t| number_mark(l10n, t, Transform::check_offset),
-                    error,
-                },
+        };
+        let offset = RowField {
+            typed: editor.offset.clone(),
+            judge: Box::new(|app, t| number_mark(&app.l10n, t, Transform::check_offset)),
+            ..field(
+                "scale-offset-field",
+                "+",
+                tr!(l10n, "scale-offset"),
+                |app| &mut app.transform_editor.offset,
             )
-            .1;
-            apply |= row_field(
-                ui,
-                &font,
-                scale,
-                &mut editor.unit,
-                RowField {
-                    id: "scale-unit-field",
-                    caption: "\u{2192}",
-                    hint: &tr!(l10n, "scale-unit"),
-                    focus: false,
-                    hover: None,
-                    judge: &|_| None,
-                    error,
-                },
+        };
+        let unit = RowField {
+            typed: editor.unit.clone(),
+            ..field(
+                "scale-unit-field",
+                "\u{2192}",
+                tr!(l10n, "scale-unit"),
+                |app| &mut app.transform_editor.unit,
             )
-            .1;
-            apply |= ui
-                .add(egui::Button::new(
-                    RichText::new(tr!(l10n, "scale-apply")).font(font.clone()),
-                ))
-                .on_hover_text(tr!(l10n, "scale-apply.hover"))
-                .clicked();
-            off |= ui
-                .add(egui::Button::new(
-                    RichText::new(tr!(l10n, "scale-off")).font(font.clone()),
-                ))
-                .on_hover_text(tr!(l10n, "scale-off.hover"))
-                .clicked();
-        });
-
-        // Off keeps the fields, so Apply turns the same scale back on.
-        if off {
-            self.set_transform(Transform::default());
-        } else if apply {
-            self.apply_transform_fields();
-        }
+        };
+        let word = |word, hover| text(word, pt(size)).hover(hover);
+        let apply = word(tr!(l10n, "scale-apply"), tr!(l10n, "scale-apply.hover"));
+        let off = word(tr!(l10n, "scale-off"), tr!(l10n, "scale-off.hover"));
+        let items = vec![
+            factor.captioned(gap),
+            offset.captioned(gap),
+            unit.captioned(gap),
+            button("scale apply", apply, |app, _| app.apply_transform_fields()).into(),
+            // Off keeps the fields, so Apply turns the same scale back on.
+            button("scale off", off, |app, _| {
+                app.set_transform(Transform::default())
+            })
+            .into(),
+        ];
+        self.show_field_row(ui, items, gap);
     }
 
     /// Install a transform, resetting everything derived from the old scale.
@@ -363,7 +344,6 @@ mod tests {
         assert!(mark("0", Transform::check_scale).is_some());
         assert_eq!(mark("0", Transform::check_offset), None);
     }
-    use crate::app::controls::remote::SCALE_RULE_WIDTH;
     use crate::app::test_support::{a11y, connected_app, headless_frame, test_app};
     use crate::settings::Settings;
     use eframe::egui::accesskit::Node;
@@ -429,10 +409,7 @@ mod tests {
             "Scale sits on the LIGHT line: LIGHT {light:?}, Scale {scale:?}"
         );
         let gap = scale.x0 - light.x1;
-        assert!(
-            gap > SCALE_RULE_WIDTH as f64,
-            "a rule separates Scale from LIGHT (gap {gap})"
-        );
+        assert!(gap > 6.0, "a rule separates Scale from LIGHT (gap {gap})");
     }
 
     /// With no room left on the button line the chip drops to a line of its

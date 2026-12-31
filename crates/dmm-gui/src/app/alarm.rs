@@ -15,19 +15,21 @@
 
 use super::App;
 use super::appearance::SMALL_TEXT_SIZE;
-use super::controls::remote::{RowField, SplitChip, row_field};
+use super::controls::remote::{RowField, SplitChip};
 use super::marker_list::log_line;
 use super::toast::{Toast, ToastSlot};
 use crate::a11y::AnnouncePolicy;
 use crate::display::ReadingState;
 use crate::graph::{LimitSide, WatchedLimits};
+use crate::layout::{button, pt, text};
 use crate::text_marks::MarkStyle;
 use dmm_lib::alarm::{self as lib_alarm, Alarm, Breach, Hysteresis, LimitError, LimitUnit, Limits};
 use dmm_lib::measurement::Measurement;
 use dmm_lib::transform::base_unit;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::{input, tr};
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui::{self, Ui};
+use std::borrow::Cow;
 
 /// Draft text for the two limits, kept apart from the alarm in force: the
 /// row applies on Apply or Enter only, so typing 12 never raises an alarm at
@@ -232,6 +234,8 @@ impl App {
             fields_name: tr!(self.l10n, "alarm-settings.a11y"),
             fields_hover: tr!(self.l10n, "alarm-settings.hover"),
             unready_hover: self.chip_setup_hint(ctx),
+            switch: App::toggle_alarm,
+            unfold: App::toggle_alarm_editor,
         }
     }
 
@@ -280,10 +284,8 @@ impl App {
         if !self.alarm_editor.open {
             return;
         }
-        // Floored at the 11 pt minimum, as the Scale row's: this row holds
-        // text the user types, and the big meter's scale goes below 0.4.
-        let font_size = (12.0 * scale).max(SMALL_TEXT_SIZE);
-        let font = egui::FontId::proportional(font_size);
+        // Floored at the 11 pt minimum, as the Scale row's.
+        let size = (12.0 * scale).max(SMALL_TEXT_SIZE);
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
         // What the limits are in, or why they are idle.
         let alarm = self.alarm.as_ref();
@@ -330,10 +332,6 @@ impl App {
                 }),
         };
 
-        // Collected rather than acted on inside the closure, which borrows
-        // the editor's fields.
-        let mut apply = false;
-        let mut off = false;
         // The unit a limit is in for the reading on screen, which a limit
         // typed in another quantity's waits for.
         let reading = self
@@ -341,90 +339,90 @@ impl App {
             .as_ref()
             .and_then(|m| lib_alarm::limit_unit(m))
             .map(str::to_string);
-        let reading = reading.as_deref();
-        let error = tc.status_error();
-        let editor = &mut self.alarm_editor;
-        // As they were at the frame's start: each field is judged against
-        // the others.
-        let (low, high) = (editor.low.clone(), editor.high.clone());
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 3.0 * scale;
-            let focus = std::mem::take(&mut editor.focus);
-            let none = tr!(l10n, "alarm-no-limit");
-            apply |= row_field(
-                ui,
-                &font,
-                scale,
-                &mut editor.low,
-                RowField {
-                    id: "alarm-low-field",
-                    caption: &tr!(l10n, "alarm-low"),
-                    hint: &none,
-                    focus,
-                    hover: None,
-                    judge: &|t| limit_mark(l10n, t, &high, false, reading),
-                    error,
-                },
+        let focus = std::mem::take(&mut self.alarm_editor.focus);
+        let l10n = &self.l10n;
+        let editor = &self.alarm_editor;
+        let gap = 3.0 * scale;
+        let field =
+            |id, caption: Cow<'_, str>, hint: Cow<'_, str>, typed: &str, draft, judge| RowField {
+                id,
+                caption: caption.into_owned(),
+                hint: hint.into_owned(),
+                focus: false,
+                hover: None,
+                typed: typed.to_owned(),
+                draft,
+                judge,
+                apply: App::apply_alarm_fields,
+                size,
+            };
+        let limit = |id, caption, typed: &str, draft, other: &str, high| {
+            // As it was at the frame's start.
+            let (other, reading) = (other.to_owned(), reading.clone());
+            let judge = Box::new(move |app: &App, t: &str| {
+                limit_mark(&app.l10n, t, &other, high, reading.as_deref())
+            });
+            field(
+                id,
+                caption,
+                tr!(l10n, "alarm-no-limit"),
+                typed,
+                draft,
+                judge,
             )
-            .1;
-            apply |= row_field(
-                ui,
-                &font,
-                scale,
-                &mut editor.high,
-                RowField {
-                    id: "alarm-high-field",
-                    caption: &tr!(l10n, "alarm-high"),
-                    hint: &none,
-                    focus: false,
-                    hover: None,
-                    judge: &|t| limit_mark(l10n, t, &low, true, reading),
-                    error,
-                },
+        };
+        let low = RowField {
+            focus,
+            ..limit(
+                "alarm-low-field",
+                tr!(l10n, "alarm-low"),
+                &editor.low,
+                |app| &mut app.alarm_editor.low,
+                &editor.high,
+                false,
             )
-            .1;
-            // Right after the limits it qualifies, so a wrapped row keeps the
-            // unit on their line.
-            if let Some((text, color, hover)) = status {
-                ui.label(RichText::new(text).font(font.clone()).color(color))
-                    .on_hover_text(hover);
-            }
-            apply |= row_field(
-                ui,
-                &font,
-                scale,
-                &mut editor.band,
-                RowField {
-                    id: "alarm-band-field",
-                    caption: "\u{b1}",
-                    hint: &tr!(l10n, "alarm-band"),
-                    focus: false,
-                    hover: Some(&tr!(l10n, "alarm-band.hover")),
-                    judge: &|t| band_mark(l10n, t, &low, &high),
-                    error,
-                },
+        };
+        let high = limit(
+            "alarm-high-field",
+            tr!(l10n, "alarm-high"),
+            &editor.high,
+            |app| &mut app.alarm_editor.high,
+            &editor.low,
+            true,
+        );
+        let limits = (editor.low.clone(), editor.high.clone());
+        let band = RowField {
+            hover: Some(tr!(l10n, "alarm-band.hover").into_owned()),
+            ..field(
+                "alarm-band-field",
+                "\u{b1}".into(),
+                tr!(l10n, "alarm-band"),
+                &editor.band,
+                |app| &mut app.alarm_editor.band,
+                Box::new(move |app, t| band_mark(&app.l10n, t, &limits.0, &limits.1)),
             )
-            .1;
-            apply |= ui
-                .add(egui::Button::new(
-                    RichText::new(tr!(l10n, "alarm-apply")).font(font.clone()),
-                ))
-                .on_hover_text(tr!(l10n, "alarm-apply.hover"))
-                .clicked();
-            off |= ui
-                .add(egui::Button::new(
-                    RichText::new(tr!(l10n, "alarm-off")).font(font.clone()),
-                ))
-                .on_hover_text(tr!(l10n, "alarm-off.hover"))
-                .clicked();
-        });
-
-        // Off keeps the fields, so Apply turns the same limits back on.
-        if off {
-            self.set_limits(Limits::default(), Hysteresis::Auto);
-        } else if apply {
-            self.apply_alarm_fields();
-        }
+        };
+        let word = |word, hover| text(word, pt(size)).hover(hover);
+        let apply = word(tr!(l10n, "alarm-apply"), tr!(l10n, "alarm-apply.hover"));
+        let off = word(tr!(l10n, "alarm-off"), tr!(l10n, "alarm-off.hover"));
+        let mut items = vec![low.captioned(gap), high.captioned(gap)];
+        // Right after the limits it qualifies, so a wrapped row keeps the
+        // unit on their line.
+        items.extend(
+            status.map(|(words, color, hover)| {
+                text(words, pt(size)).color(color).hover(hover).into()
+            }),
+        );
+        items.extend([
+            band.captioned(gap),
+            button("alarm apply", apply, |app, _| app.apply_alarm_fields()).into(),
+            // Off keeps the fields, so Apply turns the same limits back on.
+            button("alarm off", off, |app, _| {
+                app.set_limits(Limits::default(), Hysteresis::Auto)
+            })
+            .into(),
+        ]);
+        self.show_field_row(ui, items, gap);
     }
 
     /// Start a new alarm on `limits` and its hysteresis `band`, or stop the

@@ -818,7 +818,7 @@ impl Settings {
     /// goes through here, so a preset switch or an override edit can't reach
     /// one part of the UI and miss another. A named theme applies only in its
     /// own mode, which is the mode the UI is in while it is active.
-    pub fn theme_colors(&self, dark: bool) -> ThemeColors {
+    pub(crate) fn theme_colors(&self, dark: bool) -> ThemeColors {
         let base = self.uncustomized_colors(dark);
         match self.color_tweaks(dark) {
             Some(tweaks) if *tweaks != PaletteOverrides::default() => {
@@ -853,7 +853,7 @@ impl Settings {
 
     /// The settings in the user's file, and what kept it from loading if
     /// it didn't, which [`Unreadable::keep`] then reports.
-    pub fn load() -> (Self, Option<Unreadable>) {
+    pub(crate) fn load() -> (Self, Option<Unreadable>) {
         Self::load_from(settings_file().as_deref())
     }
 
