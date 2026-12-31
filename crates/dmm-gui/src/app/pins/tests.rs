@@ -4,13 +4,16 @@ use crate::app::test_support::{
     ColumnSeen, Columns, a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts,
     finger_down, finger_up, headless_frame, key_tap, node_rect, to_rect,
 };
-use crate::layout::{Room, room, set_room};
+use crate::layout::{Room, found, room, scrolled, set_room};
 use crate::settings::Density;
 use crate::settings::layouts::MAX_COLUMNS;
+use dmm_layout::Found;
 use dmm_lib::flags::StatusFlags;
 use dmm_lib::measurement::{Elapsed, NO_UNIT};
 use eframe::egui::accesskit::{Node, NodeId, Toggled};
 use eframe::egui::{FontId, Rect, Vec2, pos2};
+
+mod random;
 
 const POWER: [(&str, &str, &str); 15] = [
     ("Voltage", "229.53", "V"),
@@ -1940,11 +1943,23 @@ impl Window {
         assert_eq!(self.focused(), Some(VIEW));
     }
 
+    /// The columns that are too low for what they show and scroll, with the
+    /// margin round them.
+    fn scrolled_columns(&self) -> Vec<Rect> {
+        if self.app.meter_only() || self.app.big_meter_mode != BigMeterMode::Off {
+            return Vec::new();
+        }
+        let columns = (0..MAX_COLUMNS).filter_map(|column| scrolled(&self.ctx, ("column", column)));
+        let low = columns.filter(|c| c.content_size.y > c.inner_rect.height());
+        low.map(|c| c.inner_rect.expand2(vec2(20.0, 4.0))).collect()
+    }
+
     /// What is wrong with what is drawn: a text under 11 pt, out of the
-    /// window or cut off but by the view, or over another or the button.
+    /// window or cut off but by what scrolls, or over another or the button.
     fn faults(&self) -> Vec<String> {
         let screen = Rect::from_min_size(egui::Pos2::ZERO, self.size).expand(0.5);
-        let (view, mut faults) = (self.view(), Vec::new());
+        let (view, columns) = (self.view(), self.scrolled_columns());
+        let mut faults = Vec::new();
         let button = self.node(LEAVE).or_else(|| self.node(MINIMAL));
         let button = button.map(|n| to_rect(n.bounds().unwrap()));
         for (i, ink) in self.inks.iter().enumerate() {
@@ -1957,7 +1972,10 @@ impl Window {
                 faults.push(format!("{text} at {size}"));
             }
             // A row the view ends in the middle of is cut, by its edges.
-            let scrolls = view.is_some_and(|v| ink.clip.height() < v.height() + 1.0);
+            let scrolls = view.is_some_and(|v| ink.clip.height() < v.height() + 1.0)
+                || columns.iter().any(|c| c.contains_rect(ink.clip))
+                    && ink.clip.expand(0.5).x_range().contains(ink.rect.left())
+                    && ink.clip.expand(0.5).x_range().contains(ink.rect.right());
             if !scrolls && !ink.clip.expand(0.5).contains_rect(ink.rect)
                 || !screen.contains_rect(seen)
             {
@@ -2327,5 +2345,193 @@ fn a_window_under_the_smallest_is_drawn() {
             window.frame(vec![]);
             window.frame(vec![]);
         }
+    }
+}
+
+/// The choices whose form is kept from one frame to the next, in the window
+/// and in the big meter.
+const CHOICES: [&str; 13] = [
+    "reading",
+    "reading line",
+    "sub-values",
+    "statistics",
+    "specifications",
+    "status",
+    "update notice",
+    "plot group",
+    "show group",
+    "time windows",
+    "cursor readout",
+    "big reading",
+    "big value",
+];
+
+impl Window {
+    /// The form of each choice in a frame at `size`: `afresh`, as if it were
+    /// the first.
+    fn forms_at(&mut self, size: Vec2, afresh: bool) -> Vec<(&'static str, &'static str)> {
+        const PARTS: [&str; 3] = ["top bar", "graph toolbar", "big meter"];
+        if afresh {
+            self.set_room(Default::default());
+            for part in PARTS {
+                set_room(&self.ctx, part, Room::default());
+            }
+        }
+        self.size = size;
+        self.frame(vec![]);
+        let columns = (0..MAX_COLUMNS).map(|column| found(&self.ctx, ("column", column)));
+        let parts = PARTS.map(|part| found(&self.ctx, part));
+        columns
+            .chain(parts)
+            .flatten()
+            .flat_map(|p| forms_of(&p))
+            .collect()
+    }
+}
+
+fn forms_of(found: &Found) -> Vec<(&'static str, &'static str)> {
+    let form = |choice: &&'static str| Some((*choice, found.form(choice)?));
+    CHOICES.iter().filter_map(form).collect()
+}
+
+/// How far apart the sizes are in which other forms are looked for.
+const STRIDE: usize = 30;
+
+/// The forms by each edge met in so many `strides`, as the size goes over it
+/// to and fro: more than two in a row, and one flickers. `forms` has them at a
+/// step, as they were or `true` for as if it were the first.
+fn over_the_edges<T: PartialEq>(
+    strides: usize,
+    mut forms: impl FnMut(usize, bool) -> T,
+) -> Vec<(usize, Vec<T>)> {
+    let (mut was, mut edges) = (forms(0, true), Vec::new());
+    for stride in 0..strides {
+        let (mut low, mut high) = (stride * STRIDE, (stride + 1) * STRIDE);
+        let now = forms(high, true);
+        if now == was {
+            continue;
+        }
+        while high - low > 1 {
+            let middle = (low + high) / 2;
+            if forms(middle, true) == was {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        was = now;
+        let mut seen = vec![forms(low, true)];
+        seen.extend([high, low, high, low].map(|i| forms(i, false)));
+        seen.dedup();
+        edges.push((low, seen));
+    }
+    edges
+}
+
+/// A window made a point larger and smaller again, over and over, changes its
+/// forms once at most. The sizes where one changes are looked for in strides,
+/// and then between two.
+///
+/// None of these is where the reading's one line is a point too wide, or the
+/// top bar folds and takes more height than is kept to spare: a form still
+/// turns each time there.
+#[test]
+fn a_window_by_an_edge_does_not_flicker() {
+    let (off, full, minimal) = (BigMeterMode::Off, BigMeterMode::Full, BigMeterMode::Minimal);
+    let (wider, higher, larger) = (vec2(1.0, 0.0), vec2(0.0, 1.0), vec2(1.0, 1.0));
+    let mut edges = 0;
+    for (mode, m, from, by, strides) in [
+        (off, power(), vec2(462.0, 700.0), higher, 6),
+        (off, power(), vec2(705.0, 505.0), larger, 2),
+        (off, power(), vec2(310.0, 700.0), wider, 1),
+        (off, few(&[]), vec2(360.0, 760.0), larger, 1),
+        (off, few(&[]), vec2(460.0, 700.0), wider, 1),
+        (full, power(), vec2(300.0, 150.0), higher, 2),
+        (full, power(), vec2(300.0, 360.0), higher, 1),
+        (full, power(), vec2(300.0, 520.0), higher, 1),
+        (minimal, power(), vec2(690.0, 200.0), wider, 1),
+    ] {
+        let mut window = Window::big(m, mode, from.x, from.y);
+        let at = |i: usize| from + by * i as f32;
+        for (low, seen) in over_the_edges(strides, |i, afresh| window.forms_at(at(i), afresh)) {
+            edges += 1;
+            assert!(seen.len() <= 2, "{mode:?} by {}: {seen:#?}", at(low));
+        }
+    }
+    assert!(edges >= 10, "{edges} edges met");
+}
+
+/// The value is no smaller in a larger window with the same form of the
+/// reading. Its margin is the same in the windows compared: that follows a
+/// small window's shorter side.
+#[test]
+fn the_big_meter_only_grows_with_its_window() {
+    for mode in [BigMeterMode::Full, BigMeterMode::Minimal] {
+        for m in [few(&[]), few(&["Max", "Average", "Min"]), power()] {
+            let rows = m.aux_values.len();
+            let mut window = Window::big(m, mode, 300.0, 300.0);
+            for (from, by) in [
+                (vec2(240.0, 200.0), vec2(57.0, 0.0)),
+                (vec2(240.0, 240.0), vec2(0.0, 37.0)),
+                (vec2(300.0, 300.0), vec2(47.0, 31.0)),
+            ] {
+                let mut last = None;
+                for i in 0..6 {
+                    let size = from + by * i as f32;
+                    window.forms_at(size, true);
+                    let big = found(&window.ctx, "big meter").unwrap();
+                    let form = big.form("big reading").unwrap();
+                    let value = big.scale("big value").unwrap();
+                    if let Some((before, was)) = last
+                        && before == form
+                    {
+                        let case = format!("{mode:?} {rows} rows, {form} at {size}");
+                        assert!(value >= was - 0.05, "{case}: {was} to {value}");
+                    }
+                    last = Some((form, value));
+                }
+            }
+        }
+    }
+}
+
+/// As a column gets higher all the sub-values show, then the reading is in
+/// full: what is measured counts for more than how large it is.
+#[test]
+fn the_sub_values_all_show_before_the_reading_is_in_full() {
+    let mut window = Window::new(power(), 462.0, 600.0);
+    let mut seen = Vec::new();
+    for h in (600..=900).step_by(20) {
+        window.forms_at(vec2(462.0, h as f32), true);
+        let column = ColumnSeen::drawn(&window.ctx, 0).unwrap();
+        seen.push((column.sub_values.unwrap(), column.reading.unwrap()));
+    }
+    seen.dedup();
+    let turns = [("folded", "short"), ("all", "short"), ("all", "full")];
+    assert_eq!(seen, turns);
+}
+
+/// What a frame costs, layout and drawing:
+/// `cargo test --release -p dmm-gui cost_of_a_frame -- --ignored --nocapture`.
+#[test]
+#[ignore = "prints times; run with --release"]
+fn cost_of_a_frame() {
+    for (mode, w, h) in [
+        (BigMeterMode::Off, 1280.0, 800.0),
+        (BigMeterMode::Off, 400.0, 780.0),
+        (BigMeterMode::Full, 1280.0, 800.0),
+        (BigMeterMode::Full, 300.0, 240.0),
+    ] {
+        let mut window = Window::big(power(), mode, w, h);
+        let mut cost = |wider: f32| {
+            let start = std::time::Instant::now();
+            for i in 0..200 {
+                window.size = vec2(w + wider * i as f32, h);
+                window.frame(vec![]);
+            }
+            start.elapsed() / 200
+        };
+        let (still, resized) = (cost(0.0), cost(1.0));
+        println!("{mode:?} {w}x{h}: {still:?}, {resized:?} while resized");
     }
 }

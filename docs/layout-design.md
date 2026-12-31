@@ -237,9 +237,12 @@ one with the same content is the same.
 
 **Tested on every small tree.** What is true of all trees two kinds deep is
 true of the kinds two by two, and `tests/small.rs` can go through all of them.
-`tests/random.rs` makes larger ones, `tests/window.rs` a meter's window, and
-`tests/kinds.rs` says what each kind does on the smallest tree that shows it.
-They found faults no window had shown yet.
+`tests/random.rs` makes larger ones, and `tests/kinds.rs` says what each kind
+does on the smallest tree that shows it. They found faults no window had shown
+yet. What is promised of the meter's window, such as which part gives way first
+or that a resize by a point changes nothing twice, is tested in dmm-gui on the
+window itself, in `app/layout/tests.rs`, `app/pins/tests.rs` and
+`display/tests.rs`.
 
 ## Changing a window
 

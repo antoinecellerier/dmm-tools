@@ -1,7 +1,12 @@
 //! Helpers more than one of the GUI's test modules uses: an app before any
 //! frame, a message handed to it from the acquisition thread, a key tapped
-//! within one frame, and the pieces of a headless frame — running it, reading
-//! its AccessKit tree, finding a widget's rect, clicking.
+//! within one frame, the app in a window a test drives ([`AppRun`]), and the
+//! pieces of a headless frame — running it, reading its AccessKit tree, finding
+//! a widget's rect, clicking.
+
+mod run;
+
+pub(in crate::app) use run::AppRun;
 
 use super::connection::{ConnectedMeter, DmmMessage, Worker};
 use super::{App, ConnectionState};
@@ -13,8 +18,37 @@ use dmm_lib::flags::StatusFlags;
 use dmm_lib::measurement::{MeasuredValue, Measurement};
 use dmm_lib::protocol::Setting;
 use egui::accesskit::{Node, NodeId};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+
+/// What `run` gives for each of `cases`, in their order, several at once: for a
+/// test that draws many windows with nothing to do with each other. A case
+/// builds its own app and context; one that panics fails the test as it would
+/// alone.
+pub(crate) fn on_threads<C: Sync, R: Send>(cases: &[C], run: impl Fn(&C) -> R + Sync) -> Vec<R> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    // A thread takes the next case as it ends one: some cost more than others.
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut done = Vec::new();
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some(case) = cases.get(i) else {
+                return done;
+            };
+            done.push((i, run(case)));
+        }
+    };
+    let mut results: Vec<(usize, R)> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+        let done = threads.into_iter().map(|thread| thread.join());
+        done.flat_map(|done| done.unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+            .collect()
+    });
+    results.sort_by_key(|(i, _)| *i);
+    results.into_iter().map(|(_, result)| result).collect()
+}
 
 /// The app on the default settings and the real clock, before any frame.
 pub(crate) fn test_app() -> App {
@@ -298,16 +332,6 @@ pub(crate) fn node_rect(
     nodes
         .iter()
         .find(|(_, n)| pred(n))
-        .and_then(|(_, n)| n.bounds())
-        .map(to_rect)
-}
-
-/// Where the focused node was drawn; `None` when nothing is focused.
-pub(crate) fn focused_rect(nodes: &[(NodeId, Node)], focus: Option<NodeId>) -> Option<egui::Rect> {
-    let focus = focus?;
-    nodes
-        .iter()
-        .find(|(id, _)| *id == focus)
         .and_then(|(_, n)| n.bounds())
         .map(to_rect)
 }

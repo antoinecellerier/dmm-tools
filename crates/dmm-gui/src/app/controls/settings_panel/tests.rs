@@ -1,162 +1,95 @@
 use super::*;
-use crate::app::test_support::{a11y, click_frames, headless_frame, key_tap, test_app, to_rect};
+use crate::app::test_support::{AppRun, click_frames, key_tap, node_rect, test_app, to_rect};
 
 use crate::app::language::LanguageChoice;
 use crate::app::update_check::{Tag, UpdateCheck};
 use eframe::egui::scroll_area::ScrollAreaOutput;
-use eframe::egui::{Pos2, Rect, vec2};
+use eframe::egui::{Key, Rect, vec2};
 
-/// The settings rows laid out under the real bar row.
-struct SettingsFrame {
-    ctx: egui::Context,
+/// Where a frame put the settings.
+struct Laid {
     /// Where the bar row ends: the rows must start below it.
     bar_bottom: f32,
     /// The whole top panel: the bar row, the rows and the frame around them.
     panel: Rect,
-    scrolled: ScrollAreaOutput<()>,
-    /// The AccessKit tree, empty unless the run enabled it.
-    nodes: Vec<(egui::accesskit::NodeId, egui::accesskit::Node)>,
-    /// The AccessKit node with keyboard focus, when the run enabled it.
-    focus: Option<egui::accesskit::NodeId>,
+    /// `None` once the settings are closed.
+    rows: Option<ScrollAreaOutput<()>>,
 }
 
-/// An open settings panel in a `w` x `h` window, driven a frame at a
-/// time. The bar row is the app's own, since one bug this guards against
-/// is the rows being laid over it.
-struct SettingsRun {
-    app: App,
-    ctx: egui::Context,
-    /// The window, in OS logical points: egui's points at 100% zoom.
-    screen: Rect,
-    /// Jumps a second per frame, so egui's scroll animation — a few
-    /// hundred milliseconds — has always finished by the next one.
-    seconds: f64,
+impl Laid {
+    fn scrolled(&self) -> &ScrollAreaOutput<()> {
+        self.rows.as_ref().expect("the settings are open")
+    }
 }
 
-impl SettingsRun {
-    fn new(w: f32, h: f32) -> Self {
-        let mut app = test_app();
-        app.settings_open = true;
-        // As a downloaded build, which has one row more, and with its
-        // notice on the bar — forced, so nothing is fetched or saved.
-        app.update_check = UpdateCheck::new(Tag::parse("v9.9.9"));
-        Self {
-            app,
-            ctx: crate::app::styled_context(),
-            screen: Rect::from_min_size(Pos2::ZERO, vec2(w, h)),
-            seconds: 0.0,
-        }
-    }
+type SettingsRun = AppRun<Laid>;
 
-    fn frame(&mut self, events: Vec<egui::Event>) -> SettingsFrame {
-        self.frame_after(1.0, events)
-    }
-
-    /// A frame `secs` after the previous one.
-    fn frame_after(&mut self, secs: f64, events: Vec<egui::Event>) -> SettingsFrame {
-        let mut bar_bottom = 0.0;
-        let mut panel = Rect::NOTHING;
-        let mut scrolled = None;
-        let app = &mut self.app;
-        self.seconds += secs;
-        // In points, as egui-winit passes it: the window's size over the
-        // scale, so a zoom shrinks it as on screen.
-        let screen =
-            Rect::from_min_size(Pos2::ZERO, self.screen.size() / self.ctx.pixels_per_point());
-        let out = headless_frame(&self.ctx, Some(screen), Some(self.seconds), events, |ui| {
-            // As the app does at the start of every frame.
-            app.apply_zoom(ui.ctx());
-            panel = egui::Panel::top("top_bar")
-                .show(ui, |ui| {
-                    app.show_top_bar(ui);
-                    bar_bottom = ui.min_rect().bottom();
-                    scrolled = app.show_settings_panel(ui);
-                })
-                .response
-                .rect;
+/// An open settings panel in a `w` x `h` window. The bar row is the app's
+/// own, since one bug this guards against is the rows being laid over it.
+fn settings_run(w: f32, h: f32) -> SettingsRun {
+    let mut app = test_app();
+    app.settings_open = true;
+    // As a downloaded build, which has one row more, and with its
+    // notice on the bar — forced, so nothing is fetched or saved.
+    app.update_check = UpdateCheck::new(Tag::parse("v9.9.9"));
+    AppRun::new(app, vec2(w, h), |app, ui| {
+        let top = egui::Panel::top("top_bar").show(ui, |ui| {
+            app.show_top_bar(ui);
+            (ui.min_rect().bottom(), app.show_settings_panel(ui))
         });
-        let (nodes, focus) = a11y(&out);
-        SettingsFrame {
-            ctx: self.ctx.clone(),
+        let (bar_bottom, rows) = top.inner;
+        Laid {
             bar_bottom,
-            panel,
-            scrolled: scrolled.expect("the settings are open"),
-            nodes,
-            focus,
+            panel: top.response.rect,
+            rows,
         }
-    }
-
-    /// Click `pos` the way a mouse does — move, press, release on
-    /// successive frames — and return the release frame. The release
-    /// follows the press within egui's click window, not a second later.
-    fn click(&mut self, pos: Pos2) -> SettingsFrame {
-        let [moved, pressed, released] = click_frames(pos, egui::PointerButton::Primary);
-        self.frame(moved);
-        self.frame(pressed);
-        self.frame_after(0.1, released)
-    }
-}
-
-/// Where a widget sits, as AccessKit reports it: a button carries its
-/// text as the node's label, a label as its value.
-fn node_bounds(frame: &SettingsFrame, text: &str) -> egui::accesskit::Rect {
-    frame
-        .nodes
-        .iter()
-        .find(|(_, n)| n.label() == Some(text) || n.value() == Some(text))
-        .and_then(|(_, n)| n.bounds())
-        .unwrap_or_else(|| panic!("no {text:?} widget in the settings"))
-}
-
-/// After three headless frames — a panel sizes itself from the previous
-/// frame, so the first one alone proves nothing.
-fn settings_panel(w: f32, h: f32) -> SettingsFrame {
-    let mut run = SettingsRun::new(w, h);
-    run.frame(vec![]);
-    run.frame(vec![]);
-    run.frame(vec![])
-}
-
-/// Whether the focused node is one named `label`, as its label or as its
-/// value, which is how the Device box names the selected meter.
-fn focused_on(frame: &SettingsFrame, label: &str) -> bool {
-    frame.nodes.iter().any(|(id, n)| {
-        (n.label() == Some(label) || n.value() == Some(label)) && frame.focus == Some(*id)
     })
+}
+
+/// Whether `text` is on screen: a button carries its text as the node's
+/// label, a label as its value.
+fn shows(run: &SettingsRun, text: &str) -> bool {
+    run.has(text) || run.says(text)
+}
+
+/// Where what [`shows`] finds sits.
+#[track_caller]
+fn bounds(run: &SettingsRun, text: &str) -> Rect {
+    node_rect(&run.nodes, |n| {
+        n.label() == Some(text) || n.value() == Some(text)
+    })
+    .unwrap_or_else(|| panic!("no {text:?} widget in the settings"))
+}
+
+/// The panel after three headless frames — it sizes itself from the previous
+/// frame, so the first one alone proves nothing.
+fn settings_panel(w: f32, h: f32) -> SettingsRun {
+    let mut run = settings_run(w, h);
+    run.frames(3);
+    run
 }
 
 /// Whether the focused node is the Device list's entry for `name`, its
 /// label the name and then its support level, whatever that is.
-fn focused_on_entry(frame: &SettingsFrame, name: &str) -> bool {
+fn focused_on_entry(run: &SettingsRun, name: &str) -> bool {
     let prefix = format!("{name} (");
-    frame.nodes.iter().any(|(id, n)| {
-        n.label().is_some_and(|l| l.starts_with(&prefix)) && frame.focus == Some(*id)
-    })
+    run.focused().is_some_and(|l| l.starts_with(&prefix))
 }
 
 /// Whether the open Device list is drawn: its Auto-detect entry is.
-fn device_list_open(frame: &SettingsFrame) -> bool {
-    frame.nodes.iter().any(|(_, n)| {
+fn device_list_open(run: &SettingsRun) -> bool {
+    run.nodes.iter().any(|(_, n)| {
         n.label() == Some("Auto-detect") && n.role() != egui::accesskit::Role::ComboBox
     })
 }
 
 /// A settings run with the **Device** list opened from the keyboard:
 /// Tab to the box, then Space, as a keyboard user opens it.
-fn open_device_list(run: &mut SettingsRun) -> SettingsFrame {
+fn open_device_list(run: &mut SettingsRun) {
     run.ctx.enable_accesskit();
     run.frame(vec![]);
-    let mut reached = false;
-    for _ in 0..60 {
-        let frame = run.frame(key_tap(egui::Key::Tab));
-        if focused_on(&frame, "Device") {
-            reached = true;
-            break;
-        }
-    }
-    assert!(reached, "Tab never reached the Device box");
-    run.frame(key_tap(egui::Key::Space));
-    run.frame(vec![])
+    run.tab_to("Device", 60);
+    run.key(Key::Space);
 }
 
 /// The **Bluetooth device** list scans as it opens, shows what the scan
@@ -164,33 +97,25 @@ fn open_device_list(run: &mut SettingsRun) -> SettingsFrame {
 /// alone.
 #[test]
 fn the_bluetooth_device_list_scans_and_picks() {
-    let mut run = SettingsRun::new(1600.0, 1000.0);
+    let mut run = settings_run(1600.0, 1000.0);
     // Two made-up devices in place of the radio's.
     run.app.bluetooth.scenario = Some(2);
     run.ctx.enable_accesskit();
     run.frame(vec![]);
-    let reached = (0..60).any(|_| {
-        let frame = run.frame(key_tap(egui::Key::Tab));
-        focused_on(&frame, "Bluetooth device")
-    });
-    assert!(reached, "Tab never reached the Bluetooth device box");
-    run.frame(key_tap(egui::Key::Space));
-    let listed = |frame: &SettingsFrame, name: &str| {
-        frame.nodes.iter().any(|(_, n)| n.label() == Some(name))
-    };
+    run.tab_to("Bluetooth device", 60);
+    run.frame(key_tap(Key::Space));
     let heard = (0..500).any(|_| {
         std::thread::sleep(std::time::Duration::from_millis(2));
-        let frame = run.frame(vec![]);
-        listed(&frame, "CM2100B")
+        run.frame(vec![]);
+        run.has("CM2100B")
     });
     assert!(heard, "the scan's devices never reached the list");
     // The list closed and opened again to take its new height, with
     // focus back on Auto, the live entry.
-    let frame = run.frame(vec![]);
-    assert!(listed(&frame, "Living Room Speaker"));
-    run.frame(key_tap(egui::Key::ArrowDown));
-    run.frame(key_tap(egui::Key::Enter));
-    let frame = run.frame(vec![]);
+    run.frame(vec![]);
+    assert!(run.has("Living Room Speaker"));
+    run.frame(key_tap(Key::ArrowDown));
+    run.key(Key::Enter);
     let chosen = run
         .app
         .settings
@@ -200,22 +125,19 @@ fn the_bluetooth_device_list_scans_and_picks() {
         .expect("a choice");
     assert_eq!(chosen.name, "CM2100B");
     assert_eq!(chosen.selector, "12:34:56:78:9A:00");
-    assert!(
-        !listed(&frame, "Living Room Speaker"),
-        "the list stayed open"
-    );
+    assert!(!run.has("Living Room Speaker"), "the list stayed open");
 }
 
 /// Opened from the keyboard, the list puts focus on the selected meter,
 /// so Enter picks it and a screen reader names it, with no Tab first.
 #[test]
 fn the_device_list_opens_on_the_selected_meter() {
-    let mut run = SettingsRun::new(1600.0, 1000.0);
+    let mut run = settings_run(1600.0, 1000.0);
     run.app.settings.shared.device_family = "ut61eplus".to_string();
-    let frame = open_device_list(&mut run);
-    assert!(device_list_open(&frame), "Space did not open the list");
+    open_device_list(&mut run);
+    assert!(device_list_open(&run), "Space did not open the list");
     assert!(
-        focused_on_entry(&frame, "UNI-T UT61E+"),
+        focused_on_entry(&run, "UNI-T UT61E+"),
         "focus is not on the selected meter"
     );
 }
@@ -224,55 +146,52 @@ fn the_device_list_opens_on_the_selected_meter() {
 /// — UNI-T to Voltcraft at this width — and Left comes back.
 #[test]
 fn arrows_walk_the_device_list_down_and_across() {
-    let mut run = SettingsRun::new(1600.0, 1000.0);
+    let mut run = settings_run(1600.0, 1000.0);
     run.app.settings.shared.device_family = "ut61eplus".to_string();
     open_device_list(&mut run);
-    let frame = run.frame(key_tap(egui::Key::ArrowDown));
-    assert!(focused_on_entry(&frame, "UNI-T UT71A"));
-    let frame = run.frame(key_tap(egui::Key::ArrowRight));
+    run.frame(key_tap(Key::ArrowDown));
+    assert!(focused_on_entry(&run, "UNI-T UT71A"));
+    run.frame(key_tap(Key::ArrowRight));
     assert!(
-        focused_on_entry(&frame, "Voltcraft VC891"),
+        focused_on_entry(&run, "Voltcraft VC891"),
         "Right left the row"
     );
-    let frame = run.frame(key_tap(egui::Key::ArrowLeft));
-    assert!(focused_on_entry(&frame, "UNI-T UT71A"));
+    run.frame(key_tap(Key::ArrowLeft));
+    assert!(focused_on_entry(&run, "UNI-T UT71A"));
 }
 
 /// Enter picks the focused meter: saved as the device, the list closed
 /// and the keyboard back on the box.
 #[test]
 fn enter_picks_the_focused_meter() {
-    let mut run = SettingsRun::new(1600.0, 1000.0);
+    let mut run = settings_run(1600.0, 1000.0);
     run.app.settings.shared.device_family = "ut61eplus".to_string();
     open_device_list(&mut run);
-    run.frame(key_tap(egui::Key::ArrowDown));
-    run.frame(key_tap(egui::Key::Enter));
-    let frame = run.frame(vec![]);
+    run.frame(key_tap(Key::ArrowDown));
+    run.key(Key::Enter);
     assert_eq!(run.app.settings.shared.device_family, "ut71a");
-    assert!(!device_list_open(&frame), "the list stayed open");
-    let (id, node) = frame
-        .nodes
-        .iter()
-        .find(|(_, n)| n.role() == egui::accesskit::Role::ComboBox && n.label() == Some("Device"))
-        .expect("the Device box, named for a screen reader");
+    assert!(!device_list_open(&run), "the list stayed open");
+    let node = run.focused_node().expect("the focus is somewhere");
+    assert!(
+        node.role() == egui::accesskit::Role::ComboBox && node.label() == Some("Device"),
+        "focus did not return to the box, named for a screen reader: {node:?}"
+    );
     assert_eq!(node.value(), Some("UNI-T UT71A"));
-    assert_eq!(frame.focus, Some(*id), "focus did not return to the box");
 }
 
 /// Esc leaves the list with nothing picked.
 #[test]
 fn escape_closes_the_device_list_without_a_pick() {
-    let mut run = SettingsRun::new(1600.0, 1000.0);
+    let mut run = settings_run(1600.0, 1000.0);
     run.app.settings.shared.device_family = "ut61eplus".to_string();
     open_device_list(&mut run);
-    run.frame(key_tap(egui::Key::ArrowDown));
-    run.frame(key_tap(egui::Key::Escape));
-    let frame = run.frame(vec![]);
+    run.frame(key_tap(Key::ArrowDown));
+    run.key(Key::Escape);
     assert_eq!(run.app.settings.shared.device_family, "ut61eplus");
-    assert!(!device_list_open(&frame), "the list stayed open");
+    assert!(!device_list_open(&run), "the list stayed open");
     assert!(
-        focused_on(&frame, "UNI-T UT61E+"),
-        "focus did not return to the box"
+        run.focused_node().and_then(|n| n.value()) == Some("UNI-T UT61E+"),
+        "focus did not return to the box, which names the selected meter"
     );
 }
 
@@ -281,22 +200,17 @@ fn escape_closes_the_device_list_without_a_pick() {
 /// off the window. It closes and re-opens at its new size instead.
 #[test]
 fn an_open_device_list_follows_the_window() {
-    let mut run = SettingsRun::new(1600.0, 1000.0);
+    let mut run = settings_run(1600.0, 1000.0);
     open_device_list(&mut run);
     for width in [700.0, 1600.0, 700.0] {
-        run.screen = Rect::from_min_size(Pos2::ZERO, vec2(width, 1000.0));
+        run.size.x = width;
         // A frame closed, one measuring, and the list is back.
-        run.frame(vec![]);
-        run.frame(vec![]);
-        let frame = run.frame(vec![]);
-        assert!(
-            device_list_open(&frame),
-            "the list stayed closed at {width}"
-        );
-        for (_, n) in &frame.nodes {
-            if let Some(b) = n.bounds() {
+        run.frames(3);
+        assert!(device_list_open(&run), "the list stayed closed at {width}");
+        for (_, n) in &run.nodes {
+            if let Some(b) = n.bounds().map(to_rect) {
                 assert!(
-                    b.x1 <= f64::from(width),
+                    b.right() <= width,
                     "{:?} runs off a {width} pt window: {b:?}",
                     n.label().or(n.value())
                 );
@@ -309,13 +223,13 @@ fn an_open_device_list_follows_the_window() {
 /// re-measuring close used to queue a re-open behind the user's.
 #[test]
 fn escape_during_a_resize_keeps_the_device_list_closed() {
-    let mut run = SettingsRun::new(1600.0, 1000.0);
+    let mut run = settings_run(1600.0, 1000.0);
     open_device_list(&mut run);
-    run.screen = Rect::from_min_size(Pos2::ZERO, vec2(700.0, 1000.0));
-    run.frame(key_tap(egui::Key::Escape));
+    run.size.x = 700.0;
+    run.frame(key_tap(Key::Escape));
     for _ in 0..3 {
-        let frame = run.frame(vec![]);
-        assert!(!device_list_open(&frame), "the list opened again");
+        run.frame(vec![]);
+        assert!(!device_list_open(&run), "the list opened again");
     }
 }
 
@@ -324,22 +238,16 @@ fn escape_during_a_resize_keeps_the_device_list_closed() {
 #[test]
 fn a_long_device_name_stays_within_a_narrow_panel() {
     let width = 400.0;
-    let mut run = SettingsRun::new(width, 900.0);
+    let mut run = settings_run(width, 900.0);
     run.app.settings.shared.device_family = "bm82x".to_string();
     run.app.settings.overrides.device_family = Some("auto".to_string());
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
-    let (_, node) = frame
-        .nodes
-        .iter()
-        .find(|(_, n)| n.label() == Some("Device"))
-        .expect("the Device box");
-    let bounds = node.bounds().expect("the box is laid out");
-    let edge = frame.scrolled.inner_rect.right();
+    run.frames(2);
+    let device = run.node_rect("Device");
+    let edge = run.drawn().scrolled().inner_rect.right();
     assert!(
-        bounds.x1 <= f64::from(edge),
-        "the Device box runs off the {edge} pt panel: {bounds:?}"
+        device.right() <= edge,
+        "the Device box runs off the {edge} pt panel: {device:?}"
     );
 }
 
@@ -385,22 +293,23 @@ fn the_scroll_cap_follows_the_window_down_to_a_floor() {
 /// reading with it — was squeezed out from below.
 #[test]
 fn a_short_window_keeps_the_settings_panel_off_the_rest_of_it() {
-    let frame = settings_panel(400.0, 220.0);
+    let run = settings_panel(400.0, 220.0);
     // The floor wins at this height, so the panel is the bar row, the
     // rows' cap, the two separators and the frame's margin — and the
     // rest of the window is left to the central panel.
-    let bottom = frame.panel.bottom();
+    let laid = run.drawn();
+    let bottom = laid.panel.bottom();
     assert!(
-        bottom <= frame.bar_bottom + SETTINGS_MIN_HEIGHT + 32.0,
+        bottom <= laid.bar_bottom + SETTINGS_MIN_HEIGHT + 32.0,
         "settings panel took {bottom} pt of a 220 pt window (bar ends at {})",
-        frame.bar_bottom
+        laid.bar_bottom
     );
     // And the rows do scroll: there is more than the cap can show.
-    let inner = frame.scrolled.inner_rect;
+    let inner = laid.scrolled().inner_rect;
     assert!(
-        frame.scrolled.content_size.y > inner.height(),
+        laid.scrolled().content_size.y > inner.height(),
         "rows {} pt tall fit a {} pt viewport, nothing to scroll",
-        frame.scrolled.content_size.y,
+        laid.scrolled().content_size.y,
         inner.height()
     );
 }
@@ -411,12 +320,13 @@ fn a_short_window_keeps_the_settings_panel_off_the_rest_of_it() {
 #[test]
 fn the_rows_start_below_the_bar_row() {
     for h in [220.0, 900.0] {
-        let frame = settings_panel(400.0, h);
-        let top = frame.scrolled.inner_rect.top();
+        let run = settings_panel(400.0, h);
+        let laid = run.drawn();
+        let top = laid.scrolled().inner_rect.top();
         assert!(
-            top >= frame.bar_bottom,
+            top >= laid.bar_bottom,
             "rows start at {top} pt, over a bar row ending at {} pt, in a {h} pt window",
-            frame.bar_bottom
+            laid.bar_bottom
         );
     }
 }
@@ -427,8 +337,9 @@ fn the_rows_start_below_the_bar_row() {
 #[test]
 fn a_tall_window_shows_every_row_with_nothing_scrolled() {
     // Tall enough for every row, wrapped at this width.
-    let frame = settings_panel(400.0, 1200.0);
-    let height = frame.panel.height();
+    let run = settings_panel(400.0, 1200.0);
+    let scrolled = run.drawn().scrolled();
+    let height = run.drawn().panel.height();
     assert!(
         height > SETTINGS_MIN_HEIGHT + 40.0,
         "settings panel is only {height} pt tall in a 1200 pt window"
@@ -438,14 +349,14 @@ fn a_tall_window_shows_every_row_with_nothing_scrolled() {
         height < settings_scroll_cap(1200.0, 0.0),
         "settings panel is {height} pt tall, at the cap"
     );
-    let inner = frame.scrolled.inner_rect;
+    let inner = scrolled.inner_rect;
     assert!(
-        frame.scrolled.content_size.y <= inner.height() + 0.01,
+        scrolled.content_size.y <= inner.height() + 0.01,
         "rows {} pt tall overflow a {} pt viewport",
-        frame.scrolled.content_size.y,
+        scrolled.content_size.y,
         inner.height()
     );
-    assert_eq!(frame.scrolled.state.clamped_offset(), egui::Vec2::ZERO);
+    assert_eq!(scrolled.state.clamped_offset(), egui::Vec2::ZERO);
 }
 
 /// **Close settings** shows without scrolling, unless the window is so
@@ -454,48 +365,36 @@ fn a_tall_window_shows_every_row_with_nothing_scrolled() {
 /// does.
 #[test]
 fn close_settings_is_pinned_where_there_is_room() {
-    let mut run = SettingsRun::new(700.0, 520.0);
+    let mut run = settings_run(700.0, 520.0);
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
-    let button = node_bounds(&frame, "Close settings");
-    let inner = frame.scrolled.inner_rect;
+    run.frames(2);
+    let button = bounds(&run, "Close settings");
+    let laid = run.drawn();
+    let inner = laid.scrolled().inner_rect;
     // The view, or the rows where they are shorter than it.
-    let rows = inner.height().min(frame.scrolled.content_size.y);
+    let rows = inner.height().min(laid.scrolled().content_size.y);
     assert!(
-        button.y0 >= f64::from(inner.top() + rows) - 0.01,
+        button.top() >= inner.top() + rows - 0.01,
         "{button:?} is over the rows, {rows} pt of {inner:?}"
     );
-    assert!(button.y1 <= f64::from(frame.panel.bottom()));
-    run.click(Pos2::new(
-        ((button.x0 + button.x1) / 2.0) as f32,
-        ((button.y0 + button.y1) / 2.0) as f32,
-    ));
+    assert!(button.bottom() <= laid.panel.bottom());
+    run.click(button.center());
     assert!(!run.app.settings_open);
     assert_eq!(run.app.settings_focus.frames_to_check, 0);
 
-    let mut run = SettingsRun::new(700.0, 360.0);
+    let mut run = settings_run(700.0, 360.0);
     run.ctx.enable_accesskit();
-    let mut tabs = 0;
-    let frame = loop {
-        run.frame(key_tap(egui::Key::Tab));
-        run.frame(vec![]);
-        let frame = run.frame(vec![]);
-        let focused = frame.nodes.iter().find(|(id, _)| Some(*id) == frame.focus);
-        if focused.and_then(|(_, n)| n.label()) == Some("Close settings") {
-            break frame;
-        }
-        tabs += 1;
-        assert!(tabs < 120, "Tab never reached the button");
-    };
-    let button = node_bounds(&frame, "Close settings");
-    let inner = frame.scrolled.inner_rect;
-    assert!(frame.scrolled.state.clamped_offset().y > 0.0);
+    run.tab_to("Close settings", 120);
+    run.frame(vec![]);
+    let button = bounds(&run, "Close settings");
+    let scrolled = run.drawn().scrolled();
+    let inner = scrolled.inner_rect;
+    assert!(scrolled.state.clamped_offset().y > 0.0);
     assert!(
-        button.y1 <= f64::from(inner.bottom()) + 1.0,
+        button.bottom() <= inner.bottom() + 1.0,
         "{button:?} is not in the rows, {inner:?}"
     );
-    run.frame(key_tap(egui::Key::Enter));
+    run.frame(key_tap(Key::Enter));
     assert!(!run.app.settings_open);
     assert_eq!(run.app.settings_focus.frames_to_check, 2);
 }
@@ -504,39 +403,37 @@ fn close_settings_is_pinned_where_there_is_room() {
 /// Tab walked below the fold with nothing on screen to show for it.
 #[test]
 fn tab_brings_the_focused_row_into_view() {
-    let mut run = SettingsRun::new(400.0, 220.0);
-    for _ in 0..3 {
-        run.frame(vec![]);
-    }
+    let mut run = settings_run(400.0, 220.0);
+    run.frames(3);
     let mut rows_focused = 0;
     let mut scrolled_down = false;
     for _ in 0..60 {
-        run.frame(key_tap(egui::Key::Tab));
+        run.frame(key_tap(Key::Tab));
         // Focus moves within the Tab frame and the scroller is asked at
         // once, but egui animates the move and places the content a frame
         // behind the offset — a person sees it settle within two frames.
-        run.frame(vec![]);
-        run.frame(vec![]);
-        let frame = run.frame(vec![]);
+        run.frames(3);
         let Some(id) = run.ctx.memory(|m| m.focused()) else {
             continue;
         };
         let Some(response) = run.ctx.read_response(id) else {
             continue;
         };
-        let inner = frame.scrolled.inner_rect;
+        let laid = run.drawn();
+        let scrolled = laid.scrolled();
+        let inner = scrolled.inner_rect;
         let content = Rect::from_min_size(
-            inner.min - frame.scrolled.state.unclamped_offset(),
-            frame.scrolled.content_size,
+            inner.min - scrolled.state.unclamped_offset(),
+            scrolled.content_size,
         );
         // Only the rows are the scroller's business; the bar row's
         // buttons are outside it, though the scrolled content's rect
         // reaches up over them once the rows are scrolled far enough.
-        if !content.contains_rect(response.rect) || response.rect.bottom() <= frame.bar_bottom {
+        if !content.contains_rect(response.rect) || response.rect.bottom() <= laid.bar_bottom {
             continue;
         }
         rows_focused += 1;
-        scrolled_down |= frame.scrolled.state.clamped_offset().y > 0.0;
+        scrolled_down |= scrolled.state.clamped_offset().y > 0.0;
         assert!(
             response.rect.top() >= inner.top() - 1.0
                 && response.rect.bottom() <= inner.bottom() + 1.0,
@@ -563,62 +460,53 @@ fn tab_brings_the_focused_row_into_view() {
 fn the_expanded_colours_wrap_and_the_other_rows_keep_reflowing() {
     // Narrower than the Graph swatch row and than the Zoom row.
     let width = 600.0;
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
-    let header = node_bounds(&frame, "Customize colors");
-    let centre = Pos2::new(
-        ((header.x0 + header.x1) / 2.0) as f32,
-        ((header.y0 + header.y1) / 2.0) as f32,
-    );
-    run.click(centre);
+    run.frames(2);
     // The body animates open; a second per frame has it fully open.
+    run.click(run.node_rect("Customize colors").center());
     run.frame(vec![]);
-    run.frame(vec![]);
-    run.screen = Rect::from_min_size(Pos2::ZERO, vec2(width, 900.0));
-    run.frame(vec![]);
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
+    run.size.x = width;
+    run.frames(3);
     // The section is open: its first swatch fits whatever the width.
-    node_bounds(&frame, "Background");
+    bounds(&run, "Background");
 
     // A widget cut off at the edge leaves the AccessKit tree.
-    let crosshair = frame
+    let crosshair = run
         .nodes
         .iter()
         .find_map(|(_, n)| {
             n.label()
                 .is_some_and(|l| l.starts_with("Crosshair"))
-                .then(|| n.bounds())
+                .then(|| n.bounds().map(to_rect))
         })
         .flatten()
         .expect("the last Graph swatch is cut off by the panel edge");
     assert!(
-        crosshair.x1 <= f64::from(width),
+        crosshair.right() <= width,
         "the last Graph swatch runs off the panel: {crosshair:?}"
     );
-    let scrolled = &frame.scrolled;
+    let scrolled = run.drawn().scrolled();
     assert!(
         scrolled.content_size.x <= scrolled.inner_rect.width(),
         "the rows overflow the panel: content {} wide in {}",
         scrolled.content_size.x,
         scrolled.inner_rect.width()
     );
-    for (_, node) in &frame.nodes {
-        if let Some(b) = node.bounds() {
+    for (_, node) in &run.nodes {
+        if let Some(b) = node.bounds().map(to_rect) {
             assert!(
-                b.x1 <= f64::from(width),
+                b.right() <= width,
                 "{:?} runs off the panel: {b:?}",
                 node.label().or(node.value())
             );
         }
     }
     // The Zoom row folded at the window, not at the swatch row.
-    let first = node_bounds(&frame, "30%");
-    let last = node_bounds(&frame, "300%");
+    let first = bounds(&run, "30%");
+    let last = bounds(&run, "300%");
     assert!(
-        last.y0 >= first.y1,
+        last.top() >= first.bottom(),
         "the Zoom row did not reflow: 30% at {first:?}, 300% at {last:?}"
     );
 }
@@ -627,22 +515,26 @@ fn the_expanded_colours_wrap_and_the_other_rows_keep_reflowing() {
 /// own, and fold within a window too narrow for the row.
 #[test]
 fn the_specifications_fields_follow_their_caption() {
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let wide = run.frame(vec![]);
-    let caption = node_bounds(&wide, "Specifications:");
-    let notes = node_bounds(&wide, "Notes");
-    assert!(caption.x1 < node_bounds(&wide, "Resolution").x0);
-    assert!(notes.y0 < caption.y1, "the fields left their caption's row");
+    run.frames(2);
+    let caption = bounds(&run, "Specifications:");
+    let notes = bounds(&run, "Notes");
+    assert!(caption.right() < bounds(&run, "Resolution").left());
+    assert!(
+        notes.top() < caption.bottom(),
+        "the fields left their caption's row"
+    );
 
-    run.screen = Rect::from_min_size(Pos2::ZERO, vec2(340.0, 900.0));
-    run.frame(vec![]);
-    let narrow = run.frame(vec![]);
-    let caption = node_bounds(&narrow, "Specifications:");
-    let notes = node_bounds(&narrow, "Notes");
-    assert!(notes.y0 >= caption.y1, "the row did not fold: {notes:?}");
-    assert!(notes.x1 <= 340.0, "{notes:?}");
+    run.size.x = 340.0;
+    run.frames(2);
+    let caption = bounds(&run, "Specifications:");
+    let notes = bounds(&run, "Notes");
+    assert!(
+        notes.top() >= caption.bottom(),
+        "the row did not fold: {notes:?}"
+    );
+    assert!(notes.right() <= 340.0, "{notes:?}");
 }
 
 /// The settings with the Layout section opened, in a window wide
@@ -653,52 +545,41 @@ fn layout_editor_run() -> SettingsRun {
 
 /// The same in a window `width` points wide.
 fn layout_editor_run_at(width: f32) -> SettingsRun {
-    let mut run = SettingsRun::new(width, 900.0);
+    let mut run = settings_run(width, 900.0);
     run.ctx.enable_accesskit();
     run.app.pick_layout(&run.ctx);
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
-    run.click(to_rect(node_bounds(&frame, "Layout")).center());
-    run.frame(vec![]);
+    run.frames(2);
+    run.click(bounds(&run, "Layout").center());
     run
 }
 
 /// Click the widget labelled `label` in the settings.
 fn click_label(run: &mut SettingsRun, label: &str) {
-    let frame = run.frame(vec![]);
-    run.click(to_rect(node_bounds(&frame, label)).center());
     run.frame(vec![]);
+    run.click(bounds(run, label).center());
+}
+
+/// The bounds of the grip whose name starts with `name`.
+fn grip_bounds(run: &SettingsRun, name: &str) -> Rect {
+    node_rect(&run.nodes, |n| {
+        n.label().is_some_and(|l| l.starts_with(name))
+    })
+    .unwrap_or_else(|| panic!("no {name:?} grip in the settings"))
 }
 
 /// Tab to the widget labelled `label`, then tap `key` on it.
-/// The bounds of the grip whose name starts with `name`.
-fn grip_bounds(frame: &SettingsFrame, name: &str) -> egui::accesskit::Rect {
-    frame
-        .nodes
-        .iter()
-        .find(|(_, n)| n.label().is_some_and(|l| l.starts_with(name)))
-        .and_then(|(_, n)| n.bounds())
-        .unwrap_or_else(|| panic!("no {name:?} grip in the settings"))
-}
-
-fn key_on(run: &mut SettingsRun, label: &str, key: egui::Key) {
-    let focused = |frame: &SettingsFrame| {
-        let id = frame.focus?;
-        let (_, node) = frame.nodes.iter().find(|(n, _)| *n == id)?;
-        node.label().map(str::to_owned)
-    };
+fn key_on(run: &mut SettingsRun, label: &str, key: Key) {
+    run.frame(vec![]);
     // A grip's name goes on to say where its panel is.
-    let at = |focused: Option<String>| focused.is_some_and(|l| l.starts_with(label));
-    let mut reached = at(focused(&run.frame(vec![])));
+    let at = |run: &SettingsRun| run.focused().is_some_and(|l| l.starts_with(label));
     for _ in 0..200 {
-        if reached {
+        if at(run) {
             break;
         }
-        reached = at(focused(&run.frame(key_tap(egui::Key::Tab))));
+        run.frame(key_tap(Key::Tab));
     }
-    assert!(reached, "Tab never reached {label:?}");
-    run.frame(key_tap(key));
-    run.frame(vec![]);
+    assert!(at(run), "Tab never reached {label:?}");
+    run.key(key);
 }
 
 /// The cards take the window's proportions: with the graph hidden the
@@ -708,12 +589,9 @@ fn key_on(run: &mut SettingsRun, label: &str, key: egui::Key) {
 fn a_hidden_graph_leaves_the_wide_card_to_the_recording() {
     let mut run = layout_editor_run();
     run.app.settings.layouts.all_mut()[2].set_shown(crate::settings::Panel::Graph, false);
-    for _ in 0..4 {
-        run.frame(vec![]);
-    }
-    let frame = run.frame(vec![]);
+    run.frames(5);
     // A grip sits at its card's right end.
-    let end = |name: &str| to_rect(grip_bounds(&frame, name)).right();
+    let end = |name: &str| grip_bounds(&run, name).right();
     let (reading, graph, recording) = (
         end("Move Reading"),
         end("Move Graph"),
@@ -729,20 +607,13 @@ fn a_hidden_graph_leaves_the_wide_card_to_the_recording() {
 /// in use, its tab marked, with the other two a tab away.
 #[test]
 fn the_layout_in_use_is_the_tab_shown() {
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let closed = run.frame(vec![]);
-    let has = |frame: &SettingsFrame, text: &str| {
-        frame
-            .nodes
-            .iter()
-            .any(|(_, n)| n.label() == Some(text) || n.value() == Some(text))
-    };
-    assert!(!has(&closed, "Reset layouts"));
+    run.frames(2);
+    assert!(!shows(&run, "Reset layouts"));
 
     let mut run = layout_editor_run();
-    let open = run.frame(vec![]);
+    run.frame(vec![]);
     for text in [
         "This window is 1400 pt wide: 2 columns from 700 pt, 3 from 1300 pt.",
         "1 column",
@@ -753,20 +624,14 @@ fn the_layout_in_use_is_the_tab_shown() {
         "Columns at this width:",
         "Reset layouts",
     ] {
-        assert!(has(&open, text), "no {text:?}");
+        assert!(shows(&run, text), "no {text:?}");
     }
-    assert!(!has(&open, "Column 4"));
+    assert!(!shows(&run, "Column 4"));
     // The other two are behind their tabs: one grip for the graph,
     // not three.
-    let arrows = open
-        .nodes
-        .iter()
-        .filter(|(_, n)| {
-            n.label()
-                .is_some_and(|l| l.starts_with("Move Graph using arrow keys"))
-        })
-        .count();
-    assert_eq!(arrows, 1);
+    let labels = run.labels().into_iter();
+    let grips = labels.filter(|l| l.starts_with("Move Graph using arrow keys"));
+    assert_eq!(grips.count(), 1);
 }
 
 /// The Reading row's sizes set the reading's size in the layout shown
@@ -803,27 +668,17 @@ fn the_layout_rows_arrange_the_layout_in_use() {
             .map(|p| p.column)
     };
     assert_eq!(column_of(&run, 2, Panel::Recording), Some(2));
-    key_on(
-        &mut run,
-        "Move Recording using arrow keys",
-        egui::Key::ArrowLeft,
-    );
+    key_on(&mut run, "Move Recording using arrow keys", Key::ArrowLeft);
     assert_eq!(column_of(&run, 2, Panel::Recording), Some(1));
     // The emptied column keeps its heading: an arrow's way back.
-    let frame = run.frame(vec![]);
-    node_bounds(&frame, "Column 3");
-    assert!(
-        frame
-            .nodes
-            .iter()
-            .any(|(_, n)| n.value() == Some("Empty") || n.label() == Some("Empty")),
-        "the empty column is not named"
-    );
+    run.frame(vec![]);
+    bounds(&run, "Column 3");
+    assert!(shows(&run, "Empty"), "the empty column is not named");
     // Side by side, right is to the foot of the next column.
     key_on(
         &mut run,
         "Move Statistics using arrow keys",
-        egui::Key::ArrowRight,
+        Key::ArrowRight,
     );
     let middle: Vec<Panel> = run.app.settings.layouts.all()[2]
         .column(1)
@@ -855,53 +710,32 @@ fn the_layout_rows_arrange_the_layout_in_use() {
 #[test]
 fn an_arrow_keeps_focus_as_its_row_moves() {
     use crate::settings::Panel;
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.ctx.enable_accesskit();
     run.app.pick_layout(&run.ctx);
-    run.frame(vec![]);
-    let closed = run.frame(vec![]);
+    run.frames(2);
     let caption = "3 columns at this width: Reading \u{00B7} Specifications \u{00B7} \
                    Statistics  |  Graph  |  Recording";
     assert!(
-        closed
-            .nodes
-            .iter()
-            .any(|(_, n)| n.value() == Some(caption) || n.label() == Some(caption)),
+        shows(&run, caption),
         "the closed section does not say what it holds"
     );
 
     let mut run = layout_editor_run();
-    key_on(
-        &mut run,
-        "Move Reading using arrow keys",
-        egui::Key::ArrowDown,
-    );
-    key_on(
-        &mut run,
-        "Move Reading using arrow keys",
-        egui::Key::ArrowDown,
-    );
+    key_on(&mut run, "Move Reading using arrow keys", Key::ArrowDown);
+    key_on(&mut run, "Move Reading using arrow keys", Key::ArrowDown);
     // At the column's foot, down goes no further: not into the next.
-    key_on(
-        &mut run,
-        "Move Reading using arrow keys",
-        egui::Key::ArrowDown,
-    );
+    key_on(&mut run, "Move Reading using arrow keys", Key::ArrowDown);
     // Its grip says where it is now, for a screen reader to say.
-    let frame = run.frame(vec![]);
-    let place = frame
-        .nodes
-        .iter()
-        .find_map(|(_, n)| n.label().filter(|l| l.starts_with("Move Reading")))
-        .map(str::to_owned);
+    run.frame(vec![]);
+    let mut labels = run.labels().into_iter();
     assert_eq!(
-        place.as_deref(),
+        labels.find(|l| l.starts_with("Move Reading")),
         Some("Move Reading using arrow keys: column 1, row 3 of 3")
     );
     // And the move itself was said, in a live region.
     assert!(
-        frame
-            .nodes
+        run.nodes
             .iter()
             .any(|(_, n)| n.value() == Some("Reading: column 1, row 3 of 3")
                 && n.live() == Some(egui::accesskit::Live::Polite)),
@@ -918,9 +752,9 @@ fn an_arrow_keeps_focus_as_its_row_moves() {
     );
 
     // Dragged by its grip onto the graph's card, above the graph.
-    let frame = run.frame(vec![]);
-    let from = to_rect(grip_bounds(&frame, "Move Reading using arrow keys")).center();
-    let graph = to_rect(grip_bounds(&frame, "Move Graph using arrow keys"));
+    run.frame(vec![]);
+    let from = grip_bounds(&run, "Move Reading using arrow keys").center();
+    let graph = grip_bounds(&run, "Move Graph using arrow keys");
     let to = egui::pos2(graph.center().x - 40.0, graph.top());
     let [moved, pressed, _] = click_frames(from, egui::PointerButton::Primary);
     let [over, _, released] = click_frames(to, egui::PointerButton::Primary);
@@ -949,21 +783,14 @@ fn a_listed_column_hands_a_panel_to_the_next_ones_top() {
     assert_eq!(run.app.settings.layouts.columns_in_use(), 3);
     // One under another: the graph's row is under the statistics',
     // not beside it.
-    for _ in 0..3 {
-        run.frame(vec![]);
-    }
-    let frame = run.frame(vec![]);
-    let row = |label: &str| to_rect(grip_bounds(&frame, label));
+    run.frames(4);
+    let row = |label: &str| grip_bounds(&run, label);
     let (statistics, graph) = (
         row("Move Statistics using arrow keys"),
         row("Move Graph using arrow keys"),
     );
     assert!(graph.top() > statistics.bottom() && graph.left() < statistics.right());
-    key_on(
-        &mut run,
-        "Move Statistics using arrow keys",
-        egui::Key::ArrowDown,
-    );
+    key_on(&mut run, "Move Statistics using arrow keys", Key::ArrowDown);
     let middle: Vec<Panel> = run.app.settings.layouts.all()[2]
         .column(1)
         .map(|p| p.panel)
@@ -973,11 +800,8 @@ fn a_listed_column_hands_a_panel_to_the_next_ones_top() {
     // Two columns, as cards or as a list: whichever it is, nothing
     // runs past the window's edge.
     click_label(&mut run, "2 columns");
-    for _ in 0..3 {
-        run.frame(vec![]);
-    }
-    let frame = run.frame(vec![]);
-    let wide = frame
+    run.frames(4);
+    let wide = run
         .nodes
         .iter()
         .filter_map(|(_, n)| n.bounds())
@@ -1005,14 +829,8 @@ fn the_columns_at_this_width_are_the_ones_picked() {
     click_label(&mut run, "2 columns in a window this wide");
     assert_eq!(switches(&run), (700.0, 1410.0, 2));
     // The tab shown follows: the two-column layout, whose changes show.
-    let frame = run.frame(vec![]);
-    let labelled = |text: &str| {
-        frame
-            .nodes
-            .iter()
-            .any(|(_, n)| n.label() == Some(text) || n.value() == Some(text))
-    };
-    assert!(labelled("Column 2") && !labelled("Column 3"));
+    run.frame(vec![]);
+    assert!(shows(&run, "Column 2") && !shows(&run, "Column 3"));
 
     click_label(&mut run, "1 column in a window this wide");
     assert_eq!(switches(&run), (1410.0, 1420.0, 1));
@@ -1027,16 +845,12 @@ fn a_layout_without_graph_or_recording_says_it_is_the_big_meter() {
     let note = "Without the graph and the recording, the reading fills the window, \
                 with the specifications and the statistics under it.";
     let mut run = layout_editor_run();
-    let has = |frame: &SettingsFrame| {
-        frame
-            .nodes
-            .iter()
-            .any(|(_, n)| n.label() == Some(note) || n.value() == Some(note))
-    };
     click_label(&mut run, "Graph");
-    assert!(!has(&run.frame(vec![])));
+    run.frame(vec![]);
+    assert!(!shows(&run, note));
     click_label(&mut run, "Recording");
-    assert!(has(&run.frame(vec![])));
+    run.frame(vec![]);
+    assert!(shows(&run, note));
 }
 
 /// A replay's frames come from the file whatever this row names — Connect
@@ -1045,41 +859,27 @@ fn a_layout_without_graph_or_recording_says_it_is_the_big_meter() {
 /// session went on playing the file under the name of another meter.
 #[test]
 fn a_replay_pins_the_device_row() {
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.app.source.replay = Some(crate::ReplaySource::fixture());
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
+    run.frames(2);
 
-    let disabled = frame
-        .nodes
-        .iter()
-        .find(|(_, n)| n.label() == Some("Device"))
-        .map(|(_, n)| n.is_disabled())
-        .expect("the Device row is drawn");
+    let disabled = run.node("Device").is_disabled();
     assert!(disabled, "the list is still pickable during a replay");
     // And the row says how to get the choice back.
-    node_bounds(&frame, "(restart without --replay to pick a meter)");
+    bounds(&run, "(restart without --replay to pick a meter)");
 }
 
 /// A pick while the meter opens would start a second open on it, so
 /// the Device row and the mock's chips wait until it is done.
 #[test]
 fn the_device_rows_wait_for_a_connect() {
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.app.settings.shared.device_family = dmm_lib::mock::MOCK.id.to_string();
     run.app.connection.state = crate::app::ConnectionState::Connecting;
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
-    let disabled = |label: &str| {
-        frame
-            .nodes
-            .iter()
-            .find(|(_, n)| n.label() == Some(label))
-            .map(|(_, n)| n.is_disabled())
-            .unwrap_or_else(|| panic!("no {label:?} widget"))
-    };
+    run.frames(2);
+    let disabled = |label: &str| run.node(label).is_disabled();
     assert!(disabled("Device"), "the list is pickable while connecting");
     let auto = tr!(crate::l10n::english(), "settings-mock-auto", pinned = "no").into_owned();
     assert!(
@@ -1093,10 +893,9 @@ fn the_device_rows_wait_for_a_connect() {
 /// it looks.
 #[test]
 fn the_settings_groups_run_meter_first_appearance_last() {
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
+    run.frames(2);
     let rows = [
         "Device",
         "Bluetooth device",
@@ -1115,7 +914,7 @@ fn the_settings_groups_run_meter_first_appearance_last() {
         "Customize colors",
         "Patterned",
     ];
-    let tops = rows.map(|label| node_bounds(&frame, label).y0);
+    let tops = rows.map(|label| bounds(&run, label).top());
     for (pair, tops) in rows.windows(2).zip(tops.windows(2)) {
         assert!(tops[0] < tops[1], "{} is not above {}", pair[0], pair[1]);
     }
@@ -1125,14 +924,13 @@ fn the_settings_groups_run_meter_first_appearance_last() {
 /// focus only; the reading takes both.
 #[test]
 fn an_announce_chip_sets_the_pace() {
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.ctx.enable_accesskit();
     run.frame(vec![]);
     assert_eq!(run.app.settings.announce_interval_secs, Some(5));
     for (chip, want) in [("Never", None), ("30s", Some(30))] {
-        let frame = run.frame(vec![]);
-        let b = node_bounds(&frame, chip);
-        run.click(to_rect(b).center());
+        run.frame(vec![]);
+        run.click(bounds(&run, chip).center());
         assert_eq!(run.app.settings.announce_interval_secs, want, "{chip}");
         assert_eq!(
             run.app.reading_state().announce,
@@ -1140,9 +938,8 @@ fn an_announce_chip_sets_the_pace() {
             "{chip}"
         );
     }
-    let frame = run.frame(vec![]);
-    let b = node_bounds(&frame, "Only while the reading has focus");
-    run.click(to_rect(b).center());
+    run.frame(vec![]);
+    run.click(bounds(&run, "Only while the reading has focus").center());
     assert!(run.app.settings.announce_only_focused);
     assert!(run.app.reading_state().announce.focus_only);
 }
@@ -1151,23 +948,20 @@ fn an_announce_chip_sets_the_pace() {
 /// picking another clears them, as the caption under the chips says.
 #[test]
 fn the_preset_in_use_clicked_again_keeps_its_colours() {
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.ctx.enable_accesskit();
     let custom = Some(crate::settings::HexColor(egui::Color32::from_rgb(
         0x12, 0x34, 0x56,
     )));
     run.app.settings.color_overrides.dark.background = custom;
     run.app.settings.color_overrides.light.background = custom;
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
-    let b = node_bounds(&frame, "Default (customized)");
-    run.click(to_rect(b).center());
+    run.frames(2);
+    run.click(bounds(&run, "Default (customized)").center());
     assert_eq!(run.app.settings.color_overrides.dark.background, custom);
     assert_eq!(run.app.settings.color_overrides.light.background, custom);
 
-    let frame = run.frame(vec![]);
-    let b = node_bounds(&frame, "High Contrast");
-    run.click(to_rect(b).center());
+    run.frame(vec![]);
+    run.click(bounds(&run, "High Contrast").center());
     assert_eq!(
         run.app.settings.color_preset,
         crate::settings::ColorPreset::HighContrast
@@ -1179,17 +973,10 @@ fn the_preset_in_use_clicked_again_keeps_its_colours() {
 /// With English alone there is nothing to pick: no Language row.
 #[test]
 fn the_language_row_hides_with_one_language() {
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
-    assert!(
-        !frame
-            .nodes
-            .iter()
-            .any(|(_, n)| n.label() == Some("Language")),
-        "the Language row is drawn"
-    );
+    run.frames(2);
+    assert!(!run.has("Language"), "the Language row is drawn");
 }
 
 /// The languages a test offers: one reviewed, two machine-translated,
@@ -1233,7 +1020,7 @@ fn multilingual_run(dir: &std::path::Path) -> SettingsRun {
         std::fs::create_dir_all(dir.join(locale).join("gui")).unwrap();
         std::fs::write(dir.join(locale).join("gui/settings.ftl"), text).unwrap();
     }
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.app.speech.languages = &LANGUAGES;
     run.app.speech.options.override_dir = Some(dir.to_path_buf());
     run.ctx.enable_accesskit();
@@ -1245,7 +1032,7 @@ fn multilingual_run(dir: &std::path::Path) -> SettingsRun {
 /// language it resolves to; one naming no language on offer as System.
 #[test]
 fn a_loose_setting_shows_as_its_language() {
-    let mut run = SettingsRun::new(1200.0, 900.0);
+    let mut run = settings_run(1200.0, 900.0);
     run.app.speech.languages = &LANGUAGES;
     for (setting, picked) in [
         ("fr-FR", Some("fr-CA")),
@@ -1269,24 +1056,16 @@ fn a_loose_setting_shows_as_its_language() {
 fn a_second_language_shows_the_row_above_zoom() {
     let dir = tempfile::tempdir().unwrap();
     let mut run = multilingual_run(dir.path());
-    let frame = run.frame(vec![]);
-    let (_, node) = frame
-        .nodes
-        .iter()
-        .find(|(_, n)| n.label() == Some("Language"))
-        .expect("the Language box");
-    assert_eq!(node.value(), Some("System (English)"));
-    let row = node_bounds(&frame, "Language:").y0;
+    run.frame(vec![]);
+    assert_eq!(run.node("Language").value(), Some("System (English)"));
+    let row = bounds(&run, "Language:").top();
     assert!(
-        node_bounds(&frame, "Layout").y0 < row,
+        bounds(&run, "Layout").top() < row,
         "not in the window group"
     );
-    assert!(row < node_bounds(&frame, "30%").y0, "not above Zoom");
+    assert!(row < bounds(&run, "30%").top(), "not above Zoom");
     assert!(
-        !frame
-            .nodes
-            .iter()
-            .any(|(_, n)| n.value() == Some("Machine-translated, not yet reviewed.")),
+        !run.says("Machine-translated, not yet reviewed."),
         "the notice shows for English"
     );
 }
@@ -1298,19 +1077,11 @@ fn a_second_language_shows_the_row_above_zoom() {
 fn picking_a_language_switches_the_window() {
     let dir = tempfile::tempdir().unwrap();
     let mut run = multilingual_run(dir.path());
-    let mut reached = false;
-    for _ in 0..120 {
-        let frame = run.frame(key_tap(egui::Key::Tab));
-        if focused_on(&frame, "Language") {
-            reached = true;
-            break;
-        }
-    }
-    assert!(reached, "Tab never reached the Language box");
-    run.frame(key_tap(egui::Key::Space));
-    let frame = run.frame(vec![]);
-    assert!(
-        focused_on(&frame, "System (English)"),
+    run.tab_to("Language", 120);
+    run.key(Key::Space);
+    assert_eq!(
+        run.focused(),
+        Some("System (English)"),
         "focus is not on the live entry"
     );
     // A machine-translated language is marked in its own words, else in
@@ -1319,40 +1090,34 @@ fn picking_a_language_switches_the_window() {
         "Português (Brasil), tradução automática",
         "Deutsch, machine-translated",
     ] {
-        assert!(
-            frame.nodes.iter().any(|(_, n)| n.label() == Some(spoken)),
-            "no entry named {spoken}"
-        );
+        assert!(run.has(spoken), "no entry named {spoken}");
     }
     // System, English, then Français.
-    run.frame(key_tap(egui::Key::ArrowDown));
-    run.frame(key_tap(egui::Key::ArrowDown));
-    run.frame(key_tap(egui::Key::Enter));
-    let mut frame = run.frame(vec![]);
-    for _ in 0..3 {
-        frame = run.frame(vec![]);
-    }
+    run.frame(key_tap(Key::ArrowDown));
+    run.frame(key_tap(Key::ArrowDown));
+    run.key(Key::Enter);
+    run.frames(3);
     assert_eq!(run.app.settings.shared.language, "fr-CA");
     assert_eq!(run.app.l10n.language().id, "fr-CA");
-    node_bounds(&frame, "Langue (Language):");
-    node_bounds(&frame, "Zoom :");
+    bounds(&run, "Langue (Language):");
+    bounds(&run, "Zoom :");
     // What the file lacks stays English.
-    node_bounds(&frame, "Always on top");
+    bounds(&run, "Always on top");
     assert_eq!(run.app.speech.font_installs, 1, "fonts swapped per frame");
 
     run.app
         .choose_language(&run.ctx.clone(), LanguageChoice::Language(&LANGUAGES[2]));
-    let frame = run.frame(vec![]);
-    node_bounds(&frame, "Idioma (Language):");
-    node_bounds(&frame, "Tradução automática, ainda não revisada.");
+    run.frame(vec![]);
+    bounds(&run, "Idioma (Language):");
+    bounds(&run, "Tradução automática, ainda não revisada.");
     assert_eq!(run.app.speech.font_installs, 2);
 
     // Back to System: English again, the setting empty.
     run.app
         .choose_language(&run.ctx.clone(), LanguageChoice::System);
-    let frame = run.frame(vec![]);
+    run.frame(vec![]);
     assert_eq!(run.app.settings.shared.language, "");
-    node_bounds(&frame, "Language:");
+    bounds(&run, "Language:");
     assert_eq!(run.app.speech.font_installs, 3);
 }
 
@@ -1360,36 +1125,32 @@ fn picking_a_language_switches_the_window() {
 /// short window: once open, the rows scroll to show it, header first.
 #[test]
 fn opening_customize_colors_scrolls_it_into_view() {
-    let mut run = SettingsRun::new(1200.0, 590.0);
+    let mut run = settings_run(1200.0, 590.0);
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
-    assert_eq!(frame.scrolled.state.clamped_offset(), egui::Vec2::ZERO);
-    let header = node_bounds(&frame, "Customize colors");
-    run.click(Pos2::new(
-        ((header.x0 + header.x1) / 2.0) as f32,
-        ((header.y0 + header.y1) / 2.0) as f32,
-    ));
-    // Open, then the scroll's animation, a second a frame.
-    for _ in 0..3 {
-        run.frame(vec![]);
-    }
-    let frame = run.frame(vec![]);
-    let inner = frame.scrolled.inner_rect;
-    assert!(
-        frame.scrolled.state.clamped_offset().y > 0.0,
-        "nothing scrolled: content {:?} in {inner:?}",
-        frame.scrolled.content_size
+    run.frames(2);
+    assert_eq!(
+        run.drawn().scrolled().state.clamped_offset(),
+        egui::Vec2::ZERO
     );
-    let header = node_bounds(&frame, "Customize colors");
+    run.click(bounds(&run, "Customize colors").center());
+    // Open, then the scroll's animation, a second a frame.
+    run.frames(3);
+    let scrolled = run.drawn().scrolled();
+    let inner = scrolled.inner_rect;
     assert!(
-        header.y0 >= f64::from(inner.top()) - 1.0,
+        scrolled.state.clamped_offset().y > 0.0,
+        "nothing scrolled: content {:?} in {inner:?}",
+        scrolled.content_size
+    );
+    let header = bounds(&run, "Customize colors");
+    assert!(
+        header.top() >= inner.top() - 1.0,
         "the header is scrolled off the top: {header:?} in {inner:?}"
     );
     // And the swatches are on screen below it.
-    let background = node_bounds(&frame, "Background");
+    let background = bounds(&run, "Background");
     assert!(
-        background.y1 <= f64::from(inner.bottom()) + 1.0,
+        background.bottom() <= inner.bottom() + 1.0,
         "the first swatch is below the fold: {background:?} in {inner:?}"
     );
 }
@@ -1410,25 +1171,24 @@ fn the_merged_checkbox_rows_wrap_a_checkbox_at_a_time() {
     ];
     let window = ["Always on top", "Hide window decorations"];
     for width in [1200.0, 400.0] {
-        let mut run = SettingsRun::new(width, 1600.0);
+        let mut run = settings_run(width, 1600.0);
         run.app.settings.overrides.bluetooth = Some(true);
         run.ctx.enable_accesskit();
-        run.frame(vec![]);
-        let frame = run.frame(vec![]);
-        let line = f64::from(frame.ctx.global_style().spacing.interact_size.y);
+        run.frames(2);
+        let line = run.ctx.global_style().spacing.interact_size.y;
         for label in meter.iter().chain(&window) {
-            let b = node_bounds(&frame, label);
+            let b = bounds(&run, label);
             assert!(
-                b.y1 - b.y0 <= line + 0.5,
+                b.bottom() - b.top() <= line + 0.5,
                 "{label:?} folds at {width}: {b:?}"
             );
-            assert!(b.x1 <= f64::from(width), "{label:?} runs off: {b:?}");
+            assert!(b.right() <= width, "{label:?} runs off: {b:?}");
         }
         if width == 1200.0 {
             for row in [&meter[..], &window[..]] {
-                let first = node_bounds(&frame, row[0]).y0;
+                let first = bounds(&run, row[0]).top();
                 for label in &row[1..] {
-                    assert_eq!(node_bounds(&frame, label).y0, first, "{label:?}");
+                    assert_eq!(bounds(&run, label).top(), first, "{label:?}");
                 }
             }
         }
@@ -1441,73 +1201,62 @@ fn the_merged_checkbox_rows_wrap_a_checkbox_at_a_time() {
 fn the_wayland_note_follows_always_on_top() {
     let note = tr!(crate::l10n::english(), "settings-always-on-top-wayland").into_owned();
     for width in [1200.0, 700.0, 400.0] {
-        let mut run = SettingsRun::new(width, 1600.0);
+        let mut run = settings_run(width, 1600.0);
         run.app.on_wayland = true;
         run.ctx.enable_accesskit();
-        run.frame(vec![]);
-        let frame = run.frame(vec![]);
+        run.frames(2);
         let [hide, on_top, note] = ["Hide window decorations", "Always on top", note.as_str()]
-            .map(|label| node_bounds(&frame, label));
+            .map(|label| bounds(&run, label));
         for b in [hide, on_top, note] {
-            assert!(b.x1 <= f64::from(width), "runs off at {width}: {b:?}");
+            assert!(b.right() <= width, "runs off at {width}: {b:?}");
         }
-        assert_eq!(hide.y0, on_top.y0, "the checkboxes split at {width}");
-        assert!(hide.x1 <= on_top.x0, "out of order at {width}");
+        assert_eq!(hide.top(), on_top.top(), "the checkboxes split at {width}");
+        assert!(hide.right() <= on_top.left(), "out of order at {width}");
         // A note that wraps spans the row from its left edge, so it is
         // placed by where it starts: on the checkbox's line.
-        assert_eq!(note.y0, on_top.y0, "the note left the line at {width}");
+        assert_eq!(
+            note.top(),
+            on_top.top(),
+            "the note left the line at {width}"
+        );
     }
 }
 
-/// Open Customize colors in `run`, and return the frame it is open in.
-fn open_customize_colors(run: &mut SettingsRun) -> SettingsFrame {
+fn open_customize_colors(run: &mut SettingsRun) {
     run.ctx.enable_accesskit();
+    run.frames(2);
+    run.click(run.node_rect("Customize colors").center());
     run.frame(vec![]);
-    let frame = run.frame(vec![]);
-    let header = node_bounds(&frame, "Customize colors");
-    run.click(Pos2::new(
-        ((header.x0 + header.x1) / 2.0) as f32,
-        ((header.y0 + header.y1) / 2.0) as f32,
-    ));
-    run.frame(vec![]);
-    run.frame(vec![])
-}
-
-fn has_node(frame: &SettingsFrame, text: &str) -> bool {
-    frame
-        .nodes
-        .iter()
-        .any(|(_, n)| n.label() == Some(text) || n.value() == Some(text))
 }
 
 /// Reset colors and Save as theme show once a colour is changed, and
 /// not before: with nothing changed there is nothing to reset or save.
 #[test]
 fn the_colour_buttons_wait_for_a_change() {
-    let mut run = SettingsRun::new(1200.0, 1200.0);
-    let frame = open_customize_colors(&mut run);
-    node_bounds(&frame, "Background");
-    assert!(!has_node(&frame, "Reset colors"));
-    assert!(!has_node(&frame, "Save as theme\u{2026}"));
+    let mut run = settings_run(1200.0, 1200.0);
+    open_customize_colors(&mut run);
+    bounds(&run, "Background");
+    assert!(!shows(&run, "Reset colors"));
+    assert!(!shows(&run, "Save as theme\u{2026}"));
 
     *crate::theme::PaletteField::Background
         .override_slot(&mut run.app.settings.color_overrides.dark) =
         Some(crate::settings::HexColor(egui::Color32::from_rgb(1, 2, 3)));
-    let frame = run.frame(vec![]);
-    assert!(has_node(&frame, "Reset colors"));
-    assert!(has_node(&frame, "Save as theme\u{2026}"));
+    run.frame(vec![]);
+    assert!(shows(&run, "Reset colors"));
+    assert!(shows(&run, "Save as theme\u{2026}"));
 }
 
 /// The AccessKit nodes in reading order: depth first from the roots,
 /// children in the order they were added — the order a screen reader
 /// walks them.
-fn reading_order(frame: &SettingsFrame) -> Vec<egui::accesskit::NodeId> {
-    let children: std::collections::HashSet<_> = frame
+fn reading_order(run: &SettingsRun) -> Vec<egui::accesskit::NodeId> {
+    let children: std::collections::HashSet<_> = run
         .nodes
         .iter()
         .flat_map(|(_, n)| n.children().iter().copied())
         .collect();
-    let mut todo: Vec<_> = frame
+    let mut todo: Vec<_> = run
         .nodes
         .iter()
         .map(|(id, _)| *id)
@@ -1517,7 +1266,7 @@ fn reading_order(frame: &SettingsFrame) -> Vec<egui::accesskit::NodeId> {
     let mut order = Vec::new();
     while let Some(id) = todo.pop() {
         order.push(id);
-        if let Some((_, n)) = frame.nodes.iter().find(|(nid, _)| *nid == id) {
+        if let Some((_, n)) = run.nodes.iter().find(|(nid, _)| *nid == id) {
             todo.extend(n.children().iter().rev().copied());
         }
     }
@@ -1529,11 +1278,11 @@ fn reading_order(frame: &SettingsFrame) -> Vec<egui::accesskit::NodeId> {
 /// drawn once the section was done had put it.
 #[test]
 fn the_editing_caption_is_read_before_the_swatches() {
-    let mut run = SettingsRun::new(1200.0, 1200.0);
-    let frame = open_customize_colors(&mut run);
-    let order = reading_order(&frame);
+    let mut run = settings_run(1200.0, 1200.0);
+    open_customize_colors(&mut run);
+    let order = reading_order(&run);
     let at = |text: &str| {
-        let (id, _) = frame
+        let (id, _) = run
             .nodes
             .iter()
             .find(|(_, n)| n.label() == Some(text) || n.value() == Some(text))
@@ -1557,28 +1306,17 @@ fn the_editing_caption_is_read_before_the_swatches() {
 /// carries on from there rather than from the top of the window.
 #[test]
 fn reset_colors_leaves_the_focus_on_the_section() {
-    let mut run = SettingsRun::new(1200.0, 1200.0);
+    let mut run = settings_run(1200.0, 1200.0);
     *crate::theme::PaletteField::Background
         .override_slot(&mut run.app.settings.color_overrides.dark) =
         Some(crate::settings::HexColor(egui::Color32::from_rgb(1, 2, 3)));
     open_customize_colors(&mut run);
-    let mut on_reset = false;
-    for _ in 0..120 {
-        let frame = run.frame(key_tap(egui::Key::Tab));
-        if focused_on(&frame, "Reset colors") {
-            on_reset = true;
-            break;
-        }
-    }
-    assert!(on_reset, "Tab never reached Reset colors");
-    run.frame(key_tap(egui::Key::Enter));
-    let frame = run.frame(vec![]);
-    assert!(
-        !has_node(&frame, "Reset colors"),
-        "the reset did not happen"
-    );
-    assert!(
-        focused_on(&frame, "Customize colors"),
+    run.tab_to("Reset colors", 120);
+    run.key(Key::Enter);
+    assert!(!shows(&run, "Reset colors"), "the reset did not happen");
+    assert_eq!(
+        run.focused(),
+        Some("Customize colors"),
         "the focus did not land on the section's header"
     );
 }
@@ -1587,20 +1325,23 @@ fn reset_colors_leaves_the_focus_on_the_section() {
 /// on a line of its own under it.
 #[test]
 fn the_editing_caption_sits_beside_the_header() {
-    let mut run = SettingsRun::new(1200.0, 1200.0);
-    let frame = open_customize_colors(&mut run);
-    let header = node_bounds(&frame, "Customize colors");
-    let caption = node_bounds(&frame, "(editing dark theme colors)");
+    let mut run = settings_run(1200.0, 1200.0);
+    open_customize_colors(&mut run);
+    let header = bounds(&run, "Customize colors");
+    let caption = bounds(&run, "(editing dark theme colors)");
     assert!(
-        caption.y0 >= header.y0 && caption.y1 <= header.y1,
+        caption.top() >= header.top() && caption.bottom() <= header.bottom(),
         "the caption left the header's line: {caption:?} by {header:?}"
     );
-    assert!(caption.x0 >= header.x1, "{caption:?} overlaps {header:?}");
-    // And the swatches start under the header, not a caption line lower.
-    let background = node_bounds(&frame, "Background");
-    let line = f64::from(frame.ctx.global_style().spacing.interact_size.y);
     assert!(
-        background.y0 < header.y1 + line,
+        caption.left() >= header.right(),
+        "{caption:?} overlaps {header:?}"
+    );
+    // And the swatches start under the header, not a caption line lower.
+    let background = bounds(&run, "Background");
+    let line = run.ctx.global_style().spacing.interact_size.y;
+    assert!(
+        background.top() < header.bottom() + line,
         "a line is left between the header and the swatches: {background:?}"
     );
 }
@@ -1611,26 +1352,18 @@ fn the_editing_caption_sits_beside_the_header() {
 #[test]
 fn the_zoom_row_stays_in_view_after_a_zoom_change() {
     let zoom_row_in_view = |run: &mut SettingsRun, label: &str| {
-        for _ in 0..4 {
-            run.frame(vec![]);
-        }
-        let frame = run.frame(vec![]);
-        let chip = node_bounds(&frame, label);
-        let inner = frame.scrolled.inner_rect;
+        run.frames(4);
+        let chip = bounds(run, label);
+        let inner = run.drawn().scrolled().inner_rect;
         assert!(
-            chip.y0 >= f64::from(inner.top()) - 1.0 && chip.y1 <= f64::from(inner.bottom()) + 1.0,
+            chip.top() >= inner.top() - 1.0 && chip.bottom() <= inner.bottom() + 1.0,
             "{label} at {chip:?} is outside the {inner:?} viewport"
         );
     };
-    let mut run = SettingsRun::new(1200.0, 520.0);
+    let mut run = settings_run(1200.0, 520.0);
     run.ctx.enable_accesskit();
-    run.frame(vec![]);
-    let frame = run.frame(vec![]);
-    let chip = node_bounds(&frame, "200%");
-    run.click(Pos2::new(
-        ((chip.x0 + chip.x1) / 2.0) as f32,
-        ((chip.y0 + chip.y1) / 2.0) as f32,
-    ));
+    run.frames(2);
+    run.click(bounds(&run, "200%").center());
     assert_eq!(run.app.settings.zoom_pct, 200);
     zoom_row_in_view(&mut run, "200%");
 
@@ -1641,7 +1374,7 @@ fn the_zoom_row_stays_in_view_after_a_zoom_change() {
 
 #[test]
 fn the_scroller_spans_the_panel() {
-    let frame = settings_panel(400.0, 220.0);
-    let right = frame.scrolled.inner_rect.right();
+    let run = settings_panel(400.0, 220.0);
+    let right = run.drawn().scrolled().inner_rect.right();
     assert!(right >= 400.0 - 24.0, "scroller ends at {right} pt of 400");
 }

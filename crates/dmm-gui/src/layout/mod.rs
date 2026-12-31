@@ -46,7 +46,7 @@ pub(crate) use piece::{
     text_size,
 };
 #[cfg(test)]
-pub(crate) use seen::{Scrolled, found, scrolled, show_plain};
+pub(crate) use seen::{Scrolled, found, look_into, look_no_more, scrolled, show_plain};
 
 /// A part of the window: what it is made of, and the ways it can be shown.
 pub(crate) type Node<C = crate::app::App> = dmm_layout::Node<Piece<C>>;

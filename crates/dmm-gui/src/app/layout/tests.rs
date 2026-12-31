@@ -1,5 +1,7 @@
 use super::*;
-use crate::app::test_support::{ColumnSeen, Columns, headless_frame, headless_run, test_app};
+use crate::app::test_support::{
+    ColumnSeen, Columns, headless_frame, headless_run, on_threads, test_app,
+};
 use crate::layout::Scrolled;
 use crate::settings::Settings;
 use eframe::egui::ViewportInfo;
@@ -498,105 +500,111 @@ fn the_forms_are_reasonable_at_any_size() {
             &[],
         ),
     ];
-    let mut checked = 0;
-    for (name, placed, hidden) in arrangements {
+    let mut cases = Vec::new();
+    for arrangement in arrangements {
         for density in [
             crate::settings::Density::Compact,
             crate::settings::Density::Touch,
         ] {
             for side in [180.0, 240.0, 300.0, 420.0] {
                 for subs in [0, 3] {
-                    // The forms a column has when it is as low as can be.
-                    let mut lowest = [None; 3];
-                    for height in [160.0, 360.0, 480.0, 600.0, 760.0, 940.0, 1200.0] {
-                        let mut settings = Settings {
-                            density: Some(density),
-                            ..arranged(2, placed, hidden)
-                        };
-                        settings.layouts.all_mut()[1].column_widths = vec![side, side];
-                        let mut app = session_app(settings, true, 0);
-                        if let Some(m) = app.last_measurement.as_mut() {
-                            m.aux_values = (0..subs)
-                                .map(|i| dmm_lib::measurement::AuxValue {
-                                    label: format!("Sub {i}").into(),
-                                    value: dmm_lib::measurement::MeasuredValue::Normal(59.962),
-                                    unit: "Hz".into(),
-                                    display_raw: Some("59.962".to_string()),
-                                    elapsed_secs: None,
-                                })
-                                .collect();
-                        }
-                        let columns = run_layout_of(&mut app, 1000.0, height);
-                        let at = format!(
-                            "{name}, {density:?}, {side} wide side column, {height} high, \
-                             {subs} sub-values"
-                        );
-                        let all = std::iter::once(&columns.reading)
-                            .chain(&columns.graph)
-                            .chain(&columns.rest);
-                        for (i, column) in all.enumerate() {
-                            assert!(
-                                column.content_size.x <= column.inner_rect.width() + 0.5,
-                                "{at}, column {i}: content {} wide in {}",
-                                column.content_size.x,
-                                column.inner_rect.width()
-                            );
-                        }
-                        for (c, seen) in columns.seen.iter().enumerate() {
-                            let Some(seen) = *seen else {
-                                continue;
-                            };
-                            if height == 160.0 {
-                                lowest[c] = Some(seen.forms());
-                            }
-                            let (forms, lowest) = (seen.forms(), lowest[c].unwrap());
-                            let room = seen.graph.unwrap_or(0.0) + seen.recording.unwrap_or(0.0);
-                            let panels: Vec<Panel> = placed
-                                .iter()
-                                .filter(|(_, column)| *column == c)
-                                .map(|(panel, _)| *panel)
-                                .filter(|panel| app.draws(*panel))
-                                .collect();
-                            let graph = panels.contains(&Graph);
-                            let comfort = match (graph, panels.contains(&Recording)) {
-                                (true, true) => GRAPH_COMFORT + 120.0,
-                                (true, false) => GRAPH_COMFORT,
-                                (false, _) => RECORDING_COMFORT,
-                            };
-                            // A form taken for its height: the graph and
-                            // the log keep most of their comfortable one.
-                            if forms != lowest {
-                                // The reading's column is the first here: a form
-                                // taken for the room does not make it scroll.
-                                if c == 0 {
-                                    assert_no_scrollbar(&at, &columns.reading);
-                                }
-                                assert!(
-                                    room >= 0.5 * comfort,
-                                    "{at}, column {c}: {forms:?} leaves the stretch part {room}"
-                                );
-                            }
-                            // A panel kept short: the stretch part has
-                            // no more than its comfort and that panel's
-                            // full form to give.
-                            let [reading, stats, specs] = forms;
-                            let short = reading == Some("short")
-                                || stats == Some("lines")
-                                || (!graph && specs == Some("line"));
-                            if short {
-                                assert!(
-                                    room <= comfort + 260.0,
-                                    "{at}, column {c}: {forms:?} with {room} left to the \
-                                     stretch part"
-                                );
-                            }
-                            checked += 1;
-                        }
-                    }
+                    cases.push((arrangement, density, side, subs));
                 }
             }
         }
     }
+    let checked = on_threads(&cases, |&((name, placed, hidden), density, side, subs)| {
+        let mut checked = 0;
+        // The forms a column has when it is as low as can be.
+        let mut lowest = [None; 3];
+        for height in [160.0, 360.0, 480.0, 600.0, 760.0, 940.0, 1200.0] {
+            let mut settings = Settings {
+                density: Some(density),
+                ..arranged(2, placed, hidden)
+            };
+            settings.layouts.all_mut()[1].column_widths = vec![side, side];
+            let mut app = session_app(settings, true, 0);
+            if let Some(m) = app.last_measurement.as_mut() {
+                m.aux_values = (0..subs)
+                    .map(|i| dmm_lib::measurement::AuxValue {
+                        label: format!("Sub {i}").into(),
+                        value: dmm_lib::measurement::MeasuredValue::Normal(59.962),
+                        unit: "Hz".into(),
+                        display_raw: Some("59.962".to_string()),
+                        elapsed_secs: None,
+                    })
+                    .collect();
+            }
+            let columns = run_layout_of(&mut app, 1000.0, height);
+            let at = format!(
+                "{name}, {density:?}, {side} wide side column, {height} high, \
+                 {subs} sub-values"
+            );
+            let all = std::iter::once(&columns.reading)
+                .chain(&columns.graph)
+                .chain(&columns.rest);
+            for (i, column) in all.enumerate() {
+                assert!(
+                    column.content_size.x <= column.inner_rect.width() + 0.5,
+                    "{at}, column {i}: content {} wide in {}",
+                    column.content_size.x,
+                    column.inner_rect.width()
+                );
+            }
+            for (c, seen) in columns.seen.iter().enumerate() {
+                let Some(seen) = *seen else {
+                    continue;
+                };
+                if height == 160.0 {
+                    lowest[c] = Some(seen.forms());
+                }
+                let (forms, lowest) = (seen.forms(), lowest[c].unwrap());
+                let room = seen.graph.unwrap_or(0.0) + seen.recording.unwrap_or(0.0);
+                let panels: Vec<Panel> = placed
+                    .iter()
+                    .filter(|(_, column)| *column == c)
+                    .map(|(panel, _)| *panel)
+                    .filter(|panel| app.draws(*panel))
+                    .collect();
+                let graph = panels.contains(&Graph);
+                let comfort = match (graph, panels.contains(&Recording)) {
+                    (true, true) => GRAPH_COMFORT + 120.0,
+                    (true, false) => GRAPH_COMFORT,
+                    (false, _) => RECORDING_COMFORT,
+                };
+                // A form taken for its height: the graph and
+                // the log keep most of their comfortable one.
+                if forms != lowest {
+                    // The reading's column is the first here: a form
+                    // taken for the room does not make it scroll.
+                    if c == 0 {
+                        assert_no_scrollbar(&at, &columns.reading);
+                    }
+                    assert!(
+                        room >= 0.5 * comfort,
+                        "{at}, column {c}: {forms:?} leaves the stretch part {room}"
+                    );
+                }
+                // A panel kept short: the stretch part has
+                // no more than its comfort and that panel's
+                // full form to give.
+                let [reading, stats, specs] = forms;
+                let short = reading == Some("short")
+                    || stats == Some("lines")
+                    || (!graph && specs == Some("line"));
+                if short {
+                    assert!(
+                        room <= comfort + 260.0,
+                        "{at}, column {c}: {forms:?} with {room} left to the \
+                         stretch part"
+                    );
+                }
+                checked += 1;
+            }
+        }
+        checked
+    });
+    let checked: usize = checked.into_iter().sum();
     assert!(checked > 500, "{checked}");
 }
 
@@ -629,8 +637,8 @@ fn a_columns_forms_follow_its_room() {
     /// The forms in turn as a column gets taller.
     type Steps<'a> = &'a [[&'a str; 3]];
     let steps = |panels: &[Panel], width, expect: Steps<'_>| {
-        let heights = (100..=1200).step_by(10);
-        let mut all: Vec<_> = heights.map(|h| forms(panels, width, h as f32, 0)).collect();
+        let heights: Vec<_> = (100..=1200).step_by(10).collect();
+        let mut all = on_threads(&heights, |h| forms(panels, width, *h as f32, 0));
         all.dedup();
         assert_eq!(all, expect, "{panels:?} at {width}");
     };

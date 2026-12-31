@@ -989,81 +989,32 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::test_support::{a11y, headless_frame, key_tap, test_app};
-    use eframe::egui::accesskit::{Node, NodeId};
-    use eframe::egui::{Id, Pos2, Rect, vec2};
+    use crate::app::test_support::{AppRun, key_tap, test_app};
+    use eframe::egui::{Id, Key, Rect, vec2};
 
     /// Shorter than the help is tall — the window the scrolling is for.
-    fn short_window() -> Rect {
-        Rect::from_min_size(Pos2::ZERO, vec2(300.0, 200.0))
-    }
+    const SHORT: egui::Vec2 = vec2(300.0, 200.0);
+    /// Holds the whole help.
+    const ROOMY: egui::Vec2 = vec2(1200.0, 900.0);
 
-    fn help_app() -> App {
-        let mut app = test_app();
-        app.shortcut_help.open = true;
-        app
-    }
-
-    /// What one headless frame left behind: the AccessKit tree and the node
-    /// holding the keyboard.
-    struct TestFrame {
-        nodes: Vec<(NodeId, Node)>,
-        focus: Option<NodeId>,
-    }
-
-    /// One frame of the modal over a stand-in for the top bar, in `App::ui`'s
-    /// order: the keys are handled before any widget is drawn.
-    fn run_frame(
-        ctx: &egui::Context,
-        app: &mut App,
-        screen: Rect,
-        events: Vec<egui::Event>,
-    ) -> TestFrame {
-        let out = headless_frame(ctx, Some(screen), Some(next_second()), events, |ui| {
-            let ctx = ui.ctx().clone();
-            app.handle_shortcut_help_keys(&ctx);
+    /// The help over a stand-in for the top bar.
+    fn help_run(size: egui::Vec2) -> AppRun {
+        let mut run = AppRun::new(test_app(), size, |app, ui| {
             // A widget under the modal, low enough to be where an
             // unhandled ArrowDown would send the focus: egui searches its
             // focus cache, which keeps whatever registered interest
             // before the modal opened — the real top bar included.
-            ui.add_space(screen.height() - 40.0);
-            let _ = ui.add_sized(
-                vec2(screen.width(), 20.0),
-                egui::Button::new("under the modal"),
-            );
-            app.show_shortcut_help(&ctx);
+            let window = ui.ctx().content_rect().size();
+            ui.add_space(window.y - 40.0);
+            let _ = ui.add_sized(vec2(window.x, 20.0), egui::Button::new("under the modal"));
+            app.show_shortcut_help(&ui.ctx().clone());
         });
-        let (nodes, focus) = a11y(&out);
-        TestFrame { nodes, focus }
+        run.app.shortcut_help.open = true;
+        run
     }
 
-    /// A clock that jumps a second per frame, so egui's scroll animation —
-    /// a few hundred milliseconds — has always finished by the next one.
-    fn next_second() -> f64 {
-        static SECONDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        SECONDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) as f64
-    }
-
-    /// Where a grid heading sits on screen, as AccessKit reports it. A label
-    /// carries its text as the node's *value*, not its label.
-    fn row_bounds(frame: &TestFrame, value: &str) -> egui::accesskit::Rect {
-        frame
-            .nodes
-            .iter()
-            .find(|(_, n)| n.value() == Some(value))
-            .and_then(|(_, n)| n.bounds())
-            .unwrap_or_else(|| {
-                let values: Vec<_> = frame.nodes.iter().filter_map(|(_, n)| n.value()).collect();
-                panic!("no {value:?} row in the help; values: {values:?}")
-            })
-    }
-
-    fn row_top(frame: &TestFrame, value: &str) -> f64 {
-        row_bounds(frame, value).y0
-    }
-
-    fn modal_rect(ctx: &egui::Context) -> Rect {
-        egui::AreaState::load(ctx, Id::unique("shortcut_help_modal"))
+    fn modal_rect(run: &AppRun) -> Rect {
+        egui::AreaState::load(&run.ctx, Id::unique("shortcut_help_modal"))
             .expect("the modal registers an area")
             .rect()
     }
@@ -1074,19 +1025,13 @@ mod tests {
     /// down to 300x200 and stay a dialog rather than a sliver.
     #[test]
     fn the_help_fits_a_short_window() {
-        let ctx = crate::app::styled_context();
-        let mut app = help_app();
-        let roomy = Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0));
-        for _ in 0..3 {
-            run_frame(&ctx, &mut app, roomy, vec![]);
-        }
-        let screen = short_window();
+        let mut run = help_run(ROOMY);
+        run.frames(3);
+        run.size = SHORT;
         // Several passes: a `Grid` hands out last pass's column widths, so
         // the shrink takes a few of them to settle.
-        for _ in 0..8 {
-            run_frame(&ctx, &mut app, screen, vec![]);
-        }
-        let rect = modal_rect(&ctx);
+        run.frames(8);
+        let (rect, screen) = (modal_rect(&run), run.screen());
         assert!(
             screen.contains_rect(rect),
             "the modal {rect:?} hangs out of the {screen:?} window"
@@ -1098,23 +1043,15 @@ mod tests {
     /// keys, so without this the lower grids stay unreachable.
     #[test]
     fn arrow_down_scrolls_the_help() {
-        let ctx = crate::app::styled_context();
-        ctx.enable_accesskit();
-        let mut app = help_app();
-        let screen = short_window();
-        run_frame(&ctx, &mut app, screen, vec![]);
-        let before = row_top(
-            &run_frame(&ctx, &mut app, screen, vec![]),
-            "Graph (mouse and touch)",
-        );
-        run_frame(&ctx, &mut app, screen, key_tap(egui::Key::ArrowDown));
+        let mut run = help_run(SHORT);
+        run.ctx.enable_accesskit();
+        run.frames(2);
+        let before = run.text_rect("Graph (mouse and touch)").top();
         // egui animates the move and places the content a frame behind the
         // offset, so the rows have moved two frames after the key.
-        run_frame(&ctx, &mut app, screen, vec![]);
-        let after = row_top(
-            &run_frame(&ctx, &mut app, screen, vec![]),
-            "Graph (mouse and touch)",
-        );
+        run.key(Key::ArrowDown);
+        run.frame(vec![]);
+        let after = run.text_rect("Graph (mouse and touch)").top();
         assert!(
             after < before,
             "ArrowDown left the rows at {before} (now {after})"
@@ -1126,25 +1063,19 @@ mod tests {
     /// modal — scrolling must not hand one of them the keyboard.
     #[test]
     fn arrow_keys_keep_focus_on_the_close_button() {
-        let ctx = crate::app::styled_context();
-        ctx.enable_accesskit();
-        let mut app = test_app();
-        let screen = short_window();
+        let mut run = help_run(SHORT);
+        run.ctx.enable_accesskit();
         // Closed for the first frame, so the widget under the modal registers
         // its interest in focus first, the way the top bar does.
-        run_frame(&ctx, &mut app, screen, vec![]);
-        app.shortcut_help.open = true;
-        app.shortcut_help.focus_pending = true;
-        run_frame(&ctx, &mut app, screen, vec![]);
-        let frame = run_frame(&ctx, &mut app, screen, key_tap(egui::Key::ArrowDown));
-        let close = frame
-            .nodes
-            .iter()
-            .find(|(_, n)| n.label() == Some("Close keyboard shortcuts"))
-            .map(|(id, _)| *id);
-        assert!(close.is_some(), "the close button is missing from the tree");
+        run.app.shortcut_help.open = false;
+        run.frame(vec![]);
+        run.app.shortcut_help.open = true;
+        run.app.shortcut_help.focus_pending = true;
+        run.frame(vec![]);
+        run.frame(key_tap(Key::ArrowDown));
         assert_eq!(
-            frame.focus, close,
+            run.focused(),
+            Some("Close keyboard shortcuts"),
             "ArrowDown moved the keyboard off the close button"
         );
     }
@@ -1153,21 +1084,16 @@ mod tests {
     /// something to scroll, from the first screenful, and not otherwise.
     #[test]
     fn the_scroll_keys_are_named_while_the_help_scrolls() {
-        let hint = "Up/Down, PgUp/PgDn and Home/End scroll this help.";
-        let shown = |screen: Rect| {
-            let ctx = crate::app::styled_context();
-            ctx.enable_accesskit();
-            let mut app = help_app();
-            for _ in 0..4 {
-                run_frame(&ctx, &mut app, screen, vec![]);
-            }
-            let frame = run_frame(&ctx, &mut app, screen, vec![]);
-            let rect = modal_rect(&ctx);
+        let shown = |size| {
+            let mut run = help_run(size);
+            run.ctx.enable_accesskit();
+            run.frames(5);
+            let (rect, screen) = (modal_rect(&run), run.screen());
             assert!(screen.contains_rect(rect), "{rect:?} outside {screen:?}");
-            frame.nodes.iter().any(|(_, n)| n.value() == Some(hint))
+            run.says("Up/Down, PgUp/PgDn and Home/End scroll this help.")
         };
-        assert!(shown(Rect::from_min_size(Pos2::ZERO, vec2(500.0, 400.0))));
-        assert!(!shown(Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0))));
+        assert!(shown(vec2(500.0, 400.0)));
+        assert!(!shown(ROOMY));
     }
 
     /// Given the room, nothing scrolls: a 900 pt window shows the whole help,
@@ -1177,12 +1103,10 @@ mod tests {
     /// instead: short of the cap the screen puts on it.
     #[test]
     fn the_help_shows_no_scrollbar_when_it_fits() {
-        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0));
-        let ctx = crate::app::styled_context();
-        let mut app = help_app();
-        settled_help(&ctx, &mut app, screen);
-        assert_whole_and_centred(&ctx, screen);
-        let height = modal_rect(&ctx).height();
+        let mut run = help_run(ROOMY);
+        settle(&mut run);
+        assert_whole_and_centred(&run);
+        let height = modal_rect(&run).height();
         assert!(
             height > 400.0,
             "the help is {height} tall: not the whole list"
@@ -1193,37 +1117,29 @@ mod tests {
     /// help closed near its end came back there, "General" already gone.
     #[test]
     fn the_help_opens_at_the_top_again() {
-        let ctx = crate::app::styled_context();
-        ctx.enable_accesskit();
-        let mut app = help_app();
-        app.shortcut_help.focus_pending = true;
-        for _ in 0..3 {
-            run_frame(&ctx, &mut app, short_window(), vec![]);
-        }
-        let first = run_frame(&ctx, &mut app, short_window(), vec![]);
-        let at_top = row_top(&first, "General");
+        let mut run = help_run(SHORT);
+        run.ctx.enable_accesskit();
+        settle(&mut run);
+        let at_top = run.text_rect("General");
         // "General" leaves the accessibility tree once it is scrolled out of
         // view, so the scroll itself is read off a heading that stays.
-        let mouse_at_top = row_top(&first, "Graph (mouse and touch)");
+        let mouse_at_top = run.text_rect("Graph (mouse and touch)");
 
-        run_frame(&ctx, &mut app, short_window(), key_tap(egui::Key::End));
-        run_frame(&ctx, &mut app, short_window(), vec![]);
-        let scrolled = run_frame(&ctx, &mut app, short_window(), vec![]);
+        run.key(Key::End);
+        run.frame(vec![]);
         assert!(
-            row_top(&scrolled, "Graph (mouse and touch)") < mouse_at_top,
+            run.text_rect("Graph (mouse and touch)").top() < mouse_at_top.top(),
             "End did not scroll the help"
         );
 
-        app.shortcut_help.open = false;
-        run_frame(&ctx, &mut app, short_window(), vec![]);
-        app.shortcut_help.open = true;
-        app.shortcut_help.focus_pending = true;
-        run_frame(&ctx, &mut app, short_window(), vec![]);
-        run_frame(&ctx, &mut app, short_window(), vec![]);
-        let reopened = run_frame(&ctx, &mut app, short_window(), vec![]);
+        run.app.shortcut_help.open = false;
+        run.frame(vec![]);
+        run.app.shortcut_help.open = true;
+        run.app.shortcut_help.focus_pending = true;
+        run.frames(3);
         assert_eq!(
-            row_top(&reopened, "General"),
-            at_top,
+            run.text_rect("General").top(),
+            at_top.top(),
             "the help reopened scrolled"
         );
     }
@@ -1232,28 +1148,19 @@ mod tests {
     /// column read as the dash key.
     #[test]
     fn an_action_without_a_key_says_so_in_words() {
-        let ctx = crate::app::styled_context();
-        ctx.enable_accesskit();
-        let mut app = help_app();
-        let screen = Rect::from_min_size(Pos2::ZERO, vec2(1200.0, 900.0));
-        let says = |frame: &TestFrame, text: &str| {
-            frame.nodes.iter().any(|(_, n)| n.value() == Some(text))
-        };
-        let bound = settled_help(&ctx, &mut app, screen);
-        assert!(!says(&bound, "(no key)"));
-        app.settings
-            .keybindings
-            .insert("connect".to_owned(), vec![]);
-        app.settings
-            .keybindings
-            .insert("graph_window_longer".to_owned(), vec![]);
-        app.sync_keymap(&ctx);
-        let unbound = settled_help(&ctx, &mut app, screen);
-        assert!(says(&unbound, "(no key)") && says(&unbound, "[ / (no key)"));
-        assert!(!unbound.nodes.iter().any(|(_, n)| {
-            n.value()
-                .is_some_and(|value| value.contains('\u{2014}') && value.len() < 12)
-        }));
+        let mut run = help_run(ROOMY);
+        run.ctx.enable_accesskit();
+        settle(&mut run);
+        assert!(!run.says("(no key)"));
+        for id in ["connect", "graph_window_longer"] {
+            let keys = &mut run.app.settings.keybindings;
+            keys.insert(id.to_owned(), vec![]);
+        }
+        run.app.sync_keymap(&run.ctx);
+        settle(&mut run);
+        assert!(run.says("(no key)") && run.says("[ / (no key)"));
+        let dash = |text: &&str| text.contains('\u{2014}') && text.len() < 12;
+        assert!(!run.texts().iter().any(dash));
     }
 
     const GAP: egui::Vec2 = egui::vec2(32.0, 12.0);
@@ -1296,21 +1203,17 @@ mod tests {
     /// Modal heights for one, two and three columns, read off a one-column
     /// help so the windows built from them follow font changes.
     fn modal_heights() -> [f32; 3] {
-        let ctx = crate::app::styled_context();
-        let mut app = help_app();
-        let tall = Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 2000.0));
-        for _ in 0..3 {
-            run_frame(&ctx, &mut app, tall, vec![]);
-        }
-        let layout = &app.shortcut_help.layout;
+        let mut run = help_run(vec2(1000.0, 2000.0));
+        run.frames(3);
+        let layout = &run.app.shortcut_help.layout;
         assert_eq!(layout.columns, 1, "a 2000 pt window split the help");
-        let style = ctx.global_style();
+        let style = run.ctx.global_style();
         let chrome = layout.title_height + egui::Frame::popup(&style).total_margin().sum().y;
         let gap_y = style.spacing.item_spacing.y + SECTION_GAP;
         let heights = [1, 2, 3].map(|n| tallest_column(layout.section_heights, n, gap_y) + chrome);
         assert_eq!(
             heights[0],
-            modal_rect(&ctx).height(),
+            modal_rect(&run).height(),
             "the measured sections don't add up to the modal"
         );
         assert!(
@@ -1322,26 +1225,22 @@ mod tests {
 
     /// A window of `width` whose height falls between what `columns` and
     /// `columns - 1` columns need.
-    fn window_for(columns: usize, width: f32) -> Rect {
+    fn window_for(columns: usize, width: f32) -> egui::Vec2 {
         let heights = modal_heights();
         let height = (heights[columns - 1] + heights[columns - 2]) / 2.0 + SCREEN_MARGIN;
-        Rect::from_min_size(Pos2::ZERO, vec2(width, height))
+        vec2(width, height)
     }
 
-    /// A few frames from a fresh open; the last one's AccessKit tree.
-    fn settled_help(ctx: &egui::Context, app: &mut App, screen: Rect) -> TestFrame {
-        app.shortcut_help.focus_pending = true;
-        let mut frame = run_frame(ctx, app, screen, vec![]);
-        for _ in 0..3 {
-            frame = run_frame(ctx, app, screen, vec![]);
-        }
-        frame
+    /// A few frames from a fresh open.
+    fn settle(run: &mut AppRun) {
+        run.app.shortcut_help.focus_pending = true;
+        run.frames(4);
     }
 
     /// Inside the window, short of the height cap — nothing scrolls — and
     /// centred however much wider it grew.
-    fn assert_whole_and_centred(ctx: &egui::Context, screen: Rect) {
-        let rect = modal_rect(ctx);
+    fn assert_whole_and_centred(run: &AppRun) {
+        let (rect, screen) = (modal_rect(run), run.screen());
         assert!(
             screen.contains_rect(rect),
             "the modal {rect:?} hangs out of the {screen:?} window"
@@ -1361,74 +1260,69 @@ mod tests {
     /// navigation keys under General and not over the long mouse table.
     #[test]
     fn the_help_uses_two_columns_in_a_short_wide_window() {
-        let screen = window_for(2, 1425.0);
-        let ctx = crate::app::styled_context();
-        ctx.enable_accesskit();
-        let mut app = help_app();
-        let frame = settled_help(&ctx, &mut app, screen);
-        let general = row_bounds(&frame, "General");
-        let navigation = row_bounds(&frame, "Graph navigation (keys)");
-        let keys = row_bounds(&frame, "Graph overlays (keys)");
-        let mouse = row_bounds(&frame, "Graph (mouse and touch)");
+        let mut run = help_run(window_for(2, 1425.0));
+        run.ctx.enable_accesskit();
+        settle(&mut run);
+        let general = run.text_rect("General");
+        let navigation = run.text_rect("Graph navigation (keys)");
+        let keys = run.text_rect("Graph overlays (keys)");
+        let mouse = run.text_rect("Graph (mouse and touch)");
         assert!(
-            navigation.x0 == general.x0 && navigation.y0 > general.y0,
+            navigation.left() == general.left() && navigation.top() > general.top(),
             "the navigation keys at {navigation:?} are not under General at {general:?}"
         );
         assert_eq!(
-            keys.y0, general.y0,
+            keys.top(),
+            general.top(),
             "the overlay keys are not beside General"
         );
         assert!(
-            keys.x0 > general.x0 + f64::from(COLUMN_WIDTH) / 2.0,
+            keys.left() > general.left() + COLUMN_WIDTH / 2.0,
             "the overlay keys at {keys:?} are not right of General at {general:?}"
         );
         assert!(
-            mouse.x0 == keys.x0 && mouse.y0 > keys.y0,
+            mouse.left() == keys.left() && mouse.top() > keys.top(),
             "the mouse table at {mouse:?} is not under the keys at {keys:?}"
         );
-        assert_whole_and_centred(&ctx, screen);
+        assert_whole_and_centred(&run);
     }
 
     /// Shorter still, a window wide enough for three gives each table its
     /// own column.
     #[test]
     fn the_help_uses_three_columns_in_a_very_wide_window() {
-        let screen = window_for(3, 2000.0);
-        let ctx = crate::app::styled_context();
-        ctx.enable_accesskit();
-        let mut app = help_app();
-        let frame = settled_help(&ctx, &mut app, screen);
-        let tops = [
+        let mut run = help_run(window_for(3, 2000.0));
+        run.ctx.enable_accesskit();
+        settle(&mut run);
+        let tables = [
             "General",
             "Graph navigation (keys)",
             "Graph (mouse and touch)",
         ]
-        .map(|t| row_bounds(&frame, t));
-        for pair in tops.windows(2) {
-            assert_eq!(pair[0].y0, pair[1].y0, "the tables are not side by side");
+        .map(|heading| run.text_rect(heading));
+        for pair in tables.windows(2) {
+            let (table, next) = (pair[0], pair[1]);
+            assert_eq!(table.top(), next.top(), "the tables are not side by side");
             assert!(
-                pair[1].x0 > pair[0].x0 + f64::from(COLUMN_WIDTH) / 2.0,
-                "{:?} is not right of {:?}",
-                pair[1],
-                pair[0]
+                next.left() > table.left() + COLUMN_WIDTH / 2.0,
+                "{next:?} is not right of {table:?}"
             );
         }
-        assert_whole_and_centred(&ctx, screen);
+        assert_whole_and_centred(&run);
     }
 
     /// The column count is chosen from last frame's heights; it must not
     /// flip between layouts frame after frame, from a fresh open on.
     #[test]
     fn the_help_layout_settles() {
-        for (columns, screen) in [(2, window_for(2, 1425.0)), (3, window_for(3, 2000.0))] {
-            let ctx = crate::app::styled_context();
-            let mut app = help_app();
-            settled_help(&ctx, &mut app, screen);
-            let settled = modal_rect(&ctx);
+        for (columns, window) in [(2, window_for(2, 1425.0)), (3, window_for(3, 2000.0))] {
+            let mut run = help_run(window);
+            settle(&mut run);
+            let settled = modal_rect(&run);
             for _ in 0..5 {
-                run_frame(&ctx, &mut app, screen, vec![]);
-                assert_eq!(modal_rect(&ctx), settled, "the help changed layout again");
-                assert_eq!(app.shortcut_help.layout.columns, columns);
+                run.frame(vec![]);
+                assert_eq!(modal_rect(&run), settled, "the help changed layout again");
+                assert_eq!(run.app.shortcut_help.layout.columns, columns);
             }
         }
     }
@@ -1438,20 +1332,17 @@ mod tests {
     #[test]
     fn the_help_reflows_on_resize() {
         let wide = window_for(3, 2000.0);
-        let at_width = |width| Rect::from_min_size(Pos2::ZERO, vec2(width, wide.height()));
-        let ctx = crate::app::styled_context();
-        let mut app = help_app();
-        let mut columns_at = |screen| {
-            for _ in 0..3 {
-                run_frame(&ctx, &mut app, screen, vec![]);
-            }
-            let rect = modal_rect(&ctx);
+        let mut run = help_run(wide);
+        let mut columns_at = |width| {
+            run.size.x = width;
+            run.frames(3);
+            let (rect, screen) = (modal_rect(&run), run.screen());
             assert!(screen.contains_rect(rect), "{rect:?} is out of {screen:?}");
-            app.shortcut_help.layout.columns
+            run.app.shortcut_help.layout.columns
         };
-        assert_eq!(columns_at(wide), 3);
-        assert_eq!(columns_at(at_width(1425.0)), 2);
-        assert_eq!(columns_at(at_width(800.0)), 1);
-        assert_eq!(columns_at(wide), 3, "widening again kept fewer columns");
+        assert_eq!(columns_at(wide.x), 3);
+        assert_eq!(columns_at(1425.0), 2);
+        assert_eq!(columns_at(800.0), 1);
+        assert_eq!(columns_at(wide.x), 3, "widening again kept fewer columns");
     }
 }

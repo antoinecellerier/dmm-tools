@@ -1,8 +1,8 @@
 use super::*;
 use crate::app::BigMeterMode;
-use crate::app::test_support::{a11y, click_at, headless_frame, node_rect, test_app, to_rect};
-use eframe::egui::accesskit::{Node, NodeId, Role};
-use eframe::egui::{Id, Pos2, Rect, vec2};
+use crate::app::test_support::{AppRun, click_at, test_app, to_rect};
+use eframe::egui::accesskit::{NodeId, Role};
+use eframe::egui::{Id, Rect, vec2};
 
 /// A message long enough to need wrapping in any window this app opens,
 /// and long enough that appending it to the top bar's status row would
@@ -10,104 +10,39 @@ use eframe::egui::{Id, Pos2, Rect, vec2};
 const LONG_MESSAGE: &str = "Nothing to export: record some samples first, \
     then choose where the CSV file should be written to on disk.";
 
-/// What one headless frame left behind.
-struct ToastFrame {
-    nodes: Vec<(NodeId, Node)>,
+/// The top bar and the toasts over it, in a `w` x `h` window.
+fn toast_run(w: f32, h: f32) -> AppRun {
+    let run = AppRun::new(test_app(), vec2(w, h), |app, ui| {
+        let ctx = ui.ctx().clone();
+        let mut anchor_top = ctx.content_rect().top();
+        if app.big_meter_mode != BigMeterMode::Minimal {
+            let top = egui::Panel::top("top_bar").show(ui, |ui| app.show_top_bar(ui));
+            anchor_top = top.response.rect.bottom();
+        }
+        app.show_toast(&ctx, anchor_top);
+    });
+    run.ctx.enable_accesskit();
+    run
 }
 
-/// The top bar and the toast over it, in `App::ui`'s order, driven a
-/// frame at a time in a `w` x `h` window.
-struct ToastRun {
-    app: App,
-    ctx: egui::Context,
-    screen: Rect,
-    /// Jumps a second per frame, so egui's fade-in — a fraction of a
-    /// second — has always finished by the next one.
-    seconds: f64,
+/// Three frames: an `Area` sizes itself from the previous one, and the bar's
+/// row decision comes from cached widths.
+fn settle(run: &mut AppRun) {
+    run.frames(3);
 }
 
-impl ToastRun {
-    fn new(w: f32, h: f32) -> Self {
-        let ctx = crate::app::styled_context();
-        ctx.enable_accesskit();
-        Self {
-            app: test_app(),
-            ctx,
-            screen: Rect::from_min_size(Pos2::ZERO, vec2(w, h)),
-            seconds: 0.0,
-        }
-    }
-
-    /// The panels-then-overlay order `App::ui` uses, including the
-    /// anchor it hands the toast.
-    fn frame(&mut self) -> ToastFrame {
-        self.frame_with(Vec::new())
-    }
-
-    /// One frame with `events` delivered to it.
-    fn frame_with(&mut self, events: Vec<egui::Event>) -> ToastFrame {
-        self.seconds += 1.0;
-        let app = &mut self.app;
-        let minimal = app.big_meter_mode == BigMeterMode::Minimal;
-        let out = headless_frame(
-            &self.ctx,
-            Some(self.screen),
-            Some(self.seconds),
-            events,
-            |ui| {
-                let ctx = ui.ctx().clone();
-                let mut anchor_top = ctx.content_rect().top();
-                if !minimal {
-                    let top = egui::Panel::top("top_bar").show(ui, |ui| {
-                        app.show_top_bar(ui);
-                    });
-                    anchor_top = top.response.rect.bottom();
-                }
-                app.show_toast(&ctx, anchor_top);
-            },
-        );
-        ToastFrame {
-            nodes: a11y(&out).0,
-        }
-    }
-
-    /// Three frames: an `Area` sizes itself from the previous one, and
-    /// the bar's row decision comes from cached widths.
-    fn settle(&mut self) -> ToastFrame {
-        self.frame();
-        self.frame();
-        self.frame()
-    }
-
-    fn show_toast(&mut self, message: &str) {
-        self.app.toasts.push(Toast::error(message));
-    }
-
-    /// The space the stack may take: half of what is under the bar.
-    fn stack_budget(&self) -> f32 {
-        (self.screen.bottom() - self.toast_rect().top() + TOAST_MARGIN) * STACK_HEIGHT_SHARE
-    }
-
-    /// The window width the bar's left group fitted last frame — the
-    /// number that decides whether the bar wraps to two rows, and feeds
-    /// the window's minimum width.
-    fn bar_left_width(&self) -> f32 {
-        self.app.bar.min_width()
-    }
-
-    fn toast_rect(&self) -> Rect {
-        egui::AreaState::load(&self.ctx, Id::unique("toast"))
-            .expect("a visible toast registers an area")
-            .rect()
-    }
+fn toast_rect(run: &AppRun) -> Rect {
+    egui::AreaState::load(&run.ctx, Id::unique("toast"))
+        .expect("a visible toast registers an area")
+        .rect()
 }
 
 /// Every node under `root`, however deep.
-fn descendants(nodes: &[(NodeId, Node)], root: NodeId) -> Vec<NodeId> {
+fn descendants(run: &AppRun, root: NodeId) -> Vec<NodeId> {
     let mut out = Vec::new();
     let mut todo = vec![root];
     while let Some(id) = todo.pop() {
-        if let Some((_, n)) = nodes.iter().find(|(nid, _)| *nid == id) {
+        if let Some((_, n)) = run.nodes.iter().find(|(nid, _)| *nid == id) {
             for child in n.children() {
                 out.push(*child);
                 todo.push(*child);
@@ -117,40 +52,20 @@ fn descendants(nodes: &[(NodeId, Node)], root: NodeId) -> Vec<NodeId> {
     out
 }
 
-/// The label a screen reader finds under a `Role::Status` landmark. A
-/// label carries its text as the node's value, not its label.
-fn status_landmark_holding(frame: &ToastFrame, text: &str) -> Option<NodeId> {
-    frame
-        .nodes
-        .iter()
-        .filter(|(_, n)| n.role() == Role::Status)
-        .find(|(id, _)| {
-            descendants(&frame.nodes, *id).iter().any(|child| {
-                frame
-                    .nodes
-                    .iter()
-                    .any(|(nid, n)| nid == child && n.value() == Some(text))
-            })
-        })
-        .map(|(id, _)| *id)
-}
-
-/// Where the toast's own text sits, as AccessKit reports it. A label
-/// carries its text as the node's value, and only the widget nodes carry
-/// bounds — the landmark scope around it has none.
-fn text_bounds(frame: &ToastFrame, text: &str) -> Rect {
-    node_rect(&frame.nodes, |n| n.value() == Some(text)).expect("the toast label is in the tree")
-}
-
-/// Where the node with this accessible label was drawn.
-fn labelled_bounds(frame: &ToastFrame, label: &str) -> Rect {
-    node_rect(&frame.nodes, |n| n.label() == Some(label))
-        .unwrap_or_else(|| panic!("no node labelled {label:?} in the tree"))
+/// Whether a screen reader finds the label reading `text` under a
+/// `Role::Status` landmark.
+fn status_landmark_holds(run: &AppRun, text: &str) -> bool {
+    let reads = |id| {
+        let mut nodes = run.nodes.iter();
+        nodes.any(|(nid, n)| *nid == id && n.value() == Some(text))
+    };
+    let mut landmarks = run.nodes.iter().filter(|(_, n)| n.role() == Role::Status);
+    landmarks.any(|(id, _)| descendants(run, *id).into_iter().any(reads))
 }
 
 /// Where each card's close button was drawn, top to bottom.
-fn close_buttons(frame: &ToastFrame) -> Vec<Rect> {
-    let mut rects: Vec<Rect> = frame
+fn close_buttons(run: &AppRun) -> Vec<Rect> {
+    let mut rects: Vec<Rect> = run
         .nodes
         .iter()
         .filter(|(_, n)| n.label() == Some("Dismiss notification"))
@@ -270,22 +185,22 @@ fn a_card_expires_on_its_own() {
 #[test]
 fn toasts_stack_newest_on_top_in_every_layout() {
     for mode in [BigMeterMode::Off, BigMeterMode::Minimal] {
-        let mut run = ToastRun::new(900.0, 600.0);
+        let mut run = toast_run(900.0, 600.0);
         run.app.big_meter_mode = mode;
         run.app.toasts.push(Toast::info("Exported 1234 samples"));
-        let frame = run.settle();
-        let alone = text_bounds(&frame, "Exported 1234 samples");
-        run.show_toast(LONG_MESSAGE);
-        let frame = run.settle();
+        settle(&mut run);
+        let alone = run.text_rect("Exported 1234 samples");
+        run.app.toasts.push(Toast::error(LONG_MESSAGE));
+        settle(&mut run);
         for text in ["Exported 1234 samples", LONG_MESSAGE] {
             assert!(
-                status_landmark_holding(&frame, text).is_some(),
+                status_landmark_holds(&run, text),
                 "{mode:?}: no Status landmark holds {text:?}"
             );
         }
         let (older, newer) = (
-            text_bounds(&frame, "Exported 1234 samples"),
-            text_bounds(&frame, LONG_MESSAGE),
+            run.text_rect("Exported 1234 samples"),
+            run.text_rect(LONG_MESSAGE),
         );
         assert_eq!(newer.top(), alone.top(), "{mode:?}: the newest moved");
         assert!(
@@ -297,7 +212,7 @@ fn toasts_stack_newest_on_top_in_every_layout() {
             older.left(),
             "{mode:?}: cards differ in width"
         );
-        let closes = close_buttons(&frame);
+        let closes = close_buttons(&run);
         assert_eq!(closes.len(), 2, "{mode:?}");
         assert_eq!(closes[0].right(), closes[1].right(), "{mode:?}");
     }
@@ -306,19 +221,19 @@ fn toasts_stack_newest_on_top_in_every_layout() {
 /// A card's × closes that card and no other.
 #[test]
 fn a_close_button_dismisses_its_own_card() {
-    let mut run = ToastRun::new(900.0, 600.0);
+    let mut run = toast_run(900.0, 600.0);
     for message in ["oldest", "middle", "newest"] {
-        run.show_toast(message);
+        run.app.toasts.push(Toast::error(message));
     }
-    let frame = run.settle();
-    let closes = close_buttons(&frame);
+    settle(&mut run);
+    let closes = close_buttons(&run);
     assert_eq!(closes.len(), 3);
-    run.frame_with(click_at(closes[1].center()));
+    run.frame(click_at(closes[1].center()));
     assert_eq!(run.app.toasts.messages(), ["oldest", "newest"]);
     // The card under it kept its button: one more click closes it.
-    let frame = run.settle();
-    let closes = close_buttons(&frame);
-    run.frame_with(click_at(closes[1].center()));
+    settle(&mut run);
+    let closes = close_buttons(&run);
+    run.frame(click_at(closes[1].center()));
     assert_eq!(run.app.toasts.messages(), ["newest"]);
 }
 
@@ -328,25 +243,25 @@ fn a_close_button_dismisses_its_own_card() {
 /// the clocks wait until the pointer leaves.
 #[test]
 fn a_stack_under_the_pointer_holds_still() {
-    let mut run = ToastRun::new(900.0, 600.0);
+    let mut run = toast_run(900.0, 600.0);
     for message in ["oldest", "middle", "newest"] {
-        run.show_toast(message);
+        run.app.toasts.push(Toast::error(message));
     }
-    let frame = run.settle();
-    let closes = close_buttons(&frame);
+    settle(&mut run);
+    let closes = close_buttons(&run);
     let aim = closes[1].center();
-    run.frame_with(vec![egui::Event::PointerMoved(aim)]);
+    run.frame(vec![egui::Event::PointerMoved(aim)]);
     assert!(run.app.toasts.held_at.is_some(), "the pointer is over it");
 
     let clock = run.app.toasts.cards[1].shown_at;
     run.app.toasts.push(Toast::info("news"));
-    run.show_toast("oldest");
-    let frame = run.settle();
+    run.app.toasts.push(Toast::error("oldest"));
+    settle(&mut run);
     assert_eq!(
         run.app.toasts.messages(),
         ["news", "oldest", "middle", "newest"]
     );
-    assert_eq!(close_buttons(&frame)[..3], closes[..]);
+    assert_eq!(close_buttons(&run)[..3], closes[..]);
     assert!(run.app.toasts.cards[2].shown_at > clock, "its clock ran");
 
     // A card past its time stays while the stack is held, and its ×
@@ -356,9 +271,9 @@ fn a_stack_under_the_pointer_holds_still() {
     };
     run.app.toasts.cards[3].shown_at = Some(long_ago);
     run.app.toasts.expire();
-    run.frame_with(click_at(aim));
+    run.frame(click_at(aim));
     assert_eq!(run.app.toasts.messages(), ["news", "oldest", "newest"]);
-    run.frame_with(vec![egui::Event::PointerGone]);
+    run.frame(vec![egui::Event::PointerGone]);
     assert!(run.app.toasts.held_at.is_none());
     run.app.toasts.expire();
     assert_eq!(run.app.toasts.messages(), ["news", "oldest"]);
@@ -381,14 +296,14 @@ fn a_held_stack_stays_within_its_bound() {
 /// A card raised later starts its own clock at its own first frame.
 #[test]
 fn each_card_runs_its_clock_from_its_first_frame() {
-    let mut run = ToastRun::new(900.0, 600.0);
-    run.show_toast("first");
-    run.frame();
+    let mut run = toast_run(900.0, 600.0);
+    run.app.toasts.push(Toast::error("first"));
+    run.frame(vec![]);
     let first = run.app.toasts.cards[0].shown_at;
-    run.show_toast("second");
+    run.app.toasts.push(Toast::error("second"));
     assert_eq!(run.app.toasts.cards[1].remaining(), TOAST_DURATION);
     let before = Instant::now();
-    run.frame();
+    run.frame(vec![]);
     assert_eq!(run.app.toasts.cards[0].shown_at, first);
     assert!(
         run.app.toasts.cards[1]
@@ -402,7 +317,7 @@ fn each_card_runs_its_clock_from_its_first_frame() {
 /// newest stays, as it does when it alone is taller than that.
 #[test]
 fn the_stack_keeps_to_half_the_height_under_the_bar() {
-    let mut run = ToastRun::new(420.0, 300.0);
+    let mut run = toast_run(420.0, 300.0);
     for n in 1..=MAX_TOASTS {
         let message = format!("Exported run {n} to the measurements folder");
         run.app.toasts.push(Toast::info(message));
@@ -410,16 +325,17 @@ fn the_stack_keeps_to_half_the_height_under_the_bar() {
         run.app
             .toasts
             .push(Toast::info("Importing").replacing(ToastSlot::Import));
-        run.frame();
+        run.frame(vec![]);
     }
-    run.settle();
+    settle(&mut run);
     let left = run.app.toasts.messages().len();
     assert!((1..MAX_TOASTS).contains(&left), "{left} cards left");
+    let stack = toast_rect(&run);
+    // Half of what is under the bar.
+    let room = run.screen().bottom() - stack.top() + TOAST_MARGIN;
     assert!(
-        run.toast_rect().height() <= run.stack_budget(),
-        "the stack {:?} is over its {} pt",
-        run.toast_rect(),
-        run.stack_budget()
+        stack.height() <= room * STACK_HEIGHT_SHARE,
+        "the stack {stack:?} takes over half of {room} pt"
     );
     assert_eq!(run.app.toasts.messages().last(), Some(&"Importing"));
 }
@@ -429,12 +345,12 @@ fn the_stack_keeps_to_half_the_height_under_the_bar() {
 /// window where half the height holds one card.
 #[test]
 fn a_short_window_keeps_a_failure_under_newer_news() {
-    let mut run = ToastRun::new(300.0, 160.0);
+    let mut run = toast_run(300.0, 160.0);
     run.app.toasts.push(Toast::info("an earlier export"));
-    run.show_toast(LONG_MESSAGE);
+    run.app.toasts.push(Toast::error(LONG_MESSAGE));
     run.app.toasts.push(Toast::caution("Two USB cables"));
     run.app.toasts.push(Toast::info("Detected the meter"));
-    run.settle();
+    settle(&mut run);
     assert_eq!(
         run.app.toasts.messages(),
         [LONG_MESSAGE, "Two USB cables", "Detected the meter"]
@@ -445,16 +361,18 @@ fn a_short_window_keeps_a_failure_under_newer_news() {
 /// rather than sliding up over it.
 #[test]
 fn a_full_stack_fits_a_tall_window_under_the_bar() {
-    let mut run = ToastRun::new(900.0, 600.0);
-    run.show_toast("one");
-    run.settle();
-    let top = run.toast_rect().top();
+    let mut run = toast_run(900.0, 600.0);
+    run.app.toasts.push(Toast::error("one"));
+    settle(&mut run);
+    let top = toast_rect(&run).top();
     for n in 2..=MAX_TOASTS {
-        run.show_toast(&format!("failure {n}: {LONG_MESSAGE}"));
+        run.app
+            .toasts
+            .push(Toast::error(format!("failure {n}: {LONG_MESSAGE}")));
     }
-    run.settle();
+    settle(&mut run);
     assert_eq!(run.app.toasts.messages().len(), MAX_TOASTS);
-    assert_eq!(run.toast_rect().top(), top);
+    assert_eq!(toast_rect(&run).top(), top);
 }
 
 /// The whole point of moving the toast off the status row: its text no
@@ -462,13 +380,13 @@ fn a_full_stack_fits_a_tall_window_under_the_bar() {
 /// whether the bar wraps to two rows and how narrow the window may get.
 #[test]
 fn a_toast_does_not_widen_the_top_bar() {
-    let mut run = ToastRun::new(900.0, 600.0);
-    run.settle();
-    let quiet = run.bar_left_width();
-    run.show_toast(LONG_MESSAGE);
-    run.settle();
+    let mut run = toast_run(900.0, 600.0);
+    settle(&mut run);
+    let quiet = run.app.bar.min_width();
+    run.app.toasts.push(Toast::error(LONG_MESSAGE));
+    settle(&mut run);
     assert_eq!(
-        run.bar_left_width(),
+        run.app.bar.min_width(),
         quiet,
         "the toast widened the bar's left group"
     );
@@ -480,12 +398,12 @@ fn a_toast_does_not_widen_the_top_bar() {
 #[test]
 fn the_toast_is_a_status_landmark_in_every_layout() {
     for mode in [BigMeterMode::Off, BigMeterMode::Minimal] {
-        let mut run = ToastRun::new(900.0, 600.0);
+        let mut run = toast_run(900.0, 600.0);
         run.app.big_meter_mode = mode;
-        run.show_toast("Exported 1234 samples");
-        let frame = run.settle();
+        run.app.toasts.push(Toast::error("Exported 1234 samples"));
+        settle(&mut run);
         assert!(
-            status_landmark_holding(&frame, "Exported 1234 samples").is_some(),
+            status_landmark_holds(&run, "Exported 1234 samples"),
             "{mode:?}: no Status landmark holds the toast text"
         );
     }
@@ -496,18 +414,18 @@ fn the_toast_is_a_status_landmark_in_every_layout() {
 /// than a ribbon across a wide window.
 #[test]
 fn the_toast_sits_under_the_top_bar() {
-    let mut run = ToastRun::new(900.0, 600.0);
-    run.show_toast(LONG_MESSAGE);
-    run.settle();
-    let toast = run.toast_rect();
+    let mut run = toast_run(900.0, 600.0);
+    run.app.toasts.push(Toast::error(LONG_MESSAGE));
+    settle(&mut run);
+    let toast = toast_rect(&run);
     assert!(
         toast.width() <= TOAST_MAX_WIDTH,
         "the toast {toast:?} is wider than the {TOAST_MAX_WIDTH} pt cap"
     );
     assert!(
-        toast.right() <= run.screen.right() && toast.right() > run.screen.right() - 32.0,
+        toast.right() <= run.screen().right() && toast.right() > run.screen().right() - 32.0,
         "the toast {toast:?} is not at the right edge of {:?}",
-        run.screen
+        run.screen()
     );
     // The default top bar is one row of buttons; the toast starts below
     // it, whatever that row measures.
@@ -522,24 +440,24 @@ fn the_toast_sits_under_the_top_bar() {
 /// layout extends rather than wraps.
 #[test]
 fn a_long_toast_wraps_into_a_small_window() {
-    let mut run = ToastRun::new(300.0, 240.0);
-    run.show_toast(LONG_MESSAGE);
-    let frame = run.settle();
+    let mut run = toast_run(300.0, 240.0);
+    run.app.toasts.push(Toast::error(LONG_MESSAGE));
+    settle(&mut run);
     assert!(
-        status_landmark_holding(&frame, LONG_MESSAGE).is_some(),
+        status_landmark_holds(&run, LONG_MESSAGE),
         "no Status landmark holds the toast text"
     );
-    let bounds = text_bounds(&frame, LONG_MESSAGE);
+    let bounds = run.text_rect(LONG_MESSAGE);
     assert!(
-        run.screen.contains_rect(bounds),
+        run.screen().contains_rect(bounds),
         "the toast text {bounds:?} hangs out of the {:?} window",
-        run.screen
+        run.screen()
     );
     assert!(
-        run.screen.contains_rect(run.toast_rect()),
+        run.screen().contains_rect(toast_rect(&run)),
         "the toast box {:?} hangs out of the {:?} window",
-        run.toast_rect(),
-        run.screen
+        toast_rect(&run),
+        run.screen()
     );
 }
 
@@ -573,21 +491,21 @@ fn a_toast_expires_after_its_duration() {
 /// however long ago it was built, it has its full time once drawn.
 #[test]
 fn a_toast_runs_its_clock_from_its_first_frame() {
-    let mut run = ToastRun::new(900.0, 600.0);
-    run.show_toast("Command failed");
+    let mut run = toast_run(900.0, 600.0);
+    run.app.toasts.push(Toast::error("Command failed"));
     let toast = run.app.toasts.latest().expect("the toast was set");
     assert!(!toast.expired(), "an undrawn toast expired");
     assert_eq!(toast.remaining(), TOAST_DURATION);
 
     let before = Instant::now();
-    run.frame();
+    run.frame(vec![]);
     let shown_at = run.app.toasts.latest().and_then(|t| t.shown_at);
     assert!(
         shown_at.is_some_and(|at| at >= before),
         "drawing the toast did not start its clock"
     );
     let started = shown_at;
-    run.frame();
+    run.frame(vec![]);
     assert_eq!(
         run.app.toasts.latest().and_then(|t| t.shown_at),
         started,
@@ -599,16 +517,16 @@ fn a_toast_runs_its_clock_from_its_first_frame() {
 /// long to sit under an export path already read: the × closes it.
 #[test]
 fn the_close_button_dismisses_the_toast() {
-    let mut run = ToastRun::new(900.0, 600.0);
-    run.show_toast(LONG_MESSAGE);
-    let frame = run.settle();
-    let close = labelled_bounds(&frame, "Dismiss notification");
+    let mut run = toast_run(900.0, 600.0);
+    run.app.toasts.push(Toast::error(LONG_MESSAGE));
+    settle(&mut run);
+    let close = run.node_rect("Dismiss notification");
     assert!(
-        run.toast_rect().contains_rect(close),
+        toast_rect(&run).contains_rect(close),
         "the close button {close:?} is outside the toast {:?}",
-        run.toast_rect()
+        toast_rect(&run)
     );
-    run.frame_with(click_at(close.center()));
+    run.frame(click_at(close.center()));
     assert!(
         run.app.toasts.is_empty(),
         "the toast survived its close button"

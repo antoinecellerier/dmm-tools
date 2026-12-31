@@ -1,9 +1,10 @@
 //! What was last drawn, for the tests.
 
 use std::hash::Hash;
+use std::sync::{Arc, Mutex};
 
 use dmm_layout::Found;
-use eframe::egui::{self, Context, Ui};
+use eframe::egui::{self, Context, Ui, Vec2};
 
 use super::{Id, Node, id, show_across};
 
@@ -50,6 +51,31 @@ pub(super) fn say_why(ctx: &Context, name: impl Hash, why: impl FnOnce() -> Vec<
     if ctx.data(|d| d.get_temp::<Vec<String>>(id)).as_ref() != Some(&now) {
         now.iter().for_each(|line| println!("{line}"));
         ctx.data_mut(|d| d.insert_temp(id, now));
+    }
+}
+
+/// Lays a part of the window out in a place of another size, without drawing
+/// it: with the room the last one held, or `true` for as if it were the first.
+pub(crate) type Solve<'a> = dyn FnMut(Vec2, bool) -> Found + 'a;
+type Look = Arc<Mutex<dyn FnMut(Id, &mut Solve<'_>) + Send>>;
+
+fn look_id() -> egui::Id {
+    egui::Id::unique("layout look")
+}
+
+/// Have `look` called with each part of the window as it is laid out.
+pub(crate) fn look_into(ctx: &Context, look: impl FnMut(Id, &mut Solve<'_>) + Send + 'static) {
+    let look: Look = Arc::new(Mutex::new(look));
+    ctx.data_mut(|d| d.insert_temp(look_id(), look));
+}
+
+pub(crate) fn look_no_more(ctx: &Context) {
+    ctx.data_mut(|d| d.remove::<Look>(look_id()));
+}
+
+pub(super) fn look(ctx: &Context, name: impl Hash, solve: &mut Solve<'_>) {
+    if let Some(look) = ctx.data(|d| d.get_temp::<Look>(look_id())) {
+        look.lock().expect("no look failed")(id(name), solve);
     }
 }
 

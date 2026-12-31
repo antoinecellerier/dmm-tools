@@ -39,10 +39,10 @@ fn the_count_stays_whole_or_inside_its_column() {
     }
 }
 use crate::app::test_support::{
-    a11y, click_frames, finger_down, finger_up, focused_rect, headless_frame, key_tap,
-    key_tap_with, node_rect, primary_button, test_app, to_rect,
+    AppRun, click_frames, finger_down, finger_up, headless_frame, key_tap, node_rect,
+    primary_button, test_app, to_rect,
 };
-use eframe::egui::{Key, Modifiers, Pos2, Rect, vec2};
+use eframe::egui::{Key, Modifiers, PointerButton, Pos2, Rect, vec2};
 use std::time::Instant;
 
 /// What the empty graph is told of its readings: a meter to connect,
@@ -275,105 +275,26 @@ fn a_trace_hidden_by_an_earlier_version_starts_hidden() {
     assert!(read(&mut app, "mV AC", &labels).is_empty());
 }
 
-/// The recording row in a headless window, driven a frame at a time.
-struct MenuRun {
-    app: App,
-    ctx: egui::Context,
-    seconds: f64,
-    /// The AccessKit tree the last frame produced, and the node it named
-    /// as focused. Rects are read from here rather than from
-    /// `Context::read_response`: that one answers from the pass state
-    /// egui swaps out at the end of a frame, so between frames it hands
-    /// back the rect from two frames ago, and it surrenders the focus of
-    /// the widget it is asked about when a click landed elsewhere the
-    /// same frame (`Context::get_response`).
-    tree: Vec<(egui::accesskit::NodeId, egui::accesskit::Node)>,
-    focus: Option<egui::accesskit::NodeId>,
-    /// The window's width.
-    width: f32,
-}
-
-impl MenuRun {
-    fn new() -> Self {
-        let mut app = test_app();
-        // A meter's readings, so the Replay… entry is enabled.
-        app.capture.history_layout.device_id = Some("ut61eplus");
-        let ctx = crate::app::styled_context();
-        ctx.enable_accesskit();
-        Self {
-            app,
-            ctx,
-            seconds: 0.0,
-            tree: Vec::new(),
-            focus: None,
-            width: 800.0,
-        }
-    }
-
-    /// One frame; keeps the AccessKit tree it produced.
-    fn frame(&mut self, secs: f64, events: Vec<egui::Event>) {
-        self.seconds += secs;
-        let app = &mut self.app;
-        let screen = Rect::from_min_size(Pos2::ZERO, vec2(self.width, 400.0));
-        let out = headless_frame(&self.ctx, Some(screen), Some(self.seconds), events, |ui| {
-            let ctx = ui.ctx().clone();
-            app.handle_keyboard_shortcuts(&ctx);
-            // The row is drawn inside the page scroller, which reads
-            // the focused widget back to bring it into view — and that
-            // read is what takes the focus off a menu entry the
-            // opening click landed outside of.
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                let node = app.recording(ui);
-                let area = ui.available_rect_before_wrap();
-                crate::layout::show(app, ui, area, "test", &node);
-                crate::a11y::scroll_to_focus(ui);
-            });
-            let ctx = ui.ctx().clone();
-            app.show_discard_confirmation(&ctx);
+/// The recording's row and log, and the discard prompt over them.
+fn menu_run() -> AppRun {
+    let mut app = test_app();
+    // A meter's readings, so the Replay… entry is enabled.
+    app.capture.history_layout.device_id = Some("ut61eplus");
+    let run = AppRun::new(app, vec2(800.0, 400.0), |app, ui| {
+        // The row is drawn inside the page scroller, which reads
+        // the focused widget back to bring it into view — and that
+        // read is what takes the focus off a menu entry the
+        // opening click landed outside of.
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            let node = app.recording(ui);
+            let area = ui.available_rect_before_wrap();
+            crate::layout::show(app, ui, area, "test", &node);
+            crate::a11y::scroll_to_focus(ui);
         });
-        if out.platform_output.accesskit_update.is_some() {
-            (self.tree, self.focus) = a11y(&out);
-        }
-    }
-
-    /// Move, press and release on successive frames, as a mouse does.
-    fn click(&mut self, pos: Pos2) {
-        let [moved, pressed, released] = click_frames(pos, egui::PointerButton::Primary);
-        self.frame(1.0, moved);
-        self.frame(1.0, pressed);
-        self.frame(0.1, released);
-        self.frame(1.0, vec![]);
-    }
-
-    /// A key pressed and released within one frame, then a settling frame.
-    fn key(&mut self, key: Key) {
-        self.frame(1.0, key_tap(key));
-        self.frame(1.0, vec![]);
-    }
-
-    /// Where the widget AccessKit labels `label` was drawn last frame.
-    fn node_rect(&self, label: &str) -> Rect {
-        node_rect(&self.tree, |n| n.label() == Some(label))
-            .unwrap_or_else(|| panic!("no {label:?} widget in the row"))
-    }
-
-    /// Whether a widget AccessKit labels `label` was drawn last frame.
-    fn shows_widget(&self, label: &str) -> bool {
-        self.tree.iter().any(|(_, n)| n.label() == Some(label))
-    }
-
-    /// Whether a label reading `text` was drawn last frame.
-    fn shows_text(&self, text: &str) -> bool {
-        self.tree.iter().any(|(_, n)| n.value() == Some(text))
-    }
-
-    /// Where the widget holding the keyboard focus was drawn last frame.
-    ///
-    /// The tree's root carries no bounds, and that is what an unfocused
-    /// frame names, so nothing focused reads as `None`.
-    fn focused_rect(&self) -> Option<Rect> {
-        focused_rect(&self.tree, self.focus)
-    }
+        app.show_discard_confirmation(&ui.ctx().clone());
+    });
+    run.ctx.enable_accesskit();
+    run
 }
 
 /// The menu's keyboard contract — the readout lists' — end to end:
@@ -382,9 +303,8 @@ impl MenuRun {
 /// arrow.
 #[test]
 fn the_export_menu_is_keyboard_reachable() {
-    let mut run = MenuRun::new();
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    let mut run = menu_run();
+    run.frames(2);
     let arrow = run.node_rect("Export file type");
 
     run.click(arrow.center());
@@ -419,9 +339,8 @@ fn the_export_menu_is_keyboard_reachable() {
 /// and the entry takes the focus in that same frame.
 #[test]
 fn enter_opens_the_menu_without_picking_an_entry() {
-    let mut run = MenuRun::new();
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    let mut run = menu_run();
+    run.frames(2);
     let arrow = run.node_rect("Export file type");
 
     // Import…, Record, Mark, Export… and then the arrow.
@@ -455,14 +374,14 @@ fn a_click_that_closes_the_export_menu_keeps_its_focus() {
     assert!(egui::Popup::is_any_open(&run.ctx), "the menu opened");
     run.click(note.center());
     assert!(!egui::Popup::is_any_open(&run.ctx), "the click closed it");
-    assert_eq!(focused_label(&run).as_deref(), Some("Note for marker 1"));
+    assert_eq!(run.focused(), Some("Note for marker 1"));
 }
 
 /// With no wire format to write, Replay… is disabled and Down stops at
 /// JSON… rather than stranding the focus on an entry that cannot take it.
 #[test]
 fn down_skips_a_disabled_entry() {
-    let mut run = MenuRun::new();
+    let mut run = menu_run();
     // The mock's readings: there are samples, and none has a frame.
     run.app.capture.history_layout.device_id = None;
     run.app.capture.recording.push(
@@ -473,8 +392,7 @@ fn down_skips_a_disabled_entry() {
         ),
         0,
     );
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    run.frames(2);
     let arrow = run.node_rect("Export file type");
 
     run.click(arrow.center());
@@ -493,7 +411,7 @@ fn down_skips_a_disabled_entry() {
 /// marker is on what Export… saves; Down then reaches them.
 #[test]
 fn the_marked_readings_entries_need_a_marker() {
-    let mut run = MenuRun::new();
+    let mut run = menu_run();
     let reading = dmm_lib::measurement::Measurement::test_fixture(
         dmm_lib::measurement::MeasuredValue::Normal(1.0),
         "V",
@@ -502,13 +420,12 @@ fn the_marked_readings_entries_need_a_marker() {
     let mut reading = reading;
     reading.raw_payload = vec![0x02];
     run.app.capture.recording.push(&reading, 0);
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    run.frames(2);
     let arrow = run.node_rect("Export file type");
 
     run.click(arrow.center());
-    assert!(run.shows_widget("Marked readings, CSV\u{2026}"));
-    assert!(run.shows_widget("Marked readings, JSON\u{2026}"));
+    assert!(run.has("Marked readings, CSV\u{2026}"));
+    assert!(run.has("Marked readings, JSON\u{2026}"));
     run.key(Key::ArrowDown);
     run.key(Key::ArrowDown);
     let replay = run.focused_rect().expect("Down reached Replay…");
@@ -528,7 +445,7 @@ fn the_marked_readings_entries_need_a_marker() {
             "1.0 V".into(),
         )
         .expect("a new marker");
-    run.frame(1.0, vec![]);
+    run.frame(vec![]);
     run.click(arrow.center());
     for _ in 0..3 {
         run.key(Key::ArrowDown);
@@ -547,10 +464,9 @@ fn the_marked_readings_entries_need_a_marker() {
 /// nothing to save.
 #[test]
 fn an_empty_buffer_leaves_replay_enabled() {
-    let mut run = MenuRun::new();
+    let mut run = menu_run();
     run.app.capture.history_layout.device_id = None;
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    run.frames(2);
     let arrow = run.node_rect("Export file type");
 
     run.click(arrow.center());
@@ -591,10 +507,10 @@ fn reading() -> dmm_lib::measurement::Measurement {
 /// samples are what it would save; a recording shows its count and log.
 #[test]
 fn the_hint_shows_only_while_export_saves_the_graph() {
-    let mut run = MenuRun::new();
-    run.frame(1.0, vec![]);
+    let mut run = menu_run();
+    run.frame(vec![]);
     assert!(
-        !run.tree
+        !run.nodes
             .iter()
             .any(|(_, n)| n.value().is_some_and(|v| v.starts_with("No recording"))),
         "nothing to save, nothing to say"
@@ -603,32 +519,32 @@ fn the_hint_shows_only_while_export_saves_the_graph() {
     for _ in 0..3 {
         run.app.capture.recording.push(&reading(), 0);
     }
-    run.frame(1.0, vec![]);
+    run.frame(vec![]);
     let l10n = crate::l10n::english();
     assert!(
-        run.shows_text(&history_hint(&l10n, 3)),
+        run.says(&history_hint(&l10n, 3)),
         "{:?}",
         history_hint(&l10n, 3)
     );
     assert!(
-        !run.shows_text("3 samples"),
+        !run.says("3 samples"),
         "the history has no counter of its own"
     );
 
     run.app.toggle_recording();
     run.app.capture.recording.push(&reading(), 0);
     run.app.toggle_recording();
-    run.frame(1.0, vec![]);
-    assert!(!run.shows_text(&history_hint(&l10n, 1)));
-    assert!(run.shows_text("1 sample"));
+    run.frame(vec![]);
+    assert!(!run.says(&history_hint(&l10n, 1)));
+    assert!(run.says("1 sample"));
 }
 
 /// The Mark button is the `N` key for a finger: it marks the reading on
 /// screen, and with no reading yet a click marks nothing and says so.
 #[test]
 fn the_mark_button_marks_the_reading_on_screen() {
-    let mut run = MenuRun::new();
-    run.frame(1.0, vec![]);
+    let mut run = menu_run();
+    run.frame(vec![]);
     let mark = run.node_rect("Mark").center();
     run.click(mark);
     assert!(run.app.markers.is_empty(), "no reading, nothing to mark");
@@ -639,7 +555,7 @@ fn the_mark_button_marks_the_reading_on_screen() {
 
     run.app
         .deliver(crate::app::connection::DmmMessage::Measurement(reading()));
-    run.frame(1.0, vec![]);
+    run.frame(vec![]);
     let mark = run.node_rect("Mark").center();
     run.click(mark);
     assert_eq!(run.app.markers.iter().count(), 1);
@@ -675,22 +591,21 @@ fn the_export_tooltips_follow_the_buffer() {
 }
 
 /// A stopped recording of `samples` readings, drawn once.
-fn run_with_stopped_recording(samples: usize) -> MenuRun {
-    let mut run = MenuRun::new();
+fn run_with_stopped_recording(samples: usize) -> AppRun {
+    let mut run = menu_run();
     run.app.toggle_recording();
     for _ in 0..samples {
         run.app.capture.recording.push(&reading(), 0);
     }
     run.app.toggle_recording();
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    run.frames(2);
     run
 }
 
 /// A pass in which the window is asked to close, as eframe runs one for
 /// a minimized or covered window: `App::logic` alone. What it asked of
 /// the window.
-fn close_frame(run: &mut MenuRun) -> Vec<egui::ViewportCommand> {
+fn close_frame(run: &mut AppRun) -> Vec<egui::ViewportCommand> {
     let mut raw = egui::RawInput::default();
     raw.viewports
         .entry(egui::ViewportId::ROOT)
@@ -725,18 +640,18 @@ fn closing_with_an_unexported_recording_asks_first() {
         "{held:?}"
     );
     // The modal is laid out on its first frame and shown on the next.
-    run.frame(0.1, vec![]);
-    run.frame(0.1, vec![]);
-    assert!(run.shows_widget("Discard and quit"));
+    run.frame_after(0.1, vec![]);
+    run.frame_after(0.1, vec![]);
+    assert!(run.has("Discard and quit"));
     assert!(close_frame(&mut run).contains(&egui::ViewportCommand::CancelClose));
 
-    run.frame(0.1, vec![]);
+    run.frame_after(0.1, vec![]);
     run.click(run.node_rect("Cancel").center());
     assert_eq!(run.app.recording_panel.pending_discard, None);
 
     assert!(close_frame(&mut run).contains(&egui::ViewportCommand::CancelClose));
-    run.frame(0.1, vec![]);
-    run.frame(0.1, vec![]);
+    run.frame_after(0.1, vec![]);
+    run.frame_after(0.1, vec![]);
     run.click(run.node_rect("Discard and quit").center());
     assert!(run.app.recording_panel.quitting);
     assert!(
@@ -769,8 +684,8 @@ fn a_close_over_another_prompt_keeps_it() {
 fn a_quit_whose_close_never_came_asks_again() {
     let mut run = run_with_stopped_recording(3);
     close_frame(&mut run);
-    run.frame(0.1, vec![]);
-    run.frame(0.1, vec![]);
+    run.frame_after(0.1, vec![]);
+    run.frame_after(0.1, vec![]);
     run.click(run.node_rect("Discard and quit").center());
     let app = &mut run.app;
     let mut frame = eframe::Frame::_new_kittest();
@@ -789,7 +704,7 @@ fn an_export_under_the_quit_prompt_does_not_quit() {
     close_frame(&mut run);
     let recording = &mut run.app.capture.recording;
     recording.mark_exported(recording.epoch(), 3, Default::default());
-    run.frame(0.1, vec![]);
+    run.frame_after(0.1, vec![]);
     assert_eq!(run.app.recording_panel.pending_discard, None);
     assert!(!run.app.recording_panel.quitting);
 }
@@ -797,9 +712,9 @@ fn an_export_under_the_quit_prompt_does_not_quit() {
 /// With nothing a file doesn't hold, the window closes unasked.
 #[test]
 fn closing_with_everything_exported_asks_nothing() {
-    let mut run = MenuRun::new();
+    let mut run = menu_run();
     run.app.capture.recording.push(&reading(), 0);
-    run.frame(1.0, vec![]);
+    run.frame(vec![]);
     assert!(
         close_frame(&mut run).is_empty(),
         "the graph's history is not asked about"
@@ -812,19 +727,19 @@ fn closing_with_everything_exported_asks_nothing() {
 /// stopped first.
 #[test]
 fn discard_shows_only_for_a_stopped_recording() {
-    let mut run = MenuRun::new();
+    let mut run = menu_run();
     run.app.capture.recording.push(&reading(), 0);
-    run.frame(1.0, vec![]);
-    assert!(!run.shows_widget("Discard"), "not for the history");
+    run.frame(vec![]);
+    assert!(!run.has("Discard"), "not for the history");
 
     run.app.toggle_recording();
     run.app.capture.recording.push(&reading(), 0);
-    run.frame(1.0, vec![]);
-    assert!(!run.shows_widget("Discard"), "not while recording");
+    run.frame(vec![]);
+    assert!(!run.has("Discard"), "not while recording");
 
     run.app.toggle_recording();
-    run.frame(1.0, vec![]);
-    assert!(run.shows_widget("Discard"));
+    run.frame(vec![]);
+    assert!(run.has("Discard"));
 }
 
 /// Discarding samples that reached no file and have left the graph asks
@@ -836,11 +751,11 @@ fn discarding_an_unexported_recording_asks_first() {
     run.app.clear_session();
     run.click(run.node_rect("Discard").center());
     assert!(
-        run.shows_text("Discarding the recording will lose 2 samples that have left the graph."),
+        run.says("Discarding the recording will lose 2 samples that have left the graph."),
         "the prompt says what is lost"
     );
     run.click(run.node_rect("Cancel").center());
-    assert!(!run.shows_widget("Discard recording"), "the prompt closed");
+    assert!(!run.has("Discard recording"), "the prompt closed");
     assert_eq!(
         run.app.capture.recording.recording_samples().len(),
         2,
@@ -855,7 +770,7 @@ fn discarding_an_unexported_recording_asks_first() {
         run.app.toasts.latest().map(|t| t.message.as_str()),
         Some("Recording discarded")
     );
-    assert!(!run.shows_widget("Discard"), "nothing left to discard");
+    assert!(!run.has("Discard"), "nothing left to discard");
 }
 
 /// A recording the graph still holds goes without a prompt: Export…
@@ -864,7 +779,7 @@ fn discarding_an_unexported_recording_asks_first() {
 fn discarding_a_recording_the_graph_holds_does_not_ask() {
     let mut run = run_with_stopped_recording(2);
     run.click(run.node_rect("Discard").center());
-    assert!(!run.shows_widget("Discard recording"), "no prompt");
+    assert!(!run.has("Discard recording"), "no prompt");
     assert_eq!(run.app.capture.recording.role(), BufferRole::History);
     assert_eq!(run.app.capture.recording.export_samples().len(), 2);
     assert_eq!(
@@ -888,19 +803,19 @@ fn a_marked_export_answers_the_prompt_for_the_markers() {
         mark_newest(&mut run);
         run.app.clear_session();
         run.click(run.node_rect("Discard").center());
-        assert!(run.shows_widget("Discard recording"), "no prompt");
+        assert!(run.has("Discard recording"), "no prompt");
 
         let marked = run.app.capture.recording.marked(run.app.markers.iter());
         let keys = Recording::marker_keys(&marked);
         let recording = &mut run.app.capture.recording;
         recording.mark_markers_exported(epoch, keys);
-        run.frame(0.1, vec![]);
+        run.frame_after(0.1, vec![]);
         if samples_saved {
             assert_eq!(run.app.recording_panel.pending_discard, None);
         } else {
-            assert!(run.shows_text(
-                "Discarding the recording will lose 2 samples that have left the graph."
-            ));
+            assert!(
+                run.says("Discarding the recording will lose 2 samples that have left the graph.")
+            );
         }
     }
 }
@@ -909,13 +824,12 @@ fn a_marked_export_answers_the_prompt_for_the_markers() {
 /// it saves, and an entry with none names none.
 #[test]
 fn the_export_menu_names_the_keys() {
-    let mut run = MenuRun::new();
+    let mut run = menu_run();
     run.app.settings.keybindings = [("export_json".to_owned(), vec!["Ctrl+J".to_owned()])].into();
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    run.frames(2);
     run.click(run.node_rect("Export file type").center());
     let hover = |label: &str| {
-        run.tree
+        run.nodes
             .iter()
             .find(|(_, n)| n.label() == Some(label))
             .and_then(|(_, n)| n.description())
@@ -941,12 +855,12 @@ fn discarding_an_exported_recording_does_not_ask() {
         .recording
         .mark_exported(epoch, 2, Default::default());
     run.click(run.node_rect("Discard").center());
-    assert!(!run.shows_widget("Discard recording"), "no prompt");
+    assert!(!run.has("Discard recording"), "no prompt");
     assert_eq!(run.app.capture.recording.role(), BufferRole::History);
 }
 
 /// Mark the newest buffered sample, as `N` does with it on screen.
-fn mark_newest(run: &mut MenuRun) {
+fn mark_newest(run: &mut AppRun) {
     run.app.last_measurement = run
         .app
         .capture
@@ -955,7 +869,7 @@ fn mark_newest(run: &mut MenuRun) {
         .last()
         .map(|s| s.measurement.clone());
     run.app.add_marker(false);
-    run.frame(1.0, vec![]);
+    run.frame(vec![]);
 }
 
 /// A saved recording whose markers changed since, on readings that have
@@ -972,8 +886,8 @@ fn discarding_unsaved_markers_asks_first() {
     mark_newest(&mut run);
     run.app.clear_session();
     run.click(run.node_rect("Discard").center());
-    assert!(run.shows_text("Discard unexported markers?"));
-    assert!(run.shows_text(
+    assert!(run.says("Discard unexported markers?"));
+    assert!(run.says(
         "Discarding the recording will lose unsaved changes to 1 marker on readings that \
          have left the graph."
     ));
@@ -986,10 +900,10 @@ fn discarding_unsaved_markers_asks_first() {
 fn the_cross_deletes_a_marker() {
     let mut run = run_with_stopped_recording(1);
     mark_newest(&mut run);
-    assert!(run.shows_widget("Note for marker 1"));
+    assert!(run.has("Note for marker 1"));
     run.click(run.node_rect("Delete marker 1").center());
     assert!(run.app.markers.is_empty());
-    assert!(!run.shows_widget("Note for marker 1"));
+    assert!(!run.has("Note for marker 1"));
 }
 
 #[test]
@@ -1125,14 +1039,14 @@ fn every_prompt_reads_as_before() {
 /// Three minutes of readings a second apart, on the graph and in the
 /// buffer — a recording with `record` — and a marker on the one at
 /// `marked` seconds, out of the default one-minute window.
-fn run_with_a_marker_at(marked: u64, record: bool) -> MenuRun {
+fn run_with_a_marker_at(marked: u64, record: bool) -> AppRun {
     run_with_markers(181, &[marked], record)
 }
 
 /// `count` readings a second apart, on the graph and in the buffer — a
 /// recording with `record` — with a marker on those at `marked` seconds.
-fn run_with_markers(count: u64, marked: &[u64], record: bool) -> MenuRun {
-    let mut run = MenuRun::new();
+fn run_with_markers(count: u64, marked: &[u64], record: bool) -> AppRun {
+    let mut run = menu_run();
     if record {
         run.app.toggle_recording();
     }
@@ -1143,13 +1057,12 @@ fn run_with_markers(count: u64, marked: &[u64], record: bool) -> MenuRun {
             run.app.add_marker(false);
         }
     }
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    run.frames(2);
     run
 }
 
 /// A reading taken at `at`, on the graph, in the buffer and on screen.
-fn push_reading(run: &mut MenuRun, at: Instant) {
+fn push_reading(run: &mut AppRun, at: Instant) {
     let mut m = reading();
     m.timestamp = at;
     m.wall_time = run.app.clock.wall_time_for(at);
@@ -1159,7 +1072,7 @@ fn push_reading(run: &mut MenuRun, at: Instant) {
 }
 
 /// Whether the log drew the row of the sample taken at `at`.
-fn shows_sample(run: &MenuRun, at: Instant) -> bool {
+fn shows_sample(run: &AppRun, at: Instant) -> bool {
     let sample = run
         .app
         .capture
@@ -1169,18 +1082,9 @@ fn shows_sample(run: &MenuRun, at: Instant) -> bool {
     let time = dmm_shared::wall_time::local(sample.wall_time)
         .strftime("%H:%M:%S%.3f")
         .to_string();
-    run.tree
+    run.nodes
         .iter()
         .any(|(_, n)| n.value().is_some_and(|v| v.starts_with(&time)))
-}
-
-/// The label of the widget holding the keyboard focus.
-fn focused_label(run: &MenuRun) -> Option<String> {
-    let focus = run.focus?;
-    run.tree
-        .iter()
-        .find(|(id, _)| *id == focus)
-        .and_then(|(_, n)| n.label().map(str::to_string))
 }
 
 /// The log holds the whole recording, not only its last rows: Tab
@@ -1201,18 +1105,8 @@ fn tab_reaches_a_marker_at_the_start_of_a_long_recording() {
     let at = |i: u64| t0 + std::time::Duration::from_secs(i);
     assert!(shows_sample(&run, at(1_999)), "following the newest row");
     assert!(!shows_sample(&run, at(9)), "the start is out of view");
-    for _ in 0..10 {
-        if focused_label(&run).as_deref() == Some("Show marker 1 on the graph") {
-            break;
-        }
-        run.key(Key::Tab);
-    }
-    assert_eq!(
-        focused_label(&run).as_deref(),
-        Some("Show marker 1 on the graph")
-    );
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    run.tab_to("Show marker 1 on the graph", 10);
+    run.frames(2);
     assert!(shows_sample(&run, at(9)), "the rows around it are drawn");
     let tag = run.node_rect("Show marker 1 on the graph");
     assert!(
@@ -1246,7 +1140,7 @@ fn the_newest_rows_are_drawn_as_they_arrive() {
     for &at in &new {
         push_reading(&mut run, at);
     }
-    run.frame(1.0, vec![]);
+    run.frame(vec![]);
     for at in new {
         assert!(shows_sample(&run, at));
     }
@@ -1273,9 +1167,9 @@ fn readings_that_arrive_unseen_cost_a_screenful() {
     for i in 1..=2_000 {
         push_reading(&mut run, last + std::time::Duration::from_secs(i));
     }
-    run.frame(1.0, vec![]);
+    run.frame(vec![]);
     let rows = run
-        .tree
+        .nodes
         .iter()
         .filter(|(_, n)| n.value().is_some_and(|v| v.contains(" V")))
         .count();
@@ -1295,13 +1189,7 @@ fn readings_that_arrive_unseen_cost_a_screenful() {
 #[test]
 fn a_focused_cross_keeps_the_focus_as_the_log_scrolls() {
     let mut run = run_with_markers(300, &[290], true);
-    for _ in 0..12 {
-        if focused_label(&run).as_deref() == Some("Delete marker 1") {
-            break;
-        }
-        run.key(Key::Tab);
-    }
-    assert_eq!(focused_label(&run).as_deref(), Some("Delete marker 1"));
+    run.tab_to("Delete marker 1", 12);
     let over_log = run.node_rect("Note for marker 1").center();
     for delta in [-4.0, 4.0] {
         for _ in 0..30 {
@@ -1312,9 +1200,9 @@ fn a_focused_cross_keeps_the_focus_as_the_log_scrolls() {
                 source: egui::MouseWheelSource::Wheel,
                 modifiers: Modifiers::NONE,
             };
-            run.frame(0.1, vec![egui::Event::PointerMoved(over_log), wheel]);
+            run.frame_after(0.1, vec![egui::Event::PointerMoved(over_log), wheel]);
         }
-        assert_eq!(focused_label(&run).as_deref(), Some("Delete marker 1"));
+        assert_eq!(run.focused(), Some("Delete marker 1"));
     }
 }
 
@@ -1324,7 +1212,7 @@ fn a_focused_cross_keeps_the_focus_as_the_log_scrolls() {
 fn a_marked_row_keeps_the_log_line_pitch() {
     let run = run_with_a_marker_at(178, true);
     let mut tops: Vec<f32> = run
-        .tree
+        .nodes
         .iter()
         .filter(|(_, n)| n.value().is_some_and(|v| v.contains(" V")))
         .filter_map(|(_, n)| n.bounds())
@@ -1347,7 +1235,7 @@ fn a_marked_row_keeps_the_log_line_pitch() {
 /// rather than wrapped into the row below.
 #[test]
 fn a_narrow_log_keeps_one_line_per_row() {
-    let mut run = MenuRun::new();
+    let mut run = menu_run();
     run.app.toggle_recording();
     let t0 = Instant::now();
     for i in 0..50 {
@@ -1367,11 +1255,10 @@ fn a_narrow_log_keeps_one_line_per_row() {
             .collect();
         run.app.capture.recording.push(&m, 0);
     }
-    run.width = 300.0;
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    run.size.x = 300.0;
+    run.frames(2);
     let mut rows: Vec<Rect> = run
-        .tree
+        .nodes
         .iter()
         .filter(|(_, n)| n.value().is_some_and(|v| v.contains(':')))
         .filter_map(|(_, n)| n.bounds())
@@ -1390,9 +1277,9 @@ fn a_narrow_log_keeps_one_line_per_row() {
 /// Record, whose row says so, and one on a recorded sample.
 #[test]
 fn the_marker_column_lines_up() {
-    let mut run = MenuRun::new();
+    let mut run = menu_run();
     let t0 = Instant::now();
-    let mark = |run: &mut MenuRun, i: u64| {
+    let mark = |run: &mut AppRun, i: u64| {
         let mut m = reading();
         m.timestamp = t0 + std::time::Duration::from_secs(i);
         m.wall_time = run.app.clock.wall_time_for(m.timestamp);
@@ -1410,8 +1297,7 @@ fn the_marker_column_lines_up() {
     for i in 4..8 {
         mark(&mut run, i);
     }
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    run.frames(2);
     for what in ["Note for marker {}", "Delete marker {}"] {
         let [before, recorded] = [1, 2].map(|n| run.node_rect(&what.replace("{}", &n.to_string())));
         assert!(
@@ -1419,7 +1305,7 @@ fn the_marker_column_lines_up() {
             "{what}: {before:?} and {recorded:?}"
         );
     }
-    assert!(run.shows_text("not in the recording"), "marker 1 says so");
+    assert!(run.says("not in the recording"), "marker 1 says so");
     // And the × stays clear of the floating scroll bar at the right.
     let bar = egui::Style::default().spacing.scroll.bar_width;
     let cross = run.node_rect("Delete marker 1");
@@ -1431,7 +1317,7 @@ fn the_marker_column_lines_up() {
 /// of them reaching into the row below.
 #[test]
 fn a_narrow_marker_row_keeps_its_tag_on_the_reading_line() {
-    let mut run = MenuRun::new();
+    let mut run = menu_run();
     let t0 = Instant::now();
     // Two markers before Record, whose rows say so.
     for i in 0..4 {
@@ -1445,13 +1331,12 @@ fn a_narrow_marker_row_keeps_its_tag_on_the_reading_line() {
         }
     }
     run.app.toggle_recording();
-    run.width = 400.0;
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
+    run.size.x = 400.0;
+    run.frames(2);
 
     let rects = |pred: &dyn Fn(&egui::accesskit::Node) -> bool| -> Vec<Rect> {
         let mut rects: Vec<Rect> = run
-            .tree
+            .nodes
             .iter()
             .filter(|(_, n)| pred(n))
             .filter_map(|(_, n)| n.bounds())
@@ -1493,7 +1378,7 @@ fn a_narrow_marker_row_keeps_its_tag_on_the_reading_line() {
 }
 
 /// Where the log drew the row of the sample taken at `at`.
-fn sample_rect(run: &MenuRun, at: Instant) -> Rect {
+fn sample_rect(run: &AppRun, at: Instant) -> Rect {
     let sample = run
         .app
         .capture
@@ -1503,7 +1388,7 @@ fn sample_rect(run: &MenuRun, at: Instant) -> Rect {
     let time = dmm_shared::wall_time::local(sample.wall_time)
         .strftime("%H:%M:%S%.3f")
         .to_string();
-    node_rect(&run.tree, |n| {
+    node_rect(&run.nodes, |n| {
         n.value().is_some_and(|v| v.starts_with(&time))
     })
     .expect("the row is drawn")
@@ -1526,15 +1411,15 @@ fn a_hovered_row_offers_a_marker() {
         .strftime("%H:%M:%S%.3f")
         .to_string();
     let add = format!("Add a marker at {time}");
-    assert!(!run.shows_widget(&add), "only on a hovered row");
+    assert!(!run.has(&add), "only on a hovered row");
     let row = sample_rect(&run, at);
-    run.frame(1.0, vec![egui::Event::PointerMoved(row.center())]);
-    run.frame(1.0, vec![egui::Event::PointerMoved(row.center())]);
+    run.frame(vec![egui::Event::PointerMoved(row.center())]);
+    run.frame(vec![egui::Event::PointerMoved(row.center())]);
     let plus = run.node_rect(&add);
     run.click(plus.center());
     let marker = run.app.markers.iter().next().expect("a marker");
     assert_eq!(marker.at, at, "on the row clicked");
-    assert_eq!(focused_label(&run).as_deref(), Some("Note for marker 1"));
+    assert_eq!(run.focused(), Some("Note for marker 1"));
 }
 
 /// A marked row has its marker's tag, and offers no other.
@@ -1555,14 +1440,14 @@ fn a_marked_row_offers_no_marker() {
             .to_string(),
     );
     let row = sample_rect(&run, at);
-    run.frame(1.0, vec![egui::Event::PointerMoved(row.center())]);
-    run.frame(1.0, vec![egui::Event::PointerMoved(row.center())]);
-    assert!(!run.shows_widget(&format!("Add a marker at {time}")));
+    run.frame(vec![egui::Event::PointerMoved(row.center())]);
+    run.frame(vec![egui::Event::PointerMoved(row.center())]);
+    assert!(!run.has(&format!("Add a marker at {time}")));
 }
 
 /// Sample `n` of `run`'s recording: when it was taken, and the name of
 /// the tag that marks it.
-fn row_at(run: &MenuRun, n: usize) -> (Instant, String) {
+fn row_at(run: &AppRun, n: usize) -> (Instant, String) {
     let sample = run
         .app
         .capture
@@ -1580,10 +1465,10 @@ fn row_at(run: &MenuRun, n: usize) -> (Instant, String) {
 }
 
 /// A finger put down at `pos` and lifted, then a frame to settle.
-fn tap(run: &mut MenuRun, pos: Pos2) {
-    run.frame(0.05, finger_down(pos));
-    run.frame(0.05, finger_up(pos));
-    run.frame(0.05, vec![]);
+fn tap(run: &mut AppRun, pos: Pos2) {
+    run.frame_after(0.05, finger_down(pos));
+    run.frame_after(0.05, finger_up(pos));
+    run.frame_after(0.05, vec![]);
 }
 
 /// A finger has no hover to bring a row's tag up: its tap selects the
@@ -1595,16 +1480,13 @@ fn a_tapped_row_keeps_its_tag_and_a_second_tap_marks_it() {
     let (at, add) = row_at(&run, 295);
     let row = sample_rect(&run, at);
     tap(&mut run, row.center());
-    assert!(
-        run.shows_widget(&add),
-        "the tag stays once the finger lifts"
-    );
+    assert!(run.has(&add), "the tag stays once the finger lifts");
     assert!(run.app.markers.is_empty(), "the first tap only selects");
     let row = sample_rect(&run, at);
     tap(&mut run, row.center());
     let marker = run.app.markers.iter().next().expect("a marker");
     assert_eq!(marker.at, at, "on the row tapped");
-    assert_eq!(focused_label(&run).as_deref(), Some("Note for marker 1"));
+    assert_eq!(run.focused(), Some("Note for marker 1"));
 }
 
 /// A mouse's click on a row's line is the text's: it selects nothing,
@@ -1614,10 +1496,10 @@ fn a_clicked_row_is_not_selected() {
     let mut run = run_with_markers(300, &[], true);
     let (at, add) = row_at(&run, 295);
     run.click(sample_rect(&run, at).center());
-    assert!(run.shows_widget(&add), "under the pointer");
-    run.frame(1.0, vec![egui::Event::PointerGone]);
-    run.frame(1.0, vec![]);
-    assert!(!run.shows_widget(&add), "gone with the pointer");
+    assert!(run.has(&add), "under the pointer");
+    run.frame(vec![egui::Event::PointerGone]);
+    run.frame(vec![]);
+    assert!(!run.has(&add), "gone with the pointer");
     assert!(run.app.markers.is_empty());
 }
 
@@ -1629,17 +1511,12 @@ fn a_long_press_or_a_right_click_opens_a_row_menu() {
     let mut run = run_with_markers(300, &[], true);
     let (at, _) = row_at(&run, 295);
     let row = sample_rect(&run, at).center();
-    run.frame(0.05, finger_down(row));
-    for _ in 0..10 {
-        run.frame(0.1, vec![]);
-    }
-    run.frame(0.05, finger_up(row));
-    run.frame(0.05, vec![]);
+    long_press(&mut run, row);
     let time = row_at(&run, 295).1.replace("Add a marker at ", "");
     let mark = format!("Mark the reading at {time}");
     let entry = run.node_rect(&mark);
     assert!(entry.bottom() <= row.y, "above the finger");
-    assert_eq!(focused_label(&run).as_deref(), Some(mark.as_str()));
+    assert_eq!(run.focused(), Some(mark.as_str()));
     assert!(
         run.app.markers.is_empty(),
         "a long press only opens the menu"
@@ -1652,28 +1529,24 @@ fn a_long_press_or_a_right_click_opens_a_row_menu() {
     let (at, add) = row_at(&run, 295);
     let time = add.replace("Add a marker at ", "");
     let row = sample_rect(&run, at).center();
-    let [moved, pressed, released] = click_frames(row, egui::PointerButton::Secondary);
-    run.frame(1.0, moved);
-    run.frame(1.0, pressed);
-    run.frame(0.1, released);
-    run.frame(1.0, vec![]);
+    run.click_with(row, PointerButton::Secondary);
     let mark = format!("Mark the reading at {time}");
-    assert!(run.shows_widget(&mark), "open from a right-click");
-    assert_eq!(focused_label(&run).as_deref(), Some(mark.as_str()));
+    assert!(run.has(&mark), "open from a right-click");
+    assert_eq!(run.focused(), Some(mark.as_str()));
     run.key(Key::Escape);
-    assert!(!run.shows_widget(&mark), "closed by Escape");
+    assert!(!run.has(&mark), "closed by Escape");
     assert_eq!(run.app.marker_list.selected(), None);
     assert!(run.app.markers.is_empty());
 }
 
 /// A long press held on a row for its menu.
-fn long_press(run: &mut MenuRun, pos: Pos2) {
-    run.frame(0.05, finger_down(pos));
+fn long_press(run: &mut AppRun, pos: Pos2) {
+    run.frame_after(0.05, finger_down(pos));
     for _ in 0..10 {
-        run.frame(0.1, vec![]);
+        run.frame_after(0.1, vec![]);
     }
-    run.frame(0.05, finger_up(pos));
-    run.frame(0.05, vec![]);
+    run.frame_after(0.05, finger_up(pos));
+    run.frame_after(0.05, vec![]);
 }
 
 /// A tap on the row whose menu is open closes the menu, marking nothing.
@@ -1687,9 +1560,9 @@ fn a_tap_on_a_menus_row_only_closes_it() {
     );
     let row = sample_rect(&run, at).center();
     long_press(&mut run, row);
-    assert!(run.shows_widget(&mark), "open");
+    assert!(run.has(&mark), "open");
     tap(&mut run, row);
-    assert!(!run.shows_widget(&mark), "closed");
+    assert!(!run.has(&mark), "closed");
     assert!(run.app.markers.is_empty(), "nothing marked");
     assert_eq!(run.app.marker_list.selected(), None);
 }
@@ -1701,18 +1574,11 @@ fn a_second_rows_menu_selects_its_row() {
     let mut run = run_with_markers(300, &[], true);
     let (first, _) = row_at(&run, 290);
     let (second, _) = row_at(&run, 295);
-    let right_click = |run: &mut MenuRun, pos| {
-        let [moved, pressed, released] = click_frames(pos, egui::PointerButton::Secondary);
-        run.frame(1.0, moved);
-        run.frame(1.0, pressed);
-        run.frame(0.1, released);
-        run.frame(1.0, vec![]);
-    };
     let pos = sample_rect(&run, first).center();
-    right_click(&mut run, pos);
+    run.click_with(pos, PointerButton::Secondary);
     assert_eq!(run.app.marker_list.selected(), Some(first));
     let pos = sample_rect(&run, second).center();
-    right_click(&mut run, pos);
+    run.click_with(pos, PointerButton::Secondary);
     assert_eq!(run.app.marker_list.selected(), Some(second));
 }
 
@@ -1725,7 +1591,7 @@ fn a_drag_after_a_note_stays_where_it_was_dragged() {
     let row = sample_rect(&run, at);
     tap(&mut run, row.center());
     tap(&mut run, row.center());
-    assert_eq!(focused_label(&run).as_deref(), Some("Note for marker 1"));
+    assert_eq!(run.focused(), Some("Note for marker 1"));
     let t0 = run
         .app
         .last_measurement
@@ -1734,16 +1600,16 @@ fn a_drag_after_a_note_stays_where_it_was_dragged() {
         .timestamp;
     for i in 1..=10 {
         push_reading(&mut run, t0 + std::time::Duration::from_secs(i));
-        run.frame(0.1, vec![]);
+        run.frame_after(0.1, vec![]);
     }
     // A reading every frame from here, as a phone draws one a reading:
     // the log stays short of its end, on its way back, as a finger
     // drags it down to earlier rows.
     let mut next = 11;
-    let mut frame = |run: &mut MenuRun, events| {
+    let mut frame = |run: &mut AppRun, events| {
         push_reading(run, t0 + std::time::Duration::from_secs(next));
         next += 1;
-        run.frame(0.05, events);
+        run.frame_after(0.05, events);
     };
     frame(&mut run, key_tap(Key::Enter));
     let start = row.center();
@@ -1764,9 +1630,9 @@ fn a_drag_after_a_note_stays_where_it_was_dragged() {
             ],
         );
     }
-    run.frame(0.05, finger_up(start + vec2(0.0, 120.0)));
+    run.frame_after(0.05, finger_up(start + vec2(0.0, 120.0)));
     for _ in 0..20 {
-        run.frame(0.05, vec![]);
+        run.frame_after(0.05, vec![]);
     }
     assert!(!run.app.marker_list.following(), "where the finger left it");
 }
@@ -1781,7 +1647,7 @@ fn a_row_tapped_from_a_note_stays_put() {
     let row = sample_rect(&run, at);
     tap(&mut run, row.center());
     tap(&mut run, row.center());
-    assert_eq!(focused_label(&run).as_deref(), Some("Note for marker 1"));
+    assert_eq!(run.focused(), Some("Note for marker 1"));
     let t0 = run
         .app
         .last_measurement
@@ -1789,11 +1655,11 @@ fn a_row_tapped_from_a_note_stays_put() {
         .expect("a reading")
         .timestamp;
     let mut next = 0;
-    let mut readings = |run: &mut MenuRun, count| {
+    let mut readings = |run: &mut AppRun, count| {
         for _ in 0..count {
             next += 1;
             push_reading(run, t0 + std::time::Duration::from_secs(next));
-            run.frame(0.1, vec![]);
+            run.frame_after(0.1, vec![]);
         }
     };
     readings(&mut run, 5);
@@ -1804,7 +1670,7 @@ fn a_row_tapped_from_a_note_stays_put() {
     readings(&mut run, 10);
     assert!(shows_sample(&run, other), "the selected row still in view");
     assert!(!run.app.marker_list.following(), "held");
-    let elsewhere = Pos2::new(run.width - 4.0, 4.0);
+    let elsewhere = Pos2::new(run.size.x - 4.0, 4.0);
     tap(&mut run, elsewhere);
     assert_eq!(run.app.marker_list.selected(), None, "ended by the tap");
     readings(&mut run, 3);
@@ -1828,18 +1694,15 @@ fn the_log_holds_still_under_a_selected_row() {
         .timestamp;
     for i in 1..=20 {
         push_reading(&mut run, t0 + std::time::Duration::from_secs(i));
-        run.frame(0.1, vec![]);
+        run.frame_after(0.1, vec![]);
     }
     assert!(!run.app.marker_list.following(), "held");
-    assert!(
-        run.shows_widget(&row_at(&run, 295).1),
-        "the row still in view"
-    );
-    let elsewhere = Pos2::new(run.width - 4.0, 4.0);
+    assert!(run.has(&row_at(&run, 295).1), "the row still in view");
+    let elsewhere = Pos2::new(run.size.x - 4.0, 4.0);
     tap(&mut run, elsewhere);
     assert_eq!(run.app.marker_list.selected(), None, "ended by the tap");
-    run.frame(0.1, vec![]);
-    run.frame(0.1, vec![]);
+    run.frame_after(0.1, vec![]);
+    run.frame_after(0.1, vec![]);
     assert!(run.app.marker_list.following(), "following again");
 }
 
@@ -1857,13 +1720,13 @@ fn a_pressed_row_stays_under_the_finger() {
         .as_ref()
         .expect("a reading")
         .timestamp;
-    run.frame(0.05, finger_down(row.center()));
+    run.frame_after(0.05, finger_down(row.center()));
     for i in 1..=3 {
         push_reading(&mut run, t0 + std::time::Duration::from_secs(i));
-        run.frame(0.05, vec![]);
+        run.frame_after(0.05, vec![]);
     }
-    run.frame(0.05, finger_up(row.center()));
-    run.frame(0.05, vec![]);
+    run.frame_after(0.05, finger_up(row.center()));
+    run.frame_after(0.05, vec![]);
     assert_eq!(run.app.marker_list.selected(), Some(at));
     assert_eq!(sample_rect(&run, at), row, "still under the finger");
 }
@@ -1885,12 +1748,12 @@ fn a_quick_tap_leaves_its_row_under_the_finger() {
     // The frame on screen as the finger lands took a reading: it was
     // drawn before the log moved on to its newest row.
     push_reading(&mut run, t0 + std::time::Duration::from_secs(1));
-    run.frame(0.05, vec![]);
+    run.frame_after(0.05, vec![]);
     let row = sample_rect(&run, at);
     let mut both = finger_down(row.center());
     both.extend(finger_up(row.center()));
-    run.frame(0.05, both);
-    run.frame(0.05, vec![]);
+    run.frame_after(0.05, both);
+    run.frame_after(0.05, vec![]);
     assert_eq!(run.app.marker_list.selected(), Some(at));
     assert_eq!(sample_rect(&run, at), row, "still under the finger");
 }
@@ -1911,27 +1774,27 @@ fn the_log_follows_again_after_a_tapped_rows_note() {
         .timestamp;
     // A finger seen before, as on a phone: the line's text then gives a
     // finger's drag to the log, to scroll it.
-    let elsewhere = Pos2::new(run.width - 4.0, 4.0);
+    let elsewhere = Pos2::new(run.size.x - 4.0, 4.0);
     tap(&mut run, elsewhere);
     // A reading arrives while the finger is down: the press starts a
     // drag of the log, which stops it following before the tap is one.
-    run.frame(0.05, finger_down(row.center()));
+    run.frame_after(0.05, finger_down(row.center()));
     push_reading(&mut run, t0 + std::time::Duration::from_millis(500));
-    run.frame(0.05, vec![]);
-    run.frame(0.05, finger_up(row.center()));
-    run.frame(0.05, vec![]);
+    run.frame_after(0.05, vec![]);
+    run.frame_after(0.05, finger_up(row.center()));
+    run.frame_after(0.05, vec![]);
     let mut next = 1;
-    let mut readings = |run: &mut MenuRun, n: u64| {
+    let mut readings = |run: &mut AppRun, n: u64| {
         for _ in 0..n {
             push_reading(run, t0 + std::time::Duration::from_secs(next));
             next += 1;
-            run.frame(0.1, vec![]);
+            run.frame_after(0.1, vec![]);
         }
     };
     readings(&mut run, 10);
     let row = sample_rect(&run, at);
     tap(&mut run, row.center());
-    assert_eq!(focused_label(&run).as_deref(), Some("Note for marker 1"));
+    assert_eq!(run.focused(), Some("Note for marker 1"));
     readings(&mut run, 10);
     assert!(
         !run.app.marker_list.following(),
@@ -1957,7 +1820,7 @@ fn n_waits_for_the_discard_prompt() {
         .last()
         .map(|s| s.measurement.clone());
     run.click(run.node_rect("Discard").center());
-    assert!(run.shows_widget("Discard recording"), "the prompt is up");
+    assert!(run.has("Discard recording"), "the prompt is up");
     run.key(Key::N);
     assert!(run.app.markers.is_empty());
 }
@@ -1976,8 +1839,7 @@ fn session_keys_wait_for_the_discard_prompt() {
         Some(DiscardFor::Discard)
     );
     for key in [Key::R, Key::L, Key::O] {
-        run.frame(1.0, key_tap_with(key, egui::Modifiers::COMMAND));
-        run.frame(1.0, vec![]);
+        run.key_with(key, Modifiers::COMMAND);
         assert_eq!(
             run.app.recording_panel.pending_discard,
             Some(DiscardFor::Discard),
@@ -2030,7 +1892,7 @@ fn clicking_a_note_shows_its_marker_once() {
     run.click(run.node_rect("Note for marker 1").center());
     assert!(run.app.graph.is_view_zoomed());
     run.app.graph.reset_view();
-    run.frame(1.0, vec![egui::Event::Text("fan".into())]);
+    run.frame(vec![egui::Event::Text("fan".into())]);
     assert!(
         !run.app.graph.is_view_zoomed(),
         "back in live, and left there"
@@ -2058,13 +1920,10 @@ fn n_waits_for_a_prompt_asked_for_in_the_same_frame() {
         repeat: false,
         modifiers,
     };
-    run.frame(
-        1.0,
-        vec![
-            press(Key::R, Modifiers::COMMAND),
-            press(Key::N, Modifiers::NONE),
-        ],
-    );
+    run.frame(vec![
+        press(Key::R, Modifiers::COMMAND),
+        press(Key::N, Modifiers::NONE),
+    ]);
     assert!(run.app.recording_panel.pending_discard.is_some());
     assert!(run.app.markers.is_empty());
 }
@@ -2074,13 +1933,12 @@ fn n_waits_for_a_prompt_asked_for_in_the_same_frame() {
 #[test]
 fn a_marker_off_the_graph_says_so() {
     let mut run = run_with_a_marker_at(20, true);
-    assert!(!run.shows_text("not on the graph"));
+    assert!(!run.says("not on the graph"));
     run.app.graph.clear();
-    run.frame(1.0, vec![]);
-    run.frame(1.0, vec![]);
-    assert!(run.shows_text("not on the graph"));
+    run.frames(2);
+    assert!(run.says("not on the graph"));
     let show = run
-        .tree
+        .nodes
         .iter()
         .find(|(_, n)| n.label() == Some("Show marker 1 on the graph"))
         .map(|(_, n)| n.is_disabled());
@@ -2092,7 +1950,7 @@ fn a_marker_off_the_graph_says_so() {
 fn recording_over_an_unexported_recording_still_asks() {
     let mut run = run_with_stopped_recording(1);
     run.click(run.node_rect("\u{25CF} Record").center());
-    assert!(run.shows_text("Starting a new recording will discard 1 unexported sample."));
+    assert!(run.says("Starting a new recording will discard 1 unexported sample."));
     run.click(run.node_rect("Discard and record").center());
     assert!(run.app.capture.recording.is_active());
     assert_eq!(run.app.capture.recording.recording_samples().len(), 0);
@@ -2100,16 +1958,16 @@ fn recording_over_an_unexported_recording_still_asks() {
 
 /// A frame of a live log, a 60th of a second long, with a reading every
 /// sixth: a meter sending ten a second, at a display's frame rate.
-fn live_frame(run: &mut MenuRun, frame: &mut u64, t0: Instant, events: Vec<egui::Event>) {
+fn live_frame(run: &mut AppRun, frame: &mut u64, t0: Instant, events: Vec<egui::Event>) {
     *frame += 1;
     if frame.is_multiple_of(6) {
         push_reading(run, t0 + std::time::Duration::from_millis(*frame * 100));
     }
-    run.frame(1.0 / 60.0, events);
+    run.frame_after(1.0 / 60.0, events);
 }
 
 /// A live log, following, a second after its newest reading.
-fn live_log() -> (MenuRun, Instant) {
+fn live_log() -> (AppRun, Instant) {
     let run = run_with_markers(300, &[], true);
     let t0 = run
         .app
@@ -2147,7 +2005,7 @@ fn a_log_wheeled_back_to_its_end_follows_again() {
                 },
             ]
         };
-        let steps = |run: &mut MenuRun, n: &mut u64, count, dy| {
+        let steps = |run: &mut AppRun, n: &mut u64, count, dy| {
             for _ in 0..count {
                 live_frame(run, n, t0, wheel(dy));
                 for _ in 0..5 {
@@ -2179,7 +2037,7 @@ fn a_log_flung_back_to_its_end_follows_again() {
     let mut n = 0;
     let (at, _) = row_at(&run, 295);
     let start = sample_rect(&run, at).center();
-    let fling = |run: &mut MenuRun, n: &mut u64, from: Pos2, dy: f32| {
+    let fling = |run: &mut AppRun, n: &mut u64, from: Pos2, dy: f32| {
         live_frame(run, n, t0, finger_down(from));
         for step in 1..=8 {
             let pos = from + vec2(0.0, dy * step as f32 / 8.0);
@@ -2199,7 +2057,7 @@ fn a_log_flung_back_to_its_end_follows_again() {
     };
     // A tap first: until egui has seen a touch screen, a finger's drag
     // on a row's text selects it rather than scrolling the log.
-    let corner = Pos2::new(run.width - 4.0, 4.0);
+    let corner = Pos2::new(run.size.x - 4.0, 4.0);
     live_frame(&mut run, &mut n, t0, finger_down(corner));
     live_frame(&mut run, &mut n, t0, finger_up(corner));
     fling(&mut run, &mut n, start - vec2(0.0, 100.0), 100.0);
@@ -2231,14 +2089,14 @@ fn a_tag_clicked_in_a_live_log_marks_its_row() {
         }
         // The tag of whichever row is under the pointer by now.
         let (add, tag) = run
-            .tree
+            .nodes
             .iter()
             .find_map(|(_, node)| {
                 let label = node.label().filter(|l| l.starts_with("Add a marker at"))?;
                 Some((label.to_string(), to_rect(node.bounds()?).center()))
             })
             .expect("a hovered row's tag");
-        let [moved, pressed, released] = click_frames(tag, egui::PointerButton::Primary);
+        let [moved, pressed, released] = click_frames(tag, PointerButton::Primary);
         live_frame(&mut run, &mut n, t0, moved);
         live_frame(&mut run, &mut n, t0, pressed);
         for _ in 0..6 {
@@ -2286,14 +2144,14 @@ fn a_long_mouse_press_on_a_live_log_follows_again_as_it_lifts() {
 }
 
 /// Frames of a live log with nothing pressed.
-fn live_frames(run: &mut MenuRun, frame: &mut u64, t0: Instant, count: u32) {
+fn live_frames(run: &mut AppRun, frame: &mut u64, t0: Instant, count: u32) {
     for _ in 0..count {
         live_frame(run, frame, t0, vec![]);
     }
 }
 
 /// A quick tap on a live log, or off it.
-fn live_tap(run: &mut MenuRun, frame: &mut u64, t0: Instant, pos: Pos2) {
+fn live_tap(run: &mut AppRun, frame: &mut u64, t0: Instant, pos: Pos2) {
     live_frame(run, frame, t0, finger_down(pos));
     live_frame(run, frame, t0, finger_up(pos));
     live_frame(run, frame, t0, vec![]);
@@ -2301,7 +2159,7 @@ fn live_tap(run: &mut MenuRun, frame: &mut u64, t0: Instant, pos: Pos2) {
 
 /// A live log's rows dragged up or down by `dy`, by a finger that stops
 /// before it lifts, so nothing is flung.
-fn live_drag(run: &mut MenuRun, frame: &mut u64, t0: Instant, from: Pos2, dy: f32) {
+fn live_drag(run: &mut AppRun, frame: &mut u64, t0: Instant, from: Pos2, dy: f32) {
     live_frame(run, frame, t0, finger_down(from));
     let mut pos = from;
     for step in 1..=10 {
@@ -2329,7 +2187,7 @@ fn finger_moved(pos: Pos2) -> Vec<egui::Event> {
 /// A live log a finger has been on, following its newest row or, with
 /// `away`, dragged up from it; a frame count, the time of its frames, and a
 /// row in the middle of its view.
-fn touched_log(away: bool) -> (MenuRun, u64, Instant, Instant) {
+fn touched_log(away: bool) -> (AppRun, u64, Instant, Instant) {
     let (mut run, t0) = live_log();
     let mut n = 0;
     // Until egui has seen a touch screen, a finger's drag on a row's text
@@ -2387,13 +2245,13 @@ fn held_log(hold: &str, away: bool, phase: u32) -> Result<(), String> {
     let (mut run, mut n, t0, at) = touched_log(away);
     let row = sample_rect(&run, at).center();
     let (run, n) = (&mut run, &mut n);
-    let selected = |run: &MenuRun| run.app.marker_list.selected();
+    let selected = |run: &AppRun| run.app.marker_list.selected();
     if hold.starts_with("press") {
         let over = || vec![egui::Event::PointerMoved(row)];
         (0..12).for_each(|_| live_frame(run, n, t0, over()));
         live_frame(run, n, t0, vec![primary_button(row, true)]);
     } else if hold == "menu" {
-        for events in click_frames(row, egui::PointerButton::Secondary) {
+        for events in click_frames(row, PointerButton::Secondary) {
             live_frame(run, n, t0, events);
         }
     } else {
@@ -2522,7 +2380,7 @@ fn a_drag_that_closes_a_rows_menu_leaves_the_log_there() {
     for aside in [0.0, 600.0] {
         let (mut run, mut n, t0, at) = touched_log(false);
         let row = sample_rect(&run, at).center();
-        for events in click_frames(row, egui::PointerButton::Secondary) {
+        for events in click_frames(row, PointerButton::Secondary) {
             live_frame(&mut run, &mut n, t0, events);
         }
         live_frames(&mut run, &mut n, t0, 12);

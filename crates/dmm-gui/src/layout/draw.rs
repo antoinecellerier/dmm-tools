@@ -136,6 +136,21 @@ pub(crate) fn show<C: 'static>(
             let kept = &self::room(ui.ctx(), &name).kept;
             dmm_layout::why(node, place, body(ui), &mut Fonts(ui), kept)
         });
+        let mut kept = Kept::default();
+        super::seen::look(ui.ctx(), &name, &mut |size, afresh| {
+            if afresh {
+                kept = Kept::default();
+            }
+            let h = if place.h.is_finite() { size.y } else { place.h };
+            let place = Rect {
+                w: size.x,
+                h,
+                ..place
+            };
+            let layout = dmm_layout::solve(node, place, body(ui), &mut Fonts(ui), &mut kept);
+            assert_eq!(layout.fault, None, "in {size}");
+            layout.found
+        });
     }
     let mut events = layout.events.iter();
     draw(app, ui, &mut events, egui::Vec2::ZERO, false);
