@@ -536,13 +536,6 @@ struct RawPlaced {
     panel: String,
     #[serde(default)]
     column: usize,
-    /// As builds before `hidden` wrote it; read, never written.
-    #[serde(default = "shown_by_default", skip_serializing)]
-    shown: bool,
-}
-
-fn shown_by_default() -> bool {
-    true
 }
 
 /// The three-column switch a file that does not set it gets beside
@@ -593,7 +586,7 @@ impl From<RawLayouts> for Layouts {
                         Some(Placed {
                             panel: Panel::from_key(&p.panel)?,
                             column: p.column,
-                            shown: p.shown,
+                            shown: true,
                         })
                     })
                     .collect(),
@@ -661,7 +654,6 @@ impl From<Layouts> for RawLayouts {
                             .map(|p| RawPlaced {
                                 panel: p.panel.key().to_string(),
                                 column: p.column,
-                                shown: true,
                             })
                             .collect()
                     } else {
@@ -775,11 +767,12 @@ mod tests {
                 {},
                 {"panels": [
                     {"panel": "graph", "column": 7},
-                    {"panel": "reading", "shown": false},
+                    {"panel": "reading"},
                     {"panel": "graph", "column": 0},
                     {"panel": "oscilloscope"},
-                    {"panel": "statistics", "column": 1, "shown": false}
+                    {"panel": "statistics", "column": 1}
                  ],
+                 "hidden": ["reading", "statistics"],
                  "column_widths": [9000],
                  "recording_height": -5}
             ]}"#,
@@ -892,21 +885,14 @@ mod tests {
         assert_eq!(written(&layouts), serde_json::json!({}));
     }
 
-    /// An empty hidden list is a choice: it shows what a default hides.
-    /// The ticks a build before the list wrote on the panels are read.
+    /// A hidden list hides what it names, but never the reading.
     #[test]
-    fn the_hidden_list_overrides_the_panels_own_ticks() {
-        let layouts = parse(
-            r#"{"columns": [{"panels": [{"panel": "graph", "column": 0, "shown": false}]},
-                            {"panels": [{"panel": "graph", "column": 1, "shown": false}],
-                             "hidden": []},
-                            {"hidden": ["recording", "reading", "no-such-panel"]}]}"#,
-        );
-        let [one, two, three] = layouts.all();
-        assert!(!one.shows(Panel::Graph));
-        assert!(two.shows(Panel::Graph));
-        assert!(!three.shows(Panel::Recording));
-        assert!(three.shows(Panel::Reading), "the reading always shows");
+    fn a_hidden_list_hides_all_but_the_reading() {
+        let layouts =
+            parse(r#"{"columns": [{"hidden": ["recording", "reading", "no-such-panel"]}]}"#);
+        let [one, _, _] = layouts.all();
+        assert!(!one.shows(Panel::Recording));
+        assert!(one.shows(Panel::Reading), "the reading always shows");
     }
 
     /// A panel dropped on a column takes the row it was dropped on, in
