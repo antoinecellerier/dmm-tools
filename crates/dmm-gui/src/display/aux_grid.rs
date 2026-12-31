@@ -17,7 +17,7 @@ use super::aux_fold::{show_bare_pin, show_fold_line};
 use super::aux_scroll::{BAR_ROOM, show_scrolled};
 use super::fit::AuxRows;
 use super::text::{live_region_context, row_fingerprint, row_label};
-use super::{MIN_AUX_FONT_SIZE, MODE_SIZE_RATIO, ReadingCtx, ReadoutPick};
+use super::{MIN_AUX_FONT_SIZE, ReadingCtx, ReadoutPick};
 use crate::theme::ThemeColors;
 
 /// Screen rects of one sub-value row: (label, value+unit).
@@ -215,25 +215,6 @@ impl AuxMetrics {
         }
         width += (columns - 1.0) * aux_column_gap(size);
         vec2(width, (row.text_h * k).max(min_cell.y))
-    }
-}
-
-/// How many rows the sub-values of `m`, all of them drawn, take under a
-/// value at `value_size`, or under the compact reading where that is `None`,
-/// in `room` points of width. Nothing is laid out for a lone one or none.
-pub(crate) fn aux_rows_drawn(
-    ui: &Ui,
-    l10n: &Localizer,
-    m: &Measurement,
-    value_size: Option<f32>,
-    room: f32,
-) -> usize {
-    match m.aux_values.len() {
-        few @ 0..=1 => few,
-        _ => {
-            let size = aux_font_size(value_size.map_or(0.0, |size| size * MODE_SIZE_RATIO));
-            AuxColumns::measure(ui, l10n, m, size).rows_in(size, room)
-        }
     }
 }
 

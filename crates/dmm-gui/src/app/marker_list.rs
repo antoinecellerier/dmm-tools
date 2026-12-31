@@ -105,6 +105,11 @@ fn log_row(ui: &Ui) -> (f32, f32) {
     (line, line + ui.spacing().item_spacing.y)
 }
 
+/// The least height the log is squeezed to.
+pub(super) fn log_least_height(ui: &Ui) -> f32 {
+    LOG_LEAST_ROWS * log_row(ui).1
+}
+
 /// The list's own state, between frames.
 #[derive(Debug, Default)]
 pub(super) struct MarkerList {
@@ -124,12 +129,6 @@ pub(super) struct MarkerList {
     refollow: bool,
     /// The log's offset at its end, last frame.
     end: f32,
-    /// What the log lacked of [`LOG_LEAST_ROWS`] this frame, or less than
-    /// nothing for what it had to spare; `None` while it isn't drawn.
-    short: Option<f32>,
-    /// How much taller than its least the narrow layout draws the graph and
-    /// recording split, for the log's rows.
-    extra: f32,
     /// The sample row a finger tapped, or a long press or a right-click
     /// opened the menu of: it keeps its tag, and the log holds still under
     /// it.
@@ -158,13 +157,6 @@ pub(super) struct MarkerList {
 }
 
 impl MarkerList {
-    /// What the split in a scrolling column adds to its least height for the
-    /// log: last frame's, before the log is drawn again.
-    pub(super) fn split_extra(&mut self) -> f32 {
-        self.short = None;
-        self.extra
-    }
-
     /// The sample row selected, for the recording panel's tests.
     #[cfg(test)]
     pub(super) fn selected(&self) -> Option<Instant> {
@@ -193,21 +185,6 @@ impl MarkerList {
         if self.selected.take().is_some() {
             self.refollow |= self.held.take().unwrap_or(false);
         }
-    }
-
-    /// The log has been drawn, or not: grow the extra by what the log
-    /// lacked while the recording panel had less than its height
-    /// (`squeezed`), and give back what the log had to spare. A panel at its
-    /// height has the log the user sized it to. Whether the extra changed,
-    /// and needs another frame to show.
-    pub(super) fn settle_split_extra(&mut self, squeezed: bool) -> bool {
-        let before = self.extra;
-        self.extra = match self.short {
-            Some(short) if squeezed => (before + short).max(0.0),
-            Some(short) => (before + short.min(0.0)).max(0.0),
-            None => 0.0,
-        };
-        (self.extra - before).abs() > 0.5
     }
 }
 
@@ -399,6 +376,12 @@ impl App {
     pub(super) fn trim_markers(&mut self) {
         let (graph, recording) = (&self.graph, &self.capture.recording);
         self.markers.retain(|at| reading_held(graph, recording, at));
+        // The row whose note ends its edit is gone too, so the edit ends here.
+        let markers = &self.markers;
+        let gone = |edit: &mut NoteEdit| markers.get(edit.number).is_none();
+        if let Some(edit) = self.marker_list.editing.take_if(gone) {
+            self.marker_list.refollow |= edit.following;
+        }
     }
 
     /// Put the `--replay` file's next marker on `m` when it is due
@@ -635,16 +618,6 @@ impl App {
         let text = log_text_height(ui);
         let (line, pitch) = log_row(ui);
         let first = self.first_logged(pitch);
-        let markers = &self.markers;
-        if let Some(edit) = self
-            .marker_list
-            .editing
-            .take_if(|e| markers.get(e.number).is_none())
-        {
-            // Trimmed away while its note had the focus: the row whose note
-            // ends the edit is gone, so the edit ends here.
-            self.marker_list.refollow |= edit.following;
-        }
         // A handle, as the end of the log borrows the app.
         let l10n = self.l10n.clone();
         let (samples, recorded) = self.capture.recording.recording_slice();
@@ -668,7 +641,6 @@ impl App {
         let weak = ui.visuals().weak_text_color();
         // The rest of the panel, floored: past it, the column scrolls.
         let max_height = ui.available_height().max(0.0).floor();
-        self.marker_list.short = Some(LOG_LEAST_ROWS * pitch - max_height);
         // A panel squeezed below one row has nowhere to show the note Ctrl+N
         // opened: say so rather than type into a row no one can see.
         if max_height < line
@@ -2187,6 +2159,21 @@ mod tests {
         run.app.capture.recording.clear_history();
         run.app.trim_markers();
         run.frame(vec![]);
+        assert!(run.app.marker_list.editing.is_none());
+    }
+
+    /// It ends as well where it was the last marker and there is no log left
+    /// to draw.
+    #[test]
+    fn the_last_marker_trimmed_mid_edit_ends_the_edit() {
+        let mut run = Run::new();
+        run.frame(vec![key(Key::N, Modifiers::COMMAND, false)]);
+        run.frame(vec![]);
+        assert!(run.app.marker_list.editing.is_some());
+        run.app.graph.clear();
+        run.app.capture.recording.clear_history();
+        run.app.trim_markers();
+        assert!(!run.app.has_log());
         assert!(run.app.marker_list.editing.is_none());
     }
 

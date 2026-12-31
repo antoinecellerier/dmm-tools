@@ -32,8 +32,8 @@ pub(crate) use dmm_layout::{
     form, id, leaf, nothing, page, pt, row, scroll, sized_text, wrap, wrap_led,
 };
 #[cfg(test)]
-pub(crate) use draw::{Scrolled, scrolled, show_plain};
-pub(crate) use draw::{height_across, least, show, show_across};
+pub(crate) use draw::{Scrolled, scrolled};
+pub(crate) use draw::{height_across, least, show, show_across, show_plain};
 pub(crate) use piece::{
     Button, Content, Custom, Draw, FOLDS_AT, LINE_ACROSS, Link, Piece, Slot, Text, button, custom,
     landmark, line_across, link, measure_text, part, piece, rule, space, text, text_size,

@@ -14,8 +14,7 @@ use dmm_lib::transform::RAW_LABEL;
 use dmm_shared::tr;
 use eframe::egui::{self, Key, Modifiers, Popup, Response, Role, Ui, Vec2, vec2};
 
-use super::layout::{Forms, ReadingRoom};
-use super::{App, BigMeterMode, Panel, Sizing};
+use super::{App, BigMeterMode, Sizing};
 use crate::a11y::ResponseA11yExt;
 use crate::display::{self, AuxFold, AuxShown};
 use crate::listbox::{self, TICK, TickList, ValueRow, navigate_choice_entries};
@@ -216,7 +215,11 @@ impl App {
     /// mode shows as little as it can: what is pinned, whatever was unfolded
     /// elsewhere, and none of the controls.
     pub(super) fn aux_shown(&self) -> AuxShown {
-        let all_fit = self.pins.fit.is_some_and(|(_, all)| all);
+        self.aux_shown_where(self.pins.fit.is_some_and(|(_, all)| all))
+    }
+
+    /// [`Self::aux_shown`] where the values `all_fit`, or don't.
+    pub(super) fn aux_shown_where(&self, all_fit: bool) -> AuxShown {
         let m = self.last_measurement.as_ref();
         let folded = m.and_then(|m| self.folded(m, all_fit));
         let mut shown = AuxShown::default();
@@ -242,6 +245,32 @@ impl App {
             }
         }
         shown
+    }
+
+    /// The sub-values that stay in a column without room for all of them;
+    /// `None` where that changes nothing: there are few, or the user has
+    /// chosen.
+    pub(super) fn aux_folded(&self) -> Option<display::Folded> {
+        let m = self.last_measurement.as_ref()?;
+        if self.folded(m, true).is_some() {
+            return None;
+        }
+        let Folded { rest, fold } = self.folded(m, false)?;
+        let shown = self.aux_shown_where(false);
+        let weighed_as = fold.unfolded.then(|| AuxShown {
+            rows: Some(rest),
+            fold: Some(AuxFold {
+                unfolded: false,
+                ..fold
+            }),
+            ..shown.clone()
+        });
+        Some(display::Folded { shown, weighed_as })
+    }
+
+    /// Whether a column was found to show `all` the sub-values.
+    pub(super) fn set_all_shown(&mut self, all: bool) {
+        self.pins.fit = Some((0, all));
     }
 
     /// The folded values the user has to know of, name and value.
@@ -312,74 +341,6 @@ impl App {
             size >= BIG_ENOUGH * display::BASE_READING_FONT_SIZE
         });
         self.pins.fit = fit;
-    }
-
-    /// Work out whether the column holding the reading has room for all its
-    /// sub-values, and the rows they take folded, for its panels' forms:
-    /// unfolding them changes no form, and what then doesn't fit scrolls.
-    ///
-    /// `room` is the column's, and `size` the size its value is drawn at.
-    /// The answer comes from the fixed budgets [`Forms`] are picked with,
-    /// and the number of rows from the room their text keeps, which only
-    /// grows: no value, unit or dash can turn it to and fro. A room that
-    /// refused them has to grow past what they need by a margin.
-    pub(super) fn reading_room(
-        &mut self,
-        ui: &Ui,
-        panels: &[Panel],
-        room: Vec2,
-        size: f32,
-    ) -> ReadingRoom {
-        let enlarged = self.settings.reading_zoom_pct() > 100;
-        let empty = ReadingRoom {
-            rows_short: 0,
-            rows_full: 0,
-            enlarged,
-            size,
-        };
-        let Some(m) = self.last_measurement.as_ref() else {
-            return empty;
-        };
-        if !panels.contains(&Panel::Reading) {
-            return empty;
-        }
-        let rows = |m: &Measurement, size: f32, width: f32| {
-            let of = |size| display::aux_rows_drawn(ui, &self.l10n, m, size, width);
-            ReadingRoom {
-                rows_short: of(None),
-                rows_full: of(Some(size)),
-                enlarged,
-                size,
-            }
-        };
-        let scale = Sizing::of(ui.ctx()).control / super::appearance::ROW_HEIGHT;
-        // The largest the reading can be in this room, not the size drawn,
-        // which follows the length of its value and unit.
-        let wish =
-            display::BASE_READING_FONT_SIZE * self.settings.reading_zoom_pct() as f32 / 100.0;
-        self.pins.fit = self.weigh_fit(m, None, room, |room| {
-            let size = wish.min(display::largest_value_size(room.x));
-            let reading = rows(m, size, room.x - display::pin_room(m));
-            let recording = self.settings.recording_height();
-            Forms::hold(panels, room.x, room.y, scale, recording, reading)
-        });
-        let all_fit = self.pins.fit.is_some_and(|(_, all)| all);
-        match self.folded(m, all_fit) {
-            None => rows(m, size, room.x - display::pin_room(m)),
-            Some(folded) => {
-                // The line under them takes a row's height.
-                let ReadingRoom {
-                    rows_short,
-                    rows_full,
-                    ..
-                } = rows(&folded.rest, size, room.x);
-                ReadingRoom {
-                    rows_short: rows_short + 1,
-                    rows_full: rows_full + 1,
-                    ..empty
-                }
-            }
-        }
     }
 
     /// Open the list of values to pin under the pin, or close it.
@@ -576,6 +537,7 @@ fn pin_row(
 mod tests {
     use super::*;
     use crate::app::DmmMessage;
+    use crate::app::layout::Columns;
     use crate::app::test_support::{
         a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts, finger_down, finger_up,
         headless_frame, key_tap, node_rect, to_rect,
@@ -703,14 +665,16 @@ mod tests {
             self.time += if events.is_empty() { 1.0 } else { 0.01 };
             let screen = Rect::from_min_size(egui::Pos2::ZERO, self.size);
             let app = &mut self.app;
-            let mut columns = None;
             let out = headless_frame(&self.ctx, Some(screen), Some(self.time), events, |ui| {
                 let ctx = ui.ctx().clone();
-                columns = app.show_window(ui, &ctx).1;
+                app.show_window(ui, &ctx);
             });
-            self.overflow = columns.map_or(0.0, |c| {
-                c.reading.content_size.y - c.reading.inner_rect.height()
-            });
+            self.overflow = if app.meter_only() || app.big_meter_mode != BigMeterMode::Off {
+                0.0
+            } else {
+                let column = Columns::drawn(app, &self.ctx).reading;
+                column.content_size.y - column.inner_rect.height()
+            };
             self.texts = drawn_texts(&out)
                 .iter()
                 .map(|t| {
@@ -748,13 +712,13 @@ mod tests {
             }
             for by in [160.0, 40.0, step] {
                 loop {
-                    let (fit, height) = (self.app.pins.fit, self.size.y);
+                    let (kept, height) = (self.app.kept_columns.clone(), self.size.y);
                     self.size.y += by;
                     self.frames(3);
                     assert!(self.size.y < 3000.0, "never at {}", self.size.x);
                     if all(self) {
                         if by > step {
-                            self.app.pins.fit = fit;
+                            self.app.kept_columns = kept;
                             self.resize(self.size.x, height);
                             assert!(!all(self));
                         }
@@ -876,7 +840,7 @@ mod tests {
             (462.0, 700.0),
             (400.0, 700.0),
             (860.0, 412.0),
-            (900.0, 600.0),
+            (900.0, 560.0),
         ] {
             window.resize(w, h);
             assert_eq!(window.drawn(), first, "{w}x{h}");
@@ -911,7 +875,8 @@ mod tests {
                 shown[usize::from(columns > 1)] += 1;
                 assert!(window.overflow <= 0.5, "{w}x{h}: {} over", window.overflow);
                 if columns == 1 {
-                    let (_, left, _) = window.app.column_seen[0].unwrap();
+                    let seen = window.app.column_seen[0].unwrap();
+                    let left = seen.graph.unwrap() + seen.recording.unwrap();
                     let least = 320.0 + window.app.settings.recording_height();
                     assert!(left >= least, "{w}x{h}: {left} left the graph and log");
                 }
@@ -960,11 +925,11 @@ mod tests {
         let mut sweep = |sizes: Vec<Vec2>| {
             window.fits_at(sizes[0]);
             for stride in sizes.windows(26).step_by(25) {
-                let before = window.app.pins.fit;
+                let (before, kept) = (window.app.pins.fit, window.app.kept_columns.clone());
                 if window.fits_at(stride[25]) == before.unwrap().1 {
                     continue;
                 }
-                window.app.pins.fit = before;
+                window.app.kept_columns = kept;
                 window.fits_at(stride[0]);
                 for pair in stride.windows(2) {
                     let before = window.app.pins.fit.unwrap().1;
@@ -1282,10 +1247,10 @@ mod tests {
     #[test]
     fn unfolding_lasts_for_the_mode_and_changes_no_form() {
         let mut window = Window::new(power(), 462.0, 700.0);
-        let forms = window.app.forms;
+        let forms = window.app.column_seen[0].unwrap().forms();
         window.click(MORE);
         assert_eq!(window.drawn().len(), 15);
-        assert_eq!(window.app.forms, forms);
+        assert_eq!(window.app.column_seen[0].unwrap().forms(), forms);
         let mut other = power();
         other.mode = "AC Power".into();
         window.show(other);

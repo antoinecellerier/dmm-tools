@@ -90,6 +90,14 @@ pub(crate) struct AuxFold {
     pub(crate) warnings: Vec<(Cow<'static, str>, String)>,
 }
 
+/// The sub-values of a reading that stay where they don't all have room.
+pub(crate) struct Folded {
+    pub(crate) shown: AuxShown,
+    /// What they count as in the choice of the panels' forms, where that is
+    /// not how they are drawn: the user has unfolded them for now.
+    pub(crate) weighed_as: Option<AuxShown>,
+}
+
 impl AuxShown {
     /// The reading whose sub-values are the ones to draw, out of `m`.
     pub(super) fn of<'a>(&'a self, m: &'a Measurement) -> &'a Measurement {

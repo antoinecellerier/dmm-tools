@@ -52,7 +52,8 @@ impl App {
         }
     }
 
-    fn notes(&self, ui: &Ui, notice: Option<&ConnectionNotice>) -> Vec<Node> {
+    /// Every note there is, `notice` being what is wrong with the link.
+    pub(super) fn notes(&self, ui: &Ui, notice: Option<&ConnectionNotice>) -> Vec<Node> {
         let notes = [
             notice.map(|notice| self.connection_help(ui, notice)),
             self.bluetooth_offers(ui),

@@ -70,24 +70,24 @@ layout reaches everyone who had not changed that part. Hiding a panel is kept
 apart from the order, or one tick would hold a whole arrangement back
 (`RawLayouts` in `settings/layouts.rs`).
 
-**A panel's form follows its column's room.** Sharing a column with the
-graph or the recording, the reading, the statistics and the specifications
-start short and take their full forms one at a time while the graph or the
+**A panel's form follows its column's room.** The reading, the statistics and
+the specifications take their full forms in that order while the graph or the
 log keeps a comfortable height, so the space is used without a setting per
-panel. The choice comes from the column's size and the mode, never from what
-the panels measure: a form changes when the window or the mode does, not as
-the readings do. Beside the graph the specifications stay a line, since
-their height changes with the range and the plot would jump at every
-auto-range step (`Forms` in `app/layout.rs`).
+panel. A form changes when the window or the mode does, not as the readings
+do: a figure keeps the room it has needed. Beside the graph the specifications
+stay a line, since their height changes with the range and the plot would jump
+at every auto-range step (`app/layout.rs`, on the [layout
+engine](layout-design.md)).
 
-**Columns scroll like a page.** A short window scrolls each column rather than
-cropping it; the top bar stays pinned; the wheel scrolls and Ctrl+wheel zooms
-the graph. Users know these gestures from other apps, unlike nested scrollers.
-A two-finger swipe sideways is free, the columns scrolling only vertically, so
-it pans the graph (`SwipeLatch` in `graph/view.rs`). Under natural scrolling
-what is under the fingers follows them: the trace on the plot, the bracket on
-the minimap, so the same swipe goes opposite ways in time. The system's scroll
-direction setting flips both.
+**Columns scroll like a page.** A short window first takes from the
+recording's height, then scrolls each column rather than cropping it; the top
+bar stays pinned; the wheel scrolls and Ctrl+wheel zooms the graph. Users know
+these gestures from other apps, unlike nested scrollers. A two-finger swipe
+sideways is free, the columns scrolling only vertically, so it pans the graph
+(`SwipeLatch` in `graph/view.rs`). Under natural scrolling what is under the
+fingers follows them: the trace on the plot, the bracket on the minimap, so
+the same swipe goes opposite ways in time. The system's scroll direction
+setting flips both.
 
 ### The layout editor
 
@@ -395,8 +395,8 @@ shows and for the span between the cursors
 
 **Statistics is one table that takes the shape its width allows.** Each
 caption is written once over every group, so a figure is read across groups,
-not hunted for in two blocks; over a narrow window's graph, where height
-counts, a group can take a line of figures instead.
+not hunted for in two blocks; where a column is short of height, a group takes
+lines of figures instead.
 
 **Statistics columns only widen until Reset.** They are as wide as the
 widest figure since then, so a figure ticking from 9.99 to 10.00 never

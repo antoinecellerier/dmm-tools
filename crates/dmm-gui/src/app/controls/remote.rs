@@ -11,7 +11,7 @@ use super::meter_buttons;
 use crate::app::{App, Sizing};
 use crate::layout::{
     Button, Draw, Item, Kept, Measure, Node, Piece, Slot, button, least, nothing, pt, row, rule,
-    show_across, text, wrap, wrap_led,
+    text, wrap, wrap_led,
 };
 use crate::text_marks::{MarkStyle, show_judged};
 
@@ -356,6 +356,8 @@ impl Draw for RowField {
         let mut resp = output.response.response;
         if self.focus {
             resp.request_focus();
+            app.transform_editor.focus = false;
+            app.alarm_editor.focus = false;
         }
         let hover: Vec<&str> = self
             .hover
@@ -379,7 +381,7 @@ impl App {
     /// The meter's buttons, with the **Scale** and **Alarm** chips on the end
     /// of their last line when they fit and on a line of their own otherwise,
     /// and with `toggle` the big meter's at the end of that line.
-    pub(in crate::app) fn show_remote_controls(&mut self, ui: &mut Ui, scale: f32, toggle: bool) {
+    pub(in crate::app) fn remote_controls(&self, ui: &Ui, scale: f32, toggle: bool) -> Node {
         let gap = pt(Sizing::of(ui.ctx()).gap(3.0) * scale);
         let buttons = self.meter_controls(ui, scale);
         let mut chips: Vec<Item<Piece>> = vec![
@@ -400,12 +402,10 @@ impl App {
         let mut items: Vec<(Option<Node>, Node)> =
             buttons.into_iter().map(|button| (None, button)).collect();
         items.push((apart, chips));
-        let controls = wrap_led(items)
+        wrap_led(items)
             .gap(gap)
             .line_gap(pt(ui.spacing().item_spacing.y))
-            .last_fills();
-        // Nothing in it is held or chosen.
-        show_across(self, ui, &controls, &mut Kept::default());
+            .last_fills()
     }
 
     /// The meter's buttons, while there are some to offer
@@ -479,16 +479,14 @@ impl App {
         }
         out
     }
+}
 
-    /// Show the row of fields under the buttons: `fields`, what else is said
-    /// between them, and its Apply and Off buttons.
-    pub(in crate::app) fn show_field_row(&mut self, ui: &mut Ui, items: Vec<Node>, gap: f32) {
-        let fields = wrap(items)
-            .gap(pt(gap))
-            .line_gap(pt(ui.spacing().item_spacing.y));
-        // Nothing in it is held or chosen.
-        show_across(self, ui, &fields, &mut Kept::default());
-    }
+/// The row of fields under the buttons: `items` are the fields, what else is
+/// said between them, and its Apply and Off buttons.
+pub(in crate::app) fn field_row(ui: &Ui, items: Vec<Node>, gap: f32) -> Node {
+    wrap(items)
+        .gap(pt(gap))
+        .line_gap(pt(ui.spacing().item_spacing.y))
 }
 
 #[cfg(test)]
@@ -496,7 +494,9 @@ mod tests {
     use super::*;
     use crate::app::test_support::{
         a11y, click_frames, connected_app, connected_to, headless_frame, node_rect, test_app,
+        to_rect,
     };
+    use crate::layout::show_plain;
     use dmm_lib::flags::StatusFlags;
     use dmm_lib::measurement::{MeasuredValue, Measurement};
     use dmm_lib::protocol::{DeviceFamily, DeviceProfile, registry};
@@ -516,7 +516,8 @@ mod tests {
                 for _ in 0..before {
                     ui.label("above");
                 }
-                app.show_transform_editor(ui, 1.0);
+                let editor = app.transform_editor(ui).expect("open");
+                show_plain(&mut app, ui, &editor);
             });
         };
         frame(1);
@@ -526,6 +527,46 @@ mod tests {
         frame(2);
         frame(2);
         assert_eq!(ctx.memory(|m| m.focused()), focused, "focus kept");
+    }
+
+    /// The fields and the buttons of the Scale and Alarm rows keep clear of
+    /// each other at either density, whatever lines the width breaks them in.
+    #[test]
+    fn the_rows_fields_keep_off_each_other() {
+        let touch = crate::app::styled_context_touch();
+        for ctx in [crate::app::styled_context(), touch] {
+            ctx.enable_accesskit();
+            for width in [180.0, 223.0, 400.0] {
+                for open in [App::toggle_transform_editor, App::toggle_alarm_editor] {
+                    let mut app = test_app();
+                    open(&mut app);
+                    let screen =
+                        egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 400.0));
+                    let mut placed = Vec::new();
+                    for _ in 0..2 {
+                        placed.clear();
+                        let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                            let scale = app.transform_editor(ui);
+                            let editor = scale.or(app.alarm_editor(ui)).expect("open");
+                            show_plain(&mut app, ui, &editor);
+                        });
+                        let (nodes, _) = a11y(&out);
+                        use egui::accesskit::Role::{Button, TextInput};
+                        let nodes = nodes.iter().map(|(_, n)| n);
+                        let nodes = nodes.filter(|n| [Button, TextInput].contains(&n.role()));
+                        placed.extend(nodes.filter_map(|n| n.bounds()).map(to_rect));
+                    }
+                    assert!(placed.len() >= 4, "drawn: {placed:?}");
+                    for (i, a) in placed.iter().enumerate() {
+                        for b in &placed[i + 1..] {
+                            let over = a.intersect(*b);
+                            let clear = over.width() <= 0.0 || over.height() <= 0.0;
+                            assert!(clear, "{a:?} over {b:?} at {width}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The carets draw from the bundled fonts, not as a box.
@@ -641,7 +682,7 @@ mod tests {
             let mut frame = |events| {
                 let out = headless_frame(&ctx, None, None, events, |ui| {
                     egui::CentralPanel::default().show(ui, |ui| {
-                        app.show_column_scrolled(ui, 0, crate::app::layout::SIDE_COLUMN);
+                        app.show_column(ui, 0, crate::app::layout::SIDE_COLUMN);
                     });
                 });
                 a11y(&out)

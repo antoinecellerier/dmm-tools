@@ -15,10 +15,10 @@ use super::readout::{RangeAtRest, Readout, ReadoutKind, mode_switch_offered};
 use super::text::{aux_with_times, row_fingerprint, row_label};
 use super::*;
 use crate::a11y::{speak_item, speak_reading};
-use crate::app::App;
+use crate::app::{App, Sizing};
 use crate::layout::{
     Align as On, Draw, Item, Len, Measure, Node, Piece, Rank, Size, Slot, Text, choice, column, em,
-    fit_width, flow, form, nothing, piece, pt, row, rule, sized_text, text, text_size, wrap,
+    fit_width, flow, form, nothing, piece, pt, row, rule, sized_text, space, text, text_size, wrap,
 };
 
 /// The value's own size, and what stands by it as a part of that.
@@ -27,6 +27,9 @@ const VALUE: Len = em(1.0, MIN_AUX_FONT_SIZE);
 const TIME: Len = em(0.8 * MODE_SIZE_RATIO, MIN_AUX_FONT_SIZE);
 /// The value's size under which the text by it shrinks no more.
 const SMALLEST: Len = pt(MIN_AUX_FONT_SIZE / MODE_SIZE_RATIO);
+/// The least column width, at the Compact density, for the reading on one line
+/// with its mode, range and badges.
+const ONE_LINE_READING: f32 = 340.0;
 /// Between the blocks of a reading on one line.
 const BLOCKS: Len = em(0.3 * MODE_SIZE_RATIO, 2.0);
 
@@ -35,39 +38,66 @@ struct Reading<'a> {
     ui: &'a Ui,
     cx: ReadingCtx<'a>,
     m: &'a Measurement,
+    /// The sub-values that stay where they don't all have room.
+    folded: Option<&'a Folded>,
     /// The spoken reading is the whole line, not the value alone.
     said_whole: bool,
 }
 
-/// The reading as a column draws it: `full`, at `size` points or the largest
-/// its width allows, or on one line.
+/// The reading as a column draws it: full, at `size` points or the largest its
+/// width allows, or with `short` on one line where the others need the height.
+/// Of its sub-values it shows all or, where they are given, the `folded` ones.
 pub(crate) fn reading(
     ui: &Ui,
     cx: ReadingCtx<'_>,
     m: Option<&Measurement>,
+    folded: Option<&Folded>,
+    size: f32,
+    short: bool,
+) -> Node {
+    let mut forms = vec![form("full", shown_as(ui, cx, m, folded, Some(size)))];
+    forms.extend(short.then(|| {
+        let line = shown_as(ui, cx, m, folded, None);
+        // Not by the mode's own words: the dial would change the form.
+        let wide = ONE_LINE_READING * Sizing::of(ui.ctx()).scale();
+        form("short", column(vec![space(wide, 0.0).into(), line.into()]))
+    }));
+    let node = choice("reading", forms).rank(Rank::Reading);
+    match m {
+        Some(m) => node.epoch(epoch(&cx, m)),
+        None => node,
+    }
+}
+
+/// What the room held in a reading belongs to. A Scale's unit is not one of
+/// the meter's, whose longest is kept for.
+fn epoch<'a>(cx: &ReadingCtx<'a>, m: &'a Measurement) -> impl std::hash::Hash + 'a {
+    let aux = m.aux_values.len().min(2);
+    (cx.meter, &m.mode, cx.state.scaled, aux)
+}
+
+/// The reading full, at `size` points, or without one on a line.
+fn shown_as(
+    ui: &Ui,
+    cx: ReadingCtx<'_>,
+    m: Option<&Measurement>,
+    folded: Option<&Folded>,
     size: Option<f32>,
 ) -> Node {
     let Some(m) = m else {
         return no_reading(ui, &cx, size);
     };
-    let said_whole = size.is_none() && !cx.choices.any_offered();
     let reading = Reading {
         ui,
         cx,
         m,
-        said_whole,
+        folded,
+        said_whole: size.is_none() && !cx.choices.any_offered(),
     };
-    let node = match size {
+    match size {
         Some(size) => sized_text(pt(size), reading.full()),
         None => sized_text(pt(COMPACT_READING_FONT_SIZE), reading.short()),
-    };
-    // A Scale's unit is not one of the meter's, whose longest is kept for.
-    node.epoch((
-        cx.meter,
-        &m.mode,
-        cx.state.scaled,
-        m.aux_values.len().min(2),
-    ))
+    }
 }
 
 impl Reading<'_> {
@@ -287,20 +317,36 @@ impl Reading<'_> {
         parts
     }
 
-    /// The sub-values, or the ones that stay in view, with what shows the
-    /// others and picks them.
+    /// The sub-values, or only the ones that stay where there is no room for
+    /// all.
     fn sub_values(&self) -> Node {
-        let shown = self.cx.aux.of(self.m);
+        let mut forms = vec![form("all", self.sub_values_of(self.cx.aux))];
+        forms.extend(self.folded.map(|folded| {
+            let shown = self.sub_values_of(&folded.shown);
+            // Unfolding them is not to cost another panel its form.
+            let shown = match &folded.weighed_as {
+                Some(weighed) => shown.weighed_as(self.sub_values_of(weighed)),
+                None => shown,
+            };
+            form("folded", shown)
+        }));
+        choice("sub-values", forms).rank(Rank::SubValues)
+    }
+
+    /// The sub-values `aux` draws, with what shows the others and picks them.
+    fn sub_values_of(&self, aux: &AuxShown) -> Node {
+        let cx = ReadingCtx { aux, ..self.cx };
+        let shown = aux.of(self.m);
         let many = self.m.aux_values.len() > 1;
         let mut parts = Vec::new();
         if !shown.aux_values.is_empty() {
-            let rows = |cut| self.rows(shown, cut);
+            let rows = |cut| self.rows(shown, &aux.unspoken, cut);
             // Text shrinks before a name is cut.
             let rows = fit_width(SMALLEST, em(1.0, 0.0), rows(true)).fitting(rows(false));
-            parts.push(match self.cx.aux.pin {
-                Some(inset) if many && self.cx.aux.fold.is_none() => row(vec![
+            parts.push(match aux.pin {
+                Some(inset) if many && aux.fold.is_none() => row(vec![
                     rows.grow(1.0),
-                    piece(Pin::bare(inset, self.cx.aux.choosing)).into(),
+                    piece(Pin::bare(inset, aux.choosing)).into(),
                 ])
                 // On the first row.
                 .align(On::Start)
@@ -308,13 +354,13 @@ impl Reading<'_> {
                 _ => rows.into(),
             });
         }
-        if let Some(fold) = &self.cx.aux.fold {
-            parts.push(fold_line(self.ui, &self.cx, fold).into());
+        if let Some(fold) = &aux.fold {
+            parts.push(fold_line(self.ui, &cx, fold).into());
         }
         column(parts).gap(self.line_gap())
     }
 
-    fn rows(&self, shown: &Measurement, cut: bool) -> Node {
+    fn rows(&self, shown: &Measurement, unspoken: &[bool], cut: bool) -> Node {
         let rows = aux_with_times(shown).map(|(aux, time)| self.row(shown, aux, time, cut));
         let rows = flow(rows.collect())
             // The value's first place is the sign's and mostly empty.
@@ -324,7 +370,7 @@ impl Reading<'_> {
         if !crate::a11y::screen_reader_on(self.ui.ctx()) {
             return rows;
         }
-        let mut unspoken = self.cx.aux.unspoken.iter();
+        let mut unspoken = unspoken.iter();
         let spoken = shown.aux_values.iter().map(|aux| {
             let own = unspoken.next() == Some(&true);
             Rc::new(SpokenRow {
@@ -360,7 +406,7 @@ impl Reading<'_> {
             };
             let shown_at = |time| text(time_text(time), TIME).color(weak).silent();
             let slot = Node::from(shown_at(time)).room_for(Rc::new(shown_at(minutes)));
-            named.push(slot.hold(("time", label)).into());
+            named.push(slot.into());
         }
         let absent = matches!(aux.value, MeasuredValue::Absent);
         let (value, unit, color) = if absent {
@@ -379,6 +425,8 @@ impl Reading<'_> {
             row(named)
                 .gap(em(0.3 * MODE_SIZE_RATIO, 0.0))
                 .align(On::Baseline)
+                // With the time it had: a value that is missing has none.
+                .hold(("name", label))
                 .id(("name", label)),
             Node::from(value).hold(("value", label)),
             Node::from(unit).hold(("unit", label)).id(("unit", label)),
@@ -513,7 +561,11 @@ pub(super) mod tests {
             app.offer(cx.choices);
             let id = ui.scope_id().with("column");
             let mut kept: Kept = ui.data(|d| d.get_temp(id)).unwrap_or_default();
-            show_across(app, ui, &reading(ui, *cx, m, size), &mut kept);
+            let mut node = shown_as(ui, *cx, m, None, size);
+            if let Some(m) = m {
+                node = node.epoch(epoch(cx, m));
+            }
+            show_across(app, ui, &node, &mut kept);
             ui.data_mut(|d| d.insert_temp(id, kept));
         });
     }

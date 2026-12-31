@@ -150,7 +150,9 @@ impl Specs<'_> {
         if let Some(link) = self.link(ui, size) {
             items.push((Some(separator(SEPARATOR)), link.into()));
         }
-        wrap_led(items)
+        // Another range has other words: the line would take a row more and
+        // give it back as the meter steps between two.
+        wrap_led(items).hold("specs line")
     }
 
     /// The panel in a column of its own, under a heading that folds it to its
@@ -326,7 +328,7 @@ fn fold_triangle(centre: egui::Pos2, size: f32, open: bool) -> [egui::Pos2; 3] {
 mod tests {
     use super::*;
     use crate::app::test_support::{click_at, headless_frame};
-    use crate::layout::{Kept, show_across};
+    use crate::layout::show_plain;
     use dmm_lib::specs::AccuracyBand;
     use egui::{Pos2, vec2};
 
@@ -405,7 +407,7 @@ mod tests {
         app.settings.set_specs_expanded(expanded);
         let out = headless_frame(ctx, Some(screen), Some(time), events, |ui| {
             let node = specs.panel(ui, expanded, Color32::GRAY);
-            show_across(&mut app, ui, &node, &mut Kept::default());
+            show_plain(&mut app, ui, &node);
         });
         let toggled = app.settings.specs_expanded() != expanded;
         let texts = crate::app::test_support::drawn_texts(&out)
@@ -837,7 +839,7 @@ mod tests {
         let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(width, 600.0));
         let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
             let node = specs.line(ui, captions, pt(11.0));
-            show_across(&mut app, ui, &node, &mut Kept::default());
+            show_plain(&mut app, ui, &node);
         });
         let mut lines: Vec<(f32, String)> = Vec::new();
         for drawn in crate::app::test_support::drawn_texts(&out) {
@@ -949,5 +951,37 @@ mod tests {
             compact_accuracy_str(None, spec(WORD_FIRST)).as_deref(),
             Some("Only for reference 10k~100kHz")
         );
+    }
+
+    /// The manual's link is set off from the summary, on its line, and stands
+    /// alone where there is no summary or a line to itself.
+    #[test]
+    fn the_summary_is_set_off_from_the_manual_link() {
+        let l10n = crate::l10n::english();
+        let texts = |spec, width| {
+            let ctx = crate::app::styled_context();
+            let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(width, 200.0));
+            let specs = Specs {
+                l10n: &l10n,
+                spec,
+                mode_spec: None,
+                manual_url: Some("https://example.com/manual"),
+                fields: SpecFields::default(),
+            };
+            let mut app = crate::app::test_support::test_app();
+            let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                let line = specs.line(ui, Captions::Short, pt(11.0));
+                show_plain(&mut app, ui, &line);
+            });
+            let texts = crate::app::test_support::drawn_texts(&out).into_iter();
+            let texts = texts.map(|t| t.galley.text().trim().to_owned());
+            texts.filter(|t| !t.is_empty()).collect::<Vec<_>>()
+        };
+        let summary = ["Res: 0.01mV", "Acc: \u{00B1}(0.1%+5)"];
+        let [res, acc] = summary;
+        assert_eq!(texts(Some(spec(DC_BAND)), 400.0), [res, acc, "|", MANUAL]);
+        let folded = texts(Some(spec(DC_BAND)), 70.0);
+        assert!(!folded.contains(&"|".to_owned()), "{folded:?}");
+        assert_eq!(texts(None, 400.0), [MANUAL]);
     }
 }

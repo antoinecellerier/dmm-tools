@@ -58,8 +58,8 @@ impl Panel {
         Panel::Recording,
     ];
 
-    /// The panel's name in the settings file.
-    fn key(self) -> &'static str {
+    /// The panel's name in the settings file, and in a column's tree.
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Panel::Reading => "reading",
             Panel::Specifications => "specifications",

@@ -33,20 +33,24 @@ use crate::layout::{
 /// Where the panel is drawn, which decides the shapes it may take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum StatsPlace {
-    /// The reading column beside the graph, or under the big meter's
-    /// reading: transposed, else one column per group, else stacked.
+    /// A column of panels: transposed, else one column per group, else
+    /// stacked, and a wrapped line per group where the height is short.
     Column,
-    /// The strip over the graph in a narrow window: transposed, else a
-    /// wrapped line per group.
-    Strip,
+    /// Under the big meter's reading, which gives it the height it takes.
+    BigMeter,
 }
 
 impl StatsPlace {
     /// The shapes the table may take here, the best first.
     fn shapes(self) -> &'static [Shape] {
         match self {
-            Self::Column => &[Shape::Transposed, Shape::Columns, Shape::Stacked],
-            Self::Strip => &[Shape::Transposed, Shape::Lines],
+            Self::Column => &[
+                Shape::Transposed,
+                Shape::Columns,
+                Shape::Stacked,
+                Shape::Lines,
+            ],
+            Self::BigMeter => &[Shape::Transposed, Shape::Columns, Shape::Stacked],
         }
     }
 }
@@ -1496,7 +1500,7 @@ impl App {
         self.kept_stats = kept;
     }
 
-    fn stats_panel(&mut self, ui: &Ui, place: StatsPlace, scale: f32) -> Node {
+    pub(super) fn stats_panel(&mut self, ui: &Ui, place: StatsPlace, scale: f32) -> Node {
         let groups = self.stats_groups();
         // A column that widened may change the shape, and with it the height
         // the big meter fitted its reading to with the old widths: another
@@ -1802,9 +1806,32 @@ mod tests {
         }
     }
 
+    /// The height the column has for the table: all it takes, or so little
+    /// that it takes the shape that needs the least.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Room {
+        Plenty,
+        Short,
+    }
+
+    /// Draw the section in the width `ui` has, and say in which shape.
+    fn show_in(app: &mut App, ui: &mut Ui, room: Room) -> Option<Shape> {
+        let node = app.stats_panel(ui, StatsPlace::Column, 1.0);
+        let mut area = ui.available_rect_before_wrap();
+        area.max.y = match room {
+            Room::Plenty => f32::INFINITY,
+            Room::Short => area.min.y + 1.0,
+        };
+        let mut kept = std::mem::take(&mut app.kept_stats);
+        let name = crate::layout::show(app, ui, area, &node, &mut kept).form("statistics");
+        app.kept_stats = kept;
+        let mut shapes = StatsPlace::Column.shapes().iter().copied();
+        shapes.find(|s| name == Some(s.name()))
+    }
+
     /// Draw the section in a `width` wide column, `frames` times; the shape
     /// and the lines of the last frame.
-    fn draw(app: &mut App, place: StatsPlace, width: f32, frames: usize) -> (Shape, Vec<Drawn>) {
+    fn draw(app: &mut App, room: Room, width: f32, frames: usize) -> (Shape, Vec<Drawn>) {
         // As if nothing had been on the screen.
         app.kept_stats = Default::default();
         let ctx = crate::app::styled_context();
@@ -1816,16 +1843,7 @@ mod tests {
                 let rect =
                     egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(width, 1200.0));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                    let node = app.stats_panel(ui, place, 1.0);
-                    let mut kept = std::mem::take(&mut app.kept_stats);
-                    let layout = show_across(app, ui, &node, &mut kept);
-                    let name = layout.form("statistics");
-                    shape = place
-                        .shapes()
-                        .iter()
-                        .copied()
-                        .find(|s| name == Some(s.name()));
-                    app.kept_stats = kept;
+                    shape = show_in(app, ui, room);
                 });
             }));
         }
@@ -1894,12 +1912,13 @@ mod tests {
     #[test]
     fn the_table_takes_the_shape_its_width_allows() {
         for (place, width, want) in [
-            (StatsPlace::Strip, 766.0, Shape::Transposed),
-            (StatsPlace::Strip, 520.0, Shape::Lines),
-            (StatsPlace::Strip, 300.0, Shape::Lines),
-            (StatsPlace::Column, 1000.0, Shape::Transposed),
-            (StatsPlace::Column, 224.0, Shape::Columns),
-            (StatsPlace::Column, 164.0, Shape::Stacked),
+            (Room::Short, 766.0, Shape::Transposed),
+            (Room::Short, 520.0, Shape::Lines),
+            // Lines fold there past the table's height.
+            (Room::Short, 300.0, Shape::Columns),
+            (Room::Plenty, 1000.0, Shape::Transposed),
+            (Room::Plenty, 224.0, Shape::Columns),
+            (Room::Plenty, 164.0, Shape::Stacked),
         ] {
             for language in ["en-US", "fr"] {
                 let mut app = app_with(&sine(60));
@@ -1925,7 +1944,7 @@ mod tests {
     #[test]
     fn each_integral_is_drawn_with_its_group() {
         let mut app = app_with(&sine(60));
-        let (_, drawn) = draw(&mut app, StatsPlace::Strip, 766.0, 2);
+        let (_, drawn) = draw(&mut app, Room::Short, 766.0, 2);
         let session = line(&drawn, "Session");
         let visible = line(&drawn, "Visible");
         assert!(session.text.contains("V\u{b7}s"), "{}", session.text);
@@ -1940,7 +1959,7 @@ mod tests {
     #[test]
     fn the_columns_line_up() {
         let mut app = app_with(&[1.0, 12.5, 3.25]);
-        let (shape, drawn) = draw(&mut app, StatsPlace::Column, 240.0, 2);
+        let (shape, drawn) = draw(&mut app, Room::Plenty, 240.0, 2);
         assert_eq!(shape, Shape::Columns);
         let min = line(&drawn, "Min");
         assert_eq!(min.text, "Min 1.0000 V 1.0000 V");
@@ -1975,7 +1994,7 @@ mod tests {
         for width in [150.0, 180.0, 230.0] {
             // Five minutes of it: a count of four digits.
             let mut app = app_with(&sine(3000));
-            let (_, drawn) = draw(&mut app, StatsPlace::Strip, width, 2);
+            let (_, drawn) = draw(&mut app, Room::Short, width, 2);
             for d in &drawn {
                 assert!(
                     d.rect.right() <= width + 0.5,
@@ -1993,9 +2012,9 @@ mod tests {
     #[test]
     fn ticking_figures_move_nothing() {
         for (place, width) in [
-            (StatsPlace::Column, 224.0),
-            (StatsPlace::Strip, 520.0),
-            (StatsPlace::Strip, 300.0),
+            (Room::Plenty, 224.0),
+            (Room::Short, 520.0),
+            (Room::Short, 300.0),
         ] {
             let mut app = app_with(&sine(40));
             let (first, before) = draw(&mut app, place, width, 2);
@@ -2020,7 +2039,7 @@ mod tests {
     fn a_wide_panel_spreads_the_columns() {
         let pitch = |width| {
             let mut app = app_with(&[1.0, 12.5, 3.25]);
-            let (shape, drawn) = draw(&mut app, StatsPlace::Column, width, 2);
+            let (shape, drawn) = draw(&mut app, Room::Plenty, width, 2);
             assert_eq!(shape, Shape::Columns, "at {width}");
             let min = line(&drawn, "Min");
             let numbers: Vec<f32> = min
@@ -2082,7 +2101,7 @@ mod tests {
     #[test]
     fn captions_are_centred_over_their_figures() {
         let mut app = app_with(&sine(40));
-        let (_, drawn) = draw(&mut app, StatsPlace::Strip, 766.0, 2);
+        let (_, drawn) = draw(&mut app, Room::Short, 766.0, 2);
         let captions = line(&drawn, "Statistics");
         let session = line(&drawn, "Session");
         let (min_l, min_r) = captions.span_of("Min");
@@ -2098,7 +2117,7 @@ mod tests {
     #[test]
     fn a_narrow_strip_writes_each_group_as_a_line() {
         let mut app = app_with(&sine(40));
-        let (shape, drawn) = draw(&mut app, StatsPlace::Strip, 520.0, 2);
+        let (shape, drawn) = draw(&mut app, Room::Short, 520.0, 2);
         assert_eq!(shape, Shape::Lines);
         let session = line(&drawn, "Session");
         assert!(
@@ -2112,7 +2131,7 @@ mod tests {
     #[test]
     fn a_transposed_row_opens_with_its_span_and_count() {
         let mut app = app_with(&sine(40));
-        let (_, drawn) = draw(&mut app, StatsPlace::Strip, 766.0, 2);
+        let (_, drawn) = draw(&mut app, Room::Short, 766.0, 2);
         let session = line(&drawn, "Session");
         assert!(
             session.text.starts_with("Session 3 s #40 "),
@@ -2173,9 +2192,9 @@ mod tests {
         // The narrowest the columns take, where nothing is spread.
         let width = (150..400)
             .map(|w| w as f32)
-            .find(|w| draw(&mut app, StatsPlace::Column, *w, 2).0 == Shape::Columns)
+            .find(|w| draw(&mut app, Room::Plenty, *w, 2).0 == Shape::Columns)
             .expect("columns at some width");
-        let (_, drawn) = draw(&mut app, StatsPlace::Column, width, 2);
+        let (_, drawn) = draw(&mut app, Room::Plenty, width, 2);
         let meta = drawn
             .iter()
             .find(|d| d.text.contains("#20000"))
@@ -2211,7 +2230,7 @@ mod tests {
             .map(|i| 399.0 * (f64::from(i) / 9.0).sin())
             .collect();
         push_in(&mut app, &values, "DC mV", "mV");
-        let (shape, drawn) = draw(&mut app, StatsPlace::Column, 164.0, 2);
+        let (shape, drawn) = draw(&mut app, Room::Plenty, 164.0, 2);
         assert_eq!(shape, Shape::Stacked);
         assert!(drawn.iter().any(|d| d.text.contains("#120000")));
         for d in &drawn {
@@ -2327,10 +2346,10 @@ mod tests {
     #[test]
     fn reset_explains_itself_and_resets() {
         for (place, width) in [
-            (StatsPlace::Column, 224.0),
-            (StatsPlace::Column, 164.0),
-            (StatsPlace::Strip, 766.0),
-            (StatsPlace::Strip, 520.0),
+            (Room::Plenty, 224.0),
+            (Room::Plenty, 164.0),
+            (Room::Short, 766.0),
+            (Room::Short, 520.0),
         ] {
             let mut app = app_with(&sine(40));
             let ctx = crate::app::styled_context();
@@ -2341,7 +2360,7 @@ mod tests {
                     let rect =
                         egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 1200.0));
                     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                        app.show_stats_section(ui, place, 1.0);
+                        show_in(app, ui, place);
                     });
                 })
             };
@@ -2388,10 +2407,10 @@ mod tests {
     #[test]
     fn the_cursors_join_the_table_while_their_tool_is_on() {
         let mut app = app_with(&sine(60));
-        let (_, drawn) = draw(&mut app, StatsPlace::Strip, 766.0, 2);
+        let (_, drawn) = draw(&mut app, Room::Short, 766.0, 2);
         assert!(drawn.iter().all(|d| !d.text.starts_with("A\u{2013}B")));
         app.graph.cursors.active = true;
-        let (_, drawn) = draw(&mut app, StatsPlace::Strip, 766.0, 2);
+        let (_, drawn) = draw(&mut app, Room::Short, 766.0, 2);
         let ab = line(&drawn, "A\u{2013}B");
         assert!(ab.text.contains(crate::NO_DATA), "{}", ab.text);
         assert!(line(&drawn, "Visible").rect.top() < ab.rect.top());
@@ -2399,7 +2418,7 @@ mod tests {
         assert!(app.graph.cursor_readout.is_empty(), "the hint until placed");
 
         app.graph.cursors.place_both(1.0, 3.0);
-        let (_, drawn) = draw(&mut app, StatsPlace::Strip, 766.0, 2);
+        let (_, drawn) = draw(&mut app, Room::Short, 766.0, 2);
         let captions = line(&drawn, "Statistics");
         assert!(captions.text.contains("\u{394}"), "{}", captions.text);
         assert!(

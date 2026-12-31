@@ -14,14 +14,13 @@
 //! the next session's readings unasked.
 
 use super::App;
-use super::appearance::SMALL_TEXT_SIZE;
-use super::controls::remote::{RowField, SplitChip};
+use super::controls::remote::{RowField, SplitChip, field_row};
 use super::marker_list::log_line;
 use super::toast::{Toast, ToastSlot};
 use crate::a11y::AnnouncePolicy;
 use crate::display::ReadingState;
 use crate::graph::{LimitSide, WatchedLimits};
-use crate::layout::{button, pt, text};
+use crate::layout::{Node, button, pt, text};
 use crate::text_marks::MarkStyle;
 use dmm_lib::alarm::{self as lib_alarm, Alarm, Breach, Hysteresis, LimitError, LimitUnit, Limits};
 use dmm_lib::measurement::Measurement;
@@ -43,7 +42,7 @@ pub(super) struct AlarmEditor {
     band: String,
     /// Put the caret in the low field the next time the row is drawn: set
     /// when the chip opens it.
-    focus: bool,
+    pub(super) focus: bool,
 }
 
 impl AlarmEditor {
@@ -280,12 +279,12 @@ impl App {
 
     /// The `Low [ ] High [ ] V [Apply] [Off]` row under the buttons, shown
     /// while the editor is open, laid out as the Scale row is.
-    pub(super) fn show_alarm_editor(&mut self, ui: &mut Ui, scale: f32) {
+    pub(super) fn alarm_editor(&self, ui: &Ui) -> Option<Node> {
         if !self.alarm_editor.open {
-            return;
+            return None;
         }
-        // Floored at the 11 pt minimum, as the Scale row's.
-        let size = (12.0 * scale).max(SMALL_TEXT_SIZE);
+        // As the Scale row's.
+        let size = 12.0;
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
         // What the limits are in, or why they are idle.
         let alarm = self.alarm.as_ref();
@@ -339,10 +338,8 @@ impl App {
             .as_ref()
             .and_then(|m| lib_alarm::limit_unit(m))
             .map(str::to_string);
-        let focus = std::mem::take(&mut self.alarm_editor.focus);
-        let l10n = &self.l10n;
         let editor = &self.alarm_editor;
-        let gap = 3.0 * scale;
+        let gap = 3.0;
         let field =
             |id, caption: Cow<'_, str>, hint: Cow<'_, str>, typed: &str, draft, judge| RowField {
                 id,
@@ -372,7 +369,7 @@ impl App {
             )
         };
         let low = RowField {
-            focus,
+            focus: editor.focus,
             ..limit(
                 "alarm-low-field",
                 tr!(l10n, "alarm-low"),
@@ -422,7 +419,7 @@ impl App {
             })
             .into(),
         ]);
-        self.show_field_row(ui, items, gap);
+        Some(field_row(ui, items, gap))
     }
 
     /// Start a new alarm on `limits` and its hysteresis `band`, or stop the

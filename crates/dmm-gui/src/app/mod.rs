@@ -636,24 +636,19 @@ pub struct App {
     /// The export waiting on its save dialog or its write, if any.
     export: Option<PendingExport>,
     meter_fit: MeterFit,
-    /// What each column of the layout measured of itself last frame.
-    column_heights: [layout::ColumnHeights; crate::settings::layouts::MAX_COLUMNS],
     /// What the window's height keeps from the columns with the settings
     /// closed, which the forms of their panels are picked from.
     columns_under_window: Option<f32>,
-    /// The forms of the column being drawn.
-    forms: layout::Forms,
-    /// The size the reading's value was last drawn at in a column, which
-    /// the forms count the reading's height from.
+    /// The size the reading's value was last drawn at in a column, which it
+    /// keeps when the link is lost.
     reading_size_drawn: f32,
-    /// What the reading in a column and the statistics remember of their
-    /// layouts.
-    kept_reading: crate::layout::Kept,
+    /// What each column, and the statistics under the big meter, remember of
+    /// their layouts.
+    kept_columns: [crate::layout::Kept; crate::settings::layouts::MAX_COLUMNS],
     kept_stats: crate::layout::Kept,
-    /// Each column's forms and the height it left its graph or recording,
-    /// for the tests of the forms.
+    /// What each column was last drawn as, for the tests.
     #[cfg(test)]
-    column_seen: [Option<(layout::Forms, f32, f32)>; crate::settings::layouts::MAX_COLUMNS],
+    column_seen: [Option<layout::ColumnSeen>; crate::settings::layouts::MAX_COLUMNS],
     /// How wide the Statistics columns have been drawn since its figures
     /// started over.
     stats_widths: stats_panel::StatsWidths,
@@ -877,13 +872,11 @@ impl App {
             theme_save: Default::default(),
             export: None,
             meter_fit: MeterFit::new(),
-            column_heights: Default::default(),
             columns_under_window: None,
-            forms: layout::Forms::FULL,
             #[cfg(test)]
             column_seen: Default::default(),
             reading_size_drawn: crate::display::BASE_READING_FONT_SIZE,
-            kept_reading: crate::layout::Kept::default(),
+            kept_columns: Default::default(),
             kept_stats: crate::layout::Kept::default(),
             stats_widths: stats_panel::StatsWidths::default(),
             big_meter_mode: BigMeterMode::Off,
@@ -1300,7 +1293,8 @@ impl App {
                         // No Scale or Alarm row: a row of fields drawn at the
                         // big meter's size takes room the fit gave the
                         // reading. Their chips switch them on and off.
-                        self.show_remote_controls(ui, below, false);
+                        let controls = self.remote_controls(ui, below, false);
+                        crate::layout::show_plain(self, ui, &controls);
                     }
 
                     if self.big_meter_mode == BigMeterMode::Off {
@@ -1314,7 +1308,7 @@ impl App {
                         if self.settings.shows(Panel::Statistics) {
                             ui.add_space(12.0 * below);
                             ui.separator();
-                            self.show_stats_section(ui, stats_panel::StatsPlace::Column, below);
+                            self.show_stats_section(ui, stats_panel::StatsPlace::BigMeter, below);
                         }
                     }
 
@@ -1445,13 +1439,8 @@ impl App {
     /// single column in a narrow one. The window's minimum size follows the
     /// choice before the layout is drawn.
     ///
-    /// Returns where the toast hangs from, and the panels' page scrollers
-    /// (`None` with the meter alone).
-    fn show_window(
-        &mut self,
-        ui: &mut egui::Ui,
-        ctx: &egui::Context,
-    ) -> (f32, Option<layout::Columns>) {
+    /// Returns where the toast hangs from.
+    fn show_window(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> f32 {
         let minimal = self.big_meter_mode == BigMeterMode::Minimal;
         // Where the toast hangs from: under the bar (and under the settings
         // rows it opens), at the window's top edge when there is no bar.
@@ -1484,27 +1473,22 @@ impl App {
         };
         self.update_min_window_size(ctx, content, bar_h);
 
-        let columns = match content {
+        match content {
             WindowContent::ReadingOnly | WindowContent::Meter => {
                 self.show_meter_only(ui, ctx, minimal);
-                None
             }
             WindowContent::Panels => self.show_layout(ui, frame_fill),
-        };
+        }
         // After the reading, whose pin opens it.
         self.show_pin_list(ctx);
-        (toast_top, columns)
+        toast_top
     }
 
     /// Draw the layout in use: its columns that show a panel, left to
     /// right. The one holding the graph, or the recording where no graph is
     /// shown, takes the width the others leave; a column with nothing
     /// shown takes none.
-    fn show_layout(
-        &mut self,
-        ui: &mut egui::Ui,
-        frame_fill: egui::Color32,
-    ) -> Option<layout::Columns> {
+    fn show_layout(&mut self, ui: &mut egui::Ui, frame_fill: egui::Color32) {
         let layout = self.settings.layouts.current().clone();
         let columns: Vec<(usize, Vec<Panel>)> = (0..layout.columns())
             .map(|c| {
@@ -1520,35 +1504,21 @@ impl App {
                 .iter()
                 .position(|(_, panels)| panels.contains(&panel))
         };
-        let flexible = holds(Panel::Graph).or_else(|| holds(Panel::Recording))?;
-        let reading = holds(Panel::Reading)?;
+        let Some(flexible) = holds(Panel::Graph).or_else(|| holds(Panel::Recording)) else {
+            return;
+        };
         let mut wishes: Vec<f32> = columns
             .iter()
             .map(|(c, _)| layout.column_widths[*c])
             .collect();
         let kept = wishes.clone();
-        let scrollers = self.show_columns(ui, frame_fill, &columns, flexible, &mut wishes);
+        self.show_columns(ui, frame_fill, &columns, flexible, &mut wishes);
         if wishes != kept {
             let widths = &mut self.settings.layouts.current_mut().column_widths;
             for ((c, _), wish) in columns.iter().zip(wishes) {
                 widths[*c] = wish;
             }
         }
-        let (mut in_reading, mut in_flexible, mut rest) = (None, None, Vec::new());
-        for (i, scroller) in scrollers.into_iter().enumerate() {
-            if i == reading {
-                in_reading = Some(scroller);
-            } else if i == flexible {
-                in_flexible = Some(scroller);
-            } else {
-                rest.push(scroller);
-            }
-        }
-        Some(layout::Columns {
-            reading: in_reading?,
-            graph: in_flexible,
-            rest,
-        })
     }
 
     /// Keep the window's minimum size, and its size, fitting what this frame
@@ -1829,7 +1799,7 @@ impl eframe::App for App {
             self.on_first_frame(&ctx);
         }
 
-        let (toast_top, _) = self.show_window(ui, &ctx);
+        let toast_top = self.show_window(ui, &ctx);
 
         self.show_toast(&ctx, toast_top);
         self.show_shortcut_help(&ctx);

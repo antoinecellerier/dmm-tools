@@ -4,7 +4,6 @@
 //! the drag-resizable split between the graph and the recording panel.
 
 use crate::app::shortcuts::{Keymap, Shortcut};
-use crate::settings::Panel;
 use dmm_shared::export::Rows;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::{tr, tr_keys};
@@ -14,13 +13,15 @@ use std::time::Instant;
 
 use super::capture::CaptureLayout;
 use super::export::{ExportError, ExportFormat};
-use super::layout::in_panel_scope;
+use super::layout::resized;
+use super::marker_list::log_least_height;
 use super::toast::{Toast, ToastSlot};
 use super::{App, ConnectionState};
 use crate::a11y::ResponseA11yExt;
 use crate::graph::{Among, Direction, Feed, MenuAction, NoFurther};
 use crate::layout::{
-    Item, Kept, Node, Piece, Text, button, column, custom, pt, row, show, text, text_size, wrap,
+    Item, Kept, LINE_ACROSS, Node, Piece, Text, button, column, custom, least, pt, row, text,
+    text_size, wrap,
 };
 use crate::recording::{BufferRole, Recording};
 use crate::settings::{GraphLines, MIN_RECORDING_HEIGHT};
@@ -120,28 +121,6 @@ fn discard_prompt(
     (heading.into_owned(), text.into_owned())
 }
 
-/// Smallest height the graph + recording split is squeezed into; below it the
-/// column that holds the split scrolls instead of shrinking it further.
-///
-/// Room for the floors the split and its two halves enforce: the graph's
-/// toolbar on one row, the plot and minimap's `MIN_PLOT_AND_TRACE` and what
-/// the minimap keeps around its trace (`under_plot`, both in
-/// `crate::graph`), the drag divider and the recording
-/// panel's [`MIN_RECORDING_HEIGHT`], plus the item spacing between them. An
-/// estimate rather than their sum: the toolbar's height is only known once
-/// it is drawn.
-const MIN_SPLIT_HEIGHT: f32 = 240.0;
-
-/// The least height of the recording in a column without the graph: its
-/// buttons, the count and a few rows of the log. Under it the column
-/// scrolls.
-const MIN_LOG_PART_HEIGHT: f32 = 100.0;
-
-/// The least height the split hands the graph, however tall the recording
-/// panel was dragged. The graph's own floors take more than this, and what
-/// it draws past it pushes the recording panel down.
-const MIN_GRAPH_HEIGHT: f32 = 80.0;
-
 /// What the discard prompt is asking to go ahead with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DiscardFor {
@@ -174,6 +153,9 @@ pub(super) struct RecordingPanel {
     /// The Export… menu opened this frame; its first entry still has to be
     /// given the focus — see `show_export_menu`.
     export_menu_focus_pending: bool,
+    /// How high the panel could be made beside the graph when it was last
+    /// drawn, for the line between them.
+    pub(super) most_height: f32,
 }
 
 /// The digits the meter showed for its reading taken at `at`, of the
@@ -403,13 +385,6 @@ impl App {
         }
     }
 
-    /// The recording panel, in the height `ui` has left.
-    fn show_recording_section(&mut self, ui: &mut Ui) {
-        let node = self.recording(ui);
-        let area = ui.available_rect_before_wrap();
-        show(self, ui, area, &node, &mut Kept::default());
-    }
-
     /// The buttons, what Export… saves, and the log, which takes the rest.
     fn recording(&self, ui: &Ui) -> Node {
         let small = text_size(ui, &TextStyle::Small);
@@ -422,7 +397,8 @@ impl App {
             let log = custom("recording log", egui::Vec2::ZERO, |app, at| {
                 app.show_log(at.ui);
             });
-            // Drawn even with no room left: a note in it keeps the focus.
+            // Never without a height: a note in a log that isn't drawn would
+            // lose the focus.
             items.push(Node::from(log).grow(1.0).least(1.0));
         }
         column(items).gap(pt(ui.spacing().item_spacing.y))
@@ -715,62 +691,6 @@ impl App {
         }
     }
 
-    /// The part of a column that takes the height its other panels leave:
-    /// `items`, from the first of the graph and the recording shown in the
-    /// column to the last, with any panel between them.
-    ///
-    /// Inside a scroll area `ui.available_height()` is the viewport rather
-    /// than what is left of the window, so the height is allocated
-    /// explicitly: the rest of the viewport, less `kept.tail` for the panels
-    /// under this part, while the column fits — content then equals
-    /// viewport and no scrollbar appears — and [`App::part_least_height`]
-    /// once it doesn't, so the graph stays usable and the column scrolls
-    /// instead. `floor()` keeps a fractional viewport from spilling the
-    /// content a hair past it and raising a scrollbar on a window that fits.
-    ///
-    /// The least height also keeps the recording's log a few rows: the
-    /// graph can be drawn taller than the part it is given, and the log
-    /// takes what is left. What it lacked this frame is added the next.
-    ///
-    /// Returns the height of the panels between the graph and the
-    /// recording, for the next frame's `kept.middle`.
-    pub(super) fn show_stretch_part(
-        &mut self,
-        ui: &mut Ui,
-        items: &[Panel],
-        kept: super::layout::ColumnHeights,
-    ) -> f32 {
-        let has_graph = items.contains(&Panel::Graph);
-        let has_recording = items.contains(&Panel::Recording);
-        let mut least = self.part_least_height(ui.available_width(), has_graph) + kept.middle;
-        if has_recording {
-            least += self.marker_list.split_extra();
-        }
-        let height = (ui.available_height() - kept.tail).max(least).floor();
-        let (squeezed, middle) = ui
-            .allocate_ui(egui::vec2(ui.available_width(), height), |ui| {
-                self.show_stretch_items(ui, items, kept.middle)
-            })
-            .inner;
-        if has_recording && self.marker_list.settle_split_extra(squeezed) {
-            ui.ctx().request_repaint();
-        }
-        middle
-    }
-
-    /// The least height of a part with the graph, with or without the
-    /// recording under it: [`MIN_SPLIT_HEIGHT`], and the histogram's band
-    /// at its least when the graph shows one, so a short window scrolls
-    /// the column rather than squash the graph. The recording on its own
-    /// gives way much further: its buttons and a few rows of the log.
-    fn part_least_height(&self, width: f32, has_graph: bool) -> f32 {
-        if has_graph {
-            MIN_SPLIT_HEIGHT + self.graph.histogram_band_height(width)
-        } else {
-            MIN_LOG_PART_HEIGHT
-        }
-    }
-
     /// What the graph asked of the app this frame: its marker actions, and the
     /// past of a line picked, and the lines the user chose or a histogram size
     /// dragged, which the settings remember.
@@ -832,10 +752,11 @@ impl App {
         self.toasts.push(Toast::info(message.into_owned()));
     }
 
-    /// Render the graph+recording area with a resizable drag separator between them.
     /// Draw the graph, its cursor readout brought up to this frame first,
     /// and take what it asked of the app.
-    fn show_graph(&mut self, ui: &mut Ui, tc: &crate::theme::ThemeColors) {
+    fn show_graph(&mut self, ui: &mut Ui) {
+        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        self.graph.solid_lines = self.settings.graph_lines == GraphLines::Solid;
         self.update_cursor_readout();
         let feed = self.graph_feed();
         let limits = self.watched_limits();
@@ -844,7 +765,7 @@ impl App {
         self.graph.feed = feed;
         self.graph.key_text = super::shortcuts::graph_key_text(&self.keymap, ui.ctx(), &self.l10n);
         self.graph
-            .show(ui, &self.l10n, tc, &self.markers, limits, &digits);
+            .show(ui, &self.l10n, &tc, &self.markers, limits, &digits);
         self.take_graph_actions(ui.ctx());
     }
 
@@ -868,93 +789,43 @@ impl App {
         }
     }
 
-    /// Draw `items` in the height `ui` has: the graph takes what the
-    /// recording panel's kept height leaves, and the recording panel, alone
-    /// or under the graph, the rest. A separator parts them; the one on the
-    /// recording panel's side facing the graph is the handle that resizes
-    /// it. `middle` is last frame's height of the panels between the two.
-    ///
-    /// Returns whether the recording panel had less room than its height —
-    /// the graph drew taller than its share, as it does in a short part —
-    /// and this frame's height of the panels between.
-    fn show_stretch_items(&mut self, ui: &mut Ui, items: &[Panel], middle: f32) -> (bool, f32) {
-        // Built before `self.graph` is borrowed mutably below: the palette
-        // reads `self.settings`, which the borrow checker would otherwise
-        // see as overlapping.
+    /// The graph, which takes the height the other panels leave in a column
+    /// `width` wide, and the least it takes there.
+    pub(super) fn graph_panel(&mut self, ui: &Ui, width: f32) -> (Node, f32) {
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        self.graph.solid_lines = self.settings.graph_lines == GraphLines::Solid;
-        let total = ui.available_height();
-        let width = ui.available_width();
-        let graph_at = items.iter().position(|p| *p == Panel::Graph);
-        let recording_at = items.iter().position(|p| *p == Panel::Recording);
-        let both = graph_at.is_some() && recording_at.is_some();
-        let graph_first = graph_at < recording_at;
-        // The panel alone: the part is all it has.
-        let mut squeezed = graph_at.is_none();
-        let mut between = 0.0;
-        // The next separator is the recording panel's handle.
-        let mut handle_next = false;
-        let mut prev = None;
-        for &panel in items {
-            match panel {
-                Panel::Graph if both && graph_first => {
-                    let height =
-                        (total - self.settings.recording_height() - middle).max(MIN_GRAPH_HEIGHT);
-                    let graph = ui.allocate_ui(egui::vec2(width, height), |ui| {
-                        in_panel_scope(ui, "graph", |ui| self.show_graph(ui, &tc));
-                    });
-                    squeezed = graph.response.rect.height() > height + 0.5;
-                }
-                Panel::Graph => {
-                    if handle_next {
-                        self.show_recording_divider(ui, total - middle, false);
-                    } else if prev.is_some() {
-                        ui.separator();
-                    }
-                    in_panel_scope(ui, "graph", |ui| self.show_graph(ui, &tc));
-                }
-                Panel::Recording if both && !graph_first => {
-                    // What the graph needs of the part, at the least.
-                    let graph_least = self.part_least_height(width, true) - MIN_RECORDING_HEIGHT;
-                    let height = self
-                        .settings
-                        .recording_height()
-                        .min(total - middle - graph_least)
-                        .max(MIN_RECORDING_HEIGHT);
-                    ui.allocate_ui(egui::vec2(width, height), |ui| {
-                        in_panel_scope(ui, "recording", |ui| self.show_recording_section(ui));
-                    });
-                    squeezed = height + 0.5 < self.settings.recording_height();
-                    handle_next = true;
-                    prev = Some(panel);
-                    continue;
-                }
-                Panel::Recording => {
-                    if both {
-                        self.show_recording_divider(ui, total - middle, true);
-                    }
-                    in_panel_scope(ui, "recording", |ui| self.show_recording_section(ui));
-                }
-                _ => {
-                    if std::mem::take(&mut handle_next) {
-                        self.show_recording_divider(ui, total - middle, false);
-                        prev = None;
-                    }
-                    let top = ui.cursor().top();
-                    self.show_natural_panel(ui, panel, prev);
-                    between += ui.cursor().top() - top;
-                }
-            }
-            handle_next = false;
-            prev = Some(panel);
-        }
-        (squeezed, between)
+        let recording = &self.capture.recording;
+        let digits = |at, label: Option<&str>| reading_digits(recording, at, label);
+        let least = self.graph.least_height(ui, &self.l10n, &tc, &digits, width);
+        let graph = custom("graph", egui::Vec2::ZERO, |app, at| app.show_graph(at.ui));
+        (graph.into(), least)
     }
 
-    /// The separator between the graph and the recording panel, dragged to
-    /// resize the panel within the `total` height the two share. `above` says the handle
-    /// is over the panel, so moving it up grows the panel.
-    fn show_recording_divider(&mut self, ui: &mut Ui, total: f32, above: bool) {
+    /// The recording, and the least height it takes in `width`: its buttons
+    /// and a few rows of its log.
+    pub(super) fn recording_part(&self, ui: &Ui, width: f32) -> (Node, f32) {
+        let node = self.recording(ui);
+        let buttons = least(ui, &node, width, &Kept::default()).h;
+        let log = if self.has_log() {
+            log_least_height(ui)
+        } else {
+            0.0
+        };
+        (node, buttons + log)
+    }
+
+    /// The line between the graph and the recording, that resizes the
+    /// recording. It is `above` it or, where the graph is lower, under it.
+    pub(super) fn recording_divider(&self, above: bool) -> Node {
+        let size = egui::vec2(0.0, LINE_ACROSS);
+        custom("recording divider", size, move |app, at| {
+            app.show_recording_divider(at.ui, above);
+        })
+        .into()
+    }
+
+    /// Draw the [`recording_divider`](Self::recording_divider) and keep the
+    /// height it is moved to. Moved up, one `above` the recording grows it.
+    fn show_recording_divider(&mut self, ui: &mut Ui, above: bool) {
         let grows = if above { 1.0 } else { -1.0 };
         let sep = ui.separator();
         // Neither panel's: an id of its own, whichever column holds them.
@@ -973,24 +844,20 @@ impl App {
                 egui::Sense::drag(),
             )
             .a11y_label(&tr!(self.l10n, "recording-resize.a11y"));
-        let fit = |height: f32| {
-            height.clamp(
-                MIN_RECORDING_HEIGHT,
-                (total - MIN_GRAPH_HEIGHT).max(MIN_RECORDING_HEIGHT),
-            )
-        };
-        let before = self.settings.recording_height();
-        if sep_response.dragged() {
-            self.settings
-                .set_recording_height(fit(before - grows * sep_response.drag_delta().y));
-        }
         // Keyboard resize when focused: Up moves the divider up, Down
         // moves it down. Matches mouse-drag direction.
-        let delta =
+        let mut moved =
             crate::a11y::arrow_resize(ui.ctx(), sep_id, crate::a11y::ResizeAxis::Vertical, 20.0);
-        if delta != 0.0 {
-            self.settings
-                .set_recording_height(fit(self.settings.recording_height() + grows * delta));
+        if sep_response.dragged() {
+            moved -= sep_response.drag_delta().y;
+        }
+        if moved != 0.0 {
+            let kept = self.settings.recording_height();
+            let most = self.recording_panel.most_height.max(MIN_RECORDING_HEIGHT);
+            let heights = MIN_RECORDING_HEIGHT..=most;
+            if let Some(height) = resized(kept, kept.min(most), grows * moved, heights) {
+                self.settings.set_recording_height(height);
+            }
         }
         crate::a11y::paint_focus_ring(ui, &sep_response);
         // Lit while hovered or held, as the columns' edges and the
@@ -1024,9 +891,18 @@ mod tests {
     #[test]
     fn the_count_stays_whole_or_inside_its_column() {
         let ctx = crate::app::styled_context();
-        for (width, lines) in [(400.0, 1), (150.0, 2), (62.0, 6)] {
+        for (width, lines, full) in [
+            (400.0, 1, false),
+            (150.0, 2, false),
+            (62.0, 6, false),
+            (150.0, 2, true),
+            (62.0, 4, true),
+        ] {
             let mut app = connected_to("mock");
             app.toggle_recording();
+            if full {
+                app.capture.recording.set_max_samples(0);
+            }
             let mut drawn = egui::Rect::NOTHING;
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0));
             crate::app::test_support::headless_frame(&ctx, Some(screen), None, vec![], |ui| {
@@ -1084,28 +960,27 @@ mod tests {
         assert_eq!(importing.graph_feed(), Feed::Expected);
     }
 
-    /// A histogram band under the minimap raises the split's floor by its
-    /// least height, so a short column scrolls rather than squash it, but not
-    /// by a height dragged larger; a strip beside the plot, or no histogram,
-    /// leaves the floor alone.
+    /// A histogram band under the minimap raises the graph's least height by
+    /// its own, so a short column scrolls rather than squash it, but not by a
+    /// height dragged larger; a strip beside the plot leaves it alone.
     #[test]
-    fn a_histogram_band_raises_the_split_floor() {
+    fn a_histogram_band_raises_the_graphs_least_height() {
+        let ctx = crate::app::styled_context();
         let mut app = test_app();
-        assert_eq!(app.part_least_height(400.0, true), MIN_SPLIT_HEIGHT);
+        let least = |app: &mut App, width| {
+            let mut least = 0.0;
+            crate::app::test_support::headless_frame(&ctx, None, None, vec![], |ui| {
+                least = app.graph_panel(ui, width).1;
+            });
+            least
+        };
+        let without = [400.0, 2000.0].map(|width| least(&mut app, width));
         app.graph.show_histogram = true;
         app.graph.histogram_sizes.1 = 400.0;
-        let least = crate::graph::histogram::MIN_BAND_HEIGHT;
-        let floor = app.part_least_height(400.0, true);
-        assert!(floor > MIN_SPLIT_HEIGHT + least, "{floor}");
-        assert!(
-            floor < MIN_SPLIT_HEIGHT + least * 2.0,
-            "not the height dragged: {floor}"
-        );
-        assert_eq!(
-            app.part_least_height(2000.0, true),
-            MIN_SPLIT_HEIGHT,
-            "beside the plot"
-        );
+        let band = least(&mut app, 400.0) - without[0];
+        let lowest = crate::graph::histogram::MIN_BAND_HEIGHT;
+        assert!((lowest..2.0 * lowest).contains(&band), "{band}");
+        assert_eq!(least(&mut app, 2000.0), without[1], "beside the plot");
     }
 
     /// The digits the graph's menu offers to copy are the meter's, for the
@@ -1329,7 +1204,9 @@ mod tests {
                 // read is what takes the focus off a menu entry the
                 // opening click landed outside of.
                 egui::ScrollArea::vertical().show(ui, |ui| {
-                    app.show_recording_section(ui);
+                    let node = app.recording(ui);
+                    let area = ui.available_rect_before_wrap();
+                    crate::layout::show(app, ui, area, &node, &mut Kept::default());
                     crate::a11y::scroll_to_focus(ui);
                 });
                 let ctx = ui.ctx().clone();

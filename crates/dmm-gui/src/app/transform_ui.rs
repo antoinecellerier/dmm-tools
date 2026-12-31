@@ -18,10 +18,9 @@ use dmm_shared::{input, tr};
 use eframe::egui::{self, Ui};
 
 use super::App;
-use super::appearance::SMALL_TEXT_SIZE;
-use super::controls::remote::{RowField, SplitChip};
+use super::controls::remote::{RowField, SplitChip, field_row};
 use super::toast::{Toast, ToastSlot};
-use crate::layout::{button, pt, text};
+use crate::layout::{Node, button, pt, text};
 use crate::text_marks::MarkStyle;
 use std::borrow::Cow;
 
@@ -37,7 +36,7 @@ pub(super) struct TransformEditor {
     pub(super) unit: String,
     /// Put the caret in the scale field the next time the row is drawn: set
     /// when the chip opens it.
-    focus: bool,
+    pub(super) focus: bool,
 }
 
 impl TransformEditor {
@@ -194,14 +193,12 @@ impl App {
 
     /// The `× [scale] + [offset] → [unit] [Apply] [Off]` row under the
     /// buttons, shown while the editor is open.
-    pub(super) fn show_transform_editor(&mut self, ui: &mut Ui, scale: f32) {
+    pub(super) fn transform_editor(&self, ui: &Ui) -> Option<Node> {
         if !self.transform_editor.open {
-            return;
+            return None;
         }
-        // Floored at the 11 pt minimum: this row holds text the user has to
-        // type into.
-        let size = (12.0 * scale).max(SMALL_TEXT_SIZE);
-        let focus = std::mem::take(&mut self.transform_editor.focus);
+        // Over the smallest text: the row has fields to type in.
+        let size = 12.0;
         let l10n = &self.l10n;
         let editor = &self.transform_editor;
         let field =
@@ -217,9 +214,9 @@ impl App {
                 apply: App::apply_transform_fields,
                 size,
             };
-        let gap = 3.0 * scale;
+        let gap = 3.0;
         let factor = RowField {
-            focus,
+            focus: editor.focus,
             typed: editor.scale.clone(),
             judge: Box::new(|app, t| number_mark(&app.l10n, t, Transform::check_scale)),
             ..field(
@@ -262,7 +259,7 @@ impl App {
             })
             .into(),
         ];
-        self.show_field_row(ui, items, gap);
+        Some(field_row(ui, items, gap))
     }
 
     /// Install a transform, resetting everything derived from the old scale.

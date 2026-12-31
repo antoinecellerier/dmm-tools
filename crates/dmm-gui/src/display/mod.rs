@@ -20,8 +20,8 @@ use eframe::egui::{
 use crate::a11y::{AnnouncePolicy, UiA11yExt};
 use crate::theme::ThemeColors;
 pub(crate) use aux_columns::DASHES;
-pub(crate) use aux_fold::{AuxFold, AuxShown, pin_id, pin_room, show_corner_warnings, warns};
-pub(crate) use aux_grid::{aux_color, aux_rows_drawn};
+pub(crate) use aux_fold::{AuxFold, AuxShown, Folded, pin_id, show_corner_warnings, warns};
+pub(crate) use aux_grid::aux_color;
 use aux_grid::{aux_font_size, aux_grid_id, show_sub_values, width_under};
 use aux_scroll::{BAR_ROOM, scrolled_view};
 pub(crate) use column::reading;
@@ -303,14 +303,6 @@ fn value_and_unit_width(ui: &Ui, cx: &ReadingCtx<'_>, m: &Measurement, size: f32
     ui.fonts_mut(|f| f.layout_no_wrap(text, FontId::monospace(size), Color32::WHITE))
         .size()
         .x
-}
-
-/// The largest size at which seven digits, signs and points and a unit of one
-/// character fit a column `room` wide, whatever the reading's own are.
-pub(crate) fn largest_value_size(room: f32) -> f32 {
-    /// A character's width over its size, in the reading's font.
-    const DIGIT: f32 = 0.6;
-    room / (8.0 * DIGIT)
 }
 
 /// The value and its unit as the layouts that size the reading draw them:

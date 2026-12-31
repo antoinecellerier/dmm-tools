@@ -9,12 +9,12 @@ use dmm_shared::{input, tr, tr_keys};
 use eframe::egui::{self, TextStyle, Ui};
 
 use super::field::{Mark, Undrawn};
-use super::{Graph, GraphAction, ReadingDigits, TIME_WINDOWS};
+use super::{Graph, GraphAction, MIN_PLOT_AND_TRACE, ReadingDigits, TIME_WINDOWS, under_plot};
 use crate::a11y::ResponseA11yExt;
 use crate::app::Sizing;
 use crate::layout::{
-    Button, Custom, Item, Node, Piece, Text, choice, column, form, pt, row, show_across, space,
-    text, text_size, wrap, wrap_led,
+    Button, Custom, Item, Node, Piece, Text, choice, column, form, height_across, pt, row,
+    show_across, space, text, text_size, wrap, wrap_led,
 };
 use crate::text_marks::{self, MarkStyle, TextMark};
 use crate::theme::ThemeColors;
@@ -250,6 +250,26 @@ impl Graph {
         show_across(self, ui, &node, &mut kept);
         self.toolbar_kept = kept;
         self.draw_line_list(ui.ctx(), l10n, tc, digits);
+    }
+
+    /// The least height the graph takes in `width`: its toolbar as it is, the
+    /// plot and the minimap at their least, and the histogram's band where it
+    /// is under them.
+    pub(crate) fn least_height(
+        &mut self,
+        ui: &Ui,
+        l10n: &Arc<Localizer>,
+        tc: &ThemeColors,
+        digits: ReadingDigits,
+        width: f32,
+    ) -> f32 {
+        self.fit_axes_to(width);
+        let toolbar = self.toolbar(ui, l10n, tc, digits);
+        height_across(ui, &toolbar, width, &self.toolbar_kept)
+            + ui.spacing().item_spacing.y
+            + under_plot(0.0)
+            + MIN_PLOT_AND_TRACE
+            + self.histogram_band_height(width)
     }
 
     /// Row 1: time presets, LIVE, Y-axis, Reset Zoom. Row 2, present only for
