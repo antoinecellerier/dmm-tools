@@ -252,8 +252,8 @@ const STRONG_TEXT_LIFT: f32 = 0.4;
 
 /// `top`'s colours over `base`'s: every field `top` sets wins.
 pub(crate) fn layered(base: &PaletteOverrides, top: &PaletteOverrides) -> PaletteOverrides {
-    let mut out = base.clone();
-    let mut top = top.clone();
+    let mut out = *base;
+    let mut top = *top;
     for &field in PaletteField::ALL {
         if let Some(c) = *field.override_slot(&mut top) {
             *field.override_slot(&mut out) = Some(c);
@@ -267,6 +267,7 @@ pub(crate) fn layered(base: &PaletteOverrides, top: &PaletteOverrides) -> Palett
 /// Theme-aware color palette. Resolves colors from: override → preset → default.
 /// All preset colors have dark and light variants chosen for WCAG AA contrast
 /// on their respective backgrounds.
+#[derive(Clone, Copy)]
 pub(crate) struct ThemeColors {
     dark: bool,
     kind: ColorPreset,
@@ -280,7 +281,7 @@ impl ThemeColors {
             dark,
             kind: preset,
             preset: preset_colors(preset),
-            overrides: overrides.clone(),
+            overrides: *overrides,
         }
     }
 
@@ -677,7 +678,7 @@ mod tests {
         });
         let themes = crate::theme::named::builtin().iter().map(|theme| {
             let label = format!("{} theme", theme.name);
-            (label, theme.dark, theme.preset, theme.colors.clone())
+            (label, theme.dark, theme.preset, theme.colors)
         });
         presets.chain(themes).collect()
     }

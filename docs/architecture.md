@@ -485,7 +485,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/controls/` | The settings panel, its rows and the meter's remote buttons |
 | `app/layout.rs` | The panels, the columns that stack them and the big meter toggle |
 | `app/big_meter.rs` | The big meter and the minimal mode: what stands around their reading |
-| `app/notes.rs` | The notes under the reading: the help while there is nothing to read, and what is asked or offered |
+| `app/notices.rs` | The notices under the reading: the help while there is nothing to read, and what is asked or offered |
 | `app/window_size.rs` | The smallest window that holds what it shows |
 | `app/stats_panel.rs` | The statistics panel |
 | `app/recording_panel.rs` | The Record / Export / Discard row and the sample log |
@@ -512,7 +512,7 @@ Protocol families are in [protocol.md](protocol.md); each family's internals are
 | `app/test_support.rs` | Test helpers shared across modules |
 | `graph/` | The graph's points and its drawing: the main plot (`egui_plot`), the minimap and the histogram |
 | `display/` | The reading in its three sizes |
-| `layout/` | The pieces a `dmm-layout` tree is made of here, and drawing a solved one with egui |
+| `layout/` | The words a surface is written in, the pieces a `dmm-layout` tree is made of here, and drawing a solved one with egui |
 | `listbox.rs` | The keyboard-driven lists: the choice list the readout selectors, the language and Device lists and the menus share, and the lists of values to tick, for the pins and the graph's lines |
 | `divider.rs` | The line that is dragged, or moved with the arrow keys, to resize a column, the recording or the histogram |
 | `text_marks.rs` | The marks under a text field's entry that won't be used as typed |

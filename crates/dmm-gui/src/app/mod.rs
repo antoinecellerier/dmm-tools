@@ -29,7 +29,7 @@ mod language;
 mod layout;
 mod marker_list;
 mod messages;
-mod notes;
+mod notices;
 mod pins;
 mod plot_input;
 mod recording_panel;

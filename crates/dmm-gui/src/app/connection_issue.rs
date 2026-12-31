@@ -1,7 +1,7 @@
 //! Why the GUI has no readings to show: the failure the acquisition thread
 //! reported, classified once as it arrives ([`Diagnosis`]) and kept whole,
 //! and the notice worded from it for the reading column on every frame, so
-//! a language switch reaches it — text only; `app/notes.rs` and the big meter
+//! a language switch reaches it — text only; `app/notices.rs` and the big meter
 //! draw it.
 
 use dmm_lib::protocol::registry;

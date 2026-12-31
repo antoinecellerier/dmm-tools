@@ -477,7 +477,7 @@ unfolded.
 |---|---|
 | In a column without the graph | Full panel where the column is tall enough, else a single line |
 | In the graph's column | Compact single line |
-| Big meter | Pipe-separated inline summary, scaled with the reading |
+| Big meter | The same line, scaled with the reading |
 
 The one-line forms (big meter, compact, folded) show Resolution and Accuracy
 only. A reading the manual gives no range row for shows its mode's Input Z and
@@ -906,7 +906,7 @@ When started from a terminal, dmm-gui logs there as [dmm-cli](cli-reference.md#e
 
 - Every feature is reachable from the keyboard. See [Keyboard Shortcuts](#keyboard-shortcuts) for the full list.
 - Tab and Shift+Tab cycle through every control in visual order, with a visible focus outline.
-- Custom widgets respond to arrow keys when focused: **Left/Right** pans the graph minimap, **Up/Down** resizes the recording-panel divider, and **Left/Right** resizes a column by the line beside it, and the arrow keys move a panel by its grip in the [Layout](#layout) settings. Inside the Customize colors popup, the saturation/value square and the hue gradient also accept arrow keys.
+- Custom widgets respond to arrow keys when focused: **Left/Right** pans the graph minimap and moves the line between two columns, **Up/Down** moves the line between graph and recording, and the arrow keys move the histogram's edge and, in the [Layout](#layout) settings, a panel by its grip. Inside the Customize colors popup, the saturation/value square and the hue gradient also accept arrow keys.
 - The mode and range dropdowns under the reading, and the Settings **Device**, **Bluetooth device** and **Language** lists, open on Enter or Space; Up/Down move, Enter picks, Esc or Tab closes. In the **Device** list, Left/Right move to the next column. The graph's **Plot:** list works the same. So do the lists under **📌** and the graph's **Show:**, which stay open as Enter or Space ticks a value.
 - Text inputs (Y axis min/max, envelope window seconds, reference values) carry hint text that screen readers announce as the field name.
 - The `?` help overlay and the **What's New** window keep focus inside while open and return it to the control that opened them when closed.

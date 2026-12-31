@@ -21,7 +21,7 @@ use super::App;
 use super::controls::field::Fields;
 use super::controls::remote::SplitChip;
 use super::toast::{Toast, ToastSlot};
-use crate::layout::{Cx, Node, parts, said};
+use crate::layout::{Node, parts, said};
 use crate::text_marks::MarkStyle;
 
 /// Draft text for the three fields, kept apart from the applied
@@ -197,8 +197,7 @@ impl App {
         if !self.transform_editor.open {
             return None;
         }
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let cx = &Cx::new(ui, &self.l10n, &tc);
+        let cx = &self.cx(ui);
         let fields = Fields {
             cx,
             apply: Self::apply_transform_fields,

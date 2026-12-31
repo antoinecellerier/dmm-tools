@@ -7,7 +7,8 @@ use crate::layout::{self, Button, Said, said};
 /// What the graph's parts are made with: their controls act on the graph.
 pub(super) type Cx<'a> = layout::Cx<'a, Graph>;
 
-/// A tool that is on or off, by its chip or its key.
+/// A tool that is on or off, by its chip or its key. An export keeps which
+/// were on, in `view_state.rs`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Tool {
     Mean,

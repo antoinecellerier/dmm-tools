@@ -173,7 +173,7 @@ once.
 experimental meter in use a few days: by then its user knows what works, and
 a first session is no time to ask. Closing it ends it for that meter. The
 date of the first reading stays in the settings file and goes nowhere
-(`app/notes.rs`).
+(`app/notices.rs`).
 
 Smaller choices:
 
@@ -280,6 +280,11 @@ badge can wrap the mode line onto a second row, and the line then keeps that
 row until the mode or the width changes: the sub-values move once, not each
 time the badge comes and goes. The big meter's value changes size once in the
 same way (`display/column.rs`).
+
+**The mode line shrinks before it folds.** A second row takes height from what
+is under it, and smaller text takes nothing away: the mode, the range and every
+badge are still there to read. It folds once its text is the smallest that is
+legible.
 
 **Several sub-values stand in columns, at every size.** Two or more fill as
 many columns as fit, a name at the left and digits right-aligned, where a
@@ -399,8 +404,10 @@ shows and for the span between the cursors
 
 **Statistics is one table that takes the shape its width allows.** Each
 caption is written once over every group, so a figure is read across groups,
-not hunted for in two blocks; where a column is short of height, a group takes
-lines of figures instead.
+not hunted for in two blocks. Too narrow for that, the groups stand under each
+other, and where a column is short of height a group takes lines of figures.
+Both are harder to scan, and are there because every figure is: a small window
+costs the arrangement, never the number.
 
 **Statistics columns only widen until Reset.** They are as wide as the
 widest figure since then, so a figure ticking from 9.99 to 10.00 never

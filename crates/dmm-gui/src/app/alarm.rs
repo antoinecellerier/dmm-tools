@@ -283,8 +283,7 @@ impl App {
         if !self.alarm_editor.open {
             return None;
         }
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let cx = &Cx::new(ui, &self.l10n, &tc);
+        let cx = &self.cx(ui);
         let l10n = cx.l10n;
         let fields = Fields {
             cx,

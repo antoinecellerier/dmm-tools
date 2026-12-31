@@ -199,7 +199,7 @@ impl App {
             name: name.clone(),
             dark,
             preset: tc.preset(),
-            colors: tc.overrides().clone(),
+            colors: *tc.overrides(),
             file: Some(file.clone()),
         });
         catalog.themes.sort_by(|a, b| a.file.cmp(&b.file));

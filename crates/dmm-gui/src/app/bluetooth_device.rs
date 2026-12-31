@@ -852,7 +852,7 @@ mod tests {
                 let ctx = crate::app::styled_context_touch();
                 let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(160.0, 900.0));
                 let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-                    let notes = app.notes(ui, None).into_iter().map(Into::into);
+                    let notes = app.notices(ui, None).into_iter().map(Into::into);
                     let notes = crate::layout::column(notes.collect());
                     crate::layout::show_plain(&mut app, ui, &notes);
                 });
@@ -881,7 +881,7 @@ mod tests {
         ctx.enable_accesskit();
         let frame = |app: &mut App, events| {
             let out = headless_frame(&ctx, None, None, events, |ui| {
-                let notes = app.notes(ui, None).into_iter().map(Into::into);
+                let notes = app.notices(ui, None).into_iter().map(Into::into);
                 let notes = crate::layout::column(notes.collect());
                 crate::layout::show_plain(app, ui, &notes);
             });

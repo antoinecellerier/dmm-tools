@@ -47,7 +47,7 @@ pub(crate) struct Around<'a> {
     /// The notice was on a line under the reading, which its room is kept for.
     pub(crate) gone: Option<&'a str>,
     /// Under the reading, from the top.
-    pub(crate) below: Vec<Node>,
+    pub(crate) below: Vec<Part>,
     /// In the bottom right corner.
     pub(crate) corner: Option<Node>,
     /// Beside it: the folded sub-values that warn, where nothing else says so.
@@ -102,14 +102,14 @@ pub(crate) fn big_reading(
             ways.extend(big.arranged(&reading, some.clone(), Shown::Scrolled));
             value(MIN_BIG_METER_FONT_SIZE, WORDS_SHRINK_TO, ways)
         };
-        vec![
+        forms![
             form("whole", value(WORDS_SHRINK_TO, LARGEST, whole(&big))),
             form("scrolled", scrolled(&big)),
             form("bare", scrolled(&bare)),
         ]
     } else {
         let full = |big| value(MIN_BIG_METER_FONT_SIZE, LARGEST, whole(big));
-        vec![form("whole", full(&big)), form("bare", full(&bare))]
+        forms![form("whole", full(&big)), form("bare", full(&bare))]
     };
     choice("big reading", forms![all.map(|all| form("all", all)), rest]).epoch(&name)
 }
@@ -277,7 +277,7 @@ impl Big<'_> {
         };
         let line = row![dashes(), words(false)].gap(self.cx.gap());
         let under = |big, folds| placed(big, column![dashes(), words(folds)]);
-        let large = vec![
+        let large = forms![
             form("line", placed(self, line)),
             form("under", under(self, false)),
         ];
@@ -285,7 +285,7 @@ impl Big<'_> {
         let small = |big| sized_text(pt(MIN_BIG_METER_FONT_SIZE), under(big, true));
         choice(
             "big reading",
-            vec![
+            forms![
                 form("whole", large),
                 form("small", small(self)),
                 form("bare", small(bare)),

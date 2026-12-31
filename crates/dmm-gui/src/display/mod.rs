@@ -113,7 +113,7 @@ pub(crate) struct ReadingCtx<'a> {
 
 impl<'a> ReadingCtx<'a> {
     fn cx(&self, ui: &'a Ui) -> Cx<'a> {
-        Cx::new(ui, self.l10n, self.tc)
+        Cx::new(ui, self.l10n, *self.tc)
     }
 }
 

@@ -403,7 +403,7 @@ mod tests {
         let colors = colors();
         let out = headless_frame(ctx, Some(screen), Some(time), events, |ui| {
             let specs = Specs {
-                cx: Cx::new(ui, l10n, &colors),
+                cx: Cx::new(ui, l10n, colors),
                 spec: Some(spec),
                 mode_spec: Some(&AC_MODE),
                 manual_url: Some("https://example.com/manual"),
@@ -831,7 +831,7 @@ mod tests {
     fn line(ui: &egui::Ui, spec: Option<&'static SpecInfo>) -> Node {
         let (l10n, colors) = (crate::l10n::english(), colors());
         let specs = Specs {
-            cx: Cx::new(ui, &l10n, &colors),
+            cx: Cx::new(ui, &l10n, colors),
             spec,
             mode_spec: None,
             manual_url: Some("https://example.com/manual"),

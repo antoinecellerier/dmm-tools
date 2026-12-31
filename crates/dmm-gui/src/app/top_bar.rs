@@ -13,7 +13,7 @@ use super::update_check::Tag;
 use super::{App, ConnectionState};
 use crate::layout::{
     AsNode as _, Button, Custom, Cx, Link, Node, button, choice, column, custom, filler, form,
-    landmark, least, link, parts, row, said, show_across, wrap,
+    forms, landmark, least, link, parts, row, said, show_across, wrap,
 };
 
 impl App {
@@ -21,8 +21,7 @@ impl App {
     /// the version, help and settings at the end, on as many rows as they
     /// take.
     pub(super) fn show_top_bar(&mut self, ui: &mut Ui) {
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let cx = &Cx::new(ui, &self.l10n, &tc);
+        let cx = &self.cx(ui);
         let (meter, status, end) = (self.bar_meter(cx), self.bar_status(cx), self.bar_end(cx));
         // The window is never made too narrow for this: the parts in their
         // shortest, with the status beside the buttons.
@@ -79,10 +78,12 @@ impl App {
             Some(other) => words(plain).with_room_for(words(other)),
             None => words(plain).into(),
         };
-        let named = named.map(|named| form("named", words(named)));
-        let forms = named.into_iter().chain([form("plain", plain)]).collect();
+        let forms = forms![
+            named.map(|named| form("named", words(named))),
+            form("plain", plain),
+        ];
         let dot = StatusDot {
-            color: tone.color(cx.tc),
+            color: tone.color(&cx.tc),
             imported: self.source.imported.is_some(),
             hover: hover.clone(),
         };
@@ -120,7 +121,7 @@ impl App {
         };
         choice(
             "update notice",
-            vec![
+            forms![
                 form("full", end(Notice::Link(tag, tag.label(cx.l10n)))),
                 form("short", end(Notice::Link(tag, tag.short_label(cx.l10n)))),
                 form("none", end(Notice::OnVersion(tag))),

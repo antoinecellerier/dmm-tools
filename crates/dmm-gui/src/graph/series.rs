@@ -16,7 +16,7 @@ use eframe::egui::{self, AtomExt as _, Ui};
 
 use super::choice::{Line, LineState};
 use super::key::{KeyStyle, SAMPLE_STROKE, SAMPLE_WIDTH, line_sample};
-use super::toolbar::{Rank, chip_text_width, fit_list_arrow, list_box_size, set_off};
+use super::toolbar::{Group, chip_text_width, fit_list_arrow, list_box_size, set_off};
 use super::{AxisRefusal, Graph, MAX_AXES, MAX_OVERLAYS, ReadingDigits};
 use crate::a11y::ResponseA11yExt;
 use crate::display;
@@ -366,7 +366,7 @@ impl Graph {
                 form("list", line(row![caption(), list])),
             ],
         )
-        .rank(Rank::Plot)
+        .rank(Group::Plot)
     }
 
     /// Plot the series `choice` from now on.
@@ -546,7 +546,7 @@ impl Graph {
             "show group",
             forms![form("all", group(ui, all)), form("drawn", group(ui, drawn))],
         )
-        .rank(Rank::Show)
+        .rank(Group::Show)
     }
 
     /// The chip that draws `line` or stops drawing it. `listed`: beside the

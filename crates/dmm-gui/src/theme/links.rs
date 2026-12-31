@@ -105,27 +105,20 @@ pub(crate) fn apply(dark: bool, base: &ThemeColors, tweaks: &PaletteOverrides) -
     thread_local! {
         static LAST: RefCell<Option<(Key, PaletteOverrides)>> = const { RefCell::new(None) };
     }
-    let key = (
-        dark,
-        base.preset(),
-        base.overrides().clone(),
-        tweaks.clone(),
-    );
-    if let Some(hit) = LAST.with_borrow(|last| {
-        last.as_ref()
-            .filter(|(k, _)| *k == key)
-            .map(|(_, v)| v.clone())
-    }) {
+    let key = (dark, base.preset(), *base.overrides(), *tweaks);
+    if let Some(hit) =
+        LAST.with_borrow(|last| last.as_ref().filter(|(k, _)| *k == key).map(|(_, v)| *v))
+    {
         return hit;
     }
     let out = resolve(dark, base, tweaks);
-    LAST.set(Some((key, out.clone())));
+    LAST.set(Some((key, out)));
     out
 }
 
 fn resolve(dark: bool, base: &ThemeColors, tweaks: &PaletteOverrides) -> PaletteOverrides {
     let mut out = layered(base.overrides(), tweaks);
-    let mut tweaks = tweaks.clone();
+    let mut tweaks = *tweaks;
     // Anchors first, then their followers in an order where every ground a
     // follower is checked against has already settled: the grounds, the
     // border on them, then the text-like colours on top.
@@ -289,7 +282,7 @@ fn follow(follower: Color32, anchor: Color32, new_anchor: Color32) -> Color32 {
 fn keep_floor(tc: &ThemeColors, field: PaletteField, colour: Color32) -> Color32 {
     let [r, g, b, a] = colour.to_srgba_unmultiplied();
     let [l, c, h] = oklch(r, g, b);
-    let mut overrides = tc.overrides().clone();
+    let mut overrides = *tc.overrides();
     for step in 1..=200 {
         for sign in [-1.0, 1.0] {
             let [r, g, b] = from_oklch(l + sign * step as f64 * 0.005, c, h);

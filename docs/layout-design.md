@@ -13,9 +13,9 @@ is drawn.
 
 ```rust
 fn reading_line(&self) -> Node {
-    choice("reading line", vec![
-        form("beside", row(vec![self.value().into(), self.mode().into()])),
-        form("under", column(vec![self.value().into(), self.mode().into()])),
+    choice("reading line", forms![
+        form("beside", row![self.value(), self.mode()]),
+        form("under", column![self.value(), self.mode()]),
     ])
     .rank(Rank::ReadingLine)
 }
@@ -130,6 +130,53 @@ beside them stays.
 at its cheapest with the room held in it, so it follows every change to a
 surface by itself, and not a value that gets shorter.
 
+## Writing a surface
+
+A surface is a method that returns a `Node` and reads as a list of what is on
+screen. What it takes to get there (looking up a message, a colour, a font, an
+id) is behind the words it is written in, which are in
+`crates/dmm-gui/src/layout/build.rs`.
+
+```rust
+fn bar(&self, ui: &Ui) -> Node {
+    let cx = &self.cx(ui);
+    row![
+        cx.text(self.bar_meter_name()).strong(),
+        self.connected().then(|| self.command(cx, Command::Pause)),
+        cx.link(said!(cx, "top-bar-project-link"), PROJECT_URL),
+        filler(),
+        cx.glyph(said!(cx, "top-bar-settings")).does(App::open_settings),
+    ]
+    .gap(cx.gap())
+}
+```
+
+**A list takes whatever can stand in it.** `row!`, `column!` and `wrap!` take a
+text, a button, a node, one that may not be there (an `Option`) and several (a
+`Vec`), with nothing to convert. `parts!` is such a list on its own, to put
+into another, and `forms!` the same for a choice's forms. `filler()` takes the
+room that is left, so what follows it stands at the end.
+
+**The context has what every part needs.** `Cx` holds the language, the theme
+and the sizes in force. `cx.text`, `cx.small` and `cx.note` are the window's
+three kinds of words, and `cx.gap()` its spacing: a surface names what a text
+is, not its size and colour.
+
+**A control is its message.** `said!` looks up a message with its hover and its
+spoken name, and `cx.button`, `cx.chip`, `cx.glyph` or `cx.link` makes the
+control of it. Its id is the message's, unless several share one, which are
+`named` apart.
+
+**A surface says where an action stands, not what it is.** What a button and a
+key both do is in `app/commands.rs` for the top bar and `graph/tools.rs` for
+the graph's tools: the words, whether it is on and what it does. Its key is a
+row of `app/shortcuts/table.rs`. A new action is a variant there, and the
+compiler asks for the rest.
+
+**The reading has a scale.** Its texts and gaps are parts of the value's size,
+all in `display/scale.rs`. A panel's figures and its small print have one size
+each, in `app/appearance.rs`.
+
 ## Pieces
 
 The GUI's side is `crates/dmm-gui/src/layout/`: what a leaf is there, and how a
@@ -188,24 +235,33 @@ They found faults no window had shown yet.
 ## Changing a window
 
 **Another form.** Give the choice one more `form`, in its place from best to
-last. The last is the one a window too small for anything gets, so it takes the
-least; the others need not get smaller one by one. What only some windows have
-room for is a `free` choice, which needs no thought about its rank.
+last. One that has nothing to show this time is left out of the list: an empty
+one always fits, and would stand in front of the forms after it. The last is
+the one a window too small for anything gets, so it takes the least; the others
+need not get smaller one by one. What only some windows have room for is a
+`free` choice, which needs no thought about its rank.
 
 **Something that comes and goes.** A badge or a warning goes into the `wrap` or
 the row it is read with. A row of texts or a `wrap` that is held keeps its
 room. Where that room should be there from the start, as for a longer number,
 it is `room_for` the longest.
 
+**Something only where there is room anyway.** At the end of a line, such as a
+unit or a cable's name: a `free` choice between it and `nothing()`. It shows
+where no line is added by it. In a `fit_width` the text would shrink for it,
+so there `fitting` names what the size goes by, without it.
+
 **What belongs in an epoch.** What makes it another reading: the meter, the mode
 and whether there are sub-values. Not a range, a badge or a setting that can be
 switched on and off, or the room would be let go each time it changes.
 
 **Another panel.** It returns a `Node` and gets a place in the column's tree in
-`app/layout.rs`. If it has forms it needs a `Rank` there: how soon it gives way
-to the others. If its height is open it `grow`s, with the least it can be used
-at and a `comfort`, the height the others leave it before they take more
-themselves.
+`app/layout.rs`. If it has forms it needs a `Rank` in `layout/mod.rs`: how soon
+it gives way to the others. If its height is open it `grow`s, with the least it
+can be used at and a `comfort`, the height the others leave it before they take
+more themselves. The panel itself is a variant of `Panel` in
+`settings/layouts.rs`, in its list of all of them too; the compiler asks for
+its key and its names.
 
 **Something new to draw.** A text, a button or a link is there already. Anything
 else implements `Draw`, or is a `custom` piece where its size is known. In

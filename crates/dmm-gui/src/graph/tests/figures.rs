@@ -9,7 +9,7 @@ fn histogram_hover(g: &Graph) -> String {
     let mut says = String::new();
     headless_frame(&ctx, None, None, vec![], |ui| {
         let (l10n, tc) = (crate::l10n::english(), dark_colors());
-        let cx = crate::layout::Cx::new(ui, &l10n, &tc);
+        let cx = crate::layout::Cx::new(ui, &l10n, tc);
         says = g.tool_says(&cx, Tool::Histogram).hover_text(&l10n);
     });
     says

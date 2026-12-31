@@ -12,7 +12,7 @@ use super::stats_panel::StatsSection;
 use super::{App, BigMeterMode, window_size};
 use crate::a11y::ResponseA11yExt;
 use crate::display::{self, Around, Notice, UNDER_READING};
-use crate::layout::{Node, least, show};
+use crate::layout::{Node, least, parts, show};
 
 /// What the big meter keeps from one frame to the next.
 pub(super) struct BigMeter {
@@ -99,16 +99,17 @@ impl App {
                 help,
                 color: tc.status_warning(),
             });
-        let mut below = Vec::new();
-        if !minimal {
+        let below = parts![
             // No Scale or Alarm row: their chips switch them on and off.
-            below.push(self.remote_controls(ui, UNDER_READING, false));
-        }
-        if panels_hidden {
-            below.extend(self.notes(ui, notice.as_ref()));
-            below.extend(self.specs_under_reading(ui));
-            below.extend(stats.as_ref().map(StatsSection::under_reading));
-        }
+            (!minimal).then(|| self.remote_controls(ui, UNDER_READING, false)),
+            panels_hidden.then(|| {
+                parts![
+                    self.notices(ui, notice.as_ref()),
+                    self.specs_under_reading(ui),
+                    stats.as_ref().map(StatsSection::under_reading),
+                ]
+            }),
+        ];
         let around = Around {
             notice: shown,
             gone: gone.as_deref(),

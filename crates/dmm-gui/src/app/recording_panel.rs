@@ -385,8 +385,7 @@ impl App {
 
     /// The buttons, what Export… saves, and the log, which takes the rest.
     fn recording(&self, ui: &Ui) -> Node {
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let cx = &Cx::new(ui, &self.l10n, &tc);
+        let cx = &self.cx(ui);
         let log = self.has_log().then(|| {
             let log = custom("recording log", egui::Vec2::ZERO, |app, at| {
                 app.show_log(at.ui);
@@ -849,8 +848,7 @@ mod tests {
             let mut drawn = egui::Rect::NOTHING;
             let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0));
             crate::app::test_support::headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-                let tc = app.settings.theme_colors(true);
-                let bar = app.recording_bar(&Cx::new(ui, &app.l10n, &tc));
+                let bar = app.recording_bar(&app.cx(ui));
                 show_across(&mut app, ui, "bar", &bar);
                 drawn = ui.min_rect();
             });

@@ -352,7 +352,8 @@ impl<L> Node<L> {
         self
     }
     /// A choice that takes a better form only where that costs no height: a
-    /// word more on a line, never a line more.
+    /// word more on a line, never a line more. Under a [`fit_width`] it can cost
+    /// the text its size: say what has to fit with [`Self::fitting`].
     pub fn free(mut self) -> Self {
         if let Kind::Choice { free, .. } = &mut self.kind {
             *free = true;

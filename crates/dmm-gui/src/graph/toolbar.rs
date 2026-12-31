@@ -8,13 +8,13 @@ use dmm_shared::l10n::Localizer;
 use dmm_shared::{input, tr, tr_keys};
 use eframe::egui::{self, TextStyle, Ui};
 
-use super::field::{Mark, Undrawn};
+use super::field::{Mark, NumberField, Undrawn};
 use super::tools::{Cx, Tool};
 use super::{Graph, GraphAction, MIN_PLOT_AND_TRACE, ReadingDigits, TIME_WINDOWS, under_plot};
 use crate::a11y::ResponseA11yExt;
 use crate::layout::{
-    AsNode as _, Button, Custom, Node, Part, choice, column, form, height_across, parts, pt, row,
-    said, show_across, space, text, text_size, wrap,
+    AsNode as _, Button, Custom, Node, Part, Said, choice, column, form, forms, height_across,
+    parts, pt, row, said, show_across, space, text, text_size, wrap,
 };
 use crate::text_marks::{self, MarkStyle, TextMark};
 use crate::theme::ThemeColors;
@@ -25,17 +25,18 @@ const READOUT_SIZE: f32 = 11.0;
 /// The room between two groups of a row, or two figures.
 const GROUP_GAP: f32 = 6.0;
 
-/// Which group of the toolbar takes a better form first.
+/// What gives way last comes first: which group of the toolbar takes a better
+/// form before the others.
 #[repr(u8)]
-pub(super) enum Rank {
+pub(super) enum Group {
     Plot,
     Show,
     Readout,
 }
 
-impl From<Rank> for u8 {
-    fn from(rank: Rank) -> Self {
-        rank as Self
+impl From<Group> for u8 {
+    fn from(group: Group) -> Self {
+        group as Self
     }
 }
 
@@ -92,24 +93,8 @@ fn window_label(secs: f64, preset: Option<usize>) -> String {
     }
 }
 
-/// One toolbar text entry: a fixed-width single-line edit with hint and hover
-/// text, under `id`, whose focus a field asks before it is drawn. Parsing
-/// stays at the call site — each field accepts a different shape of value —
-/// and so does the response, which the reference field also takes the focus
-/// from.
-fn text_field(
-    ui: &mut Ui,
-    id: egui::Id,
-    text: &mut String,
-    width: f32,
-    hint: &str,
-    hover: &str,
-) -> egui::Response {
-    let resp = ui.add(text_edit(id, text, width, hint, ui));
-    field_cues(ui, resp, hover)
-}
-
-/// The edit [`text_field`] draws, for a field that lays its text out itself.
+/// A field's edit: one line of a fixed width, under an `id` whose focus is
+/// asked for before it is drawn.
 fn text_edit<'t>(
     id: egui::Id,
     text: &'t mut String,
@@ -127,49 +112,63 @@ fn text_edit<'t>(
         .hint_text(hint)
 }
 
-/// A [`text_field`] holding one number, its entry marked when it doesn't
-/// read as one, which leaves the value in force as it is
-/// ([`crate::text_marks`]); the hover says why.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "text_field's six, and what judging a number needs"
-)]
+/// A field for one number, `width` wide: `said` gives its hint and its hover,
+/// `of` where it is kept, and `typed` reads the draft after an edit. A draft
+/// that doesn't read as a number is marked, leaves the value in force as it is
+/// ([`crate::text_marks`]), and the hover says why.
 fn number_field(
-    ui: &mut Ui,
-    id: egui::Id,
-    text: &mut String,
+    cx: &Cx<'_>,
+    id: &'static str,
     width: f32,
-    hint: &str,
-    hover: &str,
-    l10n: &Localizer,
-    error: egui::Color32,
-) -> egui::Response {
-    let font_id = egui::TextStyle::Body.resolve(ui.style());
-    let margin = ui.spacing().button_padding;
-    let judge = |t: &str| {
-        let t = t.trim();
-        let reads = t.is_empty() || t.parse::<f64>().is_ok_and(f64::is_finite);
-        (!reads).then(|| (MarkStyle::Unread, input::not_a_number(l10n, t).into_owned()))
-    };
-    let (output, why) = text_marks::show_judged(
-        ui,
-        text,
-        // As `text_edit` sets one up.
-        |edit| {
-            edit.id(id)
-                .desired_width(width)
-                .margin(margin)
-                .hint_text(hint)
-        },
-        &font_id,
-        error,
-        &judge,
-    );
-    let hover = match why {
-        Some(why) => format!("{hover}\n{why}"),
-        None => hover.to_string(),
-    };
-    field_cues(ui, output.response.response, &hover)
+    said: Said<'_>,
+    of: fn(&mut Graph) -> &mut NumberField,
+    typed: fn(&mut Graph),
+) -> Node<Graph> {
+    let (l10n, error) = (cx.l10n.clone(), cx.tc.status_error());
+    let (hint, hover) = said.into_words();
+    field(cx.ui, id, width, move |graph, ui| {
+        let id = egui::Id::unique(id);
+        let number = of(graph);
+        // A decade step rewrites a field's text only once it isn't being
+        // typed in.
+        if !ui.memory(|m| m.has_focus(id)) {
+            number.flush();
+        }
+        let judge = |t: &str| {
+            let t = t.trim();
+            let reads = t.is_empty() || t.parse::<f64>().is_ok_and(f64::is_finite);
+            (!reads).then(|| {
+                (
+                    MarkStyle::Unread,
+                    input::not_a_number(&l10n, t).into_owned(),
+                )
+            })
+        };
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let margin = ui.spacing().button_padding;
+        let text = number.text_mut();
+        let (output, why) = text_marks::show_judged(
+            ui,
+            text,
+            // As `text_edit` sets one up.
+            |edit| {
+                edit.id(id)
+                    .desired_width(width)
+                    .margin(margin)
+                    .hint_text(&*hint)
+            },
+            &font,
+            error,
+            &judge,
+        );
+        let hover = match why {
+            Some(why) => format!("{hover}\n{why}"),
+            None => hover.clone(),
+        };
+        if field_cues(ui, output.response.response, &hover).changed() {
+            typed(graph);
+        }
+    })
 }
 
 /// The focus ring and hover text every toolbar field has.
@@ -273,7 +272,7 @@ impl Graph {
         tc: &ThemeColors,
         digits: ReadingDigits,
     ) -> Node<Graph> {
-        let cx = &Cx::new(ui, l10n, tc);
+        let cx = &Cx::new(ui, l10n, *tc);
         let gap = cx.finger_gap(CHIPS);
         let line = |chips: Node<Self>| chips.gap(pt(gap)).line_gap(cx.line_gap());
         // What its chips have needed is kept for one mode of one meter.
@@ -296,9 +295,9 @@ impl Graph {
             apart(cx, self.live_button(cx)),
             apart(cx, self.y_axis_chip(cx)),
             self.y_axis.fixed.then(|| parts![
-                self.y_bound(cx, true),
+                self.y_min(cx),
                 cx.note(".."),
-                self.y_bound(cx, false),
+                self.y_max(cx),
                 // The one the bounds are in: it moves a prefix with an
                 // auto-range step, and the numbers with it.
                 unit.map(|unit| cx.note(unit)),
@@ -344,12 +343,32 @@ impl Graph {
             })
     }
 
-    fn y_bound(&self, cx: &Cx<'_>, min: bool) -> Node<Self> {
-        let (l10n, error) = (cx.l10n.clone(), cx.tc.status_error());
-        let id = if min { Y_MIN_FIELD } else { Y_MAX_FIELD };
-        field(cx.ui, id, Y_FIELD_WIDTH, move |graph, ui| {
-            graph.show_y_bound(ui, &l10n, min, error);
-        })
+    fn y_min(&self, cx: &Cx<'_>) -> Node<Self> {
+        let said = said!(cx, "graph-y-min");
+        number_field(
+            cx,
+            Y_MIN_FIELD,
+            Y_FIELD_WIDTH,
+            said,
+            |graph| &mut graph.y_axis.min,
+            |graph| {
+                graph.y_axis.user_set |= graph.y_axis.min.parse();
+            },
+        )
+    }
+
+    fn y_max(&self, cx: &Cx<'_>) -> Node<Self> {
+        let said = said!(cx, "graph-y-max");
+        number_field(
+            cx,
+            Y_MAX_FIELD,
+            Y_FIELD_WIDTH,
+            said,
+            |graph| &mut graph.y_axis.max,
+            |graph| {
+                graph.y_axis.user_set |= graph.y_axis.max.parse();
+            },
+        )
     }
 
     fn reset_zoom(&self, cx: &Cx<'_>) -> Button<Self> {
@@ -381,7 +400,7 @@ impl Graph {
         let chips = row![TIME_WINDOWS.iter().map(chip).collect::<Vec<_>>()];
         choice(
             "time windows",
-            vec![
+            forms![
                 form("chips", chips.gap(pt(cx.finger_gap(CHIPS)))),
                 form(
                     "list",
@@ -399,32 +418,6 @@ impl Graph {
         Custom::new("graph windows", size, move |graph: &mut Self, at| {
             graph.show_window_list(at.ui, &l10n, &keys, &shown, current);
         })
-    }
-
-    /// One bound of a fixed Y axis.
-    fn show_y_bound(&mut self, ui: &mut Ui, l10n: &Localizer, min: bool, error: egui::Color32) {
-        let (id, bound) = if min {
-            (Y_MIN_FIELD, &mut self.y_axis.min)
-        } else {
-            (Y_MAX_FIELD, &mut self.y_axis.max)
-        };
-        let (hint, hover) = if min {
-            (tr!(l10n, "graph-y-min"), tr!(l10n, "graph-y-min.hover"))
-        } else {
-            (tr!(l10n, "graph-y-max"), tr!(l10n, "graph-y-max.hover"))
-        };
-        let id = egui::Id::unique(id);
-        // A decade step rewrites a field's text only once it isn't being
-        // typed in.
-        if !ui.memory(|m| m.has_focus(id)) {
-            bound.flush();
-        }
-        let width = Y_FIELD_WIDTH;
-        let text = bound.text_mut();
-        let field = number_field(ui, id, text, width, &hint, &hover, l10n, error);
-        if field.changed() && bound.parse() {
-            self.y_axis.user_set = true;
-        }
     }
 
     /// The time windows as one list, for a row too narrow for their chips.
@@ -488,17 +481,19 @@ impl Graph {
     }
 
     fn envelope_window(&self, cx: &Cx<'_>) -> Node<Self> {
-        let hint = tr!(cx.l10n, "graph-envelope-window").into_owned();
-        let hover = tr!(cx.l10n, "graph-envelope-window.hover").into_owned();
-        field(cx.ui, ENVELOPE_FIELD, 30.0, move |graph, ui| {
-            let id = egui::Id::unique(ENVELOPE_FIELD);
-            let window = graph.envelope_window.text_mut();
-            if text_field(ui, id, window, 30.0, &hint, &hover).changed() {
+        let said = said!(cx, "graph-envelope-window");
+        number_field(
+            cx,
+            ENVELOPE_FIELD,
+            30.0,
+            said,
+            |graph| &mut graph.envelope_window,
+            |graph| {
                 // A zero or negative window would bucket every sample
                 // together, so it is left as a draft.
                 graph.envelope_window.parse_if(|v| v > 0.0);
-            }
-        })
+            },
+        )
     }
 
     fn ref_values(&self, cx: &Cx<'_>) -> Node<Self> {
@@ -584,12 +579,12 @@ impl Graph {
         let between = pt(GROUP_GAP + cx.finger_gap(CHIPS));
         choice(
             "cursor readout",
-            vec![
+            forms![
                 form("whole", row![figures()].gap(between).hold("readout")),
                 form("split", wrap![figures()].gap(between).hold("readout lines")),
             ],
         )
-        .rank(Rank::Readout)
+        .rank(Group::Readout)
     }
 
     /// Flip the reference lines, taking the caret into the values field when

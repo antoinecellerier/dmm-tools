@@ -1,4 +1,4 @@
-//! The notes under the reading: the help while there is nothing to read, and
+//! The notices under the reading: the help while there is nothing to read, and
 //! what is asked or offered while there is. The reading column and the
 //! meter-only view draw them; the big-meter modes don't
 //! ([`App::connection_notice`]).
@@ -21,25 +21,24 @@ use crate::layout::{
 const CAPTURE_GUIDE_URL: &str =
     "https://github.com/antoinecellerier/dmm-tools/blob/main/CONTRIBUTING.md#running-a-capture";
 
-/// A note's `blocks`, as far from each other as from what is over it.
-fn note(blocks: Vec<Part>) -> Node {
+/// A notice's `blocks`, as far from each other as from what is over it.
+fn spaced(blocks: Vec<Part>) -> Node {
     let apart = 6.0;
     column![space(0.0, apart), column![blocks].gap(pt(apart))]
 }
 
 impl App {
-    /// Every note there is, `notice` being what is wrong with the link.
-    pub(super) fn notes(&self, ui: &Ui, notice: Option<&ConnectionNotice>) -> Vec<Node> {
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let cx = &Cx::new(ui, &self.l10n, &tc);
-        let notes = [
-            notice.map(|notice| connection_help(cx, notice)),
+    /// Every notice there is, `link` being what is wrong with the connection.
+    pub(super) fn notices(&self, ui: &Ui, link: Option<&ConnectionNotice>) -> Vec<Node> {
+        let cx = &self.cx(ui);
+        let notices = [
+            link.map(|link| connection_help(cx, link)),
             self.bluetooth_offers(cx),
             self.screen_only_note(cx),
             self.late_readings(cx),
             self.capture_ask(cx),
         ];
-        notes.into_iter().flatten().collect()
+        notices.into_iter().flatten().collect()
     }
 
     /// Under a connection notice, what the **Bluetooth device** setting
@@ -56,7 +55,7 @@ impl App {
                 app.choose_bluetooth_device(None);
                 app.connection.needs_reconnect = true;
             });
-            return Some(note(parts![auto]));
+            return Some(spaced(parts![auto]));
         }
         if !self.offers_other_devices() {
             return None;
@@ -74,7 +73,7 @@ impl App {
             row![indent, devices].align(Align::Start)
         });
         let offers = column![row![heading], devices].gap(cx.line_gap());
-        Some(note(parts![offers]))
+        Some(spaced(parts![offers]))
     }
 
     /// The other devices heard, each a button that opens it.
@@ -104,7 +103,8 @@ impl App {
     /// as a CMS's oscilloscope: the readout's dashes alone read as a fault.
     fn screen_only_note(&self, cx: &Cx) -> Option<Node> {
         let words = || cx.note(cx.l10n.help().screen_only_reading()).folds();
-        self.screen_only_note_shown().then(|| note(parts![words()]))
+        self.screen_only_note_shown()
+            .then(|| spaced(parts![words()]))
     }
 
     /// The notice for readings arriving two at a time, until dismissed: the
@@ -120,7 +120,7 @@ impl App {
             app.connection.late_readings = None;
         });
         let advice = cx.small(cx.l10n.late_readings_advice(notice)).folds();
-        Some(note(parts![
+        Some(spaced(parts![
             column![title, advice].gap(cx.line_gap()),
             command.map(|command| command_line(cx, command)),
             notice.report.then(report),
@@ -161,7 +161,7 @@ impl App {
             let steps = column![cx.small(first).folds(), command_line(cx, &command), guide];
             parts![title, cx.small(advice).folds(), steps.gap(cx.line_gap())]
         };
-        Some(note(blocks))
+        Some(spaced(blocks))
     }
 
     fn dismiss_capture_ask(&mut self) {
@@ -201,7 +201,7 @@ fn connection_help(cx: &Cx, notice: &ConnectionNotice) -> Node {
         let found = found.filter(|found| found.leads == leads);
         found.map(|found| unsupported(cx, found))
     };
-    note(parts![
+    spaced(parts![
         cx.text(&notice.title).color(warning).folds(),
         unsupported(true),
         sections,

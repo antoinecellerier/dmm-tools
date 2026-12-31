@@ -1,22 +1,22 @@
 use std::borrow::Cow;
 
 use dmm_lib::flags::StatusFlags;
-use dmm_lib::protocol::command;
+use dmm_lib::protocol::{MeterKey, command};
 use dmm_lib::text::TextKind;
 use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, Ui};
 
-use super::meter_buttons;
-use crate::app::PANEL_TEXT_SIZE;
-use crate::app::{App, Sizing};
+use super::meter_buttons::{self, MeterRow};
+use crate::app::{App, PANEL_TEXT_SIZE, Sizing};
 use crate::layout::{
-    AsNode as _, Button, Len, Node, button, em, filler, pt, row, rule, text, wrap,
+    AsNode as _, Button, Len, Node, Part, Text, button, em, filler, parts, pt, row, rule, text,
+    wrap,
 };
 
 /// A context key's tooltip: a press of the key, or the key's own words when
 /// that wouldn't be true.
-fn context_key_hover(l10n: &Localizer, key: &dmm_lib::protocol::MeterKey) -> String {
+fn context_key_hover(l10n: &Localizer, key: &MeterKey) -> String {
     match key.hover {
         Some(hover) => l10n.label(TextKind::KeyHover, hover).into_owned(),
         None => tr!(
@@ -286,69 +286,95 @@ impl App {
     /// Which buttons there are, which "x" and which keys the reading brings,
     /// and what a click sends are the row's answers (`MeterRow::press`), the
     /// ones a key bound to a button gets.
-    fn meter_controls(&self, ui: &Ui, size: Len) -> Vec<Node> {
-        let Ok(row) = self.meter_row() else {
-            return Vec::new();
-        };
-        let l10n = self.l10n.as_ref();
-        let keys = row.buttons.keys;
-        let press =
-            |command: &'static str, sends: &'static str, word: &str, hover: Cow<'_, str>| {
-                let bound = self.meter_button_keys(ui.ctx(), command);
-                let face = text(word, size).hover(l10n.with_keys(hover, &bound));
-                button(("meter", command), face, move |app, _| {
-                    app.send_command(sends)
-                })
-            };
+    fn meter_controls(&self, ui: &Ui, size: Len) -> Option<Vec<Part>> {
+        let row = &self.meter_row().ok()?;
+        let shared = |shared| self.shared_button(ui, row, shared, size);
+        let context = |key| self.context_button(ui, row, key, size);
+        Some(parts![
+            SHARED.iter().map(shared).collect::<Vec<_>>(),
+            // Last, as they come and go with the mode: a SELECT press that
+            // brings one in leaves SELECT where it was, for the next press.
+            row.buttons
+                .keys
+                .context
+                .iter()
+                .map(context)
+                .collect::<Vec<_>>(),
+        ])
+    }
 
-        let mut out: Vec<Node> = Vec::new();
-        for shared in &SHARED {
-            let Ok(cmd) = row.press(shared.command) else {
-                continue;
-            };
-            let label = row.buttons.shown(shared);
-            let has_exit = shared.exit.is_some_and(|exit| row.buttons.has(exit));
-            let hover = shared_hover(l10n, &keys, cmd, (shared.hover)(l10n, has_exit));
-            let mut body = press(shared.command, cmd, label, hover);
-            if let Some(lit) = shared.lit {
-                body = body.selected(lit(&row.reading.flags));
+    /// A button most meters have, joined with the "x" that ends what it
+    /// starts, which alone on a line would read as belonging to nothing.
+    fn shared_button(
+        &self,
+        ui: &Ui,
+        row: &MeterRow<'_>,
+        shared: &SharedButton,
+        size: Len,
+    ) -> Option<Node> {
+        let l10n = self.l10n.as_ref();
+        let sends = row.press(shared.command).ok()?;
+        let label = row.buttons.shown(shared);
+        let has_exit = shared.exit.is_some_and(|exit| row.buttons.has(exit));
+        let hover = (shared.hover)(l10n, has_exit);
+        let hover = shared_hover(l10n, &row.buttons.keys, sends, hover);
+        let body = self.press_button(ui, shared.command, sends, text(label, size), hover);
+        let body = match shared.lit {
+            Some(lit) => body.selected(lit(&row.reading.flags)),
+            None => body,
+        };
+        let exit = shared.exit;
+        let Some((exit, sends)) = exit.and_then(|exit| Some((exit, row.press(exit).ok()?))) else {
+            return Some(body.into());
+        };
+        let hover = tr!(l10n, "remote-exit.hover", mode = label);
+        let x = self
+            .press_button(ui, exit, sends, text("x", size), hover)
+            .min_size(Sizing::of(ui.ctx()).glyph())
+            .a11y_label(tr!(l10n, "remote-exit.a11y", mode = label))
+            .filled();
+        Some(joined(ui, body, x))
+    }
+
+    /// One of the meter's context keys (ZOTEK's ZERO in capacitance, the
+    /// 121GW's 1kHz in AC, OWON's Hz/Duty, Inrush and the rest, the CM2100B's
+    /// ZERO, the UT61+'s Hz/%, the UT181A's SAVE), only while the reading is
+    /// one it applies to.
+    fn context_button(
+        &self,
+        ui: &Ui,
+        row: &MeterRow<'_>,
+        key: &'static MeterKey,
+        size: Len,
+    ) -> Option<Button> {
+        let button = meter_buttons::Button::Context(key);
+        let word = self.l10n.label(TextKind::Key, key.label);
+        let hover = context_key_hover(&self.l10n, key).into();
+        button.applies(row.reading).then(|| {
+            let sends = button.command();
+            let body = self.press_button(ui, key.command, sends, text(word, size), hover);
+            match row.buttons.keys.lit_by(key.command) {
+                Some(flag) => body.selected(row.reading.flags.get(flag)),
+                None => body,
             }
-            let exit = shared
-                .exit
-                .and_then(|exit| Some((exit, row.press(exit).ok()?)));
-            out.push(match exit {
-                None => body.into(),
-                // A joined "x" alone on a line would read as belonging to
-                // nothing.
-                Some((exit, sends)) => {
-                    let hover = tr!(l10n, "remote-exit.hover", mode = label);
-                    let x = press(exit, sends, "x", hover)
-                        .min_size(Sizing::of(ui.ctx()).glyph())
-                        .a11y_label(tr!(l10n, "remote-exit.a11y", mode = label))
-                        .filled();
-                    joined(ui, body, x)
-                }
-            });
-        }
-        // The meter's context keys (ZOTEK's ZERO in capacitance, the
-        // 121GW's 1kHz in AC, OWON's Hz/Duty, Inrush and the rest, the
-        // CM2100B's ZERO, the UT61+'s Hz/%, the UT181A's SAVE), each only
-        // while the reading is one it applies to. Last, as they come and
-        // go with the mode: a SELECT press that brings one in leaves SELECT
-        // where it was, for the next press.
-        for key in keys.context {
-            let key_button = meter_buttons::Button::Context(key);
-            if key_button.applies(row.reading) {
-                let word = l10n.label(TextKind::Key, key.label);
-                let hover = context_key_hover(l10n, key).into();
-                let mut body = press(key.command, key_button.command(), &word, hover);
-                if let Some(flag) = keys.lit_by(key.command) {
-                    body = body.selected(row.reading.flags.get(flag));
-                }
-                out.push(body.into());
-            }
-        }
-        out
+        })
+    }
+
+    /// A button that `sends` a command to the meter, with the keys bound to
+    /// `command` in its hover.
+    fn press_button(
+        &self,
+        ui: &Ui,
+        command: &'static str,
+        sends: &'static str,
+        face: Text,
+        hover: Cow<'_, str>,
+    ) -> Button {
+        let bound = self.meter_button_keys(ui.ctx(), command);
+        let face = face.hover(self.l10n.with_keys(hover, &bound));
+        button(("meter", command), face, move |app, _| {
+            app.send_command(sends)
+        })
     }
 }
 

@@ -181,7 +181,7 @@ impl Reading<'_> {
         let part = |shown: &str, color| text(shown, VALUE).mono().silent().color(color);
         let digits = part(
             &format_value_display(self.m),
-            value_color(self.m, tc, self.by.state),
+            value_color(self.m, &tc, self.by.state),
         );
         let unit = part(&self.m.unit, tc.reading());
         // Not over blank digits: they have no DC to name.
@@ -264,7 +264,7 @@ impl Reading<'_> {
         let badge =
             |label: Cow<'_, str>, color| self.on_line(text(label, WORDS).strong().color(color));
         let flags = shown_flags(m)
-            .filter_map(|flag| Some(badge(l10n.flag(flag)?, badge_tone(flag, tc))))
+            .filter_map(|flag| Some(badge(l10n.flag(flag)?, badge_tone(flag, &tc))))
             .collect::<Vec<_>>();
         // It has its place while the reading is inside the limits, so the line
         // stays put as readings cross them.
@@ -411,7 +411,7 @@ impl Reading<'_> {
             _ => (
                 aux.value_str(),
                 aux.unit_or(&shown.unit),
-                aux_color(aux, tc),
+                aux_color(aux, &tc),
             ),
         };
         let cell = |shown: String, color| text(shown, WORDS).mono().color(color).silent();
@@ -582,7 +582,7 @@ pub(super) mod tests {
             let around = Around {
                 notice,
                 gone: None,
-                below: vec![text("below", UNDER_READING).into()],
+                below: parts![text("below", UNDER_READING)],
                 corner: None,
                 warnings: None,
             };

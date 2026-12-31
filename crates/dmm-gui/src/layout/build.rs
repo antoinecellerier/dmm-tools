@@ -5,7 +5,7 @@
 //! row![
 //!     cx.text(name).strong(),
 //!     paused.then(|| cx.note("paused")),
-//!     cx.button(said!(cx, "top-bar-clear")).does(App::clear_session),
+//!     cx.button(said!(cx, "graph-reset-zoom")).does(Graph::reset_view),
 //! ]
 //! ```
 
@@ -28,7 +28,7 @@ use crate::theme::ThemeColors;
 pub(crate) struct Cx<'a, C = App> {
     pub(crate) ui: &'a Ui,
     pub(crate) l10n: &'a Arc<Localizer>,
-    pub(crate) tc: &'a ThemeColors,
+    pub(crate) tc: ThemeColors,
     acts_on: PhantomData<fn(&mut C)>,
 }
 
@@ -40,7 +40,7 @@ impl<C> Clone for Cx<'_, C> {
 impl<C> Copy for Cx<'_, C> {}
 
 impl<'a, C: 'static> Cx<'a, C> {
-    pub(crate) fn new(ui: &'a Ui, l10n: &'a Arc<Localizer>, tc: &'a ThemeColors) -> Self {
+    pub(crate) fn new(ui: &'a Ui, l10n: &'a Arc<Localizer>, tc: ThemeColors) -> Self {
         Self {
             ui,
             l10n,
@@ -173,6 +173,11 @@ impl<'a> Said<'a> {
     pub(crate) fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = label.into();
         self
+    }
+
+    /// Its label and its hover, for a control that isn't a button.
+    pub(crate) fn into_words(self) -> (String, String) {
+        (self.label.into_owned(), self.hover.into_owned())
     }
 
     #[cfg(test)]

@@ -605,7 +605,7 @@ mod tests {
     #[test]
     fn builtin_themes_set_every_colour_opaque() {
         for theme in builtin() {
-            let mut colors = theme.colors.clone();
+            let mut colors = theme.colors;
             for &field in PaletteField::ALL {
                 let slot = field.override_slot(&mut colors);
                 let Some(HexColor(c)) = *slot else {

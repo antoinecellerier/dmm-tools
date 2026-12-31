@@ -209,6 +209,12 @@ impl App {
         }
     }
 
+    /// What a surface is made with.
+    pub(super) fn cx<'a>(&'a self, ui: &'a Ui) -> Cx<'a> {
+        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+        Cx::new(ui, &self.l10n, tc)
+    }
+
     /// `shown`, the panels of a column `width` wide, under each other with a
     /// line between them, and the least height of the graph among them.
     ///
@@ -296,13 +302,13 @@ impl App {
             self.transform_editor(ui).map(passing),
             self.alarm_editor(ui).map(passing),
         ];
-        let notes = self.notes(ui, self.connection_notice().as_ref());
-        let notes: Vec<_> = notes.into_iter().map(passing).collect();
+        let notices = self.notices(ui, self.connection_notice().as_ref());
+        let notices: Vec<_> = notices.into_iter().map(passing).collect();
         column![
             display::reading(ui, cx, measurement, folded.as_ref(), size, short),
             self.remote_controls(ui, pt(PANEL_TEXT_SIZE), true),
             editors,
-            notes,
+            notices,
         ]
         .gap(pt(ui.spacing().item_spacing.y))
     }
@@ -425,8 +431,7 @@ impl App {
     /// heading was last left. Their height changes with the range, and holding it
     /// keeps the panels' forms through auto-ranging.
     fn specs_panel(&self, ui: &Ui, beside_graph: bool) -> Node {
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let specs = self.specs(Cx::new(ui, &self.l10n, &tc));
+        let specs = self.specs(self.cx(ui));
         let expanded = self.settings.specs_expanded();
         let full = || specs.panel(expanded).hold("specs full");
         let forms = forms![
@@ -447,8 +452,7 @@ impl App {
 
     /// The specifications under the big meter, on a line of their own.
     pub(super) fn specs_under_reading(&self, ui: &Ui) -> Option<Node> {
-        let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        let specs = self.specs(Cx::new(ui, &self.l10n, &tc));
+        let specs = self.specs(self.cx(ui));
         let line = || specs.line(display::UNDER_READING);
         self.specs_shown().then(line)
     }

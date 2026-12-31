@@ -227,7 +227,7 @@ impl<'de> serde::Deserialize<'de> for HexColor {
 /// own. A field left `None` falls back to the preset's color, or for a
 /// follower moved with its anchor, to where the anchor took it
 /// (`theme::links`).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PaletteOverrides {
     // -- UI chrome --
@@ -1889,9 +1889,9 @@ mod tests {
             ..Default::default()
         };
         let mut overrides = ColorOverrides::default();
-        overrides.set_for_theme("Midnight", tweak.clone());
+        overrides.set_for_theme("Midnight", tweak);
         assert_eq!(overrides.for_theme("MIDNIGHT"), Some(&tweak));
-        overrides.set_for_theme("MIDNIGHT", tweak.clone());
+        overrides.set_for_theme("MIDNIGHT", tweak);
         assert_eq!(overrides.named.len(), 1);
         overrides.set_for_theme("midnight", PaletteOverrides::default());
         assert!(overrides.named.is_empty());
