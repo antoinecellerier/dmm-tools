@@ -18,26 +18,26 @@ use std::time::Instant;
 
 /// The note keeps at least this much room on a line it shares: with less,
 /// the controls start a line of their own.
-pub(super) const MIN_NOTE_WIDTH: f32 = 120.0;
+const MIN_NOTE_WIDTH: f32 = 120.0;
 
 /// The readings are given more room than they take only while that leaves the
 /// note this much, some 35 characters.
-pub(super) const READABLE_NOTE_WIDTH: f32 = 2.0 * MIN_NOTE_WIDTH;
+const READABLE_NOTE_WIDTH: f32 = 2.0 * MIN_NOTE_WIDTH;
 
 /// The least a note is drawn at, in a panel narrower than the controls.
 const SQUEEZED_NOTE_WIDTH: f32 = 40.0;
 
 /// Space between a marker tag's edge and its number.
-pub(super) const TAG_PAD: f32 = 3.0;
+const TAG_PAD: f32 = 3.0;
 /// How far a marker tag's point reaches out towards its reading.
-pub(super) const TAG_TIP: f32 = 5.0;
+const TAG_TIP: f32 = 5.0;
 
 /// The log's font: monospace, so the time, value and unit columns line up.
 pub(super) fn log_font() -> egui::FontId {
     egui::FontId::monospace(11.0)
 }
 
-pub(super) fn log_text_height(ui: &Ui) -> f32 {
+fn log_text_height(ui: &Ui) -> f32 {
     ui.fonts_mut(|f| f.row_height(&log_font()))
 }
 
@@ -218,6 +218,8 @@ impl RowGeometry {
 /// What the log's rows are sized and coloured by, this frame.
 #[derive(Clone, Copy)]
 pub(super) struct LogLayout {
+    /// A row's width.
+    pub(super) width: f32,
     /// A row's height, and each line of a marker's row: one line of the log
     /// font, or under Touch a control's height.
     pub(super) line: f32,
@@ -245,6 +247,58 @@ pub(super) struct LogLayout {
 }
 
 impl LogLayout {
+    /// The layout of a log as wide as `ui`, whose markers' rows say `labels`.
+    /// Every marker's row is arranged by the widest reading and the widest
+    /// tag, so the tags and the controls line up.
+    pub(super) fn new(
+        ui: &Ui,
+        l10n: &Localizer,
+        labels: &[MarkerLabel],
+        tc: &crate::theme::ThemeColors,
+    ) -> Self {
+        let (line, _) = log_row(ui);
+        let weak = ui.visuals().weak_text_color();
+        let egui::Vec2 {
+            x: spacing,
+            y: row_spacing,
+        } = ui.spacing().item_spacing;
+        let delete_width = ui.spacing().interact_size.y.max(line);
+        // A floating scroll bar is drawn over the rows' right end: the ×
+        // stays clear of it.
+        let scroll = &ui.spacing().scroll;
+        let gutter = if scroll.floating {
+            scroll.bar_width + scroll.bar_outer_margin
+        } else {
+            0.0
+        };
+        // A tag with room for three digits, so the notes line up.
+        let number_width =
+            TAG_TIP + 2.0 * TAG_PAD + 3.0 * ui.fonts_mut(|f| f.glyph_width(&log_font(), '0'));
+        let width = ui.available_width();
+        // The controls with the note at its least: number, note, ×, the
+        // gaps between them and the scroll bar's gutter.
+        let controls_width = number_width + delete_width + 2.0 * spacing + gutter + MIN_NOTE_WIDTH;
+        let (widest, tag_width) = marker_text_widths(ui, labels, weak);
+        let others = tag_width.map_or(0.0, |tag| tag + spacing) + spacing + controls_width;
+        let spare = width - others - (READABLE_NOTE_WIDTH - MIN_NOTE_WIDTH);
+        let reading_width = roomy(widest, usual_reading_width(ui, l10n), spare);
+        Self {
+            width,
+            line,
+            text: log_text_height(ui),
+            number_width,
+            delete_width,
+            spacing,
+            row_spacing,
+            gutter,
+            marker: MarkerRow::pack(width, reading_width, tag_width, controls_width, spacing),
+            // The graph's flag colours, a pair its contrast test covers.
+            flag: tc.graph_marker(),
+            flag_text: tc.plot_background(),
+            weak,
+        }
+    }
+
     /// A ui for one part of a row, `width` wide on the line and at the x
     /// `place` names, its content centred on the line.
     pub(super) fn part(&self, row: &mut Ui, (line, x): (usize, f32), width: f32) -> Ui {
@@ -322,16 +376,19 @@ impl MarkerRow {
     }
 }
 
-/// A marker row's text, its wall time then its reading — the sample's line
-/// when the log shows it, otherwise the line the marker kept — and what the
-/// row says of a reading the graph or the recording has dropped.
+/// A marker row's text, and what the row says of a reading the graph or the
+/// recording has dropped.
+pub(super) type MarkerLabel<'a> = (String, Option<Cow<'a, str>>);
+
+/// The label of marker `m`'s row: its wall time then its reading, the
+/// sample's line when the log shows it, otherwise the line the marker kept.
 pub(super) fn marker_row_label<'a>(
     l10n: &'a Localizer,
     m: &Marker,
     sample: Option<&Measurement>,
     graph: &crate::graph::Graph,
     recording: &crate::recording::Recording,
-) -> (String, Option<Cow<'a, str>>) {
+) -> MarkerLabel<'a> {
     let reading = match sample {
         Some(measurement) => log_line(l10n, measurement),
         None => m.reading.clone(),
@@ -354,11 +411,7 @@ pub(super) fn marker_row_label<'a>(
 
 /// The widest of the marker rows' readings, and the widest of their tags
 /// where any row has one.
-pub(super) fn marker_text_widths(
-    ui: &Ui,
-    labels: &[(String, Option<Cow<str>>)],
-    weak: egui::Color32,
-) -> (f32, Option<f32>) {
+fn marker_text_widths(ui: &Ui, labels: &[MarkerLabel], weak: egui::Color32) -> (f32, Option<f32>) {
     let small = egui::TextStyle::Small.resolve(ui.style());
     ui.fonts_mut(|f| {
         let mut width = |text: &str, font: &egui::FontId| {
@@ -379,7 +432,7 @@ pub(super) fn marker_text_widths(
 
 /// How wide a marker's reading is with a prefixed unit and the flags most
 /// meters send.
-pub(super) fn usual_reading_width(ui: &Ui, l10n: &Localizer) -> f32 {
+fn usual_reading_width(ui: &Ui, l10n: &Localizer) -> f32 {
     let flags = [Flag::Hold, Flag::AutoRange].map(|f| l10n.flag(f).unwrap_or_default());
     let usual = format!("00:00:00.000  {:>10} mV [{}]", "0", flags.join(" "));
     ui.fonts_mut(|f| {
@@ -392,7 +445,7 @@ pub(super) fn usual_reading_width(ui: &Ui, l10n: &Localizer) -> f32 {
 /// The room the readings get, the `widest` of which is that wide: the `usual`
 /// width as far as `most` allows, so that a reading marked with HOLD on moves
 /// no note.
-pub(super) fn roomy(widest: f32, usual: f32, most: f32) -> f32 {
+fn roomy(widest: f32, usual: f32, most: f32) -> f32 {
     widest.max(usual.min(most))
 }
 

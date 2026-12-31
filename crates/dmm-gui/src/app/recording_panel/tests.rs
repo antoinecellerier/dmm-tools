@@ -2284,3 +2284,290 @@ fn a_long_mouse_press_on_a_live_log_follows_again_as_it_lifts() {
         );
     }
 }
+
+/// Frames of a live log with nothing pressed.
+fn live_frames(run: &mut MenuRun, frame: &mut u64, t0: Instant, count: u32) {
+    for _ in 0..count {
+        live_frame(run, frame, t0, vec![]);
+    }
+}
+
+/// A quick tap on a live log, or off it.
+fn live_tap(run: &mut MenuRun, frame: &mut u64, t0: Instant, pos: Pos2) {
+    live_frame(run, frame, t0, finger_down(pos));
+    live_frame(run, frame, t0, finger_up(pos));
+    live_frame(run, frame, t0, vec![]);
+}
+
+/// A live log's rows dragged up or down by `dy`, by a finger that stops
+/// before it lifts, so nothing is flung.
+fn live_drag(run: &mut MenuRun, frame: &mut u64, t0: Instant, from: Pos2, dy: f32) {
+    live_frame(run, frame, t0, finger_down(from));
+    let mut pos = from;
+    for step in 1..=10 {
+        pos.y = from.y + dy * step as f32 / 10.0;
+        live_frame(run, frame, t0, finger_moved(pos));
+    }
+    for _ in 0..20 {
+        live_frame(run, frame, t0, finger_moved(pos));
+    }
+    live_frame(run, frame, t0, finger_up(pos));
+}
+
+/// A finger down on the screen, moved to `pos`.
+fn finger_moved(pos: Pos2) -> Vec<egui::Event> {
+    let moved = egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase: egui::TouchPhase::Move,
+        pos,
+        force: None,
+    };
+    vec![moved, egui::Event::PointerMoved(pos)]
+}
+
+/// A live log a finger has been on, following its newest row or, with
+/// `away`, dragged up from it; a frame count, the time of its frames, and a
+/// row in the middle of its view.
+fn touched_log(away: bool) -> (MenuRun, u64, Instant, Instant) {
+    let (mut run, t0) = live_log();
+    let mut n = 0;
+    // Until egui has seen a touch screen, a finger's drag on a row's text
+    // selects it rather than scrolling the log.
+    live_tap(&mut run, &mut n, t0, Pos2::new(796.0, 4.0));
+    if away {
+        let over = sample_rect(&run, row_at(&run, 290).0).center();
+        live_drag(&mut run, &mut n, t0, over, 150.0);
+        live_frames(&mut run, &mut n, t0, 60);
+    }
+    assert_eq!(run.app.marker_list.following(), !away, "to begin with");
+    let recorded = run.app.capture.recording.recording_samples();
+    let middle = recorded
+        .map(|s| s.measurement.timestamp)
+        .filter(|&at| shows_sample(&run, at))
+        .collect::<Vec<_>>();
+    let row = middle[middle.len() / 2];
+    (run, n, t0, row)
+}
+
+/// Whatever holds a live log still, a press, a selection or a note, holds
+/// the rows where they are; as it ends the log follows its newest row again
+/// if it did before, and stays where it is if the user had scrolled away.
+#[test]
+fn a_hold_ends_as_it_began() {
+    let mut failures = Vec::new();
+    for hold in [
+        "press",
+        "press, lifted off the log",
+        "selection",
+        "selection, cleared",
+        "menu",
+        "note",
+        "note, Esc",
+        "note, wheeled",
+        "selection, then a note",
+        "note, then a selection",
+    ] {
+        for away in [false, true] {
+            // A press ends alike however a reading's arrival falls as it lifts.
+            let phases = if hold.starts_with("press") { 6 } else { 1 };
+            for phase in 0..phases {
+                if let Err(e) = held_log(hold, away, phase) {
+                    failures.push(format!("{hold}, scrolled away {away}, phase {phase}: {e}"));
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// One case of [`a_hold_ends_as_it_began`].
+fn held_log(hold: &str, away: bool, phase: u32) -> Result<(), String> {
+    let elsewhere = Pos2::new(796.0, 4.0);
+    let (mut run, mut n, t0, at) = touched_log(away);
+    let row = sample_rect(&run, at).center();
+    let (run, n) = (&mut run, &mut n);
+    let selected = |run: &MenuRun| run.app.marker_list.selected();
+    if hold.starts_with("press") {
+        let over = || vec![egui::Event::PointerMoved(row)];
+        (0..12).for_each(|_| live_frame(run, n, t0, over()));
+        live_frame(run, n, t0, vec![primary_button(row, true)]);
+    } else if hold == "menu" {
+        for events in click_frames(row, egui::PointerButton::Secondary) {
+            live_frame(run, n, t0, events);
+        }
+    } else {
+        live_tap(run, n, t0, row);
+        assert_eq!(selected(run), Some(at), "{hold}");
+    }
+    if hold == "selection, then a note" {
+        live_frames(run, n, t0, 60);
+    }
+    if hold.contains("note") {
+        live_tap(run, n, t0, row);
+        assert!(run.app.marker_list.editing.is_some(), "{hold}");
+    }
+    if hold == "note, then a selection" {
+        live_frames(run, n, t0, 60);
+        live_tap(run, n, t0, row - vec2(0.0, 40.0));
+        assert!(selected(run).is_some_and(|other| other != at), "{hold}");
+    }
+    let held = sample_rect(run, at);
+    live_frames(run, n, t0, 60 + phase);
+    if run.app.marker_list.following() || sample_rect(run, at) != held {
+        return Err("not held still".into());
+    }
+    let wheeled = hold == "note, wheeled";
+    if wheeled {
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: vec2(0.0, 3.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
+        };
+        live_frame(run, n, t0, vec![egui::Event::PointerMoved(row), wheel]);
+        live_frames(run, n, t0, 30);
+        assert_ne!(sample_rect(run, at), held, "{hold}");
+    }
+    match hold {
+        "press" => live_frame(run, n, t0, vec![primary_button(row, false)]),
+        "press, lifted off the log" => {
+            // Past the window's side, level with the row: no drag of the log.
+            let aside = Pos2::new(850.0, row.y);
+            let lifted = primary_button(aside, false);
+            live_frame(run, n, t0, vec![egui::Event::PointerMoved(aside), lifted]);
+        }
+        "menu" | "note, Esc" => live_frame(run, n, t0, key_tap(Key::Escape)),
+        "note" | "note, wheeled" | "selection, then a note" => {
+            live_frame(run, n, t0, key_tap(Key::Enter));
+        }
+        _ => {
+            if hold == "selection, cleared" {
+                // Clear leaves a recording alone, and its log with it.
+                run.app.clear_session();
+            }
+            live_tap(run, n, t0, elsewhere);
+        }
+    }
+    live_frames(run, n, t0, 60);
+    if run.app.marker_list.following() == away {
+        return Err(format!("following {} once it ended", !away));
+    }
+    if away && !wheeled && sample_rect(run, at) != held {
+        return Err("moved once it ended".into());
+    }
+    Ok(())
+}
+
+/// A drag of a log that a selection or a note holds is a look around: as
+/// the hold ends, the log follows its newest row again.
+#[test]
+fn a_drag_during_a_hold_ends_with_it() {
+    for note in [false, true] {
+        let (mut run, mut n, t0, at) = touched_log(false);
+        let row = sample_rect(&run, at).center();
+        live_tap(&mut run, &mut n, t0, row);
+        if note {
+            live_tap(&mut run, &mut n, t0, row);
+        }
+        let held = sample_rect(&run, at);
+        live_drag(&mut run, &mut n, t0, row, 60.0);
+        live_frames(&mut run, &mut n, t0, 30);
+        assert_ne!(sample_rect(&run, at), held, "note {note}: dragged");
+        assert!(!run.app.marker_list.following(), "note {note}: held");
+        if note {
+            assert!(run.app.marker_list.editing.is_some());
+            live_frame(&mut run, &mut n, t0, key_tap(Key::Enter));
+        } else {
+            assert_eq!(run.app.marker_list.selected(), Some(at));
+            live_tap(&mut run, &mut n, t0, Pos2::new(796.0, 4.0));
+        }
+        live_frames(&mut run, &mut n, t0, 60);
+        assert!(run.app.marker_list.following(), "note {note}: ended");
+    }
+}
+
+/// A log scrolled back to its end while a selection or a note holds it
+/// follows from there once the hold ends, however many readings came since.
+#[test]
+fn a_log_scrolled_to_its_end_during_a_hold_follows_after_it() {
+    for hold in ["selection", "note", "note, then a selection"] {
+        let (mut run, mut n, t0, at) = touched_log(true);
+        let row = sample_rect(&run, at).center();
+        live_tap(&mut run, &mut n, t0, row);
+        if hold.starts_with("note") {
+            live_tap(&mut run, &mut n, t0, row);
+        }
+        live_drag(&mut run, &mut n, t0, row, -700.0);
+        if hold == "note, then a selection" {
+            live_tap(&mut run, &mut n, t0, row);
+        }
+        live_frames(&mut run, &mut n, t0, 60);
+        assert!(!run.app.marker_list.following(), "{hold}: held");
+        if hold == "note" {
+            live_frame(&mut run, &mut n, t0, key_tap(Key::Enter));
+        } else {
+            live_tap(&mut run, &mut n, t0, Pos2::new(796.0, 4.0));
+        }
+        live_frames(&mut run, &mut n, t0, 60);
+        assert!(run.app.marker_list.following(), "{hold}: ended");
+    }
+}
+
+/// A drag that takes a row and its open menu out of view closes the menu and
+/// leaves the log where it was dragged to, wherever the finger lifts.
+#[test]
+fn a_drag_that_closes_a_rows_menu_leaves_the_log_there() {
+    for aside in [0.0, 600.0] {
+        let (mut run, mut n, t0, at) = touched_log(false);
+        let row = sample_rect(&run, at).center();
+        for events in click_frames(row, egui::PointerButton::Secondary) {
+            live_frame(&mut run, &mut n, t0, events);
+        }
+        live_frames(&mut run, &mut n, t0, 12);
+        assert_eq!(run.app.marker_list.selected(), Some(at), "{aside}");
+        let start = row - vec2(0.0, 40.0);
+        live_frame(&mut run, &mut n, t0, finger_down(start));
+        let mut to = start;
+        while shows_sample(&run, at) {
+            to.y += 8.0;
+            assert!(to.y < start.y + 600.0, "{aside}: never out of view");
+            live_frame(&mut run, &mut n, t0, finger_moved(to));
+        }
+        to.x += aside;
+        live_frame(&mut run, &mut n, t0, finger_moved(to));
+        live_frame(&mut run, &mut n, t0, finger_up(to));
+        live_frames(&mut run, &mut n, t0, 90);
+        assert_eq!(run.app.marker_list.selected(), None, "{aside}: menu closed");
+        assert!(!run.app.marker_list.following(), "{aside}: back to the end");
+        assert!(!shows_sample(&run, at), "{aside}: where it was dragged to");
+    }
+}
+
+/// A new recording takes the selected row or the note's marker with it, and
+/// its log follows from the start.
+#[test]
+fn a_new_recording_follows_whatever_held_the_last() {
+    for note in [false, true] {
+        for away in [false, true] {
+            let case = format!("note {note}, scrolled away {away}");
+            let (mut run, mut n, t0, at) = touched_log(away);
+            let row = sample_rect(&run, at).center();
+            live_tap(&mut run, &mut n, t0, row);
+            if note {
+                live_tap(&mut run, &mut n, t0, row);
+            }
+            live_frames(&mut run, &mut n, t0, 30);
+            run.app.clear_session();
+            // Stopped, then started afresh.
+            run.app.apply_recording_toggle();
+            run.app.apply_recording_toggle();
+            run.app.trim_markers();
+            live_frames(&mut run, &mut n, t0, 600);
+            assert_eq!(run.app.marker_list.selected(), None, "{case}");
+            assert!(run.app.marker_list.editing.is_none(), "{case}");
+            assert!(run.app.marker_list.following(), "{case}");
+        }
+    }
+}

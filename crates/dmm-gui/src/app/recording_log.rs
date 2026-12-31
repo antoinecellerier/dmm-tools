@@ -7,16 +7,15 @@ mod rows;
 use super::App;
 use super::toast::Toast;
 use crate::markers::Marker;
+use dmm_shared::l10n::Localizer;
 use dmm_shared::tr;
 use eframe::egui::{self, Key, RichText, Ui};
-use std::borrow::Cow;
 use std::time::Instant;
 
 pub(super) use rows::log_line;
 use rows::{
-    LogLayout, LogRows, MIN_NOTE_WIDTH, MarkerRow, READABLE_NOTE_WIDTH, Row, RowGeometry, TAG_PAD,
-    TAG_TIP, delete_button, log_font, log_row, log_text_height, marker_row_label,
-    marker_text_widths, note_field, number_tag, roomy, sample_row, usual_reading_width,
+    LogLayout, LogRows, MarkerLabel, Row, RowGeometry, delete_button, log_font, log_row,
+    marker_row_label, note_field, number_tag, sample_row,
 };
 
 /// Past this many pixels an `f32` position steps by more than one, so the log
@@ -42,33 +41,27 @@ pub(super) struct MarkerList {
     pub(super) focus: Option<u32>,
     /// The note being edited.
     pub(super) editing: Option<NoteEdit>,
+    /// Whether the user wants the log at its newest row: until they scroll
+    /// it away, and again once they scroll it back. What holds the log still
+    /// for a while (see [`Self::resting`]) leaves this as it is, and the log
+    /// goes back to its newest row by it as the hold ends.
+    follow: bool,
     /// Whether the log was scrolled to its newest row last frame.
     following: bool,
-    /// Whether it was, the last frame no pointer was down: a finger's press
-    /// on the log starts a drag of it, which stops it following before the
-    /// press turns out to be a tap.
-    rest_following: bool,
-    /// Scroll the log back to its newest row, from the next frame until it
-    /// is there.
-    pub(super) refollow: bool,
     /// The log's offset at its end, last frame.
     end: f32,
     /// The sample row a finger tapped, or a long press or a right-click
     /// opened the menu of: it keeps its tag, and the log holds still under
     /// it.
     selected: Option<Instant>,
-    /// Whether the log was following its newest row when the selection
-    /// began: it follows again once the selection, or the note it leads to,
-    /// ends.
-    held: Option<bool>,
     /// Whether the menu of the selected row was open last frame.
     menu_open: bool,
     /// Where the log was on screen last frame: a press on it holds it still.
     view: Option<egui::Rect>,
-    /// The offset last frame's rows were drawn at, and whether a press held
-    /// the log then.
-    drawn: (f32, bool),
-    /// The offset the press holding the log holds it at.
+    /// The offset last frame's rows were drawn at.
+    drawn: f32,
+    /// The offset the log was at as the press on it came down, until it
+    /// lifts.
     pressed_at: Option<f32>,
     /// The marker whose row held the focus last frame: drawn wherever it
     /// is, or egui takes the focus from it.
@@ -92,21 +85,10 @@ impl MarkerList {
         self.following
     }
 
-    /// Select the sample row taken at `at`, holding the log still. A
-    /// return to the newest row still owed, a note's that just ended, waits
-    /// for the selection's end.
-    fn select(&mut self, at: Instant) {
-        if self.selected.is_none() {
-            self.held = Some(self.rest_following || std::mem::take(&mut self.refollow));
-        }
-        self.selected = Some(at);
-    }
-
-    /// End the selection, and follow again if the log was following.
-    fn deselect(&mut self) {
-        if self.selected.take().is_some() {
-            self.refollow |= self.held.take().unwrap_or(false);
-        }
+    /// Whether a note being edited, or about to be, or a selected row holds
+    /// the log still. A press on it does too, while it lasts.
+    fn resting(&self) -> bool {
+        self.editing.is_some() || self.focus.is_some() || self.selected.is_some()
     }
 }
 
@@ -118,10 +100,6 @@ pub(super) struct NoteEdit {
     before: String,
     /// Whether this edit has brought the marker into view yet.
     revealed: bool,
-    /// Whether the log was following its newest row when editing began. The
-    /// log holds still while a note is edited; once the edit ends, it
-    /// follows again.
-    pub(super) following: bool,
 }
 
 impl App {
@@ -161,7 +139,6 @@ impl App {
     /// A marker's number, note and `×` sit in a column of their own at the
     /// right, so they line up whatever the reading's line says.
     pub(super) fn show_log(&mut self, ui: &mut Ui) {
-        let text = log_text_height(ui);
         let (line, pitch) = log_row(ui);
         let first = self.first_logged(pitch);
         // A handle, as the end of the log borrows the app.
@@ -180,11 +157,9 @@ impl App {
             && self.capture.recording.sample_at(at).is_none()
         {
             // Its sample is gone from the buffer.
-            self.marker_list.deselect();
+            self.marker_list.selected = None;
         }
 
-        let delete_width = ui.spacing().interact_size.y.max(line);
-        let weak = ui.visuals().weak_text_color();
         // The rest of the panel, floored: past it, the column scrolls.
         let max_height = ui.available_height().max(0.0).floor();
         // A panel squeezed below one row has nowhere to show the note Ctrl+N
@@ -197,8 +172,6 @@ impl App {
         }
 
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
-        // The graph's flag colours, a pair its contrast test covers.
-        let (flag, flag_text) = (tc.graph_marker(), tc.plot_background());
         let recording = &self.capture.recording;
         let graph = &self.graph;
         let list = &mut self.marker_list;
@@ -206,7 +179,7 @@ impl App {
         let times: Vec<Instant> = markers.iter().map(|m| m.at).collect();
         let rows = LogRows::new(samples, first..recorded.end, &times);
         // By marker index, as the rows name them.
-        let labels: Vec<(String, Option<Cow<str>>)> = rows
+        let labels: Vec<MarkerLabel> = rows
             .markers
             .iter()
             .enumerate()
@@ -215,43 +188,15 @@ impl App {
                 marker_row_label(&l10n, markers[i], sample, graph, recording)
             })
             .collect();
-        // The widest reading and the widest tag: every marker's row is
-        // arranged by them, so the tags and the controls line up.
-        let (reading_width, tag_width) = marker_text_widths(ui, &labels, weak);
-        let usual_width = usual_reading_width(ui, &l10n);
-        let spacing = ui.spacing().item_spacing.x;
-        // A floating scroll bar is drawn over the rows' right end: the ×
-        // stays clear of it.
-        let scroll = &ui.spacing().scroll;
-        let gutter = if scroll.floating {
-            scroll.bar_width + scroll.bar_outer_margin
-        } else {
-            0.0
-        };
         let mut reveal = None;
         let mut delete = None;
         let mut mark = None;
         let mut select = None;
         let mut menu_open = false;
 
-        // A press on the log, a finger's or a mouse button's, holds it
-        // still, so the row it pressed stays under it until it lifts, and
-        // where it tapped or clicked: a quick tap comes down and up within
-        // one frame. A click must come down and up on the same tag, which a
-        // reading arriving in between would move away.
-        let on_log = |p: egui::Pos2| list.view.is_some_and(|view| view.contains(p));
-        let pressed = ui.input(|i| {
-            i.pointer.any_down() && i.pointer.press_origin().is_some_and(on_log)
-                || i.events.iter().any(|e| match e {
-                    egui::Event::Touch { pos, .. } | egui::Event::PointerButton { pos, .. } => {
-                        on_log(*pos)
-                    }
-                    _ => false,
-                })
-        });
-        // What holds the log still: a note being edited, a selected row, a
-        // press.
-        let held = list.editing.is_some() || list.selected.is_some() || pressed;
+        let pressed =
+            list.pressed_at.is_some() || list.view.is_some_and(|view| pressed_on(ui, view));
+        let held = list.resting() || pressed;
         let mut area = egui::ScrollArea::vertical()
             .id_salt("recording_log")
             .max_height(max_height)
@@ -275,6 +220,20 @@ impl App {
                 ..Default::default()
             });
         }
+        if pressed && list.pressed_at.is_none() {
+            // Where the rows were drawn, under the press as it came down:
+            // following, the log has moved on since to a reading that
+            // frame took.
+            area = area.vertical_scroll_offset(list.drawn);
+            list.pressed_at = Some(list.drawn);
+        } else if list.follow && !list.following && !held {
+            // Back to the newest row after a hold: `stick_to_bottom` only
+            // keeps a log there that is there. To last frame's end, not past
+            // it: egui springs an offset past the end back over the next
+            // seconds, and the spring's speed later carries the log off its
+            // end.
+            area = area.vertical_scroll_offset(list.end);
+        }
         // Tab, an arrow and a screen reader reach every marker's row, in view
         // or not, through what is drawn: every row is, on the frames one of
         // them can move the focus. On the others a row out of sight draws
@@ -290,21 +249,6 @@ impl App {
             // of the frame before, which may be this row's.
             markers.last().map(|m| m.number),
         ];
-        let mut refollowing = None;
-        if pressed && !list.drawn.1 {
-            // Where the rows were drawn, under the press as it came down:
-            // following, the log has moved on since to a reading that
-            // frame took.
-            area = area.vertical_scroll_offset(list.drawn.0);
-            list.pressed_at = Some(list.drawn.0);
-        } else if list.refollow && !held {
-            // Last frame's end, where `stick_to_bottom` takes over again once
-            // a frame brings no new row. Not past it: egui springs an offset
-            // past the end back over the next seconds, and the spring's
-            // speed later carries the log off its end.
-            area = area.vertical_scroll_offset(list.end);
-            refollowing = Some(list.end);
-        }
         // No spring past the end of a log readings are still coming into:
         // the end moves on under it, and the spring's speed carries the log
         // back up rather than to its newest row. A fling stops at the end,
@@ -312,39 +256,16 @@ impl App {
         let rubber_band = ui.spacing().scroll.kinetic.rubber_band;
         ui.spacing_mut().scroll.kinetic.rubber_band &= !recording.is_active();
         let output = area.show_viewport(ui, |ui, viewport| {
+            let layout = LogLayout::new(ui, &l10n, &labels, &tc);
             ui.spacing_mut().interact_size.y = line;
             ui.spacing_mut().button_padding.y = 0.0;
-            // A tag with room for three digits, so the notes line up.
-            let number_width =
-                TAG_TIP + 2.0 * TAG_PAD + 3.0 * ui.fonts_mut(|f| f.glyph_width(&log_font(), '0'));
-            let width = ui.available_width();
-            // The controls with the note at its least: number, note, ×, the
-            // gaps between them and the scroll bar's gutter.
-            let controls_width =
-                number_width + delete_width + 2.0 * spacing + gutter + MIN_NOTE_WIDTH;
-            let others = tag_width.map_or(0.0, |tag| tag + spacing) + spacing + controls_width;
-            let spare = width - others - (READABLE_NOTE_WIDTH - MIN_NOTE_WIDTH);
-            let reading_width = roomy(reading_width, usual_width, spare);
-            let layout = LogLayout {
-                line,
-                text,
-                number_width,
-                delete_width,
-                spacing,
-                row_spacing: ui.spacing().item_spacing.y,
-                gutter,
-                marker: MarkerRow::pack(width, reading_width, tag_width, controls_width, spacing),
-                flag,
-                flag_text,
-                weak,
-            };
             let marker_rows = rows.markers.iter().map(|&(row, _)| row);
             let geometry = RowGeometry::new(pitch, marker_rows.clone(), layout.marker.lines);
             let height = geometry.top(rows.len()) - layout.row_spacing;
             // The rows are children placed by rect, which the content's own
             // rect doesn't grow to hold: it is set here, whole, as
             // `scroll_to_focus` checks a focused widget against it.
-            ui.set_min_size(egui::vec2(width, height.max(0.0)));
+            ui.set_min_size(egui::vec2(layout.width, height.max(0.0)));
             // The rows at last frame's offset, which this frame is drawn at
             // — clamped, as a jump to the end asks for past it. While
             // following, the last screenful too: `stick_to_bottom` moves down
@@ -354,7 +275,7 @@ impl App {
                 geometry.row_at(top).saturating_sub(1)
                     ..(geometry.row_at(top + viewport.height()) + 2).min(rows.len())
             };
-            list.drawn = (viewport.min.y, pressed);
+            list.drawn = viewport.min.y;
             let last = (height - viewport.height()).max(0.0);
             let in_view = screen(viewport.min.y.min(last));
             let newest = if list.following { screen(last) } else { 0..0 };
@@ -381,7 +302,7 @@ impl App {
                         .scope_id(egui::Id::unique(("log_row", at)))
                         .max_rect(egui::Rect::from_min_size(
                             origin + egui::vec2(0.0, geometry.top(r)),
-                            egui::vec2(width, geometry.height(r) - layout.row_spacing),
+                            egui::vec2(layout.width, geometry.height(r) - layout.row_spacing),
                         ))
                         .layout(egui::Layout::top_down(egui::Align::Min)),
                 );
@@ -407,44 +328,13 @@ impl App {
                     Row::Marker(i) | Row::Marked(_, i) => i,
                 };
                 let m = &mut *markers[i];
-                let number = m.number;
-                let at = m.at;
-                let on_graph = graph.holds(at);
-                let (text, tag) = &labels[i];
-                // number, note, ×, in that order for Tab.
-                let mut controls = |ui: &mut Ui, note_width: f32| {
-                    let tag = number_tag(ui, &layout, &l10n, m, on_graph);
-                    if tag.clicked() {
-                        reveal = Some(at);
-                    }
-                    let note = note_field(ui, &l10n, m, note_width);
-                    let cross = delete_button(ui, &layout, &l10n, number);
-                    if cross.clicked() {
-                        delete = Some(number);
-                    }
-                    [tag, note, cross]
-                };
-                // Each part in the place `MarkerRow::pack` gave it, the same
-                // on every marker's row.
-                let shape = layout.marker;
-                layout
-                    .part(ui, (0, 0.0), shape.reading)
-                    .add(egui::Label::new(RichText::new(text).font(log_font())).truncate());
-                if let (Some(tag), Some((place, tag_width))) = (tag, shape.tag) {
-                    layout.part(ui, place, tag_width).add(
-                        egui::Label::new(RichText::new(&**tag).small().color(weak)).truncate(),
-                    );
+                let on_graph = graph.holds(m.at);
+                let asks = list.marker_row(ui, &layout, &l10n, m, &labels[i], on_graph);
+                if asks.reveal {
+                    reveal = Some(m.at);
                 }
-                let (_, x) = shape.controls;
-                let responses = controls(
-                    &mut layout.part(ui, shape.controls, width - x),
-                    layout.note_width(width - x),
-                );
-                if list.track_note(ui, &responses[1], number, &mut m.note) {
-                    reveal = Some(at);
-                }
-                if responses.iter().any(egui::Response::has_focus) {
-                    list.focused = Some(number);
+                if asks.delete {
+                    delete = Some(m.number);
                 }
             }
             // Tab and Shift+Tab reach every row, drawn or scrolled out of
@@ -454,61 +344,37 @@ impl App {
             crate::a11y::scroll_to_focus_nested(ui, own);
         });
         ui.spacing_mut().scroll.kinetic.rubber_band = rubber_band;
-        list.following = output.state.clamped_offset().y + output.inner_rect.height()
-            >= output.content_size.y - 1.0;
-        list.end = (output.content_size.y - output.inner_rect.height()).max(0.0);
+        let offset = output.state.clamped_offset().y;
+        let end = (output.content_size.y - output.inner_rect.height()).max(0.0);
+        // The end before this frame's readings moved it.
+        let old_end = std::mem::replace(&mut list.end, end).min(end);
+        list.following = offset >= end - 1.0;
         list.view = Some(output.inner_rect);
-        // Until the log is there, or the user scrolls it away from where the
-        // refollow put it.
-        let scrolled_away =
-            refollowing.is_some_and(|end| output.state.clamped_offset().y < end - 1.0);
-        if !held {
-            list.refollow &= !list.following && !scrolled_away;
-        }
         // A selection ends at a click anywhere else, as its menu closes, or as
         // its row is marked, where the note's edit takes over its hold.
         let menu_closed = list.menu_open && !menu_open;
         list.menu_open = menu_open;
-        if let Some(at) = select {
-            list.select(at);
-        } else if mark.is_some() {
+        if select.is_some() {
+            list.selected = select;
+        } else if mark.is_some() || menu_closed || ui.input(|i| i.pointer.any_click()) && !menu_open
+        {
             list.selected = None;
-        } else if menu_closed || ui.input(|i| i.pointer.any_click()) && !menu_open {
-            list.deselect();
         }
-        // A press on the log that started no selection, mark or note gives
-        // back the hold it took as it lifts, a click or not, unless it moved
-        // the log: a drag of it or of its scroll bar.
-        let still = list
-            .pressed_at
-            .is_some_and(|at| (list.drawn.0 - at).abs() < pitch);
-        if list.pressed_at.is_some() && !still {
-            // The log is where the user put it, whatever return to its
-            // newest row was owed.
-            list.refollow = false;
-        }
-        if still
-            && ui.input(|i| i.pointer.any_released())
-            && list.selected.is_none()
-            && mark.is_none()
-            && list.focus.is_none()
-            && list.editing.is_none()
+        if !ui.input(|i| i.pointer.any_down())
+            && let Some(at) = list.pressed_at.take()
+            && (list.drawn - at).abs() >= pitch
+            && !list.resting()
         {
-            list.refollow |= list.rest_following;
+            // The press that ends here was a drag of the log or of its scroll
+            // bar: the log stays where that put it.
+            list.follow = false;
         }
-        if !pressed {
-            list.pressed_at = None;
-        }
-        if mark.is_none()
-            && list.selected.is_none()
-            && list.focus.is_none()
-            && list.editing.is_none()
-        {
-            // A mark that opened no note leaves no hold for a later one.
-            list.held = None;
-        }
-        if ui.input(|i| !i.pointer.any_down() && !i.pointer.any_released()) {
-            list.rest_following = list.following;
+        // Short of where the end was, the user scrolled it away; short of the
+        // new end alone, a reading came in.
+        if offset >= old_end - 1.0 {
+            list.follow = true;
+        } else if !held && !list.resting() {
+            list.follow = false;
         }
 
         if let Some(at) = reveal {
@@ -526,13 +392,72 @@ impl App {
     }
 }
 
+/// Whether a press on `view`, a finger's or a mouse button's, came down or up
+/// this frame. The press holds the log still, so the row it pressed stays
+/// under it until it lifts, and where it tapped or clicked: a quick tap comes
+/// down and up within one frame. A click must come down and up on the same
+/// tag, which a reading arriving in between would move away.
+fn pressed_on(ui: &Ui, view: egui::Rect) -> bool {
+    ui.input(|i| {
+        i.events.iter().any(|e| match e {
+            egui::Event::Touch { pos, .. } | egui::Event::PointerButton { pos, .. } => {
+                view.contains(*pos)
+            }
+            _ => false,
+        })
+    })
+}
+
+/// What a marker's row was asked for this frame.
+struct MarkerAsks {
+    /// Bring the marker into view on the graph.
+    reveal: bool,
+    delete: bool,
+}
+
 impl MarkerList {
+    /// The row of marker `m`: its reading, what became of it, and its number,
+    /// note and ×, each in the place `MarkerRow::pack` gave it, the same on
+    /// every marker's row.
+    fn marker_row(
+        &mut self,
+        ui: &mut Ui,
+        layout: &LogLayout,
+        l10n: &Localizer,
+        m: &mut Marker,
+        (reading, tag): &MarkerLabel,
+        on_graph: bool,
+    ) -> MarkerAsks {
+        let shape = layout.marker;
+        layout
+            .part(ui, (0, 0.0), shape.reading)
+            .add(egui::Label::new(RichText::new(reading).font(log_font())).truncate());
+        if let (Some(tag), Some((place, tag_width))) = (tag, shape.tag) {
+            layout
+                .part(ui, place, tag_width)
+                .add(egui::Label::new(RichText::new(&**tag).small().color(layout.weak)).truncate());
+        }
+        let room = layout.width - shape.controls.1;
+        let controls = &mut layout.part(ui, shape.controls, room);
+        // In this order for Tab.
+        let number = number_tag(controls, layout, l10n, m, on_graph);
+        let note = note_field(controls, l10n, m, layout.note_width(room));
+        let cross = delete_button(controls, layout, l10n, m.number);
+        let acted_on_note = self.track_note(ui, &note, m.number, &mut m.note);
+        if [&number, &note, &cross].iter().any(|r| r.has_focus()) {
+            self.focused = Some(m.number);
+        }
+        MarkerAsks {
+            reveal: number.clicked() || acted_on_note,
+            delete: cross.clicked(),
+        }
+    }
+
     /// The focus and the edit of marker `number`'s note, whose field gave
     /// `response`: focus it when `focus` names it (Ctrl+N, a flag clicked),
-    /// start an edit as it gains the focus, put the note back on Esc and
-    /// follow the log again as the edit ends. Called each frame the field is
-    /// drawn, after it. Whether to bring the marker into view: acting on a
-    /// note does.
+    /// start an edit as it gains the focus, end it as it loses it, and put
+    /// the note back on Esc. Called each frame the field is drawn, after it.
+    /// Whether to bring the marker into view: acting on a note does.
     fn track_note(
         &mut self,
         ui: &Ui,
@@ -557,9 +482,6 @@ impl MarkerList {
                 number,
                 before: note.clone(),
                 revealed: false,
-                // A return to the newest row still owed waits for its end.
-                following: self.held.take().unwrap_or(self.rest_following)
-                    || std::mem::take(&mut self.refollow),
             });
         }
         // Acting on a note brings its marker into view: a click, or the first
@@ -574,11 +496,9 @@ impl MarkerList {
         }
         if response.lost_focus()
             && let Some(edit) = self.editing.take_if(|e| e.number == number)
+            && ui.input(|i| i.key_pressed(Key::Escape))
         {
-            if ui.input(|i| i.key_pressed(Key::Escape)) {
-                *note = edit.before;
-            }
-            self.refollow |= edit.following;
+            *note = edit.before;
         }
         reveal
     }

@@ -2,7 +2,7 @@
 //! menu and a click on a marker's flag, what a `--replay` file puts back, and
 //! how long a marker lasts. Its row and note are the log's ([`super::recording_log`]).
 
-use super::recording_log::{NoteEdit, log_line};
+use super::recording_log::log_line;
 use super::toast::Toast;
 use super::{App, BigMeterMode};
 use crate::settings::Panel;
@@ -142,10 +142,8 @@ impl App {
         self.markers.retain(|at| reading_held(graph, recording, at));
         // The row whose note ends its edit is gone too, so the edit ends here.
         let markers = &self.markers;
-        let gone = |edit: &mut NoteEdit| markers.get(edit.number).is_none();
-        if let Some(edit) = self.marker_list.editing.take_if(gone) {
-            self.marker_list.refollow |= edit.following;
-        }
+        let editing = &mut self.marker_list.editing;
+        editing.take_if(|edit| markers.get(edit.number).is_none());
     }
 
     /// Put the `--replay` file's next marker on `m` when it is due
