@@ -51,7 +51,10 @@ pub(super) struct UiColorKey {
 /// line, hint captions, toolbar captions, the LIVE button — so the style is
 /// raised once here rather than at ~20 call sites. `apply_zoom` scales on
 /// top of this.
-pub(super) const SMALL_TEXT_SIZE: f32 = 11.0;
+pub(crate) const SMALL_TEXT_SIZE: f32 = 11.0;
+/// Size of the panels' figures and of the buttons and fields among them, in
+/// points before zoom.
+pub(crate) const PANEL_TEXT_SIZE: f32 = 12.0;
 
 /// Button padding and row height, as egui had them before 0.37 doubled the
 /// padding: the meter's buttons stay four to a line in the side panel and

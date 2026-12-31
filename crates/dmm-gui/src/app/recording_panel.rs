@@ -12,17 +12,15 @@ use log::info;
 use std::time::Instant;
 
 use super::capture::CaptureLayout;
-use super::controls::remote::split_corners;
+use super::controls::remote::joined;
 use super::export::{ExportError, ExportFormat};
 use super::layout::resized;
 use super::marker_list::log_least_height;
 use super::toast::{Toast, ToastSlot};
 use super::{App, ConnectionState, Sizing};
-use crate::a11y::ResponseA11yExt;
+use crate::divider::{Divider, Moves};
 use crate::graph::{Among, Direction, Feed, MenuAction, NoFurther};
-use crate::layout::{
-    Cx, LINE_ACROSS, Node, Text, button, column, custom, pt, row, said, size_of, wrap,
-};
+use crate::layout::{Cx, LINE_ACROSS, Node, Text, button, column, custom, said, size_of, wrap};
 use crate::recording::{BufferRole, Recording};
 use crate::settings::{GraphLines, MIN_RECORDING_HEIGHT};
 
@@ -493,9 +491,6 @@ impl App {
     fn export_button(&self, cx: &Cx) -> Node {
         let role = self.capture.recording.role();
         let (hover, arrow_hover) = export_tooltips(&self.keymap, cx.l10n, cx.ui.ctx(), role);
-        // The two segments touch, and only the outer corners are round, so
-        // they read as one button.
-        let (left, right) = split_corners(cx.ui, true);
         let face = cx.on_button(tr!(cx.l10n, "export-button")).hover(hover);
         let save = button("export", face, |app, r| {
             app.export_recording(&r.ctx, ExportFormat::Csv(Rows::All));
@@ -505,7 +500,7 @@ impl App {
             .a11y_label(tr!(cx.l10n, "export-menu.a11y"))
             .min_size(Sizing::of(cx.ui.ctx()).glyph())
             .each_frame(App::show_export_menu);
-        row![save.corners(left), menu.corners(right)].gap(pt(0.0))
+        joined(cx.ui, save, menu)
     }
 
     /// The menu under the Export… arrow. Keyboard handling follows the
@@ -798,53 +793,29 @@ impl App {
     /// Draw the [`recording_divider`](Self::recording_divider) and keep the
     /// height it is moved to. Moved up, one `above` the recording grows it.
     fn show_recording_divider(&mut self, ui: &mut Ui, above: bool) {
-        let grows = if above { 1.0 } else { -1.0 };
-        let sep = ui.separator();
-        // Neither panel's: an id of its own, whichever column holds them.
-        let sep_id = egui::Id::unique("rec_resize");
+        let line = ui.separator().rect;
         // A finger's reach goes to the panel's side of the line only: on
         // the other is the minimap, which a drag pans.
-        let reach = crate::app::Sizing::of(ui.ctx()).grab(4.0);
-        let (over, under) = if above { (4.0, reach) } else { (reach, 4.0) };
-        let sep_response = ui
-            .interact(
-                egui::Rect::from_min_max(
-                    sep.rect.min - egui::vec2(0.0, over),
-                    sep.rect.max + egui::vec2(0.0, under),
-                ),
-                sep_id,
-                egui::Sense::drag(),
-            )
-            .a11y_label(&tr!(self.l10n, "recording-resize.a11y"));
-        // Keyboard resize when focused: Up moves the divider up, Down
-        // moves it down. Matches mouse-drag direction.
-        let mut moved =
-            crate::a11y::arrow_resize(ui.ctx(), sep_id, crate::a11y::ResizeAxis::Vertical, 20.0);
-        if sep_response.dragged() {
-            moved -= sep_response.drag_delta().y;
-        }
-        if moved != 0.0 {
-            let kept = self.settings.recording_height();
-            let most = self.recording_panel.most_height.max(MIN_RECORDING_HEIGHT);
-            let heights = MIN_RECORDING_HEIGHT..=most;
-            if let Some(height) = resized(kept, kept.min(most), grows * moved, heights) {
-                self.settings.set_recording_height(height);
-            }
-        }
-        crate::a11y::paint_focus_ring(ui, &sep_response);
-        // Lit while hovered or held, as the columns' edges and the
-        // histogram's divider are: under a finger, with no cursor to
-        // change, the line is the only sign it moves.
-        if sep_response.hovered() || sep_response.dragged() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
-            // On whole pixels: a line centred between two rows of pixels
-            // blurs over three and reads heavier than the same stroke
-            // there.
-            let stroke = ui.style().interact(&sep_response).fg_stroke;
-            let ppp = ui.ctx().pixels_per_point();
-            let half = 0.5 * stroke.width * ppp;
-            let y = ((sep.rect.center().y * ppp - half).round() + half) / ppp;
-            ui.painter().hline(sep.rect.x_range(), y, stroke);
+        let near = LINE_ACROSS / 2.0 + 4.0;
+        let reach = LINE_ACROSS / 2.0 + crate::app::Sizing::of(ui.ctx()).grab(4.0);
+        let divider = Divider {
+            // Neither panel's: an id of its own, whichever column holds them.
+            id: egui::Id::unique("rec_resize"),
+            name: &tr!(self.l10n, "recording-resize.a11y"),
+            moves: Moves::UpAndDown,
+            at: line.center().y,
+            span: line.x_range(),
+            reach: if above { [near, reach] } else { [reach, near] },
+        };
+        let Some(moved) = divider.show(ui) else {
+            return;
+        };
+        let grown = if above { -moved } else { moved };
+        let kept = self.settings.recording_height();
+        let most = self.recording_panel.most_height.max(MIN_RECORDING_HEIGHT);
+        let heights = MIN_RECORDING_HEIGHT..=most;
+        if let Some(height) = resized(kept, kept.min(most), grown, heights) {
+            self.settings.set_recording_height(height);
         }
     }
 }

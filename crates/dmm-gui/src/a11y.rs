@@ -57,50 +57,6 @@ pub(crate) fn paint_focus_ring(ui: &Ui, response: &Response) {
     }
 }
 
-/// Axis a keyboard-resizable divider moves along.
-pub(crate) enum ResizeAxis {
-    /// Left/Right arrows; Right yields a positive delta.
-    Horizontal,
-    /// Up/Down arrows; Up yields a positive delta.
-    Vertical,
-}
-
-/// Keyboard resizing for a focusable divider egui gives no keyboard action to
-/// (panel resize handles, split separators).
-///
-/// Returns the signed delta in points — `0.0` when `handle_id` does not hold
-/// keyboard focus or no arrow on `axis` was pressed. The caller applies it,
-/// since dividers keep their size in different places (a struct field, an
-/// the settings, ...) and each has its own clamp.
-pub(crate) fn arrow_resize(
-    ctx: &egui::Context,
-    handle_id: egui::Id,
-    axis: ResizeAxis,
-    step: f32,
-) -> f32 {
-    if ctx.memory(|m| m.focused()) != Some(handle_id) {
-        return 0.0;
-    }
-    // Unconditional reset every frame the handle is focused — even on the
-    // arrows this axis doesn't handle. egui's `Focus::begin_pass` snapshots
-    // ALL arrow events into `focus_direction` before our code runs, and
-    // `end_pass` would Tab-jump off the handle via `find_widget_in_direction`
-    // on the unhandled axis.
-    ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
-    let (shrink, grow) = match axis {
-        ResizeAxis::Horizontal => (egui::Key::ArrowLeft, egui::Key::ArrowRight),
-        ResizeAxis::Vertical => (egui::Key::ArrowDown, egui::Key::ArrowUp),
-    };
-    let mut delta = 0.0;
-    if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, shrink)) {
-        delta -= step;
-    }
-    if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, grow)) {
-        delta += step;
-    }
-    delta
-}
-
 /// Consume the arrow keys pressed this frame without Ctrl or Cmd (an extra
 /// Shift or Alt is ignored, as `consume_key` ignores it), so nothing else
 /// acts on them. Whether Left, Right, Up and Down were pressed, in that
@@ -842,49 +798,5 @@ mod tests {
         frame(&mut a, 10.0, 1, DC_V, FIVE);
         let d = frame(&mut a, 3.0, 2, DC_V, FIVE);
         assert!(d.take, "{d:?}");
-    }
-
-    fn arrow(key: egui::Key) -> egui::Event {
-        egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        }
-    }
-
-    /// Focused handle: the axis arrows produce ±step, off-axis arrows produce 0.
-    #[test]
-    fn arrow_resize_deltas() {
-        let id = egui::Id::unique("handle");
-        for (axis, key, want) in [
-            (ResizeAxis::Vertical, egui::Key::ArrowUp, 20.0),
-            (ResizeAxis::Vertical, egui::Key::ArrowDown, -20.0),
-            (ResizeAxis::Vertical, egui::Key::ArrowLeft, 0.0),
-            (ResizeAxis::Horizontal, egui::Key::ArrowRight, 20.0),
-            (ResizeAxis::Horizontal, egui::Key::ArrowLeft, -20.0),
-            (ResizeAxis::Horizontal, egui::Key::ArrowUp, 0.0),
-        ] {
-            let ctx = crate::app::styled_context();
-            ctx.begin_pass(egui::RawInput {
-                events: vec![arrow(key)],
-                ..Default::default()
-            });
-            ctx.memory_mut(|m| m.request_focus(id));
-            assert_eq!(arrow_resize(&ctx, id, axis, 20.0), want);
-        }
-    }
-
-    /// Unfocused handle never resizes, whatever is pressed.
-    #[test]
-    fn arrow_resize_ignores_unfocused_handle() {
-        let ctx = crate::app::styled_context();
-        ctx.begin_pass(egui::RawInput {
-            events: vec![arrow(egui::Key::ArrowUp)],
-            ..Default::default()
-        });
-        let delta = arrow_resize(&ctx, egui::Id::unique("handle"), ResizeAxis::Vertical, 20.0);
-        assert_eq!(delta, 0.0);
     }
 }

@@ -5,8 +5,7 @@ use dmm_shared::tr;
 use eframe::egui::style::{ScrollFadeStyle, ScrollStyle};
 use eframe::egui::{EventFilter, FontId, Id, Key, Modifiers, ScrollArea, Sense, Ui, vec2};
 
-use super::MIN_AUX_FONT_SIZE;
-use super::column::AUX_ROW_GAP;
+use super::scale::{CLOSE, LEGIBLE};
 use crate::a11y::{paint_focus_ring, set_accessible_label};
 use crate::app::App;
 use crate::layout::{Content, Draw, Measure, Slot};
@@ -47,8 +46,8 @@ impl Draw for SubValuesView {
         set_accessible_label(ui, view.id, &tr!(app.l10n, "reading-sub-values.a11y"));
         let by = if view.has_focus() {
             // They scroll at the smallest text only.
-            let text = FontId::monospace(MIN_AUX_FONT_SIZE);
-            let row = ui.fonts_mut(|f| f.row_height(&text)) + AUX_ROW_GAP;
+            let text = FontId::monospace(LEGIBLE);
+            let row = ui.fonts_mut(|f| f.row_height(&text)) + CLOSE;
             scroll_keys(ui, view.id, row, rect.height())
         } else {
             0.0

@@ -5,21 +5,14 @@ use dmm_lib::measurement::Measurement;
 use dmm_shared::tr;
 use eframe::egui::{Color32, Ui};
 
-use super::aux_fold::{AUX_TEXT, CornerWarnings};
-use super::column::{BLOCKS, FULL_SIZE_FROM, Reading, Spoken, VALUE, epoch};
-use super::readout::RangeAtRest;
-use super::{
-    BASE_READING_FONT_SIZE, Folded, MIN_AUX_FONT_SIZE, MIN_BIG_METER_FONT_SIZE, MODE_SIZE_RATIO,
-    ReadingCtx,
-};
+use super::aux_fold::CornerWarnings;
+use super::column::{Reading, Spoken, epoch};
+use super::scale::{GAP, HINT, LEGIBLE, VALUE, WIDE_GAP, WORDS, WORDS_SHRINK_TO, shrinks};
+use super::{BASE_READING_FONT_SIZE, Folded, MIN_BIG_METER_FONT_SIZE, ReadingCtx};
 use crate::layout::{
-    Align, AsNode as _, Cx, Len, Node, Part, Piece, Text, choice, column, em, fill, filler,
-    fit_width, form, forms, id, nothing, parts, pt, row, rule, sized_text, text, wrap,
+    Align, AsNode as _, Cx, Node, Part, Piece, Text, choice, column, fill, filler, form, forms, id,
+    nothing, parts, pt, row, rule, sized_text, text, wrap,
 };
-
-/// The text of what stands under the reading: the buttons, the
-/// specifications, the statistics.
-pub(crate) const UNDER_READING: Len = em(1.0 / 3.0, MIN_AUX_FONT_SIZE);
 
 /// All the sub-values show while that leaves the value this large, a quarter
 /// over its size beside the graph. One limit rather than a share of the size
@@ -27,8 +20,6 @@ pub(crate) const UNDER_READING: Len = em(1.0 / 3.0, MIN_AUX_FONT_SIZE);
 /// window grows.
 const ALL_SHOW_FROM: f32 = 1.25 * BASE_READING_FONT_SIZE;
 
-/// The size of the hint under a notice's title, relative to the title's.
-const HINT_SIZE_RATIO: f32 = 0.6;
 /// So small a share of what is left over that anything else that grows has
 /// all of it.
 const LAST: f32 = 0.001;
@@ -109,10 +100,10 @@ pub(crate) fn big_reading(
         let scrolled = |big: &Big<'_>| {
             let mut ways = whole(big);
             ways.extend(big.arranged(&reading, some.clone(), Shown::Scrolled));
-            value(MIN_BIG_METER_FONT_SIZE, FULL_SIZE_FROM, ways)
+            value(MIN_BIG_METER_FONT_SIZE, WORDS_SHRINK_TO, ways)
         };
         vec![
-            form("whole", value(FULL_SIZE_FROM, LARGEST, whole(&big))),
+            form("whole", value(WORDS_SHRINK_TO, LARGEST, whole(&big))),
             form("scrolled", scrolled(&big)),
             form("bare", scrolled(&bare)),
         ]
@@ -164,9 +155,9 @@ impl Big<'_> {
         let below = || has_any.then(|| sub_values.clone());
         let whole = |parts| self.whole(parts, shown != Shown::All, false);
 
-        let line = reading.line(AUX_TEXT, RangeAtRest::Nothing);
-        let mode_rows = wrap![reading.mode_parts(AUX_TEXT, RangeAtRest::Label)]
-            .gap(em(0.5 * MODE_SIZE_RATIO, 2.0))
+        let line = reading.line();
+        let mode_rows = wrap![reading.mode_parts()]
+            .gap(WIDE_GAP)
             .hold("big mode rows");
         let under = parts![reading.value(), mode_rows, below()];
         let has_corner = self.around.corner.is_some() || self.around.warnings.is_some();
@@ -178,7 +169,7 @@ impl Big<'_> {
                 _ => middle(sub_values.clone()),
             };
             let divider = || rule(0.0).beside(VALUE);
-            let mode = reading.mode_beside(AUX_TEXT, RangeAtRest::Nothing);
+            let mode = reading.mode_beside();
             row![
                 middle(reading.value()),
                 divider(),
@@ -186,7 +177,7 @@ impl Big<'_> {
                 divider(),
                 middle(mode),
             ]
-            .gap(BLOCKS)
+            .gap(GAP)
             .align(Align::Fill)
         };
         forms![
@@ -237,15 +228,15 @@ impl Big<'_> {
     /// have the reading change size each time.
     fn notice_line(&self) -> Option<Node> {
         let title = match (&self.around.notice, self.around.gone) {
-            (Some(notice), _) => text(notice.title, AUX_TEXT)
+            (Some(notice), _) => text(notice.title, WORDS)
                 .color(notice.color)
                 .hover(notice.help),
-            (None, gone) => text(gone?, AUX_TEXT).unseen(),
+            (None, gone) => text(gone?, WORDS).unseen(),
         };
         let line = title.clone().folds();
-        let line = fit_width(pt(MIN_AUX_FONT_SIZE), em(1.0, 0.0), line).fitting(title);
+        let line = shrinks(LEGIBLE, line).fitting(title);
         // As high for a longer title in smaller text.
-        let high = text("", AUX_TEXT).unseen();
+        let high = text("", WORDS).unseen();
         Some(row![high, line].align(Align::Center))
     }
 
@@ -269,10 +260,9 @@ impl Big<'_> {
                 let text = text.hover(help).silent();
                 if folds { text.folds() } else { text }
             };
-            let small = em(HINT_SIZE_RATIO * AUX_TEXT.em, AUX_TEXT.least);
             column![
-                shown(text(title, AUX_TEXT).color(color)),
-                (!hint.is_empty()).then(|| shown(text(hint, small).color(weak))),
+                shown(text(title, WORDS).color(color)),
+                (!hint.is_empty()).then(|| shown(text(hint, HINT).color(weak))),
             ]
         };
         let dashes = || text(crate::NO_DATA, VALUE).mono().color(weak).silent();

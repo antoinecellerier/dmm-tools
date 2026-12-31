@@ -8,42 +8,29 @@ use dmm_lib::measurement::{AuxValue, Elapsed, MeasuredValue, Measurement, durati
 use dmm_lib::text::TextKind;
 use dmm_shared::tr;
 
-use super::aux_fold::{AUX_TEXT as MODE, Pin, fold_line};
+use super::aux_fold::{Pin, fold_line};
 use super::aux_scroll::{BAR_ROOM, SubValuesView};
-use super::readout::{RangeAtRest, Readout, ReadoutKind, mode_switch_offered};
+use super::readout::{Readout, ReadoutKind, mode_switch_offered};
+use super::scale::{
+    CLOSE, GAP, LEGIBLE, UNDER_READING, VALUE, WIDE_GAP, WORDS, WORDS_SHRINK_TO, shrinks,
+};
 use super::text::{aux_with_times, row_fingerprint, row_label, shown_flags};
 use super::*;
 use crate::a11y::{speak_item, speak_reading};
 use crate::app::App;
 use crate::layout::{
     Align as On, AsNode as _, Cx, Draw, Len, Measure, Node, Part, Piece, Rank, Slot, Text, choice,
-    column, em, fit_width, flow, form, forms, parts, piece, pt, row, rule, scroll, sized_text,
-    space, text, wrap,
+    column, flow, form, forms, parts, piece, pt, row, rule, scroll, sized_text, space, text, wrap,
 };
 use eframe::egui::Id;
 
-/// The value's own size, and what stands by it as a part of that.
-pub(super) const VALUE: Len = em(1.0, MIN_AUX_FONT_SIZE);
-/// A row's time, smaller than its name.
-const TIME: Len = em(0.8 * MODE_SIZE_RATIO, MIN_AUX_FONT_SIZE);
-/// The value's size under which the text by it shrinks no more.
-pub(super) const FULL_SIZE_FROM: f32 = MIN_AUX_FONT_SIZE / MODE_SIZE_RATIO;
-const SMALLEST: Len = pt(FULL_SIZE_FROM);
 /// The least column width for the reading on one line with its mode, range and
 /// badges, which are texts: no wider for a finger.
 const ONE_LINE_READING: f32 = 340.0;
-/// Between the blocks of a reading on one line.
-pub(super) const BLOCKS: Len = em(0.3 * MODE_SIZE_RATIO, 2.0);
 
 /// The digits, signs and points every sub-value has room for, as the
 /// reading's own value has.
 const AUX_VALUE_WIDTH: usize = 7;
-
-/// Gap between a value and its unit, as between the reading and its own.
-const UNIT_GAP: f32 = 2.0;
-
-/// Gap between two sub-value rows.
-pub(super) const AUX_ROW_GAP: f32 = 2.0;
 
 /// The colour of a sub-value's digits: the error colour for an overload, as
 /// the main value has it, and for a failed comparison — and the text still
@@ -166,11 +153,11 @@ impl Reading<'_> {
     /// The mode line beside the value where the width has room for it, else
     /// under it.
     fn full(&self) -> Node {
-        let beside = column![self.line(MODE, RangeAtRest::Label), self.sub_values()];
+        let beside = column![self.line(), self.sub_values()];
         let under = column![self.value(), self.mode_under(), self.sub_values()];
         // A column dragged narrow shrinks the value rather than cut its unit.
         let under = under.gap(self.cx.line_gap());
-        let under = fit_width(pt(MIN_AUX_FONT_SIZE), em(1.0, 0.0), under).fitting(self.value());
+        let under = shrinks(LEGIBLE, under).fitting(self.value());
         choice(
             "reading line",
             forms![
@@ -182,14 +169,9 @@ impl Reading<'_> {
     }
 
     fn short(&self) -> Node {
-        let aux = match self.m.aux_values.as_slice() {
-            [aux] if matches!(aux.value, MeasuredValue::Absent) => None,
-            [aux] => Some(self.summary(aux)),
-            // In the smallest text, whatever the value's size.
-            _ => Some(sized_text(SMALLEST, self.sub_values())),
-        };
-        let line = self.line(self.cx.small_style().size, RangeAtRest::Nothing);
-        column![line, aux].gap(self.cx.line_gap())
+        // A lone one the meter stopped sending leaves its line.
+        let gone = matches!(self.m.aux_values.as_slice(), [aux] if matches!(aux.value, MeasuredValue::Absent));
+        column![self.line(), (!gone).then(|| self.sub_values())].gap(self.cx.line_gap())
     }
 
     /// The digits and the unit, led by the reading's own name where it has
@@ -204,12 +186,12 @@ impl Reading<'_> {
         let unit = part(&self.m.unit, tc.reading());
         // Not over blank digits: they have no DC to name.
         let name = self.m.main_label.filter(|_| self.m.has_main_reading());
-        let name = name.map(|name| text(l10n.main_label(name), MODE).color(self.cx.weak()));
+        let name = name.map(|name| text(l10n.main_label(name), WORDS).color(self.cx.weak()));
         row![
             name.map(Text::silent),
-            row![digits.hold("digits"), unit.hold("unit")].gap(pt(UNIT_GAP)),
+            row![digits.hold("digits"), unit.hold("unit")].gap(pt(CLOSE)),
         ]
-        .gap(em(0.5 * MODE_SIZE_RATIO, 4.0))
+        .gap(WIDE_GAP)
         .align(On::Center)
     }
 
@@ -229,15 +211,11 @@ impl Reading<'_> {
 
     /// The value and the mode line beside each other. With nothing to pick on
     /// the line, all of it is the spoken reading.
-    pub(super) fn line(&self, size: Len, range: RangeAtRest) -> Node {
+    pub(super) fn line(&self) -> Node {
         let line = |value| {
-            row![
-                value,
-                rule(0.0).beside(VALUE),
-                self.mode_beside(size, range)
-            ]
-            .gap(BLOCKS)
-            .align(On::Center)
+            row![value, rule(0.0).beside(VALUE), self.mode_beside()]
+                .gap(GAP)
+                .align(On::Center)
         };
         if self.said_whole {
             self.spoken(line(self.digits()))
@@ -249,10 +227,8 @@ impl Reading<'_> {
     /// The mode line beside something. It keeps the room its badges took once
     /// they are gone, where the value's size or the place of the sub-values
     /// would change each time.
-    pub(super) fn mode_beside(&self, size: Len, range: RangeAtRest) -> Node {
-        let line = row![self.mode_parts(size, range)]
-            .gap(BLOCKS)
-            .align(On::Center);
+    pub(super) fn mode_beside(&self) -> Node {
+        let line = row![self.mode_parts()].gap(GAP).align(On::Center);
         if self.in_proportion || !self.m.aux_values.is_empty() {
             line.hold("mode beside")
         } else {
@@ -263,10 +239,9 @@ impl Reading<'_> {
     /// The mode line under the value: smaller where it would not hold on one
     /// row, and on more rows once its text is the smallest.
     fn mode_under(&self) -> Node {
-        let parts = self.mode_parts(MODE, RangeAtRest::Label);
-        let gap = em(0.5 * MODE_SIZE_RATIO, 2.0);
-        let mut one = row![parts.clone()].gap(gap).align(On::Center);
-        let mut folded = wrap![parts].gap(gap);
+        let parts = self.mode_parts();
+        let mut one = row![parts.clone()].gap(WIDE_GAP).align(On::Center);
+        let mut folded = wrap![parts].gap(WIDE_GAP);
         if !self.m.aux_values.is_empty() {
             // A badge going would move the sub-values under it.
             (one, folded) = (one.hold("mode row"), folded.hold("mode rows"));
@@ -274,8 +249,8 @@ impl Reading<'_> {
         choice(
             "mode line",
             forms![
-                form("one row", fit_width(SMALLEST, em(1.0, 0.0), one)),
-                form("folded", sized_text(SMALLEST, folded)),
+                form("one row", shrinks(WORDS_SHRINK_TO, one)),
+                form("folded", sized_text(pt(WORDS_SHRINK_TO), folded)),
             ],
         )
         .rank(Rank::ModeLine)
@@ -283,11 +258,11 @@ impl Reading<'_> {
 
     /// The mode, the range and the badges after them: the meter's own, the
     /// hazard first, then the app's.
-    pub(super) fn mode_parts(&self, size: Len, range: RangeAtRest) -> Vec<Part> {
+    pub(super) fn mode_parts(&self) -> Vec<Part> {
         let (Cx { l10n, tc, .. }, m) = (self.cx, self.m);
         let ReadingCtx { state, choices, .. } = self.by;
         let badge =
-            |label: Cow<'_, str>, color| self.on_line(text(label, size).strong().color(color));
+            |label: Cow<'_, str>, color| self.on_line(text(label, WORDS).strong().color(color));
         let flags = shown_flags(m)
             .filter_map(|flag| Some(badge(l10n.flag(flag)?, badge_tone(flag, tc))))
             .collect::<Vec<_>>();
@@ -299,13 +274,16 @@ impl Reading<'_> {
                 .with_room_for(badge(tr!(l10n, "reading-badge-above")))
                 .with_room_for(badge(tr!(l10n, "reading-badge-below")))
         };
-        let pick_range = mode_switch_offered(choices.range);
-        let has_range = !m.range_label.is_empty() && (pick_range || range == RangeAtRest::Label);
         let mode = l10n.label(TextKind::Mode, &m.mode);
+        let pick_range = mode_switch_offered(choices.range);
         let range = l10n.label(TextKind::Range, &m.range_label);
         parts![
-            self.readout(ReadoutKind::Mode, mode, choices.mode_offered(), size),
-            has_range.then(|| self.readout(ReadoutKind::Range, range, pick_range, size)),
+            self.readout(ReadoutKind::Mode, mode, choices.mode_offered()),
+            (!m.range_label.is_empty()).then(|| self.readout(
+                ReadoutKind::Range,
+                range,
+                pick_range
+            )),
             flags,
             state
                 .scaled
@@ -316,11 +294,11 @@ impl Reading<'_> {
 
     /// The mode or the range: a list to pick another from where one is
     /// `offered`, else its name.
-    fn readout(&self, kind: ReadoutKind, label: Cow<'_, str>, offered: bool, size: Len) -> Node {
+    fn readout(&self, kind: ReadoutKind, label: Cow<'_, str>, offered: bool) -> Node {
         if offered && !self.by.choices.plain {
-            piece(Readout::new(kind, label, size)).hold(kind)
+            piece(Readout::new(kind, label)).hold(kind)
         } else {
-            let name = text(label, size).color(self.cx.weak());
+            let name = text(label, WORDS).color(self.cx.weak());
             self.on_line(name).hold(kind)
         }
     }
@@ -372,7 +350,7 @@ impl Reading<'_> {
             }
             None if self.in_proportion => rows(false),
             // Text shrinks before a name is cut.
-            None => fit_width(SMALLEST, em(1.0, 0.0), rows(true)).fitting(rows(false)),
+            None => shrinks(WORDS_SHRINK_TO, rows(true)).fitting(rows(false)),
         };
         let has_pin = aux.pin && aux.fold.is_none() && self.m.aux_values.len() > 1;
         let rows = || {
@@ -396,8 +374,8 @@ impl Reading<'_> {
         let rows = aux_with_times(shown).map(|(aux, time)| self.row(shown, aux, time, cut));
         let rows = flow(rows.collect())
             // The value's first place is the sign's and mostly empty.
-            .gaps(&[em(0.35 * MODE_SIZE_RATIO, 0.0), pt(UNIT_GAP)], MODE)
-            .line_gap(pt(AUX_ROW_GAP))
+            .gaps(&[GAP, pt(CLOSE)], WORDS)
+            .line_gap(pt(CLOSE))
             .ends(&[false, true, false]);
         if !crate::a11y::screen_reader_on(self.cx.ui.ctx()) {
             return rows;
@@ -422,10 +400,10 @@ impl Reading<'_> {
     ) -> Vec<Node> {
         let (Cx { l10n, tc, .. }, weak) = (self.cx, self.cx.weak());
         let label = &aux.label;
-        let name = text(l10n.label(TextKind::Aux, label), MODE);
+        let name = text(l10n.label(TextKind::Aux, label), WORDS);
         let name = if cut { name.cut(0.0) } else { name };
         let time = time.map(|time| {
-            let shown = |time| text(time_text(time), TIME).color(weak).silent();
+            let shown = |time| text(time_text(time), UNDER_READING).color(weak).silent();
             shown(time).with_room_for(shown(longest_like(time)))
         });
         let (value, unit, color) = match aux.value {
@@ -436,10 +414,10 @@ impl Reading<'_> {
                 aux_color(aux, tc),
             ),
         };
-        let cell = |shown: String, color| text(shown, MODE).mono().color(color).silent();
+        let cell = |shown: String, color| text(shown, WORDS).mono().color(color).silent();
         vec![
             row![name.color(weak).silent(), time]
-                .gap(em(0.3 * MODE_SIZE_RATIO, 0.0))
+                .gap(GAP)
                 .align(On::Baseline)
                 // With the time it had: a value that is missing has none.
                 .hold(("name", label))
@@ -448,25 +426,6 @@ impl Reading<'_> {
             cell(unit.to_owned(), tc.reading())
                 .hold(("unit", label))
                 .id(("unit", label)),
-        ]
-    }
-
-    /// A lone sub-value on a line of its own, close under the short reading.
-    fn summary(&self, aux: &AuxValue) -> Node {
-        let (Cx { l10n, tc, .. }, weak) = (self.cx, self.cx.weak());
-        let part = |shown: String, color| {
-            text(shown, pt(MIN_AUX_FONT_SIZE))
-                .mono()
-                .color(color)
-                .silent()
-        };
-        let name = l10n.label(TextKind::Aux, &aux.label);
-        let unit = Some(aux.unit_or(&self.m.unit)).filter(|unit| !unit.is_empty());
-        row![
-            part(format!("{name} "), weak),
-            part(aux.value_str().into_owned(), aux_color(aux, tc)),
-            unit.map(|unit| part(format!(" {unit}"), tc.reading())),
-            aux.elapsed_secs.map(|time| part(format!(" {time}"), weak)),
         ]
     }
 }
@@ -486,16 +445,11 @@ fn longest_like(time: Elapsed) -> Elapsed {
 /// What stands in for a reading: dashes at its size, and the words.
 fn no_reading(cx: &Cx, shape: Shape) -> Node {
     let words = tr!(cx.l10n, "reading-none");
-    let dashes = |shown: &str| text(shown, VALUE).mono().color(cx.weak()).silent();
-    let line = match shape {
-        Shape::Full(_) => {
-            let words = cx.text(&*words).color(cx.weak()).silent();
-            row![dashes(crate::NO_DATA), words]
-                .gap(cx.gap())
-                .align(On::Center)
-        }
-        Shape::Line => dashes(&format!("{} {words}", crate::NO_DATA)).into(),
-    };
+    let line = row![
+        text(crate::NO_DATA, VALUE).mono().color(cx.weak()).silent(),
+        cx.text(&*words).color(cx.weak()).silent(),
+    ];
+    let line = line.gap(cx.gap()).align(On::Center);
     let around = Spoken {
         said: None,
         no_reading: words.into_owned(),
@@ -669,7 +623,7 @@ pub(super) mod tests {
         average.elapsed_secs = Some(Elapsed::Over(125));
         for (lone, value, time) in [
             (over, ("OL", tc.status_error()), "@12s"),
-            (average, ("4.99", tc.reading()), "(2m 5s)"),
+            (average, ("4.99", tc.reading()), "2m 5s"),
             (aux("Frequency", "50.01", "Hz"), ("50.01", tc.reading()), ""),
         ] {
             let name = lone.label.clone().into_owned();
@@ -677,7 +631,7 @@ pub(super) mod tests {
             m.aux_values = vec![lone];
             let drawn = short(&plain(&tc, Default::default()), &m);
             let at = drawn.iter().position(|(text, _)| *text == name);
-            let mut want = vec![(&*name, weak), value, (&*unit, tc.reading()), (time, weak)];
+            let mut want = vec![(&*name, weak), (time, weak), value, (&*unit, tc.reading())];
             want.retain(|(text, _)| !text.is_empty());
             let line = drawn[at.unwrap()..].iter();
             let line: Vec<(&str, Color32)> = line.map(|(t, c)| (&**t, *c)).collect();

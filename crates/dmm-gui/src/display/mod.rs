@@ -1,13 +1,14 @@
 //! The reading: what it is made of (`column`), as large as a window lets it be
 //! (`big`), with the sub-values that are folded (`aux_fold`) or scroll
-//! (`aux_scroll`), the lists on its mode line (`readout`), and what a screen
-//! reader says of it (`text`).
+//! (`aux_scroll`), the lists on its mode line (`readout`), the sizes of its
+//! texts (`scale`), and what a screen reader says of it (`text`).
 
 mod aux_fold;
 mod aux_scroll;
 mod big;
 mod column;
 mod readout;
+mod scale;
 mod text;
 
 use dmm_lib::alarm::Zone;
@@ -23,9 +24,10 @@ use crate::a11y::AnnouncePolicy;
 use crate::layout::Cx;
 use crate::theme::ThemeColors;
 pub(crate) use aux_fold::{AuxFold, AuxShown, CornerWarnings, Folded, pin_id, warns};
-pub(crate) use big::{Around, Notice, UNDER_READING, big_reading};
+pub(crate) use big::{Around, Notice, big_reading};
 pub(crate) use column::{DASHES, aux_color, reading};
 pub use readout::{ReadoutChoices, ReadoutPick};
+pub(crate) use scale::UNDER_READING;
 use text::{format_value_display, live_region_context, live_region_fingerprint, live_region_label};
 pub(crate) use text::{spoken_amount, spoken_unit};
 
@@ -38,13 +40,6 @@ pub(crate) const MIN_BIG_METER_FONT_SIZE: f32 = 12.0;
 
 /// Font size for the primary reading in the compact (narrow) layout.
 const COMPACT_READING_FONT_SIZE: f32 = 28.0;
-
-/// Floor for the readout's secondary text: the sub-value rows and the big
-/// meter's connection notice. Both derive their size from the caller's
-/// reading size, which shrinks to `MIN_BIG_METER_FONT_SIZE` in a tiny big-meter
-/// window; without this floor the derived size would fall under the 11 pt
-/// minimum `.claude/rules/gui.md` sets.
-const MIN_AUX_FONT_SIZE: f32 = 11.0;
 
 /// What the app adds to the meter's reading: whether a software transform
 /// re-expressed it, and where it lies against the alarm's limits. Both get a
@@ -121,9 +116,6 @@ impl<'a> ReadingCtx<'a> {
         Cx::new(ui, self.l10n, self.tc)
     }
 }
-
-/// Size of the mode line relative to the reading value above or beside it.
-const MODE_SIZE_RATIO: f32 = 0.4;
 
 /// Largest font a readout selector's popup entries use. The readout itself
 /// follows the reading — a 200 px big-meter reading puts it at 80 px — but
@@ -1082,30 +1074,27 @@ mod tests {
 
     // ---- the range selector -----------------------------------------------
 
-    /// A meter that cannot be ranged remotely — and one whose mode has a
-    /// single rung — keeps the plain range label the two-line layout has
-    /// always drawn beside the mode.
+    /// A meter that cannot be ranged remotely, and one whose mode has a
+    /// single rung, has its range as a plain label in every layout.
     #[test]
     fn the_range_readout_stays_a_label_without_choices() {
         let m = ranged_reading();
+        let modes = two_choices();
         for choices in [vec![], vec![choice(2, "22V", true)]] {
-            let ctx = crate::app::styled_context();
-            let f = run_frame(&ctx, vec![], |ui| {
-                draw_reading(ui, "stacked", &m, ranges(&choices))
-            });
-            assert_eq!(f.picked, None);
-            assert!(
-                node_with_role(&f.nodes, Role::ComboBox).is_none(),
-                "{} choices drew a combo box",
-                choices.len()
-            );
-            assert!(
-                f.nodes
-                    .iter()
-                    .any(|(_, n)| n.role() == Role::Label && n.value() == Some("22V")),
-                "{} choices lost the range label",
-                choices.len()
-            );
+            // With a mode to pick, or the short reading is said as a whole.
+            let picks = ReadoutChoices {
+                mode: &modes,
+                range: &choices,
+                ..ReadoutChoices::default()
+            };
+            for layout in LAYOUTS {
+                let ctx = crate::app::styled_context();
+                let f = run_frame(&ctx, vec![], |ui| draw_reading(ui, layout, &m, picks));
+                let case = format!("{layout}, {} choices", choices.len());
+                assert!(node_labelled(&f.nodes, "Range").is_none(), "{case}");
+                let is_label = |n: &Node| n.role() == Role::Label && n.value() == Some("22V");
+                assert!(f.nodes.iter().any(|(_, n)| is_label(n)), "{case}");
+            }
         }
     }
 
@@ -1125,29 +1114,6 @@ mod tests {
                 .unwrap_or_else(|| panic!("{layout}: no range combo"));
             assert_eq!(combo.role(), Role::ComboBox, "{layout}");
             assert_eq!(combo.value(), Some("22V"), "{layout}");
-        }
-    }
-
-    /// The short reading and the big meter's one line never carried a range
-    /// label, and a meter that cannot be ranged must not gain one there.
-    #[test]
-    fn the_shortest_lines_show_no_range_without_choices() {
-        let m = ranged_reading();
-        for layout in ["short", "big line"] {
-            let ctx = crate::app::styled_context();
-            let f = run_frame(&ctx, vec![], |ui| {
-                draw_reading(ui, layout, &m, modes(&two_choices()))
-            });
-            assert!(
-                node_labelled(&f.nodes, "Range").is_none(),
-                "{layout}: a range readout appeared"
-            );
-            assert!(
-                !f.nodes
-                    .iter()
-                    .any(|(_, n)| n.value() == Some("22V") || n.label() == Some("22V")),
-                "{layout}: the range text appeared"
-            );
         }
     }
 

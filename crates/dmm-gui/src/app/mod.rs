@@ -63,7 +63,7 @@ use std::time::Duration;
 use crate::display;
 use crate::graph::Graph;
 use crate::settings::{DeferredSave, SaveDue, Settings, ThemeChoice, ThemeMode};
-pub(crate) use appearance::Sizing;
+pub(crate) use appearance::{PANEL_TEXT_SIZE, SMALL_TEXT_SIZE, Sizing};
 use appearance::{UiColorKey, font_definitions, frame_panel, install_styles, on_frame};
 use capture::Capture;
 use connection::RemoteCommand;
@@ -3078,7 +3078,7 @@ mod tests {
             (BigMeterMode::Full, 480.0, 364.0),
             (BigMeterMode::Full, 780.0, 360.0),
             (BigMeterMode::Full, 1288.0, 182.0),
-            (BigMeterMode::Minimal, 780.0, 360.0),
+            (BigMeterMode::Minimal, 800.0, 360.0),
             (BigMeterMode::Minimal, 1288.0, 182.0),
         ] {
             let big = view != BigMeterMode::Off;

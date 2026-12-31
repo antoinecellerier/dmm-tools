@@ -562,7 +562,14 @@ impl<C> Draw<C> for Button<C> {
         if let Some(corners) = self.corners {
             button = button.corner_radius(corners);
         }
-        let fill = |ui: &mut Ui| ui.put(at.rect, button);
+        // One that looks like a text starts where the texts around it do.
+        let layout = if self.quiet {
+            egui::Layout::left_to_right(egui::Align::Center).with_main_align(egui::Align::Min)
+        } else {
+            egui::Layout::centered_and_justified(egui::Direction::TopDown)
+        };
+        let place = egui::UiBuilder::new().max_rect(at.rect).layout(layout);
+        let fill = |ui: &mut Ui| ui.scope_builder(place, |ui| ui.add(button)).inner;
         let mut response = at.ui.add_enabled_ui(self.enabled, fill).inner;
         if !self.face.hover.is_empty() {
             response = response

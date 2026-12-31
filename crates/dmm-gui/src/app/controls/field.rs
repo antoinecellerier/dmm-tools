@@ -3,8 +3,8 @@
 
 use eframe::egui::{self, RichText, Ui};
 
-use super::remote::FONT_SIZE;
 use crate::app::App;
+use crate::app::PANEL_TEXT_SIZE;
 use crate::layout::{
     Align, Button, Cx, Draw, Len, Measure, Node, Part, Parts, Said, Slot, Style, Text, piece, pt,
     row, size_of, text, wrap,
@@ -76,7 +76,7 @@ impl Fields<'_> {
     }
 
     pub(in crate::app) fn button(&self, said: Said<'_>) -> Button {
-        let size = pt(FONT_SIZE);
+        let size = pt(PANEL_TEXT_SIZE);
         self.cx.button(said).style(Style { size, color: None })
     }
 
@@ -117,7 +117,7 @@ impl Field {
     /// field shows all of it, an em to spare for the caret.
     fn width(&self, ui: &Ui) -> f32 {
         let typed = size_of::<App>(ui, &words(&*self.typed).into(), 0.0);
-        (typed.w + FONT_SIZE).clamp(WIDTH, 3.0 * WIDTH)
+        (typed.w + PANEL_TEXT_SIZE).clamp(WIDTH, 3.0 * WIDTH)
     }
 }
 
@@ -133,11 +133,11 @@ impl Parts<App> for Field {
 
 /// `shown` as large as what is typed.
 pub(in crate::app) fn words(shown: impl Into<String>) -> Text {
-    text(shown, pt(FONT_SIZE))
+    text(shown, pt(PANEL_TEXT_SIZE))
 }
 
 fn font() -> egui::FontId {
-    egui::FontId::proportional(FONT_SIZE)
+    egui::FontId::proportional(PANEL_TEXT_SIZE)
 }
 
 impl Draw for Field {

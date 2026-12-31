@@ -166,21 +166,14 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             Kind::Stack { .. } => self.place_row(n, r, s),
             Kind::Wrap { .. } => self.place_wrap(n, r, s),
             Kind::Flow { .. } => self.place_flow(n, r, s),
-            Kind::Choice {
-                name,
-                follows,
-                forms,
-                ..
-            } => {
+            Kind::Choice { name, forms, .. } => {
                 let f = self.form_of(n);
-                if !*follows {
-                    debug_assert!(
-                        self.out.found.forms.iter().all(|(n, _)| n != name),
-                        "a choice is drawn twice: {}",
-                        node.sketch()
-                    );
-                    self.out.found.forms.push((*name, forms[f].key));
-                }
+                debug_assert!(
+                    self.out.found.forms.iter().all(|(n, _)| n != name),
+                    "a choice is drawn twice: {}",
+                    node.sketch()
+                );
+                self.out.found.forms.push((*name, forms[f].key));
                 self.place(self.kid(n, f), r, s);
             }
             Kind::Fit { .. } => {

@@ -175,8 +175,6 @@ pub(crate) enum Kind<L> {
         rank: u8,
         /// It takes a better form only where that costs no height.
         free: bool,
-        /// The choice is made elsewhere, and it is shown as that is.
-        follows: bool,
         forms: Vec<Form<L>>,
     },
     /// Its text as large as the width lets it be.
@@ -586,19 +584,6 @@ pub fn choice<L>(name: impl Hash, forms: Vec<Form<L>>) -> Node<L> {
         name: id(name),
         rank: 0,
         free: false,
-        follows: false,
-        forms,
-    })
-}
-/// Shown in the form of the same key as the choice `name` before it in the
-/// same place, or in the last where none has it: a line under a panel that
-/// depends on how the panel is shown.
-pub fn follow<L>(name: impl Hash, forms: Vec<Form<L>>) -> Node<L> {
-    Node::new(Kind::Choice {
-        name: id(name),
-        rank: 0,
-        free: false,
-        follows: true,
         forms,
     })
 }

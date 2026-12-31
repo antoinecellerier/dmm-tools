@@ -45,7 +45,8 @@ specs-input-impedance = Input Z  { $impedance }
 specs-manual = Manual ↗
     .hover = Open the manufacturer's manual in your browser
 
-## The one-line summary: the folded panel and the narrow window's line,
+## The one-line summary: the folded panel, and the line in a narrow window
+## and under the big meter,
 ## e.g. "Res: 0.1mV  Acc: ±(0.05%+5)  |  Manual ↗". Very short captions,
 ## abbreviated with a colon.
 
@@ -54,14 +55,6 @@ specs-resolution-short = Res: { $resolution }
 # $accuracy as in specs-accuracy; with several bands, the first band's
 # figure and its band, e.g. ±(0.5%+30) 45Hz~1kHz.
 specs-accuracy-short = Acc: { $accuracy }
-
-## The big meter's line under the reading, e.g.
-## "Resolution 0.1mV  |  Accuracy ±(0.05%+5)  |  Manual ↗".
-
-# $resolution as in specs-resolution.
-specs-inline-resolution = Resolution { $resolution }
-# $accuracy as in specs-accuracy-short.
-specs-inline-accuracy = Accuracy { $accuracy }
 
 ## The hovers of the meter's buttons under the reading, in the order they
 ## show: HOLD, REL, RANGE, AUTO, MAX/MIN, PEAK, SELECT and LIGHT, then the

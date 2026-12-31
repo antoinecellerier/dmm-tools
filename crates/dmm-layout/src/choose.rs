@@ -96,10 +96,8 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         for i in 0..self.len(n) {
             self.narrowest(scope, self.kid(n, i), s);
         }
-        let follows = matches!(self.nodes[n].node.kind, Kind::Choice { follows: true, .. });
         let Some(slot) = self.nodes[n]
             .slot
-            .filter(|_| !follows)
             .filter(|s| scope.is_none_or(|scope| self.slots[*s].scope == scope))
         else {
             return;

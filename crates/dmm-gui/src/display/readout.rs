@@ -9,10 +9,11 @@ use dmm_shared::tr;
 use eframe::egui::{Color32, ComboBox, FontFamily, FontId, RichText, Stroke, Ui};
 use std::borrow::Cow;
 
-use super::{MAX_CHOICE_POPUP_FONT_SIZE, MIN_AUX_FONT_SIZE};
+use super::MAX_CHOICE_POPUP_FONT_SIZE;
+use super::scale::{LEGIBLE, WORDS};
 use crate::a11y::ResponseA11yExt;
 use crate::app::App;
-use crate::layout::{Draw, Len, Measure, Size, Slot, measure_text};
+use crate::layout::{Draw, Measure, Size, Slot, measure_text};
 use crate::listbox::{choice_entry_text, listbox_dropdown, navigate_choice_entries};
 
 /// The lists the two readout dropdowns offer, as the acquisition thread last
@@ -128,22 +129,10 @@ impl Dropdown {
     }
 }
 
-/// What the range readout leaves behind on a meter with no rung to pick.
-///
-/// The two-line layout has always drawn the range as a plain label beside the
-/// mode, so it keeps it; the single-line layouts never drew one, and a meter
-/// that cannot switch ranges must not gain text there.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum RangeAtRest {
-    Label,
-    Nothing,
-}
-
 /// A readout that is a dropdown, with `label` on it.
 pub(super) struct Readout {
     kind: ReadoutKind,
     label: String,
-    size: Len,
 }
 
 #[derive(Clone, Copy, Hash)]
@@ -153,9 +142,9 @@ pub(super) enum ReadoutKind {
 }
 
 impl Readout {
-    pub(super) fn new(kind: ReadoutKind, label: Cow<'_, str>, size: Len) -> Self {
+    pub(super) fn new(kind: ReadoutKind, label: Cow<'_, str>) -> Self {
         let label = label.into_owned();
-        Self { kind, label, size }
+        Self { kind, label }
     }
 
     /// Draw it over the values its setting can take, or on a meter that lists
@@ -199,7 +188,7 @@ impl Draw for Readout {
         }))
     }
     fn measure(&self, ui: &Ui) -> Measure {
-        let label = measure_text(ui, &self.label, self.size, &FontFamily::Proportional);
+        let label = measure_text(ui, &self.label, WORDS, &FontFamily::Proportional);
         // The arrow and its gap follow the text, which is large enough for
         // neither to be at its least.
         let (icon, gap) = arrow(100.0);
@@ -216,7 +205,7 @@ impl Draw for Readout {
         }
     }
     fn draw(&self, app: &mut App, at: Slot<'_>) {
-        let size = self.size.at(at.scale);
+        let size = WORDS.at(at.scale);
         let m = app.last_measurement.as_ref();
         let picked = m.and_then(|m| self.show(at.ui, &app.l10n, m, size, app.readouts()));
         if let Some(pick) = picked {
@@ -253,7 +242,7 @@ fn show_dropdown(
     entries: &[(Cow<'_, str>, bool)],
 ) -> Option<usize> {
     let focus_on_open = entries.iter().position(|(_, live)| *live).unwrap_or(0);
-    let popup_size = size.clamp(MIN_AUX_FONT_SIZE, MAX_CHOICE_POPUP_FONT_SIZE);
+    let popup_size = size.clamp(LEGIBLE, MAX_CHOICE_POPUP_FONT_SIZE);
     let ctx = ui.ctx().clone();
     let row_height = ctx.fonts_mut(|f| f.row_height(&FontId::proportional(size)));
     let sizing = crate::app::Sizing::of(&ctx);

@@ -8,21 +8,23 @@ use dmm_shared::tr;
 use eframe::egui::{self, TextStyle, Ui};
 
 use super::bluetooth_device::Heard;
-use super::connection_issue::{ConnectionNotice, NoticeKind, SetupSection, Unsupported};
+use super::connection_issue::{ConnectionNotice, SetupSection, Unsupported};
+use super::controls::remote::caret;
 use super::toast::{ERROR_GLYPH, Toast, note_dismiss_button, note_dismissed};
 use super::{App, Sizing};
 use crate::layout::{
-    Align, Cx, Draw, FOLDS_AT, Id, Measure, Node, Slot, Text, button, column, id, link,
-    measure_text, parts, piece, row, said, space, text_size, wrap,
+    Align, Cx, Draw, FOLDS_AT, Id, Measure, Node, Part, Slot, Text, button, column, id, link,
+    measure_text, parts, piece, pt, row, said, space, text_size, wrap,
 };
 
 /// Where the capture ask sends a reader for how to run one.
 const CAPTURE_GUIDE_URL: &str =
     "https://github.com/antoinecellerier/dmm-tools/blob/main/CONTRIBUTING.md#running-a-capture";
 
-/// `node` with `by` over it, beside the usual gap.
-fn under(by: f32, node: impl Into<Node>) -> Node {
-    column![space(0.0, by), node.into()]
+/// A note's `blocks`, as far from each other as from what is over it.
+fn note(blocks: Vec<Part>) -> Node {
+    let apart = 6.0;
+    column![space(0.0, apart), column![blocks].gap(pt(apart))]
 }
 
 impl App {
@@ -54,23 +56,25 @@ impl App {
                 app.choose_bluetooth_device(None);
                 app.connection.needs_reconnect = true;
             });
-            return Some(under(4.0, auto));
+            return Some(note(parts![auto]));
         }
         if !self.offers_other_devices() {
             return None;
         }
         let (count, unfolded) = (self.bluetooth.offered.len(), self.bluetooth.unfolded);
-        let heading = piece(OthersHeard {
-            heading: tr!(cx.l10n, "connection-others-heard", count = count).into_owned(),
-            unfolded,
+        let words = tr!(cx.l10n, "connection-others-heard", count = count);
+        let face = cx.small(format!("{} {words}", caret(unfolded)));
+        let heading = button("bluetooth others", face.folds(), |app, _| {
+            app.bluetooth.unfolded = !app.bluetooth.unfolded;
         });
+        let heading = heading.quiet().expanded(unfolded).a11y_label(&*words);
         let devices = unfolded.then(|| {
             let indent = space(cx.ui.spacing().indent, 0.0);
             let devices = self.others_heard(cx).grow(1.0).least(FOLDS_AT);
             row![indent, devices].align(Align::Start)
         });
-        let offers = column![heading, devices].gap(cx.line_gap());
-        Some(under(4.0, offers))
+        let offers = column![row![heading], devices].gap(cx.line_gap());
+        Some(note(parts![offers]))
     }
 
     /// The other devices heard, each a button that opens it.
@@ -99,8 +103,8 @@ impl App {
     /// A muted line under a reading the meter shows on its own screen only,
     /// as a CMS's oscilloscope: the readout's dashes alone read as a fault.
     fn screen_only_note(&self, cx: &Cx) -> Option<Node> {
-        let note = || cx.note(cx.l10n.help().screen_only_reading()).folds();
-        self.screen_only_note_shown().then(|| under(4.0, note()))
+        let words = || cx.note(cx.l10n.help().screen_only_reading()).folds();
+        self.screen_only_note_shown().then(|| note(parts![words()]))
     }
 
     /// The notice for readings arriving two at a time, until dismissed: the
@@ -112,15 +116,15 @@ impl App {
         let title = cx.text(title).color(cx.tc.status_warning());
         let command = notice.command.as_deref();
         let report = || cx.small(tr!(cx.l10n, "connection-late-report")).folds();
-        let note = column![
-            note_title(cx, title, "late readings", |app| {
-                app.connection.late_readings = None;
-            }),
-            cx.small(cx.l10n.late_readings_advice(notice)).folds(),
-            command.map(|command| under(4.0, command_line(cx, command))),
-            notice.report.then(|| under(4.0, report())),
-        ];
-        Some(under(8.0, note.gap(cx.line_gap())))
+        let title = note_title(cx, title, "late readings", |app| {
+            app.connection.late_readings = None;
+        });
+        let advice = cx.small(cx.l10n.late_readings_advice(notice)).folds();
+        Some(note(parts![
+            column![title, advice].gap(cx.line_gap()),
+            command.map(|command| command_line(cx, command)),
+            notice.report.then(report),
+        ]))
     }
 
     /// The ask for a capture of an experimental meter, until dismissed, which
@@ -142,27 +146,22 @@ impl App {
             .link(said!(cx, "connection-capture-ask-link"), CAPTURE_GUIDE_URL)
             .style(cx.small_style())
             .folds();
-        let note = if cfg!(target_os = "android") {
+        let blocks = if cfg!(target_os = "android") {
             let advice = tr!(
                 l10n,
                 "connection-capture-ask-body-computer",
                 warning = warning
             );
-            column![title, cx.small(advice).folds(), under(4.0, guide)]
+            parts![title, cx.small(advice).folds(), guide]
         } else {
             let advice = tr!(l10n, "connection-capture-ask-body", warning = warning);
             // One program reads the meter at a time, and this one has it.
             let first = tr!(l10n, "connection-capture-ask-disconnect");
             let command = dmm_shared::help::capture_command(listing);
-            column![
-                title,
-                cx.small(advice).folds(),
-                under(4.0, cx.small(first).folds()),
-                command_line(cx, &command),
-                guide,
-            ]
+            let steps = column![cx.small(first).folds(), command_line(cx, &command), guide];
+            parts![title, cx.small(advice).folds(), steps.gap(cx.line_gap())]
         };
-        Some(under(8.0, note.gap(cx.line_gap())))
+        Some(note(blocks))
     }
 
     fn dismiss_capture_ask(&mut self) {
@@ -184,13 +183,13 @@ fn connection_help(cx: &Cx, notice: &ConnectionNotice) -> Node {
     let section = |section: &SetupSection| {
         let label = help.section_label(&section.link, &section.check);
         let steps: Vec<_> = section.steps.iter().map(|s| format!("  {s}")).collect();
-        parts![
-            under(4.0, cx.small(label).strong().folds()),
+        column![
+            cx.small(label).strong().folds(),
             cx.note(steps.join("\n")).folds(),
         ]
+        .gap(cx.line_gap())
     };
     let sections: Vec<_> = notice.sections.iter().map(section).collect();
-    let over_body = if sections.is_empty() { 0.0 } else { 4.0 };
     let body = (!notice.body.is_empty()).then(|| cx.note(&notice.body).folds());
     let feedback = notice.feedback_link.as_ref().map(|(shown, url)| {
         let face = cx.small(shown).color(warning).folds();
@@ -202,21 +201,14 @@ fn connection_help(cx: &Cx, notice: &ConnectionNotice) -> Node {
         let found = found.filter(|found| found.leads == leads);
         found.map(|found| unsupported(cx, found))
     };
-    let all = column![
+    note(parts![
         cx.text(&notice.title).color(warning).folds(),
         unsupported(true),
         sections,
-        body.map(|body| under(over_body, body)),
+        body,
         feedback,
         unsupported(false),
-    ];
-    // The transient notices sit closer to the reading than an error does:
-    // they replace themselves within seconds.
-    let over = match notice.kind {
-        NoticeKind::Detecting | NoticeKind::Waiting | NoticeKind::Ended => 4.0,
-        _ => 8.0,
-    };
-    under(over, all.gap(cx.line_gap()))
+    ])
 }
 
 /// The unsupported instruments a failed Connect found on USB, as a section
@@ -226,7 +218,7 @@ fn unsupported(cx: &Cx, found: &Unsupported) -> Node {
     let instrument = |name| cx.note(format!("  {name}")).folds();
     let instruments: Vec<_> = found.instruments.iter().map(instrument).collect();
     let report = said!(cx, "connection-unsupported-report");
-    let section = column![
+    column![
         cx.small(help.unsupported_heading()).strong().folds(),
         instruments,
         cx.note(help.unsupported_question()).folds(),
@@ -234,9 +226,8 @@ fn unsupported(cx: &Cx, found: &Unsupported) -> Node {
             .style(cx.small_style())
             .folds(),
         cx.note(help.unsupported_help()).folds(),
-    ];
-    let after = if found.leads { 4.0 } else { 0.0 };
-    column![under(4.0, section.gap(cx.line_gap())), space(0.0, after)]
+    ]
+    .gap(cx.line_gap())
 }
 
 /// The title of a note, and the × that does `close`: inset by a scrollbar's
@@ -295,71 +286,6 @@ impl Draw for Dismiss {
         let close = note_dismiss_button(at.ui, &app.l10n);
         if note_dismissed(at.ui, &close) {
             (self.close)(app);
-        }
-    }
-}
-
-/// The line that unfolds the other Bluetooth devices heard.
-struct OthersHeard {
-    heading: String,
-    unfolded: bool,
-}
-
-impl OthersHeard {
-    /// The heading, folded in a line `width` wide with the sign.
-    fn words(&self, ui: &Ui, width: f32, color: egui::Color32) -> std::sync::Arc<egui::Galley> {
-        let font = TextStyle::Small.resolve(ui.style());
-        let room = width - ui.spacing().indent;
-        ui.painter().layout(self.heading.clone(), font, color, room)
-    }
-}
-
-impl Draw for OthersHeard {
-    fn id(&self) -> Option<Id> {
-        Some(id("bluetooth others"))
-    }
-    fn measure(&self, ui: &Ui) -> Measure {
-        let size = text_size(ui, &TextStyle::Small);
-        let words = measure_text(ui, &self.heading, size, &egui::FontFamily::Proportional);
-        Measure {
-            pad: crate::layout::Size {
-                w: ui.spacing().indent + ui.spacing().button_padding.x,
-                h: 0.0,
-            },
-            high: ui.spacing().interact_size.y,
-            least: Some(FOLDS_AT),
-            folds: true,
-            ..words
-        }
-    }
-    fn folded(&self, ui: &Ui, _text: f32, width: f32) -> f32 {
-        let words = self.words(ui, width, egui::Color32::PLACEHOLDER);
-        words.size().y.max(ui.spacing().interact_size.y)
-    }
-    fn draw(&self, app: &mut App, at: Slot<'_>) {
-        let (ui, rect) = (at.ui, at.rect);
-        let response = ui.allocate_rect(rect, egui::Sense::click());
-        response.widget_info(|| {
-            let role = egui::Role::DisclosureTriangle;
-            egui::WidgetInfo::labeled(role, ui.is_enabled(), &self.heading)
-        });
-        let expanded = |node: &mut egui::accesskit::Node| node.set_expanded(self.unfolded);
-        ui.ctx().accesskit_node_builder(response.id, expanded);
-        let color = ui.style().interact(&response).text_color();
-        let indent = ui.spacing().indent;
-        let words = self.words(ui, rect.width(), color);
-        let place = egui::Align2::LEFT_CENTER.align_size_within_rect(words.size(), rect);
-        let place = place.min + egui::vec2(indent, 0.0);
-        ui.painter().galley(place, words, color);
-        let sign = egui::Vec2::splat(ui.spacing().icon_width_inner);
-        let sign =
-            egui::Rect::from_center_size(rect.left_center() + egui::vec2(indent / 2.0, 0.0), sign);
-        let openness = if self.unfolded { 1.0 } else { 0.0 };
-        let icon = response.clone().with_new_rect(sign);
-        egui::collapsing_header::paint_default_icon(ui, openness, &icon);
-        crate::a11y::paint_focus_ring(ui, &response);
-        if response.clicked() {
-            app.bluetooth.unfolded = !self.unfolded;
         }
     }
 }

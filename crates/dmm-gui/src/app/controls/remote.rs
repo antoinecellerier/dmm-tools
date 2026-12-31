@@ -8,6 +8,7 @@ use dmm_shared::tr;
 use eframe::egui::{self, Ui};
 
 use super::meter_buttons;
+use crate::app::PANEL_TEXT_SIZE;
 use crate::app::{App, Sizing};
 use crate::layout::{
     AsNode as _, Button, Len, Node, button, em, filler, pt, row, rule, text, wrap,
@@ -146,9 +147,14 @@ pub(in crate::app) static SHARED: [SharedButton; 8] = [
     },
 ];
 
-/// The caret a row chip ends with: folded, and open.
+/// The caret of what is folded and of what is open.
 const FOLDED: &str = "\u{25B8}";
 const OPEN: &str = "\u{25BE}";
+
+/// The caret of what is folded, or `open`.
+pub(in crate::app) fn caret(open: bool) -> &'static str {
+    if open { OPEN } else { FOLDED }
+}
 
 /// The corners of a button and of the one `joined` to it, drawn as one shape:
 /// square where they meet across [`SPLIT_GAP`].
@@ -216,8 +222,7 @@ impl SplitChip<'_> {
         let Some(open) = self.open else {
             return body.into();
         };
-        let caret = if open { OPEN } else { FOLDED };
-        let face = text(caret, size).hover(self.fields_hover);
+        let face = text(caret(open), size).hover(self.fields_hover);
         let unfold = self.unfold;
         let caret = button((self.name.as_ref(), "caret"), face, move |app, _| {
             unfold(app)
@@ -231,13 +236,10 @@ impl SplitChip<'_> {
 }
 
 /// `body` with `tail` at its end, drawn as one shape; the two stay on one line.
-fn joined(ui: &Ui, body: Button, tail: Button) -> Node {
+pub(in crate::app) fn joined(ui: &Ui, body: Button, tail: Button) -> Node {
     let (left, right) = split_corners(ui, true);
     row![body.corners(left), tail.corners(right)].gap(pt(split_gap(ui)))
 }
-
-/// Text size of the buttons and of the rows of fields, in points before zoom.
-pub(in crate::app) const FONT_SIZE: f32 = 12.0;
 
 /// The hairline between a split chip's body and its caret, and between a
 /// MAX/MIN or PEAK button and its "x".
@@ -254,7 +256,7 @@ impl App {
     /// and with `toggle` the big meter's at the end of that line.
     pub(in crate::app) fn remote_controls(&self, ui: &Ui, size: Len, toggle: bool) -> Node {
         let gap = Sizing::of(ui.ctx()).gap(3.0);
-        let gap = em(size.em * gap / FONT_SIZE, gap);
+        let gap = em(size.em * gap / PANEL_TEXT_SIZE, gap);
         let line_gap = pt(ui.spacing().item_spacing.y);
         let scale = self.scale_chip(ui.ctx()).node(ui, size);
         let alarm = self.alarm_chip(ui.ctx()).node(ui, size);

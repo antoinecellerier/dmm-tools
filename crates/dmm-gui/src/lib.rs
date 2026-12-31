@@ -6,6 +6,7 @@ mod changelog;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
 mod display;
+mod divider;
 mod file_dialog;
 mod graph;
 mod l10n;

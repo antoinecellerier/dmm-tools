@@ -70,7 +70,6 @@ A `Node` is one of these; `tree.rs` has the exact rules.
 | `wrap`, `wrap_led` | things on as many lines as they take, each with what separates it from the one before; the last can have the rest of its line, and so stand at the end of it |
 | `flow` | rows of aligned cells, in as few rows as the width allows columns |
 | `choice` | the ways to show one thing, best first |
-| `follow` | a part in the form that goes with a choice made before it, without a say in it |
 | `fit_width` | text that shrinks before anything else is changed |
 | `fill` | text as large as the place allows, over several arrangements |
 | `scroll`, `page` | a part, or the whole, that scrolls once it can't be whole |

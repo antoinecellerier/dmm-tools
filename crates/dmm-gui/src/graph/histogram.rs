@@ -15,6 +15,7 @@
 //! still compares with it.
 
 use super::axes::{axis_prefix, in_prefix, prefixed_decimals};
+use crate::divider::{Divider, Moves};
 use dmm_lib::stats::RunningStats;
 use dmm_lib::transform::PrefixRatio;
 use dmm_shared::l10n::Localizer;
@@ -120,46 +121,35 @@ pub(super) fn docks_beside(beside: f32) -> bool {
 /// resizes the pane. The new size when it moved, so a window too small for
 /// the size dragged draws it smaller without forgetting it.
 pub(super) fn divider(ui: &Ui, l10n: &Localizer, rect: Rect, placement: Placement) -> Option<f32> {
-    use crate::a11y::{ResizeAxis, ResponseA11yExt as _};
-    // Moving the divider towards the plot grows the pane: left of the strip,
-    // up over the band. `arrow_resize` counts Right and Up as positive.
-    let (axis, label, toward_plot, key_growth, cursor, line, min) = match placement.dock {
+    // A finger takes the divider from a little either side of it.
+    let reach = crate::app::Sizing::of(ui.ctx()).grab(DIVIDER / 2.0);
+    let (name, moves, at, span, min) = match placement.dock {
         Dock::Side => (
-            ResizeAxis::Horizontal,
             tr!(l10n, "graph-histogram-divider-side.a11y"),
-            egui::vec2(-1.0, 0.0),
-            -1.0,
-            egui::CursorIcon::ResizeHorizontal,
-            [rect.center_top(), rect.center_bottom()],
+            Moves::Sideways,
+            rect.center().x,
+            rect.y_range(),
             MIN_STRIP_WIDTH,
         ),
         Dock::Below => (
-            ResizeAxis::Vertical,
             tr!(l10n, "graph-histogram-divider-below.a11y"),
-            egui::vec2(0.0, -1.0),
-            1.0,
-            egui::CursorIcon::ResizeVertical,
-            [rect.left_center(), rect.right_center()],
+            Moves::UpAndDown,
+            rect.center().y,
+            rect.x_range(),
             MIN_BAND_HEIGHT,
         ),
     };
-    let id = ui.scope_id().with("histogram_resize");
-    // A finger takes the divider from a little either side of it.
-    let reach = crate::app::Sizing::of(ui.ctx()).grab(DIVIDER / 2.0) - DIVIDER / 2.0;
-    let grab = match placement.dock {
-        Dock::Side => rect.expand2(egui::vec2(reach, 0.0)),
-        Dock::Below => rect.expand2(egui::vec2(0.0, reach)),
+    let divider = Divider {
+        id: ui.scope_id().with("histogram_resize"),
+        name: &name,
+        moves,
+        at,
+        span,
+        reach: [reach; 2],
     };
-    let response = ui.interact(grab, id, Sense::drag()).a11y_label(&label);
-    let keys = crate::a11y::arrow_resize(ui.ctx(), id, axis, 10.0);
-    let growth = response.drag_delta().dot(toward_plot) + keys * key_growth;
-    crate::a11y::paint_focus_ring(ui, &response);
-    if response.hovered() || response.dragged() {
-        ui.ctx().set_cursor_icon(cursor);
-        ui.painter()
-            .line_segment(line, ui.style().interact(&response).fg_stroke);
-    }
-    (growth != 0.0).then(|| (placement.size + growth).clamp(min, placement.max))
+    // Towards the plot, which is before it either way, the pane grows.
+    let moved = divider.show(ui)?;
+    Some((placement.size - moved).clamp(min, placement.max))
 }
 
 /// Readings counted on the histogram's bins.

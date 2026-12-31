@@ -237,7 +237,6 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             name,
             rank,
             free,
-            follows,
             forms,
         } = &node.kind
         else {
@@ -245,8 +244,8 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
         };
         let made = self.slots.iter().position(|s| s.name == *name);
         debug_assert!(
-            made.map_or(!*follows, |slot| self.slots[slot].scope == scope),
-            "one choice is made in one place, before what follows it"
+            made.is_none_or(|slot| self.slots[slot].scope == scope),
+            "one choice is made in one place"
         );
         let slot = made.unwrap_or_else(|| {
             let keys: Vec<_> = forms.iter().map(|f| f.key).collect();

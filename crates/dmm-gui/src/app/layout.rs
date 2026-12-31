@@ -9,15 +9,16 @@ use eframe::egui::{self, Ui};
 
 use super::{App, BigMeterMode, Sizing, frame_panel, on_frame};
 use crate::a11y::ResponseA11yExt;
+use crate::app::{PANEL_TEXT_SIZE, SMALL_TEXT_SIZE};
 use crate::display;
+use crate::divider::{Divider, Moves};
 use crate::layout::{
-    Align, AsNode as _, Button, Cx, Item, LINE_ACROSS, Node, Piece, Rank, Slot, button, choice,
-    column, custom, follow, form, forms, line_across, nothing, page, parts, pt, row, show, size_of,
-    space, text,
+    Align, AsNode as _, Button, Cx, Node, Rank, Slot, button, choice, column, custom, form, forms,
+    line_across, nothing, page, parts, pt, row, show, size_of, text,
 };
 pub(super) use crate::settings::Panel;
 use crate::settings::{DEFAULT_WINDOW_SIZE, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH};
-use crate::specs::{Captions, Specs};
+use crate::specs::Specs;
 
 /// The least width left to the column that takes what the others leave:
 /// the others give way to it, down to their own least.
@@ -154,47 +155,16 @@ impl App {
         x: f32,
         y_range: egui::Rangef,
     ) -> Option<f32> {
-        let id = egui::Id::unique(("column_divider", column));
         let reach = Sizing::of(ui.ctx()).grab(ui.style().interaction.resize_grab_radius_side);
-        let rect = egui::Rect::from_x_y_ranges(x - reach..=x + reach, y_range);
-        let response = ui
-            .interact(rect, id, egui::Sense::drag())
-            .a11y_label(&tr!(self.l10n, "recording-reading-resize.a11y"));
-        // To where the pointer is, not by how far it moved this frame: a
-        // press that arrives in the frame the pointer got there would count
-        // the way there as the drag. Less where on the handle it was
-        // pressed, so a press alone moves nothing.
-        let pointer = response.interact_pointer_pos().map(|p| p.x - x);
-        if let Some(held_at) = pointer.filter(|_| response.drag_started()) {
-            ui.data_mut(|d| d.insert_temp(id, held_at));
-        }
-        let held_at = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
-        let mut moved = match pointer {
-            Some(pointer) if response.dragged() => pointer - held_at,
-            _ => 0.0,
+        let divider = Divider {
+            id: egui::Id::unique(("column_divider", column)),
+            name: &tr!(self.l10n, "recording-reading-resize.a11y"),
+            moves: Moves::Sideways,
+            at: x,
+            span: y_range,
+            reach: [reach; 2],
         };
-        moved += crate::a11y::arrow_resize(ui.ctx(), id, crate::a11y::ResizeAxis::Horizontal, 20.0);
-        if response.has_focus() {
-            // The standard ring around a handle this thin would be two
-            // lines a hair apart: one heavy line instead.
-            let color = crate::a11y::focus_ring_color(ui.visuals());
-            ui.painter()
-                .vline(x, y_range, egui::Stroke::new(3.0_f32, color));
-        }
-        // Lit while hovered or held, as the recording and histogram
-        // dividers are: under a finger, with no cursor to change, the line
-        // is the only sign it moves.
-        if response.hovered() || response.dragged() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-            // On whole pixels: a line centred between two columns of
-            // them blurs over both and reads heavier than the same stroke.
-            let stroke = ui.style().interact(&response).fg_stroke;
-            let ppp = ui.ctx().pixels_per_point();
-            let half = 0.5 * stroke.width * ppp;
-            let x = ((x * ppp - half).round() + half) / ppp;
-            ui.painter().vline(x, y_range, stroke);
-        }
-        (moved != 0.0).then_some(moved)
+        divider.show(ui)
     }
 
     /// Whether `panel` draws anything: shown, and for the specifications,
@@ -239,8 +209,8 @@ impl App {
         }
     }
 
-    /// `shown`, the panels of a column `width` wide, under each other, and the
-    /// least height of the graph among them, less the line over the recording.
+    /// `shown`, the panels of a column `width` wide, under each other with a
+    /// line between them, and the least height of the graph among them.
     ///
     /// The graph takes the height the others leave, or the recording where
     /// there is no graph. Beside either, the others are in full only while it
@@ -249,31 +219,22 @@ impl App {
         let at = |panel| shown.iter().position(|p| *p == panel);
         let (graph, recording) = (at(Panel::Graph), at(Panel::Recording));
         let shares = graph.is_some() || recording.is_some();
-        let spacing = ui.spacing().item_spacing.y;
-        // The recording's height is kept with the line over it.
-        let over_recording = if graph < recording {
-            LINE_ACROSS + 2.0 * spacing
-        } else {
-            0.0
-        };
+        // The recording's height is dragged on its side to the graph.
+        let dragged = graph.zip(recording);
+        let dragged = dragged.map(|(graph, it)| if graph < it { it } else { it + 1 });
         let mut graph_least = 0.0;
-        let mut items: Vec<Item<Piece>> = Vec::new();
+        let mut parts = Vec::new();
         for (i, &panel) in shown.iter().enumerate() {
-            if let Some(before) = i.checked_sub(1).map(|i| shown[i]) {
-                // The recording's height is dragged on its side to the graph.
-                let above = graph < recording;
-                let resizes = if above { panel } else { before } == Panel::Recording;
-                items.push(if graph.is_some() && resizes {
-                    self.recording_divider(above).into()
-                } else {
-                    separator(before, panel).into()
-                });
-            }
+            let line = if dragged == Some(i) {
+                self.recording_divider(panel == Panel::Recording)
+            } else {
+                line_across().into()
+            };
             let named = |node: Node| {
                 let around = crate::layout::panel(("panel", panel.key()));
                 node.inside(around).id(panel.key())
             };
-            items.push(match panel {
+            let part = match panel {
                 Panel::Reading => named(self.reading_panel(ui, shares)).into(),
                 Panel::Statistics => named(self.stats_panel(ui)).into(),
                 Panel::Specifications => named(self.specs_panel(ui, graph.is_some())).into(),
@@ -284,18 +245,21 @@ impl App {
                 }
                 Panel::Recording => {
                     let (node, least) = self.recording_part(ui, width);
-                    let node = named(node);
                     if graph.is_some() {
-                        let height = self.settings.recording_height() - over_recording;
-                        node.sized(height, least.min(height))
+                        let height = self.settings.recording_height();
+                        named(node).sized(height, least.min(height))
                     } else {
-                        node.grow(1.0).least(least).comfort(RECORDING_COMFORT)
+                        named(node)
+                            .grow(1.0)
+                            .least(least)
+                            .comfort(RECORDING_COMFORT)
                     }
                 }
-            });
+            };
+            parts.extend(parts![(i > 0).then_some(line), part]);
         }
-        let other = graph_least - over_recording;
-        (column(items).gap(pt(spacing)), other)
+        let gap = pt(ui.spacing().item_spacing.y);
+        (column![parts].gap(gap), graph_least)
     }
 
     /// The reading with what belongs to it: the meter's buttons and the
@@ -336,7 +300,7 @@ impl App {
         let notes: Vec<_> = notes.into_iter().map(passing).collect();
         column![
             display::reading(ui, cx, measurement, folded.as_ref(), size, short),
-            self.remote_controls(ui, pt(12.0), true),
+            self.remote_controls(ui, pt(PANEL_TEXT_SIZE), true),
             editors,
             notes,
         ]
@@ -467,7 +431,7 @@ impl App {
         let full = || specs.panel(expanded).hold("specs full");
         let forms = forms![
             (!beside_graph).then(|| form("full", full())),
-            form("line", specs.line(Captions::Short, pt(11.0))),
+            form("line", specs.line(pt(SMALL_TEXT_SIZE))),
         ];
         let mode = self.last_measurement.as_ref().map(|m| &m.mode);
         let of = (
@@ -485,7 +449,7 @@ impl App {
     pub(super) fn specs_under_reading(&self, ui: &Ui) -> Option<Node> {
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
         let specs = self.specs(Cx::new(ui, &self.l10n, &tc));
-        let line = || specs.line(Captions::Long, display::UNDER_READING);
+        let line = || specs.line(display::UNDER_READING);
         self.specs_shown().then(line)
     }
 }
@@ -504,22 +468,6 @@ pub(super) fn resized(
 ) -> Option<f32> {
     let length = (drawn + grown).min(*lengths.end()).max(*lengths.start());
     (kept <= drawn + 0.5 || length < drawn).then_some(length)
-}
-
-/// What parts `panel` from the one before it. A full reading stands further
-/// off, and under a short one the specifications have no line: theirs reads as
-/// its last.
-fn separator(before: Panel, panel: Panel) -> Node {
-    if before != Panel::Reading {
-        return line_across().into();
-    }
-    let further = column![space(0.0, 8.0), line_across()];
-    let near = if panel == Panel::Specifications {
-        nothing()
-    } else {
-        line_across().into()
-    };
-    follow("reading", vec![form("full", further), form("short", near)])
 }
 
 /// The big-meter toggle, with no word on what it does.

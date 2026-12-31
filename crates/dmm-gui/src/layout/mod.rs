@@ -35,8 +35,8 @@ pub(crate) use build::{
     said, wrap, wrap_of,
 };
 pub(crate) use dmm_layout::{
-    Align, Id, Item, Len, Measure, Size, choice, column, em, fill, fit_width, flow, follow, form,
-    id, leaf, nothing, page, pt, row, scroll, sized_text, wrap,
+    Align, Id, Item, Len, Measure, Size, choice, column, em, fill, fit_width, flow, form, id, leaf,
+    nothing, page, pt, row, scroll, sized_text, wrap,
 };
 #[cfg(test)]
 #[cfg(test)]

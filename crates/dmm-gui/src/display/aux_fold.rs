@@ -18,11 +18,12 @@ use eframe::egui::{
     TextFormat, TextStyle, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 
-use super::{MIN_AUX_FONT_SIZE, MODE_SIZE_RATIO, ReadoutPick};
+use super::ReadoutPick;
+use super::scale::{LEGIBLE, UNDER_READING, WORDS};
 use crate::a11y::paint_focus_ring;
 use crate::app::{App, Sizing};
 use crate::layout::{
-    Cx, Draw, Item, Len, Measure, Node, Piece, Size, Slot, em, measure_text, piece, pt, text_size,
+    Cx, Draw, Item, Measure, Node, Piece, Size, Slot, measure_text, piece, pt, text_size,
 };
 
 /// The carets of the fold line: more to show, and shown.
@@ -31,9 +32,6 @@ const UNFOLDED: &str = "\u{25B4}";
 /// The pin, in the bundled emoji font.
 const PIN: &str = "\u{1F4CC}";
 
-/// Size of the fold line's text, and of the pin beside the values, relative
-/// to theirs.
-const FOLD_SIZE_RATIO: f32 = 0.85;
 /// What the fold line has over its text's height, for a pointer to hit.
 const FOLD_PADDING: f32 = 4.0;
 /// Between the fold line's two buttons.
@@ -159,12 +157,6 @@ fn fold_name(l10n: &Localizer, fold: &AuxFold) -> String {
     name
 }
 
-/// The size of the sub-values' text, as a part of the reading's.
-pub(super) const AUX_TEXT: Len = em(MODE_SIZE_RATIO, MIN_AUX_FONT_SIZE);
-/// The size of the fold line's text, as a part of the reading's.
-const FOLD_TEXT: Len = em(FOLD_SIZE_RATIO * MODE_SIZE_RATIO, MIN_AUX_FONT_SIZE);
-const SMALLEST: Len = pt(MIN_AUX_FONT_SIZE);
-
 /// The line that folds and unfolds the sub-values, and opens the list of the
 /// ones to keep: it is open while they are `choosing`.
 pub(super) fn fold_line(cx: &Cx, fold: &AuxFold, choosing: bool) -> Node {
@@ -214,8 +206,8 @@ impl Draw for FoldLine {
     fn measure(&self, ui: &Ui) -> Measure {
         let measure = |text: &str, size| measure_text(ui, text, size, &FontFamily::Proportional);
         let whole: String = self.parts.iter().map(|(text, _)| &**text).collect();
-        let line = measure(&(whole + &self.pin), FOLD_TEXT);
-        let least = measure(&format!("{}{PIN}", self.parts[0].0), SMALLEST);
+        let line = measure(&(whole + &self.pin), UNDER_READING);
+        let least = measure(&format!("{}{PIN}", self.parts[0].0), pt(LEGIBLE));
         Measure {
             pad: Size {
                 w: line.pad.w + FOLD_GAP,
@@ -228,7 +220,7 @@ impl Draw for FoldLine {
     }
     fn draw(&self, app: &mut App, at: Slot<'_>) {
         let ui = at.ui;
-        let font = FontId::proportional(FOLD_TEXT.at(at.scale));
+        let font = FontId::proportional(UNDER_READING.at(at.scale));
         let text = |text: &str| {
             let (text, font) = (text.to_owned(), font.clone());
             ui.painter()
@@ -276,7 +268,7 @@ impl Draw for Pin {
                 w: PIN_WIDTH,
                 h: 0.0,
             },
-            ..measure_text(ui, "0", AUX_TEXT, &FontFamily::Proportional)
+            ..measure_text(ui, "0", WORDS, &FontFamily::Proportional)
         }
     }
     fn draw(&self, app: &mut App, at: Slot<'_>) {

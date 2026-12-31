@@ -5,7 +5,7 @@ use dmm_shared::tr;
 use eframe::egui::{self, Color32, FontFamily, FontId, Ui};
 use std::borrow::Cow;
 
-use crate::app::{App, Sizing};
+use crate::app::{App, PANEL_TEXT_SIZE, SMALL_TEXT_SIZE, Sizing};
 use crate::layout::{
     AsNode as _, Cx, Draw, Len, Link, Measure, Node, Part, Slot, Text, column, link, measure_text,
     parts, piece, pt, text, wrap,
@@ -59,15 +59,6 @@ fn compact_accuracy_str(l10n: Option<&Localizer>, spec: &SpecInfo) -> Option<Str
     }
 }
 
-/// How a one-line summary captions its figures.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Captions {
-    /// The folded panel and the narrow layout: "Res: 0.01mV".
-    Short,
-    /// The big meter: "Resolution 0.01mV".
-    Long,
-}
-
 /// What the one-line summary says of `spec`, each with its hover: the
 /// resolution and accuracy only, as an unlabelled impedance reads as noise
 /// on one line; the side panel carries the rest. A field turned off in
@@ -77,7 +68,6 @@ fn summary_parts(
     l10n: &Localizer,
     spec: Option<&SpecInfo>,
     fields: SpecFields,
-    captions: Captions,
 ) -> Vec<(String, Option<String>)> {
     let Some(spec) = spec else {
         return Vec::new();
@@ -86,19 +76,13 @@ fn summary_parts(
     // An empty resolution is one the manual doesn't print.
     if fields.resolution && !spec.resolution.is_empty() {
         let resolution = spec.resolution;
-        let shown = match captions {
-            Captions::Short => tr!(l10n, "specs-resolution-short", resolution = resolution),
-            Captions::Long => tr!(l10n, "specs-inline-resolution", resolution = resolution),
-        };
+        let shown = tr!(l10n, "specs-resolution-short", resolution = resolution);
         parts.push((shown.into_owned(), None));
     }
     if fields.accuracy
         && let Some(accuracy) = compact_accuracy_str(Some(l10n), spec)
     {
-        let shown = match captions {
-            Captions::Short => tr!(l10n, "specs-accuracy-short", accuracy = &accuracy),
-            Captions::Long => tr!(l10n, "specs-inline-accuracy", accuracy = &accuracy),
-        };
+        let shown = tr!(l10n, "specs-accuracy-short", accuracy = &accuracy);
         let english = compact_accuracy_str(None, spec);
         let hover = english.and_then(|english| english_hover(&accuracy, &english));
         parts.push((shown.into_owned(), hover));
@@ -106,8 +90,7 @@ fn summary_parts(
     parts
 }
 
-/// Between the parts of a summary with long captions, and before the link in
-/// any.
+/// Before the link at the end of a summary.
 const SEPARATOR: &str = "  |  ";
 
 /// What the specifications say of a reading.
@@ -136,16 +119,12 @@ impl Specs<'_> {
 
     /// The resolution, the accuracy and the link on one line, or on a line
     /// more each where they don't fit.
-    pub(crate) fn line(&self, captions: Captions, size: Len) -> Node {
-        let between = match captions {
-            Captions::Short => "  ",
-            Captions::Long => SEPARATOR,
-        };
-        let parts = summary_parts(self.cx.l10n, self.spec, self.fields, captions);
+    pub(crate) fn line(&self, size: Len) -> Node {
+        let parts = summary_parts(self.cx.l10n, self.spec, self.fields);
         let part = |(shown, hover): (String, Option<String>)| {
             let part = self.note(shown, size).folds();
             part.hover(hover.unwrap_or_default())
-                .led_by(self.note(between, size).silent())
+                .led_by(self.note("  ", size).silent())
         };
         let parts: Vec<_> = parts.into_iter().map(part).collect();
         let link = self.link(size);
@@ -161,9 +140,9 @@ impl Specs<'_> {
     /// The panel in a column of its own, under a heading that folds it to its
     /// one line.
     pub(crate) fn panel(&self, expanded: bool) -> Node {
-        let small = pt(SMALL);
+        let small = pt(SMALL_TEXT_SIZE);
         if self.spec.is_none() && self.mode_spec.is_none() {
-            return self.line(Captions::Short, small);
+            return self.line(small);
         }
         let hover = if expanded {
             tr!(self.cx.l10n, "specs-heading.hover-fold")
@@ -179,7 +158,7 @@ impl Specs<'_> {
         let panel = if expanded {
             column![heading, self.range(), self.mode(), self.link(small)]
         } else {
-            column![heading, self.line(Captions::Short, small)]
+            column![heading, self.line(small)]
         };
         panel.gap(self.cx.line_gap())
     }
@@ -260,21 +239,18 @@ impl Specs<'_> {
     }
 
     fn sub(&self, shown: impl Into<String>) -> Text {
-        self.note(shown, pt(SMALL)).folds()
+        self.note(shown, pt(SMALL_TEXT_SIZE)).folds()
     }
 }
 
 fn main(shown: impl Into<String>) -> Text {
-    text(shown, pt(12.0)).folds()
+    text(shown, pt(PANEL_TEXT_SIZE)).folds()
 }
 
 /// The English under a translated text, nothing where they are the same.
 fn hover(shown: &str, english: &str) -> String {
     english_hover(shown, english).unwrap_or_default()
 }
-
-/// The size of the panel's heading, its small print and its one line.
-const SMALL: f32 = 11.0;
 
 /// The panel's heading: the title at the left, egui's fold triangle at the
 /// column's right edge, centred under the big-meter toggle, and the whole row
@@ -290,7 +266,12 @@ impl Draw for Heading {
     // The title's own height: a button-height row left a gap above the first
     // line.
     fn measure(&self, ui: &Ui) -> Measure {
-        measure_text(ui, &self.title, pt(SMALL), &FontFamily::Proportional)
+        measure_text(
+            ui,
+            &self.title,
+            pt(SMALL_TEXT_SIZE),
+            &FontFamily::Proportional,
+        )
     }
     fn draw(&self, app: &mut App, at: Slot<'_>) {
         let (ui, rect) = (at.ui, at.rect);
@@ -299,7 +280,7 @@ impl Draw for Heading {
             let role = egui::Role::DisclosureTriangle;
             egui::WidgetInfo::labeled(role, ui.is_enabled(), &self.title)
         });
-        let font = FontId::proportional(SMALL);
+        let font = FontId::proportional(SMALL_TEXT_SIZE);
         let place = egui::Align2::LEFT_CENTER;
         let left = rect.left_center();
         ui.painter()
@@ -385,7 +366,7 @@ mod tests {
 
     /// The folded panel's summary parts, in English.
     fn short_parts(spec: Option<&SpecInfo>, fields: SpecFields) -> Vec<String> {
-        let parts = summary_parts(&crate::l10n::english(), spec, fields, Captions::Short);
+        let parts = summary_parts(&crate::l10n::english(), spec, fields);
         parts.into_iter().map(|(shown, _)| shown).collect()
     }
 
@@ -562,7 +543,7 @@ mod tests {
         let fields = SpecFields::default();
         let l10n = french();
         let hover = |l10n: &Localizer, spec, fields| {
-            let parts = summary_parts(l10n, Some(spec), fields, Captions::Short);
+            let parts = summary_parts(l10n, Some(spec), fields);
             parts.into_iter().find_map(|(_, hover)| hover)
         };
         // A lone band's summary is its figure alone, nothing translated.
@@ -847,7 +828,7 @@ mod tests {
     }
 
     /// The one line of `spec`, in English.
-    fn line(ui: &egui::Ui, spec: Option<&'static SpecInfo>, captions: Captions) -> Node {
+    fn line(ui: &egui::Ui, spec: Option<&'static SpecInfo>) -> Node {
         let (l10n, colors) = (crate::l10n::english(), colors());
         let specs = Specs {
             cx: Cx::new(ui, &l10n, &colors),
@@ -856,21 +837,17 @@ mod tests {
             manual_url: Some("https://example.com/manual"),
             fields: SpecFields::default(),
         };
-        specs.line(captions, pt(11.0))
+        specs.line(pt(SMALL_TEXT_SIZE))
     }
 
     /// The one line of `accuracy` as it is drawn `width` wide: the texts of
     /// each of its lines, joined.
-    fn drawn_line(
-        accuracy: &'static [AccuracyBand],
-        captions: Captions,
-        width: f32,
-    ) -> Vec<String> {
+    fn drawn_line(accuracy: &'static [AccuracyBand], width: f32) -> Vec<String> {
         let mut app = crate::app::test_support::test_app();
         let ctx = crate::app::styled_context();
         let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(width, 600.0));
         let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-            let node = line(ui, Some(spec(accuracy)), captions);
+            let node = line(ui, Some(spec(accuracy)));
             show_plain(&mut app, ui, &node);
         });
         let mut lines: Vec<(f32, String)> = Vec::new();
@@ -888,18 +865,18 @@ mod tests {
     #[test]
     fn the_one_line_breaks_between_its_parts() {
         assert_eq!(
-            drawn_line(DC_BAND, Captions::Short, 400.0),
+            drawn_line(DC_BAND, 400.0),
             ["Res: 0.01mV  Acc: \u{00B1}(0.1%+5)  |  Manual \u{2197}"]
         );
         assert_eq!(
-            drawn_line(AC_BANDS, Captions::Short, 230.0),
+            drawn_line(AC_BANDS, 230.0),
             [
                 "Res: 0.01mV  Acc: \u{00B1}(0.5%+30) 45Hz~1kHz",
                 "Manual \u{2197}"
             ]
         );
         assert_eq!(
-            drawn_line(AC_BANDS, Captions::Short, 180.0),
+            drawn_line(AC_BANDS, 180.0),
             [
                 "Res: 0.01mV",
                 "Acc: \u{00B1}(0.5%+30) 45Hz~1kHz",
@@ -917,18 +894,6 @@ mod tests {
             vec![
                 "Res: 0.01mV".to_string(),
                 "Acc: \u{00B1}(0.1%+5)".to_string(),
-            ]
-        );
-    }
-
-    /// The big meter's line spells its captions out.
-    #[test]
-    fn the_big_meter_line_has_long_captions() {
-        assert_eq!(
-            drawn_line(AC_BANDS, Captions::Long, 600.0),
-            [
-                "Resolution 0.01mV  |  Accuracy \u{00B1}(0.5%+30) 45Hz~1kHz  |  \
-                 Manual \u{2197}"
             ]
         );
     }
@@ -994,7 +959,7 @@ mod tests {
             let screen = egui::Rect::from_min_size(Pos2::ZERO, vec2(width, 200.0));
             let mut app = crate::app::test_support::test_app();
             let out = headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-                let line = line(ui, spec, Captions::Short);
+                let line = line(ui, spec);
                 show_plain(&mut app, ui, &line);
             });
             let texts = crate::app::test_support::drawn_texts(&out).into_iter();

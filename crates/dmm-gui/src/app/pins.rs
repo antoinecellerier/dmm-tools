@@ -2546,7 +2546,7 @@ mod tests {
             (BigMeterMode::Full, Density::Compact, 6, 1040.0, 100.0),
             (BigMeterMode::Full, Density::Touch, 3, 720.0, 120.0),
             (BigMeterMode::Minimal, Density::Compact, 3, 160.0, 140.0),
-            (BigMeterMode::Minimal, Density::Compact, 6, 560.0, 60.0),
+            (BigMeterMode::Minimal, Density::Compact, 6, 600.0, 60.0),
             (BigMeterMode::Minimal, Density::Compact, 15, 1040.0, 60.0),
         ] {
             let mut window = Window::every_row(rows, mode, density);
@@ -2669,7 +2669,7 @@ mod tests {
     /// brings it in.
     #[test]
     fn the_controls_and_a_screen_reader_reach_past_the_view() {
-        let mut window = Window::big(power(), BigMeterMode::Full, 440.0, 200.0);
+        let mut window = Window::big(power(), BigMeterMode::Full, 420.0, 200.0);
         window.app.unfold(true);
         window.settle();
         let view = window.view().expect("unfolded in a low window");

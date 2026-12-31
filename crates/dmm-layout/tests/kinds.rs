@@ -85,38 +85,6 @@ fn a_sized_part_gives_way_down_to_its_least() {
 }
 
 #[test]
-fn what_follows_a_choice_has_no_say_in_it() {
-    let tree = column(vec![
-        choice(
-            "panel",
-            vec![
-                form("full", boxed(50.0, 30.0)),
-                form("short", boxed(80.0, 10.0)),
-            ],
-        )
-        .into(),
-        follow(
-            "panel",
-            vec![
-                form("full", boxed(5.0, 4.0).id("line")),
-                form("short", nothing()),
-            ],
-        )
-        .into(),
-    ]);
-    // The short one is wider: too narrow for it, the panel is full whatever
-    // its height.
-    for (w, h, all) in [(100.0, 40.0, 34.0), (100.0, 32.0, 10.0), (60.0, 32.0, 34.0)] {
-        let l = solve(&tree, at(w, h), 14.0, &mut H, &mut Kept::default());
-        let shown = if all == 34.0 { "full" } else { "short" };
-        assert_eq!(l.form("panel"), Some(shown), "{w}x{h}");
-        assert_eq!(l.place("line").is_some(), shown == "full", "{w}x{h}");
-        assert_eq!(l.size.h, all, "{w}x{h}");
-    }
-    assert_eq!(least(&tree, 0.0, 14.0, &mut H, &Kept::default()).w, 50.0);
-}
-
-#[test]
 fn a_page_scrolls_once_nothing_in_it_gives_way() {
     let tree = page(
         "page",

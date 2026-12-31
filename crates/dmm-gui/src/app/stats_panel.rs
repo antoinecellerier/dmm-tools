@@ -26,6 +26,7 @@ use eframe::egui::{self, Color32, FontId, Ui, text::LayoutJob, text::TextFormat}
 
 use super::App;
 use crate::a11y::ResponseA11yExt;
+use crate::app::{PANEL_TEXT_SIZE, SMALL_TEXT_SIZE};
 use crate::display::UNDER_READING;
 use crate::layout::{
     Draw, Id, Len, Measure, Node, Rank, Slot, Text, choice, column, em, form, id, line_across,
@@ -395,15 +396,10 @@ fn span_text(secs: Option<f64>) -> String {
     }
 }
 
-/// The least gap between two columns, which the shape is picked at, and the
-/// most the room left over spreads them to: tight in a narrow panel, airy
-/// in a wide one.
-const MIN_GAP: f32 = 8.0;
-const MAX_GAP: f32 = 24.0;
-
-/// The size of the table's text in a column. What stands around it is in
-/// proportion where that is another size.
-const TEXT: f32 = 12.0;
+/// The gap between two columns, which the shape is picked at, and the one in a
+/// panel wide enough for it.
+const GAP: f32 = 8.0;
+const WIDE_GAP: f32 = 24.0;
 
 /// Between two figures on a wrapped line.
 const SEPARATOR: &str = " \u{b7} ";
@@ -524,8 +520,7 @@ struct Metrics {
     icon: FontId,
     /// One monospace cell.
     digit: f32,
-    /// Between two columns: [`MIN_GAP`] when the shape is picked, up to
-    /// [`MAX_GAP`] once the room left over is spread between them.
+    /// Between two columns: [`GAP`], or [`WIDE_GAP`] where there is room.
     gap: f32,
     /// The text's scale, the big meter's.
     scale: f32,
@@ -673,54 +668,6 @@ impl RowJob {
     ) {
         let w = text_width(ui, text, font);
         self.put(m, left, text, w, font, color);
-    }
-}
-
-/// `m` with the room `shape` leaves in `available` spread between its
-/// columns: the widest gap up to [`MAX_GAP`] that still fits. The shape was
-/// picked at the least gap, so this never changes it.
-///
-/// Searched rather than worked out: the gap after Session's column grows
-/// nothing while Reset already holds the next name off, so the width is
-/// not one slope in the gap. It never shrinks as the gap grows, so the gap
-/// found only grows with the room.
-fn spread(
-    m: &Metrics,
-    groups: &[FormattedStatsGroup],
-    stats: &[Stat],
-    shape: Shape,
-    available: f32,
-) -> Metrics {
-    if !matches!(shape, Shape::Columns | Shape::Transposed) {
-        return m.clone();
-    }
-    // One copy, its gap tried in turn.
-    let mut trial = m.clone();
-    let mut fits = |gap: f32| {
-        trial.gap = gap;
-        let width = match shape {
-            Shape::Columns => columns_width(&trial, groups, stats),
-            _ => transposed_width(&trial, stats),
-        };
-        width <= available
-    };
-    let (mut lo, mut hi) = (m.gap, MAX_GAP * m.scale);
-    if fits(hi) {
-        lo = hi;
-    } else {
-        // A tenth of a point is finer than anyone sees.
-        while hi - lo > 0.1 {
-            let mid = (lo + hi) / 2.0;
-            if fits(mid) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-    }
-    Metrics {
-        gap: lo,
-        ..m.clone()
     }
 }
 
@@ -947,14 +894,14 @@ impl Figures {
     /// The figures with their text at `text` points.
     fn sheet(&self, ui: &Ui, text: f32) -> Rc<Sheet> {
         let mut sheets = self.sheets.borrow_mut();
-        let sheet = || Rc::new(Sheet::new(ui, self, text / TEXT));
+        let sheet = || Rc::new(Sheet::new(ui, self, text / PANEL_TEXT_SIZE));
         sheets.entry(text.to_bits()).or_insert_with(sheet).clone()
     }
 
     fn metrics(&self, ui: &Ui, scale: f32) -> Metrics {
-        let main = FontId::proportional(TEXT * scale);
+        let main = FontId::proportional(PANEL_TEXT_SIZE * scale);
         let sub = FontId::proportional(11.0 * scale);
-        let mono = FontId::monospace(TEXT * scale);
+        let mono = FontId::monospace(PANEL_TEXT_SIZE * scale);
         let digit = text_width(ui, "0", &mono);
         let Self {
             l10n,
@@ -1001,7 +948,7 @@ impl Figures {
             unit_w: digit * widths.unit() as f32,
             integral_unit_w: digit * widths.integral_unit() as f32,
             digit,
-            gap: MIN_GAP * scale,
+            gap: GAP * scale,
             scale,
             small,
             indent: 12.0 * scale,
@@ -1058,10 +1005,20 @@ impl Sheet {
 
     /// The lines of `shape`, `width` wide.
     fn drawn(&self, ui: &Ui, shape: Shape, width: f32) -> Vec<Line> {
-        let spread = || spread(&self.m, &self.groups, &self.stats, shape, width);
+        let wide = Metrics {
+            gap: WIDE_GAP * self.m.scale,
+            ..self.m.clone()
+        };
+        let or_wide = |fits: bool| if fits { &wide } else { &self.m };
         match shape {
-            Shape::Transposed => self.transposed(ui, &spread()),
-            Shape::Columns => self.columns(ui, &spread()),
+            Shape::Transposed => {
+                let m = or_wide(transposed_width(&wide, &self.stats) <= width);
+                self.transposed(ui, m)
+            }
+            Shape::Columns => {
+                let m = or_wide(columns_width(&wide, &self.groups, &self.stats) <= width);
+                self.columns(ui, m)
+            }
             Shape::Stacked => self.stacked(ui, width),
             Shape::Lines => self.lines(ui, width),
         }
@@ -1533,7 +1490,7 @@ impl Draw for Table {
         if self.size.em > 0.0 {
             // As wide as its narrowest shape: with the size of its text open,
             // which shape it has goes by the place it gets.
-            let at = TEXT * 2.0;
+            let at = PANEL_TEXT_SIZE * 2.0;
             let sheet = self.of.sheet(ui, at);
             let least = self.shapes.iter().map(|s| sheet.least(*s));
             return Measure {
@@ -1609,7 +1566,7 @@ impl StatsSection {
 impl App {
     /// The Statistics section of a column, its shape one of the panels' forms.
     pub(super) fn stats_panel(&mut self, ui: &Ui) -> Node {
-        let section = self.stats_section(ui, pt(TEXT));
+        let section = self.stats_section(ui, pt(PANEL_TEXT_SIZE));
         let shape = |shape: &'static Shape| {
             let shapes = std::slice::from_ref(shape);
             form(shape.name(), section.table(shapes))
@@ -1751,7 +1708,11 @@ impl App {
         let tc = self.settings.theme_colors(ui.visuals().dark_mode);
         let warning = tr!(self.l10n, "stats-gaps", count = count, limit = &limit);
         let hover = tr!(self.l10n, "stats-gaps.hover", limit = &limit);
-        let warning = text(warning, em(size.em * 11.0 / TEXT, 11.0)).hover(hover);
+        let warning = text(
+            warning,
+            em(size.em * SMALL_TEXT_SIZE / PANEL_TEXT_SIZE, SMALL_TEXT_SIZE),
+        )
+        .hover(hover);
         Some(warning.color(tc.status_warning()).folds())
     }
 
@@ -2077,10 +2038,9 @@ mod tests {
         }
     }
 
-    /// The room a wide panel leaves is spread between the columns, up to a
-    /// limit; a narrow one keeps them tight.
+    /// The columns stand further apart in a panel with room for that.
     #[test]
-    fn a_wide_panel_spreads_the_columns() {
+    fn a_wide_panel_sets_the_columns_further_apart() {
         let pitch = |width| {
             let mut app = app_with(&[1.0, 12.5, 3.25]);
             let (shape, drawn) = draw(&mut app, Room::Plenty, width, 2);
@@ -2097,54 +2057,9 @@ mod tests {
             numbers[1] - numbers[0]
         };
         let (tight, wide) = (pitch(224.0), pitch(384.0));
-        // Room to spare at 384: the gap goes to its most, never past it.
         let grown = wide - tight;
         assert!(grown > 10.0, "{tight} then {wide}");
-        assert!(grown <= MAX_GAP - MIN_GAP + 0.5, "{tight} then {wide}");
-    }
-
-    /// The gap only grows as the panel widens: the room between the
-    /// columns once spread past where Reset holds Visible's name off, then
-    /// fell back to the least gap.
-    #[test]
-    fn the_spread_only_grows_with_the_room() {
-        let app = test_app();
-        let ctx = crate::app::styled_context();
-        headless_frame(&ctx, None, None, vec![], |ui| {
-            let f = |n: &str, u: &str| Figure {
-                number: n.into(),
-                unit: u.into(),
-            };
-            let group = |group| FormattedStatsGroup {
-                group,
-                min: f("0.00", "mA"),
-                max: f("108.51", "mA"),
-                avg: f("20.95", "mA"),
-                sd: f("35.53", "mA"),
-                integral: Some(f("187.24", "\u{b5}Ah")),
-                delta: None,
-                count: 325,
-                span: Some(32.0),
-            };
-            let groups = [group(Group::Session), group(Group::Visible)];
-            let figures = Figures {
-                l10n: app.l10n.clone(),
-                groups: groups.to_vec().into(),
-                stats: Stat::ALL.into(),
-                widths: StatsWidths::default(),
-                heading: Color32::WHITE,
-                cursor: Color32::WHITE,
-                sheets: RefCell::default(),
-            };
-            let m = figures.metrics(ui, 1.0);
-            let mut last = 0.0;
-            for width in 200..=400 {
-                let gap = spread(&m, &groups, &Stat::ALL, Shape::Columns, width as f32).gap;
-                assert!(gap >= last, "{last} then {gap} at {width}");
-                last = gap;
-            }
-            assert_eq!(last, MAX_GAP);
-        });
+        assert!(grown <= WIDE_GAP - GAP + 0.5, "{tight} then {wide}");
     }
 
     /// A transposed table's captions are centred over their numbers and
