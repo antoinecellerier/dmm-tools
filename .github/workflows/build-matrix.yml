@@ -171,7 +171,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Clippy
-        run: cargo ndk -t arm64-v8a clippy -p dmm-android -- -D warnings
+        run: scripts/android-build.sh --lint
 
       # The licences of what the APK is built from travel inside it: it is
       # published as one file, with no archive around it to carry them.

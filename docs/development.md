@@ -319,6 +319,7 @@ activities, one of which lists and opens the cables for the library.
 scripts/android-build.sh            # the debug APK, for arm64
 scripts/android-build.sh --release  # the optimised one, a third of the size
 scripts/android-build.sh --install  # with either: installs it on the phone adb sees and starts it
+scripts/android-build.sh --lint     # clippy on the Android code, as CI runs it; builds nothing
 ```
 
 Either APK is signed with this machine's debug key. The script names what
@@ -341,7 +342,9 @@ in `~/.cargo/bin`: cargo looks there for a subcommand before `PATH`, and
 The pre-commit hook does not compile the Android-only code. CI does, in
 `build-matrix.yml`'s `android` job, which lints it and builds the release
 APK on every push; after touching anything under
-`cfg(target_os = "android")`, run the script before committing.
+`cfg(target_os = "android")`, run the script with `--lint` before
+committing. Don't put `~/.cargo/bin` on `PATH` by hand for it: desktop
+builds run after that in the same shell would use rustup's compiler too.
 
 A dev build or a release publishes that APK signed with the project's key,
 by `scripts/android-sign.sh` in the `android-sign` job. Android installs an

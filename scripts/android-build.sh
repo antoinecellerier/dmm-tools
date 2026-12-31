@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Build the experimental Android APK of dmm-gui.
+# Build the experimental Android APK of dmm-gui, or lint its code.
 #
 # Usage:
 #   scripts/android-build.sh [--release] [--install]
+#   scripts/android-build.sh --lint
 #
+#   --lint      run clippy on the Android code, as CI does, and build nothing
 #   --release   build optimised, as the published APK is; signed with the
 #               debug key all the same (scripts/android-sign.sh signs a
 #               published one)
@@ -27,12 +29,14 @@ APP_ID=io.github.antoinecellerier.dmmtools
 
 profile=debug
 install=
+lint=
 for arg in "$@"; do
     case "$arg" in
         --release) profile=release ;;
         --install) install=1 ;;
+        --lint) lint=1 ;;
         *)
-            echo "usage: $0 [--release] [--install]" >&2
+            echo "usage: $0 [--release] [--install] | --lint" >&2
             exit 2
             ;;
     esac
@@ -57,6 +61,16 @@ if [ ${#missing[@]} -gt 0 ]; then
     exit 1
 fi
 
+cd "$repo"
+if [ -n "$lint" ]; then
+    # The toolchain's own folder first: without rustup's cargo-clippy link
+    # (docs/development.md), cargo would run the system's clippy, which has
+    # no Android target.
+    bin=$(dirname "$(rustup which cargo-clippy)")
+    PATH="$bin:$PATH" cargo ndk -t arm64-v8a clippy -p dmm-android -- -D warnings
+    exit
+fi
+
 # Gradle, at the version the Android plugin in android/settings.gradle
 # pairs with. The system's may be far older.
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/dmm-tools
@@ -70,7 +84,6 @@ if [ ! -x "$gradle" ]; then
     unzip -q -o "$zip" -d "$cache"
 fi
 
-cd "$repo"
 if [ "$profile" = release ]; then
     cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build --release -p dmm-android
     "$gradle" --project-dir android assembleRelease
