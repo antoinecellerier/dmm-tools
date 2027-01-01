@@ -62,7 +62,7 @@ ROOT_GEOMETRY=1920x1280x24
 # The meter-mode scenes shape the window themselves and need one wider than
 # the default root. Xvfb takes its size at start, so those scenes stop the
 # display first.
-METER_GEOMETRY=2560x1440x24
+METER_GEOMETRY=2560x1600x24
 export VERIFY_GUI_GEOMETRY="$ROOT_GEOMETRY"
 export WINIT_X11_SCALE_FACTOR=2
 # Session time per second of real time once the preseed burst has been handed
@@ -74,32 +74,33 @@ CONFIG_DIR="$VERIFY_GUI_STATE/config/dmm-tools"
 # 1920x1280. Every coordinate is in physical pixels from the window's corner,
 # which is what gui-display.sh's click and crop take.
 # Left column, from under the top bar (its rule is at y 44) to the rule above
-# "Specifications" (y 330): the reading, its mode/range line and flags, the
+# "Specifications" (y 313): the reading, its mode/range line and flags, the
 # remote-control buttons, Scale. The column ends at the sidebar rule, x 478.
-READING_CROP="478x282+0+46"
+READING_CROP="478x266+0+46"
 # Graph column: toolbar, main plot and minimap, between the sidebar rule and
-# the window's right edge, stopping above the graph/recording rule at y 1033.
-GRAPH_CROP="1428x983+492+48"
+# the window's right edge, stopping above the graph/recording rule at y 1011.
+GRAPH_CROP="1428x961+492+48"
 # One palette tile: the toolbar's chips, whole — the last of them, Reset Zoom,
-# ends at x 1198 — and the plot as far as the trace's spike, without the
-# minimap. Narrow enough that the four still read side by side in a table.
-THEME_CROP="720x760+492+48"
-# The top bar and the whole settings panel — its closing rule is at y 873 —
+# ends at x 1198 — and the plot as far as the trace's spike, without its time
+# axis or the minimap. Narrow enough that the four still read side by side in a table.
+THEME_CROP="720x738+492+48"
+# The top bar and the whole settings panel — its closing rule is at y 945 —
 # over a band of the reading and graph below, enough to place the panel in the
 # window without carrying its full height: the no-reading dashes and the graph
 # toolbar, down to the blank rows above Scale and the plot.
-SETTINGS_CROP="1920x980+0+0"
+SETTINGS_CROP="1920x1036+0+0"
 # The Appearance rows at the foot of the settings panel, from Theme, and the
 # swatch picker that hangs below the panel, down to the gap under the
 # no-meter heading on the left and the time axis on the right. Taken in a
 # window taller than the default (COLOR_WINDOW_*): in 640 logical points the
 # open section overflows the panel, which scrolls Theme and Colors away.
-COLOR_CROP="1920x666+0+694"
-COLOR_WINDOW_W=1920; COLOR_WINDOW_H=1440
-# The left column down to the rule under the connection help (y 889): the
-# no-reading dashes, then the help's title and a section per link, which is
-# the whole subject — the rest of the window is an empty graph.
-HELP_CROP="478x843+0+46"
+COLOR_CROP="1920x718+0+694"
+COLOR_WINDOW_W=1920; COLOR_WINDOW_H=1540
+# The left column down to the help's last line: the no-reading dashes, then
+# the help's title and a section per link, which is the whole subject — the
+# rest of the window is an empty graph. It stops short of y 838: what follows
+# depends on the Bluetooth devices nearby, which a row there counts.
+HELP_CROP="478x790+0+46"
 GEAR_X=1884; GEAR_Y=22              # the settings gear, right end of the top bar
 # The band the top bar's version label is drawn in, for `report`: the bar
 # right-aligns it before Help & Feedback, so its text ends 333 px from the
