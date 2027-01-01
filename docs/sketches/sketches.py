@@ -188,6 +188,22 @@ class Shape(Part):
         return self.paint(x, y, w, h)
 
 
+class Over(Part):
+    """A part on a backdrop, `pad` in from its edges."""
+
+    def __init__(self, back, kid, pad, **size):
+        super().__init__(**size)
+        self.back, self.kid, self.pad = back, kid, pad
+
+    def natural(self):
+        w, h = self.kid.size()
+        return w + 2 * self.pad, h + 2 * self.pad - 2
+
+    def draw(self, x, y, w, h):
+        p = self.pad
+        return self.back.draw(x, y, w, h) + self.kid.draw(x + p, y + p - 2, w - 2 * p, h - 2 * p + 2)
+
+
 # ------------------------------------------------- the words sketches use
 
 
@@ -246,10 +262,10 @@ def rule(h=22):
     return Shape(lambda x, y, w, _h: [f'<path class="line" d="M{x + w / 2:g},{y:g} v{h:g}"/>'], w=1, h=h)
 
 
-def arrow(start, middle, end):
+def arrow(start, middle, end, **size):
     """A left-to-right arrow with three words under it."""
     line = Shape(lambda x, y, w, h: [f'<path class="line" d="M{x:g},{y + 5:g} h{w:g} m-7,-4 l7,4 l-7,4"/>'], h=10)
-    return col(line, row(note(start), note(middle, "middle", grow=1), note(end, "end")))
+    return col(line, row(note(start), note(middle, "middle", grow=1), note(end, "end")), **size)
 
 
 def braced(kid, bold, rest):
@@ -290,6 +306,27 @@ def axis(labels, side, w):
         return out
 
     return Shape(paint, w=w)
+
+
+def big(text, size, colour, **size_):
+    """A block whose label is `size` px high."""
+
+    def paint(x, y, w, h):
+        return [
+            f'<rect class="{colour}" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="3"/>',
+            f'<text class="capb" style="font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:400;font-size:{size}px" x="{x + w / 2:g}" y="{y + h / 2 + size * 0.35:g}" text-anchor="middle">{text}</text>',
+        ]
+
+    return Shape(paint, **size_)
+
+
+def titled(heading, kid, **size):
+    """An outlined block with a label over what is in it."""
+
+    def paint(x, y, w, h):
+        return [f'<rect class="line" x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" rx="4"/>']
+
+    return Over(Shape(paint), col(label(heading), kid, gap=3), 8, **size)
 
 
 def write(name, title, description, part, margin=24):
@@ -575,6 +612,246 @@ def reading_controls():
     )
 
 
+# The layout engine's are of parts with no name but a letter, as what they show
+# is true of any window; the first has the names of the code it stands under.
+
+
+def layout_passes():
+    def value():
+        return Box("value", READING, center=True, w=70, h=26)
+
+    def mode():
+        return Box("mode", STATS, center=True, w=50, h=26)
+
+    beside, under = row(value(), mode()), col(value(), mode(), gap=4)
+    tree = titled(
+        "choice",
+        col(titled('form "beside": a row', beside), titled('form "under": a column', under), gap=8),
+    )
+
+    def place(part, w):
+        return window(row(part, space(grow=1)), w=w, h=66)
+
+    write(
+        "layout-passes",
+        "From what a surface says to what is drawn",
+        "A surface says that the value and the mode can be a row or else a column, the row being better. The engine measures "
+        "both, chooses one and places it. A wide window gets the row and a narrow one the column.",
+        row(
+            col(tree, caption("The surface", " says what it can be"), gap=8),
+            col(space(h=66), arrow("", "measure, choose, place", "", w=160), caption("The engine", " says which", align="middle"), gap=2),
+            col(
+                place(beside, 190),
+                caption("Wide", ": the first form fits"),
+                space(h=4),
+                place(under, 96),
+                caption("Narrow", ": only the second does"),
+                gap=6,
+            ),
+            gap=26,
+        ),
+    )
+
+
+def form_band():
+    """Two forms over the height of their place, and the band both can be in."""
+    w, h = 560, 134
+    fits, spare = 200, 350
+
+    def paint(x, y, _w, _h):
+        better, lower = y + 24, y + 90
+        left, right, words = x + fits, x + spare, y + 72
+        return [
+            f'<rect class="bar" x="{left:g}" y="{y:g}" width="{spare - fits}" height="{h - 12}"/>',
+            f'<text class="t m" x="{(left + right) / 2:g}" y="{y + 15:g}" text-anchor="middle">either stays</text>',
+            f'<rect class="G" x="{left:g}" y="{better:g}" width="{w - fits}" height="24" rx="3"/>',
+            f'<text class="t" x="{x + w - 8:g}" y="{better + 15.5:g}" text-anchor="end">the better form</text>',
+            f'<rect class="R" x="{x:g}" y="{lower:g}" width="{spare}" height="24" rx="3"/>',
+            f'<text class="t" x="{x + 8:g}" y="{lower + 15.5:g}">the lower form</text>',
+            # Down at the left edge of the band, up at its right.
+            f'<path class="line" d="M{left:g},{better + 26:g} V{lower - 3:g} m-4,-7 l4,7 l4,-7"/>',
+            f'<path class="line" d="M{right:g},{lower - 2:g} V{better + 27:g} m-4,7 l4,-7 l4,7"/>',
+            f'<text class="t m" x="{left - 8:g}" y="{words:g}" text-anchor="end">it no longer fits</text>',
+            f'<text class="t m" x="{right + 8:g}" y="{words:g}">it fits with height to spare</text>',
+        ]
+
+    write(
+        "form-band",
+        "The band in which either form stays",
+        "As its place gets lower, the better form stays until it no longer fits. As the place gets higher "
+        "again, the lower form stays until the better one fits with height to spare. In the band between the "
+        "two, whichever is on screen stays.",
+        col(Shape(paint, w=w, h=h), arrow("a low place", "its height", "a high place"), gap=2),
+    )
+
+
+def choices_by_rank():
+    scale = 1.9  # px for each of the heights below
+    least, a_high, b_high = 20, 60, 30
+
+    def case(high, a, b, *why):
+        part = window(
+            col(
+                Box("A", READING, center=True, h=a * scale),
+                Box("B", STATS, center=True, h=b * scale),
+                Box("grows", GRAPH, center=True, grow=1),
+                gap=0,
+            ),
+            w=150,
+            h=high * scale + 2 * Window.PAD,
+        )
+        return col(caption(f"{high} high"), part, *(note(line) for line in why), gap=4, w=176)
+
+    write(
+        "choices-by-rank",
+        "Two choices in a place at three heights",
+        "A matters more than B. A is 60 or 20 high, B is 30 or 20, and a part that grows needs 20. In a place 80 "
+        "high A in its better form would need 100, so it has the lower one; B has its lower one too, although "
+        "its better one would need only 70. At 100 A has its better form, and at 110 both have.",
+        col(
+            note("A matters more than B. A is 60 or 20 high, B is 30 or 20, and what grows needs 20."),
+            row(
+                case(80, least, least, "A at its best: 100, too high", "B at its best: 70, but refused"),
+                case(100, a_high, least, "A at its best: it fits", "B as well: 110, too high"),
+                case(110, a_high, b_high, "A at its best: it fits", "B as well: it fits"),
+                gap=30,
+            ),
+            gap=14,
+        ),
+    )
+
+
+def held_room():
+    line, better, lower = 24, 62, 38
+
+    def outline(text):
+        def paint(x, y, w, h):
+            return [
+                f'<rect class="line" stroke-dasharray="4 3" x="{x + 1:g}" y="{y + 1:g}" width="{w - 2:g}" height="{h - 2:g}" rx="3"/>',
+                f'<text class="t m" x="{x + w / 2:g}" y="{y + h / 2 + 3.5:g}" text-anchor="middle">{text}</text>',
+            ]
+
+        return Shape(paint, h=line)
+
+    def case(title, badge, b, *why):
+        part = window(
+            col(
+                Box("A", READING, center=True, h=line),
+                badge,
+                Box("B", STATS, center=True, h=b),
+                Box("grows", GRAPH, center=True, grow=1),
+                gap=3,
+            ),
+            w=112,
+            h=158,
+        )
+        return col(caption(title), part, *(note(text) for text in why), gap=4, w=124)
+
+    def badge():
+        return Box("badge", RECORDING, center=True, h=line)
+
+    write(
+        "held-room",
+        "A badge that comes and goes",
+        "With no badge B has its better form. A badge makes A higher, and B changes to its lower form. The badge "
+        "goes, its room stays empty and B stays as it is. The badge is back in that room and nothing moves. In "
+        "another mode the room is let go and B has its better form again.",
+        row(
+            case("No badge", None, better, "B has its", "better form"),
+            case("A badge", badge(), lower, "A is higher,", "B changes"),
+            case("It goes", outline("held"), lower, "its room stays,", "so does B"),
+            case("It is back", badge(), lower, "nothing moves"),
+            case("Another mode", None, better, "the room is", "let go"),
+            gap=14,
+        ),
+    )
+
+
+def adds_no_line():
+    def part(letter, w):
+        return Box(letter, READING, center=True, w=w)
+
+    def extra():
+        return Box("extra", STATS, center=True, w=52)
+
+    def case(title, w, lines, *why):
+        return col(caption(title), col(window(col(*lines, gap=4), w=w, h=50)), *(note(text) for text in why), gap=4, w=max(w, 166))
+
+    a, b, c = part("A", 50), part("B", 44), part("C", 56)
+    write(
+        "adds-no-line",
+        "Something shown only where it adds no line",
+        "In a wide place the extra stands on the one line with A, B and C. In a narrower one it is left out, as it "
+        "would need a second line. In one narrower still C is on a second line anyway, and the extra has room "
+        "beside it.",
+        row(
+            case("Wide", 230, [row(a, b, c, extra())], "the line has room for it"),
+            case("Narrower", 184, [row(a, b, c)], "it would add a line"),
+            case("Narrower still", 128, [row(a, b), row(c, extra())], "there is a second line", "anyway, with room on it"),
+            gap=24,
+        ),
+    )
+
+
+def node_kinds():
+    wide, narrow = 268, 150
+
+    def in_places(a, b, h, h_narrow=None):
+        # In a column each keeps its height, whatever the other's is.
+        return [col(window(a, w=wide, h=h)), col(window(b, w=narrow, h=h_narrow or h))]
+
+    def a_row():
+        return row(chip("A", READING), Box("grows", GRAPH, center=True, grow=1), chip("B", READING))
+
+    def part(letter, w):
+        return Box(letter, READING, center=True, w=w)
+
+    def parts(*which):
+        widths = {"A": 40, "B": 30, "C": 52, "D": 44, "E": 36}
+        return row(*(part(letter, widths[letter]) for letter in which))
+
+    def entries(rows):
+        # Down each column, then across.
+        cells = [row(chip(letter, READING), figure_bar(38), gap=3) for letter in "ABCDEF"]
+        return grid([cells[line::rows] for line in range(rows)], gap=(16, 4))
+
+    def a_table():
+        lines = [[chip("A", STATS), figure_bar(28), figure_bar(44)], [chip("B", STATS), figure_bar(28), figure_bar(44)]]
+        return row(grid(lines, gap=(8, 4)), space(grow=1))
+
+    def words(text, colour, **size):
+        return big(text, 56, colour, h=48, **size)
+
+    kinds = [
+        ("row", "beside each other", in_places(a_row(), a_row(), 28)),
+        ("wrap", "on as many lines as it takes", in_places(parts(*"ABCDE"), col(parts(*"ABC"), parts(*"DE"), gap=4), 28, 50)),
+        ("flow", "aligned, in as few rows as fit", in_places(entries(2), entries(3), 50, 72)),
+        ("table", "as wide as what is in it", in_places(a_table(), a_table(), 50)),
+        (
+            "fill",
+            "text as large as it can be",
+            in_places(
+                row(words("ABCD", READING, w=146), words("EFG", STATS, w=108)),
+                col(words("ABCD", READING), words("EFG", STATS, w=108), gap=4),
+                58,
+                110,
+            ),
+        ),
+    ]
+    write(
+        "node-kinds",
+        "What a node does in a wide and in a narrow place",
+        "A row keeps its parts beside each other, and one of them grows. A wrap breaks into more lines. A flow "
+        "has its entries in fewer columns, which stay aligned. A table stays as wide as its cells. A fill takes "
+        "the arrangement in which its text is the largest.",
+        grid(
+            [[space(), caption("A wide place"), caption("A narrow one")]]
+            + [[col(caption(name), note(says), gap=0), *drawn] for name, says, drawn in kinds],
+            gap=(20, 12),
+        ),
+    )
+
+
 if __name__ == "__main__":
     layout_by_width()
     big_meter_forms()
@@ -582,3 +859,9 @@ if __name__ == "__main__":
     graph_axes()
     graph_toolbar()
     reading_controls()
+    layout_passes()
+    form_band()
+    held_room()
+    choices_by_rank()
+    adds_no_line()
+    node_kinds()

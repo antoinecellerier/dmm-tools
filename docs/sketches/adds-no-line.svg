@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 676 160" width="676" height="160" role="img" aria-labelledby="t d">
+<title id="t">Something shown only where it adds no line</title>
+<desc id="d">In a wide place the extra stands on the one line with A, B and C. In a narrower one it is left out, as it would need a second line. In one narrower still C is on a second line anyway, and the extra has room beside it.</desc>
+<style>
+.bg{fill:#f4f5f7}.win{fill:#f4f5f7;stroke:#5d6878;stroke-width:1.5}.bar{fill:#e4e7ec}
+.t{font:10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#1c2330}
+.m{fill:#5d6878}.cap{font:12px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#5d6878}
+.capb{font-weight:600;fill:#1c2330}.line{stroke:#5d6878;stroke-width:1.2;fill:none}
+.grid{stroke:#5d6878;stroke-width:1;opacity:.35}
+.R{fill:#ffe2b8}.Sp{fill:#e3e0f5}.St{fill:#d5ecd9}.G{fill:#d2e6f5}.Rec{fill:#f5dada}.C{fill:#e4e7ec}
+.tr{fill:none;stroke-width:1.8}.tr1{stroke:#c0392b}.tr2{stroke:#0b6e8a}.tr3{stroke:#6b4fa0}
+@media (prefers-color-scheme: dark){
+.bg{fill:#14181f}.win{fill:#14181f;stroke:#98a3b3}.bar{fill:#2a323f}
+.t{fill:#f1f3f6}.m{fill:#98a3b3}.cap{fill:#98a3b3}.capb{fill:#e4e8ee}
+.line,.grid{stroke:#98a3b3}
+.R{fill:#6b4a17}.Sp{fill:#3d3766}.St{fill:#214a2c}.G{fill:#1d4463}.Rec{fill:#5a2a2a}.C{fill:#2a323f}
+.tr1{stroke:#ff8a80}.tr2{stroke:#5cc0dc}.tr3{stroke:#b9a6ef}
+}
+</style>
+<rect class="bg" width="676" height="160" rx="8"/>
+<text class="cap" x="24" y="36.5" text-anchor="start"><tspan class="capb">Wide</tspan></text>
+<rect class="win" x="24" y="46" width="230" height="50" rx="6"/>
+<rect class="R" x="29" y="51" width="50" height="18" rx="3"/>
+<text class="t" x="54" y="63.5" text-anchor="middle">A</text>
+<rect class="R" x="83" y="51" width="44" height="18" rx="3"/>
+<text class="t" x="105" y="63.5" text-anchor="middle">B</text>
+<rect class="R" x="131" y="51" width="56" height="18" rx="3"/>
+<text class="t" x="159" y="63.5" text-anchor="middle">C</text>
+<rect class="St" x="191" y="51" width="52" height="18" rx="3"/>
+<text class="t" x="217" y="63.5" text-anchor="middle">extra</text>
+<text class="cap" x="24" y="111.5" text-anchor="start">the line has room for it</text>
+<text class="cap" x="278" y="36.5" text-anchor="start"><tspan class="capb">Narrower</tspan></text>
+<rect class="win" x="278" y="46" width="184" height="50" rx="6"/>
+<rect class="R" x="283" y="51" width="50" height="18" rx="3"/>
+<text class="t" x="308" y="63.5" text-anchor="middle">A</text>
+<rect class="R" x="337" y="51" width="44" height="18" rx="3"/>
+<text class="t" x="359" y="63.5" text-anchor="middle">B</text>
+<rect class="R" x="385" y="51" width="56" height="18" rx="3"/>
+<text class="t" x="413" y="63.5" text-anchor="middle">C</text>
+<text class="cap" x="278" y="111.5" text-anchor="start">it would add a line</text>
+<text class="cap" x="486" y="36.5" text-anchor="start"><tspan class="capb">Narrower still</tspan></text>
+<rect class="win" x="486" y="46" width="128" height="50" rx="6"/>
+<rect class="R" x="491" y="51" width="50" height="18" rx="3"/>
+<text class="t" x="516" y="63.5" text-anchor="middle">A</text>
+<rect class="R" x="545" y="51" width="44" height="18" rx="3"/>
+<text class="t" x="567" y="63.5" text-anchor="middle">B</text>
+<rect class="R" x="491" y="73" width="56" height="18" rx="3"/>
+<text class="t" x="519" y="85.5" text-anchor="middle">C</text>
+<rect class="St" x="551" y="73" width="52" height="18" rx="3"/>
+<text class="t" x="577" y="85.5" text-anchor="middle">extra</text>
+<text class="cap" x="486" y="111.5" text-anchor="start">there is a second line</text>
+<text class="cap" x="486" y="131.5" text-anchor="start">anyway, with room on it</text>
+</svg>

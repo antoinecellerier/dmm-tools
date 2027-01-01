@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 724 268" width="724" height="268" role="img" aria-labelledby="t d">
+<title id="t">A badge that comes and goes</title>
+<desc id="d">With no badge B has its better form. A badge makes A higher, and B changes to its lower form. The badge goes, its room stays empty and B stays as it is. The badge is back in that room and nothing moves. In another mode the room is let go and B has its better form again.</desc>
+<style>
+.bg{fill:#f4f5f7}.win{fill:#f4f5f7;stroke:#5d6878;stroke-width:1.5}.bar{fill:#e4e7ec}
+.t{font:10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#1c2330}
+.m{fill:#5d6878}.cap{font:12px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#5d6878}
+.capb{font-weight:600;fill:#1c2330}.line{stroke:#5d6878;stroke-width:1.2;fill:none}
+.grid{stroke:#5d6878;stroke-width:1;opacity:.35}
+.R{fill:#ffe2b8}.Sp{fill:#e3e0f5}.St{fill:#d5ecd9}.G{fill:#d2e6f5}.Rec{fill:#f5dada}.C{fill:#e4e7ec}
+.tr{fill:none;stroke-width:1.8}.tr1{stroke:#c0392b}.tr2{stroke:#0b6e8a}.tr3{stroke:#6b4fa0}
+@media (prefers-color-scheme: dark){
+.bg{fill:#14181f}.win{fill:#14181f;stroke:#98a3b3}.bar{fill:#2a323f}
+.t{fill:#f1f3f6}.m{fill:#98a3b3}.cap{fill:#98a3b3}.capb{fill:#e4e8ee}
+.line,.grid{stroke:#98a3b3}
+.R{fill:#6b4a17}.Sp{fill:#3d3766}.St{fill:#214a2c}.G{fill:#1d4463}.Rec{fill:#5a2a2a}.C{fill:#2a323f}
+.tr1{stroke:#ff8a80}.tr2{stroke:#5cc0dc}.tr3{stroke:#b9a6ef}
+}
+</style>
+<rect class="bg" width="724" height="268" rx="8"/>
+<text class="cap" x="24" y="36.5" text-anchor="start"><tspan class="capb">No badge</tspan></text>
+<rect class="win" x="24" y="46" width="112" height="158" rx="6"/>
+<rect class="R" x="29" y="51" width="102" height="24" rx="3"/>
+<text class="t" x="80" y="66.5" text-anchor="middle">A</text>
+<rect class="St" x="29" y="78" width="102" height="62" rx="3"/>
+<text class="t" x="80" y="112.5" text-anchor="middle">B</text>
+<rect class="G" x="29" y="143" width="102" height="56" rx="3"/>
+<text class="t" x="80" y="174.5" text-anchor="middle">grows</text>
+<text class="cap" x="24" y="219.5" text-anchor="start">B has its</text>
+<text class="cap" x="24" y="239.5" text-anchor="start">better form</text>
+<text class="cap" x="162" y="36.5" text-anchor="start"><tspan class="capb">A badge</tspan></text>
+<rect class="win" x="162" y="46" width="112" height="158" rx="6"/>
+<rect class="R" x="167" y="51" width="102" height="24" rx="3"/>
+<text class="t" x="218" y="66.5" text-anchor="middle">A</text>
+<rect class="Rec" x="167" y="78" width="102" height="24" rx="3"/>
+<text class="t" x="218" y="93.5" text-anchor="middle">badge</text>
+<rect class="St" x="167" y="105" width="102" height="38" rx="3"/>
+<text class="t" x="218" y="127.5" text-anchor="middle">B</text>
+<rect class="G" x="167" y="146" width="102" height="53" rx="3"/>
+<text class="t" x="218" y="176" text-anchor="middle">grows</text>
+<text class="cap" x="162" y="219.5" text-anchor="start">A is higher,</text>
+<text class="cap" x="162" y="239.5" text-anchor="start">B changes</text>
+<text class="cap" x="300" y="36.5" text-anchor="start"><tspan class="capb">It goes</tspan></text>
+<rect class="win" x="300" y="46" width="112" height="158" rx="6"/>
+<rect class="R" x="305" y="51" width="102" height="24" rx="3"/>
+<text class="t" x="356" y="66.5" text-anchor="middle">A</text>
+<rect class="line" stroke-dasharray="4 3" x="306" y="79" width="100" height="22" rx="3"/>
+<text class="t m" x="356" y="93.5" text-anchor="middle">held</text>
+<rect class="St" x="305" y="105" width="102" height="38" rx="3"/>
+<text class="t" x="356" y="127.5" text-anchor="middle">B</text>
+<rect class="G" x="305" y="146" width="102" height="53" rx="3"/>
+<text class="t" x="356" y="176" text-anchor="middle">grows</text>
+<text class="cap" x="300" y="219.5" text-anchor="start">its room stays,</text>
+<text class="cap" x="300" y="239.5" text-anchor="start">so does B</text>
+<text class="cap" x="438" y="36.5" text-anchor="start"><tspan class="capb">It is back</tspan></text>
+<rect class="win" x="438" y="46" width="112" height="158" rx="6"/>
+<rect class="R" x="443" y="51" width="102" height="24" rx="3"/>
+<text class="t" x="494" y="66.5" text-anchor="middle">A</text>
+<rect class="Rec" x="443" y="78" width="102" height="24" rx="3"/>
+<text class="t" x="494" y="93.5" text-anchor="middle">badge</text>
+<rect class="St" x="443" y="105" width="102" height="38" rx="3"/>
+<text class="t" x="494" y="127.5" text-anchor="middle">B</text>
+<rect class="G" x="443" y="146" width="102" height="53" rx="3"/>
+<text class="t" x="494" y="176" text-anchor="middle">grows</text>
+<text class="cap" x="438" y="219.5" text-anchor="start">nothing moves</text>
+<text class="cap" x="576" y="36.5" text-anchor="start"><tspan class="capb">Another mode</tspan></text>
+<rect class="win" x="576" y="46" width="112" height="158" rx="6"/>
+<rect class="R" x="581" y="51" width="102" height="24" rx="3"/>
+<text class="t" x="632" y="66.5" text-anchor="middle">A</text>
+<rect class="St" x="581" y="78" width="102" height="62" rx="3"/>
+<text class="t" x="632" y="112.5" text-anchor="middle">B</text>
+<rect class="G" x="581" y="143" width="102" height="56" rx="3"/>
+<text class="t" x="632" y="174.5" text-anchor="middle">grows</text>
+<text class="cap" x="576" y="219.5" text-anchor="start">the room is</text>
+<text class="cap" x="576" y="239.5" text-anchor="start">let go</text>
+</svg>

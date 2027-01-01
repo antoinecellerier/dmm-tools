@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 636 359" width="636" height="359" role="img" aria-labelledby="t d">
+<title id="t">Two choices in a place at three heights</title>
+<desc id="d">A matters more than B. A is 60 or 20 high, B is 30 or 20, and a part that grows needs 20. In a place 80 high A in its better form would need 100, so it has the lower one; B has its lower one too, although its better one would need only 70. At 100 A has its better form, and at 110 both have.</desc>
+<style>
+.bg{fill:#f4f5f7}.win{fill:#f4f5f7;stroke:#5d6878;stroke-width:1.5}.bar{fill:#e4e7ec}
+.t{font:10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#1c2330}
+.m{fill:#5d6878}.cap{font:12px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#5d6878}
+.capb{font-weight:600;fill:#1c2330}.line{stroke:#5d6878;stroke-width:1.2;fill:none}
+.grid{stroke:#5d6878;stroke-width:1;opacity:.35}
+.R{fill:#ffe2b8}.Sp{fill:#e3e0f5}.St{fill:#d5ecd9}.G{fill:#d2e6f5}.Rec{fill:#f5dada}.C{fill:#e4e7ec}
+.tr{fill:none;stroke-width:1.8}.tr1{stroke:#c0392b}.tr2{stroke:#0b6e8a}.tr3{stroke:#6b4fa0}
+@media (prefers-color-scheme: dark){
+.bg{fill:#14181f}.win{fill:#14181f;stroke:#98a3b3}.bar{fill:#2a323f}
+.t{fill:#f1f3f6}.m{fill:#98a3b3}.cap{fill:#98a3b3}.capb{fill:#e4e8ee}
+.line,.grid{stroke:#98a3b3}
+.R{fill:#6b4a17}.Sp{fill:#3d3766}.St{fill:#214a2c}.G{fill:#1d4463}.Rec{fill:#5a2a2a}.C{fill:#2a323f}
+.tr1{stroke:#ff8a80}.tr2{stroke:#5cc0dc}.tr3{stroke:#b9a6ef}
+}
+</style>
+<rect class="bg" width="636" height="359" rx="8"/>
+<text class="cap" x="24" y="35.5" text-anchor="start">A matters more than B. A is 60 or 20 high, B is 30 or 20, and what grows needs 20.</text>
+<text class="cap" x="24" y="66.5" text-anchor="start"><tspan class="capb">80 high</tspan></text>
+<rect class="win" x="24" y="76" width="150" height="162" rx="6"/>
+<rect class="R" x="29" y="81" width="140" height="38" rx="3"/>
+<text class="t" x="99" y="103.5" text-anchor="middle">A</text>
+<rect class="St" x="29" y="119" width="140" height="38" rx="3"/>
+<text class="t" x="99" y="141.5" text-anchor="middle">B</text>
+<rect class="G" x="29" y="157" width="140" height="76" rx="3"/>
+<text class="t" x="99" y="198.5" text-anchor="middle">grows</text>
+<text class="cap" x="24" y="253.5" text-anchor="start">A at its best: 100, too high</text>
+<text class="cap" x="24" y="273.5" text-anchor="start">B at its best: 70, but refused</text>
+<text class="cap" x="230" y="66.5" text-anchor="start"><tspan class="capb">100 high</tspan></text>
+<rect class="win" x="230" y="76" width="150" height="200" rx="6"/>
+<rect class="R" x="235" y="81" width="140" height="114" rx="3"/>
+<text class="t" x="305" y="141.5" text-anchor="middle">A</text>
+<rect class="St" x="235" y="195" width="140" height="38" rx="3"/>
+<text class="t" x="305" y="217.5" text-anchor="middle">B</text>
+<rect class="G" x="235" y="233" width="140" height="38" rx="3"/>
+<text class="t" x="305" y="255.5" text-anchor="middle">grows</text>
+<text class="cap" x="230" y="291.5" text-anchor="start">A at its best: it fits</text>
+<text class="cap" x="230" y="311.5" text-anchor="start">B as well: 110, too high</text>
+<text class="cap" x="436" y="66.5" text-anchor="start"><tspan class="capb">110 high</tspan></text>
+<rect class="win" x="436" y="76" width="150" height="219" rx="6"/>
+<rect class="R" x="441" y="81" width="140" height="114" rx="3"/>
+<text class="t" x="511" y="141.5" text-anchor="middle">A</text>
+<rect class="St" x="441" y="195" width="140" height="57" rx="3"/>
+<text class="t" x="511" y="227" text-anchor="middle">B</text>
+<rect class="G" x="441" y="252" width="140" height="38" rx="3"/>
+<text class="t" x="511" y="274.5" text-anchor="middle">grows</text>
+<text class="cap" x="436" y="310.5" text-anchor="start">A at its best: it fits</text>
+<text class="cap" x="436" y="330.5" text-anchor="start">B as well: it fits</text>
+</svg>

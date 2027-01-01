@@ -22,24 +22,28 @@ fn reading_line(&self) -> Node {
 ```
 
 Nothing here says at which width the mode moves under the value, what else
-gives way before it does, or how the change is kept from flickering.
+gives way before it does, or how the change is kept from flickering. That is
+the engine's part:
+
+![A choice between the value and the mode in a row and the two in a column goes through the engine, which measures, chooses and places: a wide window gets the row, a narrow one the column](sketches/layout-passes.svg)
 
 ## Principles
 
 **Everything is measured before anything is drawn.** egui lays out as it
 draws, so a panel that wants to know what is below it has to guess, remember
-the last frame or draw twice. The engine has two passes instead, and a layout
-is right on the first frame it is shown.
+the last frame or draw twice. The engine measures and places everything first,
+and only then is it drawn, so a layout is right on the first frame it is shown.
 
 **A surface says what it can be, the engine which.** The order of the forms,
 the smallest text and what may be cut are judgements about content, and stay
-with it. Which form fits, together with everything else in the window, is one
-decision made in one place.
+with it. Which one is shown depends on everything that shares the room, so it
+is the engine that decides, for all of them at once.
 
-**Data goes last.** What gives way first is set by rank, one scale for the
-window. A choice gets a better form only when every choice of a more important
-rank has its best one or can't have it, however deep in the tree either is,
-and it never takes room that a more important one was refused.
+**Data goes last.** What gives way first is set by rank, whatever the order in
+the window and however deep in the tree. A choice gets a better form only once
+every more important one it shares the room with has its best, or the best
+there is for that width. It never takes height that a more important one was
+refused.
 
 **What ticks moves nothing.** Room is held by what a thing has needed, not by
 what it holds now: digits, units and badges come and go inside it. It is let
@@ -48,15 +52,18 @@ width is held for any window, as a unit needs the same room in all of them,
 and the height of lines for the width they had.
 
 **A form changes once.** Between two forms there is a band in which either
-stays: a better one comes back only with height to spare, or in a place that
-has widened a little more. So what makes a part higher for a moment can cost it
-a form, and no more than once. The lines of a `wrap` that is held do the same
-in a part as high as it takes, such as the top bar: what is under it has the
-height it leaves. A place that keeps its width while the window
-changes, such as a column, asks for nothing to spare in it, or its forms would
-go by the sizes the window had before. Solving the same window twice gives the
-same layout, so nothing flips by itself. Another mode or meter is laid out as
-if it were the first.
+stays: a better one comes back only with height to spare. Width has such a band
+too, where a place has just widened. Solving the same window twice gives the
+same layout, so nothing flips by itself.
+
+![Two forms over the height of their place: the better one stays until it no longer fits, the lower one until the better fits with height to spare, and in the band between the two either stays](sketches/form-band.svg)
+
+**What comes and goes costs a form once.** A badge that makes a part higher can
+cost another part its form. The height is held from then on, so the form does
+not come back when the badge goes, only to be lost to the next one. Another mode
+or meter is laid out as if it were the first.
+
+![A badge over time: it makes A higher and B changes to its lower form; the badge goes, its room is held and B stays; it is back and nothing moves; in another mode the room is let go and B has its better form again](sketches/held-room.svg)
 
 **The same input gives the same picture on every device.** The engine sees
 points, not platforms. A phone and a narrow window are the same case.
@@ -78,14 +85,16 @@ A `Node` is one of these; `tree.rs` has the exact rules.
 | `fill` | text as large as the place allows, over several arrangements, and then the most of what scrolls in view |
 | `scroll`, `page` | a part, or the whole, that scrolls once it can't be whole |
 
+![Five nodes in a wide and in a narrow place: one part of a row grows, a wrap breaks into more lines, a flow has fewer columns that stay aligned, a table keeps its width, and a fill puts its texts under each other to keep them large](sketches/node-kinds.svg)
+
 And these are said of a node:
 
 | Said | Meaning |
 |---|---|
-| `hold` | its room only grows: the width of a text or a row of them, the height of a `wrap`, or the one a `column` counts as in the choices |
+| `hold` | its room only grows: the width of a text or a row of them, the height of a `wrap` or a `column` |
 | `epoch` | what the held room below belongs to, such as the meter and its mode |
 | `room_for` | the room of another text is kept from the start |
-| `weighed_as` | it is drawn as it is but counts as something else in the choices |
+| `weighed_as` | the choices go by the height of something else in its stead |
 | `within` | something is drawn round it, or it is a part of something |
 
 **A length is points or a part of the text size.** `em` follows the size in
@@ -96,24 +105,36 @@ size and never under the smallest legible one.
 shows for a moment must not cost another panel its form, so `weighed_as`
 counts it as folded or absent, and the column scrolls.
 
+**A held column is drawn as high as it is.** Only the choices count it as the
+highest it has been, so it leaves no gap under it and still costs no form twice.
+
 **A name is the same thing everywhere.** Forms, held room and places go by
 names given in the tree. One name in two forms of something is one choice, so
 folding a panel does not reset what is in it.
 
 ## Choices
 
+A place is a part with a size of its own, which its choices have to share: a
+column of the window, or a panel with a dragged height. The choices of one place
+have no say in those of another.
+
 **A place is decided as a whole.** Every way its choices can be, together, is
 weighed as a layout of its own, and the best that fits is taken: the one with
-the best form for the most important choice, then for the next. Once a choice
-is refused a form for want of height, those after it are as low as they can be.
-So the order of things in the window does not matter, only their ranks. A
-choice that only some forms of another show counts after that one, as how good
-it is says nothing while it is hidden.
+the best form for the most important choice, then for the next. A choice that
+only some forms of another have never counts before that one, whatever its rank:
+how good it is says nothing while it is hidden.
+
+**Refused room is not passed on.** Once a choice is refused a form for want of
+height, those after it are as low as they can be, even where a better form of
+theirs would fit. A form that is too wide is no such refusal: no height would
+make it fit.
+
+![A place at three heights, where A matters more than B: at 80 A's better form is too high, and B's is refused although it would fit; at 100 A has its better form; at 110 both have](sketches/choices-by-rank.svg)
 
 **An example.** A column 720 points high has a reading with many sub-values,
-its statistics and the graph. Each line is a choice, the most important first,
-with what the whole column would need in each form and the one taken in
-brackets:
+its statistics and the graph. Each line is a choice, the most important first.
+The form it has is in brackets, and after each form stands what the whole column
+would need with it, the other choices being as they are:
 
 ```text
 in 446 x 720: [all] 446 x 667 folded 446 x 613
@@ -124,25 +145,36 @@ in 446 x 720: transposed 471 x 689 columns 446 x 746 stacked 446 x 846 [lines] 4
 The sub-values all fit with the rest at its lowest, so they show. The reading
 in full is then 3 points too high, and has its short form; the first form of
 the statistics is too wide, the next two too high. At 740 the reading is in
-full as well. At 660 the sub-values fold, which would leave the room for the
-reading in full, but it stays short: that room was refused to what matters
-more.
+full as well. At 660 the sub-values fold:
+
+```text
+in 446 x 660: all 446 x 667 [folded] 446 x 613
+in 446 x 660: full 446 x 630 [short] 446 x 613
+in 446 x 660: transposed 471 x 635 columns 446 x 692 stacked 446 x 792 [lines] 446 x 613
+```
+
+The reading in full would now fit, but it stays short: that room was refused to
+what matters more.
 
 **A place has few choices.** The ways multiply with each one, so a part with
 many forms of its own is better a place of its own: a column, or a panel with a
 size. Past a limit far above what the app has, the least important choices keep
 their narrowest form, and the smallest window is still one that fits.
 
-**What grows is left its comfort.** The graph asks for more than its least, and
-the others take better forms only while it has that. Where no way leaves it
-that much, the lowest is taken: a better one would take from what is short
-already, and a window made lower would show some part larger.
+**What grows is left its comfort.** A part that grows, such as the graph, has a
+least, the height it can still be used at, and a comfort, the height the others
+leave it before they take better forms. With a least of 100 and a comfort of
+200, say, they have better forms only while it is left 200. Where even their
+lowest forms leave it less, they all have those, as a better one would take from
+what is short already.
 
-**Some choices add no line.** Some things are worth showing only where
-there is room anyway, such as the cable's name in the top bar. Such a choice,
-marked `adds_no_line`, takes a better form only where nothing gets higher by it. It
-comes after all the others whatever its rank, and after the height: of the ways
-that are the same but for such choices, the lowest is the best.
+**Some choices add no line.** Some things are worth showing only where there is
+room anyway, such as the cable's name in the top bar. Such a choice, marked
+`adds_no_line`, takes a better form only where nothing gets higher by it. It is
+made after all the others, whatever its rank. So it can show in a narrow window
+and not in a wider one, once the line has broken without it:
+
+![An extra after A, B and C in three widths: in a wide place it stands on their line, in a narrower one it is left out as it would add a line, and in one narrower still C is on a second line anyway and it stands beside it](sketches/adds-no-line.svg)
 
 **What can give way does so before a page scrolls.** A part can be asked for at
 a size, such as a panel's dragged height, with a least it goes down to. The
@@ -277,12 +309,12 @@ another way, with a bar or keys of its own.
 are rounded once, as they come in. A place that was found to fit is exactly as
 large when it is given out, with no tolerance to choose.
 
-**One promise, checked at every node.** A thing that has the room it takes
-gives each of its parts the room that takes; then it is enough that the whole
-fits. It is checked as things are placed (`Layout::fault`), so a mistake names
-the node rather than only showing up as two texts drawn over each other: a test
-fails on it, and the app logs a warning. A release build checks only what is
-drawn, which costs nothing.
+**One promise, checked at every node.** A node that gets the room it measured
+gives each of its parts the room that part measured. So where the whole fits,
+everything in it does. It is checked as things are placed (`Layout::fault`), so
+a mistake names the node rather than only showing up as two texts drawn over
+each other: a test fails on it, and the app logs a warning. A release build
+checks only what is drawn, which costs nothing.
 
 **Choices settle.** What is on screen is one of the ways, and is left only for
 one that comes before it in the order, or that is lower where neither fits. No
@@ -320,10 +352,9 @@ it is `room_for` the longest.
 
 **Something only where there is room anyway.** At the end of a line, such as a
 unit or a cable's name: a choice between it and `nothing()` that
-`adds_no_line`. No text shrinks for it either. Once the line has broken anyway
-there is room again, so it can show in a narrow window and not in a wider one.
-Of two in one place the one of the lower `rank` gets the room, and of two with
-the same rank the first in the tree.
+`adds_no_line`. No text shrinks for it either. Of two in one place the one of
+the lower `rank` gets the room, and of two with the same rank the first in the
+tree.
 
 **What to hold.** What changes while readings tick, and would move or resize
 something else each time: a figure, its unit, a badge that comes and goes. Not
@@ -395,6 +426,12 @@ apart.
 - **A held height is for one width and one text size.** In others the same words
   break elsewhere, and nothing is worked out from one for another. A search for
   the text size tries the same ones each time, so it comes to the same one.
+- **A width that stays has no band.** A place that keeps its width while the
+  window changes, such as a column, takes a better form as soon as that is wide
+  enough. Otherwise its forms would go by the sizes the window had before.
+- **The lines of a held `wrap` have a band.** The top bar is as high as it
+  takes, so what is under it moves with the lines. They go back to fewer only
+  once the window is a little wider than those need.
 - **What grows does not press its neighbours.** It asks a row for its least and
   takes what is left, so a column keeps the width it was dragged to.
 - **A text that folds is laid out at each size tried.** How it folds can't be
