@@ -378,7 +378,8 @@ with a few, would fold, show and fold them again as a window grows
 scroll.** Shrinking alone would take them under the smallest readable text,
 and cutting them off would hide some with no sign of it. So once they are that
 small only they scroll: the reading, the mode line and the buttons are what a
-glance is for, and stay. The scroll bar shows without a pointer, as the rows
+glance is for, and stay. They stand beside the value or under it, whichever
+has more of them in view. The scroll bar shows without a pointer, as the rows
 can end at a whole one. Whether they scroll follows from the window and the
 room their widest values take, never from the current ones, which would turn
 it to and fro (`display/big.rs`). A lone sub-value has nothing to scroll and

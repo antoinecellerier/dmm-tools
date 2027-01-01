@@ -2666,6 +2666,43 @@ fn a_window_by_an_edge_does_not_flicker() {
     assert!(edges >= 10, "{edges} edges met");
 }
 
+/// A low window that can't show every sub-value has them where the most are in
+/// view, beside the value or under it, and by an edge between the two it
+/// changes once.
+#[test]
+fn a_low_window_keeps_the_most_sub_values_in_view() {
+    let (full, minimal) = (BigMeterMode::Full, BigMeterMode::Minimal);
+    for (mode, size, beside) in [
+        (minimal, vec2(800.0, 60.0), true),
+        (minimal, vec2(500.0, 100.0), false),
+        (full, vec2(900.0, 100.0), true),
+        (full, vec2(500.0, 160.0), false),
+    ] {
+        let mut window = Window::every_row(15, mode, Density::Compact);
+        window.forms_at(size, true);
+        let form = found(&window.ctx, "big meter").unwrap().form("big value");
+        let form = form.expect("drawn");
+        assert!(form.ends_with("/scroll"), "{mode:?} {size}: {form}");
+        assert_eq!(form == "beside/scroll", beside, "{mode:?} {size}: {form}");
+
+        let (wider, higher) = (vec2(1.0, 0.0), vec2(0.0, 1.0));
+        for (from, by, strides) in [
+            (vec2(440.0, size.y), wider, 16),
+            (vec2(size.x, 50.0), higher, 4),
+        ] {
+            let at = |i: usize| from + by * i as f32;
+            let mut forms = |i, afresh| {
+                window.forms_at(at(i), afresh);
+                let big = found(&window.ctx, "big meter").unwrap();
+                big.form("big value")
+            };
+            for (low, seen) in over_the_edges(strides, &mut forms) {
+                assert!(seen.len() <= 2, "{mode:?} by {}: {seen:?}", at(low));
+            }
+        }
+    }
+}
+
 /// The value is no smaller in a larger window with the same form of the
 /// reading. Its margin is the same in the windows compared: that follows a
 /// small window's shorter side.

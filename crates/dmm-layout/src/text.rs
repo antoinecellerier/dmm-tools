@@ -1,7 +1,10 @@
 //! How large a text can be.
 
+use std::mem::{replace, take};
+
 use crate::choose::SPARE;
 use crate::measure::{Host, Unit};
+use crate::place::{Event, Place};
 use crate::size::Of;
 use crate::solve::Solver;
 use crate::tree::Kind;
@@ -10,6 +13,8 @@ use crate::tree::Kind;
 const STEP: f32 = 0.1;
 /// How much larger its text has to be for another arrangement to be taken.
 const LARGER: f32 = 1.02;
+/// How much more of what scrolls has to be in view in one with text as large.
+const MORE: f32 = 1.2;
 
 impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
     /// The text size of something fitted to `w`.
@@ -26,7 +31,8 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         largest(lo, hi, |size| self.whole_w(what, size) <= w).unwrap_or(lo)
     }
 
-    /// The arrangement of `n` in `w` by `h`, and its text size.
+    /// The arrangement of `n` in `w` by `h`, and its text size: the largest
+    /// there is, and of those with the largest the one with the most in view.
     pub fn arrange(&mut self, n: usize, w: Unit, h: Unit) -> (usize, f32) {
         let info = &self.nodes[n];
         let (node, epoch) = (info.node, info.epoch);
@@ -68,29 +74,37 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             && (size + STEP > *most || !holds(self, i, size + STEP))
         {
             let worth = least + ((size * LARGER - least) / STEP).ceil() * STEP;
-            if worth > *most || (0..forms.len()).all(|o| o == i || !holds(self, o, worth)) {
+            // With some of it out of view, one no larger can be worth it too.
+            if self.in_view(self.kid(n, i), (w, h), size) >= 1.0
+                && (worth > *most || (0..forms.len()).all(|o| o == i || !holds(self, o, worth)))
+            {
                 return (i, size);
             }
         }
-        let mut best: Option<(usize, f32)> = None;
+        let mut best: Option<(usize, f32, f32)> = None;
         let mut kept = None;
         for i in 0..forms.len() {
             let Some(size) = largest(*least, *most, |size| holds(self, i, size)) else {
                 continue;
             };
+            let this = (i, size, self.in_view(self.kid(n, i), (w, h), size));
             if last.is_some_and(|l| l.0 == i) {
-                kept = Some((i, size));
+                kept = Some(this);
             }
-            if best.is_none_or(|b| size > b.1 + STEP / 2.0) {
-                best = Some((i, size));
+            if best.is_none_or(|(_, largest, view)| {
+                let level = (size - largest).abs() <= STEP / 2.0;
+                size > largest + STEP / 2.0 || level && this.2 > view
+            }) {
+                best = Some(this);
             }
         }
         if let (Some(kept), Some(best)) = (kept, best)
             && best.1 < kept.1 * LARGER
+            && (best.1 < kept.1 - STEP / 2.0 || best.2 < kept.2 * MORE)
         {
-            return kept;
+            return (kept.0, kept.1);
         }
-        if let Some((i, _)) = best {
+        if let Some((i, ..)) = best {
             // In all of the width, now that it has it.
             let size = largest(*least, *most, |size| fits(self, i, size, w));
             return (i, size.unwrap_or(*least));
@@ -103,6 +117,23 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
             }
         }
         (cheapest.0, *least)
+    }
+
+    /// How much of what scrolls in `n` would be in view, of 1 for all: it is
+    /// stood in the place to see.
+    fn in_view(&mut self, n: usize, (w, h): (Unit, Unit), size: f32) -> f32 {
+        if !self.nodes[n].node.has_scroll() {
+            return 1.0;
+        }
+        let (out, why, sound) = (take(&mut self.out), self.why.take(), self.sound);
+        self.place(n, Place::new((0, 0), w, h), size);
+        let tried = replace(&mut self.out, out);
+        (self.why, self.sound) = (why, sound);
+        let views = tried.events.iter().filter_map(|event| match event {
+            Event::Scroll { rect, height, .. } => Some(rect.h / height.max(1.0)),
+            _ => None,
+        });
+        views.fold(1.0, f32::min)
     }
 }
 

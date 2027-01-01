@@ -75,7 +75,7 @@ A `Node` is one of these; `tree.rs` has the exact rules.
 | `choice` | the ways to show one thing, best first |
 | `by_width` | the same where only the width matters: the first that fits it |
 | `fit_width` | text that shrinks before anything else is changed |
-| `fill` | text as large as the place allows, over several arrangements |
+| `fill` | text as large as the place allows, over several arrangements, and then the most of what scrolls in view |
 | `scroll`, `page` | a part, or the whole, that scrolls once it can't be whole |
 
 And these are said of a node:
@@ -359,8 +359,9 @@ apart.
   it is measured, and its sizes are worked out, once a frame.
 - **Text sizes go in steps.** A window resized slowly would otherwise need a
   new size of every glyph each frame.
-- **Another arrangement needs noticeably larger text.** Otherwise two that are
-  about as good would take turns while a window is resized.
+- **Another arrangement needs noticeably larger text.** Or, with text as large,
+  noticeably more in view of a part that scrolls. Otherwise two that are about
+  as good would take turns while a window is resized.
 - **`by_width` keeps no form.** It goes by the width alone, which only the user
   changes, so nothing can flip and it can stand where a `choice` can't, in a
   `fill`.

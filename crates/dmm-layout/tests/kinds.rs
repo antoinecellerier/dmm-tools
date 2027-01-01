@@ -499,6 +499,39 @@ fn a_fill_takes_the_arrangement_with_the_largest_text() {
     );
 }
 
+/// Of two with the text as large, the one with more of what scrolls in view;
+/// one about as good as the one on screen doesn't take its place.
+#[test]
+fn a_fill_keeps_the_most_in_view() {
+    let big = || leaf(T(4.0, em(1.0, 1.0), Gives::Nothing));
+    let rows = || {
+        let cells = (0..6).map(|_| vec![boxed(60.0, 10.0)]).collect();
+        Item::from(scroll("rows", 0.0, 1, flow(cells)))
+    };
+    let tree = fill(
+        "big",
+        5.0,
+        10.0,
+        vec![
+            form("over", column(vec![big().into(), rows()])),
+            form("beside", row(vec![big().into(), rows()]).align(Align::Fill)),
+        ],
+    );
+    let form = |w, h| once(&tree, w, h).form("big");
+    // 3 rows of 6 beside it, 2 over it; then 2 of 3 over it, in two columns.
+    assert_eq!(form(100.0, 30.0), Some("beside"));
+    assert_eq!(form(130.0, 30.0), Some("over"));
+    // All of them either way, and the text as large: the first.
+    assert_eq!(form(100.0, 80.0), Some("over"));
+
+    // A little more in view is no reason to change, half as much more is.
+    let mut kept = Kept::default();
+    let mut next = |h| run(&tree, 100.0, h, &mut kept).form("big");
+    assert_eq!([next(80.0), next(65.0)], [Some("over"); 2]);
+    assert_eq!(next(40.0), Some("beside"));
+    assert_eq!(next(40.0), Some("beside"));
+}
+
 /// What stands in for something else is drawn whole, and costs no other its
 /// form.
 #[test]
