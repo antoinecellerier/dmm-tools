@@ -95,9 +95,10 @@ cmd_start() {
 	# Bounded to five digits per axis: a typo must not ask Xvfb for gigabytes.
 	[[ "$GEOMETRY" =~ ^[1-9][0-9]{0,4}x[1-9][0-9]{0,4}x(8|16|24)$ ]] ||
 		die "VERIFY_GUI_GEOMETRY must be WxHxDEPTH with depth 8, 16 or 24 (got '$GEOMETRY')"
-	mkdir -p -m 700 "$STATE" "$CONFIG"
+	mkdir -p -m 700 "$STATE"
 	[ -O "$STATE" ] && [ ! -L "$STATE" ] || die "state dir $STATE is not ours"
 	chmod 700 "$STATE"
+	mkdir -p -m 700 "$CONFIG"
 	local disp pid n i
 	disp="$(state_get display)"
 	pid="$(state_get xvfb.pid)"
@@ -105,33 +106,33 @@ cmd_start() {
 		echo "reusing private display $disp (Xvfb pid $pid)"
 		return 0
 	fi
-	disp=""
+	# Xvfb itself claims the display: a second 'start' in the same moment, with
+	# a state dir of its own, loses it and takes the next one. Ours is up once
+	# it has written its number. -displayfd leaves out the lock file, so a
+	# display in use shows by its socket.
 	for ((n = DISPLAY_MIN; n <= DISPLAY_MAX; n++)); do
-		if [ ! -e "/tmp/.X$n-lock" ]; then
-			disp=":$n"
-			break
-		fi
+		[ ! -e "/tmp/.X$n-lock" ] && [ ! -e "/tmp/.X11-unix/X$n" ] || continue
+		disp=":$n"
+		rm -f "$STATE/display" "$STATE/xvfb.pid" "$STATE/xvfb.ready"
+		env -u WAYLAND_DISPLAY Xvfb "$disp" -displayfd 3 -screen 0 "$GEOMETRY" -nolisten tcp \
+			3>"$STATE/xvfb.ready" >"$STATE/xvfb.log" 2>&1 &
+		pid=$!
+		echo "$pid" >"$STATE/xvfb.pid" # at once, so 'stop' finds it if this is interrupted
+		for ((i = 0; i < XVFB_TRIES; i++)); do
+			if [ "$(state_get xvfb.ready)" = "$n" ]; then
+				echo "$disp" >"$STATE/display"
+				echo "started private display $disp (Xvfb pid $pid, ${GEOMETRY%x*})"
+				return 0
+			fi
+			alive "$pid" || continue 2
+			sleep 0.1
+		done
+		kill "$pid" 2>/dev/null || true
+		rm -f "$STATE/xvfb.pid"
+		die "Xvfb on $disp did not come up; see $STATE/xvfb.log"
 	done
-	[ -n "$disp" ] || die "no free display between :$DISPLAY_MIN and :$DISPLAY_MAX"
-	env -u WAYLAND_DISPLAY Xvfb "$disp" -screen 0 "$GEOMETRY" -nolisten tcp >"$STATE/xvfb.log" 2>&1 &
-	pid=$!
-	echo "$disp" >"$STATE/display"
-	echo "$pid" >"$STATE/xvfb.pid"
-	for ((i = 0; i < XVFB_TRIES; i++)); do
-		# If our Xvfb lost the display to another server, the probe below would
-		# answer for that server and every later step would target it.
-		alive "$pid" || {
-			rm -f "$STATE/display" "$STATE/xvfb.pid"
-			die "Xvfb on $disp exited (display taken?); see $STATE/xvfb.log"
-		}
-		if env -u WAYLAND_DISPLAY DISPLAY="$disp" xdotool getdisplaygeometry >/dev/null 2>&1; then
-			echo "started private display $disp (Xvfb pid $pid, ${GEOMETRY%x*})"
-			return 0
-		fi
-		sleep 0.1
-	done
-	rm -f "$STATE/display" "$STATE/xvfb.pid"
-	die "Xvfb on $disp did not come up; see $STATE/xvfb.log"
+	rm -f "$STATE/xvfb.pid"
+	die "no display between :$DISPLAY_MIN and :$DISPLAY_MAX could be started; see $STATE/xvfb.log"
 }
 
 cmd_run() {
