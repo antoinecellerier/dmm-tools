@@ -23,6 +23,7 @@
 - **The reading and the graph hold still when autoranging changes the unit** — between mV and V the mode moved, the big meter could change size, and sub-value lines changed axis.
 - **A Close settings button and `Esc` close the Settings panel** — only the gear and `Ctrl+,` did. A screen reader now says whether the gear's panel is open.
 - **Two bars in place of the status dot show a paused meter** — "(paused)" followed its name.
+- **A connection problem leaves the big reading its size where there is room** — its message always took a line under the reading.
 
 ### CLI
 

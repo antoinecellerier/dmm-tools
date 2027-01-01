@@ -116,7 +116,7 @@ impl App {
         ];
         let around = Around {
             notice: shown,
-            gone: gone.as_deref(),
+            gone: gone.as_ref().map(|(of, title)| (*of, &**title)),
             below,
             corner: (!self.floating).then(|| self.big_meter_toggle(ui).into()),
             warnings: self.corner_warnings().filter(|_| minimal),
@@ -138,12 +138,12 @@ impl App {
     /// The title whose line is kept under the reading though the notice is
     /// gone: a meter that misses two reads and answers the third would have
     /// the reading shrink and grow back each time. Until the window or the
-    /// reading is another.
+    /// reading is another, which the number with it tells.
     fn kept_notice_line(
         &mut self,
         area: egui::Vec2,
         notice: Option<&ConnectionNotice>,
-    ) -> Option<String> {
+    ) -> Option<(u64, String)> {
         let m = self.last_measurement.as_ref()?;
         let size = (area.x.to_bits(), area.y.to_bits());
         let reading = (self.capture.meter_id, &m.mode, m.aux_values.len());
@@ -154,6 +154,6 @@ impl App {
             *line = Some((key, notice.title.clone()));
         }
         line.take_if(|(of, _)| *of != key);
-        line.as_ref().map(|(_, title)| title.clone())
+        line.clone()
     }
 }

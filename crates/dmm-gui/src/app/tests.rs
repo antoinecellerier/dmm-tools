@@ -1655,9 +1655,15 @@ fn the_big_meter_names_the_connection_issue_under_a_reading() {
                     screen.contains_rect(line),
                     "{case}: the notice at {line:?} hangs out of {screen:?}"
                 );
+                // Under the mode line in the strip, where there is room for it
+                // right of the value.
+                let under = line.top() >= value(&failing).bottom() - 0.5;
+                let mode_line = label_exact(&failing, "AC V Hz").expect("the mode");
+                let beside =
+                    line.left() > value(&failing).right() && line.top() >= mode_line.bottom() - 0.5;
                 assert!(
-                    line.top() >= value(&failing).bottom() - 0.5,
-                    "{case}: the notice at {line:?} is not under the reading"
+                    under || beside && h < 200.0,
+                    "{case}: the notice at {line:?} is not under the reading or the mode"
                 );
                 assert_eq!(outside(&failing, screen), [""; 0], "{case}: failing");
                 if mode == BigMeterMode::Full {
@@ -1712,28 +1718,30 @@ fn a_notice_that_comes_and_goes_resizes_the_big_meter_once() {
 
             app.connection.last_error = Some(ConnectionIssue::of(Error::Timeout));
             let with_line = height(&mut app, (w, h));
+            // The small window has room for a short one after the mode line.
             assert!(
-                with_line < alone,
+                with_line < alone || w < 500.0 && with_line == alone,
                 "{case}: the reading made no room for the line: {alone} to {with_line}"
             );
             let checksum = Error::ChecksumMismatch {
                 expected: 0x01a3,
                 actual: 0x0003,
             };
-            for (step, issue) in [
-                ("cleared", None),
-                ("back", Some(Error::Timeout)),
-                ("cleared again", None),
-                ("another notice", Some(checksum)),
-                ("cleared for good", None),
+            let mut sizes = vec![alone, with_line];
+            for issue in [
+                None,
+                Some(Error::Timeout),
+                None,
+                Some(checksum),
+                None,
+                Some(Error::Timeout),
+                None,
             ] {
                 app.connection.last_error = issue.map(ConnectionIssue::of);
-                assert_eq!(
-                    height(&mut app, (w, h)),
-                    with_line,
-                    "{case}: the reading changed size, notice {step}"
-                );
+                sizes.push(height(&mut app, (w, h)));
             }
+            sizes.dedup();
+            assert!(sizes.len() == 2, "{case}: {sizes:?}");
 
             height(&mut app, (w + 40.0, h + 20.0));
             let resized = height(&mut app, (w, h));
@@ -1743,6 +1751,97 @@ fn a_notice_that_comes_and_goes_resizes_the_big_meter_once() {
             );
         }
     }
+}
+
+/// In a wide, low window the notice goes under the mode line, and the value
+/// keeps the size it had: on a line under it all it would shrink it. A title
+/// too wide for that place has the line, and one that follows it stays there.
+#[test]
+fn a_notice_beside_the_reading_leaves_it_its_size() {
+    use dmm_lib::error::Error;
+    const VALUE: &str = "   3.28";
+    for (w, h) in [(1219.0, 182.0), (813.0, 121.0)] {
+        let case = format!("{w}x{h}");
+        let mut app = big_meter_app(["3.28", "mV", "AC mV", "220mV"]);
+        app.big_meter_mode = BigMeterMode::Minimal;
+        let ctx = crate::app::styled_context();
+        ctx.enable_accesskit();
+        let bounds = |app: &mut App, text: &str| {
+            let nodes = meter_nodes_on(&ctx, app, w, h);
+            label_exact(&nodes, text).unwrap_or_else(|| panic!("{case}: no {text:?}"))
+        };
+        let alone = bounds(&mut app, VALUE).height();
+
+        app.connection.state = ConnectionState::Reconnecting;
+        let line = bounds(&mut app, "Reconnecting...");
+        let value = bounds(&mut app, VALUE);
+        assert_eq!(value.height(), alone, "{case}: the value shrank");
+        assert!(line.left() > value.right(), "{case}: {line:?}, {value:?}");
+        assert!(line.top() >= bounds(&mut app, "AC mV").bottom(), "{case}");
+
+        app.connection.state = ConnectionState::Connected;
+        assert_eq!(bounds(&mut app, VALUE).height(), alone, "{case}: gone");
+
+        // Wider than the window has room for beside the value.
+        app.connection.last_error = Some(ConnectionIssue::of(Error::ChecksumMismatch {
+            expected: 0x01a3,
+            actual: 0x0003,
+        }));
+        let line = bounds(&mut app, "Meter sent data that could not be read");
+        let value = bounds(&mut app, VALUE);
+        assert!(line.top() >= value.bottom() - 0.5, "{case}: {line:?}");
+
+        app.connection.last_error = Some(ConnectionIssue::of(Error::Timeout));
+        assert_eq!(
+            bounds(&mut app, VALUE).height(),
+            value.height(),
+            "{case}: a shorter title after it"
+        );
+
+        // In another window the long one is forgotten.
+        app.connection.last_error = None;
+        app.connection.state = ConnectionState::Reconnecting;
+        let nodes = meter_nodes_on(&ctx, &mut app, w + 5.0, h);
+        let value = label_exact(&nodes, VALUE).expect("the value");
+        assert!(value.height() >= alone, "{case}: {value:?} once resized");
+    }
+}
+
+/// The notice goes after the mode line while there is room, and nothing
+/// moves for it: in a strip, where that is right of the value, and under it.
+#[test]
+fn a_notice_after_the_mode_line_moves_nothing() {
+    for (w, h, stacked) in [(1288.0, 70.0, false), (686.0, 171.0, true)] {
+        notice_after_the_mode_line(w, h, stacked);
+    }
+}
+
+fn notice_after_the_mode_line(w: f32, h: f32, stacked: bool) {
+    const VALUE: &str = "   3.28";
+    let mut app = big_meter_app(["3.28", "mV", "AC mV", "220mV"]);
+    app.big_meter_mode = BigMeterMode::Minimal;
+    let m = app.last_measurement.as_mut().expect("a reading");
+    m.flags.auto_range = false;
+    let ctx = crate::app::styled_context();
+    ctx.enable_accesskit();
+    let bounds = |app: &mut App, text: &str| {
+        let nodes = meter_nodes_on(&ctx, app, w, h);
+        label_exact(&nodes, text).unwrap_or_else(|| panic!("no {text:?}"))
+    };
+    let alone = bounds(&mut app, VALUE);
+    let mode = bounds(&mut app, "AC mV");
+    assert_eq!(mode.top() >= alone.bottom() - 0.5, stacked);
+
+    app.connection.state = ConnectionState::Reconnecting;
+    let line = bounds(&mut app, "Reconnecting...");
+    assert_eq!(bounds(&mut app, VALUE), alone, "the value moved");
+    let now = bounds(&mut app, "AC mV");
+    assert_eq!(now.left_center(), mode.left_center(), "the mode moved");
+    assert!(line.left() > mode.right(), "{line:?}, {mode:?}");
+    assert!(
+        (line.center().y - mode.center().y).abs() < 1.5,
+        "{line:?}, {mode:?}"
+    );
 }
 
 /// A range step makes the mode line a character longer, and the meter's next

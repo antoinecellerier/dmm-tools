@@ -42,10 +42,11 @@ pub(crate) struct Notice<'a> {
 /// What the big meter has besides the reading.
 #[derive(Clone)]
 pub(crate) struct Around<'a> {
-    /// What is wrong, in place of a reading or on a line under it.
+    /// What is wrong, in place of a reading, or under it or its mode line.
     pub(crate) notice: Option<Notice<'a>>,
-    /// The notice was on a line under the reading, which its room is kept for.
-    pub(crate) gone: Option<&'a str>,
+    /// The last notice there was with this reading in this window, whose room
+    /// is kept, and a number for the two.
+    pub(crate) gone: Option<(u64, &'a str)>,
     /// Under the reading, from the top.
     pub(crate) below: Vec<Part>,
     /// In the bottom right corner.
@@ -83,11 +84,27 @@ pub(crate) fn big_reading(
         in_proportion: true,
     };
     let mode_rows = wrap![reading.mode_parts()].gap(WIDE_GAP);
+    let with_notice = |place: fn(&Reading<'_>, Node) -> Node| {
+        let title = big.held_title()?;
+        Some(place(&reading, title))
+    };
     let stay = folded.map_or(by.aux, |folded| &folded.shown);
     let parts = ReadingParts {
         value: reading.value(),
         mode: reading.mode_beside(),
         mode_rows: mode_rows.hold("big mode rows"),
+        mode_then_notice: with_notice(|reading, title| {
+            row![reading.mode_beside(), title]
+                .gap(WIDE_GAP)
+                .align(Align::Center)
+        }),
+        mode_over_notice: with_notice(|reading, title| {
+            column![reading.mode_beside(), title].gap(reading.cx.line_gap())
+        }),
+        rows_then_notice: with_notice(|reading, title| {
+            let rows = wrap![reading.mode_parts(), title].gap(WIDE_GAP);
+            rows.hold("big mode rows with the notice")
+        }),
         has_sub_values: !stay.of(m).aux_values.is_empty() || stay.fold.is_some(),
     };
     let value = |least, most, ways| fill("big value", least, most, ways);
@@ -136,6 +153,11 @@ struct ReadingParts {
     /// The mode line beside the value, and on rows of its own.
     mode: Node,
     mode_rows: Node,
+    /// The same with what is wrong after the mode line, under it, and after
+    /// the last of its rows or on one more.
+    mode_then_notice: Option<Node>,
+    mode_over_notice: Option<Node>,
+    rows_then_notice: Option<Node>,
     has_sub_values: bool,
 }
 
@@ -147,63 +169,75 @@ struct Big<'a> {
 impl Big<'_> {
     /// The ways the parts of a `reading` can stand, for whichever leaves its
     /// value the largest: the mode line right of the value or under it, over
-    /// the sub-values, or those between the two. What is in the corner of a
-    /// narrow window can have a line of its own.
+    /// the sub-values, or those between the two. What is wrong can be by the
+    /// mode line, and is else under them all. What is in the corner of a narrow
+    /// window can have a line of its own.
     fn arranged(
         &self,
         reading: &ReadingParts,
         sub_values: Node,
         shown: Shown,
     ) -> Vec<dmm_layout::Form<Piece>> {
-        let [on_line, stacked, corner_apart, between] = match shown {
-            Shown::Scrolled => [
-                "line/scroll",
-                "under/scroll",
-                "apart/scroll",
-                "beside/scroll",
-            ],
-            _ => ["line", "under", "apart", "beside"],
-        };
         // None at all rather than an empty part, which the corner would have a
         // line beside.
         let has_any = reading.has_sub_values;
         let below = || has_any.then(|| sub_values.clone());
-        let whole = |parts| self.whole(parts, shown != Shown::All, false);
+        let warnings = self.around.warnings.as_ref();
+        let warnings = warnings.filter(|_| shown != Shown::All);
+        let told = |parts| self.over_corner(parts, warnings, false);
+        let whole = |parts| told(parts![parts, self.notice_line()]);
 
         let ReadingParts { value, mode, .. } = reading;
-        let line = reading_line(value.clone(), mode.clone());
-        let under = parts![value.clone(), reading.mode_rows.clone(), below()];
-        let has_corner = self.around.corner.is_some() || self.around.warnings.is_some();
-        let apart = || self.whole(under.clone(), shown != Shown::All, true);
-        let beside = || {
+        let line = |mode: &Node| parts![reading_line(value.clone(), mode.clone()), below()];
+        let under = |rows: &Node| parts![value.clone(), rows.clone(), below()];
+        let has_corner = self.around.corner.is_some() || warnings.is_some();
+        let apart = || {
+            let parts = parts![under(&reading.mode_rows), self.notice_line()];
+            self.over_corner(parts, warnings, true)
+        };
+        let beside = |mode: &Node| {
             let middle = |node: Node| column![filler(), node, filler()];
             let sub_values = match shown {
                 Shown::Scrolled => sub_values.clone(),
                 _ => middle(sub_values.clone()),
             };
             let divider = || rule(0.0).beside(VALUE);
-            row![
+            let row = row![
                 middle(value.clone()),
                 divider(),
                 sub_values,
                 divider(),
                 middle(mode.clone()),
+            ];
+            parts![row.gap(GAP).align(Align::Fill)]
+        };
+        // Of two that leave the value as large, the first is taken: what is
+        // wrong goes after the mode, then under it, then on its own line.
+        let after = reading.mode_then_notice.as_ref();
+        let over = reading.mode_over_notice.as_ref();
+        let rows = reading.rows_then_notice.as_ref();
+        let way = |still, scrolled, node| match shown {
+            Shown::Scrolled => form(scrolled, node),
+            _ => form(still, node),
+        };
+        let sides = if has_any {
+            forms![
+                after.map(|mode| way("beside/after", "beside/after/scroll", told(beside(mode)))),
+                over.map(|mode| way("beside/over", "beside/over/scroll", told(beside(mode)))),
+                way("beside", "beside/scroll", whole(beside(mode))),
             ]
-            .gap(GAP)
-            .align(Align::Fill)
+        } else {
+            Vec::new()
         };
         forms![
-            form(on_line, whole(parts![line, below()])),
-            form(stacked, whole(under.clone())),
-            has_corner.then(|| form(corner_apart, apart())),
-            has_any.then(|| form(between, whole(parts![beside()]))),
+            after.map(|mode| way("line/after", "line/after/scroll", told(line(mode)))),
+            over.map(|mode| way("line/over", "line/over/scroll", told(line(mode)))),
+            way("line", "line/scroll", whole(line(mode))),
+            rows.map(|rows| way("under/after", "under/after/scroll", told(under(rows)))),
+            way("under", "under/scroll", whole(under(&reading.mode_rows))),
+            has_corner.then(|| way("apart", "apart/scroll", apart())),
+            sides,
         ]
-    }
-
-    /// The `parts` of a reading with what goes under them.
-    fn whole(&self, parts: Vec<Part>, folded: bool, apart: bool) -> Node {
-        let warnings = self.around.warnings.as_ref().filter(|_| folded);
-        self.over_corner(parts![parts, self.notice_line()], warnings, apart)
     }
 
     /// `parts` over what is below the reading, the last of all beside what is
@@ -240,16 +274,29 @@ impl Big<'_> {
     /// place stays when it goes: a meter that misses a read now and then would
     /// have the reading change size each time.
     fn notice_line(&self) -> Option<Node> {
-        let title = match (&self.around.notice, self.around.gone) {
-            (Some(notice), _) => text(notice.title, WORDS)
-                .color(notice.color)
-                .hover(notice.help),
-            (None, gone) => text(gone?, WORDS).unseen(),
-        };
-        let line = shrinks(LEGIBLE, title.folds());
+        let line = shrinks(LEGIBLE, self.notice_title()?.folds());
         // As high for a longer title in smaller text.
         let high = text("", WORDS).unseen();
         Some(row![high, line].align(Align::Center))
+    }
+
+    /// The notice's title by the mode. It does not shrink there, as one too
+    /// wide is better on a [line of its own](Self::notice_line). It has room
+    /// for the longest there has been, as one follows another: in this window,
+    /// or a short one would go without the room there is for it in the next.
+    fn held_title(&self) -> Option<Node> {
+        let of = self.around.gone.map(|(of, _)| of);
+        Some(self.notice_title()?.hold(("notice beside", of)))
+    }
+
+    /// The notice's title, or its room once it is gone.
+    fn notice_title(&self) -> Option<Text> {
+        Some(match &self.around.notice {
+            Some(notice) => text(notice.title, WORDS)
+                .color(notice.color)
+                .hover(notice.help),
+            None => text(self.around.gone?.1, WORDS).unseen(),
+        })
     }
 
     /// Dashes in place of a reading, and what is wrong or that there is none.

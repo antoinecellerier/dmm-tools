@@ -392,11 +392,13 @@ always kept: one that flickers must not resize the reading.
 
 ![The big meter's three forms: the value over the mode line over the sub-values, the sub-values under the value and the mode, and all three side by side](sketches/big-meter-forms.svg)
 
-**Under a window-sized reading, one line at most.** In big meter and minimal
+**With a window-sized reading, one line at most.** In big meter and minimal
 mode a connection problem shows its title, with the steps in its hover text:
-in place of a missing reading, or under one still on screen, which would
-otherwise pass for live. The reading keeps the line's room once it has shown,
-so a notice that comes and goes resizes it once.
+in place of a missing reading, or with one still on screen, which would
+otherwise pass for live. It stands with the mode line, after it or under it,
+or on a line of its own, whichever leaves the reading larger: that line costs
+height, and there is often room by the mode. The room is kept once the title
+has shown, so one that comes and goes resizes the reading once at most.
 
 **On a phone, the reading stays on top as a small window of its own.** Off
 until asked for, as leaving an app on a phone usually means being done with
