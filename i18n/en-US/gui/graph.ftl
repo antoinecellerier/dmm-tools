@@ -108,6 +108,10 @@ graph-show-more = +{ $count }
             [one] Choose the traces to draw, { $count } more
            *[other] Choose the traces to draw, { $count } more
         }
+# The same button in a low graph, where it stands for the chips too and reads
+# 3/15: $drawn of the $count traces are drawn. .a11y is its name for a screen reader.
+graph-show-drawn =
+    .a11y = Choose the traces to draw, { $drawn } of { $count } drawn
 # The name a screen reader gives that list.
 graph-show-list =
     .a11y = Traces to draw

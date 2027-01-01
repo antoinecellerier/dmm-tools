@@ -380,11 +380,9 @@ fn toolbar_fields_leave_its_height_alone() {
         // The second frame: the first lays out the fonts.
         for _ in 0..2 {
             headless_frame(&ctx, Some(gesture_screen()), None, vec![], |ui| {
-                h = ui
-                    .scope(|ui| g.show_toolbar(ui, &crate::l10n::english(), &tc, NO_DIGITS))
-                    .response
-                    .rect
-                    .height();
+                h = g
+                    .show_toolbar(ui, &crate::l10n::english(), &tc, NO_DIGITS)
+                    .top();
             });
         }
         h

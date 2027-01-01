@@ -516,13 +516,24 @@ def graph_toolbar():
         ),
         w=220,
     )
+    low = window(
+        col(
+            row(chips(GRAPH, "30s ▾"), chips(GRAPH, "LIVE", "Y:Auto"), gap=10),
+            row(label("Plot:"), chips(SPECS, "Main ▾"), space(w=6), label("Show:"), chips(SPECS, "2/6 ▾")),
+            chips(STATS, *overlays[:3]),
+            plot_area,
+            gap=6,
+        ),
+        w=220,
+    )
     row_names = col(space(h=5), note("view"), note("series"), note("overlays"), gap=10)
     write(
         "graph-toolbar",
         "The graph toolbar's three rows, wide and narrow",
         "Wide: a row of time windows and view controls, a row with the Plot and Show series chips, a row of "
         "overlay toggles. Narrow: the time windows become one list, and so does a Plot group past one line; Show "
-        "keeps the chips of the lines drawn and lists the rest; the overlay chips wrap onto more rows.",
+        "keeps the chips of the lines drawn and lists the rest; the overlay chips wrap onto more rows. Low: "
+        "Plot and Show are a list each, on one row.",
         row(
             col(
                 row(wide, row_names, gap=10),
@@ -533,6 +544,12 @@ def graph_toolbar():
                 narrow,
                 caption("Narrow", ": the pick-one chips fold"),
                 note("Toggles stay, each still one tap from off."),
+                gap=8,
+            ),
+            col(
+                low,
+                caption("Low", ": both groups of series fold"),
+                note("The plot gets their rows."),
                 gap=8,
             ),
             gap=30,

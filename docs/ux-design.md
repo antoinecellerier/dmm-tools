@@ -510,7 +510,7 @@ missing beside the next sub-value plotted.
 
 Smaller choices:
 
-![The graph toolbar's three rows, and a narrow window where the time windows and the plotted series fold into lists while the other chips stay](sketches/graph-toolbar.svg)
+![The graph toolbar's three rows, a narrow window where the time windows and the plotted series fold into lists while the other chips stay, and a low one where both groups of series share a row](sketches/graph-toolbar.svg)
 
 - **The toolbar reads view, series, overlays.** The boxed **Plot:** and
   **Show:** groups get a row between the time window and the analysis
@@ -521,7 +521,9 @@ Smaller choices:
   into a button with the plotted line's sample. **Show:**, past a line of its
   own, keeps a chip for each line drawn, the graph's key and one tap from off,
   and lists them all behind a button, with what each reads and why some can't
-  be drawn (`graph/series.rs`). Overlays wrap, each with its field beside it:
+  be drawn (`graph/series.rs`). In a low graph that row would be taken from the
+  plot: both groups are a button each on one row, **Show:**'s with the samples
+  of the lines drawn, which the list names. Overlays wrap, each with its field beside it:
   a menu hid their state or listed them twice. Rows that fit side by side stay
   apart, as chips under a finger would move with every toggle.
 - **The graph holds still as units change.** Its chips and the columns of its

@@ -14,8 +14,8 @@ use super::view::TIME_WINDOWS;
 use super::{Graph, GraphAction, MIN_PLOT_AND_TRACE, ReadingDigits, under_plot};
 use crate::a11y::ResponseA11yExt;
 use crate::layout::{
-    AsNode as _, Button, Custom, Node, Part, Said, choice, column, form, forms, height_across,
-    parts, pt, row, said, show_across, space, text, text_size, wrap,
+    AsNode as _, Button, Custom, Node, Part, Said, area_left, choice, column, form, forms, least,
+    parts, pt, row, said, show, space, text, text_size, wrap,
 };
 use crate::text_marks::{self, MarkStyle, TextMark};
 use crate::theme::ThemeColors;
@@ -25,6 +25,14 @@ const READOUT_SIZE: f32 = 11.0;
 
 /// The room between two groups of a row, or two figures.
 const GROUP_GAP: f32 = 6.0;
+
+/// The height the plot and what is under it keep before a group of the toolbar
+/// takes a better form that is higher. A graph at its comfort in the window
+/// leaves it over four rows of Compact's chips, so those stay there; Touch's
+/// rows are higher, and fold for the plot's sake in such a graph. It is no less
+/// than the least with the histogram's band, which then folds no group as it
+/// opens.
+const PLOT_COMFORT: f32 = 210.0;
 
 /// What gives way last comes first: which group of the toolbar takes a better
 /// form before the others.
@@ -223,23 +231,46 @@ fn apart(cx: &Cx<'_>, what: impl Into<Node<Graph>>) -> Part<Graph> {
 }
 
 impl Graph {
-    /// Draw the toolbar in the width `ui` has.
+    /// Draw the toolbar at the top of the room `ui` has, and say what it leaves
+    /// for the plot and what is under it.
     pub(super) fn show_toolbar(
         &mut self,
         ui: &mut Ui,
         l10n: &Arc<Localizer>,
         tc: &ThemeColors,
         digits: ReadingDigits,
-    ) {
-        let node = self.toolbar(ui, l10n, tc, digits);
+    ) -> egui::Rect {
+        let area = area_left(ui);
+        let node = self.toolbar_over_plot(ui, l10n, tc, digits, area.width());
         self.more_lines = None;
-        show_across(self, ui, "graph toolbar", &node);
+        let layout = show(self, ui, area, "graph toolbar", &node);
         self.draw_line_list(ui.ctx(), l10n, tc, digits);
+        let toolbar = layout.place("toolbar").map_or(0.0, |toolbar| toolbar.h);
+        area.with_min_y(area.top() + toolbar + ui.spacing().item_spacing.y)
     }
 
-    /// The least height the graph takes in `width`: its toolbar as it is, the
-    /// plot and the minimap at their least, and the histogram's band where it
-    /// is under them.
+    /// The toolbar, and the room under it: the plot and the minimap, and the
+    /// histogram's band where it is under them.
+    fn toolbar_over_plot(
+        &self,
+        ui: &Ui,
+        l10n: &Arc<Localizer>,
+        tc: &ThemeColors,
+        digits: ReadingDigits,
+        width: f32,
+    ) -> Node<Graph> {
+        let least = under_plot(0.0) + MIN_PLOT_AND_TRACE + self.histogram_band_height(width);
+        let room = Node::from(space(0.0, 0.0)).grow(1.0);
+        column![
+            self.toolbar(ui, l10n, tc, digits).id("toolbar"),
+            room.least(least).comfort(PLOT_COMFORT),
+        ]
+        .gap(pt(ui.spacing().item_spacing.y))
+    }
+
+    /// The least height the graph takes in `width`: its toolbar at its lowest,
+    /// the plot and the minimap at their least, and the histogram's band where
+    /// it is under them.
     pub(crate) fn least_height(
         &mut self,
         ui: &Ui,
@@ -249,12 +280,8 @@ impl Graph {
         width: f32,
     ) -> f32 {
         self.fit_axes_to(width);
-        let toolbar = self.toolbar(ui, l10n, tc, digits);
-        height_across(ui, "graph toolbar", &toolbar, width)
-            + ui.spacing().item_spacing.y
-            + under_plot(0.0)
-            + MIN_PLOT_AND_TRACE
-            + self.histogram_band_height(width)
+        let node = self.toolbar_over_plot(ui, l10n, tc, digits, width);
+        least(ui, "graph toolbar", &node, width).h
     }
 
     /// Row 1: time presets, LIVE, Y-axis, Reset Zoom. Row 2, present only for

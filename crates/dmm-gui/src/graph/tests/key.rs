@@ -325,17 +325,28 @@ fn toolbar_frame(
     tc: &ThemeColors,
     width: f32,
 ) -> (egui::Rect, f32, Vec<egui::Shape>) {
-    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 400.0));
+    toolbar_frame_in(g, ctx, tc, egui::vec2(width, 600.0))
+}
+
+/// [`toolbar_frame`] in a graph `size` large.
+fn toolbar_frame_in(
+    g: &mut Graph,
+    ctx: &egui::Context,
+    tc: &ThemeColors,
+    size: egui::Vec2,
+) -> (egui::Rect, f32, Vec<egui::Shape>) {
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
     let mut taken = (egui::Rect::NOTHING, 0.0);
     let mut shapes = Vec::new();
     // The second frame: the first lays out the fonts.
     for _ in 0..2 {
         let out = headless_frame(ctx, Some(screen), None, vec![], |ui| {
             let room = ui.available_width();
-            let rect = ui
-                .scope(|ui| g.show_toolbar(ui, &crate::l10n::english(), tc, NO_DIGITS))
-                .response
-                .rect;
+            g.show_toolbar(ui, &crate::l10n::english(), tc, NO_DIGITS);
+            let toolbar = crate::layout::found(ctx, "graph toolbar").expect("drawn");
+            let place = toolbar.place("toolbar").expect("placed");
+            let (at, size) = ((place.x, place.y), (place.w, place.h));
+            let rect = egui::Rect::from_min_size(at.into(), size.into());
             taken = (rect, room);
         });
         shapes = crate::app::test_support::drawn_shapes(&out)
@@ -512,6 +523,38 @@ fn the_show_group_takes_its_own_row_when_the_plot_row_is_full() {
     assert!(wrapped[1].right() <= room, "{wrapped:?} in {room}");
 }
 
+/// In a graph too low for a row of chips each, the two groups are a button
+/// each on one row, and the lines drawn keep their samples. A higher one, or
+/// one wide enough for the chips, has the chips.
+#[test]
+fn the_groups_share_a_row_where_the_graph_is_low() {
+    let (_, tc) = themed_context(Settings::default());
+    let drawn = |width: f32, height: f32| {
+        let (ctx, _) = themed_context(Settings::default());
+        let mut g = graph_with_every_chip();
+        let size = egui::vec2(width, height);
+        let (toolbar, _, shapes) = toolbar_frame_in(&mut g, &ctx, &tc, size);
+        let form = |name| {
+            let toolbar = crate::layout::found(&ctx, "graph toolbar");
+            toolbar.and_then(|toolbar| toolbar.form(name))
+        };
+        let groups = group_frames(&ctx, &shapes);
+        let on_a_row = groups[0].top() == groups[1].top();
+        let overlay = |k| KeyStyle::Overlay(k).line(&tc, false).0;
+        let samples = (0..4).filter(|k| sample_marks(&shapes, overlay(*k)) > 0);
+        let forms = (form("plot group"), form("show group"));
+        (toolbar.height(), on_a_row, forms, samples.count())
+    };
+    let (high, apart) = (drawn(400.0, 600.0), drawn(400.0, 250.0));
+    assert!(!high.1, "{high:?}");
+    assert_ne!(high.2.1, Some("list"), "{high:?}");
+    assert!(apart.1 && apart.0 < high.0, "{apart:?}, {high:?}");
+    assert_eq!(apart.2, (Some("list"), Some("list")));
+    assert_eq!((high.3, apart.3), (4, 4), "a sample for each line");
+    let wide = drawn(1200.0, 250.0);
+    assert_eq!(wide.2, (Some("chips"), Some("all")), "{wide:?}");
+}
+
 /// Whichever way the **Show:** group stands, a screen reader finds each chip
 /// once.
 #[test]
@@ -522,7 +565,7 @@ fn a_screen_reader_finds_each_show_chip_once() {
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 400.0));
     let mut frame = || {
         headless_frame(&ctx, Some(screen), None, vec![], |ui| {
-            g.show_toolbar(ui, &crate::l10n::english(), &tc, NO_DIGITS)
+            g.show_toolbar(ui, &crate::l10n::english(), &tc, NO_DIGITS);
         })
     };
     frame();

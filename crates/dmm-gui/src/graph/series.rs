@@ -136,7 +136,27 @@ const SAMPLE_PAD: egui::Vec2 = egui::vec2(4.0, 5.0);
 
 /// A chip's line sample with its ground.
 fn sample_size() -> egui::Vec2 {
-    egui::vec2(SAMPLE_WIDTH, SAMPLE_STROKE) + 2.0 * SAMPLE_PAD
+    samples_size(1)
+}
+
+/// `count` samples beside each other on one ground.
+fn samples_size(count: usize) -> egui::Vec2 {
+    let across = (SAMPLE_WIDTH + 2.0 * SAMPLE_PAD.x) * count as f32;
+    egui::vec2(across, SAMPLE_STROKE + 2.0 * SAMPLE_PAD.y)
+}
+
+fn paint_samples(painter: &egui::Painter, rect: egui::Rect, samples: &[Sample]) {
+    let Some(ground) = samples.first().map(|sample| sample.ground) else {
+        return;
+    };
+    painter.rect_filled(rect, 2.0, ground);
+    let mut left = rect.left_center() + egui::vec2(SAMPLE_PAD.x, 0.0);
+    for sample in samples {
+        if let Some((color, style)) = sample.line {
+            painter.extend(line_sample(left, color, style));
+        }
+        left.x += SAMPLE_WIDTH + 2.0 * SAMPLE_PAD.x;
+    }
 }
 
 /// A **Plot:** or **Show:** chip carrying a sample of its trace's line left
@@ -156,12 +176,7 @@ fn sample_size() -> egui::Vec2 {
 /// A series no line stands for yet has the ground alone.
 fn sample_atom(sample: Sample) -> egui::Atom<'static> {
     egui::Atom::paint(sample_size(), move |ui, args| {
-        let painter = ui.painter();
-        painter.rect_filled(args.rect, 2.0, sample.ground);
-        if let Some((color, style)) = sample.line {
-            let left = args.rect.left_center() + egui::vec2(SAMPLE_PAD.x, 0.0);
-            painter.extend(line_sample(left, color, style));
-        }
+        paint_samples(ui.painter(), args.rect, &[sample]);
     })
 }
 
@@ -246,6 +261,10 @@ impl SeriesChip {
         leaf(chip).hold(kept)
     }
 }
+
+/// The room a row of the **Show:** list has for its line's sample, and round
+/// it.
+const SIGN_WIDTH: f32 = SAMPLE_WIDTH + 4.0 * SAMPLE_PAD.x;
 
 /// The mark of a button that opens a list (U+23F7, in egui's icon font).
 const LIST_ARROW: &str = "\u{23F7}";
@@ -520,7 +539,8 @@ impl Graph {
     /// in its unit or on an axis of their own. A chip per line while they all
     /// fit one line of the toolbar; else chips for the lines drawn, which
     /// stay the graph's key, and a button that opens a list of them all. The
-    /// chips of the lines drawn wrap where even they don't fit.
+    /// chips of the lines drawn wrap where even they don't fit, and where that
+    /// takes height the plot needs, the button alone carries their samples.
     fn show_group(
         &self,
         ui: &Ui,
@@ -538,14 +558,35 @@ impl Graph {
         let rest = lines.len() - drawn.len();
         // Kept under the list as its last line is ticked.
         let more = rest > 0 || self.show_list.is_some();
-        let more = more.then(|| self.more_button(ui, l10n, rest));
+        let words = tr!(l10n, "graph-show-more", count = rest);
+        let more = more.then(|| {
+            let heard = tr!(l10n, "graph-show-more.a11y", count = rest);
+            let more = self.lines_button(ui, l10n, &words, &heard);
+            more.hold("graph more lines")
+        });
         let all = row![caption(), all].gap(pt(gap));
         let drawn = wrap![caption(), drawn, more]
             .gap(pt(gap))
             .line_gap(pt(ui.spacing().item_spacing.y));
+        let (on, of) = (lines.len() - rest, lines.len());
+        let heard = tr!(l10n, "graph-show-drawn.a11y", drawn = on, count = of);
+        let samples = lines.iter().filter(is_drawn);
+        let samples: Vec<_> = samples.map(|line| self.line_sample(tc, line)).collect();
+        let button = self.lines_button(ui, l10n, &format!("{on}/{of}"), &heard);
+        let button = match samples.len() {
+            0 => button,
+            drawn => button.picture(samples_size(drawn), move |ui, rect| {
+                paint_samples(ui.painter(), rect, &samples);
+            }),
+        };
+        let list = row![caption(), button.hold("graph lines drawn")].gap(pt(gap));
         choice(
             "show group",
-            forms![form("all", group(ui, all)), form("drawn", group(ui, drawn))],
+            forms![
+                form("all", group(ui, all)),
+                form("drawn", group(ui, drawn)),
+                form("list", group(ui, list)),
+            ],
         )
         .rank(Group::Show)
     }
@@ -561,7 +602,6 @@ impl Graph {
     ) -> SeriesChip {
         let name = self.series_text(l10n, &line.label);
         let with_units = self.series_in_several_units();
-        let style = |k| KeyStyle::Overlay(k).line(tc, self.solid_lines);
         let label = line.label.clone();
         // A toggle button, unlike the mutually exclusive **Plot:** chips, but
         // with the same naming problem, so the group goes in the accessible
@@ -569,10 +609,7 @@ impl Graph {
         SeriesChip {
             id: id(("show", &*name)),
             text: chip_text(l10n, &name, &line.unit, with_units).into_owned(),
-            sample: Some(Sample {
-                ground: tc.plot_background(),
-                line: line.place.map(style),
-            }),
+            sample: Some(self.line_sample(tc, line)),
             selected: line.state == LineState::Drawn,
             enabled: line.state.can_toggle(),
             hover: self.line_hover(l10n, line, &name).into_owned(),
@@ -583,6 +620,14 @@ impl Graph {
                 graph.focus_more = listed && chip.has_focus();
                 chip.ctx.request_repaint();
             }),
+        }
+    }
+
+    fn line_sample(&self, tc: &ThemeColors, line: &Line) -> Sample {
+        let style = |k| KeyStyle::Overlay(k).line(tc, self.solid_lines);
+        Sample {
+            ground: tc.plot_background(),
+            line: line.place.map(style),
         }
     }
 
@@ -604,25 +649,29 @@ impl Graph {
         )
     }
 
-    /// The button that opens the list of lines, `rest` of them not drawn.
-    fn more_button(&self, ui: &Ui, l10n: &Arc<Localizer>, rest: usize) -> Node<Graph> {
-        let words = tr!(l10n, "graph-show-more", count = rest);
+    /// The button that opens the list of lines. It reads `words`, and a
+    /// screen reader says `heard`.
+    fn lines_button(
+        &self,
+        ui: &Ui,
+        l10n: &Arc<Localizer>,
+        words: &str,
+        heard: &str,
+    ) -> Button<Graph> {
         let size = text_size(ui, &egui::TextStyle::Button);
         let face = text(format!("{words} {LIST_ARROW}"), size);
         let l10n_of_list = l10n.clone();
         let more = Button::new("graph more lines", face, move |graph: &mut Graph, more| {
             graph.toggle_line_list(&more.ctx, &l10n_of_list, more.rect);
         });
-        let more = more
-            .hover(tr!(l10n, "graph-show-more.hover"))
-            .a11y_label(tr!(l10n, "graph-show-more.a11y", count = rest))
+        more.hover(tr!(l10n, "graph-show-more.hover"))
+            .a11y_label(heard.to_owned())
             .each_frame(|graph, more| {
                 graph.more_lines = Some(more.id);
                 if std::mem::take(&mut graph.focus_more) {
                     more.request_focus();
                 }
-            });
-        Node::from(more).hold("graph more lines")
+            })
     }
 
     /// Open the list of lines under its `button`, or close it.
@@ -653,7 +702,7 @@ impl Graph {
             .collect();
         let captions = usize::from(own_axis_from > 0) + usize::from(own_axis_from < sorted.len());
         let size = egui::vec2(
-            listbox::values_width(ctx, names.iter().map(|name| &**name)),
+            listbox::values_width(ctx, names.iter().map(|name| &**name), SIGN_WIDTH),
             (sorted.len() + captions) as f32 * listbox::row_height(ctx),
         );
         self.show_list = Some(ShowList {
@@ -740,8 +789,16 @@ impl Graph {
                             &name,
                             &self.reading_now(key, digits),
                             on.then_some((TICK, tc.accent())),
+                            SIGN_WIDTH,
                             enabled,
                         );
+                        if on && let Some(line) = line {
+                            let middle = listbox::ROW_PADDING.x + listbox::MARK_WIDTH;
+                            let middle = middle + SIGN_WIDTH / 2.0;
+                            let at = row.rect.left_center() + egui::vec2(middle, 0.0);
+                            let at = egui::Rect::from_center_size(at, sample_size());
+                            paint_samples(ui.painter(), at, &[self.line_sample(tc, line)]);
+                        }
                         if !enabled {
                             if let Some(line) = line {
                                 row.on_hover_text(self.line_hover(l10n, line, &name));
@@ -813,7 +870,7 @@ fn show_series_list(
         },
         |ui, was_open| {
             let names = entries.iter().map(|entry| entry.name.as_str());
-            ui.set_width(listbox::values_width(ui.ctx(), names));
+            ui.set_width(listbox::values_width(ui.ctx(), names, 0.0));
             ui.spacing_mut().item_spacing.y = 0.0;
             let mut picked = None;
             let mut rows = Vec::with_capacity(entries.len());
@@ -829,6 +886,7 @@ fn show_series_list(
                     name,
                     &entry.reading,
                     mark,
+                    0.0,
                     true,
                 );
                 if entry.on && !was_open {
@@ -875,6 +933,7 @@ fn value_row(
     name: &str,
     (value, unit): &(String, String),
     mark: Option<(&str, egui::Color32)>,
+    sign: f32,
     enabled: bool,
 ) -> egui::Response {
     let row = ValueRow {
@@ -882,6 +941,7 @@ fn value_row(
         value: (value, reading),
         unit: (unit, reading),
         mark,
+        sign,
         enabled,
     };
     listbox::value_row(ui, role, a11y_name, &row)

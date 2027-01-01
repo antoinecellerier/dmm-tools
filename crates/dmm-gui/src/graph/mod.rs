@@ -576,7 +576,8 @@ impl Graph {
         // Before the toolbar, whose Show: chips say which units have no axis.
         let width = ui.available_width();
         self.fit_axes_to(width);
-        self.show_toolbar(ui, l10n, tc, digits);
+        let under = self.show_toolbar(ui, l10n, tc, digits);
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(under));
         let height = ui.available_height();
         // What the band may grow into is reckoned over a minimap at its full
         // height, so the band's size does not follow the plot's share.

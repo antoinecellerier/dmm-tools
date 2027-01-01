@@ -1,6 +1,7 @@
 //! The leaves of a layout: what is drawn, and how much room it takes.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use dmm_layout::{Id, Len, Measure, Size, id, leaf, pt};
 use eframe::egui::{self, Color32, FontFamily, FontId, RichText, Ui};
@@ -393,6 +394,8 @@ type Act<C> = Box<dyn Fn(&mut C, &egui::Response)>;
 pub(crate) struct Button<C = App> {
     id: Id,
     face: Text,
+    /// What is drawn before the words, and how large it is.
+    picture: Option<(egui::Vec2, Picture)>,
     /// Whether it is on, for one that has such a state.
     selected: Option<bool>,
     enabled: bool,
@@ -434,6 +437,7 @@ impl<C> Button<C> {
         Self {
             id: id(name),
             face,
+            picture: None,
             selected: None,
             enabled: true,
             name: None,
@@ -449,6 +453,16 @@ impl<C> Button<C> {
             reach: None,
         }
     }
+    /// Something `size` large before its words, which `paint` draws.
+    pub(crate) fn picture(
+        mut self,
+        size: egui::Vec2,
+        paint: impl Fn(&Ui, egui::Rect) + Send + Sync + 'static,
+    ) -> Self {
+        self.picture = Some((size, Arc::new(paint)));
+        self
+    }
+
     /// What a click does.
     pub(crate) fn does(self, act: impl Fn(&mut C) + 'static) -> Self {
         self.does_with(move |on, _| act(on))
@@ -557,6 +571,10 @@ impl<C> Draw<C> for Button<C> {
         }
         let text = measure_text(ui, &self.face.text, self.face.size, &self.face.family);
         let mut w = text.pad.w + pad.x;
+        if let Some((size, _)) = &self.picture {
+            w += size.x + ui.spacing().icon_spacing;
+            high = high.max(size.y + pad.y);
+        }
         if self.face.size.em == 0.0 {
             w = w.max(self.least.x - text.width * self.face.size.least);
         }
@@ -579,7 +597,16 @@ impl<C> Draw<C> for Button<C> {
         } else {
             egui::TextWrapMode::Extend
         };
-        let mut button = egui::Button::new(self.face.rich(self.face.size.at(at.scale)))
+        let face = self.face.rich(self.face.size.at(at.scale));
+        let button = match &self.picture {
+            Some((size, paint)) => {
+                let paint = paint.clone();
+                let picture = egui::Atom::paint(*size, move |ui, args| paint(ui, args.rect));
+                egui::Button::new((picture, face))
+            }
+            None => egui::Button::new(face),
+        };
+        let mut button = button
             .frame_when_inactive(!self.quiet && !self.bare)
             .wrap_mode(wrap)
             .min_size(at.rect.size());
@@ -642,6 +669,8 @@ impl<C> Draw<C> for Button<C> {
         }
     }
 }
+
+type Picture = Arc<dyn Fn(&Ui, egui::Rect) + Send + Sync>;
 
 /// How something of its own kind is drawn.
 type Paint<C> = Box<dyn Fn(&mut C, Slot<'_>)>;

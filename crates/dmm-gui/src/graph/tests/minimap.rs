@@ -591,8 +591,10 @@ fn a_histogram_band_stays_out_of_the_plots_and_minimaps_share() {
         } else {
             assert!((trace - TRACE_HEIGHT).abs() < 0.1, "{height}: {trace}");
         }
+        // The graph takes its place whole: what it held back is at its end.
+        let left = drawn.bottom - (strip.bottom() + band);
         assert!(
-            (drawn.bottom - (strip.bottom() + band)).abs() < 0.1,
+            (-0.1..=UNDER_PLOT_SLACK).contains(&left),
             "{height}: the band's {band} under the strip at {}, ending at {}",
             strip.bottom(),
             drawn.bottom

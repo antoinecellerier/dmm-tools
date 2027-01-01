@@ -1035,8 +1035,8 @@ fn a_window_too_short_for_the_stack_scrolls_the_column() {
     );
 }
 
-/// The graph's toolbar takes the lines that were counted for it, also where
-/// the window's margins are no whole pixels.
+/// The graph's toolbar takes the lines that were counted for it in a window
+/// too low for more, also where the window's margins are no whole pixels.
 #[test]
 fn the_graphs_toolbar_is_as_high_as_counted() {
     use dmm_lib::measurement::{AuxValue, MeasuredValue, Measurement};
@@ -1061,7 +1061,7 @@ fn the_graphs_toolbar_is_as_high_as_counted() {
         // Either side of where its last line goes.
         for w in (5040..5100).step_by(2).map(|w| w as f32 / 10.0) {
             set_room(&ctx, "graph toolbar", Default::default());
-            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, 640.0));
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, 400.0));
             headless_frame(&ctx, Some(screen), None, vec![], |ui| {
                 let ctx = ui.ctx().clone();
                 app.show_window(ui, &ctx);
@@ -1071,7 +1071,8 @@ fn the_graphs_toolbar_is_as_high_as_counted() {
             let height = |panel: Panel| column.place(panel.key()).expect("drawn").h;
             let both = height(Panel::Graph) + height(Panel::Recording);
             let least = both - app.recording_panel.most_height;
-            let toolbar = found(&ctx, "graph toolbar").expect("drawn").size.h;
+            let toolbar = found(&ctx, "graph toolbar").expect("drawn");
+            let toolbar = toolbar.place("toolbar").expect("placed").h;
             lines.push(toolbar.round() as i32);
             rest.push((least - toolbar).round() as i32);
         }

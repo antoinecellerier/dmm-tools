@@ -90,19 +90,6 @@ pub(crate) fn size_of<C: 'static>(ui: &Ui, node: &Node<C>, width: f32) -> Size {
     dmm_layout::least(node, width, body(ui), &mut Fonts(ui), &Kept::default())
 }
 
-/// How high `node` is in `width`, in the forms [`show_across`] would give it
-/// there now under `name`.
-pub(crate) fn height_across<C: 'static>(
-    ui: &Ui,
-    name: impl Hash,
-    node: &Node<C>,
-    width: f32,
-) -> f32 {
-    let area = egui::vec2(width, f32::INFINITY);
-    let area = egui::Rect::from_min_size(egui::Pos2::ZERO, area);
-    ahead(ui, area, name, node).size.h
-}
-
 /// Where the part `what` of `node` would be if that was [shown](show) in `area`
 /// now under `name`.
 pub(crate) fn place_of<C: 'static>(

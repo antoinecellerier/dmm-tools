@@ -278,7 +278,7 @@ pub(crate) fn navigate_choice_entries(ctx: &Context, entries: &[Response]) {
 pub(crate) const TICK: &str = "\u{2714}";
 
 /// The width of a row's mark, and the gaps between the parts of a row.
-const MARK_WIDTH: f32 = 16.0;
+pub(crate) const MARK_WIDTH: f32 = 16.0;
 const ROW_GAP: f32 = 8.0;
 pub(crate) const ROW_PADDING: Vec2 = vec2(4.0, 2.0);
 /// Characters a value and its unit have room for, so that a list keeps its
@@ -288,9 +288,13 @@ const UNIT_CHARS: usize = 4;
 /// Between an opener and its list, and a list and the window's edge.
 const LIST_GAP: f32 = 4.0;
 
-/// The width of a list of values called `names`, without its frame, in a
-/// window that may be narrower.
-pub(crate) fn values_width<'a>(ctx: &Context, names: impl Iterator<Item = &'a str>) -> f32 {
+/// The width of a list of values called `names`, each with a sign `sign` wide
+/// before it, without its frame, in a window that may be narrower.
+pub(crate) fn values_width<'a>(
+    ctx: &Context,
+    names: impl Iterator<Item = &'a str>,
+    sign: f32,
+) -> f32 {
     let measure = |text: &str, style: TextStyle| {
         let font = style.resolve(&ctx.global_style());
         ctx.fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER))
@@ -303,7 +307,7 @@ pub(crate) fn values_width<'a>(ctx: &Context, names: impl Iterator<Item = &'a st
     let values = (VALUE_CHARS + UNIT_CHARS) as f32 * measure("0", TextStyle::Monospace);
     let frame = egui::Frame::popup(&ctx.global_style()).total_margin().sum();
     let window = ctx.content_rect().shrink(LIST_GAP);
-    (2.0 * ROW_PADDING.x + MARK_WIDTH + names + 2.0 * ROW_GAP + values)
+    (2.0 * ROW_PADDING.x + MARK_WIDTH + sign + names + 2.0 * ROW_GAP + values)
         .min(window.width() - frame.x)
         .ceil()
 }
@@ -430,6 +434,8 @@ pub(crate) struct ValueRow<'a> {
     pub(crate) unit: (&'a str, Color32),
     /// The mark before the name, and its colour.
     pub(crate) mark: Option<(&'a str, Color32)>,
+    /// The room between the mark and the name, for a sign of the caller's.
+    pub(crate) sign: f32,
     /// One that is not can't be picked, nor reached with the arrows.
     pub(crate) enabled: bool,
 }
@@ -482,7 +488,7 @@ pub(crate) fn value_row(ui: &mut Ui, role: Role, a11y_name: &str, row: &ValueRow
         mono,
         look(color),
     );
-    let name_left = rect.left() + MARK_WIDTH;
+    let name_left = rect.left() + MARK_WIDTH + row.sign;
     let mut job = egui::text::LayoutJob::simple_singleline(row.name.to_owned(), body, text);
     job.wrap = egui::text::TextWrapping::truncate_at_width(value.left() - ROW_GAP - name_left);
     let name = ui.painter().layout_job(job);

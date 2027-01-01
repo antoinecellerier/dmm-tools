@@ -287,11 +287,12 @@ AC+DC V) get two more toolbar groups:
   four are drawn. A trace switched on is drawn with its past.
 - A group whose chips need more than one line is a list. **Plot:** is one
   button that opens it. **Show:** has the chips of the traces drawn, then a
-  button such as **+12** that lists every sub-value, ticked while drawn. Both
-  lists give what each series reads.
-- The chips are the graph's key: the selected **Plot:** chip and every
-  **Show:** chip carry a sample of their line, and every chip names its
-  unit when the series measure more than one quantity.
+  button such as **+12** that lists every sub-value, ticked while drawn. In a
+  low graph one button such as **3/15** stands for them all, with the samples of
+  the traces drawn. Both lists give what each series reads.
+- The chips are the graph's key: the selected **Plot:** chip, every **Show:**
+  chip and the ticked rows of its list carry a sample of their line, and every
+  chip names its unit when the series measure more than one quantity.
 - Sub-values are drawn as dashed or dotted lines. Each keeps going where the
   plotted series is over range.
 - A sub-value of another quantity, such as a UT181A's frequency and period

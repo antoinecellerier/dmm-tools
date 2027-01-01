@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 838 288" width="838" height="288" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1088 288" width="1088" height="288" role="img" aria-labelledby="t d">
 <title id="t">The graph toolbar's three rows, wide and narrow</title>
-<desc id="d">Wide: a row of time windows and view controls, a row with the Plot and Show series chips, a row of overlay toggles. Narrow: the time windows become one list, and so does a Plot group past one line; Show keeps the chips of the lines drawn and lists the rest; the overlay chips wrap onto more rows.</desc>
+<desc id="d">Wide: a row of time windows and view controls, a row with the Plot and Show series chips, a row of overlay toggles. Narrow: the time windows become one list, and so does a Plot group past one line; Show keeps the chips of the lines drawn and lists the rest; the overlay chips wrap onto more rows. Low: Plot and Show are a list each, on one row.</desc>
 <style>
 .bg{fill:#f4f5f7}.win{fill:#f4f5f7;stroke:#5d6878;stroke-width:1.5}.bar{fill:#e4e7ec}
 .t{font:10px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#1c2330}
@@ -17,7 +17,7 @@
 .tr1{stroke:#ff8a80}.tr2{stroke:#5cc0dc}.tr3{stroke:#b9a6ef}
 }
 </style>
-<rect class="bg" width="838" height="288" rx="8"/>
+<rect class="bg" width="1088" height="288" rx="8"/>
 <rect class="win" x="24" y="24" width="430" height="124" rx="6"/>
 <rect class="G" x="29" y="29" width="24.2" height="18" rx="3"/>
 <text class="t" x="41.1" y="41.5" text-anchor="middle">5s</text>
@@ -96,4 +96,27 @@
 <text class="t" x="655.2" y="194.5" text-anchor="middle">plot</text>
 <text class="cap" x="545.2" y="234.5" text-anchor="start"><tspan class="capb">Narrow</tspan>: the pick-one chips fold</text>
 <text class="cap" x="545.2" y="259.5" text-anchor="start">Toggles stay, each still one tap from off.</text>
+<rect class="win" x="844" y="24" width="220" height="118" rx="6"/>
+<rect class="G" x="849" y="29" width="42.5" height="18" rx="3"/>
+<text class="t" x="870.25" y="41.5" text-anchor="middle">30s ▾</text>
+<rect class="G" x="901.5" y="29" width="36.4" height="18" rx="3"/>
+<text class="t" x="919.7" y="41.5" text-anchor="middle">LIVE</text>
+<rect class="G" x="941.9" y="29" width="48.6" height="18" rx="3"/>
+<text class="t" x="966.2" y="41.5" text-anchor="middle">Y:Auto</text>
+<text class="t m" x="849" y="65.5" text-anchor="start">Plot:</text>
+<rect class="Sp" x="883.5" y="53" width="48.6" height="18" rx="3"/>
+<text class="t" x="907.8" y="65.5" text-anchor="middle">Main ▾</text>
+<text class="t m" x="946.1" y="65.5" text-anchor="start">Show:</text>
+<rect class="Sp" x="980.6" y="53" width="42.5" height="18" rx="3"/>
+<text class="t" x="1001.85" y="65.5" text-anchor="middle">2/6 ▾</text>
+<rect class="St" x="849" y="77" width="36.4" height="18" rx="3"/>
+<text class="t" x="867.2" y="89.5" text-anchor="middle">Mean</text>
+<rect class="St" x="889.4" y="77" width="54.7" height="18" rx="3"/>
+<text class="t" x="916.75" y="89.5" text-anchor="middle">Min/Max</text>
+<rect class="St" x="948.1" y="77" width="66.9" height="18" rx="3"/>
+<text class="t" x="981.55" y="89.5" text-anchor="middle">Histogram</text>
+<rect class="C" x="849" y="101" width="210" height="36" rx="3"/>
+<text class="t" x="954" y="122.5" text-anchor="middle">plot</text>
+<text class="cap" x="844" y="162.5" text-anchor="start"><tspan class="capb">Low</tspan>: both groups of series fold</text>
+<text class="cap" x="844" y="187.5" text-anchor="start">The plot gets their rows.</text>
 </svg>

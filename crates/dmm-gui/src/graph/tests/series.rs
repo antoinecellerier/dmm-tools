@@ -4,6 +4,7 @@
 use super::*;
 use crate::app::test_support::{assert_glyphs_drawn, drawn_texts, key_tap_with, to_rect};
 use crate::graph::choice::LineState;
+use crate::graph::key::KeyStyle;
 use crate::graph::plotted::SERIES_DROP_FRAMES;
 use dmm_lib::transform::RAW_LABEL;
 use egui::accesskit::{Node, NodeId, Role, Toggled};
@@ -44,6 +45,8 @@ struct Window {
     readings: u64,
     frames: u32,
     nodes: Vec<(NodeId, Node)>,
+    /// What the last frame drew.
+    shapes: Vec<egui::Shape>,
     focus: Option<NodeId>,
     texts: Vec<(String, Rect)>,
 }
@@ -60,6 +63,7 @@ impl Window {
             readings: 0,
             frames: 0,
             nodes: Vec::new(),
+            shapes: Vec::new(),
             focus: None,
             texts: Vec::new(),
         };
@@ -110,6 +114,8 @@ impl Window {
         let out = headless_frame(&self.ctx, Some(screen), Some(time), events, |ui| {
             g.show(ui, &crate::l10n::english(), &tc, &markers, None, &digits);
         });
+        let shapes = crate::app::test_support::drawn_shapes(&out);
+        self.shapes = shapes.into_iter().cloned().collect();
         let texts = drawn_texts(&out);
         let texts = texts.iter().map(|t| {
             let rect = Rect::from_min_size(t.pos, t.galley.size());
@@ -319,6 +325,54 @@ fn the_twelfth_value_can_be_drawn() {
         "no app to give its past"
     );
     assert_eq!(w.g.overlay_values("DC V").len(), 1);
+}
+
+/// The list names the lines where a low graph leaves no room for the chips: a
+/// row has its line's sample while that is drawn. Opened from the button that
+/// stands for the chips, it stays open as its rows are ticked.
+#[test]
+fn the_list_is_the_key_of_a_low_graph() {
+    let mut w = Window::new(420.0, "V", &VOLTAGES);
+    w.size.y = 300.0;
+    w.settle();
+    assert_eq!(w.listed(), (true, true));
+    let colors = [0, 1, 2].map(|k| KeyStyle::Overlay(k).line(&dark_colors(), false).0);
+    let in_row = |w: &Window, name: &str| {
+        let row = w.rect(name).expect("in the list");
+        let drawn = w.shapes.iter().filter_map(|shape| match shape {
+            egui::Shape::LineSegment { points, stroke } if row.contains(points[0]) => {
+                Some(stroke.color)
+            }
+            egui::Shape::Circle(dot) if row.contains(dot.center) => Some(dot.fill),
+            _ => None,
+        });
+        let ours = drawn.filter(|color| colors.contains(color));
+        ours.collect::<std::collections::HashSet<_>>()
+    };
+    w.open_lines();
+    let names = VOLTAGES.map(|(label, _)| format!("Show {label} trace"));
+    for (name, color) in names.iter().zip(colors) {
+        assert_eq!(in_row(&w, name), [color].into(), "{name}");
+    }
+    w.click(&names[1]);
+    assert_eq!(in_row(&w, &names[1]), [].into());
+    assert!(w.more().is_some() && w.on().len() == 2);
+    let heard = "Choose the traces to draw, 2 of 3 drawn";
+    assert!(w.node(heard).is_some(), "the button says what it reads");
+    w.key(Key::Escape);
+    assert_eq!(w.focused(), w.more(), "the focus goes back to the button");
+}
+
+/// The list of lines stays inside a window too narrow for its names.
+#[test]
+fn a_long_name_keeps_the_list_in_the_window() {
+    let long = "A name far too long for a narrow window of a phone";
+    let mut w = Window::new(300.0, "V", &[(long, "V"), ("Short", "V")]);
+    w.size.y = 300.0;
+    w.settle();
+    w.open_lines();
+    let row = w.rect(&format!("Show {long} trace")).expect("in the list");
+    assert!(row.left() >= 0.0 && row.right() <= 300.0, "{row:?}");
 }
 
 /// With a sub-value plotted the main reading keeps a place of its own, the

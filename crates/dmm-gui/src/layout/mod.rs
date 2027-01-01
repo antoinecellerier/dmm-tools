@@ -40,8 +40,7 @@ pub(crate) use dmm_layout::{
 #[cfg(test)]
 pub(crate) use draw::{Room, room, set_room};
 pub(crate) use draw::{
-    area_left, height_across, least, place_of, room_is_for, show, show_across, show_and_least,
-    size_of,
+    area_left, least, place_of, room_is_for, show, show_across, show_and_least, size_of,
 };
 pub(crate) use piece::{
     Button, Content, Custom, Draw, FOLDS_AT, LINE_ACROSS, Link, Piece, SaidLine, Slot, Style, Text,

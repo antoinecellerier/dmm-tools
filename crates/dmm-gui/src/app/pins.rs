@@ -277,7 +277,7 @@ impl App {
             .map(|aux| self.l10n.label(TextKind::Aux, &aux.label))
             .collect();
         let size = vec2(
-            listbox::values_width(ctx, names.iter().map(|name| &**name)),
+            listbox::values_width(ctx, names.iter().map(|name| &**name), 0.0),
             self.pin_list_height(ctx, m.aux_values.len()),
         );
         // From the pin's left end on the line with its words, back from its
@@ -446,6 +446,7 @@ fn pin_row(
         value: (value.trim(), color),
         unit: (unit, tc.reading()),
         mark: tick.map(|color| (TICK, color)),
+        sign: 0.0,
         enabled: true,
     };
     listbox::value_row(ui, Role::CheckBox, name, &row)
