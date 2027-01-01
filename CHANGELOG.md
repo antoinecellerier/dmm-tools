@@ -9,6 +9,7 @@
 
 ### GUI
 
+- **The Android app is no longer experimental** — on phones and tablets with Android 7 or later and a 64-bit ARM processor.
 - **Unsupported USB test instruments (USBTMC) are named when no meter is found** — with a link that starts a GitHub issue to ask for support.
 - **Choose which sub-values stay in view, per meter and mode** — a pin beside them opens the list, the rest fold into one line, and a screen reader says the pinned ones with the reading.
 - **Any sub-value can be drawn on the graph, up to four at once** — its past included; only the first four could. **Plot:** and **Show:** become lists in a narrow or low graph.

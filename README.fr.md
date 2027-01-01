@@ -9,7 +9,7 @@
 
 *Cette page est une traduction du [README en anglais](README.md), qui fait foi.*
 
-Application de bureau et outil en ligne de commande open source pour lire, enregistrer et tracer les mesures des multimètres numériques (DMM) et des pinces multimètres des marques UNI-T, ZOTEK (ZOYI, ANENG, BSIDE), OWON, Brymen (Minipa), EEVblog et Voltcraft, et pour commander ces appareils à distance, en USB et en Bluetooth, sous Linux, Windows et macOS, sur Raspberry Pi et sur Android (expérimental).
+Application de bureau et outil en ligne de commande open source pour lire, enregistrer et tracer les mesures des multimètres numériques (DMM) et des pinces multimètres des marques UNI-T, ZOTEK (ZOYI, ANENG, BSIDE), OWON, Brymen (Minipa), EEVblog et Voltcraft, et pour commander ces appareils à distance, en USB et en Bluetooth, sous Linux, Windows et macOS, sur Raspberry Pi et sur Android.
 
 Fonctionne avec les multimètres UNI-T UT61E+, UT181A, UT161, UT71, UT60BT et UT804, ANENG AN9002 (ZOTEK ZT-300AB), Brymen BM869s, EEVblog 121GW, OWON OW18E et B41T+, Voltcraft VC-890 et [d’autres](#appareils-pris-en-charge).
 

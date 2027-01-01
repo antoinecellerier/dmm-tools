@@ -9,7 +9,7 @@
 
 *Esta página es una traducción automática; la versión de referencia es el [README en inglés](README.md). Se agradece la revisión de hablantes nativos: [cómo colaborar](CONTRIBUTING.md#translations) (en inglés).*
 
-Aplicación de escritorio y herramienta de línea de comandos, ambas de código abierto, para leer, registrar, representar gráficamente y controlar a distancia multímetros digitales (DMM) y pinzas amperimétricas de UNI-T, ZOTEK (ZOYI, ANENG, BSIDE), OWON, Brymen (Minipa), EEVblog y Voltcraft, por USB y Bluetooth, en Linux, Windows, macOS, Raspberry Pi y Android (experimental).
+Aplicación de escritorio y herramienta de línea de comandos, ambas de código abierto, para leer, registrar, representar gráficamente y controlar a distancia multímetros digitales (DMM) y pinzas amperimétricas de UNI-T, ZOTEK (ZOYI, ANENG, BSIDE), OWON, Brymen (Minipa), EEVblog y Voltcraft, por USB y Bluetooth, en Linux, Windows, macOS, Raspberry Pi y Android.
 
 Funciona con los UNI-T UT61E+, UT181A, UT161, UT71, UT60BT y UT804, ANENG AN9002 (ZOTEK ZT-300AB), Brymen BM869s, EEVblog 121GW, OWON OW18E y B41T+, Voltcraft VC-890 y [más](#dispositivos-compatibles).
 

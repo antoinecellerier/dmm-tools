@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the experimental Android APK of dmm-gui, or lint its code.
+# Build the Android APK of dmm-gui, or lint its code.
 #
 # Usage:
 #   scripts/android-build.sh [--release] [--install]

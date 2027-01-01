@@ -3,8 +3,8 @@
 The design as built, and why, is in [android-design.md](../android-design.md);
 this study records how the choice was made.
 
-*Last updated 2026-11-19. Options A and B below were built as an experiment
-and run on two phones: "Experimental build" has what they showed. The rooted
+*Last updated 2026-11-19. Options A and B below were built and run
+on two phones: "The Android build" has what they showed. The rooted
 variant remains untested.*
 
 ## Summary
@@ -18,7 +18,7 @@ cross-compilation concerns it faces three obstacles:
    code.
 2. The `hidapi` crate that `dmm-lib` depends on does not build for
    `aarch64-linux-android` in any of its supported configurations. The
-   experimental build leaves it out there: `transport/hid_android.rs` stands
+   Android build leaves it out there: `transport/hid_android.rs` stands
    in for it, over `nusb`.
 3. Bluetooth LE on Android is reachable only through the Java Bluetooth
    API. Every Rust route found ships Java classes in the APK and needs
@@ -49,7 +49,7 @@ That leaves two ends to start from:
 The UI work is the same for both. eframe has upstream Android support, and
 the GUI reaches the meter only through `dmm-lib`'s transport abstraction.
 
-## Experimental build
+## The Android build
 
 Option B of the comparison below, which is option A with the cables
 added, is in the repository: the `crates/dmm-android` library,
@@ -223,7 +223,7 @@ which uses the `glow` renderer with `android-native-activity`.
 (`crates/dmm-gui/Cargo.toml`) and enables neither Android feature. It is a
 binary crate whose `main` parses a `clap` command line before opening the
 window; an Android build needs a `cdylib` target exposing `android_main`.
-The experimental build does this: `dmm-gui` is a library with the desktop
+The Android build does this: `dmm-gui` is a library with the desktop
 `main` beside it, and `crates/dmm-android` exposes `android_main`.
 
 Caveats, from eframe's source and egui's issue tracker:
@@ -235,14 +235,14 @@ Caveats, from eframe's source and egui's issue tracker:
   #5590](https://github.com/emilk/egui/issues/5590)); the workaround given
   there is a JNI call to `showSoftInput`. `dmm-gui` has typed fields, among
   them alarm limits, marker notes and the graph's fields. It opened on the
-  phone tried (Experimental build).
+  phone tried ("The Android build").
 - Status-bar and navigation-bar insets are not reported on Android ([egui
   #7748](https://github.com/emilk/egui/issues/7748)); eframe's safe-area
-  support covers iOS only. The experimental build takes them from the
+  support covers iOS only. The Android build takes them from the
   activity's content rectangle. An application targeting Android 15 draws
   under the bars, where that rectangle may no longer leave them out; the
   build targets Android 14.
-- Rendering: the experimental build draws with `glow` alone
+- Rendering: the Android build draws with `glow` alone
   (`crates/dmm-gui/Cargo.toml`). The desktop's fallback from `wgpu` to
   `glow` runs the window a second time, which one event loop per process
   rules out on Android.
@@ -274,13 +274,13 @@ out:
   settings path, and the user themes folder and the update-check cache
   follow it; `app/import.rs` uses it for the default folder. An Android
   application has no home directory for it to start from, so the
-  experimental build passes the application's own folder
+  Android build passes the application's own folder
   (`dmm_shared::set_config_dir`).
 - The update check: `ureq` with `rustls` and the platform certificate
   verifier. On Android that verifier needs a Kotlin component which Gradle
   fetches from the verifier project's repository, the Kotlin standard
   library, and a network security configuration allowing clear-text
-  requests to certificate authorities' revocation hosts. The experimental
+  requests to certificate authorities' revocation hosts. The Android
   build carries Mozilla's CA list (`webpki-roots`) there instead; the check
   is the reason for its `INTERNET` permission.
   On the Android 12 phone the check found a newer dev build, and its
@@ -351,7 +351,7 @@ Slint application without a Gradle build) and
 [#501](https://github.com/deviceplug/btleplug/issues/501) ask for setup
 steps or a minimal Android example and hold none; the maintainer's advice
 in #418 is a Gradle project with the AAR in its `libs` folder. The
-experimental build compiles btleplug's Java sources from the locked crate
+Android build compiles btleplug's Java sources from the locked crate
 into the application instead, and `init` and the blocking calls work from
 `dmm-gui`'s acquisition thread under `NativeActivity`.
 
@@ -376,7 +376,7 @@ page](https://developer.android.com/develop/connectivity/bluetooth/bt-permission
   crates above either request through JNI and check again on resume, or
   start a small Java activity for the request.
 
-Two behaviours of the transport meet Android limits ("Experimental build"
+Two behaviours of the transport meet Android limits ("The Android build"
 has what the phone showed of the first; the second is untested):
 
 - Scanning. `search()` in `ble/search.rs` scans only when the platform's
@@ -475,7 +475,7 @@ dependencies. On Android:
   usbfs node itself.
 - `detach_kernel_driver` does nothing outside `target_os = "linux"`.
   `detach_and_claim_interface` is compiled for Android and issues the
-  usbfs disconnect-and-claim request, which the experimental build uses.
+  usbfs disconnect-and-claim request, which the Android build uses.
   `claimInterface(intf, true)` on the Java side is the documented
   alternative.
 
@@ -485,7 +485,7 @@ themselves. For this project that cost is small: each bridge in
 `bu86x.rs`) is one file of interrupt-report framing plus, for some,
 `SET_REPORT`/`GET_REPORT` feature handling. The translation to `nusb`'s
 interrupt-transfer and control-transfer primitives is mechanical. The
-experimental build does it once for all four: a module with hidapi's calls
+Android build does it once for all four: a module with hidapi's calls
 and hidraw's bytes over `nusb`, which the bridges use unchanged.
 
 `nusb` 0.2.9 builds for `aarch64-linux-android` in this workspace with no
@@ -573,7 +573,7 @@ not recommended; Issue #122 suggests the build effort is substantial and
 LGPL licensing must be accommodated.
 
 Options A to C add `jni`, `nusb` or both as direct dependencies. In the
-experimental build `jni` stays in `crates/dmm-android`, and `nusb` joins
+Android build `jni` stays in `crates/dmm-android`, and `nusb` joins
 `dmm-lib`'s dependency list for Android alone, where `hidapi` is absent.
 
 ## Open questions

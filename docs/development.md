@@ -306,9 +306,9 @@ keyboard or click tests never touch your live desktop session or your
 Run without a subcommand, the script lists its subcommands. Always finish
 with `stop`, which ends the app and the display.
 
-## Building for Android (experimental)
+## Building for Android
 
-An experimental build of `dmm-gui` runs on Android, over Bluetooth and USB;
+`dmm-gui` runs on Android, over Bluetooth and USB;
 [`docs/android-design.md`](android-design.md) has its design and the reasons
 for it, and [`docs/research/android-port.md`](research/android-port.md) the
 feasibility study and what a phone has shown so far. `crates/dmm-android` is

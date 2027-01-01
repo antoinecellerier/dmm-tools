@@ -277,7 +277,7 @@ reader from the system.
 ## Android build
 
 Each item needs the Android build on a phone ("Building for Android" in
-[development.md](development.md#building-for-android-experimental)).
+[development.md](development.md#building-for-android)).
 
 - The CH9329, CH9325 and BU-86X, where only the CP2110 has run: one with no
   interrupt OUT endpoint writes its reports on the control endpoint, unrun

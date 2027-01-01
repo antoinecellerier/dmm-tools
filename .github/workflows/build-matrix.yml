@@ -129,7 +129,7 @@ jobs:
           name: package-docs
           path: package-docs/
 
-  # The experimental Android APK of dmm-gui, and the one place the code behind
+  # The Android APK of dmm-gui, and the one place the code behind
   # cfg(target_os = "android") is compiled and linted: the hook and the jobs
   # above build for desktops only. What it uploads is signed with the runner's
   # debug key, fit for a test and for nothing else.
@@ -139,8 +139,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # A push that breaks the Android build fails its CI run. A nightly or a
-    # release goes out without the APK instead: the port is experimental, and
-    # the desktop archives do not wait for it.
+    # release goes out without the APK instead: the desktop archives do not
+    # wait for it.
     continue-on-error: ${{ inputs.published }}
     steps:
       - uses: actions/checkout@v7

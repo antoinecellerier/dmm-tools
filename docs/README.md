@@ -19,7 +19,7 @@ The [project README](../README.md) is the place to start for what the tools do.
 - [layout-design.md](layout-design.md): how a window chooses the form of each part and where it goes.
 - [localization-design.md](localization-design.md): what is translated, how, and what stays English.
 - [keybindings-design.md](keybindings-design.md): global keys, and keys that stay the same key on any keyboard layout.
-- [android-design.md](android-design.md): the experimental Android build.
+- [android-design.md](android-design.md): how the Android build fits together, and why.
 
 ## Doing the work
 

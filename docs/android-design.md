@@ -1,11 +1,11 @@
 # Android Build Design
 
-`dmm-gui` runs on Android as an experimental build: the same window, library and transports as
-on a desktop, inside an Android application that reaches meters over Bluetooth and, on a phone
-that can host USB, over their cables. This document is how its pieces fit and why, for a
-contributor about to change the Android code. Building and installing it are in
-[development.md](development.md#building-for-android-experimental), a user's setup in
-[setup.md](setup.md#android-experimental), what a phone still has to answer under
+`dmm-gui` runs on Android with the same window, library and transports as on a desktop, inside
+an Android application that reaches meters over Bluetooth and, on a phone that can host USB, over
+their cables. This document is how its pieces fit and why, for a contributor about to change the
+Android code. Building and installing it are in
+[development.md](development.md#building-for-android), a user's setup in
+[setup.md](setup.md#android), what a phone still has to answer under
 [Android build](verification-backlog.md#android-build) in the backlog, and the options compared,
 the crates surveyed and what the first experiment showed in the
 [feasibility study](research/android-port.md).
@@ -62,7 +62,7 @@ finish it, which ends the process.
 
 ## The floating window
 
-With [Keep the reading on top](setup.md#android-experimental) on, leaving the
+With [Keep the reading on top](setup.md#android) on, leaving the
 app shrinks it to Android's picture-in-picture. The app says when the window
 may float and in which shape (`app/floating.rs`), `MainActivity.keepOnTop`
 tells Android, and every frame asks `MainActivity.isFloating` which window it
@@ -243,9 +243,8 @@ the next and is the same wherever the commit is built (`appVersionCode` in `buil
 
 **Built by CI, not by the hook.** The pre-commit hook builds for desktops only, so CI's `android`
 job in `build-matrix.yml` is the one place the Android-only code is compiled and linted. A dev
-build or a release whose APK fails goes out without it, the port being experimental. Signing
-for publication is `scripts/android-sign.sh`'s
-([development.md](development.md#building-for-android-experimental)).
+build or a release whose APK fails goes out without it: the desktop archives do not wait for it.
+Signing for publication is `scripts/android-sign.sh`'s ([development.md](development.md#building-for-android)).
 
 ## Why not
 

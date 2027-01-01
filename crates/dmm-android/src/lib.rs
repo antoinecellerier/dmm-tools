@@ -1,4 +1,4 @@
-//! The Android build of dmm-gui, experimental, over Bluetooth and USB
+//! The Android build of dmm-gui, over Bluetooth and USB
 //! (the cables and USBTMC meters): the shared library the activity in
 //! `android/` loads. What a desktop `main` would find around it is set up
 //! here — where logs go, where settings live, btleplug's Java half — and

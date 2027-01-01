@@ -17,8 +17,8 @@ dmm-gui [OPTIONS]
 ## Description
 
 A desktop GUI for live measurement display, time-series graphing, recording,
-and remote control of digital multimeters over USB or Bluetooth. An
-experimental build runs on [Android](setup.md#android-experimental).
+and remote control of digital multimeters over USB or Bluetooth. It
+also runs on [Android](setup.md#android).
 
 [Connecting](#connecting) · [Top Bar](#top-bar) · [Reading Display](#reading-display) · [Remote Control](#remote-control) · [Graph](#graph) · [Statistics](#statistics) · [Recording](#recording) · [Specifications](#specifications) · [Alarm](#alarm) · [Scale](#scale) · [Layout Modes](#layout-modes) · [Settings](#settings) · [Keyboard Shortcuts](#keyboard-shortcuts) · [Command-Line Options](#command-line-options) · [Accessibility](#accessibility) · [Appendix](#appendix)
 
@@ -682,7 +682,7 @@ Opened and closed with the gear icon or `Ctrl+,`; **Close settings** under the l
 | **Zoom** | 100% | UI scale (30%–300%). |
 | **Density** | Touch on Android, Compact elsewhere | **Touch** makes buttons, chips and drag handles finger-sized at any zoom; **Compact** fits more on screen. Text size stays Zoom's. |
 | **Full screen** | off | Android only, in place of **Hide window decorations**: hides the status and navigation bars. |
-| **Keep the reading on top (picture-in-picture)** | off | Android 8 and later, in place of **Always on top**: [shows the reading over other apps](setup.md#android-experimental). Not on a phone without picture-in-picture. |
+| **Keep the reading on top (picture-in-picture)** | off | Android 8 and later, in place of **Always on top**: [shows the reading over other apps](setup.md#android). Not on a phone without picture-in-picture. |
 | **Hide window decorations** | off | Remove the title bar and window borders. On Linux, Alt+drag moves the window. |
 | **Always on top** | off | Keep the window above all other windows. Not available on Wayland (greyed out): right-click the title bar and use the window menu instead. |
 | **Shortcuts** | — | Not on Android. **Customize…** opens the [shortcut editor](#changing-shortcuts). |

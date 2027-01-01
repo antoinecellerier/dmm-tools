@@ -9,7 +9,7 @@
 
 *このページは自動翻訳です。基準となるのは[英語版の README](README.md) です。日本語を母語とする方のレビューを歓迎します ([翻訳への協力](CONTRIBUTING.md#translations)、英語)。*
 
-dmm-tools は、UNI-T、ZOTEK (ZOYI、ANENG、BSIDE)、OWON、Brymen (Minipa)、EEVblog、Voltcraft のデジタル マルチメーター (DMM) とクランプ メーターに USB または Bluetooth で接続し、測定値の読み取り、記録、グラフ表示、メーターのリモート操作を行うオープンソースのデスクトップ アプリとコマンド ライン ツールです。Linux、Windows、macOS、Raspberry Pi、Android (試験的) で動作します。
+dmm-tools は、UNI-T、ZOTEK (ZOYI、ANENG、BSIDE)、OWON、Brymen (Minipa)、EEVblog、Voltcraft のデジタル マルチメーター (DMM) とクランプ メーターに USB または Bluetooth で接続し、測定値の読み取り、記録、グラフ表示、メーターのリモート操作を行うオープンソースのデスクトップ アプリとコマンド ライン ツールです。Linux、Windows、macOS、Raspberry Pi、Android で動作します。
 
 UNI-T UT61E+、UT181A、UT161、UT71、UT60BT、UT804、ANENG AN9002 (ZOTEK ZT-300AB)、Brymen BM869s、EEVblog 121GW、OWON OW18E と B41T+、Voltcraft VC-890 をはじめ、[さまざまな機種](#対応機種)に対応しています。
 

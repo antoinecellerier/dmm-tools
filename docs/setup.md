@@ -18,9 +18,9 @@ Find them in the [dev build listing](https://github.com/antoinecellerier/dmm-too
 
 Dev builds may be broken, and only the newest seven are kept, along with the newest that has a macOS download. A build without one says so in its notes. When reporting a problem, include the version you're running, from `dmm-cli --version`.
 
-### Android (experimental)
+### Android
 
-An experimental build of the GUI runs on phones and tablets with Android 7 or later and a 64-bit ARM processor. It reaches meters over Bluetooth and, on a device that can host USB, over their cable and over the USBTMC link of the Alientek DM40 on opendm40. The [Android port note](research/android-port.md#experimental-build) lists what was tried.
+The GUI runs on phones and tablets with Android 7 or later and a 64-bit ARM processor. It reaches meters over Bluetooth and, on a device that can host USB, over their cable and over the USBTMC link of the Alientek DM40 on opendm40. The [Android port note](research/android-port.md#the-android-build) lists what was tried.
 
 1. On the phone, download the file ending in `-android-arm64.apk` from the newest [dev build](#dev-builds), or from a release from v0.11.0 on, and open it.
 2. Android asks whether the browser or file manager may install unknown apps. Allow it, then choose **Install**. Play Protect may offer to scan the app first.

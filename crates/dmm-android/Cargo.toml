@@ -4,7 +4,7 @@ publish = false
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Experimental Android build of dmm-gui: the shared library its activity loads"
+description = "Android build of dmm-gui: the shared library its activity loads"
 
 # The library `android/` packages into the APK. Empty on every other target,
 # so a desktop build of the workspace compiles nothing here.

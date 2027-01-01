@@ -48,7 +48,7 @@ on by default, close the Alientek phone app first, as the meter takes one
 Bluetooth connection at a time. Linux needs the udev rule for USB; Windows
 needs the USBTMC interface bound to WinUSB ([setup](setup.md#windows--driver)).
 On Android, plugging the meter in offers the app for it
-([setup](setup.md#android-experimental)).
+([setup](setup.md#android)).
 
 | Model | Counts | Status | Notes |
 |---|---|---|---|
