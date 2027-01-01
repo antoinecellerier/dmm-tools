@@ -100,6 +100,9 @@ pub(super) struct NoteEdit {
     before: String,
     /// Whether this edit has brought the marker into view yet.
     revealed: bool,
+    /// Whether the user has scrolled the log since it began. Until then the
+    /// log is where its own scroll to the note took it.
+    scrolled: bool,
 }
 
 impl App {
@@ -197,6 +200,9 @@ impl App {
         let pressed =
             list.pressed_at.is_some() || list.view.is_some_and(|view| pressed_on(ui, view));
         let held = list.resting() || pressed;
+        if let Some(edit) = &mut list.editing {
+            edit.scrolled |= pressed || ui.input(|i| i.smooth_scroll_delta().y < 0.0);
+        }
         let mut area = egui::ScrollArea::vertical()
             .id_salt("recording_log")
             .max_height(max_height)
@@ -372,7 +378,7 @@ impl App {
         // Short of where the end was, the user scrolled it away; short of the
         // new end alone, a reading came in.
         if offset >= old_end - 1.0 {
-            list.follow = true;
+            list.follow |= list.editing.as_ref().is_none_or(|edit| edit.scrolled);
         } else if !held && !list.resting() {
             list.follow = false;
         }
@@ -482,6 +488,7 @@ impl MarkerList {
                 number,
                 before: note.clone(),
                 revealed: false,
+                scrolled: false,
             });
         }
         // Acting on a note brings its marker into view: a click, or the first
@@ -494,7 +501,9 @@ impl MarkerList {
         if reveal && let Some(edit) = edit {
             edit.revealed = true;
         }
-        if response.lost_focus()
+        // Also where the focus went while the log was not drawn, which
+        // `lost_focus` does not say.
+        if !response.has_focus()
             && let Some(edit) = self.editing.take_if(|e| e.number == number)
             && ui.input(|i| i.key_pressed(Key::Escape))
         {

@@ -29,7 +29,7 @@ pub(in crate::app) struct AppRun<T = ()> {
     /// for any scroll or fade to have finished by the next frame.
     pub(in crate::app) step: f64,
     time: f64,
-    draw: fn(&mut App, &mut egui::Ui) -> T,
+    pub(in crate::app) draw: fn(&mut App, &mut egui::Ui) -> T,
     drawn: Option<T>,
     /// The last frame's accessibility tree, and its node with the focus.
     pub(in crate::app) nodes: Vec<(NodeId, Node)>,

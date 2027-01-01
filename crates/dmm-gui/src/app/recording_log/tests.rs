@@ -283,6 +283,59 @@ fn the_log_holds_still_while_a_note_is_edited() {
     }
 }
 
+/// A log scrolled away from its newest row stays at a marker placed on it
+/// once the note is written: the log scrolled there, not the user. It follows
+/// if they scroll it back there meanwhile.
+#[test]
+fn the_scroll_to_a_note_is_not_the_users() {
+    for by_hand in [false, true] {
+        let mut run = log_run();
+        let now = run.app.clock.now();
+        run.app.capture.recording.toggle(now);
+        for _ in 0..60 {
+            reading(&mut run);
+        }
+        run.frames(2);
+        let turn = |run: &mut AppRun, by: f32| {
+            let turned = wheel(run, MouseWheelUnit::Point, by);
+            run.frame(turned);
+            // The wheel turns on for a few more.
+            run.frames(8);
+        };
+        turn(&mut run, 300.0);
+        assert!(!run.app.marker_list.following, "scrolled away");
+        run.key_with(Key::N, Modifiers::COMMAND);
+        run.frames(2);
+        assert!(run.app.marker_list.following, "at the new marker");
+        if by_hand {
+            turn(&mut run, 300.0);
+            turn(&mut run, -300.0);
+        }
+        for _ in 0..20 {
+            reading(&mut run);
+            run.frame(vec![]);
+        }
+        run.frame(key_tap(Key::Enter));
+        run.frames(2);
+        assert_eq!(run.app.marker_list.following, by_hand);
+    }
+}
+
+/// An edit ends with the focus of its note, also where the log was not on
+/// screen to see it go.
+#[test]
+fn an_edit_ends_while_the_log_is_not_drawn() {
+    let mut run = log_run();
+    run.key_with(Key::N, Modifiers::COMMAND);
+    assert!(run.app.marker_list.editing.is_some());
+    let draw = std::mem::replace(&mut run.draw, |_, _| ());
+    run.frames(5);
+    run.draw = draw;
+    run.frames(2);
+    assert_eq!(note_focused(&run), None);
+    assert!(run.app.marker_list.editing.is_none(), "still held");
+}
+
 /// A note asked for again while it has the focus — its flag clicked
 /// after the log was scrolled away from it — is brought back into view.
 #[test]
