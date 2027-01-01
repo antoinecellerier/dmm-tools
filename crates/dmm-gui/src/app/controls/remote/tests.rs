@@ -509,6 +509,35 @@ fn the_exit_button_stays_joined_to_its_button() {
     }
 }
 
+/// Under Touch the x is as wide as a finger needs in a big meter of any size.
+#[test]
+fn the_x_of_the_big_meter_is_wide_enough_for_a_finger() {
+    let ctx = crate::app::styled_context_touch();
+    ctx.enable_accesskit();
+    let mut app = connected_to("vc880");
+    app.big_meter_mode = crate::app::BigMeterMode::Full;
+    let avg = StatusFlags {
+        avg: true,
+        ..Default::default()
+    };
+    let reading = Measurement::test_fixture(MeasuredValue::Normal(1.234), "V", avg);
+    app.last_measurement = Some(reading);
+    let least = Sizing::of(&ctx).glyph().x;
+    for side in [320.0, 600.0, 1200.0] {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(side, side));
+        let out = [(); 3].map(|()| {
+            headless_frame(&ctx, Some(screen), None, vec![], |ui| {
+                let ctx = ui.ctx().clone();
+                app.show_window(ui, &ctx);
+            })
+        });
+        let (nodes, _) = a11y(&out[2]);
+        let exit = node_rect(&nodes, |n| n.label() == Some("Exit MAX/MIN/AVG mode"));
+        let wide = exit.expect("the x").width();
+        assert!(wide > least - 0.6, "{wide} at {side}");
+    }
+}
+
 /// The × names the mode by the label beside it.
 #[test]
 fn the_exit_button_names_the_models_label() {

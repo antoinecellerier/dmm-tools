@@ -13,8 +13,8 @@ use crate::app::{PANEL_TEXT_SIZE, SMALL_TEXT_SIZE};
 use crate::display;
 use crate::divider::{Divider, Moves};
 use crate::layout::{
-    Align, AsNode as _, Button, Cx, Node, Rank, Slot, button, choice, column, custom, form, forms,
-    line_across, nothing, page, parts, pt, row, show, size_of, text,
+    Align, AsNode as _, Button, Cx, Node, Rank, Slot, area_left, button, choice, column, custom,
+    form, forms, line_across, nothing, page, parts, pt, row, show, size_of, text,
 };
 pub(super) use crate::settings::Panel;
 use crate::settings::{DEFAULT_WINDOW_SIZE, SIDE_PANEL_MAX_WIDTH, SIDE_PANEL_MIN_WIDTH};
@@ -185,7 +185,7 @@ impl App {
         // arranged. Kept as what the window's height leaves the columns, so a
         // window resized under the open settings is followed.
         let window = ui.ctx().content_rect().height();
-        let area = ui.available_rect_before_wrap();
+        let area = area_left(ui);
         if !self.settings_open || self.columns_under_window.is_none() {
             self.columns_under_window = Some(window - area.height());
         }

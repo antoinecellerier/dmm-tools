@@ -17,7 +17,7 @@ use super::export::{ExportError, ExportFormat};
 use super::layout::resized;
 use super::recording_log::log_least_height;
 use super::toast::{Toast, ToastSlot};
-use super::{App, ConnectionState, Sizing};
+use super::{App, ConnectionState};
 use crate::divider::{Divider, Moves};
 use crate::graph::{Among, Direction, Feed, MenuAction, NoFurther};
 use crate::layout::{Cx, LINE_ACROSS, Node, Text, button, column, custom, said, size_of, wrap};
@@ -495,7 +495,6 @@ impl App {
         let menu = button("export menu", cx.on_button(EXPORT_MENU_ARROW), |_, _| {})
             .hover(arrow_hover)
             .a11y_label(tr!(cx.l10n, "export-menu.a11y"))
-            .min_size(Sizing::of(cx.ui.ctx()).glyph())
             .each_frame(App::show_export_menu);
         joined(cx.ui, save, menu)
     }

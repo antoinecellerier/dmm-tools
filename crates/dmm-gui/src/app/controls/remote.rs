@@ -10,8 +10,8 @@ use eframe::egui::{self, Ui};
 use super::meter_buttons::{self, MeterRow};
 use crate::app::{App, PANEL_TEXT_SIZE, Sizing};
 use crate::layout::{
-    AsNode as _, Button, Len, Node, Part, Text, button, em, filler, parts, pt, row, rule, text,
-    wrap,
+    AsNode as _, Button, Len, Node, Part, Text, button, em, filler, parts, pt, row, rule, space,
+    text, wrap,
 };
 
 /// A context key's tooltip: a press of the key, or the key's own words when
@@ -228,17 +228,21 @@ impl SplitChip<'_> {
             unfold(app)
         })
         .selected(self.active)
-        .min_size(Sizing::of(ui.ctx()).glyph())
         .a11y_label(self.fields_name)
         .expanded(open);
         joined(ui, body, caret)
     }
 }
 
-/// `body` with `tail` at its end, drawn as one shape; the two stay on one line.
+/// `body` with `tail` at its end, a sign alone and as large as a finger needs,
+/// drawn as one shape; the two stay on one line.
 pub(in crate::app) fn joined(ui: &Ui, body: Button, tail: Button) -> Node {
     let (left, right) = split_corners(ui, true);
-    row![body.corners(left), tail.corners(right)].gap(pt(split_gap(ui)))
+    let least = Sizing::of(ui.ctx()).glyph();
+    let tail = tail.corners(right).min_size(least);
+    // As wide whatever the size of its text.
+    let tail = tail.with_room_for(space(least.x, 0.0));
+    row![body.corners(left), tail].gap(pt(split_gap(ui)))
 }
 
 /// The hairline between a split chip's body and its caret, and between a
@@ -330,7 +334,6 @@ impl App {
         let hover = tr!(l10n, "remote-exit.hover", mode = label);
         let x = self
             .press_button(ui, exit, sends, text("x", size), hover)
-            .min_size(Sizing::of(ui.ctx()).glyph())
             .a11y_label(tr!(l10n, "remote-exit.a11y", mode = label))
             .filled();
         Some(joined(ui, body, x))

@@ -517,7 +517,8 @@ impl<C> Button<C> {
         self.filled = true;
         self
     }
-    /// It is no smaller than this.
+    /// It is no smaller than this, and where its text scales with what it is
+    /// in, no lower.
     pub(crate) fn min_size(mut self, least: egui::Vec2) -> Self {
         self.least = least;
         self

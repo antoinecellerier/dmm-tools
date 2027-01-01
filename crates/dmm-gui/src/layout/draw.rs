@@ -198,6 +198,13 @@ pub(crate) fn show_and_least<C: 'static>(
     (layout.found, least)
 }
 
+/// The place `ui` has left, from pixel to pixel as what is drawn in it is: a
+/// part as wide as it is as wide on the screen.
+pub(crate) fn area_left(ui: &Ui) -> egui::Rect {
+    let area = ui.available_rect_before_wrap();
+    area.round_to_pixels(ui.pixels_per_point())
+}
+
 /// Lay `node` out in the width `ui` has left, as high as it takes: for a part
 /// of the window whose surroundings are laid out by egui.
 pub(crate) fn show_across<C: 'static>(
@@ -206,7 +213,7 @@ pub(crate) fn show_across<C: 'static>(
     name: impl Hash,
     node: &Node<C>,
 ) -> Found {
-    let area = ui.available_rect_before_wrap();
+    let area = area_left(ui);
     show(app, ui, area.with_max_y(f32::INFINITY), name, node)
 }
 
