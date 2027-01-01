@@ -641,7 +641,8 @@ the button, as **⊟**, in the bottom-right corner. Press either a third
 time to return to your normal layout. In a window too small to show the
 button, **Ctrl+B** is the way out. Minimal mode shows the
 [pinned sub-values](#pinned-sub-values) without the controls to change them;
-a folded one over range is named in the corner. **Scale** and
+a folded one over range is named in the corner. A connection problem, or a
+link being reconnected, shows under the reading. **Scale** and
 **Alarm** turn on and off there with the values set in the normal layout,
 which has their fields.
 

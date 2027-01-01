@@ -36,6 +36,7 @@
 - **Bluetooth meters are found more reliably on Linux** — a scan could miss an adapter that was on. Thanks to [btleplug](https://github.com/deviceplug/btleplug) 0.13.7.
 - **`capture` tries again when its auto-detection check can't reach a Bluetooth meter** — it gave up after one try, and a resumed run never offered the check again.
 - **An OWON CMS101 or CMS061 in mV has DC mV or AC mV as its mode** — it had DC V or AC V, as in volts, on screen and in exports. Thanks to [@valiant8086](https://github.com/valiant8086) ([#86](https://github.com/antoinecellerier/dmm-tools/pull/86)).
+- **Minimal mode says when the connection dropped and is being retried** — the last reading stayed up as if it were live.
 - **Android's Back closes Settings, lists and dialogs, then leaves the app** — it did nothing.
 - **A trace that can't be drawn in a narrow graph has its Show: chip greyed out** — the chip stayed lit.
 - **Flat dashed lines on the graph keep all their dashes** — some were missing in a narrow graph or over a long time window.

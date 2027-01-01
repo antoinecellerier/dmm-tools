@@ -853,3 +853,32 @@ fn a_mention_of_the_phrase_is_not_the_adapter_case() {
     ));
     assert_eq!(issue.diagnosis(), Some(&Diagnosis::Other));
 }
+
+/// Minimal mode has no top bar to say that the link went down, so a line
+/// under the reading does: the reading would pass for live. Elsewhere the
+/// bar is enough.
+#[test]
+fn minimal_mode_says_it_is_reconnecting() {
+    use crate::app::BigMeterMode;
+    use crate::app::test_support::{AppRun, connected_to};
+
+    for (mode, times) in [(BigMeterMode::Minimal, 1), (BigMeterMode::Full, 2)] {
+        let mut app = connected_to("ut61eplus");
+        app.big_meter_mode = mode;
+        let size = eframe::egui::vec2(900.0, 500.0);
+        let mut run = AppRun::new(app, size, |app, ui| {
+            let ctx = ui.ctx().clone();
+            app.show_window(ui, &ctx);
+        });
+        run.settle();
+        assert!(!run.says("Reconnecting"), "{mode:?}");
+
+        run.app.connection.state = ConnectionState::Reconnecting;
+        run.settle();
+        let drawn = crate::app::test_support::drawn_texts(&run.out);
+        let said = drawn
+            .iter()
+            .filter(|t| t.galley.text().contains("Reconnecting"));
+        assert_eq!(said.count(), times, "{mode:?}");
+    }
+}

@@ -360,6 +360,18 @@ impl App {
         Some(self.issue_notice(issue))
     }
 
+    /// The notice for a link that went down and is being retried, where no
+    /// top bar says so: the last reading would pass for live.
+    pub(super) fn reconnecting_notice(&self) -> Option<ConnectionNotice> {
+        (self.connection.state == ConnectionState::Reconnecting).then(|| {
+            ConnectionNotice::plain(
+                NoticeKind::Waiting,
+                tr!(self.l10n, "top-bar-reconnecting").into_owned(),
+                self.reconnecting_hover(),
+            )
+        })
+    }
+
     /// The notice for a connection that failed, one arm per issue: a new
     /// variant has to say what it shows before this compiles.
     fn issue_notice(&self, issue: &ConnectionIssue) -> ConnectionNotice {

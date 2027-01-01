@@ -72,7 +72,8 @@ impl App {
     ) -> Node {
         let notice = self
             .connection_notice()
-            .filter(|notice| !self.is_one_missed_read(notice));
+            .filter(|notice| !self.is_one_missed_read(notice))
+            .or_else(|| self.reconnecting_notice().filter(|_| minimal));
         // The reading alone leaves nowhere to draw the connection help: the
         // issue's title takes the reading's place, or a line under a reading
         // still on screen, and the steps become its hover text. With the mode
