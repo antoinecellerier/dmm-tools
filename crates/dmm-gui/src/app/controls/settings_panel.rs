@@ -56,6 +56,13 @@ fn setting_checkbox(ui: &mut Ui, value: &mut bool, label: &str, tooltip: &str) -
         .changed()
 }
 
+/// Why the window won't float though the setting is on, and a button to the
+/// system's settings; `true` when it is pressed.
+fn floating_refused_note(ui: &mut Ui, l10n: &Localizer, color: egui::Color32) -> bool {
+    ui.label(RichText::new(tr!(l10n, "settings-keep-on-top-refused")).color(color));
+    ui.button(tr!(l10n, "settings-keep-on-top-allow")).clicked()
+}
+
 /// The fields the Specifications panel shows, after a caption naming it.
 fn spec_field_checkboxes(ui: &mut Ui, l10n: &Localizer, fields: &mut SpecFields) {
     let SpecFields {
@@ -685,9 +692,9 @@ impl App {
         // Always on top last: its Wayland caption is a sentence that wraps
         // rather than running off the edge of a narrow window, and egui
         // can't line a widget up beside a wrapped label's last line.
-        // Neither row on Android: the app is the screen there, with no title
-        // bar to hide and nothing to stay on top of, and both are ignored.
-        // What it has to hide is the system's bars.
+        // Android's own two: the app is the screen there, with no title bar
+        // to hide but the system's bars, and it stays on top of another app
+        // as a small window of its own (`app/floating.rs`).
         if cfg!(target_os = "android") {
             if setting_checkbox(
                 ui,
@@ -696,6 +703,20 @@ impl App {
                 &tr!(l10n, "settings-full-screen.hover"),
             ) {
                 crate::set_full_screen(self.settings.full_screen);
+            }
+            if crate::can_float() {
+                setting_checkbox(
+                    ui,
+                    &mut self.settings.always_on_top,
+                    &tr!(l10n, "settings-keep-on-top"),
+                    &tr!(l10n, "settings-keep-on-top.hover"),
+                );
+                if self.settings.always_on_top && crate::floating_refused() {
+                    let tc = self.settings.theme_colors(ui.visuals().dark_mode);
+                    if floating_refused_note(ui, l10n, tc.status_warning()) {
+                        crate::open_floating_settings();
+                    }
+                }
             }
         } else {
             ui.horizontal_wrapped(|ui| {

@@ -16,7 +16,7 @@
 #![cfg(target_os = "android")]
 
 use android_system_properties::AndroidSystemProperties;
-use dmm_gui::{AndroidApp, AndroidStart};
+use dmm_gui::{AndroidApp, AndroidStart, FloatingWindow};
 use dmm_lib::{UsbCable, UsbHost, UsbRefusal};
 use jni::objects::{JObject, JString};
 use jni::{JValue, jni_sig, jni_str};
@@ -89,6 +89,7 @@ fn android_main(app: AndroidApp) {
     let offers = app.clone();
     let bars = app.clone();
     let task = app.clone();
+    let window = app.clone();
     let start = AndroidStart {
         mock: set("debug.dmm.mock").as_deref() == Some("1"),
         replay,
@@ -120,6 +121,7 @@ fn android_main(app: AndroidApp) {
                 log::warn!("the application stays in front: {e}");
             }
         })),
+        floating: floating_window(window),
         pick_file: Some(Box::new(move || match pick_file(&activity) {
             Ok(picked) => picked,
             Err(e) => {
@@ -304,11 +306,80 @@ fn set_full_screen(app: &AndroidApp, on: bool) -> Result<(), jni::errors::Error>
     })
 }
 
-/// Send the application to the background, by `MainActivity.leave`.
+/// Leave the application, as Home does, by `MainActivity.leave`.
 fn leave(app: &AndroidApp) -> Result<(), jni::errors::Error> {
     with_activity(app, |env, activity| {
         env.call_method(activity, jni_str!("leave"), jni_sig!("()V"), &[])?
             .v()
+    })
+}
+
+/// The floating window, by `MainActivity.keepOnTop` and its neighbours;
+/// `None` on a system without one.
+fn floating_window(app: AndroidApp) -> Option<FloatingWindow> {
+    let can = with_activity(&app, |env, activity| {
+        env.call_method(activity, jni_str!("canFloat"), jni_sig!("()Z"), &[])?
+            .z()
+    });
+    match can {
+        Ok(true) => {}
+        Ok(false) => return None,
+        Err(e) => {
+            log::warn!("no telling whether the window can float: {e}");
+            return None;
+        }
+    }
+    let (asked, allowed, settings) = (app.clone(), app.clone(), app.clone());
+    Some(FloatingWindow {
+        keep_on_top: Box::new(move |shape| {
+            let [width, height] = shape.unwrap_or([0, 0]).map(JValue::Int);
+            let sent = with_activity(&app, |env, activity| {
+                env.call_method(
+                    activity,
+                    jni_str!("keepOnTop"),
+                    jni_sig!("(II)V"),
+                    &[width, height],
+                )?
+                .v()
+            });
+            if let Err(e) = sent {
+                log::warn!("the window's floating stays as it was: {e}");
+            }
+        }),
+        is_floating: Box::new(move || {
+            let floats = with_activity(&asked, |env, activity| {
+                env.call_method(activity, jni_str!("isFloating"), jni_sig!("()Z"), &[])?
+                    .z()
+            });
+            floats.unwrap_or_else(|e| {
+                log::debug!("no telling whether the window floats: {e}");
+                false
+            })
+        }),
+        is_allowed: Box::new(move || {
+            let allowed = with_activity(&allowed, |env, activity| {
+                env.call_method(activity, jni_str!("mayFloat"), jni_sig!("()Z"), &[])?
+                    .z()
+            });
+            allowed.unwrap_or_else(|e| {
+                log::debug!("no telling whether the window may float: {e}");
+                true
+            })
+        }),
+        open_settings: Box::new(move || {
+            let opened = with_activity(&settings, |env, activity| {
+                env.call_method(
+                    activity,
+                    jni_str!("openFloatingSettings"),
+                    jni_sig!("()V"),
+                    &[],
+                )?
+                .v()
+            });
+            if let Err(e) = opened {
+                log::warn!("Android's settings did not open: {e}");
+            }
+        }),
     })
 }
 

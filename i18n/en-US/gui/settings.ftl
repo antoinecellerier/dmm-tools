@@ -302,6 +302,17 @@ settings-density-touch = Touch
 # buttons.
 settings-full-screen = Full screen
     .hover = Hide the status and navigation bars; a swipe from the screen's edge shows them
+# Android only, in place of settings-always-on-top: when the user leaves the
+# app, it shrinks to a small window with the reading, over the other apps.
+# In the brackets, Android's own name for that in your language, as its
+# settings show it.
+settings-keep-on-top = Keep the reading on top (picture-in-picture)
+    .hover = Show the reading in a small window over other apps
+# Under settings-keep-on-top while it is on and Android's own settings forbid
+# the small window; settings-keep-on-top-allow opens the page that allows it.
+# Name picture-in-picture as in settings-keep-on-top.
+settings-keep-on-top-refused = Android's settings don't allow picture-in-picture for dmm-tools
+settings-keep-on-top-allow = Allow in Android settings
 # Window decorations are the title bar and border.
 settings-hide-decorations = Hide window decorations
     .hover = Borderless window

@@ -78,7 +78,7 @@ impl App {
         // issue's title takes the reading's place, or a line under a reading
         // still on screen, and the steps become its hover text. With the mode
         // `Off` the whole help is drawn under the buttons.
-        let panels_hidden = self.big_meter_mode == BigMeterMode::Off;
+        let panels_hidden = self.big_meter_shown() == BigMeterMode::Off;
         let in_readout = notice.as_ref().filter(|_| !panels_hidden);
         let gone = self.kept_notice_line(area, in_readout);
         let stats = panels_hidden && self.settings.shows(Panel::Statistics);
@@ -89,7 +89,12 @@ impl App {
         // The keys rendered by the context rather than spelled out: the
         // binding uses `Modifiers::COMMAND`, which is Cmd on macOS.
         let keys = self.keymap.keys(Shortcut::CycleBigMeter, ctx, &self.l10n);
-        let hint = dmm_shared::tr_keys!(self.l10n, "reading-big-meter-hint", keys = keys);
+        // A floating window has no big meter to leave.
+        let hint = if self.floating {
+            String::new()
+        } else {
+            dmm_shared::tr_keys!(self.l10n, "reading-big-meter-hint", keys = keys).into()
+        };
         let shown = in_readout
             .zip(help.as_deref())
             .map(|(notice, help)| Notice {
@@ -113,7 +118,7 @@ impl App {
             notice: shown,
             gone: gone.as_deref(),
             below,
-            corner: Some(self.big_meter_toggle(ui).into()),
+            corner: (!self.floating).then(|| self.big_meter_toggle(ui).into()),
             warnings: self.corner_warnings().filter(|_| minimal),
         };
         let folded = self.aux_folded();
@@ -142,7 +147,7 @@ impl App {
         let m = self.last_measurement.as_ref()?;
         let size = (area.x.to_bits(), area.y.to_bits());
         let reading = (self.capture.meter_id, &m.mode, m.aux_values.len());
-        let key = (size, reading, self.big_meter_mode);
+        let key = (size, reading, self.big_meter_shown());
         let key = BuildHasherDefault::<DefaultHasher>::default().hash_one(key);
         let line = &mut self.big_meter.line;
         if let Some(notice) = notice {

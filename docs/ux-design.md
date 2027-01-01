@@ -398,6 +398,13 @@ in place of a missing reading, or under one still on screen, which would
 otherwise pass for live. The reading keeps the line's room once it has shown,
 so a notice that comes and goes resizes it once.
 
+**On a phone, the reading stays on top as a small window of its own.** Off
+until asked for, as leaving an app on a phone usually means being done with
+it. It is the minimal mode with nothing to press, as the system takes every
+touch there, and comes up for a live meter only: a paused reading over another
+app would pass for live. The user can't correct its shape, so it follows what
+is drawn: wide for a reading alone, taller with sub-values (`app/floating.rs`).
+
 ## Statistics
 
 Minimum, maximum, mean and the rest, for the session, for what the graph

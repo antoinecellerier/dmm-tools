@@ -452,7 +452,8 @@ pub struct Settings {
     pub query_device_name: bool,
     /// Automatically connect to the meter when the GUI starts.
     pub auto_connect: bool,
-    /// Keep the window above all other windows.
+    /// Keep the window above all other windows; on Android, have it float
+    /// over other applications when the user leaves it (`app/floating.rs`).
     pub always_on_top: bool,
     /// Hide window decorations (title bar, borders).
     #[serde(default)]

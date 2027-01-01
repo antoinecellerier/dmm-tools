@@ -25,8 +25,13 @@ mod theme;
 #[cfg(target_os = "android")]
 pub(crate) use android::take_cable_offer;
 #[cfg(target_os = "android")]
-pub use android::{AndroidApp, AndroidStart, CableOffer, FullScreen, Leave, run_android};
-pub(crate) use android::{content_rect_px, leave_app, set_full_screen};
+pub use android::{
+    AndroidApp, AndroidStart, CableOffer, FloatingWindow, FullScreen, Leave, run_android,
+};
+pub(crate) use android::{
+    can_float, content_rect_px, floating_refused, is_floating, keep_on_top, leave_app,
+    open_floating_settings, set_full_screen,
+};
 pub(crate) use cli::{CliOverrides, ReplaySource};
 #[cfg(target_os = "android")]
 pub use file_dialog::FilePicker;

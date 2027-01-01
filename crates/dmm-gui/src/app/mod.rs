@@ -26,6 +26,7 @@ mod connection_issue;
 mod controls;
 mod device;
 mod export;
+mod floating;
 mod held_reading;
 mod import;
 mod language;
@@ -181,6 +182,8 @@ struct AppliedChrome {
     grow_request: Option<(egui::Vec2, egui::Vec2)>,
     /// Density and the zoom (in percent) its controls were sized at.
     density: Option<(crate::settings::Density, u32)>,
+    /// How the system was last told to float the window.
+    floats_as: Option<[i32; 2]>,
 }
 
 /// Settings' memory of the focus, for [`App::toggle_settings`].
@@ -293,6 +296,11 @@ pub struct App {
     reading_size_drawn: f32,
     /// Transient big meter mode (not persisted to settings).
     big_meter_mode: BigMeterMode,
+    /// The window floats over other applications ([`floating`]).
+    floating: bool,
+    /// The mode it floats in with room for sub-values
+    /// (`floats_tall_in_this_mode`).
+    floats_tall_in: Option<std::borrow::Cow<'static, str>>,
     /// The radius of the screen's rounded corners in pixels, when the window
     /// fills such a screen; 0 otherwise. See [`App::safe_insets`].
     screen_corner_px: f32,
@@ -437,6 +445,10 @@ impl App {
         window: egui::Vec2,
         content: Option<egui::Rect>,
     ) -> Option<egui::SafeAreaInsets> {
+        if self.floating {
+            // The system's bars and the screen's corners are not its own.
+            return Some(egui::SafeAreaInsets(floating::MARGIN.into()));
+        }
         if pixels_per_point <= 0.0 || (content.is_none() && self.screen_corner_px <= 0.0) {
             return None;
         }
@@ -514,6 +526,8 @@ impl App {
             columns_under_window: None,
             reading_size_drawn: crate::display::BASE_READING_FONT_SIZE,
             big_meter_mode: BigMeterMode::Off,
+            floating: false,
+            floats_tall_in: None,
             screen_corner_px: 0.0,
             safe_area: None,
             content_height: 0.0,
@@ -563,7 +577,8 @@ impl App {
     /// answers next, with its dial wherever it is by then.
     pub(crate) fn readouts(&self) -> display::ReadoutChoices<'_> {
         display::ReadoutChoices {
-            plain: !self.draws_meter_controls()
+            plain: self.floating
+                || !self.draws_meter_controls()
                 || self.connection.state != ConnectionState::Connected,
             ..self.connection.readouts()
         }
@@ -598,7 +613,8 @@ impl App {
     /// Whether the window shows the meter alone, sized to fill it: the big
     /// meter, or the graph and recording both hidden in Settings.
     pub(super) fn meter_only(&self) -> bool {
-        self.big_meter_mode != BigMeterMode::Off || self.settings.layouts.current().is_big_meter()
+        self.big_meter_shown() != BigMeterMode::Off
+            || self.settings.layouts.current().is_big_meter()
     }
 
     /// Where a Scale or Alarm chip greyed out in a meter-only view can be
@@ -763,9 +779,9 @@ impl App {
     ///
     /// Returns where the toast hangs from.
     fn show_window(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) -> f32 {
-        // Only the user changes these: the words of another language, the unit
-        // of another scale or an update notice switched off do not come back
-        // by themselves.
+        // Only the user changes these, or the window as it starts or stops
+        // floating: the words of another language, the unit of another scale
+        // or an update notice switched off do not come back by themselves.
         let room_is_for = (
             self.l10n.language().id,
             self.applied.density,
@@ -775,7 +791,7 @@ impl App {
             self.settings.check_for_updates,
         );
         crate::layout::room_is_for(ctx, room_is_for);
-        let minimal = self.big_meter_mode == BigMeterMode::Minimal;
+        let minimal = self.big_meter_shown() == BigMeterMode::Minimal;
         // Where the toast hangs from: under the bar (and under the settings
         // rows it opens), at the window's top edge when there is no bar.
         let mut toast_top = ctx.content_rect().top();
@@ -820,6 +836,20 @@ impl App {
         // After the reading, whose pin opens it.
         self.show_pin_list(ctx);
         toast_top
+    }
+
+    /// Draw what goes over the window: the toast, which hangs from
+    /// `toast_top`, and whatever dialog is open. In a floating window they
+    /// would cover the reading and take no answer: they wait.
+    fn show_over_window(&mut self, ui: &egui::Ui, toast_top: f32) {
+        if self.floating {
+            return;
+        }
+        let ctx = ui.ctx();
+        self.show_toast(ctx, toast_top);
+        self.show_shortcut_help(ui);
+        self.show_discard_confirmation(ctx);
+        self.show_whats_new(ctx);
     }
 
     /// Draw the layout in use: its columns that show a panel, left to
@@ -995,6 +1025,7 @@ const RESETTLE_SECS: f64 = 1.0;
 
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.floating = self.settings.always_on_top && crate::is_floating();
         // Every frame: egui keeps the insets it was last given, the zoom
         // changes how many points a margin takes, and nothing says when
         // the soft keyboard comes or goes.
@@ -1106,10 +1137,7 @@ impl eframe::App for App {
 
         let toast_top = self.show_window(ui, &ctx);
 
-        self.show_toast(&ctx, toast_top);
-        self.show_shortcut_help(ui);
-        self.show_discard_confirmation(&ctx);
-        self.show_whats_new(&ctx);
+        self.show_over_window(ui, toast_top);
 
         // The recording's elapsed time is the only thing on screen that moves
         // with time alone. Readings, connection notices and export results
@@ -1118,6 +1146,7 @@ impl eframe::App for App {
             ctx.request_repaint_after(RECORDING_LABEL_TICK);
         }
         self.track_layout(ui);
+        self.sync_floating();
         // Last, so a change made this frame is seen this frame. A paused or
         // disconnected app draws nothing by itself, so a pending save asks
         // for the frame it is due in.

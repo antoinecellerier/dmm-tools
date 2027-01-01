@@ -824,7 +824,7 @@ impl App {
         // The visible group reports what the graph draws, which is not the
         // main reading's unit when a sub-value is plotted; there whenever the
         // graph is, so panning over an empty stretch leaves the table as it is.
-        if self.settings.shows(Panel::Graph) && self.big_meter_mode == super::BigMeterMode::Off {
+        if self.settings.shows(Panel::Graph) && self.big_meter_shown() == super::BigMeterMode::Off {
             let (visible_stats, visible_raw) = self.graph.visible_figures();
             let visible_unit = self.graph.plotted_unit();
             let visible_integral =

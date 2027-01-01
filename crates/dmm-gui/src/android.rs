@@ -45,9 +45,29 @@ pub struct AndroidStart {
     /// Hides the system's status and navigation bars, or shows them again,
     /// which only the activity's Java side can do: the Full screen setting.
     pub full_screen: Option<FullScreen>,
-    /// Sends the application to the background, for a Back with nothing
+    /// Leaves the application, as Home does, for a Back with nothing
     /// left to close.
     pub leave: Option<Leave>,
+    /// The window floating over other applications, on a system that has
+    /// that: the Keep the reading on top setting.
+    pub floating: Option<FloatingWindow>,
+}
+
+/// The window floating over other applications, which the activity's Java
+/// side does as picture-in-picture.
+#[cfg(target_os = "android")]
+pub struct FloatingWindow {
+    /// Have the window float when the user leaves it, in a shape given as
+    /// width to height, or not. Called on the window's thread.
+    pub keep_on_top: Box<dyn Fn(Option<[i32; 2]>) + Send + Sync>,
+    /// Whether it floats now. Called on the window's thread, every frame
+    /// while the setting is on.
+    pub is_floating: Box<dyn Fn() -> bool + Send + Sync>,
+    /// Whether the user lets it float, which the system's settings can
+    /// refuse. Called on the window's thread, as is `open_settings`.
+    pub is_allowed: Box<dyn Fn() -> bool + Send + Sync>,
+    /// Open the page of the system's settings that says so.
+    pub open_settings: Box<dyn Fn() + Send + Sync>,
 }
 
 /// Run the application in an Android activity. Call it once, from
@@ -82,6 +102,9 @@ pub fn run_android(app: AndroidApp, start: AndroidStart) -> eframe::Result<()> {
     }
     if let Some(leave) = start.leave {
         let _ = LEAVE.set(leave);
+    }
+    if let Some(window) = start.floating {
+        let _ = FLOATING.set(window);
     }
     if settings.full_screen {
         set_full_screen(true);
@@ -258,6 +281,54 @@ pub(crate) fn set_full_screen(on: bool) {
     let _ = on;
 }
 
+#[cfg(target_os = "android")]
+static FLOATING: std::sync::OnceLock<FloatingWindow> = std::sync::OnceLock::new();
+
+/// Whether the system can float the window ([`AndroidStart::floating`]);
+/// never off Android.
+pub(crate) fn can_float() -> bool {
+    #[cfg(target_os = "android")]
+    return FLOATING.get().is_some();
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
+/// Have the window float when the user leaves it, in the shape width to
+/// height, or not; nothing where it can't.
+pub(crate) fn keep_on_top(shape: Option<[i32; 2]>) {
+    #[cfg(target_os = "android")]
+    if let Some(window) = FLOATING.get() {
+        (window.keep_on_top)(shape);
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = shape;
+}
+
+/// Whether the window floats over other applications now.
+pub(crate) fn is_floating() -> bool {
+    #[cfg(target_os = "android")]
+    return FLOATING.get().is_some_and(|window| (window.is_floating)());
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
+/// Whether the system's settings refuse to float the window; never where it
+/// can't float.
+pub(crate) fn floating_refused() -> bool {
+    #[cfg(target_os = "android")]
+    return FLOATING.get().is_some_and(|window| !(window.is_allowed)());
+    #[cfg(not(target_os = "android"))]
+    false
+}
+
+/// Open the system's settings where the user lets the window float.
+pub(crate) fn open_floating_settings() {
+    #[cfg(target_os = "android")]
+    if let Some(window) = FLOATING.get() {
+        (window.open_settings)();
+    }
+}
+
 /// See [`AndroidStart::leave`]. Called on the window's thread.
 #[cfg(target_os = "android")]
 pub type Leave = Box<dyn Fn() + Send + Sync>;
@@ -265,7 +336,7 @@ pub type Leave = Box<dyn Fn() + Send + Sync>;
 #[cfg(target_os = "android")]
 static LEAVE: std::sync::OnceLock<Leave> = std::sync::OnceLock::new();
 
-/// Send the application to the background ([`AndroidStart::leave`]);
+/// Leave the application, as Home does ([`AndroidStart::leave`]);
 /// nothing off Android.
 pub(crate) fn leave_app() {
     #[cfg(target_os = "android")]

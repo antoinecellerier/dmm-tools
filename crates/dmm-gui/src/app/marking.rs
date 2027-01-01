@@ -122,7 +122,7 @@ impl App {
     /// `None` while the Recording panel is on screen; otherwise what hides
     /// it, where notes are written.
     fn where_notes_are_written(&self) -> Option<NotesHidden> {
-        if self.big_meter_mode != BigMeterMode::Off {
+        if self.big_meter_shown() != BigMeterMode::Off {
             Some(NotesHidden::BigMeter)
         } else if !self.settings.shows(Panel::Recording) {
             Some(NotesHidden::Recording)

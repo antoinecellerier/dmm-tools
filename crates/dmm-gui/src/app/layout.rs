@@ -323,7 +323,7 @@ impl App {
             .keys(Shortcut::CycleBigMeter, ui.ctx(), &self.l10n);
         // What the next press does, as `cycle_big_meter` steps.
         let meter_layout = self.settings.layouts.current().is_big_meter();
-        let hover = match self.big_meter_mode {
+        let hover = match self.big_meter_shown() {
             BigMeterMode::Off if !meter_layout => {
                 tr_keys!(self.l10n, "recording-big-meter-on.hover", keys = &keys)
             }
@@ -337,7 +337,7 @@ impl App {
                 tr_keys!(self.l10n, "recording-big-meter-off.hover", keys = &keys)
             }
         };
-        toggle_button(ui, self.big_meter_mode)
+        toggle_button(ui, self.big_meter_shown())
             .hover(&*hover)
             .a11y_label(&*hover)
     }
@@ -379,7 +379,7 @@ impl App {
             let size = (ctx.content_rect().size() * ctx.zoom_factor()).round();
             let kept = self.settings.window_size.unwrap_or(DEFAULT_WINDOW_SIZE);
             if maximized != Some(true)
-                && self.big_meter_mode == BigMeterMode::Off
+                && self.big_meter_shown() == BigMeterMode::Off
                 && size.is_finite()
                 && size != egui::Vec2::from(kept)
             {

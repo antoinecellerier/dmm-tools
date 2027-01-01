@@ -1378,3 +1378,28 @@ fn the_scroller_spans_the_panel() {
     let right = run.drawn().scrolled().inner_rect.right();
     assert!(right >= 400.0 - 24.0, "scroller ends at {right} pt of 400");
 }
+
+/// The note on a window Android won't float wraps in a phone's width, and
+/// its button, whole under it, is the way to the setting that forbids it.
+#[test]
+fn a_refused_floating_window_leads_to_the_setting() {
+    let mut run = AppRun::new(test_app(), vec2(200.0, 200.0), |app, ui| {
+        let color = ui.visuals().text_color();
+        floating_refused_note(ui, &app.l10n, color)
+    });
+    run.ctx.enable_accesskit();
+    run.frames(2);
+    let screen = run.screen();
+    let why = run.text_rect("Android's settings don't allow picture-in-picture for dmm-tools");
+    let button = run.node_rect("Allow in Android settings");
+    assert!(screen.contains_rect(why) && screen.contains_rect(button));
+    assert!(button.top() >= why.bottom());
+
+    // Soon enough to be a click and not a long press.
+    run.step = 0.1;
+    let pressed = click_frames(button.center(), egui::PointerButton::Primary).map(|events| {
+        run.frame(events);
+        *run.drawn()
+    });
+    assert_eq!(pressed, [false, false, true]);
+}

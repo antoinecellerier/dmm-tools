@@ -204,7 +204,7 @@ impl App {
         let m = self.last_measurement.as_ref();
         let folded = m.and_then(|m| self.folded(m, all_fit));
         let mut shown = AuxShown::default();
-        if self.big_meter_mode == BigMeterMode::Minimal {
+        if self.big_meter_shown() == BigMeterMode::Minimal {
             shown.rows = folded.map(|folded| folded.rest);
         } else {
             shown.choosing = self.pins.list.is_some();
@@ -222,6 +222,15 @@ impl App {
             }
         }
         shown
+    }
+
+    /// Whether the minimal mode draws any sub-value of the reading on screen.
+    pub(super) fn minimal_has_rows(&self) -> bool {
+        let m = self.last_measurement.as_ref();
+        m.is_some_and(|m| match self.staying(m, false) {
+            Some(pinned) => pinned.contains(&true),
+            None => !m.aux_values.is_empty(),
+        })
     }
 
     /// The sub-values that stay in a column without room for all of them;
@@ -307,7 +316,7 @@ impl App {
         };
         // Nor is there a pin to hang it from, or to go back to, in minimal
         // mode.
-        if self.big_meter_mode == BigMeterMode::Minimal {
+        if self.big_meter_shown() == BigMeterMode::Minimal {
             Popup::close_id(ctx, list_id());
             if let Some(focus) = ctx.memory(|m| m.focused()) {
                 ctx.memory_mut(|m| m.surrender_focus(focus));
@@ -409,7 +418,7 @@ impl App {
 
     /// Keep `pinned` as the user's choice for the sub-values on offer, or
     /// with `None` leave them to the window's room again.
-    fn choose_pins(&mut self, pinned: Option<Vec<bool>>) {
+    pub(super) fn choose_pins(&mut self, pinned: Option<Vec<bool>>) {
         let Some(m) = self.last_measurement.take() else {
             return;
         };

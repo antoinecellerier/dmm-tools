@@ -641,7 +641,7 @@ impl App {
         // A zoom factor, not pixels per point: egui multiplies it by the
         // monitor's scale each frame, so a window dragged to a monitor with
         // another scale follows it.
-        let zoom = self.settings.zoom_pct as f32 / 100.0;
+        let zoom = self.zoom_shown() as f32 / 100.0;
         // Only update when changed — setting it every frame resets panel resize state
         if (ctx.zoom_factor() - zoom).abs() > 0.001 {
             ctx.set_zoom_factor(zoom);
@@ -655,7 +655,7 @@ impl App {
         let density = self.settings.density();
         let zoom_pct = match density {
             Density::Compact => 100,
-            Density::Touch => self.settings.zoom_pct,
+            Density::Touch => self.zoom_shown(),
         };
         if self.applied.density == Some((density, zoom_pct)) {
             return;

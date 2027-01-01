@@ -909,7 +909,7 @@ impl App {
             // Settings opens in the top bar, under a modal and absent from
             // the minimal big meter: there it would change nothing to see.
             Shortcut::ToggleSettings => {
-                self.no_modal(ctx) && self.big_meter_mode != BigMeterMode::Minimal
+                self.no_modal(ctx) && self.big_meter_shown() != BigMeterMode::Minimal
             }
             // Nor do the keys that act on the session reach past the
             // discard prompt: they would swap its question for their
@@ -987,6 +987,9 @@ impl App {
                 }
             }
             Shortcut::CycleBigMeter => self.cycle_big_meter(),
+            // On Android the setting is Keep the reading on top, which shows
+            // nothing until the app is left: Settings is where it is changed.
+            Shortcut::ToggleAlwaysOnTop if cfg!(target_os = "android") => {}
             Shortcut::ToggleAlwaysOnTop => {
                 if self.on_wayland {
                     // Flipping the setting there moved a checkbox and

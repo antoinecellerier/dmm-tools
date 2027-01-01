@@ -1287,7 +1287,7 @@ fn home_scrolls_the_open_help_and_leaves_the_graph_alone() {
     assert!(app.graph.show_mean, "M no longer fires behind the help");
 }
 
-/// A phone has no window to keep on top, undress, close or quit: those
+/// A phone has no window to raise, undress, close or quit by key: those
 /// rows are left out there, and the rest stand as on a desktop.
 #[test]
 fn android_leaves_out_the_window_rows() {
