@@ -17,7 +17,7 @@ Rust workspace for communicating with digital multimeters via USB (CP2110, CH932
 - `cargo test --workspace`
 - `cargo clippy --workspace --all-targets -- -D warnings` (must pass clean)
 - `cargo fmt --check`
-- Outside the main checkout, build only in a seeded worktree kept for reuse (`worktrees/lane-N`, one agent each) or one Claude Code creates (seeded by a hook); compare behaviour across commits with debug builds. How and why: "Build speed & disk usage" in `docs/development.md`.
+- Outside the main checkout, build only in a seeded worktree kept for reuse (`worktrees/lane-N`, one agent each) or one Claude Code creates (seeded by a hook), each with its own `target/`: one shared by two checkouts can silently link the other's code. Compare behaviour across commits with debug builds. How and why: "Build speed & disk usage" in `docs/development.md`.
 
 A pre-commit hook (`git-hooks/pre-commit`) runs fmt, clippy, and the test suite on every commit that stages anything outside `.claude/` and `CLAUDE.md`; a commit-msg hook (`git-hooks/commit-msg`) rejects a `Claude-Session:` trailer. Fix failures; never bypass with `--no-verify`.
 
@@ -43,6 +43,7 @@ A pre-commit hook (`git-hooks/pre-commit`) runs fmt, clippy, and the test suite 
 - A plan says which model each agent runs on, how the work resumes if the session ends (the PROGRESS file) and which steps wait for the user. For a new or changed GUI surface it carries mock-ups (ASCII previews do), shown before anything is built.
 - Subagents and workflow agents default to Opus, named in the call: left out, an agent inherits the session's model, and a fan-out on the top model burns the usage limit. Give the session's model to an agent that carries the hard judgement with no reader behind it (a clean-room analysis, a root-cause hunt, the closing review of a protocol change). Sonnet or Haiku only where a skill names it or the user asks.
 - While background agents run, end the turn; their notification wakes you. Don't poll.
+- A timing counts only when nothing else runs. While several agents work, each runs its builds and tests through `scripts/quiet.sh busy <cmd>` and its timings through `scripts/quiet.sh time <cmd>`, which waits its turn. Build before timing.
 
 ### Tool usage
 - Run git commands directly — cwd is the repo. Don't use `git -C`.

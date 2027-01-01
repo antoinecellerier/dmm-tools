@@ -59,6 +59,7 @@ Recency is not an order. A new entry goes below the last entry of its tier, neve
 - No entry for a label or wording tweak, a `--help` layout change or a small scroll or visibility fix: the commit body carries it. Ask when unsure.
 - If a later commit in the same Unreleased cycle changes the behaviour again, rewrite the existing entry to the net change since the last release.
 - Before writing an entry for a fix, check the thing fixed shipped in the last release (`git grep` at the tag). If it arrived this cycle, fold it into that feature's entry or add nothing — no release showed the defect.
+- A claim about what the app looked like before, such as a size or what fitted, is checked by running the last release beside the new build, as the `verify-gui` skill says (Comparing with a release). `main` may already differ from it.
 - An entry says a model works or is verified only once someone has confirmed it on the meter. A targeted fix gets its entry when the evidence that it works is credible (a vendor document, a reporter's trace), confirmed or not.
 - Reread the whole Unreleased section against these rules as part of every release.
 

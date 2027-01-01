@@ -59,6 +59,11 @@ ${CLAUDE_SKILL_DIR}/scripts/gui-display.sh selftest
 
 `run` defaults to `--device mock`, takes the other simulated meters (`--device mock-zt5b`), takes any `--device` or none with `--bluetooth-scenario <COUNT>` (hidden; it opens no hardware and searches no radio, so every Connect finds no meter unless a simulated `--device` is named, and the Settings **Bluetooth device** list hears `COUNT` made-up devices), refuses any other `--device` unless the user has approved real hardware (`VERIFY_GUI_ALLOW_HW=1`; with it and no `--device`, the app opens what `settings.json` names, and refuses the mock-only flags unless that is a simulated meter), uses a private `XDG_CONFIG_HOME` and `XDG_DATA_HOME` so the user's `settings.json` and desktop entries are untouched, and waits for the window, then for the log's connect or error line (3 s at most) and half a second of samples. `settle` captures the display until two captures in a row match (5 s at most, or `settle <seconds>`), so a shot after it shows the last key or click drawn; it fails on a screen that keeps changing, such as a live mock redrawing every sample. `wait-log <text> [seconds]` waits for a line in the app's log, such as `UI: connected to` or `UI: error:`. `resize` reshapes the window for small-window checks: there is no window manager on the private display, so the app's `MinInnerSize` hint is not enforced, but the app re-grows a window below its own computed minimum — the command prints the size it settled on. The app keeps its window size and panel sizes in the private `settings.json`, so the next `run` in the same state directory opens at them; for the defaults, delete `config/dmm-tools/settings.json` under the state directory (`$XDG_RUNTIME_DIR/verify-gui`, or `VERIFY_GUI_STATE`). `VERIFY_GUI_GEOMETRY=WxHxDEPTH` (default `1600x1000x24`) sets the root window; `start` reuses a running Xvfb, so `stop` before changing it, and note that an env-var prefix falls outside this skill's allowed-tools pattern and will prompt. `shot` writes plain `.png` paths only, cropped to the app's window (dialogs drawn over it included); pass `--root` for anything outside it, such as the What's New viewport or a save dialog placed beside the app. Every subcommand exits non-zero with a message naming the log when something fails — a missing window means the app died or drew elsewhere, so read the log before retrying.
 
+## Comparing with a release
+
+- Check its tag out in a worktree (`docs/development.md`, Build speed & disk usage) and, from there, `run` it with this script and a `VERIFY_GUI_STATE` of its own. Never start a downloaded binary: it opens on the user's desktop with the user's settings.
+- A release opens its What's New window over the app on first start, which spoils pictures and timings: put `"last_seen_version": "<its version>"` in the private `settings.json` first.
+
 ## Input behaviour
 
 - `key` takes xdotool keysym names joined by `+`: `ctrl+o`, `space`, `question`, `bracketleft`, `Home`. `click` and `wheel` coordinates are window-relative pixels at 1×.
@@ -72,6 +77,8 @@ ${CLAUDE_SKILL_DIR}/scripts/gui-display.sh selftest
 
 ## Measuring CPU cost
 
+- Compare instructions, not time: heat and clock speed swung the same build's time up to 2×, while its instruction count held. `perf stat -e instructions:u -t <tid> -- sleep 5`, with the app pinned to fixed cores (`taskset -acp <cores> <pid>`; on a processor with two kinds of core, to one kind), needs `kernel.perf_event_paranoid` at 2 or lower. Run it through `scripts/quiet.sh time`.
+- On a phone without `perf` events, estimate cycles: the process's run time multiplied by the clock speed over the same span. Read the clock from the kernel's `time_in_state` before and after, since polling it raises it. The kernel counts per group of cores and for the whole system, so this is a rough figure.
 - `run` draws with the software rasteriser (`LIBGL_ALWAYS_SOFTWARE=1`), so most of the process's CPU time is the `llvmpipe-N` threads painting each frame, about 30–50 ms a frame at the default window size whatever the app did. For the app's own cost, read the `dmm-gui` thread alone (`utime`+`stime` in `/proc/<pid>/task/*/stat`, pid in `$XDG_RUNTIME_DIR/verify-gui/gui.pid`) and count the frames drawn: one input draws several, a Ctrl+wheel step 20 to 30.
 
 ## Languages
@@ -87,7 +94,7 @@ The Android build has no private display: it is driven over `adb` on a phone the
 - Readings without a meter: `adb shell setprop debug.dmm.mock 1`, then restart the application; clear the properties afterwards (`setprop <name> ''`).
 - Input: `adb shell input tap <x> <y>`, `input swipe`, `input text`, `input keyevent 4` for Back; a long press is a swipe from a point to itself over 1300 ms.
 - Pictures: `adb exec-out screencap -p > <scratchpad>/shot.png`. They show the status bar, so they stay in the scratchpad; halve one before reading it, and double its coordinates for a tap.
-- Settings: `adb shell run-as io.github.antoinecellerier.dmmtools cat files/settings.json`. Change one through the app's Settings and put it back.
+- Settings: `adb shell run-as io.github.antoinecellerier.dmmtools cat files/settings.json`, on a debug build only: Android refuses `run-as` for a `--release` one, so to keep or restore settings install the debug build over it first. That works over a local build, not over a published APK, which has another key: never uninstall to get round it, as that erases the settings. Change one through the app's Settings and put it back.
 - With live readings the phone draws about one frame per reading, so a quick tap's press and release can land in one frame: a headless test reproduces it only by sending a reading in the frame before the tap. Find such timing with temporary `log::debug!` lines and `adb logcat -s dmm`.
 
 ## Dependencies
