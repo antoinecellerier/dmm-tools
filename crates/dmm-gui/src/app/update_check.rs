@@ -133,8 +133,8 @@ struct Asset {
 impl Release {
     /// Whether it holds a download for `os` on `arch`, named as
     /// [`std::env::consts`] does. A dev build goes out without macOS when
-    /// GitHub has no runner for it, and any release without the APK when the
-    /// Android build fails. The names end in a slug from `build-matrix.yml`.
+    /// GitHub has no runner for it. The names end in a slug from
+    /// `build-matrix.yml`.
     fn has_archive_for(&self, os: &str, arch: &str) -> bool {
         // The APK is named after Android's word for the architecture.
         let arch = if os == "android" { "arm64" } else { arch };

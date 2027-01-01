@@ -665,12 +665,12 @@ create or edit `dev-*` tags yourself. Trigger one early with
 `-f force=true` to rebuild a commit that already has a dev release).
 
 When GitHub has no macOS runner free, the dev build goes out without its macOS
-archives and its notes say so; any other failed desktop build holds it back
-(`scripts/dev-build-gate.sh`). The next night skips that commit too, so to add
-the archives, rerun the failed jobs of that run while its release is still the
-newest: `gh run rerun <run-id> --failed`. They land on the same release and the
-notice goes. A tagged release never goes out without a desktop target; rerun
-its failed jobs the same way.
+archives and its notes say so; any other failed build, the APK's and its
+signing included, holds it back (`scripts/dev-build-gate.sh`). The next night
+skips that commit too, so to add the archives, rerun the failed jobs of that
+run while its release is still the newest: `gh run rerun <run-id> --failed`.
+They land on the same release and the notice goes. A tagged release never goes
+out without a desktop target or the APK; rerun its failed jobs the same way.
 
 The prerelease body comes from `.github/dev-release-notes.md` with the
 `## Unreleased` changelog section appended, which is another reason to keep that

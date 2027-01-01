@@ -243,8 +243,8 @@ the next and is the same wherever the commit is built (`appVersionCode` in `buil
 
 **Built by CI, not by the hook.** The pre-commit hook builds for desktops only, so CI's `android`
 job in `build-matrix.yml` is the one place the Android-only code is compiled and linted. A dev
-build or a release whose APK fails goes out without it: the desktop archives do not wait for it.
-Signing for publication is `scripts/android-sign.sh`'s ([development.md](development.md#building-for-android)).
+build or a release whose APK fails to build or sign is not published, as with a desktop target.
+Signing is `scripts/android-sign.sh`'s ([development.md](development.md#building-for-android)).
 
 ## Why not
 

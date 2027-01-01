@@ -138,10 +138,6 @@ jobs:
     needs: docs
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # A push that breaks the Android build fails its CI run. A nightly or a
-    # release goes out without the APK instead: the desktop archives do not
-    # wait for it.
-    continue-on-error: ${{ inputs.published }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -219,7 +215,6 @@ jobs:
     needs: android
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    continue-on-error: true
     environment: android-signing
     env:
       APK: ${{ inputs.archive-prefix }}-android-arm64.apk

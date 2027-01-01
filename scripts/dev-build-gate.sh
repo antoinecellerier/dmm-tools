@@ -9,11 +9,9 @@
 #     | scripts/dev-build-gate.sh
 set -euo pipefail
 
-# "build / " is what the calling job's name puts before the matrix's own. The
-# Android jobs may fail without failing the matrix (continue-on-error).
+# "build / " is what the calling job's name puts before the matrix's own.
 UNSUCCESSFUL=$(jq -s '
   [.[] | select(.name | startswith("build / "))
-       | select(.name | contains("(Android)") | not)
        | select(.conclusion != "success")
        | {name, conclusion,
           no_runner: (.conclusion == "cancelled" and .runner_id == 0
