@@ -32,6 +32,8 @@ To update, install a newer file the same way; settings are kept. The top bar lin
 
 **Full screen** in Settings hides Android's status and navigation bars; a swipe from the screen's edge shows them.
 
+**Keep the reading on top (picture-in-picture)** in Settings (Android 8 and later) shows the reading in a small window over other apps when you leave dmm-tools, with Home, Back or a link it opens, while a meter is connected and not paused. Tap the window for Android's controls: open dmm-tools again, or close the window, which leaves the meter connected in the background.
+
 On Android 13 and later, Android's settings page for the app offers its languages. The app starts in the one picked there while its own Language setting is on Auto.
 
 ## Platform setup

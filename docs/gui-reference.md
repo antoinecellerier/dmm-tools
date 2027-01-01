@@ -681,7 +681,8 @@ Opened and closed with the gear icon or `Ctrl+,`; **Close settings** under the l
 | **Language** | System | **System** follows the computer's language ([how it is chosen](setup.md#language)); the other entries name each language in itself. Applies immediately. |
 | **Zoom** | 100% | UI scale (30%–300%). |
 | **Density** | Touch on Android, Compact elsewhere | **Touch** makes buttons, chips and drag handles finger-sized at any zoom; **Compact** fits more on screen. Text size stays Zoom's. |
-| **Full screen** | off | Android only, in place of the two window rows below: hides the status and navigation bars. |
+| **Full screen** | off | Android only, in place of **Hide window decorations**: hides the status and navigation bars. |
+| **Keep the reading on top (picture-in-picture)** | off | Android 8 and later, in place of **Always on top**: [shows the reading over other apps](setup.md#android-experimental). Not on a phone without picture-in-picture. |
 | **Hide window decorations** | off | Remove the title bar and window borders. On Linux, Alt+drag moves the window. |
 | **Always on top** | off | Keep the window above all other windows. Not available on Wayland (greyed out): right-click the title bar and use the window menu instead. |
 | **Shortcuts** | — | Not on Android. **Customize…** opens the [shortcut editor](#changing-shortcuts). |
@@ -779,7 +780,7 @@ shows the macOS spelling.
 | `Ctrl+R` | Toggle recording | `toggle_recording` |
 | `Ctrl+B` | Cycle big meter mode (off / full / minimal) | `big_meter` |
 | `Ctrl+,` | Show or hide Settings | `settings` |
-| `Ctrl+T` | Toggle always on top (not available on Wayland — right-click the title bar instead) | `always_on_top` |
+| `Ctrl+T` | Toggle always on top (not on Android; not available on Wayland — right-click the title bar instead) | `always_on_top` |
 | `Ctrl+D` | Toggle window decorations | `decorations` |
 | `Ctrl+E` | Export CSV… | `export` |
 | none | Export JSON… / replay… | `export_json` / `export_replay` |

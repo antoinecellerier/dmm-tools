@@ -1,12 +1,16 @@
 package io.github.antoinecellerier.dmmtools;
 
+import android.app.AppOpsManager;
 import android.app.NativeActivity;
 import android.app.PendingIntent;
+import android.app.PictureInPictureParams;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.content.res.XmlResourceParser;
 import android.database.Cursor;
 import android.hardware.usb.UsbDevice;
@@ -15,8 +19,12 @@ import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
+import android.os.Process;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
+import android.util.Log;
+import android.util.Rational;
 import android.view.Display;
 import android.view.RoundedCorner;
 import android.view.View;
@@ -32,6 +40,7 @@ import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.xmlpull.v1.XmlPullParser;
@@ -75,6 +84,25 @@ public class MainActivity extends NativeActivity {
      * taken, which starts the activity for the cable, or turned down.
      */
     private final AtomicBoolean cableOffered = new AtomicBoolean();
+    /** Whether openUsb waits for the answer to the permission dialog. */
+    private volatile boolean usbAsking;
+    /**
+     * The shape the window floats in, as picture-in-picture, when the user
+     * leaves; null when it is not to (keepOnTop). Only the UI thread's.
+     */
+    private Rational floatingShape;
+    /**
+     * Whether the document picker is up. Only the UI thread's.
+     */
+    private boolean picking;
+    /** Whether the window floats, for the native side to draw for it. */
+    private volatile boolean floating;
+    /** The activity while its window floats. Only the UI thread's. */
+    private static MainActivity afloat;
+    /** Whether the activity is started: not hidden, nor the screen off. */
+    private boolean started;
+    /** Whether the native side was told it is resumed though it is paused. */
+    private boolean drawsPaused;
     /** The ids of res/xml/usb_cables.xml as "vendor:product", once read. */
     private Set<String> offeredIds;
 
@@ -99,9 +127,11 @@ public class MainActivity extends NativeActivity {
                                 "com.android.externalstorage.documents",
                                 "primary:Documents/dmm-tools"));
             }
+            setPicking(true);
             try {
                 startActivityForResult(intent, PICK_FILE);
             } catch (ActivityNotFoundException e) {
+                setPicking(false);
                 picked.offer(NO_FILE);
             }
         });
@@ -117,17 +147,27 @@ public class MainActivity extends NativeActivity {
     }
 
     /**
-     * The system started the application for a cable (PermissionActivity
-     * passes the intent on) while it was running: the native side is told
-     * when it next asks. A cable that starts the application needs no
-     * telling, as a start looks for one.
+     * The system started the application for a cable (CableActivity and
+     * PermissionActivity pass the intent on) while it was running: the
+     * native side is told when it next asks. A cable that starts the
+     * application needs no telling, as a start looks for one.
      */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction())) {
-            cableOffered.set(true);
+            takeCable();
         }
+    }
+
+    /**
+     * The user gave the application a cable. The offer is over, which the
+     * focus coming back may not say: a cable given for good shows no dialog.
+     */
+    private void takeCable() {
+        usbOfferPending.clear();
+        cableOffered.set(true);
+        tellFloating();
     }
 
     /**
@@ -154,6 +194,7 @@ public class MainActivity extends NativeActivity {
                 cableOffered.set(true);
             }
         }
+        tellFloating();
     }
 
     /**
@@ -213,8 +254,23 @@ public class MainActivity extends NativeActivity {
             Intent answer = new Intent(USB_PERMISSION).setPackage(getPackageName());
             int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                     ? PendingIntent.FLAG_MUTABLE : 0;
-            manager.requestPermission(device, PendingIntent.getBroadcast(this, 0, answer, flags));
-            usbAnswered.poll(USB_ANSWER_SECONDS, TimeUnit.SECONDS);
+            usbAsking = true;
+            try {
+                // Told before the dialog comes up, or the window floats under
+                // it; not waited for long, if the UI thread is busy.
+                CountDownLatch told = new CountDownLatch(1);
+                runOnUiThread(() -> {
+                    tellFloating();
+                    told.countDown();
+                });
+                told.await(1, TimeUnit.SECONDS);
+                manager.requestPermission(
+                        device, PendingIntent.getBroadcast(this, 0, answer, flags));
+                usbAnswered.poll(USB_ANSWER_SECONDS, TimeUnit.SECONDS);
+            } finally {
+                usbAsking = false;
+                runOnUiThread(this::tellFloating);
+            }
             if (!manager.hasPermission(device)) {
                 usbNotAsked.add(name);
                 return USB_REFUSED;
@@ -262,10 +318,12 @@ public class MainActivity extends NativeActivity {
                         // to be expected of a mouse.
                         if (isOffered(device)) {
                             usbOfferPending.add(device.getDeviceName());
+                            tellFloating();
                         }
                     } else {
                         usbNotAsked.remove(device.getDeviceName());
                         usbOfferPending.remove(device.getDeviceName());
+                        tellFloating();
                     }
                     return;
                 }
@@ -294,12 +352,216 @@ public class MainActivity extends NativeActivity {
     }
 
     /**
-     * Go to the background, as Home does, for a Back the native side has
-     * nothing to close with. The system would do so itself for a launcher
+     * Leave the application's window, as Home does, for a Back the native
+     * side has nothing to close with: it floats if it is to, else goes to
+     * the background. The system would do the latter itself for a launcher
      * activity; this one it would finish, and the session with it.
      */
     public void leave() {
-        runOnUiThread(() -> moveTaskToBack(true));
+        runOnUiThread(() -> {
+            if (!enterFloating()) {
+                moveTaskToBack(true);
+            }
+        });
+    }
+
+    /** Whether the system has a floating window to offer. */
+    public boolean canFloat() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && getPackageManager().hasSystemFeature(
+                        PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+
+    /**
+     * Whether the user lets the application float. Android never asks: it
+     * is so until turned off in its settings. Called only where canFloat
+     * says it can, as is openFloatingSettings.
+     */
+    @SuppressWarnings("deprecation")
+    public boolean mayFloat() {
+        AppOpsManager ops = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
+        String op = AppOpsManager.OPSTR_PICTURE_IN_PICTURE;
+        int uid = Process.myUid();
+        int mode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                ? ops.unsafeCheckOpNoThrow(op, uid, getPackageName())
+                : ops.checkOpNoThrow(op, uid, getPackageName());
+        return mode == AppOpsManager.MODE_ALLOWED;
+    }
+
+    /** Open the system's page where the user lets the application float. */
+    public void openFloatingSettings() {
+        Uri self = Uri.fromParts("package", getPackageName(), null);
+        runOnUiThread(() -> {
+            try {
+                // An action the SDK does not name.
+                startActivity(new Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS", self));
+            } catch (ActivityNotFoundException | SecurityException e) {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self));
+            }
+        });
+    }
+
+    /**
+     * Have the window float when the user leaves it, in the shape width to
+     * height, or not, with a width of 0: the native side's Keep the reading
+     * on top. Called only where canFloat says it can.
+     */
+    public void keepOnTop(int width, int height) {
+        runOnUiThread(() -> {
+            floatingShape = width > 0 ? new Rational(width, height) : null;
+            tellFloating();
+            if (floating) {
+                // Android 12 gives a floating window its new shape only at
+                // the next change to any window: lay this one out again.
+                getWindow().setAttributes(getWindow().getAttributes());
+            }
+        });
+    }
+
+    private void setPicking(boolean on) {
+        picking = on;
+        tellFloating();
+    }
+
+    /**
+     * Whether the system shows something of its own over the window, or is
+     * about to: the document picker, or a dialog about a USB device. That is
+     * no leaving the application, though the system takes it for that.
+     */
+    private boolean isAsked() {
+        return picking || usbAsking || !usbOfferPending.isEmpty();
+    }
+
+    /** Tell the system how the window is to float, if it can. */
+    private void tellFloating() {
+        if (!canFloat()) {
+            return;
+        }
+        try {
+            setPictureInPictureParams(floatingParams());
+        } catch (IllegalStateException e) {
+            // The system throws at an activity on its way out, and from
+            // Android 14 at more than 60 new shapes in a minute. The window
+            // floats as it was last told.
+            Log.w("dmm", "the window's floating stays as it was", e);
+        }
+    }
+
+    /**
+     * Hand a cable the user gave the application to the window that floats;
+     * false when none does. What onNewIntent does for the whole window.
+     */
+    static boolean takeCableFloating() {
+        if (afloat == null) {
+            return false;
+        }
+        afloat.takeCable();
+        return true;
+    }
+
+    /** Whether the window floats now, asked by the native side each frame. */
+    public boolean isFloating() {
+        return floating;
+    }
+
+    private PictureInPictureParams floatingParams() {
+        PictureInPictureParams.Builder params = new PictureInPictureParams.Builder();
+        if (floatingShape != null) {
+            params.setAspectRatio(floatingShape);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // The system floats it at a swipe home. What is drawn in the
+            // small window is not the whole one shrunk: no seamless resize.
+            params.setAutoEnterEnabled(floatingShape != null && !isAsked());
+            params.setSeamlessResizeEnabled(false);
+        }
+        return params.build();
+    }
+
+    /**
+     * Float now, if the window is to. False if not, or if the system does
+     * not let it: the user can refuse it to an application.
+     */
+    private boolean enterFloating() {
+        if (floatingShape == null) {
+            return false;
+        }
+        try {
+            return enterPictureInPictureMode(floatingParams());
+        } catch (IllegalStateException e) {
+            // Stopped since the native side asked: it is left already.
+            return false;
+        }
+    }
+
+    /**
+     * Home, before Android 12, where the system does not float the window
+     * by itself. Also called as the system shows something of its own over
+     * the window (isAsked).
+     */
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+                && !isAsked()) {
+            enterFloating();
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean on, Configuration config) {
+        super.onPictureInPictureModeChanged(on, config);
+        floating = on;
+        afloat = on ? this : null;
+        if (on) {
+            drawPaused();
+        }
+    }
+
+    /**
+     * Keep the native side drawing in the floating window. The system
+     * pauses an activity there though it shows, and winit stops drawing and
+     * resizing at a pause, which leaves a corner of the last whole window.
+     * So it is told that it was resumed, by NativeActivity's own call.
+     */
+    private void drawPaused() {
+        if (started) {
+            super.onResume();
+            drawsPaused = true;
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        drawsPaused = false;
+    }
+
+    /** Also when the screen comes back on over the floating window. */
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (isInPictureInPictureMode()) {
+            drawPaused();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        if (drawsPaused) {
+            // The pause that drawPaused undid.
+            drawsPaused = false;
+            super.onPause();
+        }
+        started = false;
+        super.onStop();
     }
 
     @SuppressWarnings("deprecation")
@@ -359,6 +621,7 @@ public class MainActivity extends NativeActivity {
             super.onActivityResult(requestCode, resultCode, data);
             return;
         }
+        setPicking(false);
         Uri document = resultCode == RESULT_OK && data != null ? data.getData() : null;
         picked.offer(document != null ? document : NO_FILE);
     }
@@ -440,6 +703,9 @@ public class MainActivity extends NativeActivity {
      */
     @Override
     protected void onDestroy() {
+        if (afloat == this) {
+            afloat = null;
+        }
         if (isFinishing()) {
             System.exit(0);
         }

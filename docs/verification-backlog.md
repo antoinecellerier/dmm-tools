@@ -301,6 +301,9 @@ Each item needs the Android build on a phone ("Building for Android" in
   that left the process unfrozen and its readings queue growing: whether
   Android freezes or ends it — decides
   [readings in the background](future-improvements.md#readings-while-the-android-app-is-in-the-background). Needs any meter.
+- Keep the reading on top on Android 8 to 11: it floats on Home and Back, and
+  not for a USB cable's dialogs, plugged in several times. Decides
+  `onUserLeaveHint` in `MainActivity`. Needs such a phone and a cable.
 - A phone on Android 11 or older: the location permission asked for and a
   Bluetooth meter found — decides `PermissionActivity`'s pre-12 branch and the
   manifest's pre-12 permissions. Needs a UT-D07B or Bluetooth meter.

@@ -16,6 +16,7 @@ the crates surveyed and what the first experiment showed in the
 |---|---|
 | `android/` | The Gradle project that packages the APK: the manifest and the activities, with btleplug's Java compiled in |
 | `PermissionActivity.java` | The launcher: asks for the Bluetooth permissions, then starts `MainActivity` |
+| `CableActivity.java` | What the system starts for a USB device the user gave the app: it starts `PermissionActivity`, or tells the floating window |
 | `MainActivity.java` | A `NativeActivity` that loads the library, plus the methods only Java can do |
 | `crates/dmm-android` | The shared library: `android_main` sets the process up and calls `dmm_gui::run_android` |
 | `crates/dmm-gui/src/android.rs` | `run_android` and `AndroidStart`, the Android entry beside the desktop's `run` |
@@ -53,10 +54,46 @@ goes with it, without the question a desktop asks before closing.
 **Back is Esc.** winit passes Android's Back on as a browser's Back key and reports it as handled,
 so the system does nothing with it itself. `App::raw_input_hook` turns its release into Esc
 (`back_as_escape` in `crates/dmm-gui/src/app/top_bar.rs`), and whatever Esc closes on a desktop,
-a dialog, a list or Settings, Back closes on a phone. With nothing left to close it sends the app
-to the background, as Home does (`MainActivity.leave`). Android does that itself for a
+a dialog, a list or Settings, Back closes on a phone. With nothing left to close it leaves the
+app, as Home does (`MainActivity.leave`): to the background, or to
+[the floating window](#the-floating-window). Android does that itself for a
 launcher activity, from Android 12; `MainActivity` is not one, and left to the system Back would
 finish it, which ends the process.
+
+## The floating window
+
+With [Keep the reading on top](setup.md#android-experimental) on, leaving the
+app shrinks it to Android's picture-in-picture. The app says when the window
+may float and in which shape (`app/floating.rs`), `MainActivity.keepOnTop`
+tells Android, and every frame asks `MainActivity.isFloating` which window it
+draws.
+
+**Told it was resumed.** Android pauses an activity in picture-in-picture
+though it goes on showing, and winit stops drawing and resizing at a pause: the
+window would hold a corner of the last whole frame. `MainActivity` therefore
+tells the native side it was resumed once the window floats, and paused again
+when it stops (`drawPaused`). The way out is winit drawing for as long as there
+is a surface.
+
+**Two ways in.** From Android 12 the system floats the window by itself at
+Home; before, the activity asks in `onUserLeaveHint`. Back asks on every
+version, as the system floats nothing that an app sends to the background
+itself.
+
+**Not under the system's own dialogs.** The document picker and the dialogs
+about a USB device count as leaving the app, so it does not float while one is
+up (`isAsked`). The app hears of a cable plugged in just before the system
+offers it, which on Android 12 left about 50 ms to say so.
+
+**A new shape needs a nudge.** Sub-values coming or going change the shape
+while the window floats. Android 12 takes the new one but applies it only at
+the next change to any window, so `keepOnTop` lays its own out again.
+
+**A cable plugged back in leaves it floating.** Starting any activity in the
+app's task brings the whole window back, so the system's offer of a USB device
+goes to `CableActivity`, in a task of its own.
+
+Closing the window stops the activity as Home does, and the session goes on.
 
 ## USB devices
 
@@ -161,8 +198,9 @@ The layout adapts to the room it has, not to the platform ("One behaviour everyw
 `cfg(target_os = "android")` checks in `dmm-gui` cover what really differs:
 
 - the Touch density as the default (`Settings::density`);
-- a Full screen setting and key, in place of the window rows (`app/controls/settings_panel.rs`,
-  `app/shortcuts.rs`), which `MainActivity.setFullScreen` applies;
+- Full screen and Keep the reading on top, in place of the window rows
+  (`app/controls/settings_panel.rs`, `app/shortcuts.rs`), which `MainActivity.setFullScreen` and
+  `keepOnTop` apply;
 - no saved window size (`App::track_layout` in `app/layout.rs`);
 - no shortcut editor, as no attached keyboard can be told apart yet (`can_customize` in
   `app/shortcuts/help.rs`);

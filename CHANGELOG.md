@@ -13,6 +13,7 @@
 - **Choose which sub-values stay in view, per meter and mode** — a pin beside them opens the list, the rest fold into one line, and a screen reader says the pinned ones with the reading.
 - **Any sub-value can be drawn on the graph, up to four at once** — its past included; only the first four could. **Plot:** and **Show:** become lists in a narrow or low graph.
 - **LIGHT changes the display brightness on an OWON CMS101 or CMS061, or a UNI-T UT217A** — offered on the UT217B too, untested there. Thanks to [@juliofernandesfreitas](https://github.com/juliofernandesfreitas) and [@valiant8086](https://github.com/valiant8086) ([#45](https://github.com/antoinecellerier/dmm-tools/issues/45)).
+- **Picture-in-picture on Android keeps the reading over other apps** — turn on **Keep the reading on top** in Settings.
 - **Every panel shows as much as the window has room for** — the short forms took over while there was still room.
 - **Minimal mode stays readable in its smallest window** — its mode line shrank to an unreadable size, and sub-values kept the window wider.
 - **Several sub-values stand in columns that hold still as they change** — with dashes for one the meter stops sending, and times in minutes and hours (`@2m 5s`, not `@125s`).
