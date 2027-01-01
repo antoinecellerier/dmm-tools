@@ -9,7 +9,7 @@ Rust workspace for communicating with digital multimeters via USB (CP2110, CH932
 - `crates/dmm-cli/` — CLI binary `dmm-cli`.
 - `crates/dmm-layout/` — layout engine for `dmm-gui`: no dependencies, knows of neither egui nor meters (`docs/layout-design.md`).
 - `crates/dmm-gui/` — GUI binary `dmm-gui` (eframe/egui), a library plus the `main.rs` that calls it.
-- `crates/dmm-android/` and `android/` — experimental Android build of `dmm-gui`: the shared library an activity loads (empty on other targets) and the Gradle project that packages it. Built by `scripts/android-build.sh`, and by CI's `android` job, not by the hook ("Building for Android" in `docs/development.md`).
+- `crates/dmm-android/` and `android/` — Android build of `dmm-gui`: the shared library an activity loads (empty on other targets) and the Gradle project that packages it. Built by `scripts/android-build.sh`, and by CI's `android` job, not by the hook ("Building for Android" in `docs/development.md`).
 
 ## Build & test
 
@@ -109,7 +109,7 @@ Before committing a doc change, read the rule file that covers the doc (listed u
 - `docs/README.md` — index of the docs: one line per doc; a new doc gets its line there.
 - `docs/layout-design.md` — how a window chooses the form of each part and where it goes, and why.
 - `docs/keybindings-design.md` — dmm-gui's global keys and keyboard-layout handling, and why.
-- `docs/android-design.md` — the experimental Android build: how the activities, the shared library, the USB cables and Bluetooth fit, and why.
+- `docs/android-design.md` — the Android build: how the activities, the shared library, the USB cables and Bluetooth fit, and why.
 - `docs/protocol.md` — index of per-family specs. Authoritative content lives in `docs/research/<family>/reverse-engineered-protocol.md`.
 - `docs/setup.md`, `docs/development.md`, `docs/cli-reference.md`, `docs/gui-reference.md` — user and contributor references; update when their subject changes. `docs/ux-design.md` holds the design principles and the reasons behind UX decisions.
 - `docs/adding-devices.md` — end-to-end guide for new device support. Read it before starting work on any new device.
