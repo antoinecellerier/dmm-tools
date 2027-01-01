@@ -71,8 +71,7 @@ pub struct Layout<'t, L> {
     pub events: Vec<Event<'t, L>>,
     pub found: Found,
     /// The first thing that got less than it takes, in a window that was
-    /// large enough for the whole: a fault in the engine. Looked for in debug
-    /// builds.
+    /// large enough for the whole: a fault in the engine.
     pub fault: Option<String>,
 }
 
@@ -145,7 +144,9 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         if let Some(name) = node.id {
             self.out.found.places.push((name, (self.rect(r), s)));
         }
-        if cfg!(debug_assertions) {
+        // What is drawn costs nothing to check; the nodes around it do, and say
+        // where it went wrong.
+        if cfg!(debug_assertions) || n == 0 || matches!(*node.kind, Kind::Leaf { .. }) {
             self.check(n, r, s);
         }
         match &*node.kind {

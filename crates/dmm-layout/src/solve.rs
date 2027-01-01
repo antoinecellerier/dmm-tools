@@ -251,6 +251,11 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             self.nodes[at].wide = Some(wide);
         }
         if let Some(name) = node.hold {
+            debug_assert!(
+                self.holds_alone(at),
+                "held under a name that holds something else: {}",
+                node.sketch()
+            );
             if let Some(wide) = self.own_wide(at) {
                 self.nodes[at].wide = Some(self.kept.widest(name, epoch, &wide));
             } else {
@@ -269,6 +274,21 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             }
         }
         at
+    }
+
+    /// Whether the room held for the node `at` is its own. One text can have a
+    /// name in several forms, and the width of its widest. Lines that break
+    /// another way would be counted as high as the others.
+    fn holds_alone(&mut self, at: usize) -> bool {
+        let Info { node, epoch, .. } = self.nodes[at];
+        let has_lines = self.own_wide(at).is_none();
+        self.nodes[..at]
+            .iter()
+            .filter(|other| other.node.hold == node.hold)
+            .all(|other| {
+                let is_same = || other.node.is(node) || other.node.sketch() == node.sketch();
+                other.epoch == epoch && (!has_lines || is_same())
+            })
     }
 
     /// Where a clone of `node` was read, if it is the same thing here: its

@@ -148,6 +148,9 @@ pub(crate) fn show_and_least<C: 'static>(
     let (layout, least) =
         dmm_layout::solve_and_least(node, place, width, body(ui), &mut Fonts(ui), &mut room.kept);
     set_room(ui.ctx(), &name, room);
+    if let Some(fault) = &layout.fault {
+        report(ui.ctx(), &name, fault);
+    }
     #[cfg(test)]
     {
         assert_eq!(layout.fault, None);
@@ -183,6 +186,16 @@ pub(crate) fn show_and_least<C: 'static>(
     let size = egui::vec2(area.width(), height);
     ui.advance_cursor_after_rect(egui::Rect::from_min_size(area.min, size));
     (layout.found, least)
+}
+
+/// Log the first `fault` of the engine in the layout `name`: the next frames
+/// have it too.
+fn report(ctx: &egui::Context, name: impl Hash, fault: &str) {
+    let id = egui::Id::unique(("layout fault", super::id(name).0));
+    let is_logged = ctx.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default(id), true));
+    if !is_logged {
+        log::warn!("layout: a part has less room than it takes: {fault}");
+    }
 }
 
 /// The place `ui` has left, from pixel to pixel as what is drawn in it is: a

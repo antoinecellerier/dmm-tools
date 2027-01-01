@@ -696,6 +696,18 @@ fn a_form_after_an_empty_one_is_a_mistake() {
     );
 }
 
+/// Lines in two forms break another way, and have a name each.
+#[test]
+#[should_panic(expected = "holds something else")]
+fn two_heights_under_one_name_are_a_mistake() {
+    let lines = |words: usize| {
+        let words = (0..words).map(|_| boxed(40.0, 10.0)).collect();
+        wrap(words).hold("lines")
+    };
+    let forms = vec![form("full", lines(4)), form("short", lines(2))];
+    once(&choice("words", forms), 100.0, 50.0);
+}
+
 /// Each form with what the place would need, the one taken in brackets.
 #[test]
 fn a_layout_can_say_why() {

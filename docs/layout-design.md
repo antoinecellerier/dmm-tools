@@ -110,6 +110,24 @@ So the order of things in the window does not matter, only their ranks. A
 choice that only some forms of another show counts after that one, as how good
 it is says nothing while it is hidden.
 
+**An example.** A column 720 points high has a reading with many sub-values,
+its statistics and the graph. Each line is a choice, the most important first,
+with what the whole column would need in each form and the one taken in
+brackets:
+
+```text
+in 446 x 720: [all] 446 x 667 folded 446 x 613
+in 446 x 720: full 446 x 723 [short] 446 x 667
+in 446 x 720: transposed 471 x 689 columns 446 x 746 stacked 446 x 846 [lines] 446 x 667
+```
+
+The sub-values all fit with the rest at its lowest, so they show. The reading
+in full is then 3 points too high, and has its short form; the first form of
+the statistics is too wide, the next two too high. At 740 the reading is in
+full as well. At 660 the sub-values fold, which would leave the room for the
+reading in full, but it stays short: that room was refused to what matters
+more.
+
 **A place has few choices.** The ways multiply with each one, so a part with
 many forms of its own is better a place of its own: a column, or a panel with a
 size. Past a limit far above what the app has, the least important choices keep
@@ -204,6 +222,13 @@ each, in `app/appearance.rs`.
 The GUI's side is `crates/dmm-gui/src/layout/`: what a leaf is there, and how a
 layout is drawn with egui.
 
+**What has nothing to choose stays out.** The engine lays out the top bar, the
+notices, the panels with their rows of buttons, the big meter, the graph's
+toolbar, and the shortcut help with its editor. egui lays out the settings and
+What's New, which are one list that scrolls, and the menus, lists, colour
+picker and toasts, which are as large as what is in them. The rows of the
+recording's log and the inside of the plot place themselves, by what is in view.
+
 **A piece measures and draws itself.** It implements `Draw`: a text, a button,
 or anything with code of its own to paint, such as the graph. The two have to
 agree, and in tests every piece drawn is compared with what it measured.
@@ -254,8 +279,10 @@ large when it is given out, with no tolerance to choose.
 
 **One promise, checked at every node.** A thing that has the room it takes
 gives each of its parts the room that takes; then it is enough that the whole
-fits. Debug builds check it as they place (`Layout::fault`), so a mistake
-names the node rather than showing up as two texts drawn over each other.
+fits. It is checked as things are placed (`Layout::fault`), so a mistake names
+the node rather than only showing up as two texts drawn over each other: a test
+fails on it, and the app logs a warning. A release build checks only what is
+drawn, which costs nothing.
 
 **Choices settle.** What is on screen is one of the ways, and is left only for
 one that comes before it in the order, or that is lower where neither fits. No
@@ -302,7 +329,7 @@ the same rank the first in the tree.
 something else each time: a figure, its unit, a badge that comes and goes. Not
 what only the user changes. The name is for one thing: where two forms of a
 choice break the same words another way, each holds its own, or one would be
-counted as high as the other.
+counted as high as the other: a debug build stops at it.
 
 **What belongs in an epoch.** What makes it another reading: the meter, the mode
 and whether there are sub-values. Not a range or a badge, or the room would be
