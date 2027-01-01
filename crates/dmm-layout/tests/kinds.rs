@@ -91,6 +91,31 @@ fn a_sized_part_gives_way_down_to_its_least() {
     }
 }
 
+/// Also where it is a part of something that gives way for it.
+#[test]
+fn a_sized_part_deeper_in_has_its_size_where_there_is_room() {
+    let pane = || column(vec![boxed(10.0, 10.0).id("pane").sized(80.0, 20.0)]);
+    let parts = [
+        pane(),
+        column(vec![pane().sized(50.0, 10.0)]),
+        either("form", pane(), pane()),
+        pane().within(T(0.0, pt(0.0), Gives::Nothing), Size::default()),
+        row(vec![pane().into()]),
+    ];
+    for part in parts {
+        let name = part.sketch();
+        let tree = column(vec![part.into(), nothing().id("rest").grow(1.0)]);
+        for (h, high) in [(200.0, 80.0), (80.0, 80.0), (20.0, 20.0)] {
+            let l = once(&tree, 100.0, h);
+            assert_eq!(l.place("pane").unwrap().h, high, "{name} in {h}");
+            assert_eq!(l.place("rest").map_or(0.0, |r| r.h), h - high, "{name}");
+        }
+        let l = once(&tree, 100.0, f32::INFINITY);
+        assert_eq!(l.place("pane").unwrap().h, 80.0, "{name}");
+        assert_eq!(l.size.h, 80.0, "{name}");
+    }
+}
+
 #[test]
 fn a_page_scrolls_once_nothing_in_it_gives_way() {
     let tree = page(
@@ -829,6 +854,17 @@ fn the_first_forms_of_an_epoch_stay() {
     assert_eq!(forms(1, 100.0), first);
 }
 
+/// The size of a text and the room for it go by the same form, also where that
+/// one is not the narrowest in small text.
+#[test]
+fn a_page_with_a_free_choice_fits_its_text() {
+    let grows = leaf(T(5.0, em(1.0, 1.0), Gives::Nothing));
+    let more = either("more", grows, boxed(50.0, 10.0)).adds_no_line();
+    let tree = fit_width(pt(8.0), pt(14.0), row(vec![page("page", more).into()]));
+    let l = once(&tree, 60.0, 50.0);
+    assert!(l.place("page").unwrap().w <= 60.0);
+}
+
 /// Close to where the line breaks, the short word is not taken for as costly as
 /// the long one.
 #[test]
@@ -1182,6 +1218,34 @@ fn a_held_wrap_is_the_same_in_the_next_frame() {
     assert_eq!([100.0; 2].map(&mut drawn), [("least", 10.0); 2]);
 }
 
+/// A loose cell that its column no longer has room for moves it, so a table can
+/// be wider in smaller text. What it was found to fit in is still enough for it.
+#[test]
+fn a_table_wider_in_smaller_text_fits_where_it_was_put() {
+    let grows = leaf(T(6.0, em(1.0, 1.0), Gives::Nothing));
+    let table = table(vec![
+        vec![
+            cell(boxed(100.0, 10.0)),
+            cell(boxed(50.0, 10.0)).ends().loose(),
+        ],
+        vec![cell(nothing()), cell(boxed(70.0, 10.0)).loose()],
+        vec![cell(nothing()), cell(grows.id("grows"))],
+    ]);
+    let wide = |size: f32| least(&table, 0.0, size, &mut H, &Kept::default()).w;
+    assert_eq!((wide(10.0), wide(5.0)), (170.0, 190.0));
+    let fitted = || fit_width(pt(5.0), pt(10.0), table.clone());
+    let places = [
+        column(vec![fitted().into()]).align(Align::Center),
+        row(vec![fitted().into()]),
+        wrap(vec![fitted()]),
+        flow(vec![vec![fitted()]]),
+    ];
+    for place in places {
+        let l = once(&place, 200.0, 100.0);
+        assert_eq!(l.scale("grows"), Some(10.0), "{}", place.sketch());
+    }
+}
+
 /// A column counts as the highest it has been, so that a panel whose content
 /// comes and goes does not change form with it. It is drawn as high as it is.
 #[test]
@@ -1262,6 +1326,41 @@ fn a_table_s_texts_share_a_baseline() {
         cell(t(1.0, 10.0).id("small")),
     ]]);
     assert_eq!(x(&once(&tree, 100.0, 50.0), "small"), (20.0, 8.0));
+}
+
+/// The baseline of anything that can stand in a row is that of the text it
+/// starts with, wherever that is in it.
+#[test]
+fn a_part_stands_on_the_baseline_of_its_first_text() {
+    let first = || t(1.0, 10.0).id("first");
+    let large = || t(1.0, 20.0);
+    let parts = [
+        row(vec![first().into(), large().into()]).align(Align::Baseline),
+        row(vec![first().into(), large().into()]),
+        row(vec![first().into(), large().into()]).align(Align::Start),
+        row(vec![nothing().into(), first().into(), large().into()]),
+        column(vec![nothing().into(), first().into(), large().into()]),
+        column(vec![row(vec![first().into(), large().into()]).into()]),
+        sized_text(
+            pt(10.0),
+            leaf(T(1.0, em(1.0, 5.0), Gives::Nothing)).id("first"),
+        ),
+        first().within(T(0.0, pt(0.0), Gives::Nothing), Size { w: 3.0, h: 2.0 }),
+        by_width("form", vec![form("one", first())]),
+        either("form", first(), first()),
+        first().weighed_as(nothing()),
+    ];
+    for part in parts {
+        let name = part.sketch();
+        for tree in [
+            row(vec![t(1.0, 30.0).id("beside").into(), part.clone().into()]).align(Align::Baseline),
+            table(vec![vec![cell(t(1.0, 30.0).id("beside")), cell(part)]]),
+        ] {
+            let l = once(&tree, 200.0, 100.0);
+            let base = |name: &str, size: f32| x(&l, name).1 + size * 0.8;
+            assert_eq!(base("first", 10.0), base("beside", 30.0), "{name}");
+        }
+    }
 }
 
 #[test]

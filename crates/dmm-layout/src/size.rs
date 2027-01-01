@@ -3,7 +3,7 @@
 use crate::lines::columns;
 use crate::measure::{ENDLESS, Host, Measure, Unit, needs, points};
 use crate::solve::Solver;
-use crate::tree::{Axis, Item, Kind};
+use crate::tree::{Align, Axis, Item, Kind};
 
 /// What something takes in a width.
 #[derive(Clone, Copy, Debug, Default)]
@@ -195,7 +195,10 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 let f = self.form_of(n);
                 self.wish_w(self.kid(n, f), s)
             }
-            Kind::Fit { most, .. } => self.wish_w(self.kid(n, 0), most.at(s)),
+            Kind::Fit { most, .. } => {
+                let w = self.wish_w(self.kid(n, 0), most.at(s));
+                w.max(self.least_w(n, s))
+            }
             // It takes what it is given, so it asks for no more than it needs.
             Kind::Fill { .. } => self.least_w(n, s),
             Kind::Scroll { gutter, .. } => self.wish_w(self.kid(n, 0), s) + needs(*gutter),
@@ -379,7 +382,7 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                     all.w += iw;
                     all.over += one.over;
                     all.h = all.h.max(one.h);
-                    if *align == crate::tree::Align::Baseline {
+                    if *align == Align::Baseline {
                         let base = self.base(k, *iw, s, one.h);
                         up = up.max(base);
                         down = down.max(one.h - base);
@@ -427,8 +430,14 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 self.size(self.kid(n, f), w, s, of)
             }
             Kind::Fit { .. } => {
-                let s = self.fit(n, w, s);
-                self.size(self.kid(n, 0), w, s, of)
+                let size = self.fit(n, w, s);
+                let takes = self.size(self.kid(n, 0), w, size, of);
+                // A table can be wider in smaller text, and the place it gets
+                // has to do for the smallest as well.
+                Takes {
+                    w: takes.w.max(self.least_w(n, s)),
+                    ..takes
+                }
             }
             Kind::Fill { least, .. } => {
                 let mut best = Takes {
@@ -485,25 +494,35 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         hold.map_or(h, |name| self.kept.highest(name, epoch, at, h))
     }
 
-    /// Down to the baseline of `n`, `h` high.
+    /// Down to the baseline of `n`, `h` high: that of the text it starts with.
+    /// What has lines of its own, or goes by the height it gets, stands on its
+    /// bottom edge.
     pub fn base(&mut self, n: usize, w: Unit, s: f32, h: Unit) -> Unit {
         let node = self.nodes[n].node;
         match &*node.kind {
             Kind::Leaf { .. } => self.nodes[n].measure.map_or(h, |m| self.line(&m, s).1),
-            Kind::Stack { axis, align, .. } if self.len(n) > 0 => {
-                let first = self.kid(n, 0);
-                let iw = if *axis == Axis::Across {
-                    self.widths(n, w, s)[0]
+            Kind::Stack { axis, align, .. } => {
+                let across = *axis == Axis::Across;
+                let widths = if across {
+                    self.widths(n, w, s)
                 } else {
-                    w
+                    vec![w; self.len(n)]
                 };
-                let one = self.size(first, iw, s, Of::Drawn).h;
-                let base = self.base(first, iw, s, one);
-                if *axis == Axis::Across && *align == crate::tree::Align::Center {
-                    base + (h - one) / 2
-                } else {
-                    base
+                let mut line = None;
+                for (i, w) in widths.into_iter().enumerate() {
+                    let k = self.kid(n, i);
+                    let one = self.size(k, w, s, Of::Drawn).h;
+                    if one == 0 {
+                        continue;
+                    }
+                    let base = self.base(k, w, s, one);
+                    match align {
+                        Align::Baseline => line = line.max(Some(base)),
+                        Align::Center if across => return base + (h - one) / 2,
+                        _ => return base,
+                    }
                 }
+                line.unwrap_or(h)
             }
             Kind::ByWidth { .. } => {
                 let f = self.way(n, w, s);
@@ -513,6 +532,16 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
                 let f = self.form_of(n);
                 self.base(self.kid(n, f), w, s, h)
             }
+            Kind::Fit { .. } => {
+                let s = self.fit(n, w, s);
+                self.base(self.kid(n, 0), w, s, h)
+            }
+            Kind::Within { pad, .. } => {
+                let (x, y) = (needs(pad.w), needs(pad.h));
+                let inside = ((w - x * 2).max(0), (h - y * 2).max(0));
+                y + self.base(self.kid(n, 0), inside.0, s, inside.1)
+            }
+            Kind::Weigh { .. } => self.base(self.kid(n, 0), w, s, h),
             _ => h,
         }
     }

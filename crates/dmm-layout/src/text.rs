@@ -109,6 +109,9 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
 /// The largest size from `lo` to `hi` at which it `holds`, in steps, so that a
 /// frame drawn again comes to the same one and a resize to few. It is looked
 /// for from below, in strides that double: no size far over it is asked about.
+///
+/// What holds at a size need not at a smaller one: a table can be wider in
+/// smaller text. So only a size that was asked about is given back.
 fn largest(lo: f32, hi: f32, mut holds: impl FnMut(f32) -> bool) -> Option<f32> {
     if !holds(lo) {
         return None;

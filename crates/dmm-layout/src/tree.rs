@@ -53,7 +53,9 @@ pub(crate) enum Axis {
 pub enum Align {
     Start,
     Center,
-    /// Rows only: texts of different sizes on one baseline.
+    /// Rows only: texts of different sizes on one baseline. A part stands on
+    /// that of the text it starts with; a wrap, a flow, a table, a fill and
+    /// what scrolls have none, and stand on their bottom edge.
     Baseline,
     /// Each has the whole of it.
     Fill,
@@ -329,7 +331,8 @@ impl<L: Clone> Node<L> {
     /// Its room only grows until the epoch changes: the width of a leaf or of a
     /// row of them, and the height of a wrap in the width and text size it has.
     /// Its texts are of the same sizes each time. A column is drawn as high as
-    /// it is, and counts as the highest it has been when forms are chosen.
+    /// it is, and counts as the highest it has been when forms are chosen. In
+    /// one tree a name is held in one epoch.
     pub fn hold(mut self, name: impl Hash) -> Self {
         self.hold = Some(id(name));
         self

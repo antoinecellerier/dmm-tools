@@ -179,7 +179,9 @@ and its `cells!`, each in the next column, which starts where it does; one can
 be told to end with it, or to stand over the middle of several. A column is as
 wide as its widest cell. A heading or a note that is not to widen it is
 `loose`: it reaches into what room its own row has, and moves the columns after
-it only where that is not enough. The shapes of the statistics in
+it only where that is not enough. The cells of a line stand on one baseline,
+each by the text it starts with; one with lines of its own, such as a `wrap`,
+has none and stands on its bottom edge. The shapes of the statistics in
 `app/stats_panel.rs` are all written this way.
 
 **A control is its message.** `said!` looks up a message with its hover and its
@@ -263,7 +265,8 @@ the same.
 **Tested on every small tree.** What is true of all trees two kinds deep is
 true of the kinds two by two, and `tests/small.rs` can go through all of them.
 `tests/random.rs` makes larger ones, and `tests/kinds.rs` says what each kind
-does on the smallest tree that shows it. They found faults no window had shown
+does on the smallest tree that shows it. Trees with clones in them are compared
+with the same ones made without. They found faults no window had shown
 yet. What is promised of the meter's window, such as which part gives way first
 or that a resize by a point changes nothing twice, is tested in dmm-gui on the
 window itself, in `app/layout/tests.rs`, `app/pins/tests.rs` and

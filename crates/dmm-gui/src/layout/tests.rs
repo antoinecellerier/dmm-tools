@@ -8,8 +8,7 @@ use crate::app::test_support::{click_at, headless_frame, key_tap, test_app};
 use crate::app::{App, styled_context};
 use dmm_layout::Item;
 
-/// A window `size` large, drawn from `tree` for as many frames as there are
-/// `events`, with where things were in the last.
+/// A window `size` large on an app of its own, drawn a frame at a time.
 struct Window {
     ctx: egui::Context,
     app: App,

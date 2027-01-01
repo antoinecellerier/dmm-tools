@@ -295,7 +295,8 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         for (i, item) in items.iter().enumerate() {
             let k = self.kid(n, i);
             let floor = self.size(k, r.w, s, Of::Tight).h.max(item.track.least);
-            let len = item.track.want.unwrap_or(0).max(floor);
+            let drawn = self.size(k, r.w, s, Of::Drawn).h;
+            let len = drawn.max(item.track.want.unwrap_or(0)).max(floor);
             count += item.gaps(len);
             floors.push(floor);
             lens.push(len);

@@ -1,6 +1,6 @@
-//! Every tree of up to four leaves two kinds deep, in every order of nine
-//! windows from the least up: what is true of them all is true of the kinds,
-//! two by two.
+//! Every tree two kinds deep, each with a few parts, in one window after the
+//! other, larger and smaller ones from the least it is whole in: what is true
+//! of them all is true of the kinds, two by two.
 #![allow(clippy::unwrap_used, reason = "a test's helpers may panic")]
 mod common;
 use common::*;
@@ -45,8 +45,37 @@ struct Make<'a> {
     p: &'a mut Picks,
     n: u64,
     in_fill: bool,
+    /// What several forms have is a clone in each, or else made again for it.
+    clones: bool,
+    /// There are such parts in it.
+    shared: bool,
 }
-impl Make<'_> {
+impl<'a> Make<'a> {
+    fn new(p: &'a mut Picks, clones: bool) -> Self {
+        Self {
+            p,
+            n: 0,
+            in_fill: false,
+            clones,
+            shared: false,
+        }
+    }
+    /// The same two parts in two forms.
+    fn sharing(&mut self, d: usize) -> Vec<Form<Part>> {
+        self.shared = true;
+        let from = (self.p.at, self.p.any, self.n);
+        let (one, beside) = (self.kid(d), self.leaf());
+        let (again, under) = if self.clones {
+            (one.clone(), beside.clone())
+        } else {
+            (self.p.at, self.p.any, self.n) = from;
+            (self.kid(d), self.leaf())
+        };
+        vec![
+            form("a", row(vec![one.into(), beside.into()])),
+            form("b", column(vec![under.into(), again.into()])),
+        ]
+    }
     fn name(&mut self) -> u64 {
         self.n += 1;
         self.n
@@ -76,7 +105,10 @@ impl Make<'_> {
     /// How a part stands in a row or column: only at the top, there are too
     /// many otherwise.
     fn item(&mut self, depth: usize, top: bool, down: bool) -> Item<Part> {
-        let how = if top { self.p.below(4) } else { 0 };
+        let how = if top { self.p.below(5) } else { 0 };
+        if how == 4 {
+            return nothing().grow(1.0);
+        }
         // A scroll has no choices in it.
         let was = self.in_fill;
         self.in_fill |= how == 3;
@@ -96,11 +128,12 @@ impl Make<'_> {
     fn at(&mut self, depth: usize, top: bool) -> N {
         let n = self.name();
         let d = depth - 1;
-        match self.p.below(if self.in_fill { 11 } else { 14 }) {
+        match self.p.below(if self.in_fill { 12 } else { 17 }) {
             0 => column(vec![self.item(d, top, true), self.item(d, top, true)]).gap(pt(3.0)),
             1 => column(vec![self.item(d, top, true), self.item(d, top, true)])
                 .gap(pt(3.0))
-                .align(Align::Center),
+                .align(Align::Center)
+                .hold(n),
             2 => row(vec![self.item(d, top, false), self.item(d, top, false)]).gap(em(0.2, 2.0)),
             3 => row(vec![self.item(d, top, false), self.item(d, top, false)])
                 .gap(pt(2.0))
@@ -145,39 +178,69 @@ impl Make<'_> {
                     .line_gap(pt(2.0))
             }
             10 => by_width(n, vec![form("a", self.kid(d)), form("b", self.kid(d))]),
-            11 => choice(n, vec![form("a", self.kid(d)), form("b", self.kid(d))]).rank(n as u8),
-            12 => choice(n, vec![form("a", self.kid(d)), form("b", self.kid(d))])
+            11 => by_width(n, self.sharing(d)),
+            12 => choice(n, self.sharing(d)).rank(n as u8),
+            13 => choice(n, vec![form("a", self.kid(d)), form("b", self.kid(d))]).rank(n as u8),
+            14 => choice(n, vec![form("a", self.kid(d)), form("b", self.kid(d))])
                 .rank(n as u8)
                 .adds_no_line(),
-            _ => {
+            how => {
                 self.in_fill = true;
-                let f = fill(
-                    n,
-                    6.0,
-                    30.0,
-                    vec![form("a", self.kid(d)), form("b", self.kid(d))],
-                );
+                let forms = if how == 15 {
+                    self.sharing(d)
+                } else {
+                    vec![form("a", self.kid(d)), form("b", self.kid(d))]
+                };
                 self.in_fill = false;
-                f
+                fill(n, 6.0, 30.0, forms)
             }
         }
     }
 }
 
-fn check(t: &N) -> Result<(), String> {
-    let mut kept = Kept::default();
-    let narrowest = least(t, 0.0, 14.0, &mut Parts, &Kept::default()).w;
-    for w in [narrowest, narrowest + 7.0, narrowest * 2.0 + 20.0] {
-        let lowest = least(t, w, 14.0, &mut Parts, &Kept::default()).h;
-        for h in [lowest, lowest + 5.0, lowest * 2.0 + 20.0, lowest * 0.7] {
+/// The tree that `p` is at, and where parts of it are clones, the same one
+/// without any.
+fn both(p: &mut Picks) -> (N, Option<N>) {
+    let any = p.any;
+    let mut make = Make::new(p, true);
+    let (tree, shared) = (make.at(2, true), make.shared);
+    let each = shared.then(|| {
+        (p.at, p.any) = (0, any);
+        Make::new(p, false).at(2, true)
+    });
+    (tree, each)
+}
+
+fn check((t, each): &(N, Option<N>)) -> Result<(), String> {
+    let (mut kept, mut kept_each) = (Kept::default(), Kept::default());
+    let least = |w: f32| least(t, w, 14.0, &mut Parts, &Kept::default());
+    let narrowest = least(0.0).w;
+    // Each size after a larger and after a smaller one. Of the heights one is
+    // too low, and the last is what the tree takes.
+    for w in [narrowest, narrowest * 2.0 + 20.0, narrowest + 7.0] {
+        let lowest = least(w).h;
+        for h in [
+            lowest,
+            lowest * 2.0 + 20.0,
+            lowest + 5.0,
+            lowest * 0.7,
+            f32::INFINITY,
+        ] {
             let l = solve(t, at(w, h), 14.0, &mut Parts, &mut kept);
             let once = seen(&l);
             if h >= lowest {
+                let h = if h.is_finite() { h } else { l.size.h };
                 sound(&l, w, h).map_err(|e| format!("{w}x{h}: {e}"))?;
             }
             let twice = seen(&solve(t, at(w, h), 14.0, &mut Parts, &mut kept));
             if once != twice {
                 return Err(format!("{w}x{h}: {once:?} THEN {twice:?}"));
+            }
+            if let Some(each) = each {
+                let other = solve(each, at(w, h), 14.0, &mut Parts, &mut kept_each);
+                if l.events != other.events || l.size != other.size {
+                    return Err(format!("{w}x{h}: CLONES {once:?} EACH {:?}", seen(&other)));
+                }
             }
         }
     }
@@ -195,19 +258,14 @@ fn trees() {
             s.spawn(move || {
                 let (mut picks, mut i) = (Picks::default(), 0);
                 loop {
-                    let tree = Make {
-                        p: &mut picks,
-                        n: 0,
-                        in_fill: false,
-                    }
-                    .at(2, true);
+                    let tree = both(&mut picks);
                     if i % threads == t {
                         all.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let why = std::panic::catch_unwind(|| check(&tree))
                             .unwrap_or_else(|_| Err("panics".into()));
                         if let Err(why) = why {
                             bad.lock().unwrap().push((
-                                tree.sketch(),
+                                tree.0.sketch(),
                                 why,
                                 picks
                                     .digits
@@ -245,13 +303,8 @@ fn some_small_trees() {
             any: Some(seed * 0x9e37_79b9),
             ..Picks::default()
         };
-        let tree = Make {
-            p: &mut picks,
-            n: 0,
-            in_fill: false,
-        }
-        .at(2, true);
-        check(&tree).unwrap_or_else(|why| panic!("{}: {why}", tree.sketch()));
+        let tree = both(&mut picks);
+        check(&tree).unwrap_or_else(|why| panic!("{}: {why}", tree.0.sketch()));
     }
 }
 

@@ -25,8 +25,25 @@ struct Make {
     r: Rng,
     next: u64,
     wide: f32,
-    /// Its arrangements have no choices in them, nor has what scrolls.
-    in_fill: bool,
+    /// What its epochs are of.
+    mode: u64,
+    /// The arrangements of a fill have no choices in them, nor has what
+    /// scrolls.
+    no_choices: bool,
+    /// It is making a part for several forms. A place in that has no choices
+    /// either: made again it would be another place, and a choice is made in
+    /// one.
+    in_part: bool,
+    /// Those forms have clones of the part, or else the same made for each.
+    clones: bool,
+}
+/// Something for several forms, and how to make it again.
+struct Shared {
+    node: N,
+    depth: u32,
+    /// It has no choices, and so can be in any place.
+    bare: bool,
+    from: (u64, u64),
 }
 impl Make {
     fn name(&mut self) -> u64 {
@@ -56,7 +73,7 @@ impl Make {
             1 => row(vec![self.word().into(), self.word().into()])
                 .gap(em(0.1, 2.0))
                 .hold(n),
-            2 if !self.in_fill => {
+            2 if !self.no_choices => {
                 let forms = vec![
                     form("a", row(vec![self.word().into(), self.word().into()])),
                     form("b", self.word()),
@@ -74,54 +91,135 @@ impl Make {
             c
         }
     }
-    fn kids(&mut self, depth: u32, most: u64) -> Vec<N> {
-        (0..1 + self.r.below(most))
-            .map(|_| self.tree(depth - 1))
-            .collect()
+    /// What is in a place of its own.
+    fn inside(&mut self, no_choices: bool, depth: u32) -> N {
+        let was = self.no_choices;
+        self.no_choices |= no_choices || self.in_part;
+        let k = self.tree(depth - 1);
+        self.no_choices = was;
+        k
+    }
+    fn shared(&mut self, depth: u32) -> Shared {
+        let bare = self.no_choices || self.r.below(2) == 0;
+        let from = (self.r.0, self.next);
+        let node = self.part(depth, bare);
+        Shared {
+            node,
+            depth,
+            bare,
+            from,
+        }
+    }
+    fn part(&mut self, depth: u32, bare: bool) -> N {
+        let was = (self.no_choices, self.in_part);
+        (self.no_choices, self.in_part) = (bare, true);
+        let node = self.tree(depth);
+        (self.no_choices, self.in_part) = was;
+        node
+    }
+    fn again(&mut self, it: &Shared) -> N {
+        if self.clones {
+            return it.node.clone();
+        }
+        let now = (self.r.0, self.next);
+        (self.r.0, self.next) = it.from;
+        let node = self.part(it.depth, it.bare);
+        (self.r.0, self.next) = now;
+        node
+    }
+    /// A form that has some of `shared`, each in a way of its own.
+    fn arranged(&mut self, shared: &[Shared]) -> N {
+        let mut items = vec![];
+        for it in shared {
+            if !items.is_empty() && self.r.below(3) == 0 {
+                continue;
+            }
+            let k = self.again(it);
+            // Its choices are of the place the forms are in.
+            items.push(match self.r.below(if it.bare { 9 } else { 6 }) {
+                // One name holds its room in one epoch.
+                0 if !k.sketch().contains('*') => k.epoch("other").into(),
+                1 => fit_width(pt(6.0), em(0.8, 6.0), k).into(),
+                2 => k.grow(1.0),
+                3 => k.id("asked for").into(),
+                6 => scroll(self.name(), 8.0, 1, k).into(),
+                7 => page(self.name(), k).grow(1.0).least(20.0),
+                8 => k.sized(60.0, 5.0),
+                _ => k.into(),
+            });
+        }
+        if self.r.below(2) == 0 {
+            items.push(self.word().into());
+        }
+        if self.r.below(2) == 0 {
+            row(items).gap(pt(2.0))
+        } else {
+            column(items)
+        }
     }
     fn forms(&mut self, depth: u32) -> Vec<Form<Part>> {
-        self.kids(depth, 3)
-            .into_iter()
+        let some = self.r.below(3) == 0;
+        let shared: Vec<_> = (0..if some { 1 + self.r.below(2) } else { 0 })
+            .map(|_| self.shared(depth - 1))
+            .collect();
+        (0..1 + self.r.below(3) + u64::from(some))
             .zip(KEYS)
-            .map(|(n, k)| form(k, n))
+            .map(|(_, key)| {
+                if some && self.r.below(4) > 0 {
+                    form(key, self.arranged(&shared))
+                } else {
+                    form(key, self.tree(depth - 1))
+                }
+            })
             .collect()
     }
+    fn items(&mut self, most: u64, one: impl Fn(&mut Self) -> Item<Part>) -> Vec<Item<Part>> {
+        let count = 1 + self.r.below(most);
+        let mut items: Vec<_> = (0..count).map(|_| one(self)).collect();
+        if self.r.below(6) == 0 {
+            let at = self.r.below(count + 1) as usize;
+            items.insert(at, nothing().grow(1.0));
+        }
+        items
+    }
     fn tree(&mut self, depth: u32) -> N {
+        let node = self.any(depth);
+        if self.r.below(12) == 0 {
+            node.epoch(self.mode)
+        } else {
+            node
+        }
+    }
+    fn any(&mut self, depth: u32) -> N {
         let n = self.name();
         match if depth == 0 { 0 } else { self.r.below(20) } {
             0 | 1 => self.word(),
             2 | 3 => {
-                let items = self
-                    .kids(depth, 4)
-                    .into_iter()
-                    .map(|k| match self.r.below(8) {
-                        0 => {
-                            let was = std::mem::replace(&mut self.in_fill, true);
-                            let k = self.tree(depth - 1);
-                            self.in_fill = was;
-                            scroll(self.name(), 8.0, 1, k).into()
-                        }
-                        1 => page(self.name(), k).grow(1.0).least(20.0).comfort(40.0),
-                        2 => k.sized(60.0, 5.0),
-                        3 => k.grow(1.0),
-                        _ => k.into(),
-                    })
-                    .collect();
-                column(items)
+                let items = self.items(4, |me| match me.r.below(8) {
+                    0 => {
+                        let k = me.inside(true, depth);
+                        scroll(me.name(), 8.0, 1, k).into()
+                    }
+                    1 => {
+                        let k = me.inside(false, depth);
+                        page(me.name(), k).grow(1.0).least(20.0).comfort(40.0)
+                    }
+                    2 => me.inside(false, depth).sized(60.0, 5.0),
+                    3 => me.tree(depth - 1).grow(1.0),
+                    _ => me.tree(depth - 1).into(),
+                });
+                let c = column(items)
                     .gap(pt(3.0))
-                    .align([Align::Fill, Align::Center][self.r.below(2) as usize])
+                    .align([Align::Fill, Align::Center][self.r.below(2) as usize]);
+                if self.r.below(3) == 0 { c.hold(n) } else { c }
             }
             4..=6 => {
-                let items = self
-                    .kids(depth, 4)
-                    .into_iter()
-                    .map(|k| match self.r.below(8) {
-                        0 => k.sized(100.0, 20.0),
-                        1 => k.grow(2.0),
-                        2 => k.grow(1.0).least(30.0),
-                        _ => k.into(),
-                    })
-                    .collect();
+                let items = self.items(4, |me| match me.r.below(8) {
+                    0 => me.inside(false, depth).sized(100.0, 20.0),
+                    1 => me.tree(depth - 1).grow(2.0),
+                    2 => me.tree(depth - 1).grow(1.0).least(30.0),
+                    _ => me.tree(depth - 1).into(),
+                });
                 row(items).gap(em(0.2, 2.0)).align(
                     [Align::Start, Align::Center, Align::Baseline, Align::Fill]
                         [self.r.below(4) as usize],
@@ -145,12 +243,12 @@ impl Make {
                 };
                 if self.r.below(2) == 0 { w.hold(n) } else { w }
             }
-            8..=10 if !self.in_fill => {
+            8..=10 if !self.no_choices => {
                 let forms = self.forms(depth);
                 self.choice(n, forms)
             }
             11 => {
-                let k = self.tree(depth - 1);
+                let k = self.inside(false, depth);
                 page(n, k)
             }
             12 => {
@@ -158,9 +256,9 @@ impl Make {
                 fit_width(pt(6.0), em(1.0, 6.0), k)
             }
             13 => {
-                let was = std::mem::replace(&mut self.in_fill, true);
+                let was = std::mem::replace(&mut self.no_choices, true);
                 let forms = self.forms(depth);
-                self.in_fill = was;
+                self.no_choices = was;
                 fill(n, 6.0, 200.0, forms)
             }
             14 => {
@@ -186,7 +284,7 @@ impl Make {
                 n,
             }),
             16 => {
-                let (k, by) = (self.tree(depth - 1), self.word());
+                let (k, by) = (self.inside(false, depth), self.word());
                 page(n, k.weighed_as(by))
             }
             17 => {
@@ -244,32 +342,35 @@ impl Make {
         }
     }
 }
-fn tree(seed: u64, depth: u32, wide: f32) -> N {
+fn make(seed: u64, depth: u32, wide: f32, mode: u64, clones: bool) -> N {
     Make {
         r: Rng(seed ^ 0xabcdef),
         next: 0,
         wide,
-        in_fill: false,
+        mode,
+        no_choices: false,
+        in_part: false,
+        clones,
     }
     .tree(depth)
 }
-fn run(t: &N, w: f32, h: f32, kept: &mut Kept) -> Vec<(u64, Rect)> {
-    let l = solve(
-        t,
-        Rect {
-            x: 0.0,
-            y: 0.0,
-            w,
-            h,
-        },
-        14.0,
-        &mut Parts,
-        kept,
-    );
+fn tree(seed: u64, depth: u32, wide: f32) -> N {
+    make(seed, depth, wide, 0, true)
+}
+fn lay_out<'t>(t: &'t N, w: f32, h: f32, kept: &mut Kept) -> Layout<'t, Part> {
+    let l = solve(t, at(w, h), 14.0, &mut Parts, kept);
     if let Some(fault) = &l.fault {
         panic!("{w}x{h} {fault}");
     }
-    seen(&l)
+    l
+}
+fn run(t: &N, w: f32, h: f32, kept: &mut Kept) -> Vec<(u64, Rect)> {
+    seen(&lay_out(t, w, h, kept))
+}
+/// A window of some size, now and then as high as what is in it takes.
+fn window(r: &mut Rng) -> (f32, f32) {
+    let (w, h) = (r.len(60.0, 900.0), r.len(60.0, 900.0));
+    (w, if r.below(4) == 0 { f32::INFINITY } else { h })
 }
 /// `f` on `TREES` trees of each depth, other ones for each `SEED`; the failure
 /// told is of the shallowest tree.
@@ -326,11 +427,38 @@ fn again_is_the_same() {
     cases(|seed, depth| {
         let (mut kept, mut r) = (Kept::default(), Rng(seed));
         for _ in 0..3 {
-            let (w, h, wide) = (r.len(60.0, 900.0), r.len(60.0, 900.0), r.len(0.5, 1.5));
-            let t = tree(seed, depth, wide);
+            let ((w, h), wide, mode) = (window(&mut r), r.len(0.5, 1.5), r.below(2));
+            let t = make(seed, depth, wide, mode, true);
             let a = run(&t, w, h, &mut kept);
             let b = run(&t, w, h, &mut kept);
             assert!(a == b, "seed {seed} {w}x{h} FIRST {a:?} SECOND {b:?}");
+        }
+    });
+}
+
+/// What is in several forms is the same whether those have clones of it or each
+/// its own.
+#[test]
+fn clones_change_nothing() {
+    cases(|seed, depth| {
+        let (mut once, mut each, mut r) = (Kept::default(), Kept::default(), Rng(seed));
+        for _ in 0..4 {
+            let ((w, h), wide, mode) = (window(&mut r), r.len(0.5, 1.5), r.below(2));
+            let [a, b] = [true, false].map(|clones| make(seed, depth, wide, mode, clones));
+            let least =
+                [(&a, &once), (&b, &each)].map(|(t, kept)| least(t, w, 14.0, &mut Parts, kept));
+            assert_eq!(least[0], least[1], "seed {seed} {w}");
+            let a = lay_out(&a, w, h, &mut once);
+            let b = lay_out(&b, w, h, &mut each);
+            assert_eq!(a.size, b.size, "seed {seed} {w}x{h}");
+            let asked = [&a, &b].map(|l| l.place("asked for"));
+            assert_eq!(asked[0], asked[1], "seed {seed} {w}x{h}");
+            assert!(
+                a.events == b.events,
+                "seed {seed} {w}x{h} CLONES {:?} EACH {:?}",
+                seen(&a),
+                seen(&b)
+            );
         }
     });
 }
@@ -339,7 +467,7 @@ fn again_is_the_same() {
 fn seen_content_never_moves_things_again() {
     cases(|seed, depth| {
         let (mut kept, mut r) = (Kept::default(), Rng(seed));
-        let (w, h) = (r.len(60.0, 900.0), r.len(60.0, 900.0));
+        let (w, h) = window(&mut r);
         let mut was: Option<Vec<(u64, Rect)>> = None;
         for f in 0..14 {
             let t = tree(seed, depth, [1.0, 1.4, 0.7][f % 3]);
@@ -372,19 +500,13 @@ fn nothing_overlaps_from_the_least_size_up() {
         let w = units(w);
         let h = least(&t, w, 14.0, &mut Parts, &Kept::default()).h
             + r.len(0.0, 200.0) * r.below(2) as f32;
-        let h = units(h);
-        let l = solve(
-            &t,
-            Rect {
-                x: 0.0,
-                y: 0.0,
-                w,
-                h,
-            },
-            14.0,
-            &mut Parts,
-            &mut Kept::default(),
-        );
+        let h = if r.below(4) == 0 {
+            f32::INFINITY
+        } else {
+            units(h)
+        };
+        let l = solve(&t, at(w, h), 14.0, &mut Parts, &mut Kept::default());
+        let h = if h.is_finite() { h } else { l.size.h };
         if let Err(why) = sound(&l, w, h) {
             panic!("seed {seed} {w}x{h} {why}");
         }
@@ -412,20 +534,7 @@ fn one() {
     );
     let mut kept = Kept::default();
     for _ in 0..2 {
-        for e in solve(
-            &t,
-            Rect {
-                x: 0.0,
-                y: 0.0,
-                w,
-                h,
-            },
-            14.0,
-            &mut Parts,
-            &mut kept,
-        )
-        .events
-        {
+        for e in solve(&t, at(w, h), 14.0, &mut Parts, &mut kept).events {
             match e {
                 Event::Leaf { leaf, rect, .. } => println!(
                     "  {} {:.1} {:.1} {:.1} {:.1}",
@@ -454,8 +563,8 @@ fn frames() {
     let (seed, depth): (u64, u32) = (v[0].parse().unwrap(), v[1].parse().unwrap());
     let (mut kept, mut r) = (Kept::default(), Rng(seed));
     for _ in 0..3 {
-        let (w, h, wide) = (r.len(60.0, 900.0), r.len(60.0, 900.0), r.len(0.5, 1.5));
-        let t = tree(seed, depth, wide);
+        let ((w, h), wide, mode) = (window(&mut r), r.len(0.5, 1.5), r.below(2));
+        let t = make(seed, depth, wide, mode, true);
         for _ in 0..2 {
             println!("== {w}x{h}");
             let n = run(&t, w, h, &mut kept);

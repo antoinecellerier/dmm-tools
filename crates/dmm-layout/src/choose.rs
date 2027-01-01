@@ -44,7 +44,9 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
 
     /// Give the choices under `n` the forms that can be the narrowest, the last
     /// of them where several can. A thing is narrowest when its parts are, so
-    /// these are the forms of the least width there is.
+    /// these are the forms of the least width there is. One that adds no line
+    /// has its last: that is the one a text's size goes by, and a page's own
+    /// choices are made once it has its place.
     pub fn narrowest(&mut self, n: usize, s: f32) {
         if self.nodes[n].under == 0 && !self.nodes[n].crowded {
             return;
@@ -60,8 +62,9 @@ impl<'t, L, H: Host<L>> Solver<'_, 't, L, H> {
         let Some(slot) = self.nodes[n].slot else {
             return;
         };
-        let mut best = (Unit::MAX, 0);
-        for form in 0..self.slots[slot].keys.len() {
+        let (mut best, forms) = ((Unit::MAX, 0), self.slots[slot].keys.len());
+        let no_line = self.slots[slot].turn.no_line;
+        for form in if no_line { forms - 1 } else { 0 }..forms {
             self.choose(slot, form);
             let kid = self.kid(n, self.form_of(n));
             self.narrowest(kid, s);
