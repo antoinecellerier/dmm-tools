@@ -6,6 +6,16 @@ use eframe::egui;
 use egui::accesskit::{Node, NodeId};
 use egui::{Event, FullOutput, Key, Modifiers, PointerButton, Pos2, Rect, Vec2};
 
+/// Whether the frame `out` is the one that stays: it draws and says what the
+/// one `before` did, and asks for no other.
+pub(in crate::app) fn is_still(before: &FullOutput, out: &FullOutput) -> bool {
+    let said = |out: &FullOutput| out.platform_output.accesskit_update.clone();
+    let mut windows = out.viewport_output.values();
+    windows.all(|window| !window.repaint_delay.is_zero())
+        && before.shapes == out.shapes
+        && said(before) == said(out)
+}
+
 /// The app in a window, or as much of it as `draw` draws, a frame at a time:
 /// input goes in, and what the last frame gave is there to read.
 ///
@@ -74,10 +84,16 @@ impl<T> AppRun<T> {
         }
     }
 
-    /// A few frames with no input: what sizes itself from the frame before has
-    /// its size, and the focus is where it stays.
+    /// Frames with no input until one is [still](is_still): what sizes itself
+    /// from the frame before has its size, and the focus is where it stays.
     pub(in crate::app) fn settle(&mut self) {
-        self.frames(4);
+        for _ in 0..4 {
+            let before = std::mem::take(&mut self.out);
+            self.frame(vec![]);
+            if is_still(&before, &self.out) {
+                break;
+            }
+        }
     }
 
     /// One frame, `secs` after the last, in the order of `App::logic` and

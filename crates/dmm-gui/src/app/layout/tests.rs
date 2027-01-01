@@ -404,8 +404,9 @@ fn the_specifications_are_in_full_where_they_fit() {
         (crate::app::styled_context(), app)
     };
     let least = |spec| {
-        let mut heights = (100..1200).map(|h| h as f32);
-        let first = heights.find(|h| draw(&mut window(), spec, *h).0).unwrap();
+        let heights: Vec<f32> = (100..1200).map(|h| h as f32).collect();
+        let first = heights.partition_point(|h| !draw(&mut window(), spec, *h).0);
+        let first = heights[first];
         let left = first - draw(&mut window(), spec, first).1;
         assert!((0.0..15.0).contains(&left), "{left} of {first} left over");
         first

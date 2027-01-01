@@ -6,7 +6,7 @@
 
 mod run;
 
-pub(in crate::app) use run::AppRun;
+pub(in crate::app) use run::{AppRun, is_still};
 
 use super::connection::{ConnectedMeter, DmmMessage, Worker};
 use super::{App, ConnectionState};

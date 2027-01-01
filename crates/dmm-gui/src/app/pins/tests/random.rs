@@ -148,7 +148,8 @@ fn broken(seed: u64) -> Vec<String> {
     let mut seen = Vec::new();
     for on in [true, false, true, false] {
         pass(&mut window, on);
-        window.fit(size);
+        window.size = size;
+        window.settle();
         seen.push((window.forms_at(size, false), words(&window)));
     }
     if seen[..2] != seen[2..] {

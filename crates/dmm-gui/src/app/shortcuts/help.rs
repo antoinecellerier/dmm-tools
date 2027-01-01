@@ -1075,7 +1075,7 @@ mod tests {
     /// A few frames from a fresh open.
     fn settle(run: &mut AppRun) {
         run.app.shortcut_help.focus_pending = true;
-        run.frames(4);
+        run.settle();
     }
 
     /// Inside the window, short of the height cap — nothing scrolls — and

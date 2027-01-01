@@ -1156,6 +1156,9 @@ pub(crate) fn styled_context() -> egui::Context {
     let ctx = egui::Context::default();
     ctx.set_os(egui::os::OperatingSystem::Nix);
     appearance::install_styles(&ctx, crate::settings::Density::Compact, 1.0);
+    // A good part of a test's time went to the shapes of its letters, which
+    // are as wide without. A test that looks at those turns it on again.
+    ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = false);
     ctx
 }
 

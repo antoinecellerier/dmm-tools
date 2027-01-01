@@ -3,7 +3,7 @@ use crate::app::connection::DmmMessage;
 use crate::app::connection_issue::ConnectionIssue;
 use crate::app::test_support::{
     ColumnSeen, Columns, a11y, assert_glyphs_drawn, click_frames, connected_to, drawn_texts,
-    finger_down, finger_up, headless_frame, key_tap, node_rect, to_rect,
+    finger_down, finger_up, headless_frame, is_still, key_tap, node_rect, to_rect,
 };
 use crate::layout::{Room, found, room, scrolled, set_room};
 use crate::settings::Density;
@@ -101,6 +101,8 @@ struct Window {
     focus: Option<NodeId>,
     texts: Vec<(String, Rect)>,
     inks: Vec<Ink>,
+    /// The last frame, as it came.
+    out: egui::FullOutput,
     /// The height the reading's column holds past what it shows.
     overflow: f32,
 }
@@ -121,6 +123,7 @@ impl Window {
             focus: None,
             texts: Vec::new(),
             inks: Vec::new(),
+            out: egui::FullOutput::default(),
             overflow: 0.0,
         };
         window.settle();
@@ -152,6 +155,7 @@ impl Window {
             .collect();
         self.inks = out.shapes.iter().filter_map(Ink::of).collect();
         (self.nodes, self.focus) = a11y(&out);
+        self.out = out;
     }
 
     fn frames(&mut self, n: usize) {
@@ -160,8 +164,17 @@ impl Window {
         }
     }
 
+    /// Frames until one is the one that stays on screen, and is said: they are
+    /// further apart than one thing said is from the next.
     fn settle(&mut self) {
-        self.frames(6);
+        for _ in 0..6 {
+            let before = std::mem::take(&mut self.out);
+            self.time += 5.0;
+            self.frame(vec![]);
+            if is_still(&before, &self.out) {
+                break;
+            }
+        }
     }
 
     /// The room the columns hold, to look at another size and come back.
@@ -351,7 +364,7 @@ fn what_is_shown_as_fitting_fits() {
     for w in (300..=1600).step_by(100) {
         for h in (400..=1200).step_by(100) {
             window.size = vec2(w as f32, h as f32);
-            window.frames(3);
+            window.settle();
             if window.drawn().len() < 15 {
                 continue;
             }
@@ -486,7 +499,7 @@ fn nothing_overflows_at_any_width() {
             for w in (240..600).step_by(20).chain((600..=1600).step_by(100)) {
                 let w = w as f32;
                 window.size.x = w;
-                window.frames(3);
+                window.settle();
                 let pin = window.node(PINS).expect("the pin").bounds().unwrap();
                 let pin = to_rect(pin);
                 assert!(pin.right() <= w && pin.width() > 8.0, "{w}: {pin:?}");
@@ -1069,7 +1082,7 @@ fn the_minimal_mode_draws_the_pinned_values_alone() {
     for w in (240..600).step_by(60).chain((600..=1600).step_by(200)) {
         for h in [182.0, 360.0, 800.0] {
             window.size = vec2(w as f32, h);
-            window.frames(3);
+            window.settle();
             assert!(!window.has_controls(), "{w}x{h}");
             let drawn = window.drawn();
             assert!(drawn == first || drawn.len() == 15, "{w}x{h}: {drawn:?}");
@@ -1271,7 +1284,7 @@ fn passing_changes_resize_the_big_meter_once() {
         let mut seen = Vec::new();
         for on in [true, false, true, false] {
             change(&mut window, on);
-            window.frames(3);
+            window.settle();
             let value = window.inks.iter().find(|ink| ink.text == "13.50");
             seen.push((value.map(|ink| ink.size), window.app.pins.all_shown));
         }
@@ -1360,19 +1373,20 @@ fn what_is_switched_off_leaves_no_room_behind() {
     for (what, labels, change) in changes {
         let mut shown = 0;
         for mode in [BigMeterMode::Off, BigMeterMode::Full] {
+            let mut window = Window::big(few(labels), mode, 300.0, 700.0);
+            for layout in window.app.settings.layouts.all_mut() {
+                layout.set_shown(Panel::Graph, false);
+                layout.set_shown(Panel::Recording, false);
+            }
+            window.app.update_check = UpdateCheck::new(Tag::parse("v99.0.0"));
+            window.app.deliver(DmmMessage::Measurement(Measurement {
+                spec: Some(SPEC),
+                ..few(labels)
+            }));
             for w in (300..1000).step_by(40) {
-                let mut window = Window::big(few(labels), mode, w as f32, 700.0);
-                for layout in window.app.settings.layouts.all_mut() {
-                    layout.set_shown(Panel::Graph, false);
-                    layout.set_shown(Panel::Recording, false);
-                }
-                window.app.update_check = UpdateCheck::new(Tag::parse("v99.0.0"));
-                window.app.deliver(DmmMessage::Measurement(Measurement {
-                    spec: Some(SPEC),
-                    ..few(labels)
-                }));
                 change(&mut window, false);
-                window.settle();
+                window.forget_room();
+                window.resize(w as f32, 700.0);
                 let before = window.texts.clone();
                 change(&mut window, true);
                 window.settle();
@@ -1994,27 +2008,18 @@ impl Window {
         let mut window = Window::new(m, 480.0, 480.0);
         window.app.settings.density = Some(density);
         crate::app::appearance::install_styles(&window.ctx, density, 1.0);
+        // Whether a row is cut goes by the shapes of its letters, to a pixel.
+        let hinted = |style: &mut egui::Style| style.visuals.text_options.font_hinting = true;
+        window.ctx.all_styles_mut(hinted);
         window.app.big_meter_mode = mode;
         window.app.choose_pins(Some(vec![true; rows]));
-        window.fit(window.size);
+        window.settle();
         window
     }
 
     /// The smallest size the app lets the window have.
     fn least(&self) -> Vec2 {
         self.app.applied.min_size.unwrap().0
-    }
-
-    /// As [`resize`](Self::resize), until two frames draw the same.
-    fn fit(&mut self, size: Vec2) {
-        self.size = size;
-        for _ in 0..6 {
-            let before = std::mem::take(&mut self.texts);
-            self.frame(vec![]);
-            if self.texts == before {
-                break;
-            }
-        }
     }
 
     /// The size asked for, or the least the app lets the window have.
@@ -2025,7 +2030,8 @@ impl Window {
             if size == self.size {
                 break;
             }
-            self.fit(size);
+            self.size = size;
+            self.settle();
         }
         assert_eq!(self.size, self.size.max(self.least()), "{width}x{height}");
     }
@@ -2171,7 +2177,7 @@ fn every_window_holds_the_reading() {
             let pins = (0..sent).map(|i| i < pinned).collect();
             window.app.choose_pins(Some(pins));
             window.app.unfold(unfolded);
-            window.fit(window.size);
+            window.settle();
             let full = mode == BigMeterMode::Full;
             let rows = if unfolded && full { sent } else { pinned };
             for (w, h) in [(0.0, 0.0), (480.0, 0.0), (480.0, 280.0), (1288.0, 0.0)] {
@@ -2257,7 +2263,7 @@ fn the_smallest_window_holds_the_notice() {
             for (issue, title) in issues() {
                 let mut window = Window::every_row(rows, mode, Density::Compact);
                 window.app.connection.last_error = Some(issue);
-                window.fit(window.size);
+                window.settle();
                 window.at_least(0.0, 0.0);
                 let case = format!("{mode:?} {rows} {title}, {}", window.size);
                 assert_eq!(window.faults(), [""; 0], "{case}");
@@ -2280,7 +2286,7 @@ fn the_rows_scroll_or_not_at_any_size_and_never_in_turn() {
     ] {
         let mut window = Window::every_row(15, mode, Density::Compact);
         let mut look = |h: usize| {
-            window.fit(vec2(w, h as f32));
+            window.resize(w, h as f32);
             let now = (window.view().is_some(), window.value_size());
             let mut m = power();
             m.aux_values[1].value = [MeasuredValue::Overload, MeasuredValue::Absent][h % 2].clone();
@@ -2366,7 +2372,7 @@ fn the_smallest_window_is_one_size_and_shows_a_row() {
                 m.flags.hold = i % 2 == 0;
                 window.app.last_measurement = Some(m);
                 let before = window.size;
-                window.fit(before);
+                window.settle();
                 window.at_least(before.x, before.y);
                 if i > 1 {
                     assert_eq!(window.size, before, "{mode:?} {rows}, change {i}");
@@ -2571,16 +2577,23 @@ const CHOICES: [&str; 13] = [
     "big value",
 ];
 
+/// What is laid out apart from the columns.
+const PARTS: [&str; 3] = ["top bar", "graph toolbar", "big meter"];
+
 impl Window {
+    /// Lay the next frame out as if it were the first.
+    fn forget_room(&self) {
+        self.set_room(Default::default());
+        for part in PARTS {
+            set_room(&self.ctx, part, Room::default());
+        }
+    }
+
     /// The form of each choice in a frame at `size`: `afresh`, as if it were
     /// the first.
     fn forms_at(&mut self, size: Vec2, afresh: bool) -> Vec<(&'static str, &'static str)> {
-        const PARTS: [&str; 3] = ["top bar", "graph toolbar", "big meter"];
         if afresh {
-            self.set_room(Default::default());
-            for part in PARTS {
-                set_room(&self.ctx, part, Room::default());
-            }
+            self.forget_room();
         }
         self.size = size;
         self.frame(vec![]);

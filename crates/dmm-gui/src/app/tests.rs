@@ -2508,3 +2508,27 @@ fn an_import_on_the_command_line_beats_auto_connect() {
     assert_ne!(app.connection.state, ConnectionState::Disconnected);
     app.disconnect();
 }
+
+/// The tests' contexts draw letters without hinting: no text is another size
+/// for it.
+#[test]
+fn hinting_moves_no_text() {
+    let sizes = |hinted: bool| {
+        let ctx = styled_context();
+        ctx.all_styles_mut(|style| style.visuals.text_options.font_hinting = hinted);
+        let mut sizes = Vec::new();
+        headless_frame(&ctx, None, None, vec![], |ui| {
+            for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+                for size in 110..400 {
+                    let font = egui::FontId::new(size as f32 / 10.0, family.clone());
+                    let text = "Min 0.4567 mV \u{2126} Wj".to_owned();
+                    let color = egui::Color32::WHITE;
+                    let galley = ui.fonts_mut(|f| f.layout_no_wrap(text, font, color));
+                    sizes.push(galley.rect);
+                }
+            }
+        });
+        sizes
+    };
+    assert_eq!(sizes(true), sizes(false));
+}

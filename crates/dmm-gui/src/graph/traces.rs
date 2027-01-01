@@ -96,15 +96,17 @@ impl Graph {
         match self.traces.take() {
             Some(kept) if kept.key == key => {
                 // Every test that draws two frames checks that nothing
-                // changed the readings without a `touch`. As text, where a
-                // NaN equals itself; not in release, which the tests that
-                // time a frame run in.
+                // changed the readings without a `touch`; not in release,
+                // which the tests that time a frame run in.
                 #[cfg(all(test, debug_assertions))]
-                assert_eq!(
-                    format!("{kept:?}"),
-                    format!("{:?}", self.build_traces(key)),
-                    "a kept trace is stale"
-                );
+                {
+                    let now = self.build_traces(key);
+                    if kept != now {
+                        // As text, where a NaN equals itself.
+                        let (kept, now) = (format!("{kept:?}"), format!("{now:?}"));
+                        assert_eq!(kept, now, "a kept trace is stale");
+                    }
+                }
                 kept
             }
             _ => self.build_traces(key),

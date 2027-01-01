@@ -114,6 +114,8 @@ pub(crate) struct Solver<'a, 't, L, H> {
     reading: Vec<usize>,
     /// Those that can have clones further on, and the scope of each.
     shared: Vec<(usize, usize)>,
+    /// Those read so far that hold room, in a debug build.
+    held: Vec<usize>,
     pub slots: Vec<Slot>,
     /// The form of each choice, packed.
     pub forms: u128,
@@ -141,6 +143,7 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
             kids: Vec::new(),
             reading: Vec::new(),
             shared: Vec::new(),
+            held: Vec::new(),
             slots: Vec::new(),
             forms: 0,
             known: Vec::new(),
@@ -282,13 +285,15 @@ impl<'a, 't, L, H: Host<L>> Solver<'a, 't, L, H> {
     fn holds_alone(&mut self, at: usize) -> bool {
         let Info { node, epoch, .. } = self.nodes[at];
         let has_lines = self.own_wide(at).is_none();
-        self.nodes[..at]
-            .iter()
+        let before = self.held.iter().map(|other| &self.nodes[*other]);
+        let alone = before
             .filter(|other| other.node.hold == node.hold)
             .all(|other| {
                 let is_same = || other.node.is(node) || other.node.sketch() == node.sketch();
                 other.epoch == epoch && (!has_lines || is_same())
-            })
+            });
+        self.held.push(at);
+        alone
     }
 
     /// Where a clone of `node` was read, if it is the same thing here: its

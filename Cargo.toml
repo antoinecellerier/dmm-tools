@@ -50,7 +50,8 @@ allow_attributes_without_reason = "warn"
 debug = false
 opt-level = 1
 
-# It solves every frame, and its tests solve many thousands of windows.
+# Its tests solve many thousands of trees. It is generic, so dmm-gui compiles
+# the solver again as part of itself, unoptimized.
 [profile.dev.package.dmm-layout]
 opt-level = 1
 
